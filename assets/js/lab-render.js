@@ -235,28 +235,14 @@ function wrestlerLook(worker,side,state=null,engine=window.OfficeMatch){
  const portrait=portraits?.portraitCell?.(model,state)||null;
  return {id:worker.id,base:get('gearColor',side==='w'?'#b89955':'#82505c'),skin:get('complexion','#c99273'),hair:get('hairColor','#3c2b29'),hairStyle:look?.hair||'crop',beard:look?.beard,mask:look?.headwear==='mask',presentation:look?.presentation,covered:window.OfficeData?.divisionOf?.(worker.id)==='women',build:Math.max(.83,Math.min(1.25,kg/82)),face:look?.face,gearStyle:look?.gear,headwear:look?.headwear,accessory:look?.accessory,scars:look?.scars,portraitPath:portrait?.fileUrl||null,ageBand:portrait?.band||null,skinSource:'appearance palette'};
 }
-function wrestlerInitials(name){
- const words=String(name||'').trim().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
- return words.length?words.map(w=>Array.from(w)[0]).join('').toUpperCase().slice(0,3):'?';
+// The manager's portrait identity is the same key used by the roster UI.
+function managerLook(side,identity={},teamId=null,state=null){
+ const portraits=window.OfficePortraits,n=Number.isInteger(identity.portrait)&&identity.portrait>=0&&identity.portrait<16?identity.portrait:0;
+ const key=side==='w'?'player-manager-'+String(n+1).padStart(2,'0'):teamId?'manager:'+teamId:null;
+ const portrait=key?portraits?.portraitCell?.({key},state):null;
+ return {skin:'#c59a77',base:side==='w'?'#4b5968':'#59454c',hair:'#40332d',hairStyle:'crop',build:.92,covered:true,portraitKey:key,portraitPath:portrait?.fileUrl||null,ageBand:portrait?.band||null,skinSource:'appearance palette'};
 }
-// Layout in screen space, independent of camera zoom. Prefer nearby labels;
-// reserve space for the two competitors before any corner personnel.
-function layoutNameTags(tags,W=480,H=272){
- const clamp=(v,lo,hi)=>Math.max(lo,Math.min(hi,v)),placed=[];
- const ordered=tags.slice().sort((a,b)=>a.priority-b.priority||a.side.localeCompare(b.side)||a.x-b.x||a.y-b.y);
- for(const t of ordered){
-  const w=t.width,h=t.height,ax=clamp(t.x,2,W-2),ay=clamp(t.y,2,H-2);
-  const candidates=[[0,0],[-w/2-3,0],[w/2+3,0],[0,h+3],[0,-h-12],[-w-3,0],[w+3,0]];
-  for(let dy=-2;dy<=2;dy++)for(let dx=-3;dx<=3;dx++)candidates.push([dx*(w+3),dy*(h+3)]);
-  const boxes=candidates.map(([dx,dy])=>({x:clamp(Math.round(ax+dx-w/2),2,W-w-2),y:clamp(Math.round(ay+dy+4),2,H-h-2),w,h}));
-  const free=b=>!placed.some(p=>b.x<p.x+p.w+2&&b.x+b.w+2>p.x&&b.y<p.y+p.h+2&&b.y+b.h+2>p.y);
-  let best=boxes.find(free);
-  if(!best){let distance=Infinity;for(let y=2;y<=H-h-2;y+=h+3)for(let x=2;x<=W-w-2;x+=w+3){const b={x,y,w,h},d=Math.hypot(x+w/2-ax,y-ay-4);if(d<distance&&free(b)){best=b;distance=d;}}}
-  if(best)placed.push({...t,...best,anchorX:ax,anchorY:ay});
- }
- return placed;
-}
-window.OfficeRingLabShared=Object.freeze({wrestlerLook,wrestlerInitials,layoutNameTags,cameraEnvelope,pinCameraStrength,namedFinishCue,cameraTransform,crowdFlashPoint,drawCrowdFlash,softenEnvironment,venueProfile,venueSeats,spectatorRandom,seating,crowdMood,crowdPose,crowdMix,crowdCue,venueArchitecture,shadeVenue,paintSpectator,environmentShape,environmentPaint});
+window.OfficeRingLabShared=Object.freeze({wrestlerLook,managerLook,cameraEnvelope,pinCameraStrength,namedFinishCue,cameraTransform,crowdFlashPoint,drawCrowdFlash,softenEnvironment,venueProfile,venueSeats,spectatorRandom,seating,crowdMood,crowdPose,crowdMix,crowdCue,venueArchitecture,shadeVenue,paintSpectator,environmentShape,environmentPaint});
 window.OfficeRingLabRender=function boot(live,fail,auditOnly=false){
 const E=window.OfficeMatch,G=E.GRAPH,A=G.A,nodes=Object.values(A),canvas=$('arena'),ctx=canvas.getContext('2d');ctx.imageSmoothingEnabled=false;
 let M={p:{id:'crown',name:'North Crown',reach:57},crowd:55},audience=seating(M);
@@ -2351,35 +2337,22 @@ function torsoPanel(a,b,aw,bw,color){
  const dx=b.x-a.x,dy=b.y-a.y,len=Math.hypot(dx,dy)||1,nx=-dy/len,ny=dx/len;
  poly([[a.x+nx*aw/2,a.y+ny*aw/2],[b.x+nx*bw/2,b.y+ny*bw/2],[b.x-nx*bw/2,b.y-ny*bw/2],[a.x-nx*aw/2,a.y-ny*aw/2]],color);
 }
-let nameTags=[],tagCamera={zoom:1,x:0,y:0};
-function beginNameTags(camera={zoom:1,x:0,y:0}){nameTags=[];tagCamera=camera;}
-function queueNameTag(ground,side,name,priority=0,manager=false){
- const tag=manager?String(name||'').slice(0,18):wrestlerInitials(name);
- const size=manager?8:14,height=manager?11:18,width=manager?Math.min(96,tag.length*5+8):Math.max(26,tag.length*9+10);
- nameTags.push({x:ground.x*tagCamera.zoom+tagCamera.x,y:ground.y*tagCamera.zoom+tagCamera.y,side,tag,size,priority,width,height});
-}
-function flushNameTags(){
- const boxes=layoutNameTags(nameTags,W,H);nameTags=[];
- for(const b of boxes){
-  const accent=b.side==='w'?'#f1ce76':'#d1e9f4',cx=b.x+b.w/2,top=b.y;
-  if(Math.abs(cx-b.anchorX)>12||Math.abs(top-b.anchorY-4)>7)line(b.anchorX,b.anchorY+2,cx,top,accent,1);
- }
- // Leaders are underneath every tag so none can obscure the lettering.
- for(const b of boxes){
-  const accent=b.side==='w'?'#f1ce76':'#d1e9f4';
-  rect(b.x,b.y,b.w,b.h,'#132038');rect(b.x,b.y,2,b.h,accent);
-  label(b.tag,b.x+b.w/2+1,b.y+b.h-(b.size===14?4:3),accent,b.size);
- }
-}
 // Build once at portrait arrival; drawImage is one operation per wrestler
 // per frame, with no portrait sampling or pixel loops in the animation.
 function makePortraitHead(pixels){
- if(!Array.isArray(pixels)||pixels.length!==16*18||pixels.some(p=>!Number.isInteger(p)||p< -1||p>0xffffff)||pixels.filter(p=>p>=0).length<90)return null;
- const c=document.createElement('canvas');c.width=16;c.height=18;
+ if(!Array.isArray(pixels)||pixels.length!==20*22||pixels.some(p=>!Number.isInteger(p)||p< -1||p>0xffffff)||pixels.filter(p=>p>=0).length<130)return null;
+ const c=document.createElement('canvas');c.width=20;c.height=22;
  const g=c.getContext('2d');if(!g)return null;
- const out=g.createImageData(16,18);
+ const out=g.createImageData(20,22);
  for(let i=0;i<pixels.length;i++){const p=pixels[i];if(p<0)continue;const j=i*4;out.data[j]=p>>16;out.data[j+1]=(p>>8)&255;out.data[j+2]=p&255;out.data[j+3]=255;}
  g.putImageData(out,0,0);return c;
+}
+function paintPortraitHead(s,look){
+ if(!look?.portraitHead)return false;
+ const theta=Math.atan2(s.head.x-s.shoulder.x,-(s.head.y-s.shoulder.y));
+ ctx.save();ctx.translate(Math.round(s.head.x),Math.round(s.head.y));ctx.rotate(theta);ctx.scale(s.r.face,1);
+ ctx.drawImage(look.portraitHead,-8,-9,16,18);ctx.restore();
+ return true;
 }
 function wrestler(s,side,look=null,name=null,options={}){
  const gear=look?.base||(side==='w'?'#b99447':'#4f769e'),skin=look?.skin||(side==='w'?'#c99976':'#b47c5c'),hair=look?.hair||(side==='w'?'#443026':'#27242a'),edge='#24222a';
@@ -2420,13 +2393,9 @@ function wrestler(s,side,look=null,name=null,options={}){
  torso(s.shoulder,s.head,skin,5);
  // Draw face, hair and mask in the head's local coordinate system, so
  // these features rotate with the wrestler rather than the camera.
+ if(!paintPortraitHead(s,look)){
  const theta=Math.atan2(s.head.x-s.shoulder.x,-(s.head.y-s.shoulder.y));
  ctx.save();ctx.translate(Math.round(s.head.x),Math.round(s.head.y));ctx.rotate(theta);ctx.scale(s.r.face,1);
- if(look?.portraitHead){
-  // Preserve the actual face, hair, beard and mask pixels instead of
-  // layering an unrelated procedural face over the displayed portrait.
-  ctx.drawImage(look.portraitHead,-7,-8,14,16);
- }else{
  const style=look?.hairStyle||'crop';
  if(['long','waves','braids','ponytail'].includes(style)){
   rect(-6,-4,3,12,hair);if(style==='long'||style==='waves')rect(3,-4,3,10,hair);
@@ -2440,10 +2409,9 @@ function wrestler(s,side,look=null,name=null,options={}){
  }
  if(look?.mask){rect(-4,-3,8,6,gear);rect(1,-2,3,1,'#e5e2d5');}
  else{rect(2,-1,1,1,edge);if(look?.beard&&look.beard!=='none'){const b=look.beard;rect(b==='goatee'?-1:-3,b==='moustache'?2:3,b==='goatee'?3:6,b==='full'?3:1,b==='shadow'?shade(skin,-30):hair);}}
- }
  ctx.restore();
+ }
  if(options.talk){const hand=s.arms[1][2];rect(hand.x-1,hand.y-6,2,7,'#171b23');rect(hand.x-2,hand.y-7,4,3,'#c3c5c5');}
- queueNameTag(s.ground,side,name||(side==='w'?'Gold':'Blue'),options.priority??0);
 }
 function presentationFrame(x,y,pose,face,step=0,z=0,gait=null){
  const names={stand:'neutral',guard:'guard',grapple:'grab',strike:'punch',kick:'kick',lift:'lift',celebrate:'celebrate',talk:'neutral',aerial:'spread',top:'crouch',down:'flat',kneel:'kneel',run:'run'};
@@ -2505,7 +2473,7 @@ function auditInBatches(){
  function batch(){try{const end=performance.now()+6;let result;do{result=job.next();if(result.done)return;}while(performance.now()<end);setTimeout(batch,0);}catch(e){fail(e);}}
  setTimeout(batch,0);
 }
-window.RingAnimationLab={descriptor,build,at,hitStopTime,hitStopActive,hitStopPlan,cuePlaybackTime,impactFX,paintImpactFX,audit,skeleton,contactSolve,resolveFrame,wrestler,makePortraitHead,beginNameTags,queueNameTag,flushNameTags,presentationFrame,bridgePose,handoverStart,pinKind,pinFrames,impactCues,fatiguePose,matPose,outsideChoreo,topChoreo,arenaZone,environmentFrame,R,neutral};
+window.RingAnimationLab={descriptor,build,at,hitStopTime,hitStopActive,hitStopPlan,cuePlaybackTime,impactFX,paintImpactFX,audit,skeleton,contactSolve,resolveFrame,wrestler,makePortraitHead,paintPortraitHead,presentationFrame,bridgePose,handoverStart,pinKind,pinFrames,impactCues,fatiguePose,matPose,outsideChoreo,topChoreo,arenaZone,environmentFrame,R,neutral};
 let drawRequest=null;
 function requestDraw(){if(!document.hidden&&drawRequest===null)drawRequest=requestAnimationFrame(draw);}
 function draw(now){
@@ -2515,8 +2483,8 @@ function draw(now){
  const f=anim?at(anim,poseProgress):neutral(),resolved=resolveFrame(f,anim?.desc.clip),{a,d,residual:err}=resolved;backdrop(now,null,softenEnvironment(environmentFrame(anim,f,resolved,poseProgress)));
  const fx=impactFX(anim,progress,!!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);paintImpactFX(fx,'mat');
  const lead=anim?.lead||'w';const arr=[{s:a,side:lead},{s:d,side:other(lead)}].sort((a,b)=>a.s.ground.y-b.s.ground.y);
- const inside=q=>arenaZone(q.s.r)==='ring';beginNameTags();
- for(const q of arr.filter(inside))wrestler(q.s,q.side);paintImpactFX(fx,'ring');frontRopes();for(const q of arr.filter(q=>!inside(q)))wrestler(q.s,q.side);paintImpactFX(fx,'outside');flushNameTags();
+ const inside=q=>arenaZone(q.s.r)==='ring';
+ for(const q of arr.filter(inside))wrestler(q.s,q.side);paintImpactFX(fx,'ring');frontRopes();for(const q of arr.filter(q=>!inside(q)))wrestler(q.s,q.side);paintImpactFX(fx,'outside');
  if(anim){$('stage').textContent=f.stage;$('elapsed').textContent=(anim.duration*progress/1000).toFixed(2)+' s';$('scrub').value=String(Math.round(progress*1000));$('contact').textContent=f.contact?'Contact target: '+f.contact+' · '+(f.contact==='strike'?'nearest limb distance ':'reach residual ')+err.toFixed(1)+' px (raw '+resolved.raw.toFixed(1)+')'+(err>2?' — review':''):'No active contact constraint';}
  if(playing)requestDraw();
 }

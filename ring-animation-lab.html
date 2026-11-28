@@ -54,7 +54,7 @@ h2{background:#203568;color:#9ed9ea;padding:7px 9px;font-size:12px;letter-spacin
 <label>Your wrestler<select id="worker"></select></label><label>Opponent<select id="opponent"></select></label><label>Promotion<select id="promotion"></select></label>
 <label>Layout<select id="plan"></select></label><label>Booked finish<select id="finish"><option value="win_clean">Your wrestler wins</option><option value="lose_clean">Opponent wins</option><option value="win_dirty">Your wrestler wins dirty</option><option value="lose_protected">Your wrestler loses protected</option></select></label>
 <label>Card position<select id="slot"><option value="opener">Opener</option><option value="mid" selected>Mid-card</option><option value="feature">Featured bout</option><option value="main">Main event</option></select></label><label>Rivalry heat<input id="feudHeat" type="number" min="0" max="100" step="1" value="0"></label><label>Seed<input id="seed" type="number" min="1" max="4294967295" step="1" value="2718"></label><label>Minutes<select id="minutes"><option>5</option><option selected>8</option><option>12</option><option>18</option></select></label>
-<label>Entrance incident (lab preview)<select id="entranceIncident"><option value="normal">Normal</option><option value="disco">Wrong CD — disco</option><option value="slow">Wrong CD — slow dance</option><option value="hum">Wrong CD — crowd hums</option><option value="silence">Wrong CD — silence</option><option value="march">Wedding March (preview)</option><option value="choir">Community choir</option><option value="choirBad">Choir in three keys</option><option value="shanty">Choir — sea shanty</option><option value="jingle">Wrong jingle</option></select></label><label>Your corner (lab)<select id="cornerJob"><option value="none">Manager only</option><option value="support">Stablemate — support</option><option value="distract">Stablemate — distraction</option><option value="refbump">Stablemate — referee bump</option><option value="runin">Stablemate — run-in (dirty win)</option></select></label><label>Rival corner<select id="rivalCorner"><option value="auto">Career rules</option><option value="none">None</option></select></label><button id="start" class="primary" disabled>Run match</button><label class="switch"><input type="checkbox" id="auto" checked> Auto decisions</label>
+<label>Entrance incident (lab preview)<select id="entranceIncident"><option value="normal">Normal</option><option value="disco">Wrong CD — disco</option><option value="slow">Wrong CD — slow dance</option><option value="hum">Wrong CD — crowd hums</option><option value="silence">Wrong CD — silence</option><option value="march">Wedding March (preview)</option><option value="choir">Community choir</option><option value="choirBad">Choir in three keys</option><option value="shanty">Choir — sea shanty</option><option value="jingle">Wrong jingle</option></select></label><label>Manager appearance (lab)<select id="managerPortrait"></select></label><label>Your corner (lab)<select id="cornerJob"><option value="none">Manager only</option><option value="support">Stablemate — support</option><option value="distract">Stablemate — distraction</option><option value="refbump">Stablemate — referee bump</option><option value="runin">Stablemate — run-in (dirty win)</option></select></label><label>Rival corner<select id="rivalCorner"><option value="auto">Career rules</option><option value="none">None</option></select></label><button id="start" class="primary" disabled>Run match</button><label class="switch"><input type="checkbox" id="auto" checked> Auto decisions</label>
 </div>
 <div id="error" class="error" role="alert" hidden></div>
 <div class="layout">
@@ -68,7 +68,7 @@ h2{background:#203568;color:#9ed9ea;padding:7px 9px;font-size:12px;letter-spacin
 (function(){'use strict';
 const $=id=>document.getElementById(id);
 const params=new URL(location.href).searchParams,live=params.get('view')==='match';
-const settingKeys=['w','f','promotion','plan','finish','slot','feudHeat','seed','minutes','entranceIncident','cornerJob','rivalCorner','auto','speed','sfx'];
+const settingKeys=['w','f','promotion','plan','finish','slot','feudHeat','seed','minutes','entranceIncident','managerPortrait','cornerJob','rivalCorner','auto','speed','sfx'];
 // The parent is same-origin with the local portrait assets; the game frame
 // remains opaque-origin. Only allow colour samples of known portrait cell URLs.
 function sampleSkinPixels(data){
@@ -106,43 +106,88 @@ function sampleSkinPixels(data){
  // complexion preset or a global brightness correction.
  return '#'+['r','g','b'].map(k=>Math.round(best.near.reduce((n,v)=>n+v[k]*v.w,0)/best.w).toString(16).padStart(2,'0')).join('');
 }
-const HEAD_W=16,HEAD_H=18;
-function portraitHeadPixels(data){
+const HEAD_W=20,HEAD_H=22;
+// The three ages in each group retain their composition. These six
+// deliberately different silhouettes are traced from the source artwork,
+// in the 72x90 sampling coordinate space. Other cells use the general mask.
+const HEAD_GUIDES=[
+ [1,3,0,[[14,35],[14,18],[20,8],[29,3],[42,3],[52,8],[57,18],[58,30],[62,35],[60,43],[55,49],[52,58],[45,66],[36,70],[26,65],[20,58],[17,48],[12,43],[12,36]]],
+ [1,0,0,[[8,30],[13,16],[21,7],[31,3],[43,4],[55,12],[63,25],[66,46],[69,65],[60,68],[51,61],[43,61],[36,69],[26,67],[18,69],[7,68],[10,49]]],
+ [1,6,0,[[9,31],[14,14],[24,6],[36,2],[49,5],[59,12],[64,25],[65,45],[70,70],[58,70],[48,62],[43,68],[29,68],[23,63],[14,70],[3,70],[8,48]]],
+ [3,0,1,[[3,29],[8,16],[14,9],[25,3],[39,0],[56,0],[70,2],[71,12],[64,22],[63,34],[59,43],[52,50],[50,56],[40,62],[30,60],[21,54],[14,47],[8,51],[5,61],[2,58],[3,38]]],
+ [2,3,6,[[9,21],[11,10],[20,4],[34,1],[51,3],[62,9],[65,17],[58,24],[57,33],[60,39],[57,48],[50,57],[39,62],[29,57],[23,51],[17,44],[12,36]]],
+ [1,6,2,[[8,21],[16,9],[25,4],[35,2],[46,5],[55,12],[61,22],[64,35],[65,47],[70,62],[60,66],[53,59],[45,64],[36,69],[27,65],[19,59],[9,64],[2,62],[6,45]]]
+];
+function headGuide(path){
+ const m=/\/(\d{2})-(\d)-(\d)\.webp$/.exec(path||'');if(!m)return null;
+ const [sheet,column,row]=m.slice(1).map(Number);
+ return HEAD_GUIDES.find(([s,c,y])=>sheet===s&&row===y&&column>=c&&column<c+3)?.[3]||null;
+}
+function insideHeadPolygon(x,y,points){
+ let inside=false;
+ for(let i=0,j=points.length-1;i<points.length;j=i++){
+  const [a,b]=points[i],[c,d]=points[j];
+  if((b>y)!==(d>y)&&x<(c-a)*(y-b)/(d-b)+a)inside=!inside;
+ }
+ return inside;
+}
+function portraitHeadPixels(data,path=''){
+ const W=72,H=71,guide=headGuide(path);
  const pixel=(x,y)=>{const i=(y*72+x)*4;return [data[i],data[i+1],data[i+2],data[i+3]];};
  const distance=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2]);
+ // Wider crown and sides than the former oval; taper at the neck without
+ // suppressing longer hair along the sides. The face itself is protected.
+ const shape=[[0,26],[7,31],[17,34],[30,34],[44,32],[55,30],[64,27],[70,22]];
+ function halfWidth(y){for(let i=1;i<shape.length;i++)if(y<=shape[i][0]){const [a,b]=shape[i-1],[c,d]=shape[i];return b+(d-b)*(y-a)/(c-a);}return 22;}
+ const mask=new Uint8Array(W*H),removable=new Uint8Array(W*H);
+ for(let y=0;y<H;y++)for(let x=0;x<W;x++){
+  const i=y*W+x,p=pixel(x,y);
+  if(p[3]<160)continue;
+  const core=x>=20&&x<=52&&y>=17&&y<=54;
+  const envelope=guide?insideHeadPolygon(x+.5,y+.5,guide):Math.abs(x-35.5)<=halfWidth(y);
+  if(!envelope)continue;
+  mask[i]=1;
+  if(guide||core)continue;
+  // Background is removed only if it is connected to an outer edge.
+  // Match the row's side samples, not a global dark-colour key, so black
+  // hair and face paint within the head are not indiscriminately removed.
+  const left=pixel(1,y),right=pixel(70,y),nearLeft=pixel(4,y),nearRight=pixel(67,y);
+  const match=(edge,near)=>edge[3]>=160&&near[3]>=160&&distance(edge,near)<15&&distance(p,edge)<23;
+  if(match(left,nearLeft)||match(right,nearRight))removable[i]=1;
+ }
+ if(!guide){
+  const queue=[];
+  const adjacent=(i,fn)=>{const x=i%W,y=Math.floor(i/W);if(x>0)fn(i-1);if(x<W-1)fn(i+1);if(y>0)fn(i-W);if(y<H-1)fn(i+W);};
+  const remove=i=>{if(mask[i]&&removable[i]){mask[i]=0;queue.push(i);}};
+  for(let i=0;i<mask.length;i++)if(mask[i]&&removable[i]){
+   let boundary=i%W===0||i%W===W-1||i<W||i>=W*(H-1);
+   adjacent(i,j=>{if(!mask[j])boundary=true;});if(boundary)remove(i);
+  }
+  for(let k=0;k<queue.length;k++)adjacent(queue[k],remove);
+  // Keep only the component connected to the central face. Detached
+  // bits of portrait framing must not appear as floating head pixels.
+  const seen=new Uint8Array(mask.length),connected=[];
+  for(let y=24;y<=44;y++)for(let x=27;x<=45;x++){const i=y*W+x;if(mask[i]&&!seen[i]){seen[i]=1;connected.push(i);}}
+  for(let k=0;k<connected.length;k++)adjacent(connected[k],j=>{if(mask[j]&&!seen[j]){seen[j]=1;connected.push(j);}});
+  mask.set(seen);
+ }
  const head=[];
  for(let j=0;j<HEAD_H;j++)for(let i=0;i<HEAD_W;i++){
-  // Crop above the shoulders. Source portraits are framed at 144x180;
-  // this works in their existing 72x90 colour-sampling coordinate space.
-  const x=6+(i+.5)*60/HEAD_W,y=1+(j+.5)*69/HEAD_H;
-  const u=(i+.5-HEAD_W/2)/(HEAD_W/2),v=(j+.5-HEAD_H/2)/(HEAD_H/2);
-  const envelope=u*u+v*v*.92<=1.02;
-  if(!envelope){head.push(-1);continue;}
-  const center=Math.abs(u)<.53&&j>=4&&j<=14;
-  let sums=[0,0,0],n=0;
-  for(let sy=Math.max(0,Math.floor(y)-1);sy<=Math.min(89,Math.floor(y)+1);sy++)
-   for(let sx=Math.max(0,Math.floor(x)-1);sx<=Math.min(71,Math.floor(x)+1);sx++){
-    const p=pixel(sx,sy);if(p[3]<160)continue;
-    if(!center){
-     // Edge strips often contain flat backgrounds or horizontal framing
-     // lines. Only remove a near-identical colour from a locally flat strip.
-     const left=pixel(1,sy),right=pixel(70,sy);
-     const matches=(edge,near)=>edge[3]>=160&&near[3]>=160&&distance(edge,near)<12&&distance(p,edge)<16;
-     if(matches(left,pixel(4,sy))||matches(right,pixel(67,sy)))continue;
-    }
-    n++;for(let k=0;k<3;k++)sums[k]+=p[k];
-   }
-  if(n<3){head.push(-1);continue;}
-  const rgb=sums.map(c=>Math.round(c/n));
-  head.push((rgb[0]<<16)|(rgb[1]<<8)|rgb[2]);
+  const x0=Math.floor(i*W/HEAD_W),x1=Math.ceil((i+1)*W/HEAD_W),y0=Math.floor(j*H/HEAD_H),y1=Math.ceil((j+1)*H/HEAD_H);
+  let n=0,total=0,sums=[0,0,0];
+  for(let y=y0;y<y1;y++)for(let x=x0;x<x1;x++){
+   total++;if(!mask[y*W+x])continue;
+   const p=pixel(x,y);n++;for(let k=0;k<3;k++)sums[k]+=p[k];
+  }
+  if(n<Math.max(2,total*.38)){head.push(-1);continue;}
+  const rgb=sums.map(c=>Math.round(c/n));head.push((rgb[0]<<16)|(rgb[1]<<8)|rgb[2]);
  }
- // Missing or badly cropped assets must not replace the normal face.
- return head.filter(v=>v>=0).length>=90?head:null;
+ return head.filter(v=>v>=0).length>=130?head:null;
 }
-function samplePortrait(img){
+function samplePortrait(img,path){
  const c=document.createElement('canvas');c.width=72;c.height=90;const g=c.getContext('2d',{willReadFrequently:true});g.imageSmoothingEnabled=false;g.drawImage(img,0,0,72,90);
  const data=g.getImageData(0,0,72,90).data;
- return {skin:sampleSkinPixels(data),head:portraitHeadPixels(data)};
+ return {skin:sampleSkinPixels(data),head:portraitHeadPixels(data,path)};
 }
 if(params.get('frame')!=='1'){
  $('shell').hidden=false;const frame=$('frame'),cache=new Map();
@@ -157,11 +202,11 @@ if(params.get('frame')!=='1'){
    return;
   }
   if(d.type!=='ring-skin-request'||typeof d.path!=='string'||!/^assets\/portrait-ages\/cells\/\d{2}-[0-8]-[0-7]\.webp$/.test(d.path)||!Number.isInteger(d.token))return;
-  if(!cache.has(d.path))cache.set(d.path,new Promise(resolve=>{const img=new Image();img.onload=()=>{try{resolve(samplePortrait(img))}catch(_){resolve(null)}};img.onerror=()=>resolve(null);img.src=d.path;}));
+  if(!cache.has(d.path))cache.set(d.path,new Promise(resolve=>{const img=new Image();img.onload=()=>{try{resolve(samplePortrait(img,d.path))}catch(_){resolve(null)}};img.onerror=()=>resolve(null);img.src=d.path;}));
   cache.get(d.path).then(profile=>{if(!profile)cache.delete(d.path);e.source.postMessage({type:'ring-skin-result',token:d.token,path:d.path,skin:profile?.skin||null,head:profile?.head||null},'*');});
  });
  $('shellStatus').textContent=live?'Loading match engine…':'Loading transition inspector…';
- const url=new URL('ring-animation-lab.html',location.href);url.searchParams.set('frame','1');url.searchParams.set('rev','661');
+ const url=new URL('ring-animation-lab.html',location.href);url.searchParams.set('frame','1');url.searchParams.set('rev','663');
  if(live){url.searchParams.set('view','match');for(const key of settingKeys){const value=params.get(key);if(value!==null&&value.length<=80)url.searchParams.set(key,value);}}
  frame.src=url.href;return
 }
@@ -170,7 +215,7 @@ if(live){$('lab').replaceChildren($('matchTemplate').content.cloneNode(true));$(
 if(window.parent===window||window.origin!=='null'){$('error').textContent='Open the lab without the frame parameter.';return}
 const files=live?["ring-entrance-music","ring-entrance-incidents","portrait-age-map","portraits","data","roster-registry","promo-identity","psychology-fuzzy","planning-fuzzy","promo-fuzzy","promo-director","promo-dialogue","promo-semantics","promo-rookie-claims","promo-bank-manifest","promo-bank-loader","planning-dialogue","academy-register","academy","technique-registry","technique-backgrounds","match-catalog","graph-narration","match-graph","match-commentary","match-engine","career","territory","living-world","story","memory","sheets","agents-room","promo-duel","relationships","rivalry","ambitions","booking-office","rival-managers","promotion-business","programmes","approaches","after-bell","ringside","rival-corner","disqualify","stipulations","negotiation-v2","signing","promo-segments","mouthpiece","programme-arcs","outcome","night-report","negotiation-career","ringfax"]:["portraits","data","roster-registry","promo-identity","psychology-fuzzy","promo-dialogue","planning-dialogue","technique-registry","technique-backgrounds","match-catalog","graph-narration","match-graph","match-commentary","match-engine"];
 const fail=e=>{const el=$('error');el.hidden=false;el.textContent=String(e?.stack||e);window.parent.postMessage({type:'ring-error',message:String(e?.message||e)},'*');};
-function load(n){return new Promise((ok,no)=>{const script=document.createElement('script');script.async=false;script.src='assets/js/'+n+'.js'+(n.startsWith('lab-')?'?v=661':'');script.onload=ok;script.onerror=()=>no(Error('Failed to load '+n));document.head.append(script)})}
+function load(n){return new Promise((ok,no)=>{const script=document.createElement('script');script.async=false;script.src='assets/js/'+n+'.js'+(n.startsWith('lab-')?'?v=663':'');script.onload=ok;script.onerror=()=>no(Error('Failed to load '+n));document.head.append(script)})}
 // Dynamically inserted classic scripts with async=false execute in insertion
 // order, even if later downloads finish first. Start all requests together
 // rather than imposing a network round trip on each engine dependency.
