@@ -66,6 +66,10 @@
     job=second.job;
    }else job=winning?'argue':'call';
   }
+  // A stable membership is not an automatic ringside booking. Preserve
+  // the existing interference odds; quiet matches can have a manager or
+  // nobody at all. A separate stable hash keeps the signed sheet stable.
+  if(!job&&hash(c.id+'|rival-attendance')>=.30+between(prof.push,0,1)*.20+Math.min(.15,heat/400))return null;
   const J=job?JOBS[job]:null;
   const at=J?J.window[0]+(J.window[1]-J.window[0])*.6*hash(c.id+'|rival-at|'+job):null;
   return {teamId:t.id,team:t.name,manager:t.manager,second,job,at,window:J?J.window.slice():null,interferes};
@@ -92,8 +96,8 @@
  function push(M,line){M.queue.push(line);M.log.push(line);}
  function announce(M){
   const k=M.rivalCorner;k.announced=true;
-  const who=k.second?.short||k.manager;
-  push(M,say(M,(k.second?`${who} comes out and takes up a spot at the back of ${M.f.short}’s corner.`:`${k.manager} walks down to ${M.f.short}’s corner with a clipboard and an opinion.`),'story',{who:'pbp'}));
+  if(k.second)push(M,say(M,`${k.second.short} comes out and takes up a spot at the back of ${M.f.short}’s corner.`,'story',{who:'pbp'}));
+  else push(M,say(M,`${k.manager} is at ringside in ${M.f.short}’s corner.`,'story',{who:'pbp'}));
  }
  function fire(M){
   const k=M.rivalCorner,J=JOBS[k.job],f=M.f,w=M.w;
@@ -129,7 +133,7 @@
  Mx.next=function(M){
   try{
    const k=M?.rivalCorner;
-   if(k&&k.job&&M.stage!=='entrance'&&!k.announced)announce(M);
+   if(k&&M.stage!=='entrance'&&!k.announced)announce(M);
    if(k&&k.job&&k.at!=null&&!k.fired&&!M.queue.length&&!M.decision&&(M.stage==='finish'||(M.stage==='live'&&M.t/Math.max(1,M.len)>=k.at)))fire(M);
   }catch(e){G.reportError?.('rival-corner/in-match',e)}
   return originalNext.call(this,M);
