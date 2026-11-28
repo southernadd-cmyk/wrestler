@@ -17,11 +17,15 @@ let nearFlash=null,lastNearFlash=-Infinity,seenNearFlash=new WeakSet(),nearFlash
 let audience=seating(null);let skinToken=0,warmToken=0;const skinRequests=new Map(),warmedPaths=new Set();
 if(typeof window.addEventListener==='function')window.addEventListener('message',e=>{
  if(e.source!==window.parent||e.origin==='null'||e.data?.type!=='ring-skin-result')return;
- const p=skinRequests.get(e.data.token);if(!p)return;
+ const p=skinRequests.get(e.data.token);if(!p||e.data.path!==p.path)return;
  skinRequests.delete(e.data.token);clearTimeout(p.timeout);
- if(world[p.side]===p.actor&&/^#[0-9a-f]{6}$/i.test(e.data.skin||'')){
-  p.actor.look.skin=e.data.skin;p.actor.look.skinSource='displayed portrait';$(p.side+'Portrait').title='Ring skin colour sampled from this portrait';
- }else if(world[p.side]===p.actor)$(p.side+'Portrait').title='No reliable portrait skin sample; using appearance palette';
+ if(world[p.side]===p.actor&&p.actor.look.portraitPath===p.path){
+  const look=p.actor.look,head=rig.makePortraitHead(e.data.head);
+  if(/^#[0-9a-f]{6}$/i.test(e.data.skin||'')){look.skin=e.data.skin;look.skinSource='displayed portrait';}
+  if(head){look.portraitHead=head;look.headSource='displayed portrait';}
+  if(p.img)p.img.title=head?'Ring head sampled from this exact portrait':look.skinSource==='displayed portrait'?'Portrait skin colour; fallback head':'Portrait sample unavailable; using appearance palette';
+  requestDraw();
+ }
  p.resolve();
 });
 function warmSelectedPortraits(){
@@ -39,18 +43,20 @@ function assignLook(side,worker){
  const a=world[side],portraits=window.OfficePortraits,model={...worker,key:'wrestler:'+worker.id,type:'wrestler'};
  a.look=wrestlerLook(worker,side,G.S,E);
  const img=$(side+'Portrait'),portraitPath=a.look.portraitPath;
- img.hidden=false;img.title='Ring skin colour from appearance palette';
+ img.hidden=false;img.title='Ring appearance from fallback palette';
  const fallback=()=>{img.onerror=()=>{img.hidden=true};try{img.src=portraits.asData(model)}catch(_){img.hidden=true}};
  img.onerror=fallback;
  if(!portraitPath){fallback();return Promise.resolve();}
  img.src=portraitPath;
- // Sample the exact image being displayed, even when appearance metadata
- // exists or a mask is present. The neck can provide an exposed skin tone.
+ return requestPortraitLook(a,img);
+}
+function requestPortraitLook(a,img=null){
+ const path=a.look?.portraitPath;if(!path)return Promise.resolve();
  return new Promise(resolve=>{
-  const token=++skinToken;
-  const timeout=setTimeout(()=>{skinRequests.delete(token);if(world[side]===a)img.title='Portrait sample unavailable; using appearance palette';resolve();},1800);
-  skinRequests.set(token,{side,actor:a,resolve,timeout});
-  window.parent.postMessage({type:'ring-skin-request',token,path:portraitPath},'*');
+  const token=++skinToken,side=a.side;
+  const timeout=setTimeout(()=>{skinRequests.delete(token);if(world[side]===a&&img)img.title='Portrait sample unavailable; using appearance palette';resolve();},1800);
+  skinRequests.set(token,{side,actor:a,resolve,timeout,path,img});
+  window.parent.postMessage({type:'ring-skin-request',token,path},'*');
  });
 }
 
@@ -516,10 +522,11 @@ function start(){
  const entranceSheet={entrance:[...(M.o.sheet?.entrance||[]),...preview]};entranceCues=incident.resolve(entranceSheet,w,f);
  for(const line of preview)E.note(M,line);
  sfx.prepareThemes(w,f,entranceCues);for(const p of skinRequests.values()){clearTimeout(p.timeout);p.resolve();}skinRequests.clear();const skinReady=[];for(const [side,actor] of [['w',w],['f',f]]){skinReady.push(assignLook(side,actor));$(side+'Name').textContent=actor.name;$(side+'Style').textContent=actor.style;}
+ for(const a of Object.values(cornerActors))if(!a.manager)skinReady.push(requestPortraitLook(a));
  $('venue').textContent=p.name+' • '+p.venue;$('control').textContent='Neutral';$('physical').textContent='Zones: entrance / entrance';phase('Entrances');setStatus('Making their way to the ring','Production match engine • seed '+seed);stats('00:00');
  const ids=[w,f].map(x=>window.OfficePromoIdentity?.bankId?.(x)||x.id);
  Promise.resolve(window.OfficePromoBanks?.load(ids)||[]).then(b=>{if(gen===current&&Array.isArray(b))banks=b;}).catch(()=>{});
- // Resolve both swatches before the first entrance. The timeout prevents
+ // Resolve portrait profiles before the first entrance. The timeout prevents
  // missing images or a blocked message from stalling the match.
  $('start').disabled=true;$('pause').disabled=true;$('step').disabled=true;$('skipEntrances').disabled=true;requestDraw();
  Promise.all(skinReady).then(()=>{if(gen!==current)return;active=true;paused=reducedMotion()||document.hidden;hiddenResume=document.hidden&&!reducedMotion();rigPausedAt=paused?performance.now():null;resumeDelay=50;sfx.run(!paused);$('pause').textContent=paused?'Resume':'Pause';$('pause').disabled=false;$('step').disabled=false;$('skipEntrances').disabled=false;if(paused)setStatus('Ready for the entrances','Paused — use Step or Resume to begin.');else schedule(50);requestDraw();});

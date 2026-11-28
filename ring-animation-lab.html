@@ -106,9 +106,43 @@ function sampleSkinPixels(data){
  // complexion preset or a global brightness correction.
  return '#'+['r','g','b'].map(k=>Math.round(best.near.reduce((n,v)=>n+v[k]*v.w,0)/best.w).toString(16).padStart(2,'0')).join('');
 }
+const HEAD_W=16,HEAD_H=18;
+function portraitHeadPixels(data){
+ const pixel=(x,y)=>{const i=(y*72+x)*4;return [data[i],data[i+1],data[i+2],data[i+3]];};
+ const distance=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2]);
+ const head=[];
+ for(let j=0;j<HEAD_H;j++)for(let i=0;i<HEAD_W;i++){
+  // Crop above the shoulders. Source portraits are framed at 144x180;
+  // this works in their existing 72x90 colour-sampling coordinate space.
+  const x=6+(i+.5)*60/HEAD_W,y=1+(j+.5)*69/HEAD_H;
+  const u=(i+.5-HEAD_W/2)/(HEAD_W/2),v=(j+.5-HEAD_H/2)/(HEAD_H/2);
+  const envelope=u*u+v*v*.92<=1.02;
+  if(!envelope){head.push(-1);continue;}
+  const center=Math.abs(u)<.53&&j>=4&&j<=14;
+  let sums=[0,0,0],n=0;
+  for(let sy=Math.max(0,Math.floor(y)-1);sy<=Math.min(89,Math.floor(y)+1);sy++)
+   for(let sx=Math.max(0,Math.floor(x)-1);sx<=Math.min(71,Math.floor(x)+1);sx++){
+    const p=pixel(sx,sy);if(p[3]<160)continue;
+    if(!center){
+     // Edge strips often contain flat backgrounds or horizontal framing
+     // lines. Only remove a near-identical colour from a locally flat strip.
+     const left=pixel(1,sy),right=pixel(70,sy);
+     const matches=(edge,near)=>edge[3]>=160&&near[3]>=160&&distance(edge,near)<12&&distance(p,edge)<16;
+     if(matches(left,pixel(4,sy))||matches(right,pixel(67,sy)))continue;
+    }
+    n++;for(let k=0;k<3;k++)sums[k]+=p[k];
+   }
+  if(n<3){head.push(-1);continue;}
+  const rgb=sums.map(c=>Math.round(c/n));
+  head.push((rgb[0]<<16)|(rgb[1]<<8)|rgb[2]);
+ }
+ // Missing or badly cropped assets must not replace the normal face.
+ return head.filter(v=>v>=0).length>=90?head:null;
+}
 function samplePortrait(img){
  const c=document.createElement('canvas');c.width=72;c.height=90;const g=c.getContext('2d',{willReadFrequently:true});g.imageSmoothingEnabled=false;g.drawImage(img,0,0,72,90);
- return sampleSkinPixels(g.getImageData(0,0,72,90).data);
+ const data=g.getImageData(0,0,72,90).data;
+ return {skin:sampleSkinPixels(data),head:portraitHeadPixels(data)};
 }
 if(params.get('frame')!=='1'){
  $('shell').hidden=false;const frame=$('frame'),cache=new Map();
@@ -124,10 +158,10 @@ if(params.get('frame')!=='1'){
   }
   if(d.type!=='ring-skin-request'||typeof d.path!=='string'||!/^assets\/portrait-ages\/cells\/\d{2}-[0-8]-[0-7]\.webp$/.test(d.path)||!Number.isInteger(d.token))return;
   if(!cache.has(d.path))cache.set(d.path,new Promise(resolve=>{const img=new Image();img.onload=()=>{try{resolve(samplePortrait(img))}catch(_){resolve(null)}};img.onerror=()=>resolve(null);img.src=d.path;}));
-  cache.get(d.path).then(skin=>{if(!skin)cache.delete(d.path);e.source.postMessage({type:'ring-skin-result',token:d.token,skin},'*');});
+  cache.get(d.path).then(profile=>{if(!profile)cache.delete(d.path);e.source.postMessage({type:'ring-skin-result',token:d.token,path:d.path,skin:profile?.skin||null,head:profile?.head||null},'*');});
  });
  $('shellStatus').textContent=live?'Loading match engine…':'Loading transition inspector…';
- const url=new URL('ring-animation-lab.html',location.href);url.searchParams.set('frame','1');url.searchParams.set('rev','660');
+ const url=new URL('ring-animation-lab.html',location.href);url.searchParams.set('frame','1');url.searchParams.set('rev','661');
  if(live){url.searchParams.set('view','match');for(const key of settingKeys){const value=params.get(key);if(value!==null&&value.length<=80)url.searchParams.set(key,value);}}
  frame.src=url.href;return
 }
@@ -136,7 +170,7 @@ if(live){$('lab').replaceChildren($('matchTemplate').content.cloneNode(true));$(
 if(window.parent===window||window.origin!=='null'){$('error').textContent='Open the lab without the frame parameter.';return}
 const files=live?["ring-entrance-music","ring-entrance-incidents","portrait-age-map","portraits","data","roster-registry","promo-identity","psychology-fuzzy","planning-fuzzy","promo-fuzzy","promo-director","promo-dialogue","promo-semantics","promo-rookie-claims","promo-bank-manifest","promo-bank-loader","planning-dialogue","academy-register","academy","technique-registry","technique-backgrounds","match-catalog","graph-narration","match-graph","match-commentary","match-engine","career","territory","living-world","story","memory","sheets","agents-room","promo-duel","relationships","rivalry","ambitions","booking-office","rival-managers","promotion-business","programmes","approaches","after-bell","ringside","rival-corner","disqualify","stipulations","negotiation-v2","signing","promo-segments","mouthpiece","programme-arcs","outcome","night-report","negotiation-career","ringfax"]:["portraits","data","roster-registry","promo-identity","psychology-fuzzy","promo-dialogue","planning-dialogue","technique-registry","technique-backgrounds","match-catalog","graph-narration","match-graph","match-commentary","match-engine"];
 const fail=e=>{const el=$('error');el.hidden=false;el.textContent=String(e?.stack||e);window.parent.postMessage({type:'ring-error',message:String(e?.message||e)},'*');};
-function load(n){return new Promise((ok,no)=>{const script=document.createElement('script');script.async=false;script.src='assets/js/'+n+'.js'+(n.startsWith('lab-')?'?v=660':'');script.onload=ok;script.onerror=()=>no(Error('Failed to load '+n));document.head.append(script)})}
+function load(n){return new Promise((ok,no)=>{const script=document.createElement('script');script.async=false;script.src='assets/js/'+n+'.js'+(n.startsWith('lab-')?'?v=661':'');script.onload=ok;script.onerror=()=>no(Error('Failed to load '+n));document.head.append(script)})}
 // Dynamically inserted classic scripts with async=false execute in insertion
 // order, even if later downloads finish first. Start all requests together
 // rather than imposing a network round trip on each engine dependency.
