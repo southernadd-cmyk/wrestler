@@ -1219,7 +1219,7 @@ function handoverStart(anim,previous,swap){
  start.contact=previous.contact||'';start.strength=previous.strength??1;
  start.owner=swap?((previous.owner||'a')==='a'?'d':'a'):(previous.owner||'a');
  start.contactClip=previous.contactClip;
- if(!anim.officiating){anim.duration=anim.desc.duration;anim.outsideEnd=false;groundChoreo(anim);outsideChoreo(anim);}
+ if(!anim.officiating&&anim.to){anim.duration=anim.desc.duration;anim.outsideEnd=false;groundChoreo(anim);outsideChoreo(anim);}
 }
 let anim=null,progress=0,playing=false,last=0;
 function fillSelect(el,values,preferred){el.replaceChildren();for(const n of values){const o=document.createElement('option');o.value=n.id;o.textContent=title(n)+' · '+n.id;el.append(o)}if(values.some(n=>n.id===preferred))el.value=preferred}
@@ -1622,7 +1622,7 @@ function officiateLine(l,now){
 }
 function floorLine(l,now){
  const t=l.text||'';
- if(!rigAnim||!M)return 0;
+ if(!rigAnim||!M||!rigAnim.to)return 0;
  const f=rigFrameAt(now),outside=rig.arenaZone(f.a)!=='ring'||rig.arenaZone(f.d)!=='ring';
  if(!outside)return 0;
  const count=/referee (?:is up to|has reached|reaches) (six|eight|[0-9]+)/i.exec(t)||/rolls in at (eight)/i.exec(t);
