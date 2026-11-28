@@ -208,7 +208,7 @@ function cameraTransform(resolved,strength,W=480,H=272,reduced=false){
  strength=Math.max(0,Math.min(1,strength));
  const boxes=[resolved.a,resolved.d].map(s=>{
   const pts=[s.hip,s.shoulder,s.head,...s.arms.flat(),...s.legs.flat(),s.ground];
-  return {left:Math.min(s.ground.x-34,...pts.map(p=>p.x-8)),right:Math.max(s.ground.x+34,...pts.map(p=>p.x+8)),top:Math.min(...pts.map(p=>p.y-8)),bottom:Math.max(s.ground.y+17,...pts.map(p=>p.y+8))};
+  return {left:Math.min(s.ground.x-46,...pts.map(p=>p.x-8)),right:Math.max(s.ground.x+46,...pts.map(p=>p.x+8)),top:Math.min(...pts.map(p=>p.y-8)),bottom:Math.max(s.ground.y+17,...pts.map(p=>p.y+8))};
  });
  const left=Math.min(...boxes.map(q=>q.left)),right=Math.max(...boxes.map(q=>q.right)),top=Math.min(...boxes.map(q=>q.top)),bottom=Math.max(...boxes.map(q=>q.bottom));
  if(![left,right,top,bottom].every(Number.isFinite)||left<0||right>W||top<0||bottom>H)return neutral;
