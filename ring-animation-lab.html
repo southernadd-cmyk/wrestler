@@ -261,6 +261,20 @@ function paintSpectator(x,y,person,mood,now,draw){
  }else if(pose.pose==='boo'){line(x+4,y+3,x+7,y-3,shirt,3);rect(x+6,y-4,3,3,skin);}
  else if(pose.pose==='lean'){line(x-4,y+3,x-2,y+7,shirt,2);line(x+4,y+3,x+2,y+7,shirt,2);}
 }
+// Rendering-only deflection, with fixed endpoints and local damping.
+function environmentShape(p,q,focus,amount,draw,color,width=1){
+ const dx=q[0]-p[0],dy=q[1]-p[1],len=Math.hypot(dx,dy)||1;
+ const points=[];for(let i=0;i<=14;i++){
+  const t=i/14,bend=Math.sin(Math.PI*t)*Math.exp(-Math.pow((t-focus)/.23,2))*amount;
+  points.push([p[0]+dx*t-dy/len*bend,p[1]+dy*t+dx/len*bend]);
+ }
+ for(let i=1;i<points.length;i++)draw(...points[i-1],...points[i],color,width);
+}
+function environmentPaint(env,kind,key,level,p,q,draw,color,width=1){
+ const c=env?.[kind];if(!c||c.key!==key){draw(...p,...q,color,width);return;}
+ const factor=kind==='rope'?(level===c.level?1:.26):1;
+ environmentShape(p,q,c.focus,c.amount*factor,draw,color,width);
+}
 function boot(){
 if(live){$('lab').replaceChildren($('matchTemplate').content.cloneNode(true));$('lab').className='match-mode';}
 const E=window.OfficeMatch,G=E.GRAPH,A=G.A,nodes=Object.values(A),canvas=$('arena'),ctx=canvas.getContext('2d');ctx.imageSmoothingEnabled=false;
@@ -287,7 +301,9 @@ function makeLook(worker,side){
  return {base,skin,hair,hairStyle:look?.hair||'crop',beard:look?.beard,mask:look?.headwear==='mask',presentation:look?.presentation,build:Math.max(.83,Math.min(1.25,kg/82)),skinSource:'appearance palette'};
 }
 function crowdPerson(x,y,i,now,mood){paintSpectator(x,y,audience.people[i],mood,now,{rect,line});}
-function backdrop(now,mood=null){
+let environmentVisual=null;
+function backdrop(now,mood=null,env=null){
+ environmentVisual=env;
  const p=pal(),v=venueProfile(M);mood=mood||crowdMood(now,M?.crowd,null,v);
  rect(0,0,W,H,'#111827');venueArchitecture(M,p,{rect,line,poly,label});
  // Entrance stage with theatre curtain and small overhead sign.
@@ -303,7 +319,7 @@ function backdrop(now,mood=null){
   else{rect(x-5,y-2,10,8,v.seat);rect(x-4,y-3,8,2,shade(v.seat,23));rect(x-4,y+6,8,2,'#1b222c');}
  });
  // Safety barrier: rail, uprights, lower rail.
- for(const x of [181,798]){worldLine(x,135,x,480,'#161d29',4);worldLine(x,135,x,480,v.rail,2,3);for(let y=140;y<480;y+=40){const t=point(x,y);rect(t[0]-1,t[1]-5,3,7,'#6e7781');}}
+ for(const x of [181,798]){const key=x===181?'left':'right';environmentPaint(environmentVisual,'rail',key,0,point(x,135),point(x,480),line,'#161d29',4);environmentPaint(environmentVisual,'rail',key,0,point(x,135,3),point(x,480,3),line,v.rail,2);for(let y=140;y<480;y+=40){const t=point(x,y);rect(t[0]-1,t[1]-5,3,7,'#6e7781');}}
  worldLine(181,480,798,480,'#161d29',4);worldLine(181,480,798,480,v.rail,2,3);
  for(let x=195;x<800;x+=38){const t=point(x,480);rect(t[0]-1,t[1]-5,3,7,'#6e7781');}
  // Commentary desk and timekeeper, on opposite sides of the ring.
@@ -318,7 +334,12 @@ function backdrop(now,mood=null){
  poly([bl,br,[br[0],br[1]+16],[bl[0],bl[1]+16]],p.skirt);
  faceRect(280,151,690,413,p.mat);faceRect(289,160,681,404,p.matHi);
  // Fine fabric seams and a subtle ring centre mark.
- for(let y=177;y<402;y+=29)worldLine(294,y,677,y,shade(p.matHi,-9));
+ for(let y=177;y<402;y+=29){
+  const a=point(294,y),b=point(677,y),m=environmentVisual?.mat;
+  if(m&&Math.abs(a[1]-m.y)<29)environmentShape(a,b,Math.max(0,Math.min(1,(m.x-a[0])/(b[0]-a[0]))),m.amount*(1-Math.abs(a[1]-m.y)/29),line,shade(p.matHi,-9));
+  else line(...a,...b,shade(p.matHi,-9));
+ }
+ const flex=environmentVisual?.mat;if(flex){const radius=12+flex.phase*22;ctx.save();ctx.globalAlpha=Math.max(0,.28*(1-flex.phase)*flex.power);ellipse(flex.x,flex.y+1,radius,3+flex.phase*5,shade(p.matHi,-22));ctx.restore();}
  const center=point(485,284);
  if(v.kind==='warehouse'){for(let k=0;k<5;k++)line(center[0]-37+k*15,center[1]+15,center[0]-25+k*15,center[1]+15,v.mark,2);}
  else if(v.kind==='club'){line(center[0]-37,center[1]-9,center[0]-18,center[1]-9,v.mark,2);line(center[0]+18,center[1]+11,center[0]+37,center[1]+11,v.mark,2);}
@@ -328,13 +349,13 @@ function backdrop(now,mood=null){
  label(v.short,240,bl[1]+12,v.light,10);
  for(let x=bl[0]+6;x<br[0]-5;x+=12)line(x,bl[1]+3,x,bl[1]+15,shade(p.skirt,-8));
  // Steps actually align with the existing engine's entrance route.
- for(let z=0;z<3;z++)faceRect(248+z*8,390,279,428-z*8,['#65707e','#89949b','#acb4b6'][z],z*3);
+ for(let z=0;z<3;z++){const bump=environmentVisual?.steps||0;faceRect(248+z*8+bump,390,279+bump,428-z*8,['#65707e','#89949b','#acb4b6'][z],z*3);}
  // Back and side ropes. Front ropes are layered over the athletes.
- for(let z=5;z<=21;z+=8){worldLine(280,151,690,151,'#574c46',2,z-1);const rope=v.rope[(z-5)/8];worldLine(280,151,690,151,rope,1,z);worldLine(280,151,280,413,rope,1,z);worldLine(690,151,690,413,rope,1,z);}
+ for(let z=5;z<=21;z+=8){const rope=v.rope[(z-5)/8];environmentPaint(environmentVisual,'rope','back',z,point(280,151,z-1),point(690,151,z-1),line,'#574c46',2);environmentPaint(environmentVisual,'rope','back',z,point(280,151,z),point(690,151,z),line,rope);environmentPaint(environmentVisual,'rope','left',z,point(280,151,z),point(280,413,z),line,rope);environmentPaint(environmentVisual,'rope','right',z,point(690,151,z),point(690,413,z),line,rope);}
  for(const x of [280,690])post(x,151);
 }
-function post(x,y){const p=point(x,y),c=venueProfile(M).post[x===280?0:1];rect(p[0]-3,p[1]-25,6,28,'#171c26');rect(p[0]-2,p[1]-25,4,26,c);rect(p[0]-1,p[1]-25,1,26,shade(c,35));for(let z=5;z<=21;z+=8){rect(p[0]-4,p[1]-z-2,8,4,'#191e29');rect(p[0]-3,p[1]-z-2,6,3,shade(c,15));}}
-function frontRopes(){const v=venueProfile(M);for(let z=5;z<=21;z+=8){worldLine(280,413,690,413,'#514b48',2,z-1);worldLine(280,413,690,413,v.rope[(z-5)/8],1,z);}post(280,413);post(690,413);}
+function post(x,y){const p=point(x,y),c=venueProfile(M).post[x===280?0:1];rect(p[0]-3,p[1]-25,6,28,'#171c26');rect(p[0]-2,p[1]-25,4,26,c);rect(p[0]-1,p[1]-25,1,26,shade(c,35));for(let z=5;z<=21;z+=8){const e=environmentVisual?.post,key=(x===280?'left':'right')+'-'+(y===151?'back':'front'),offset=e?.key===key?e.amount*(x===280?1:-1):0;rect(p[0]-4+offset,p[1]-z-2,8,4,'#191e29');rect(p[0]-3+offset,p[1]-z-2,6,3,shade(c,15));}}
+function frontRopes(){const v=venueProfile(M);for(let z=5;z<=21;z+=8){environmentPaint(environmentVisual,'rope','front',z,point(280,413,z-1),point(690,413,z-1),line,'#514b48',2);environmentPaint(environmentVisual,'rope','front',z,point(280,413,z),point(690,413,z),line,v.rope[(z-5)/8]);}post(280,413);post(690,413);}
 
 const clamp=(v,a=0,b=1)=>Math.max(a,Math.min(b,v)),mix=(a,b,t)=>a+(b-a)*t,ease=t=>t*t*(3-2*t);
 const title=n=>n.name||n.id.replaceAll('_',' ').replace(/^./,s=>s.toUpperCase());
@@ -1038,6 +1059,41 @@ function topChoreo(anim,event=null,lead=anim.lead){
  }
  anim.seq=[source,...seq];anim.duration=duration;anim.topEnd=true;return anim;
 }
+function environmentFrame(anim,frame,resolved,progress){
+ const out={rope:null,post:null,rail:null,steps:0,mat:null};
+ if(!anim||!frame||!resolved)return out;
+ const n=anim.to||{},id=n.counterOf||n.blockOf||n.id||'',clip=anim.desc?.clip||'',stage=frame.stage||'',elapsed=clamp(progress)*anim.duration;
+ const points=[resolved.a,resolved.d],near=(sk)=>{const p=arenaWorld(sk.r);const choices=[{key:'left',d:Math.abs(p.x-280),focus:(p.y-151)/262,sign:1},{key:'right',d:Math.abs(p.x-690),focus:(p.y-151)/262,sign:-1},{key:'back',d:Math.abs(p.y-151),focus:(p.x-280)/410,sign:-1},{key:'front',d:Math.abs(p.y-413),focus:(p.x-280)/410,sign:1}];return choices.sort((a,b)=>a.d-b.d)[0];};
+ const damp=(age,life)=>age<0||age>life?0:Math.exp(-age/(life*.30))*Math.cos(age*.027);
+ const nearest=points.map(sk=>({sk,...near(sk)})).sort((a,b)=>a.d-b.d)[0];
+ const ropeAction=/rope|springboard|climb|turnbuckle|apron|rebound|whip/.test(id+' '+clip+' '+stage.toLowerCase())||points.some(sk=>sk.r.z>=5&&sk.r.z<=21&&near(sk).d<12);
+ if(ropeAction&&nearest.d<65){
+  const p=nearest.sk.r,level=p.z>=17?21:p.z>=9?13:/crawl|break|choke|bottom|slide|beneath/i.test(id+' '+stage)?5:21;
+  const force=clamp(1-nearest.d/65)*(/grip|plant|balance|step|climb/i.test(stage)?2.2:5.5);
+  out.rope={key:nearest.key,focus:clamp(nearest.focus,.08,.92),level,amount:nearest.sign*force};
+ }
+ if(!n.blockOf){
+  const cues=anim.seq.filter(q=>/barricade impact|drive into barricade|drive against ring post|impact beside steps|drive into steps|corner action|turnbuckle impact|rebound|compress rope/i.test(q.stage||''));
+  for(const q of cues){
+   const age=elapsed-q.t*anim.duration,w=damp(age,520);if(!w)continue;
+   const sk=skeleton(q[(q.owner||'a')==='d'?'a':'d']),p=arenaWorld(sk.r);
+   if(/barricade/.test(q.stage.toLowerCase())&&/barricade|floor_counter/.test(id)){
+    out.rail={key:p.x<485?'left':'right',focus:clamp((p.y-135)/345,.08,.92),amount:(p.x<485?1:-1)*8*w};
+   }else if(/steps/.test(q.stage.toLowerCase())&&id==='os_steps')out.steps=3*w;
+   else if(/post|corner action|turnbuckle impact/.test(q.stage.toLowerCase())){
+    out.post={key:(p.x<485?'left':'right')+'-'+(p.y<282?'back':'front'),amount:2.4*w};
+   }else if(/rebound|compress rope/i.test(q.stage)){
+    const e=near(skeleton(q.a));out.rope={key:e.key,focus:clamp(e.focus,.08,.92),level:/springboard/.test(id)?13:21,amount:e.sign*6*w};
+   }
+  }
+ }
+ for(const c of anim.impacts||impactCues(anim,n)){
+  if(c.kind!=='landing')continue;
+  const age=elapsed-c.t*anim.duration,w=damp(age,420);if(!w)continue;
+  const sk=resolved[c.victim];if(sk&&arenaZone(sk.r)==='ring'&&sk.r.z<3)out.mat={x:sk.ground.x,y:sk.ground.y,amount:2.5*c.power*w,phase:age/420,power:c.power};
+ }
+ return out;
+}
 function build(from,to,lead='w'){
  const desc=descriptor(to),src=state(from),end=state(to),reversed=!!to.reverse;
  let frames=desc&&core(desc.clip,desc.grip);
@@ -1361,7 +1417,7 @@ function match(n,q){return (n.id+' '+title(n)).toLowerCase().includes(q)}
 function refreshSources(){const q=$('filter').value.trim().toLowerCase(),edge=$('mode').value==='edge',old=$('from').value;let list=edge?nodes.filter(n=>n.next.length&&(!q||match(n,q)||n.next.some(([id])=>match(A[id],q)))):nodes;fillSelect($('from'),list,old||'lockup');$('from').disabled=!edge;refreshTargets()}
 function refreshTargets(){const q=$('filter').value.trim().toLowerCase(),edge=$('mode').value==='edge',from=A[$('from').value],old=$('to').value;let list=edge?(from?.next||[]).map(([id])=>A[id]):nodes;if(q){const filtered=list.filter(n=>match(n,q));if(filtered.length||!edge)list=filtered}fillSelect($('to'),list,old||'sx_vertical');select()}
 function select(){const edge=$('mode').value==='edge',from=edge?A[$('from').value]:null,to=A[$('to').value];playing=false;progress=0;last=0;
- anim=to&&(!edge||from?.next.some(([id])=>id===to.id))?build(from,to,$('lead').value):null;$('pause').textContent='Pause';$('play').disabled=!anim;$('pause').disabled=!anim;$('scrub').disabled=!anim;
+ anim=to&&(!edge||from?.next.some(([id])=>id===to.id))?build(from,to,$('lead').value):null;if(anim)anim.impacts=impactCues(anim,to);$('pause').textContent='Pause';$('play').disabled=!anim;$('pause').disabled=!anim;$('scrub').disabled=!anim;
  if(!to){$('clipName').textContent='No matching nodes';$('kind').textContent='Change the filter';$('state').textContent='';$('line').textContent='';return}
  $('clipName').textContent=(from?title(from)+' → ':'')+title(to);
  const lead=$('lead').value==='w'?'Gold':'Blue',defender=lead==='Gold'?'Blue':'Gold';$('line').textContent=to.lines[0].replaceAll('{A}',lead).replaceAll('{D}',defender).replaceAll('{W}','Gold').replaceAll('{F}','Blue');
@@ -1380,10 +1436,10 @@ function audit(){
  $('coverageText').textContent=custom+' custom-node mappings, '+shared+' shared-node mappings. '+covered+' of '+edges+' authored edges compose a clip. '+invalid+' non-finite sampled poses. '+contactReview+' of '+contactSamples+' sampled contact poses exceed 2 px after bounded correction (before correction: '+rawReview+'; '+contactEdges+' edges need review). '+(missing.length?'Unmapped nodes: '+missing.join(', '):'No unmapped graph nodes.')+' Visual quality is not assessed by this check.';
  return{nodes:nodes.length,edges,custom,shared,covered,invalid,contactSamples,contactReview,rawReview,contactEdges,maxShift,missing};
 }
-window.RingAnimationLab={descriptor,build,at,audit,skeleton,contactSolve,resolveFrame,wrestler,presentationFrame,bridgePose,handoverStart,pinKind,pinFrames,impactCues,fatiguePose,matPose,outsideChoreo,topChoreo,arenaZone,R,neutral};
+window.RingAnimationLab={descriptor,build,at,audit,skeleton,contactSolve,resolveFrame,wrestler,presentationFrame,bridgePose,handoverStart,pinKind,pinFrames,impactCues,fatiguePose,matPose,outsideChoreo,topChoreo,arenaZone,environmentFrame,R,neutral};
 function draw(now){
  if(playing&&anim){if(last)progress+=Math.min(80,now-last)*Number($('speed').value)/anim.duration;last=now;if(progress>=1){if($('loop').checked)progress=0;else{progress=1;playing=false;$('pause').textContent='Resume'}}}
- backdrop(now);const f=anim?at(anim,progress):neutral(),resolved=resolveFrame(f,anim?.desc.clip),{a,d,residual:err}=resolved;
+ const f=anim?at(anim,progress):neutral(),resolved=resolveFrame(f,anim?.desc.clip),{a,d,residual:err}=resolved;backdrop(now,null,environmentFrame(anim,f,resolved,progress));
  const lead=anim?.lead||'w';const arr=[{s:a,side:lead},{s:d,side:other(lead)}].sort((a,b)=>a.s.ground.y-b.s.ground.y);
  const inside=q=>arenaZone(q.s.r)==='ring';
  for(const q of arr.filter(inside))wrestler(q.s,q.side);frontRopes();for(const q of arr.filter(q=>!inside(q)))wrestler(q.s,q.side);
@@ -1644,7 +1700,7 @@ function cornerLine(l){
  // Seconds are backstage until the actual engine announcement.
  for(const key of ['wSecond','fSecond']){
   const a=cornerActors[key];if(!a||a.visible||a.leaving)continue;
-  if(t.startsWith(a.name+' ')&&/comes out|takes up|at ringside|joins|walks down|in the corner|at the back of/i.test(t)){
+  if(t.startsWith(a.name+' ')&&/comes out|takes up|at ringside|joins|walks down|walks out in|in the corner|at the back of/i.test(t)){
    Object.assign(a,{x:484,y:28,tx:484,ty:28});move(key,...cornerHome(a.teamSide,a.cornerIndex),'stand',1550,cornerRoute(a.teamSide));return 1650;
   }
  }
@@ -1725,7 +1781,7 @@ function releaseRig(now=performance.now()){
  rigAnim=null;rigHeld=null;
 }
 function eventFrame(e){
- if(cornerAction&&['distract','runin'].includes(cornerAction.kind)){const a=cornerActors[cornerAction.key];if(a?.visible&&!a.leaving)move(a.side,...cornerHome(a.teamSide,a.cornerIndex),'stand',450);cornerAction=null;}
+ if(cornerAction&&['distract','runin'].includes(cornerAction.kind)){const a=cornerActors[cornerAction.key];if(a?.visible&&!a.leaving)move(a.side,...cornerHome(a.teamSide,a.cornerIndex),'stand',700,[[a.teamSide==='w'?260:710,a.y],[a.teamSide==='w'?260:710,cornerHome(a.teamSide,a.cornerIndex)[1]]]);cornerAction=null;}
  if(Number.isFinite(e.visualCrowd))crowdLevel=e.visualCrowd;
  if(e.visualCondition)visualCondition=e.visualCondition;
  // Scheduled covers have their own narrated count lines. Keep the last
@@ -1992,7 +2048,9 @@ function makeLook(worker,side){
  return {base,skin,hair,hairStyle:look?.hair||'crop',beard:look?.beard,mask:look?.headwear==='mask',presentation:look?.presentation,covered:D.divisionOf(worker.id)==='women',build:Math.max(.83,Math.min(1.25,kg/82))};
 }
 function crowdPerson(x,y,i,now,mood){paintSpectator(x,y,audience.people[i],mood,now,{rect,line});}
-function backdrop(now,mood=null){
+let environmentVisual=null;
+function backdrop(now,mood=null,env=null){
+ environmentVisual=env;
  const p=pal(),v=venueProfile(M);mood=mood||crowdMood(now,M?.crowd,null,v);
  rect(0,0,W,H,'#111827');venueArchitecture(M,p,{rect,line,poly,label});
  // Entrance stage with theatre curtain and small overhead sign.
@@ -2008,7 +2066,7 @@ function backdrop(now,mood=null){
   else{rect(x-5,y-2,10,8,v.seat);rect(x-4,y-3,8,2,shade(v.seat,23));rect(x-4,y+6,8,2,'#1b222c');}
  });
  // Safety barrier: rail, uprights, lower rail.
- for(const x of [181,798]){worldLine(x,135,x,480,'#161d29',4);worldLine(x,135,x,480,v.rail,2,3);for(let y=140;y<480;y+=40){const t=point(x,y);rect(t[0]-1,t[1]-5,3,7,'#6e7781');}}
+ for(const x of [181,798]){const key=x===181?'left':'right';environmentPaint(environmentVisual,'rail',key,0,point(x,135),point(x,480),line,'#161d29',4);environmentPaint(environmentVisual,'rail',key,0,point(x,135,3),point(x,480,3),line,v.rail,2);for(let y=140;y<480;y+=40){const t=point(x,y);rect(t[0]-1,t[1]-5,3,7,'#6e7781');}}
  worldLine(181,480,798,480,'#161d29',4);worldLine(181,480,798,480,v.rail,2,3);
  for(let x=195;x<800;x+=38){const t=point(x,480);rect(t[0]-1,t[1]-5,3,7,'#6e7781');}
  // Commentary desk and timekeeper, on opposite sides of the ring.
@@ -2023,7 +2081,12 @@ function backdrop(now,mood=null){
  poly([bl,br,[br[0],br[1]+16],[bl[0],bl[1]+16]],p.skirt);
  faceRect(280,151,690,413,p.mat);faceRect(289,160,681,404,p.matHi);
  // Fine fabric seams and a subtle ring centre mark.
- for(let y=177;y<402;y+=29)worldLine(294,y,677,y,shade(p.matHi,-9));
+ for(let y=177;y<402;y+=29){
+  const a=point(294,y),b=point(677,y),m=environmentVisual?.mat;
+  if(m&&Math.abs(a[1]-m.y)<29)environmentShape(a,b,Math.max(0,Math.min(1,(m.x-a[0])/(b[0]-a[0]))),m.amount*(1-Math.abs(a[1]-m.y)/29),line,shade(p.matHi,-9));
+  else line(...a,...b,shade(p.matHi,-9));
+ }
+ const flex=environmentVisual?.mat;if(flex){const radius=12+flex.phase*22;ctx.save();ctx.globalAlpha=Math.max(0,.28*(1-flex.phase)*flex.power);ellipse(flex.x,flex.y+1,radius,3+flex.phase*5,shade(p.matHi,-22));ctx.restore();}
  const center=point(485,284);
  if(v.kind==='warehouse'){for(let k=0;k<5;k++)line(center[0]-37+k*15,center[1]+15,center[0]-25+k*15,center[1]+15,v.mark,2);}
  else if(v.kind==='club'){line(center[0]-37,center[1]-9,center[0]-18,center[1]-9,v.mark,2);line(center[0]+18,center[1]+11,center[0]+37,center[1]+11,v.mark,2);}
@@ -2033,13 +2096,13 @@ function backdrop(now,mood=null){
  label(v.short,240,bl[1]+12,v.light,10);
  for(let x=bl[0]+6;x<br[0]-5;x+=12)line(x,bl[1]+3,x,bl[1]+15,shade(p.skirt,-8));
  // Steps actually align with the existing engine's entrance route.
- for(let z=0;z<3;z++)faceRect(248+z*8,390,279,428-z*8,['#65707e','#89949b','#acb4b6'][z],z*3);
+ for(let z=0;z<3;z++){const bump=environmentVisual?.steps||0;faceRect(248+z*8+bump,390,279+bump,428-z*8,['#65707e','#89949b','#acb4b6'][z],z*3);}
  // Back and side ropes. Front ropes are layered over the athletes.
- for(let z=5;z<=21;z+=8){worldLine(280,151,690,151,'#574c46',2,z-1);const rope=v.rope[(z-5)/8];worldLine(280,151,690,151,rope,1,z);worldLine(280,151,280,413,rope,1,z);worldLine(690,151,690,413,rope,1,z);}
+ for(let z=5;z<=21;z+=8){const rope=v.rope[(z-5)/8];environmentPaint(environmentVisual,'rope','back',z,point(280,151,z-1),point(690,151,z-1),line,'#574c46',2);environmentPaint(environmentVisual,'rope','back',z,point(280,151,z),point(690,151,z),line,rope);environmentPaint(environmentVisual,'rope','left',z,point(280,151,z),point(280,413,z),line,rope);environmentPaint(environmentVisual,'rope','right',z,point(690,151,z),point(690,413,z),line,rope);}
  for(const x of [280,690])post(x,151);
 }
-function post(x,y){const p=point(x,y),c=venueProfile(M).post[x===280?0:1];rect(p[0]-3,p[1]-25,6,28,'#171c26');rect(p[0]-2,p[1]-25,4,26,c);rect(p[0]-1,p[1]-25,1,26,shade(c,35));for(let z=5;z<=21;z+=8){rect(p[0]-4,p[1]-z-2,8,4,'#191e29');rect(p[0]-3,p[1]-z-2,6,3,shade(c,15));}}
-function frontRopes(){const v=venueProfile(M);for(let z=5;z<=21;z+=8){worldLine(280,413,690,413,'#514b48',2,z-1);worldLine(280,413,690,413,v.rope[(z-5)/8],1,z);}post(280,413);post(690,413);}
+function post(x,y){const p=point(x,y),c=venueProfile(M).post[x===280?0:1];rect(p[0]-3,p[1]-25,6,28,'#171c26');rect(p[0]-2,p[1]-25,4,26,c);rect(p[0]-1,p[1]-25,1,26,shade(c,35));for(let z=5;z<=21;z+=8){const e=environmentVisual?.post,key=(x===280?'left':'right')+'-'+(y===151?'back':'front'),offset=e?.key===key?e.amount*(x===280?1:-1):0;rect(p[0]-4+offset,p[1]-z-2,8,4,'#191e29');rect(p[0]-3+offset,p[1]-z-2,6,3,shade(c,15));}}
+function frontRopes(){const v=venueProfile(M);for(let z=5;z<=21;z+=8){environmentPaint(environmentVisual,'rope','front',z,point(280,413,z-1),point(690,413,z-1),line,'#514b48',2);environmentPaint(environmentVisual,'rope','front',z,point(280,413,z),point(690,413,z),line,v.rope[(z-5)/8]);}post(280,413);post(690,413);}
 function limb(x1,y1,x2,y2,color,width){line(x1,y1,x2,y2,'#24232a',width+2);line(x1,y1,x2,y2,color,width);line(x1,y1-1,x2,y2-1,shade(color,15),Math.max(1,width-2));}
 function presentationPose(a,now){
  const [x,y]=point(a.x,a.y),k=Math.max(0,Math.min(1,(now-a.start)/a.duration)),other=world[(a.teamSide||a.side)==='w'?'f':'w'];
