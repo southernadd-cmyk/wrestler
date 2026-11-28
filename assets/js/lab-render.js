@@ -860,7 +860,7 @@ function descriptor(n){
  if(diveFailureSpecs[attempted])return {clip:'diveFailure:'+n.id,grip:'',duration:n.blockOf?1750:2000,custom:true};
  if(aerialFailure(n))return {clip:'aerialFailure:'+n.id,grip:'',duration:n.blockOf?1750:1900,custom:true};
  if(defenceType(n))return {clip:'defence:'+n.id,grip:'',duration:n.blockOf?1350:1600,custom:true};
- if(ropeMoveIds.has(n.id))return {clip:'ropeCoverage:'+n.id,grip:G.PHYSICAL_GRIP_MOVES[n.id]||G.GRIP_ENTRY[n.id]||'',duration:1750,custom:true};
+ if(ropeMoveIds.has(n.id))return {clip:'ropeCoverage:'+n.id,grip:G.PHYSICAL_GRIP_MOVES[n.id]||G.GRIP_ENTRY[n.id]||'',duration:n.id==='hl_stall'?2800:n.id==='hl_distraction_apron'?2400:1750,custom:true};
  if(comboIds.has(n.id))return {clip:'comboCoverage:'+n.id,grip:'',duration:n.id==='sx_rolling_german'?2850:n.id==='double_down_count'?2300:1550,custom:true};
  if(coverageMoves[n.id])return {clip:'coverage:'+n.id,grip:G.PHYSICAL_GRIP_MOVES[n.id]||G.GRIP_ENTRY[n.id]||'',duration:n.id==='gd_ground_pound'?1600:/^pw_|^sx_|slam|gutbuster/.test(n.id)?1550:1250,custom:true};
  if(individualMoves[n.id])return {clip:'individual:'+n.id,grip:G.PHYSICAL_GRIP_MOVES[n.id]||'',duration:1450,custom:true};
