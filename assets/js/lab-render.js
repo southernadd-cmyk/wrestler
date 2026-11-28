@@ -583,6 +583,24 @@ const misc={
  // Second coverage pass: explicitly authored movement, not aliases to a
  // generic family. Each row contains both actors, grip and action phase.
  const coverageMoves={
+ // Core exchange and positioning actions.
+ probe_strike:[[-25,0,0,"guard",1,0,12,2,0,"guard",-1,0,"","Measure distance"],[-9.5,-4.5,0,"elbow",1,0,7,2,0,"guard",-1,0,"strike","Short measuring forearm"],[-18,0,0,"guard",1,0,15,2,0,"guard",-1,0,"","Withdraw without overcommitting"]],
+ cheap_shot:[[-12,0,0,"neutral",1,0,12,2,0,"neutral",-1,0,"","Break the clinch"],[-16,-1.5,0,"elbow",1,0,11,2,0,"sell",-1,0,"strike","Sneak forearm on break"],[-20,0,0,"spread",1,0,21,2,0,"sell",-1,0,"","Protest innocence"]],
+ body_shot:[[-18,0,0,"crouch",1,0,10,2,0,"guard",-1,0,"","Dip shoulder"],[-9.5,6,0,"punch",1,0,11,-4,0,"crouch",-1,0,"strike","Short punch into ribs"],[-18,0,0,"guard",1,0,17,2,0,"crouch",-1,0,"","Opponent folds over ribs"]],
+ rolling_elbow:[[-22,0,0,"crouch",-1,0,13,2,0,"guard",-1,0,"","Pivot away"],[2.5,-1.5,0,"elbow",1,18,13,2,0,"sell",-1,0,"strike","Turn through elbow"],[-10,0,0,"guard",1,0,24,2,0,"sell",-1,0,"","Set feet after rotation"]],
+ short_arm_lariat:[[-12.5,4.5,0,"wrist",1,0,11,2,0,"grab",-1,0,"wrist","Catch and pull wrist"],[2.5,3,0,"lariatArm",1,0,-0.5,5,0,"sell",-1,0,"strike","Short-arm clothesline"],[0,0,0,"guard",1,0,24,7,0,"flat",-1,0,"","Knockdown landing"]],
+ corner_knee:[[64,-27,0,"grab",1,0,91,-29,0,"guard",-1,0,"","Trap against turnbuckle"],[76,-26,0,"knee",1,0,90,-29,0,"sell",-1,0,"strike","Knee into body at buckle"],[70,-26,0,"grab",1,0,91,-29,0,"crouch",-1,0,"","Keep opponent in corner"]],
+ corner_charge:[[-32,-8,0,"run",1,0,90,-29,0,"ropeBrace",-1,0,"","Charge corner"],[77,-28,0,"lariatArm",1,0,93,-29,0,"sell",-1,0,"strike","Running corner collision"],[67,-25,0,"guard",1,0,91,-29,0,"sell",-1,0,"","Opponent stays in corner"]],
+ corner_escape:[[65,-26,0,"run",1,0,90,-29,0,"guard",-1,0,"","Charge occupied corner"],[90,-29,0,"ropeBrace",1,0,60,-12,0,"run",-1,0,"","Defender sidesteps; attacker catches buckle","d"],[76,-25,0,"sell",-1,0,40,-10,0,"guard",1,0,"","Defender regains control","d"]],
+ finish_tease:[[-2.5,6,0,"grab",1,0,-0.5,2,0,"guard",-1,0,"upper-body","Reach for finishing grip"],[-10,0,0,"headlock",1,0,7,2,0,"ropeBrace",-1,0,"upper-body","Opponent fights hands"],[-24,0,0,"guard",1,0,19,2,0,"guard",-1,0,"","No finishing hold secured"]],
+ opponent_study:[[-35,8,0,"guard",1,0,34,-8,0,"guard",-1,0,"","Watch opponent"],[-25,-8,0,"crouch",1,0,27,8,0,"guard",-1,0,"","Test range and footwork"],[-30,0,0,"guard",1,0,30,2,0,"guard",-1,0,"","Neither commits"]],
+ dramatic_rally:[[-18,4,0,"sideDown",1,0,27,2,0,"guard",-1,0,"","Stir on canvas"],[-15,4,0,"plantHand",1,0,27,2,0,"guard",-1,0,"","Push up despite exhaustion"],[-14,0,0,"guard",1,0,27,2,0,"guard",-1,0,"","Refuse to stay down"]],
+ baited_charge:[[64,-26,0,"guard",-1,0,18,-10,0,"guard",1,0,"","Invite charge near corner"],[76,-24,0,"spread",-1,0,44,-10,0,"crouch",1,0,"","Leave deliberate opening"],[60,-12,0,"guard",-1,0,38,-10,0,"guard",1,0,"","Wait for opponent to commit"]],
+ ch_short_arm:[[-11,3,0,"grab",1,0,10,2,0,"grab",-1,0,"upper-body","Opponent grips arm"],[-9.5,0,0,"crouch",1,0,9,2,0,"grab",-1,0,"upper-body","Turn trapped arm inwards"],[17,0,0,"guard",-1,0,-6,2,0,"guard",1,0,"","Slip around opponent"]],
+ gd_elbow_drop:[[-8,4,0,"celebrate",1,0,9,7,0,"flat",-1,0,"","Raise elbow above chest"],[-13.5,13.5,0,"lowStrike",1,0,9,7,0,"flat",-1,0,"strike","Drop elbow across chest"],[-8,6,0,"sideDown",1,0,9,7,0,"flat",-1,0,"","Roll off chest"]],
+ gd_arm_elbows:[[-8,4,0,"kneel",1,0,9,7,0,"flat",-1,0,"","Kneel across trapped wrist"],[-13.5,6,0,"lowStrike",1,0,9,7,0,"flat",-1,0,"strike","Drive elbow into arm"],[-7,6,0,"kneel",1,0,9,7,0,"flat",-1,0,"","Draw back for another elbow"]],
+ rib_knee:[[-14,4,0,"kneel",1,0,9,7,0,"flat",-1,0,"","Kneel beside ribs"],[-1,6,0,"backKnee",1,0,9,7,0,"flat",-1,0,"strike","Drop knee into ribs"],[-7,6,0,"kneel",1,0,9,7,0,"flat",-1,0,"","Keep pressure on grounded rival"]],
+
  // Dedicated named technical and ground attacks.
  sx_gutwrench:[[-6.5,10.5,0,"waist",1,0,-6.5,-8.5,0,"crouch",-1,0,"body-clinch","Wrap midsection"],[-6,1,0,"carry",1,-25,0,1,25,"tuck",-1,90,"body-clinch","Turn opponent sideways over waist"],[-13,7,0,"sideDown",1,0,16,7,0,"flat",-1,0,"","Gutwrench landing"]],
  sx_cradle:[[1.5,-10.5,0,"headlock",1,0,0.5,2,0,"crouch",-1,0,"front-facelock","Hook head and leg"],[-3,9,0,"lift",1,-20,0,2,24,"tuck",-1,-85,"leg","Lift folded opponent"],[-12,7,0,"bridge",1,0,-21,7,0,"flat",-1,0,"","Cradle suplex landing"]],
@@ -1059,7 +1077,7 @@ function groundChoreo(anim){
  const start=anim.seq[0],old=anim.groundSource||anim.seq.slice(1);anim.groundSource=old;
  const authored=old.map(q=>({...q,a:copy(q.a),d:copy(q.d)})),first=start.a,second=start.d;
  const special=['rope_crawl','submission_ropes','rope_break','stand_reset','dramatic_sell','mat_scramble','submission_roll','grounded_switch','mat_hold','target_hold','target_strike','submission_set'];
- const matAttack=!n.reverse&&!n.counterOf&&!n.blockOf&&n.zone==='mat'&&(n.family==='ground'||n.family==='submission'||(n.family==='rest'&&anim.coverageEnd)||special.includes(n.id));
+ const matAttack=!n.reverse&&!n.counterOf&&!n.blockOf&&n.zone==='mat'&&(n.family==='ground'||n.family==='submission'||(n.family==='rest'&&anim.coverageEnd)||special.includes(n.id)||["rib_knee"].includes(n.id));
  const onRing=r=>Math.abs(r.x)<=108&&r.y>=-65&&r.y<=45;
  if(!onRing(first)||!onRing(second)||(!matAttack&&!special.includes(n.id)&&!(downPose(first)||downPose(second)))){anim.seq=[start,...authored];anim.groundEnd=false;return anim;}
  const dir=first.x<=second.x?1:-1,clampX=x=>clamp(x,-105,105),clampY=y=>clamp(y,-60,43);
@@ -1113,7 +1131,7 @@ function groundChoreo(anim){
  }else if(matAttack){
   // Ground offence must not bring its target to standing just to strike.
   // Keep specific submission shapes (including genuine elevated stretches).
-  const last=authored.at(-2)||authored[0],isStrike=n.family==='ground'&&n.id!=='gd_dragon_screw_ground'||n.id==='target_strike';
+  const last=authored.at(-2)||authored[0],isStrike=n.family==='ground'&&n.id!=='gd_dragon_screw_ground'||n.id==='target_strike'||["rib_knee"].includes(n.id);
   if(last){
    const anchor=downPose(second)?second:victim,reference=authored[0].d,dx=anchor.x-reference.x,dy=anchor.y-reference.y;
    for(const q of authored.slice(0,-1)){
@@ -1903,14 +1921,14 @@ function contactPoints(a,d,type,clip=''){
   const move=clip.toLowerCase().split(':').at(-1);
   // Namespaced choreography must use the same anatomical contact as the
   // original clips. Select the striking joint, never an arbitrary hand.
-  const knee=/knee/.test(move)&&!/stomp|low_blow_tease/.test(move),headbutt=/headbutt/.test(move),elbow=/elbow|forearm|groundstrike/.test(move),
+  const knee=/knee/.test(move)&&!/stomp|low_blow_tease/.test(move),headbutt=/headbutt/.test(move),elbow=/elbow|forearm|groundstrike/.test(move)||["probe_strike","cheap_shot"].includes(move),
     foot=/kick|missile|stomp|boot|enzuigiri|low_blow_tease/.test(move)&&!knee,
     low=/bodyshot|gut|rib|shoulders/.test(move)||knee,
     high=/headbutt|elbow|forearm|lariat|clothesline|missile|uppercut|kick|boot/.test(move);
   const target=/knee_stomp|low_blow_tease|leg_kick/.test(move)?d.legs[0][1]:/arm_stomp|arm_elbows/.test(move)?d.arms[0][1]:/eye|thumb|rake|throat|palm|open_slap|enzuigiri/.test(move)?d.head:/body_kick|side_kick/.test(move)?d.hip:low?d.hip:high?d.head:d.shoulder;
   // Only the new dedicated clips override the generic target rules.
   const named=clip.startsWith('coverage:')?move:'';
-  const specificTarget=["gd_back_rake","gd_lower_back_knee"].includes(named)?d.hip: /^(st_knee_strike|gd_ground_pound|gd_fist_drop|__none__)$/.test(named)?d.head:/^(st_lariat_standing|rn_lariat)$/.test(named)?d.shoulder:target;
+  const specificTarget=["probe_strike","cheap_shot"].includes(named)?d.head:["short_arm_lariat","corner_charge"].includes(named)?d.shoulder:["body_shot","rib_knee","gd_back_rake","gd_lower_back_knee"].includes(named)?d.hip: /^(st_knee_strike|gd_ground_pound|gd_fist_drop|__none__)$/.test(named)?d.head:/^(st_lariat_standing|rn_lariat)$/.test(named)?d.shoulder:target;
   const limbs=knee?a.legs.map(l=>l[1]):headbutt?[a.head]:elbow?a.arms.map(l=>l[1]):foot?feet(a):a.arms.map(l=>l[2]);
   const end=limbs.reduce((p,q)=>Math.hypot(p.x-specificTarget.x,p.y-specificTarget.y)<=Math.hypot(q.x-specificTarget.x,q.y-specificTarget.y)?p:q);
   return{target:specificTarget,end,strike:true};
