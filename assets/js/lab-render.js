@@ -264,7 +264,13 @@ const RING_ATTIRE={
 };
 const MANAGER_ATTIRE={
  iron:['open','#765034','#e4d4bb'],coastal:['blouse','#79383c','#e8d6b9'],northern:['tie','#353038','#8e3e3c'],eastbank:['open','#645038','#e6c9a1'],meridian:['roll','#66503f','#29262a'],redwood:['open','#594337','#ded2c1'],
- 'player-manager-01':['tie','#81623e','#742e42'],'player-manager-04':['blouse','#882c40','#eee2d3'],'player-manager-05':['leather','#302938','#aab0b7'],'player-manager-13':['tie','#786137','#9c3b40']
+ 'player-manager-01':['tie','#81623e','#742e42'],'player-manager-04':['blouse','#882c40','#eee2d3'],'player-manager-05':['leather','#302938','#aab0b7'],'player-manager-13':['tie','#786137','#9c3b40'],
+ 'player-manager-02':['open','#38394f','#d2bda5','gold'],'player-manager-03':['vest','#45424b','#762d39','glasses'],
+ 'player-manager-06':['checkVest','#8b6941','#e8d9ba'],'player-manager-07':['blouse','#713448','#bf9d61','gold'],
+ 'player-manager-08':['tie','#686572','#34323c','glasses'],'player-manager-09':['mandarin','#545369','#bca370'],
+ 'player-manager-10':['scarf','#424586','#a06c8a','gold'],'player-manager-11':['shirt','#303039','#42424b'],
+ 'player-manager-12':['scarf','#505b42','#a95058','gold'],'player-manager-14':['leather','#956737','#642e45','gold'],
+ 'player-manager-15':['roll','#77707d','#752b42','chain'],'player-manager-16':['plaid','#593e38','#3b3c36']
 };
 // The academy has a finite authored cast; use its artwork brief rather
 // than a random team colour. No career or simulation state is changed.
@@ -389,7 +395,7 @@ function managerLook(side,identity={},teamId=null,state=null,preview='actual'){
  const portraits=window.OfficePortraits,n=Number.isInteger(identity.portrait)&&identity.portrait>=0&&identity.portrait<16?identity.portrait:0;
  const key=side==='w'?'player-manager-'+String(n+1).padStart(2,'0'):teamId?'manager:'+teamId:null;
  const {portrait,band}=key?ringAge({key},state,preview):{portrait:null,band:'middle'},chosen=MANAGER_ATTIRE[side==='w'?key:teamId];
- return {physique:agePhysique(managerPhysique(side==='w'?key:teamId),band,true),attire:{cut:chosen?.[0]||'open',authored:!!chosen},trim:chosen?.[2]||null,skin:'#c59a77',base:chosen?.[1]||(side==='w'?'#4b5968':'#59454c'),hair:ageFallbackHair('#40332d',band),hairStyle:'crop',build:.92,covered:true,portraitKey:key,portraitPath:portrait?.fileUrl||null,ageBand:band,skinSource:'appearance palette'};
+ return {physique:agePhysique(managerPhysique(side==='w'?key:teamId),band,true),attire:{cut:chosen?.[0]||'open',accessory:chosen?.[3]||null,authored:!!chosen},trim:chosen?.[2]||null,skin:'#c59a77',base:chosen?.[1]||(side==='w'?'#4b5968':'#59454c'),hair:ageFallbackHair('#40332d',band),hairStyle:'crop',build:.92,covered:true,portraitKey:key,portraitPath:portrait?.fileUrl||null,ageBand:band,skinSource:'appearance palette'};
 }
 window.OfficeRingLabShared=Object.freeze({wrestlerLook,managerLook,wrestlerPhysique,managerPhysique,ringAge,agePhysique,academyAttire,applyPortraitCloth,cameraEnvelope,pinCameraStrength,namedFinishCue,cameraTransform,broadcastBounds,broadcastCamera,crowdFlashPoint,drawCrowdFlash,softenEnvironment,venueProfile,venueSeats,spectatorRandom,seating,crowdMood,crowdPose,crowdMix,crowdCue,venueArchitecture,shadeVenue,paintSpectator,environmentShape,environmentPaint});
 window.OfficeRingLabRender=function boot(live,fail,auditOnly=false){
@@ -2641,6 +2647,76 @@ function wrestlingCloth(s,p,gear,trim,cut,covered,details){
   clothMark(f,.76,ch*.62,.86,ch*.70,t.shadow,.7);
  }
 }
+// Corner managers use the same articulated contour and lighting tools as
+// wrestlers. Their clothes are drawn in body-local coordinates and their
+// ground anchor remains fixed when applying individual visual stature.
+function manager(s,look){
+ const p=look.physique||{shoulder:11,waist:10,hip:9.5,arm:4,leg:5,stature:1},cut=look.attire?.cut||'open',base=look.base||'#4b5968',trim=look.trim||'#d5cfc4';
+ const jacket=clothTones(base,cut==='leather'?'leather':'matte'),skin=skinLighting(look.skin||'#c59a77'),trousers=clothTones('#34343c');
+ const between=(a,b,t)=>V(mix(a.x,b.x,t),mix(a.y,b.y,t));
+ ctx.save();ctx.translate(s.ground.x,s.ground.y);ctx.scale(1,p.stature||1);ctx.translate(-s.ground.x,-s.ground.y);
+ ellipse(s.ground.x,s.ground.y+2,8*p.hip/9.5,3,'rgba(12,17,28,.38)');
+ const leg=(l,far)=>{
+  skinLimb(l,p.leg,trousers,far,1);
+  const f=clothFrame(l[0],l[1]),g=clothFrame(l[1],l[2]);
+  clothMark(f,.15,-p.leg*.18,.84,-p.leg*.16,trousers.light,.65);
+  clothMark(g,.12,-p.leg*.15,.88,-p.leg*.15,trousers.mid,.65);
+  const end=g(1),toe=g(1,2.6*s.r.face),heel=g(1,-1.8*s.r.face);
+  line(heel.x,heel.y,toe.x,toe.y,'#1b1e28',p.leg*.87);
+  line(end.x,end.y,toe.x,toe.y,'#686470',1.1);
+ };
+ const arm=(a,far)=>{
+  const vest=cut==='vest'||cut==='checkVest',sleeve=vest?clothTones(cut==='vest'?'#ded5ce':trim):jacket;
+  skinLimb(a,p.arm,sleeve,far,1);
+  const f=clothFrame(a[1],a[2]),cuff=between(a[1],a[2],.85);
+  clothMark(f,.14,-p.arm*.2,.72,-p.arm*.2,sleeve.light,.65);
+  clothMark(f,.79,-p.arm*.36,.79,p.arm*.36,cut==='leather'?jacket.deep:'#d3c9b8',.7);
+  ellipse(a[2].x,a[2].y,p.arm*.48,p.arm*.45,'#25232a');
+  ellipse(a[2].x,a[2].y,p.arm*.36,p.arm*.34,far?skin.shadow:skin.base);
+ };
+ leg(s.legs[0],true);arm(s.arms[0],true);
+ const f=clothFrame(s.hip,s.shoulder),w=p.waist*.5,ch=p.shoulder*.5;
+ const patch=(arr,c)=>poly(arr.map(([t,n])=>{const q=f(t,n);return[q.x,q.y]}),c);
+ torsoPanel(s.hip,s.shoulder,p.waist+1.5,p.shoulder+1.7,'#25232a');
+ torsoPanel(s.hip,s.shoulder,p.waist,p.shoulder,base);
+ patch([[.08,w*.88],[.94,ch*.91],[.94,ch*.53],[.30,w*.59]],jacket.shadow);
+ patch([[.15,-w*.79],[.92,-ch*.88],[.92,-ch*.58],[.35,-w*.49]],jacket.light);
+ const closed=cut==='mandarin'||cut==='shirt'||cut==='leather'||cut==='plaid';
+ if(cut==='roll'){
+  patch([[.94,-ch*.46],[.94,ch*.46],[.61,w*.30],[.61,-w*.30]],trim);
+  clothMark(f,.85,-ch*.36,.85,ch*.36,shade(trim,-24),.75);
+  clothMark(f,.73,-w*.27,.73,w*.27,shade(trim,22),.65);
+ }else if(!closed){
+  const inner=cut==='tie'||cut==='vest'?'#ddd3c8':cut==='checkVest'?trim:trim;
+  patch([[.99,-ch*.47],[.99,ch*.47],[.19,w*.16],[.19,-w*.16]],inner);
+  if(cut==='tie'||cut==='vest'){patch([[.92,-.8],[.92,.8],[.81,1.1],[.43,.6],[.37,0],[.43,-.6],[.81,-1.1]],trim);}
+  if(cut==='scarf'){patch([[.98,-ch*.48],[.83,ch*.38],[.60,w*.18],[.72,-w*.32]],trim);clothMark(f,.78,-w*.2,.85,w*.3,shade(trim,35),.7);}
+  for(const d of [-1,1]){patch([[.98,d*ch*.48],[.78,d*ch*.82],[.63,d*w*.40],[.24,d*w*.18],[.78,d*ch*.35]],shade(base,18));clothMark(f,.27,d*w*.20,.8,d*ch*.38,jacket.deep,.7);}
+ }else{
+  clothMark(f,.10,0,.94,0,jacket.deep,.9);
+  if(cut==='mandarin'){clothMark(f,.94,-ch*.42,.94,ch*.42,trim,.9);const q=f(.80,0);ellipse(q.x,q.y,.75,.75,trim);}
+  else if(cut==='leather'){clothMark(f,.15,w*.18,.90,-ch*.33,shade(trim,30),.9);}
+  else{for(const d of [-1,1])clothMark(f,.94,d*ch*.40,.77,d*w*.13,jacket.deep,.9);}
+ }
+ if(cut==='checkVest'||cut==='plaid'){
+  for(const t of [.16,.31,.46,.61])clothMark(f,t,-w*.65,t,w*.65,shade(base,-28),.65);
+  for(const d of [-1,1])clothMark(f,.12,d*w*.45,.69,d*ch*.44,shade(base,28),.65);
+ }
+ if(cut!=='leather')for(const t of [.22,.37]){const q=f(t,.4);ellipse(q.x,q.y,.55,.55,jacket.deep);}
+ if(look.attire?.accessory==='chain'||look.attire?.accessory==='gold')clothMark(f,.92,-ch*.30,.79,0,'#c9a563',.85);
+ leg(s.legs[1],false);arm(s.arms[1],false);
+ contourSegment(s.shoulder,s.head,4.5,'lower',skin,false,1);
+ if(!paintPortraitHead(s,look)){
+  const angle=Math.atan2(s.head.x-s.shoulder.x,-(s.head.y-s.shoulder.y));
+  ctx.save();ctx.translate(s.head.x,s.head.y);ctx.rotate(angle);ctx.scale(s.r.face,1);
+  ellipse(0,0,6.1,7.2,'#2d292d');ellipse(0,.5,5.1,6.2,skin.base);
+  ellipse(-1.2,-1.3,3.5,3.1,skin.light);rect(-5,-6,10,3,look.hair||'#40332d');
+  rect(-3,-1,2,1,'#29242a');rect(2,-1,2,1,'#29242a');line(-1,3,2,3,skin.shadow,.8);
+  if(look.attire?.accessory==='glasses'){line(-4,-1,4,-1,'#313039',1.3);}
+  ctx.restore();
+ }
+ ctx.restore();
+}
 function referee(s){
  const between=(a,b,t)=>V(mix(a.x,b.x,t),mix(a.y,b.y,t));
  ellipse(s.ground.x,s.ground.y+2,9,3,'rgba(12,17,28,.38)');
@@ -2821,7 +2897,7 @@ function auditInBatches(){
  function batch(){try{const end=performance.now()+6;let result;do{result=job.next();if(result.done)return;}while(performance.now()<end);setTimeout(batch,0);}catch(e){fail(e);}}
  setTimeout(batch,0);
 }
-window.RingAnimationLab={descriptor,build,at,hitStopTime,hitStopActive,hitStopPlan,cuePlaybackTime,impactFX,paintImpactFX,audit,skeleton,contactSolve,resolveFrame,wrestler,referee,refereeSignalPose,makePortraitHead,paintPortraitHead,presentationFrame,bridgePose,handoverStart,pinKind,pinFrames,impactCues,fatiguePose,matPose,outsideChoreo,topChoreo,arenaZone,environmentFrame,R,neutral};
+window.RingAnimationLab={descriptor,build,at,hitStopTime,hitStopActive,hitStopPlan,cuePlaybackTime,impactFX,paintImpactFX,audit,skeleton,contactSolve,resolveFrame,wrestler,manager,referee,refereeSignalPose,makePortraitHead,paintPortraitHead,presentationFrame,bridgePose,handoverStart,pinKind,pinFrames,impactCues,fatiguePose,matPose,outsideChoreo,topChoreo,arenaZone,environmentFrame,R,neutral};
 let drawRequest=null;
 function requestDraw(){if(!document.hidden&&drawRequest===null)drawRequest=requestAnimationFrame(draw);}
 function draw(now){
