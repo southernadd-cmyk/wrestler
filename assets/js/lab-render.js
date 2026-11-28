@@ -1243,6 +1243,19 @@ function groundChoreo(anim){
    }
   }
  }
+ // A leg trap beginning on the back should not pull the defender upright
+ // just to interpolate to a face-down pose. Keep the hips on the canvas
+ // while the defender twists a knee and reaches to resist the hold.
+ const blockedDeathlock=anim.from?.id==='ch_single_leg'&&n.id==='sm_deathlock_blk';
+ const lacedTarget=anim.from?.id==='rs_leg_lace'&&n.id==='target_hold';
+ if((blockedDeathlock||lacedTarget)&&downPose(second)&&second.angles[0]>0){
+  for(const q of seq||authored){
+   const resist=blockedDeathlock?q.stage.includes('reaches'):q.t>=.42&&q.t<=.55;
+   q.d.angles=(resist?P.sideDown:P.flat).slice();
+   q.d.angles[5]=-70;q.d.angles[6]=resist?45:25;
+   if(blockedDeathlock&&resist){q.d.angles[1]=-105;q.d.angles[2]=20;}
+  }
+ }
  if(seq){anim.seq=[start,...seq];anim.groundEnd=true;}
  else{anim.seq=[start,...authored];anim.groundEnd=false;}
  return anim;
@@ -1767,7 +1780,7 @@ function build(from,to,lead='w'){
  // In the edge preview, retain the preceding authored leg-hold posture
  // rather than starting with an upright wrestler holding a distant leg.
  // Live handover still substitutes the actual preceding frame.
- if(from&&({"sm_ankle_lock_blk":["ankle_pick","ch_single_leg"],"sm_deathlock":["ch_single_leg"],"mat_hold":["gd_dragon_screw_ground"],"target_hold":["gd_dragon_screw_ground"]}[to.id]||[]).includes(from.id)){
+ if(from&&({"sm_ankle_lock_blk":["ankle_pick","ch_single_leg"],"sm_deathlock":["ch_single_leg"],"sm_deathlock_blk":["ch_single_leg"],"mat_hold":["gd_dragon_screw_ground"],"target_hold":["gd_dragon_screw_ground","rs_leg_lace"]}[to.id]||[]).includes(from.id)){
   const previous=build(null,from,lead),held=previous.seq.at(-1);
   src.a=copy(held.a);src.d=copy(held.d);
  }
