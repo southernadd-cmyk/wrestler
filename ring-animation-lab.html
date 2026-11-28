@@ -115,7 +115,7 @@ if(params.get('frame')!=='1'){
   if(!cache.has(d.path))cache.set(d.path,new Promise(resolve=>{const img=new Image();img.onload=()=>{try{resolve(samplePortrait(img))}catch(_){resolve(null)}};img.onerror=()=>resolve(null);img.src=d.path;}));
   cache.get(d.path).then(skin=>{if(!skin)cache.delete(d.path);e.source.postMessage({type:'ring-skin-result',token:d.token,skin},'*');});
  });
- frame.src='ring-animation-lab.html?frame=1'+(live?'&view=match':'')+'&rev=637';return
+ frame.src='ring-animation-lab.html?frame=1'+(live?'&view=match':'')+'&rev=638';return
 }
 $('lab').hidden=false;
 if(window.parent===window||window.origin!=='null'){$('error').textContent='Open the lab without the frame parameter.';return}
@@ -1512,7 +1512,30 @@ function resolveFrame(f,clip=''){
  limitRoot(u,ou,x*.55,y*.55);limitRoot(v,ov,-x*.45,-y*.45);
  a=skeleton(ar);d=skeleton(dr);
  separate(10);
- const residual=contactSolve(actor(),victim(),f.contact,clip,weight);
+ // Only refine a contact that is actually engaged. Keep the best
+ // physically bounded candidate; do not drag a grounded opponent
+ // across the mat or change aerial clearance to manufacture a hit.
+ let residual=contactSolve(actor(),victim(),f.contact,clip,weight);
+ if(weight>.85&&residual>3){
+  let best={ar:copy(ar),dr:copy(dr),a,d,residual};
+  const baseU=copy(u),baseV=copy(v),grounded=matPose(ov),maxU=grounded?21:18,maxV=grounded?10:18;
+  const initial=contactPoints(skeleton(baseU),skeleton(baseV),f.contact,clip),dx=initial.target.x-initial.end.x,dy=initial.target.y-initial.end.y,dist=Math.hypot(dx,dy)||1;
+  const need=Math.max(0,dist-(initial.strike?1:14.5));
+  // Try alternative load distributions, including a deeper stance.
+  // The original solution is always retained if none is better.
+  for(const share of grounded?[.85,.65,1]:[.5,.75,.25]){
+   for(const scale of [1,1.35]){
+    const U=copy(baseU),V=copy(baseV),cx=dx/dist*need*scale,cy=dy/dist*need*scale;
+    limitRoot(U,ou,clamp(baseU.x-ou.x+cx*share,-maxU,maxU),clamp(baseU.y-ou.y+cy*share,-13,13));
+    limitRoot(V,ov,clamp(baseV.x-ov.x-cx*(1-share),-maxV,maxV),clamp(baseV.y-ov.y-cy*(1-share),grounded?-7:-13,grounded?7:13));
+    const aa=skeleton(reverse?V:U),dd=skeleton(reverse?U:V);
+    if(uprightPair(aa,dd)&&bodyGap(aa,dd)<10-.01)continue;
+    const actor=reverse?dd:aa,victim=reverse?aa:dd,err=contactSolve(actor,victim,f.contact,clip,weight);
+    if(err<best.residual-.05&&supportBottom(actor)<=actor.ground.y-Math.max(0,actor.r.z)+1.5){best={ar:reverse?V:U,dr:reverse?U:V,a:aa,d:dd,residual:err};}
+   }
+  }
+  ar=best.ar;dr=best.dr;a=best.a;d=best.d;residual=best.residual;
+ }
  return{a,d,raw,residual,shift:Math.max(Math.hypot(ar.x-f.a.x,ar.y-f.a.y),Math.hypot(dr.x-f.d.x,dr.y-f.d.y))};
 }
 function drawLimb(pts,color,width){
