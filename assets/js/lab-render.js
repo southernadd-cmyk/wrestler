@@ -272,6 +272,17 @@ const ACADEMY_COLOURS=Object.freeze({
  'bottle green':'#28533d','forest green':'#31563b','dark green':'#274c39','dark olive':'#54573b','royal blue':'#3657a3','deep blue':'#253e70','sky blue':'#78a9d4','pale blue':'#a0c2d8','steel grey':'#666e7c','silver grey':'#a8acb5','pale grey':'#b9bec4','dark red':'#752e38','wine red':'#772b43','deep red':'#842d3e','deep plum':'#52324f','dark purple':'#49315f','dark brown':'#50382d','dark teal':'#2a6064','burnt orange':'#b65b31','pale pink':'#dfb5c1','pale gold':'#d4bd7e',
  maroon:'#792e45',cream:'#e3d5b8',mustard:'#bd9138',black:'#292830',chocolate:'#624334',ivory:'#ece2cd',burgundy:'#7a344a',plum:'#704363',tangerine:'#e17d35',white:'#e9e6df',red:'#ba3941',lime:'#92b94a',navy:'#303e64',rust:'#ad6041',oxblood:'#642e35',cobalt:'#3659a1',gold:'#c9a348',orange:'#d47737',slate:'#59677d',purple:'#7650a0',ochre:'#b48a42',saffron:'#d7a442',tan:'#b79a72',charcoal:'#42434b',yellow:'#d6ba46',moss:'#647348',grey:'#91949e',crimson:'#b1334e',silver:'#c2c6ce',coral:'#d37a73',pink:'#c7689a',olive:'#71744c',copper:'#b77648',cyan:'#45aebf',rose:'#bc6d83',green:'#477652',blue:'#5076a9',emerald:'#328367',teal:'#347c81',violet:'#7657a5',wine:'#713446',bronze:'#a7794b',turquoise:'#3c9f9f',aqua:'#5fbfc0',indigo:'#424579',scarlet:'#cb3a44',mint:'#8dbca4'
 });
+// Stable clothing details derive from the authored character description.
+const GEAR_DETAILS={
+ rex:['leather','lace','plain'],mara:['satin','stripe','panel'],lyra:['satin','stripe','panel'],brick:['matte','lace','plain'],
+ dax:['leather','lace','panel'],red:['matte','lace','plain'],imani:['satin','stripe','panel'],aisha:['leather','stripe','panel'],
+ nikita:['leather','buckle','panel'],kofi:['satin','stripe','panel'],bao:['matte','lace','plain'],ivo:['matte','lace','plain'],
+ rina:['satin','stripe','panel'],jun:['satin','stripe','panel'],liya:['leather','buckle','panel'],ash:['leather','buckle','plain'],iris:['leather','lace','panel']
+};
+function gearDetails(id,brief=''){
+ const chosen=GEAR_DETAILS[id],text=String(brief).toLowerCase();
+ return {material:chosen?.[0]||(/leather|vinyl/.test(text)?'leather':/satin|silk|velvet|brocade/.test(text)?'satin':'matte'),boot:chosen?.[1]||(/stripe|panel|geometric/.test(text)?'stripe':'lace'),pad:chosen?.[2]||(/panel|piping|binding|stripe/.test(text)?'panel':'plain')};
+}
 function academyAttire(worker,covered){
  const person=window.OfficeAcademyRegister?.find(p=>p.id===worker.id);
  if(!person)return null;
@@ -281,13 +292,13 @@ function academyAttire(worker,covered){
  const colors=[...new Set(matches.map(k=>ACADEMY_COLOURS[k]))];
  const cut=/singlet/.test(brief)?'singlet':/high neck|heavyweight|padded|compression|sleeveless rugby/.test(brief)?'singlet':covered?'twoPiece':/technical|spectacle/i.test(person.wrestling_style)?'tights':'trunks';
  const pattern=/diagonal|lightning|chevron/.test(brief)?'diagonal':/stripe|band|checker|geometric/.test(brief)?'stripe':/star|crescent|wing/.test(brief)?'motif':'seam';
- return {cut,base:colors[0]||null,trim:colors[1]||null,wrist:'band',pattern,authored:!!colors[0],source:'academy gear brief'};
+ return {cut,base:colors[0]||null,trim:colors[1]||null,wrist:'band',pattern,details:gearDetails(worker.id,brief),authored:!!colors[0],source:'academy gear brief'};
 }
 function ringAttire(worker,look,covered){
  const academy=academyAttire(worker,covered);if(academy)return academy;
  const chosen=RING_ATTIRE[worker.id],brief=String(worker.appearance_brief||'').toLowerCase();
  const style=String(worker.style||'').toLowerCase(),cut=chosen?.[0]||(/singlet/.test(brief)?'singlet':/trunks/.test(brief)?(covered?'twoPiece':'trunks'):/tights/.test(brief)?'tights':/heavy|brawl|power/.test(style)?'singlet':/technical|spectacle|aerial/.test(style)?'tights':covered?'twoPiece':'trunks');
- return {cut,base:chosen?.[1]||null,trim:chosen?.[2]||null,wrist:chosen?.[3]||(/gloves/.test(brief)?'gloves':/left wrist/.test(brief)?'leftTape':/tape|wrap/.test(brief)?'tape':'band'),authored:!!chosen};
+ return {cut,base:chosen?.[1]||null,trim:chosen?.[2]||null,wrist:chosen?.[3]||(/gloves/.test(brief)?'gloves':/left wrist/.test(brief)?'leftTape':/tape|wrap/.test(brief)?'tape':'band'),details:gearDetails(worker.id,brief),authored:!!chosen};
 }
 function applyPortraitCloth(look,cloth){
  if(!look||!cloth||!/^#[0-9a-f]{6}$/i.test(cloth.base||''))return false;
@@ -2590,20 +2601,63 @@ function refereeHead(s){
  line(0,0,1,2,REF_SKIN.shadow,.8);line(-1,4,2,4,'#704a3c',.75);
  ctx.restore();
 }
+// Seams and folds follow bones, not screen axes.
+function clothFrame(a,b){
+ const dx=b.x-a.x,dy=b.y-a.y,len=Math.hypot(dx,dy)||1,nx=-dy/len,ny=dx/len;
+ return (t,n=0)=>V(a.x+dx*t+nx*n,a.y+dy*t+ny*n);
+}
+function clothMark(frame,t0,n0,t1,n1,color,width=.65){
+ const a=frame(t0,n0),b=frame(t1,n1);line(a.x,a.y,b.x,b.y,color,width);
+}
+function clothTones(base,material='matte'){
+ const contrast=material==='leather'?30:material==='satin'?25:15;
+ return {base,shadow:shade(base,-contrast),deep:shade(base,-contrast-12),light:shade(base,contrast),mid:shade(base,Math.round(contrast*.45))};
+}
+function bootDetails(knee,foot,width,base,trim,kind,far,face){
+ const f=clothFrame(knee,foot),r=width*.5,c=far?shade(trim,-26):trim;
+ clothMark(f,.38,-r*.66,.91,-r*.66,shade(base,25),.7);
+ if(kind==='stripe')clothMark(f,.51,r*.30,.91,r*.30,c,1);
+ else if(kind==='buckle'){clothMark(f,.59,-r*.55,.59,r*.55,c,1);clothMark(f,.76,-r*.55,.76,r*.55,c,.8);}
+ else for(const t of [.55,.68,.81])clothMark(f,t,-r*.36,t+.035,r*.36,shade(base,far?30:58),.65);
+ clothMark(f,.95,-r*.62,.95,r*.62,shade(base,35),.7);
+ clothMark(f,1,-1.5*face,1,2.8*face,shade(base,-25),.7);
+}
+function wrestlingCloth(s,p,gear,trim,cut,covered,details){
+ const f=clothFrame(s.hip,s.shoulder),w=p.waist*.5,ch=p.shoulder*.5,hip=p.hip*.5,t=clothTones(gear,details.material);
+ for(const side of [-1,1]){
+  clothMark(f,.06,side*hip*.7,.26,side*w*.74,t.shadow,.8);
+  clothMark(f,.10,side*hip*.48,.25,side*w*.51,t.light,.6);
+ }
+ clothMark(f,.31,-w*.68,.31,w*.68,shade(trim,-25),.65);
+ if(cut==='singlet'){
+  for(const side of [-1,1]){
+   clothMark(f,.43,side*w*.69,.89,side*ch*.76,shade(trim,-15),.8);
+   clothMark(f,.49,side*w*.41,.76,side*ch*.43,t.light,.65);
+  }
+  clothMark(f,.91,-ch*.42,.91,ch*.42,t.shadow,.75);
+ }else if(covered||cut==='twoPiece'){
+  clothMark(f,.62,-w*.70,.62,w*.70,t.shadow,.75);
+  clothMark(f,.76,-ch*.62,.86,-ch*.70,t.light,.7);
+  clothMark(f,.76,ch*.62,.86,ch*.70,t.shadow,.7);
+ }
+}
 function referee(s){
  const between=(a,b,t)=>V(mix(a.x,b.x,t),mix(a.y,b.y,t));
  ellipse(s.ground.x,s.ground.y+2,9,3,'rgba(12,17,28,.38)');
  const leg=(l,far)=>{
   skinLimb(l,5.4,REF_TROUSERS,far,1);
+  const trouser=clothFrame(l[0],l[1]);clothMark(trouser,.18,-1,.8,-1,far?'#333943':'#626b78',.65);
+  const crease=clothFrame(l[1],l[2]);clothMark(crease,.12,-.8,.84,-.8,'#505966',.7);
   const k=l[1],f=l[2],dx=f.x-k.x,dy=f.y-k.y,len=Math.hypot(dx,dy)||1,nx=-dy/len*s.r.face,ny=dx/len*s.r.face;
   line(f.x-nx*2,f.y-ny*2,f.x+nx*3,f.y+ny*3,'#1b2029',5);
   line(f.x,f.y,f.x+nx*2,f.y+ny*2,'#606775',2);
+  clothMark(crease,.82,-1.1,.82,1.1,'#87909a',.65);
  };
  const arm=(a,far)=>{
   skinLimb(a,4.2,REF_SKIN,far,1);
   const cuff=between(a[0],a[1],.48);
   contourSegment(a[0],cuff,5.3,'upper',REF_SHIRT,far,1);
-  line(cuff.x-.7,cuff.y,cuff.x+.7,cuff.y,'#353941',1.2);
+  const sleeve=clothFrame(a[0],a[1]);clothMark(sleeve,.44,-2,.44,2,'#353941',1.1);clothMark(sleeve,.35,-1.5,.35,1.5,REF_SHIRT.light,.7);
   ellipse(a[2].x,a[2].y,2.3,2.1,'#29272c');ellipse(a[2].x,a[2].y,1.7,1.5,far?REF_SKIN.shadow:REF_SKIN.base);
  };
  leg(s.legs[0],true);arm(s.arms[0],true);
@@ -2615,6 +2669,11 @@ function referee(s){
  patch([[.08,3.8],[.92,5.7],[.92,4.6],[.08,2.8]],'#929ca5');
  patch([[0,-4.5],[.11,-4.6],[.11,4.6],[0,4.5]],'#222831');
  patch([[.99,-2.7],[.81,0],[.99,2.7],[.99,1.2],[.89,0],[.99,-1.2]],'#262b32');
+ const shirtFrame=clothFrame(h,b);
+ clothMark(shirtFrame,.16,-3.2,.84,-4.6,'#f3f2eb',.65);
+ clothMark(shirtFrame,.13,-2.8,.13,2.8,'#777f87',.65);
+ patch([[.70,-4.8],[.82,-4.9],[.82,-3.2],[.70,-3.2]],'#c1c5c4');
+ patch([[.73,-4.6],[.79,-4.7],[.79,-3.4],[.73,-3.4]],'#676f79');
  leg(s.legs[1],false);arm(s.arms[1],false);
  contourSegment(s.shoulder,s.head,4.8,'lower',REF_SKIN,false,1);
  refereeHead(s);
@@ -2622,7 +2681,7 @@ function referee(s){
 function wrestler(s,side,look=null,name=null,options={}){
  const gear=look?.base||(side==='w'?'#b99447':'#4f769e'),skin=look?.skin||(side==='w'?'#c99976':'#b47c5c'),hair=look?.hair||(side==='w'?'#443026':'#27242a'),edge='#24222a';
  const build=clamp(look?.build||1,.78,1.42),p=look?.physique||wrestlerPhysique({}, {kg:85}),width=p.hip,leg=p.leg,arm=p.arm,covered=look?.covered===true||(!look?.portraitPath&&look?.presentation==='female'),cut=look?.attire?.cut||(covered?'twoPiece':'trunks'),full=covered||cut==='singlet'||cut==='twoPiece',trim=look?.trim||shade(gear,38),wristStyle=look?.attire?.wrist||'band';
- const tones=skinLighting(skin);
+ const tones=skinLighting(skin),details=look?.attire?.details||gearDetails(look?.id);
  const between=(a,b,t)=>V(mix(a.x,b.x,t),mix(a.y,b.y,t));
  const torso=(a,b,c,w)=>line(a.x,a.y,b.x,b.y,c,w);
  ellipse(s.ground.x,s.ground.y+3,Math.round(10*build),3,'rgba(12,17,28,.4)');
@@ -2630,22 +2689,28 @@ function wrestler(s,side,look=null,name=null,options={}){
  const drawLeg=(l,far)=>{
   const tone=far?tones.shadow:skin,boot=shade(gear,far?-38:-22),knee=l[1],foot=l[2];
   const bulk=p.type==='power'||p.type==='stocky'?1.12:1;
-  if(cut==='tights'){const fabric={base:gear,shadow:shade(gear,-19),deep:shade(gear,-29),light:shade(gear,18),mid:shade(gear,8)};skinLimb(l,leg,fabric,far,bulk);torso(between(l[0],knee,.2),between(l[0],knee,.85),trim,1);}
+  if(cut==='tights'){const fabric=clothTones(gear,details.material);skinLimb(l,leg,fabric,far,bulk);const f=clothFrame(l[0],knee);clothMark(f,.18,leg*.25,.84,leg*.21,far?shade(trim,-25):trim,1);clothMark(f,.21,-leg*.24,.82,-leg*.20,fabric.light,.65);}
   else skinLimb(l,leg,tones,far,bulk);
   ellipse(knee.x,knee.y,leg*.48,leg*.46,edge);ellipse(knee.x,knee.y,leg*.37,leg*.35,shade(gear,far?-30:-10));
+  if(details.pad==='panel'){const f=clothFrame(l[0],knee);clothMark(f,.93,-leg*.22,.93,leg*.22,far?shade(trim,-35):trim,.8);}
   const cuff=between(knee,foot,.33);torso(cuff,foot,edge,leg+2);torso(cuff,foot,boot,leg);
   torso(cuff,between(knee,foot,.5),trim,leg);
   // The sole follows the animated shin, including inverted and aerial poses.
   const dx=foot.x-knee.x,dy=foot.y-knee.y,len=Math.hypot(dx,dy)||1,nx=-dy/len*s.r.face,ny=dx/len*s.r.face;
   torso(V(foot.x-nx*1.5,foot.y-ny*1.5),V(foot.x+nx*3,foot.y+ny*3),edge,leg+1);
   torso(V(foot.x,foot.y),V(foot.x+nx*2,foot.y+ny*2),boot,Math.max(2,leg-1));
+  bootDetails(knee,foot,leg,boot,trim,details.boot,far,s.r.face);
  };
  const drawArm=(a,far)=>{
   const tone=far?tones.shadow:skin;
   skinLimb(a,arm,tones,far,p.type==='power'?1.18:p.type==='stocky'?1.09:1);const hand=a[2],wrist=between(a[1],hand,.68);
   const taped=wristStyle==='tape'||wristStyle==='leftTape'&&far,glove=wristStyle==='gloves';
   torso(wrist,hand,taped?'#e3dfd4':wristStyle==='wrap'?'#292630':far?shade(gear,-25):trim,arm);
+  const wf=clothFrame(wrist,hand),wr=arm*.33;
+  if(taped||wristStyle==='wrap'){for(const t of [.23,.55,.79])clothMark(wf,t,-wr,t+.05,wr,taped?'#a9a69c':'#66616a',.65);}
+  else clothMark(wf,.20,-wr,.20,wr,far?shade(trim,-38):shade(trim,28),.7);
   ellipse(hand.x,hand.y,arm*.55,arm*.52,edge);ellipse(hand.x,hand.y,arm*.42,arm*.40,glove?trim:tone);if(!glove&&!far)ellipse(hand.x-.35,hand.y-.3,arm*.16,arm*.15,tones.light);
+  if(glove)clothMark(wf,.82,-wr*.65,.82,wr*.65,far?shade(trim,-32):shade(trim,38),.75);
  };
  drawLeg(s.legs[0],true);drawArm(s.arms[0],true);
  // Tapered shoulders and waist, not a single cylindrical body stroke.
@@ -2664,6 +2729,7 @@ function wrestler(s,side,look=null,name=null,options={}){
   }
  }
  torsoAnatomy(s,p,tones,covered,cut,gear);
+ wrestlingCloth(s,p,gear,trim,cut,covered,details);
  const pattern=look?.attire?.pattern;
  if(pattern&&pattern!=='seam'){
   const a=full?between(s.hip,s.shoulder,.65):between(s.hip,s.shoulder,.20),dx=s.shoulder.x-s.hip.x,dy=s.shoulder.y-s.hip.y,len=Math.hypot(dx,dy)||1,nx=-dy/len,ny=dx/len,span=(full?shoulderWidth:waistWidth)*.32;
