@@ -686,25 +686,9 @@ function drawOfficial(v){
  if((kind==='pin'||kind==='floorCount')&&count){rect(x-10,y-43,20,11,'#14223c');label(String(count),x,y-35,'#f1ce76',9);}
 }
 function drawCorner(a,now){
- const team=a.teamSide,sk=presentationPose(a,now);
- if(!a.manager){rig.wrestler(sk,team,a.look,a.name,{talk:false});return;}
- const look=a.look,p=look.physique||{shoulder:11,waist:10,hip:9.5,arm:4,leg:5,stature:1};
- // Managers do not participate in authored contact pairs; their entire
- // painted silhouette can safely vary in height around the ground anchor.
- ctx.save();ctx.translate(sk.ground.x,sk.ground.y);ctx.scale(1,p.stature);ctx.translate(-sk.ground.x,-sk.ground.y);
- ellipse(sk.ground.x,sk.ground.y+2,8*p.hip/9.5,3,'rgba(12,17,28,.38)');
- for(const l of sk.legs){limb(l[0].x,l[0].y,l[1].x,l[1].y,'#292d35',p.leg);limb(l[1].x,l[1].y,l[2].x,l[2].y,'#252931',p.leg);rect(l[2].x-3,l[2].y-2,6,3,'#151922');}
- for(const arm of sk.arms){limb(arm[0].x,arm[0].y,arm[1].x,arm[1].y,look.base,p.arm);limb(arm[1].x,arm[1].y,arm[2].x,arm[2].y,look.base,p.arm);rect(arm[2].x-1,arm[2].y-1,3,3,look.skin);}
- const tx=sk.shoulder.x-sk.hip.x,ty=sk.shoulder.y-sk.hip.y,len=Math.hypot(tx,ty)||1,nx=-ty/len,ny=tx/len;
- poly([[sk.hip.x+nx*p.waist/2,sk.hip.y+ny*p.waist/2],[sk.shoulder.x+nx*p.shoulder/2,sk.shoulder.y+ny*p.shoulder/2],[sk.shoulder.x-nx*p.shoulder/2,sk.shoulder.y-ny*p.shoulder/2],[sk.hip.x-nx*p.waist/2,sk.hip.y-ny*p.waist/2]],look.base);
- const cut=look.attire?.cut||'open',trim=look.trim||'#d5cfc4',dx=sk.hip.x-sk.shoulder.x,dy=sk.hip.y-sk.shoulder.y;
- const mid={x:sk.shoulder.x+dx*.62,y:sk.shoulder.y+dy*.62};
- if(cut==='roll'){limb(sk.shoulder.x,sk.shoulder.y,mid.x,mid.y,trim,5);}
- else if(cut==='leather'){line(sk.shoulder.x-3,sk.shoulder.y,mid.x,mid.y,trim,1);line(mid.x,mid.y,sk.hip.x+2,sk.hip.y,trim,1);}
- else if(cut==='blouse'){limb(sk.shoulder.x,sk.shoulder.y,mid.x,mid.y,trim,4);line(mid.x-2,mid.y,mid.x+2,mid.y,trim,1);}
- else {limb(sk.shoulder.x,sk.shoulder.y,mid.x,mid.y,cut==='tie'?'#d6c9b3':trim,4);if(cut==='tie')line(sk.shoulder.x,sk.shoulder.y+2,mid.x,mid.y,trim,2);}
- if(!rig.paintPortraitHead(sk,look)){ellipse(sk.head.x,sk.head.y,5,6,look.skin);rect(sk.head.x-4,sk.head.y-6,8,3,look.hair);}
- ctx.restore();
+ const sk=presentationPose(a,now);
+ if(a.manager)rig.manager(sk,a.look);
+ else rig.wrestler(sk,a.teamSide,a.look,a.name,{talk:false});
 }
 function actor(a,now){
  if(!a.visible)return;
