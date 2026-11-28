@@ -115,14 +115,18 @@ if(params.get('frame')!=='1'){
   if(!cache.has(d.path))cache.set(d.path,new Promise(resolve=>{const img=new Image();img.onload=()=>{try{resolve(samplePortrait(img))}catch(_){resolve(null)}};img.onerror=()=>resolve(null);img.src=d.path;}));
   cache.get(d.path).then(skin=>{if(!skin)cache.delete(d.path);e.source.postMessage({type:'ring-skin-result',token:d.token,skin},'*');});
  });
- frame.src='ring-animation-lab.html?frame=1'+(live?'&view=match':'')+'&rev=638';return
+ frame.src='ring-animation-lab.html?frame=1'+(live?'&view=match':'')+'&rev=639';return
 }
 $('lab').hidden=false;
+if(live){$('lab').replaceChildren($('matchTemplate').content.cloneNode(true));$('lab').className='match-mode';$('action').textContent='Loading match engine…';$('detail').textContent='Preparing wrestlers and ring view.';}
 if(window.parent===window||window.origin!=='null'){$('error').textContent='Open the lab without the frame parameter.';return}
 const files=live?["ring-entrance-music","ring-entrance-incidents","portrait-age-map","portraits","data","roster-registry","promo-identity","psychology-fuzzy","planning-fuzzy","promo-fuzzy","promo-director","promo-dialogue","promo-semantics","promo-rookie-claims","promo-bank-manifest","promo-bank-loader","planning-dialogue","academy-register","academy","technique-registry","technique-backgrounds","match-catalog","graph-narration","match-graph","match-commentary","match-engine","career","territory","living-world","story","memory","sheets","agents-room","promo-duel","relationships","rivalry","ambitions","booking-office","rival-managers","promotion-business","programmes","approaches","after-bell","ringside","rival-corner","disqualify","stipulations","negotiation-v2","signing","promo-segments","mouthpiece","programme-arcs","outcome","night-report","negotiation-career","ringfax"]:["portraits","data","roster-registry","promo-identity","psychology-fuzzy","promo-dialogue","planning-dialogue","technique-registry","technique-backgrounds","match-catalog","graph-narration","match-graph","match-commentary","match-engine"];
 const fail=e=>{const el=$('error');el.hidden=false;el.textContent=String(e?.stack||e)};
-function load(n){return new Promise((ok,no)=>{const s=document.createElement('script');s.src='assets/js/'+n+'.js';s.async=false;s.onload=ok;s.onerror=()=>no(Error('Failed to load '+n));document.head.append(s)})}
-(async()=>{for(const n of files)await load(n);boot()})().catch(fail);
+function load(n){return new Promise((ok,no)=>{const script=document.createElement('script');script.async=false;script.src='assets/js/'+n+'.js';script.onload=ok;script.onerror=()=>no(Error('Failed to load '+n));document.head.append(script)})}
+// Dynamically inserted classic scripts with async=false execute in insertion
+// order, even if later downloads finish first. Start all requests together
+// rather than imposing a network round trip on each engine dependency.
+Promise.all(files.map(load)).then(boot).catch(fail);
 // A fixed seating plan per show; attendance is a presentation estimate, not
 // the engine's changing crowd enthusiasm or a simulated financial gate.
 // The four fictional promotions have different building types and
@@ -277,7 +281,6 @@ function environmentPaint(env,kind,key,level,p,q,draw,color,width=1){
  environmentShape(p,q,c.focus,c.amount*factor,draw,color,width);
 }
 function boot(){
-if(live){$('lab').replaceChildren($('matchTemplate').content.cloneNode(true));$('lab').className='match-mode';}
 const E=window.OfficeMatch,G=E.GRAPH,A=G.A,nodes=Object.values(A),canvas=$('arena'),ctx=canvas.getContext('2d');ctx.imageSmoothingEnabled=false;
 let M={p:{id:'crown',name:'North Crown',reach:57},crowd:55},audience=seating(M);
 const W=480,H=272;
@@ -1689,12 +1692,20 @@ function advance(d){const el=$('to');if(!el.options.length)return;el.selectedInd
 if(!live){$('filter').oninput=refreshSources;$('mode').onchange=refreshSources;$('from').onchange=refreshTargets;$('to').onchange=select;$('lead').onchange=select;$('prev').onclick=()=>advance(-1);$('next').onclick=()=>advance(1);
 $('play').onclick=()=>{if(anim){progress=0;playing=true;last=0;$('pause').textContent='Pause'}};$('pause').onclick=()=>{if(!anim)return;if(!playing&&progress>=1)progress=0;playing=!playing;last=0;$('pause').textContent=playing?'Pause':'Resume'};$('scrub').oninput=()=>{playing=false;progress=Number($('scrub').value)/1000;last=0};
 }
-function audit(){
+function* auditSteps(){
  let custom=0,shared=0,edges=0,covered=0,invalid=0,contactSamples=0,contactReview=0,rawReview=0,contactEdges=0,maxShift=0,missing=[];
- for(const n of nodes){const d=descriptor(n),clip=build(null,n);if(clip){if(d.custom)custom++;else shared++;}else missing.push(n.id);for(const [id] of n.next){edges++;const b=build(n,A[id]);if(!b)continue;covered++;let edgeReview=false;for(const t of [0,.25,.5,.75,1]){const f=at(b,t);if([f.a,f.d].some(r=>![r.x,r.y,r.z,r.rot,...r.angles].every(Number.isFinite)))invalid++;if(f.contact){const resolved=resolveFrame(f,b.desc.clip);contactSamples++;if(resolved.raw>2)rawReview++;maxShift=Math.max(maxShift,resolved.shift);if(resolved.residual>2){contactReview++;edgeReview=true;}}}if(edgeReview)contactEdges++;}}
+ for(const n of nodes){const d=descriptor(n),clip=build(null,n);if(clip){if(d.custom)custom++;else shared++;}else missing.push(n.id);for(const [id] of n.next){edges++;const b=build(n,A[id]);if(!b)continue;covered++;let edgeReview=false;for(const t of [0,.25,.5,.75,1]){const f=at(b,t);if([f.a,f.d].some(r=>![r.x,r.y,r.z,r.rot,...r.angles].every(Number.isFinite)))invalid++;if(f.contact){const resolved=resolveFrame(f,b.desc.clip);contactSamples++;if(resolved.raw>2)rawReview++;maxShift=Math.max(maxShift,resolved.shift);if(resolved.residual>2){contactReview++;edgeReview=true;}}}if(edgeReview)contactEdges++;}yield;}
  $('nodeCount').textContent=nodes.length;$('edgeCount').textContent=edges;$('customCount').textContent=custom;$('sharedCount').textContent=shared;$('coveredCount').textContent=covered;$('missingCount').textContent=edges-covered;
  $('coverageText').textContent=custom+' custom-node mappings, '+shared+' shared-node mappings. '+covered+' of '+edges+' authored edges compose a clip. '+invalid+' non-finite sampled poses. '+contactReview+' of '+contactSamples+' sampled contact poses exceed 2 px after bounded correction (before correction: '+rawReview+'; '+contactEdges+' edges need review). '+(missing.length?'Unmapped nodes: '+missing.join(', '):'No unmapped graph nodes.')+' Visual quality is not assessed by this check.';
  return{nodes:nodes.length,edges,custom,shared,covered,invalid,contactSamples,contactReview,rawReview,contactEdges,maxShift,missing};
+}
+// Keep the synchronous diagnostic API available for explicit automated
+// checks, but don't block the inspector on 32,000+ samples during startup.
+function audit(){const job=auditSteps();let result;do{result=job.next();}while(!result.done);return result.value;}
+function auditInBatches(){
+ const job=auditSteps();$('coverageText').textContent='Checking graph coverage in the background…';
+ function batch(){try{const end=performance.now()+6;let result;do{result=job.next();if(result.done)return;}while(performance.now()<end);setTimeout(batch,0);}catch(e){fail(e);}}
+ setTimeout(batch,0);
 }
 window.RingAnimationLab={descriptor,build,at,audit,skeleton,contactSolve,resolveFrame,wrestler,presentationFrame,bridgePose,handoverStart,pinKind,pinFrames,impactCues,fatiguePose,matPose,outsideChoreo,topChoreo,arenaZone,environmentFrame,R,neutral};
 function draw(now){
@@ -1706,7 +1717,7 @@ function draw(now){
  if(anim){$('stage').textContent=f.stage;$('elapsed').textContent=(anim.duration*progress/1000).toFixed(2)+' s';$('scrub').value=String(Math.round(progress*1000));$('contact').textContent=f.contact?'Contact target: '+f.contact+' · '+(f.contact==='strike'?'nearest limb distance ':'reach residual ')+err.toFixed(1)+' px (raw '+resolved.raw.toFixed(1)+')'+(err>2?' — review':''):'No active contact constraint';}
  requestAnimationFrame(draw);
 }
-if(live){bootLive(window.RingAnimationLab);return;}audit();refreshSources();requestAnimationFrame(draw);
+if(live){bootLive(window.RingAnimationLab);return;}refreshSources();requestAnimationFrame(draw);requestAnimationFrame(auditInBatches);
 }
 function bootLive(rig){
 
@@ -1719,7 +1730,7 @@ const curtain={x:484,y:21};
 let officialPin=null,refSignal=null,refTrack=null,visualCondition={w:null,f:null},crowdPulse=null,crowdLevel=0,cornerActors={},cornerAction=null;
 let rigAnim=null,rigStart=0,rigPrevious=null,rigLead='w',rigDuration=1,rigHeld=null,rigPausedAt=null;let M=null,c=null,after=null,afterSeen=0,seq=0,buffer=[],timer=0,paused=false,active=false,waiting=false,mode='idle',entered=0,seenEvent=null,totalEvents=0,gen=0,banks=[],speech=null,impact=null,refPose='stand',lastMove='',lastEvent=null,afterChoice=null;
 let world={w:makeActor('w'),f:makeActor('f'),ref:makeActor('ref')};
-let audience=seating(null);let skinToken=0;const skinRequests=new Map();
+let audience=seating(null);let skinToken=0,warmToken=0;const skinRequests=new Map(),warmedPaths=new Set();
 if(typeof window.addEventListener==='function')window.addEventListener('message',e=>{
  if(e.source!==window.parent||e.origin==='null'||e.data?.type!=='ring-skin-result')return;
  const p=skinRequests.get(e.data.token);if(!p)return;
@@ -1729,6 +1740,17 @@ if(typeof window.addEventListener==='function')window.addEventListener('message'
  }else if(world[p.side]===p.actor)$(p.side+'Portrait').title='No reliable portrait skin sample; using appearance palette';
  p.resolve();
 });
+function warmSelectedPortraits(){
+ const portraits=window.OfficePortraits;
+ if(!portraits?.portraitCell)return;
+ for(const id of [$('worker').value,$('opponent').value]){
+  const worker=D.TALENT.find(x=>x.id===id)||D.FOES.find(x=>x.id===id);
+  if(!worker)continue;
+  // A fresh lab match uses the immutable starting age.
+  const path=portraits.portraitCell({...worker,key:'wrestler:'+id,type:'wrestler'},null)?.fileUrl;
+  if(path&&!warmedPaths.has(path)){warmedPaths.add(path);window.parent.postMessage({type:'ring-skin-request',token:--warmToken,path},'*');}
+ }
+}
 function assignLook(side,worker){
  const a=world[side],portraits=window.OfficePortraits,model={...worker,key:'wrestler:'+worker.id,type:'wrestler'};
  a.look=makeLook(worker,side);a.look.skinSource='appearance palette';
@@ -1995,7 +2017,7 @@ function addOptions(el,items,selected){
 }
 addOptions($('worker'),D.TALENT.map(w=>[w.id,w.name]),'rex');
 function opponents(prefer){const div=D.divisionOf($('worker').value);addOptions($('opponent'),D.FOES.filter(w=>D.divisionOf(w.id)===div).map(w=>[w.id,w.name]),prefer);}
-opponents('silas');$('worker').onchange=()=>opponents();
+opponents('silas');$('worker').onchange=()=>{opponents();warmSelectedPortraits();};$('opponent').onchange=warmSelectedPortraits;warmSelectedPortraits();
 addOptions($('promotion'),D.PROMOS.map(p=>[p.id,p.name]),'crown');
 addOptions($('plan'),Object.entries(D.PLANS).map(([id,p])=>[id,p.name||p.label||id]),'story');
 function setStatus(action,detail){$('action').textContent=action;$('detail').textContent=detail||'';}
@@ -2284,7 +2306,7 @@ function start(){
 $('start').onclick=()=>{try{start();}catch(e){active=false;sfx.run(false);$('start').disabled=false;fail(e);}};
 $('pause').onclick=()=>{if(!active)return;paused=!paused;sfx.run(!paused);$('pause').textContent=paused?'Resume':'Pause';if(paused){clearTimeout(timer);rigPausedAt=performance.now();}else{if(rigPausedAt!==null){const delta=performance.now()-rigPausedAt;rigStart+=delta;for(const a of Object.values(world)){a.start+=Math.max(0,performance.now()-Math.max(a.start,rigPausedAt));if(a.handoff)a.handoff.at+=Math.max(0,performance.now()-Math.max(a.handoff.at,rigPausedAt));if(a.nextPatrol)a.nextPatrol+=delta;}if(refSignal)refSignal.at+=delta;if(crowdPulse)crowdPulse.at+=delta;if(cornerAction)cornerAction.at+=delta;if(refTrack)refTrack.last+=delta;rigPausedAt=null;schedule(Math.max(50,rigAnim?rigDuration-(performance.now()-rigStart):50));}else schedule(50);}};
 $('step').onclick=()=>{if(!active||waiting)return;paused=true;sfx.run(false);rigPausedAt=performance.now();$('pause').textContent='Resume';clearTimeout(timer);try{process();if(rigAnim){rigPausedAt=rigStart+rigDuration;}}catch(e){active=false;sfx.run(false);$('start').disabled=false;fail(e);}};
-$('start').disabled=false;
+$('start').disabled=false;setStatus('Ready for the entrances','Select a bout and run the real engine.');
 // The match engine remains in world coordinates. This low-resolution camera
 // compresses the peripheral seating and renders a perspective ring on a 480px canvas.
 const W=480,H=272;
