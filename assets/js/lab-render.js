@@ -872,6 +872,7 @@ function defensiveFrames(n){
  throw Error('Unknown defensive outcome '+n.id);
 }
 function descriptor(n){
+ if(n.id==='knee_strike_block')return {clip:'kneeClinch',grip:'upper-body',duration:1700,custom:true};
  if(["strike_trade","corner_strikes","counter_rollup","gd_elbow_neck","hope_cutoff","target_strike","mat_scramble","floor_brawl","floor_counter","apron_stand","ramp_approach","floor_regroup","missile_dropkick","lc_rope_walk","lc_handspring"].includes(n.id))return {clip:'finalCore:'+n.id,grip:'',duration:1500,custom:true};
  if(["mat_hold","target_hold","submission_set","grounded_switch","leveraged_bridge","armbar_roll","submission_roll","springboard_rise","springboard_feint","top_rope_hesitation","aerial_attack","aerial_counter","springboard_strike","springboard_evaded","high_crossbody"].includes(n.id))return {clip:'coreAction:'+n.id,grip:'',duration:1550,custom:true};
  const attempted=n.blockOf||n.counterOf;
@@ -921,7 +922,17 @@ function state(n){if(!n)return neutral();const f=neutral(),a=f.a,d=f.d;
 // Intermediate choreography: root trajectories, individual pose vectors, and
 // optional physical contact. Endpoint is always the actual destination metadata.
 const F=(t,a,d,contact='',stage='Action')=>({t,a,d,contact,stage});
+const kneeClinchShape=[4,-2,8,2];
 function core(clip,grip){
+ if(clip==='kneeClinch'){
+  const [ax,ay,dx,dy]=kneeClinchShape;
+  const a=R(-13,0,0,'grab',1),d=R(13,2,0,'grab',-1),hit=R(ax,ay,0,'knee',1),victim=R(dx,dy,0,'sell',-1);
+  const g=F(.23,a,d,'upper-body','Hold upper-body clinch'),h=F(.48,hit,victim,'strike','First knee to ribs');
+  h.contactClip='knee_strike_block';
+  const reset=F(.61,R(-9,0,0,'grab',1),R(8,2,0,'crouch',-1),'','Draw knee back while holding clinch');
+  const second=F(.78,hit,victim,'strike','Second knee to ribs');second.contactClip='knee_strike_block';
+  return [g,h,reset,second,F(.91,a,d,'','Keep hold after knee strikes')];
+ }
  if(clip.startsWith('finalCore:')){const id=clip.slice(10);
   if(id==='strike_trade'){const a=core('trade','');return a.map((q,i)=>{if(i===0){q.a.angles[1]=-78;q.a.angles[2]=-48;q.d.angles[1]=-80;q.d.angles[2]=-55;q.stage='Both raise forearms for exchange';}else if(i===1)q.stage='First forearm lands';else q.stage='Opponent answers with forearm';return q;});}
   if(id==='corner_strikes'){const a=R(65,-28,0,'grab',1),d=R(91,-30,0,'guard',-1),hit=R(76,-28,0,'elbow',1),sell=R(91,-30,0,'sell',-1);return [F(.18,a,d,'','Trap opponent at turnbuckle'),F(.38,hit,sell,'strike','First short forearm'),F(.56,a,d,'','Draw forearm back'),F(.74,hit,sell,'strike','Second forearm'),F(.88,R(69,-28,0,'guard',1),sell,'','Keep opponent cornered')];}
