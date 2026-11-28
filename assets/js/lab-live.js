@@ -70,17 +70,23 @@ function requestPortraitLook(a,img=null){
 // No recordings, third-party samples, network requests or match RNG calls.
 const sfx=window.OfficeRingLabAudio(()=>M),sfxToggle=$('sfx');
 sfxToggle.onchange=()=>{const on=sfx.enable(sfxToggle.checked);sfxToggle.checked=on;if(on)sfx.run(active&&!paused&&!waiting&&!document.hidden);requestDraw();};
+// Build the preview-only audio controls in the live document. A cached
+// HTML template from an older revision must never prevent engine startup.
+let betaAudioGate=null;
 function betaSound(on,replay=false){
  sfxToggle.checked=on;sfxToggle.onchange();
- if(beta){$('betaAudioGate').hidden=sfx.enabled&&!$('sfxState').textContent.startsWith('Blocked');betaPublish();}
+ if(betaAudioGate){betaAudioGate.hidden=sfx.enabled&&!$('sfxState')?.textContent.startsWith('Blocked');betaPublish();}
  if(replay&&sfx.enabled){betaMoment='match';betaPlayEntrances=true;$('auto').checked=true;start();}
 }
 if(beta){
- $('betaAudioGate').hidden=false;
- $('betaEnableAudio').onclick=()=>betaSound(true);
- $('betaReplayAudio').onclick=()=>betaSound(true,true);
- // Audio permission changes arrive asynchronously; publish real status.
- new MutationObserver(()=>{if($('sfxState').textContent.startsWith('Blocked'))$('betaAudioGate').hidden=false;betaPublish();}).observe($('sfxState'),{childList:true,characterData:true,subtree:true});
+ const arena=canvas.parentElement;
+ betaAudioGate=$('betaAudioGate')||document.createElement('div');
+ betaAudioGate.id='betaAudioGate';betaAudioGate.hidden=false;
+ const makeButton=(id,label,handler)=>{const btn=document.createElement('button');btn.id=id;btn.type='button';btn.textContent=label;btn.onclick=handler;return btn;};
+ betaAudioGate.replaceChildren(makeButton('betaEnableAudio','Enable sound',()=>betaSound(true)),makeButton('betaReplayAudio','Replay with entrances',()=>betaSound(true,true)));
+ if(!betaAudioGate.isConnected&&arena)arena.prepend(betaAudioGate);
+ const audioStatus=$('sfxState');
+ if(audioStatus&&typeof MutationObserver==='function')new MutationObserver(()=>{if(audioStatus.textContent.startsWith('Blocked'))betaAudioGate.hidden=false;betaPublish();}).observe(audioStatus,{childList:true,characterData:true,subtree:true});
 }
 if(typeof window.addEventListener==='function')window.addEventListener('pagehide',()=>sfx.run(false));
 function makeActor(side){return {side,x:curtain.x,y:curtain.y,tx:curtain.x,ty:curtain.y,angle:0,pose:'stand',visible:side==='ref',walk:false,fromX:curtain.x,fromY:curtain.y,start:0,duration:1,face:1,travel:0,path:null,lastPose:null,handoff:null};}
@@ -464,7 +470,7 @@ function afterChoreography(stage,id,reaction){
    case 'none':return [[apart()]];
    case 'handshake':return [[beat(W(460,290,'offer'),F(511,290),R(),850)],reaction==='accepted'?[beat(W(462,290,'offer'),F(508,290,'offer'),R(),1000),beat(W(453,290,'celebrate'),F(518,290,'clap'),R(),650)]:[beat(W(462,290,'offer'),F(546,295,'turn',1),R(),650),depart('f')]];
    case 'staredown':return [[close()],reaction==='engaged'?[beat(W(466,292,'guard'),F(507,292,'guard'),R(485,254,'separate'),1200,{security:2}),apart()]:[retreat()]];
-   case 'beatdown':return [[beat(W(446,292,'run'),F(520,292,'turn',1),R(),500),beat(W(484,292,'strike'),F(526,292,'hurt',1),R(478,248,'beckon'),430)],reaction==='worked'?[beat(W(484,292,'guard'),F(548,304,'down',1),R(530,280,'kneel'),800),beat(W(456,292,'taunt'),F(576,305,'hurt',1),R(550,282,'beckon'),950),depart('f')]:[beat(W(465,292,'guard'),F(506,292,'strike'),R(485,250,'beckon'),500),beat(W(465,292,'strike'),F(506,292,'guard'),R(485,250,'beckon'),500)],[beat(W(443,292,'guard'),F(530,292,'guard'),R(485,288,'separate'),1400,{security:6}),apart()]];
+   case 'beatdown':return [[beat(W(446,292,'run'),F(520,292,'turn',1),R(),500),beat(W(484,292,'strike'),F(526,292,'hurt',1),R(478,248,'beckon'),430)],reaction==='worked'?[beat(W(484,292,'guard'),F(548,304,'down',1),R(530,280,'kneel'),800),beat(W(456,292,'taunt'),F(576,305,'hurt',1),R(550,282,'beckon'),950),depart('f')]:[beat(W(465,292,'guard'),F(506,292,'strike'),R(485,250,'beckon'),500),beat(W(465,292,'strike'),F(506,292,'guard'),R(485,250,'beckon'),500)],...(reaction==='worked'?[]:[[beat(W(443,292,'guard'),F(530,292,'guard'),R(485,288,'separate'),1400,{security:6}),apart()]])];
    case 'celebrate':return [[beat(W(302,388,'celebrate'),F(550,290),R(),950),beat(null,null,null,2000,{lap:true}),beat(W(432,302,'wave'),null,R(),900,{returnFromLap:true})],[beat(W(430,290,reaction==='cheered'?'celebrate':'stand'),null,R(),900)]];
    case 'join_respect':case 'acknowledge':return [[beat(W(441,290,id==='acknowledge'?'clap':'wave'),F(),R())],[reaction==='shared_respect'||reaction==='reciprocate'?respectful():retreat()]];
    case 'answer_protest':case 'apologise':return [[talk('w',id==='apologise'?'openhands':'point')],[['hear_explanation','accept_apology'].includes(reaction)?retreat():talk('f')]];
