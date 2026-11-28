@@ -33,6 +33,7 @@ window.OfficeRingLabAudio=function createSfx(getMatch){
   const item=theme,a=item.audio;
   try{Promise.resolve(a.play()).then(()=>{
     if(theme!==item||!running||!enabled||themeEnded){a.pause();return}
+    if(themeError){themeError=false;report();}
     if(themeTimer!==null)clearTimeout(themeTimer);
     if(victorySide)return;
     themeTimer=setTimeout(()=>{if(theme===item){themeEnded=true;stopTheme(false)}},Math.max(0,themeLength-(a.currentTime-item.track.offset))*1000+150);
