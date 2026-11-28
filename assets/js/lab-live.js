@@ -4,7 +4,7 @@ const $=id=>document.getElementById(id),{wrestlerLook,managerLook,ringAge,applyP
 const motionQuery=window.matchMedia?.('(prefers-reduced-motion: reduce)'),reducedMotion=()=>!!motionQuery?.matches;
 let drawRequest=null,timerDue=0,resumeDelay=50,hiddenResume=false,skipEntrance=false;
 let broadcastView=null,broadcastAt=null;
-const beta=new URL(location.href).searchParams.get('beta')==='1';let betaChoice=null,betaLast='',betaMoment='match';
+const beta=new URL(location.href).searchParams.get('beta')==='1';let betaChoice=null,betaLast='',betaMoment='match',betaLines=[];
 
 const D=window.OfficeData,E=window.OfficeMatch,G=window.OfficeGame,A=window.OfficeAfter;
 if(!D||!E||!G||!A)throw Error('Production engine did not initialise');
@@ -400,6 +400,7 @@ function lineFrame(l){
    if(title&&sfx.enabled)log(t,'Winner music · '+(victor==='w'?M.w.name:M.f.name)+' · '+title+' (Abstraction)','event');
   }
  }
+ if(beta){const speaker=D.BOOTH?.[l.who];betaLines.push({t,text:l.text,kind:l.kind||'',big:!!l.big,who:l.who||'',speaker:speaker?{name:speaker.name,short:speaker.short,img:speaker.img}:null});if(betaLines.length>41)betaLines.shift();}
  const voices={pbp:'Gloria',colour:'Vic',runner:'Backstage'};
  log(t,(voices[l.who]?voices[l.who]+' · ':'')+l.text,l.kind==='rating'?'speech':'');
  if(mode==='result'||l.kind==='count'||l.kind==='bell'||mode==='entrance')setStatus(l.text,l.kind==='rating'?'Official rating':'Engine commentary');
@@ -470,7 +471,7 @@ function betaSeek(){
 }
 function betaPublish(){
  if(!beta||!M)return;
- const rows=Array.from($('log').children).slice(-24).map(p=>({t:p.querySelector('time')?.textContent||'',text:p.textContent.slice((p.querySelector('time')?.textContent||'').length),kind:p.className}));
+ const rows=betaLines;
  const av=after?A.view(after):null;
  const state={mode,active,paused,waiting,clock:$('clock').textContent,phase:$('phase').textContent,venue:$('venue').textContent,
  w:{name:M.w.name,short:M.w.short,path:world.w.look?.portraitPath,energy:M.wSt},f:{name:M.f.name,short:M.f.short,path:world.f.look?.portraitPath,energy:M.fSt},
@@ -540,7 +541,7 @@ document.addEventListener('visibilitychange',()=>{
  else{if(hiddenResume&&active&&paused)setPaused(false);hiddenResume=false;requestDraw();}
 });
 function start(){
- sfx.run(false);sfx.reset();if(sfxToggle.checked){sfxToggle.checked=sfx.enable(true);}rigAnim=null;rigHeld=null;rigPrevious=null;rigPausedAt=null;clearTimeout(timer);gen++;const current=gen;active=false;clearDecision();$('error').hidden=true;$('log').replaceChildren();resetWorld();M=null;after=null;buffer=[];totalEvents=0;seenEvent=null;entered=0;lastEvent=null;lastMove='';afterChoice=null;banks=[];paused=false;hiddenResume=false;skipEntrance=false;mode='entrance';persistSettings();
+ if(beta){betaLines=[];betaLast='';}sfx.run(false);sfx.reset();if(sfxToggle.checked){sfxToggle.checked=sfx.enable(true);}rigAnim=null;rigHeld=null;rigPrevious=null;rigPausedAt=null;clearTimeout(timer);gen++;const current=gen;active=false;clearDecision();$('error').hidden=true;$('log').replaceChildren();resetWorld();M=null;after=null;buffer=[];totalEvents=0;seenEvent=null;entered=0;lastEvent=null;lastMove='';afterChoice=null;banks=[];paused=false;hiddenResume=false;skipEntrance=false;mode='entrance';persistSettings();
  G.fresh({manager:'Ring Lab',stable:'Test Stable',portrait:Number($('managerPortrait').value)});
  const w={...D.TALENT.find(x=>x.id===$('worker').value)};G.S.roster.push(w);
  const f=G.F($('opponent').value),p=G.P($('promotion').value);
