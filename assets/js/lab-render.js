@@ -314,6 +314,16 @@ const sides=['w','f'];
 // All angles are degrees relative to vertical; independent shoulder/elbow,
 // hip/knee rotations. Root is pelvis. z is height above mat.
 const P={
+ ribKick:[-16,-55,-25,40,45,-12,12,78,8],
+ sideKick:[-20,-38,-50,45,55,-12,18,91,-2],
+ enzuigiri:[-52,-100,-20,55,40,-50,80,112,-10],
+ axeHigh:[-16,-48,-25,45,40,-10,14,166,-10],
+ axeDown:[14,-45,-45,45,45,-10,15,78,-8],
+ runKnee:[-8,-50,-30,50,30,-25,40,105,-100],
+ lariatArm:[12,-45,-45,102,0,-20,32,22,-30],
+ headDive:[-72,-65,-15,65,15,-68,36,-80,45],
+ mountedFist:[45,-25,-65,83,0,-60,110,60,-110],
+ fistFall:[52,-25,-35,92,5,-45,75,42,-65],
  guard:[0,-55,-70,55,70,-12,18,12,-18],
  neutral:[0,-17,-10,17,10,-8,8,8,-8],
  grab:[8,-70,-45,70,45,-18,22,18,-22],
@@ -487,6 +497,18 @@ const misc={
  // Second coverage pass: explicitly authored movement, not aliases to a
  // generic family. Each row contains both actors, grip and action phase.
  const coverageMoves={
+ // Distinct strike preparations, striking limbs and grounded recoveries.
+ st_lariat_standing:[[-15,0,0,"grab",1,0,10,2,0,"guard",-1,0,"","Square shoulders"],[-14.5,6,0,"lariatArm",1,0,10,-4,0,"sell",-1,0,"strike","Sweep arm across neck"],[0,3,0,"guard",1,0,26,7,0,"flat",-1,0,"","Knockdown landing"]],
+ rn_lariat:[[-94,0,0,"ropeBrace",1,0,14,2,0,"guard",-1,0,"","Rebound off ropes"],[-13,7.5,0,"lariatArm",1,0,11.5,-4,0,"sell",-1,0,"strike","Running lariat across neck"],[25,3,0,"run",1,0,37,7,0,"flat",-1,0,"","Knockdown landing"]],
+ st_enzuigiri:[[-22,0,0,"guard",1,0,9,2,0,"guard",-1,0,"","Set and pivot"],[-10.5,3,10,"enzuigiri",1,-18,10.5,-1,0,"sell",-1,0,"strike","Swing kick behind head"],[-11,5,0,"halfKneel",1,0,23,7,0,"flat",-1,0,"","Land from turning kick"]],
+ st_body_kick:[[-24,0,0,"crouch",1,0,9,2,0,"guard",-1,0,"","Load roundhouse"],[0.5,-6,0,"ribKick",1,0,15,2,0,"sell",-1,0,"strike","Kick across ribs"],[-18,0,0,"guard",1,0,21,2,0,"sell",-1,0,"","Recoil from ribs"]],
+ st_knee_strike:[[-60,0,0,"run",1,0,14,2,0,"guard",-1,0,"","Sprint into knee"],[-4,0,9,"runKnee",1,0,12,2,0,"sell",-1,0,"strike","Running knee to jaw"],[11,4,0,"halfKneel",1,0,30,7,0,"flat",-1,0,"","Land on one knee"]],
+ st_axe_kick:[[-10,0,0,"axeHigh",1,0,12,2,0,"crouch",-1,0,"","Raise heel high"],[-5.5,-3,0,"axeDown",1,0,18,2,0,"crouch",-1,0,"strike","Bring heel down onto head"],[-8,3,0,"guard",1,0,25,7,0,"flat",-1,0,"","Opponent falls"]],
+ st_side_kick:[[-19,0,0,"crouch",1,0,12,2,0,"guard",-1,0,"","Chamber sideways"],[4,-4.5,0,"sideKick",1,0,19.5,2,0,"sell",-1,0,"strike","Extend side kick"],[-19,0,0,"guard",1,0,22,2,0,"sell",-1,0,"","Withdraw foot"]],
+ gd_headbutt:[[-12,3,0,"crouch",1,0,9,7,0,"flat",-1,0,"","Bend over target"],[6.5,0,0,"headDive",1,0,9,7,0,"flat",-1,0,"strike","Falling headbutt"],[-7,6,0,"kneel",1,0,9,7,0,"flat",-1,0,"","Recover to knees"]],
+ gd_ground_pound:[[-5,6,0,"kneel",1,0,9,7,0,"flat",-1,0,"","Mount grounded opponent"],[4,6,0,"mountedFist",1,0,9,7,0,"flat",-1,0,"strike","Mounted punch"],[2,6,0,"kneel",1,0,9,7,0,"flat",-1,0,"","Draw fist back"]],
+ gd_fist_drop:[[-10,4,0,"celebrate",1,0,9,7,0,"flat",-1,0,"","Raise clenched fist"],[3,6,0,"fistFall",1,0,9,7,0,"flat",-1,0,"strike","Drop fist onto opponent"],[-4,6,0,"halfKneel",1,0,9,7,0,"flat",-1,0,"","Rise from fist drop"]],
+
  // Dedicated loading, rotation and landing for named throws.
  sx_belly_back:[[-5.5,4.5,0,"waist",1,0,1.5,-2.5,0,"guard",1,0,"rear-waist","Scoop from behind"],[-8,0,0,"carry",1,-24,2,1,23,"tuck",1,-55,"rear-waist","Lift across hip"],[-14,6,0,"bridge",1,0,-24,7,0,"flat",1,0,"","Fall backwards"]],
  sx_northern:[[-6.5,4.5,0,"waist",1,0,1.5,-1,0,"crouch",-1,0,"upper-body","Head under arm"],[-7,1,0,"lift",1,-30,1,1,26,"tuck",-1,-90,"upper-body","Arch underneath opponent"],[-11,6,0,"bridge",1,0,-22,7,0,"flat",-1,0,"","Northern lights landing into bridge"]],
@@ -724,7 +746,7 @@ function descriptor(n){
  if(defenceType(n))return {clip:'defence:'+n.id,grip:'',duration:n.blockOf?1350:1600,custom:true};
  if(ropeMoveIds.has(n.id))return {clip:'ropeCoverage:'+n.id,grip:G.PHYSICAL_GRIP_MOVES[n.id]||G.GRIP_ENTRY[n.id]||'',duration:1750,custom:true};
  if(comboIds.has(n.id))return {clip:'comboCoverage:'+n.id,grip:'',duration:n.id==='sx_rolling_german'?2850:n.id==='double_down_count'?2300:1550,custom:true};
- if(coverageMoves[n.id])return {clip:'coverage:'+n.id,grip:G.PHYSICAL_GRIP_MOVES[n.id]||G.GRIP_ENTRY[n.id]||'',duration:/^pw_|^sx_|slam|gutbuster/.test(n.id)?1550:1250,custom:true};
+ if(coverageMoves[n.id])return {clip:'coverage:'+n.id,grip:G.PHYSICAL_GRIP_MOVES[n.id]||G.GRIP_ENTRY[n.id]||'',duration:n.id==='gd_ground_pound'?1600:/^pw_|^sx_|slam|gutbuster/.test(n.id)?1550:1250,custom:true};
  if(individualMoves[n.id])return {clip:'individual:'+n.id,grip:G.PHYSICAL_GRIP_MOVES[n.id]||'',duration:1450,custom:true};
  if(flightSpecs[n.id])return {clip:'flight:'+n.id,grip:'',duration:n.family==='dive'?1500:1400,custom:true};
  if(cornerSpecs[n.id])return {clip:'corner:'+n.id,grip:G.PHYSICAL_GRIP_MOVES[n.id]||'',duration:1250,custom:true};
@@ -769,7 +791,7 @@ function core(clip,grip){
  if(clip.startsWith('defence:'))return defensiveFrames(A[clip.slice(8)]);
  if(clip.startsWith('ropeCoverage:'))return coverageRopeFrames(clip.slice(13));
  if(clip.startsWith('comboCoverage:'))return coverageComboFrames(clip.slice(14));
- if(clip.startsWith('coverage:')){const spec=coverageMoves[clip.slice(9)];return spec.map((v,i)=>F([.22,.52,.81][i],R(...v.slice(0,6)),R(...v.slice(6,12)),v[12],v[13]));}
+ if(clip.startsWith('coverage:')){const id=clip.slice(9),spec=coverageMoves[id];const make=(v,t)=>F(t,R(...v.slice(0,6)),R(...v.slice(6,12)),v[12],v[13]);if(id==='gd_ground_pound')return [make(spec[0],.15),make(spec[1],.3),make(spec[2],.45),make(spec[1],.6),make(spec[2],.81)];return spec.map((v,i)=>make(v,[.22,.52,.81][i]));}
  if(clip.startsWith('individual:')){
   const id=clip.slice(11),spec=individualMoves[id];
   return spec.map((v,i)=>F([.22,.52,.81][i],R(...v.slice(0,6)),R(...v.slice(6,12)),v[12],v[13]));
@@ -976,7 +998,7 @@ function groundChoreo(anim){
     // Use move-specific anatomical contact instead of the generic jab.
     if(/stomp/.test(n.id)){
      const hit=authored.find(q=>/Stomp/i.test(q.stage));if(hit){hit.a.angles=P.bootPlant.slice();hit.contact='strike';hit.contactClip=n.id;}
-    }else if(/elbow_drop|headbutt|fist_drop|elbow_neck|arm_elbows|ground_pound/.test(n.id)){
+    }else if(!['gd_headbutt','gd_fist_drop','gd_ground_pound'].includes(n.id)&&/elbow_drop|headbutt|fist_drop|elbow_neck|arm_elbows|ground_pound/.test(n.id)){
      const hit=authored.find(q=>q.contact==='strike')||authored[1];if(hit){hit.a.angles=P.lowStrike.slice();hit.a.z=0;hit.contact='strike';hit.contactClip=n.id;}
     }
     const end=authored.at(-1);end.a=copy(last.a);end.d=copy(last.d);end.contact='';end.stage='Stay down after impact';
@@ -1627,9 +1649,12 @@ function contactPoints(a,d,type,clip=''){
     low=/bodyshot|gut|rib|shoulders/.test(move)||knee,
     high=/headbutt|elbow|forearm|lariat|clothesline|missile|uppercut|kick|boot/.test(move);
   const target=/knee_stomp|low_blow_tease|leg_kick/.test(move)?d.legs[0][1]:/arm_stomp|arm_elbows/.test(move)?d.arms[0][1]:/eye|thumb|rake|throat|palm|open_slap|enzuigiri/.test(move)?d.head:/body_kick|side_kick/.test(move)?d.hip:low?d.hip:high?d.head:d.shoulder;
+  // Only the new dedicated clips override the generic target rules.
+  const named=clip.startsWith('coverage:')?move:'';
+  const specificTarget=/^(st_knee_strike|gd_ground_pound|gd_fist_drop)$/.test(named)?d.head:/^(st_lariat_standing|rn_lariat)$/.test(named)?d.shoulder:target;
   const limbs=knee?a.legs.map(l=>l[1]):headbutt?[a.head]:elbow?a.arms.map(l=>l[1]):foot?feet(a):a.arms.map(l=>l[2]);
-  const end=limbs.reduce((p,q)=>Math.hypot(p.x-target.x,p.y-target.y)<=Math.hypot(q.x-target.x,q.y-target.y)?p:q);
-  return{target,end,strike:true};
+  const end=limbs.reduce((p,q)=>Math.hypot(p.x-specificTarget.x,p.y-specificTarget.y)<=Math.hypot(q.x-specificTarget.x,q.y-specificTarget.y)?p:q);
+  return{target:specificTarget,end,strike:true};
  }
  let target;
  if(type==='wrist'||type==='arm'||type==='ground-arm')target=nearestHand(d,a.shoulder)[2];
