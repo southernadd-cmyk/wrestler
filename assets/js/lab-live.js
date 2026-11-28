@@ -476,7 +476,7 @@ function betaPublish(){
  w:{name:M.w.name,short:M.w.short,path:world.w.look?.portraitPath,energy:M.wSt},f:{name:M.f.name,short:M.f.short,path:world.f.look?.portraitPath,energy:M.fSt},
  crowd:Math.round(M.crowd),rating:M.final?.stars??E.liveStars(M),action:$('action').textContent,detail:$('detail').textContent,control:$('control').textContent,rows,
  calls:Object.entries(E.CALLS).map(([id,o])=>({id,name:o.name,hint:o.hint,enabled:mode==='live'&&E.canCall(M,id)})),
- remaining:M.callsLeft??null,choice:betaChoice,after:av?{stage:av.stage,title:av.title,ask:av.ask,stepLabel:av.stepLabel,planLabel:av.planLabel,log:av.log,cons:av.cons}:null};
+ remaining:M.calls,momentum:M.mom,choice:betaChoice,after:av?{stage:av.stage,title:av.title,ask:av.ask,stepLabel:av.stepLabel,planLabel:av.planLabel,log:av.log,cons:av.cons}:null};
  const json=JSON.stringify(state);if(json===betaLast)return;betaLast=json;window.parent.postMessage({type:'beta-state',state},'*');
 }
 if(beta)window.addEventListener('message',e=>{
