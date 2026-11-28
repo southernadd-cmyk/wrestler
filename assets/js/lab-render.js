@@ -230,7 +230,7 @@ function cameraTransform(resolved,strength,W=480,H=272,reduced=false){
 // entirely a viewport transform; never resize the contact skeleton.
 function broadcastBounds(s){
  const pts=[s.hip,s.shoulder,s.head,...s.arms.flat(),...s.legs.flat(),s.ground];
- return {left:Math.min(...pts.map(p=>p.x-12)),right:Math.max(...pts.map(p=>p.x+12)),top:Math.min(...pts.map(p=>p.y-12)),bottom:Math.max(s.ground.y+9,...pts.map(p=>p.y+12))};
+ return {left:Math.min(...pts.map(p=>p.x-16)),right:Math.max(...pts.map(p=>p.x+16)),top:Math.min(...pts.map(p=>p.y-16)),bottom:Math.max(s.ground.y+9,...pts.map(p=>p.y+16))};
 }
 function broadcastCamera(boxes,pulse=0,previous=null,dt=16,W=480,H=272){
  const wide={zoom:1,x:0,y:0};
@@ -2478,10 +2478,12 @@ function torsoPanel(a,b,aw,bw,color){
 // Build once at portrait arrival; drawImage is one operation per wrestler
 // per frame, with no portrait sampling or pixel loops in the animation.
 function makePortraitHead(pixels){
- if(!Array.isArray(pixels)||pixels.length!==20*22||pixels.some(p=>!Number.isInteger(p)||p< -1||p>0xffffff)||pixels.filter(p=>p>=0).length<130)return null;
- const c=document.createElement('canvas');c.width=20;c.height=22;
+ if(!Array.isArray(pixels)||![36*40,20*22].includes(pixels.length)||pixels.some(p=>!Number.isInteger(p)||p< -1||p>0xffffff)||pixels.filter(p=>p>=0).length<Math.ceil(pixels.length*.29))return null;
+ // Accept the previous texture size during a cached shell/frame update.
+ const legacy=pixels.length===20*22,w=legacy?20:36,h=legacy?22:40;
+ const c=document.createElement('canvas');c.width=w;c.height=h;
  const g=c.getContext('2d');if(!g)return null;
- const out=g.createImageData(20,22);
+ const out=g.createImageData(w,h);
  for(let i=0;i<pixels.length;i++){const p=pixels[i];if(p<0)continue;const j=i*4;out.data[j]=p>>16;out.data[j+1]=(p>>8)&255;out.data[j+2]=p&255;out.data[j+3]=255;}
  g.putImageData(out,0,0);return c;
 }
@@ -2489,8 +2491,11 @@ function paintPortraitHead(s,look){
  if(!look?.portraitHead)return false;
  const theta=Math.atan2(s.head.x-s.shoulder.x,-(s.head.y-s.shoulder.y));
  ctx.save();ctx.translate(Math.round(s.head.x),Math.round(s.head.y));ctx.rotate(theta);ctx.scale(s.r.face,1);
- const w=look.physique?.headWidth||16,h=look.physique?.headHeight||18;
- ctx.drawImage(look.portraitHead,-w/2,-h/2,w,h);ctx.restore();
+ const legacy=look.portraitHead.width===20;
+ const w=(look.physique?.headWidth||16)*(legacy?1:1.25),h=(look.physique?.headHeight||18)*(legacy?1:1.32);
+ // The crown and long hair extend around the fixed head joint. Lift the
+ // texture slightly so the lower jaw remains over the animated neck.
+ ctx.drawImage(look.portraitHead,-w/2,-h*.57,w,h);ctx.restore();
  return true;
 }
 function wrestler(s,side,look=null,name=null,options={}){
