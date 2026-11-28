@@ -2498,15 +2498,23 @@ function paintPortraitHead(s,look){
  ctx.drawImage(look.portraitHead,-w/2,-h*.57,w,h);ctx.restore();
  return true;
 }
+// Relative lighting keeps shadow/highlight contrast proportional to the
+// actual sampled complexion, rather than subtracting a fixed RGB amount.
+function skinLighting(hex){
+ const rgb=[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16));
+ const mixTo=(target,t)=>'#'+rgb.map((c,i)=>Math.round(c+(target[i]-c)*t).toString(16).padStart(2,'0')).join('');
+ return {base:hex,shadow:mixTo([0,0,0],.19),light:mixTo([255,226,195],.16),mid:mixTo([255,226,195],.065)};
+}
 function wrestler(s,side,look=null,name=null,options={}){
  const gear=look?.base||(side==='w'?'#b99447':'#4f769e'),skin=look?.skin||(side==='w'?'#c99976':'#b47c5c'),hair=look?.hair||(side==='w'?'#443026':'#27242a'),edge='#24222a';
  const build=clamp(look?.build||1,.78,1.42),p=look?.physique||wrestlerPhysique({}, {kg:85}),width=p.hip,leg=p.leg,arm=p.arm,covered=look?.covered===true||(!look?.portraitPath&&look?.presentation==='female'),cut=look?.attire?.cut||(covered?'twoPiece':'trunks'),full=covered||cut==='singlet'||cut==='twoPiece',trim=look?.trim||shade(gear,38),wristStyle=look?.attire?.wrist||'band';
+ const tones=skinLighting(skin);
  const between=(a,b,t)=>V(mix(a.x,b.x,t),mix(a.y,b.y,t));
  const torso=(a,b,c,w)=>line(a.x,a.y,b.x,b.y,c,w);
  ellipse(s.ground.x,s.ground.y+3,Math.round(10*build),3,'rgba(12,17,28,.4)');
  const waist=between(s.hip,s.shoulder,.33),chest=between(s.hip,s.shoulder,.55),shoulderWidth=p.shoulder,waistWidth=p.waist;
  const drawLeg=(l,far)=>{
-  const tone=far?shade(skin,-22):skin,boot=shade(gear,far?-38:-22),knee=l[1],foot=l[2];
+  const tone=far?tones.shadow:skin,boot=shade(gear,far?-38:-22),knee=l[1],foot=l[2];
   drawLimb(l,cut==='tights'?shade(gear,far?-19:0):tone,leg);
   // Broader upper thighs on power and stocky frames; endpoints remain fixed.
   if(p.type==='power'||p.type==='stocky')torso(l[0],between(l[0],knee,.65),cut==='tights'?shade(gear,far?-19:0):tone,leg+.6);if(cut==='tights')torso(between(l[0],knee,.2),between(l[0],knee,.85),trim,1);ellipse(knee.x,knee.y,leg*.56,leg*.57,edge);ellipse(knee.x,knee.y,leg*.4,leg*.4,shade(gear,far?-30:-10));
@@ -2518,7 +2526,7 @@ function wrestler(s,side,look=null,name=null,options={}){
   torso(V(foot.x,foot.y),V(foot.x+nx*2,foot.y+ny*2),boot,Math.max(2,leg-1));
  };
  const drawArm=(a,far)=>{
-  const tone=far?shade(skin,-22):skin;
+  const tone=far?tones.shadow:skin;
   drawLimb(a,tone,arm);if(p.type==='power')torso(a[0],between(a[0],a[1],.7),tone,arm+.8);const hand=a[2],wrist=between(a[1],hand,.68);
   const taped=wristStyle==='tape'||wristStyle==='leftTape'&&far,glove=wristStyle==='gloves';
   torso(wrist,hand,taped?'#e3dfd4':wristStyle==='wrap'?'#292630':far?shade(gear,-25):trim,arm);
@@ -2540,7 +2548,7 @@ function wrestler(s,side,look=null,name=null,options={}){
    torsoPanel(between(s.hip,s.shoulder,.85),s.shoulder,shoulderWidth-1,shoulderWidth,trim);
   }
  }else{
-  torsoPanel(chest,between(s.hip,s.shoulder,.83),Math.max(3,waistWidth-2),shoulderWidth-3,shade(skin,14));
+  torsoPanel(chest,between(s.hip,s.shoulder,.83),Math.max(3,waistWidth-2),shoulderWidth-3,tones.light);
  }
  const pattern=look?.attire?.pattern;
  if(pattern&&pattern!=='seam'){
@@ -2560,7 +2568,7 @@ function wrestler(s,side,look=null,name=null,options={}){
  if(['long','waves','braids','ponytail'].includes(style)){
   rect(-6,-4,3,12,hair);if(style==='long'||style==='waves')rect(3,-4,3,10,hair);
  }
- ellipse(0,0,5.5,6.5,edge);ellipse(0,0,4.5,5.5,skin);rect(-3,-4,4,2,shade(skin,18));
+ ellipse(0,0,5.5,6.5,edge);ellipse(0,0,4.5,5.5,skin);rect(-3,-4,4,2,tones.light);
  if(style!=='bald'){
   rect(-4,-5,8,style==='buzz'?1:3,hair);rect(-5,-3,2,4,hair);
   if(['mohawk','topknot','spikes'].includes(style))rect(style==='topknot'?-4:-1,-9,3,5,hair);
