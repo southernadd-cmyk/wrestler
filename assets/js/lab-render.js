@@ -225,6 +225,32 @@ function cameraTransform(resolved,strength,W=480,H=272,reduced=false){
  const x=axis(left,right,W),y=axis(top,bottom,H);
  return x===null||y===null?neutral:{zoom,x,y};
 }
+// Broadcast framing in native coordinates. The protected bounds include
+// both performers and the official (including a count graphic). This is
+// entirely a viewport transform; never resize the contact skeleton.
+function broadcastBounds(s){
+ const pts=[s.hip,s.shoulder,s.head,...s.arms.flat(),...s.legs.flat(),s.ground];
+ return {left:Math.min(...pts.map(p=>p.x-12)),right:Math.max(...pts.map(p=>p.x+12)),top:Math.min(...pts.map(p=>p.y-12)),bottom:Math.max(s.ground.y+9,...pts.map(p=>p.y+12))};
+}
+function broadcastCamera(boxes,pulse=0,previous=null,dt=16,W=480,H=272){
+ const wide={zoom:1,x:0,y:0};
+ if(!Array.isArray(boxes)||!boxes.length)return wide;
+ const left=Math.min(...boxes.map(b=>b.left)),right=Math.max(...boxes.map(b=>b.right)),top=Math.min(...boxes.map(b=>b.top)),bottom=Math.max(...boxes.map(b=>b.bottom));
+ if(![left,right,top,bottom].every(Number.isFinite)||left<0||right>W||top<0||bottom>H)return wide;
+ const pad=8,cap=Math.min(1.42+.12*Math.max(0,Math.min(1,pulse||0)),(W-2*pad)/Math.max(1,right-left),(H-2*pad)/Math.max(1,bottom-top));
+ if(cap<=1)return wide;
+ const alpha=1-Math.exp(-Math.max(0,Math.min(100,dt))/160);
+ const zoom=previous?Math.min(cap,previous.zoom+(cap-previous.zoom)*alpha):cap;
+ const axis=(low,high,extent,anchor,prev)=>{
+  const min=Math.max(extent*(1-zoom),pad-low*zoom),max=Math.min(0,extent-pad-high*zoom);
+  if(min>max)return null;
+  // Prefer the stable ring centre rather than following every punch.
+  const aim=Math.max(min,Math.min(max,extent/2-anchor*zoom));
+  return Math.max(min,Math.min(max,Number.isFinite(prev)?prev+(aim-prev)*alpha:aim));
+ };
+ const x=axis(left,right,W,W/2,previous?.x),y=axis(top,bottom,H,142,previous?.y);
+ return x===null||y===null?wide:{zoom,x,y};
+}
 // One appearance resolver for ring performers. Age-cell identity is explicit;
 // the older traits are fallbacks, not verified portrait likeness.
 // Ring clothing below the shoulders is a design choice, not recoverable
@@ -354,7 +380,7 @@ function managerLook(side,identity={},teamId=null,state=null,preview='actual'){
  const {portrait,band}=key?ringAge({key},state,preview):{portrait:null,band:'middle'},chosen=MANAGER_ATTIRE[side==='w'?key:teamId];
  return {physique:agePhysique(managerPhysique(side==='w'?key:teamId),band,true),attire:{cut:chosen?.[0]||'open',authored:!!chosen},trim:chosen?.[2]||null,skin:'#c59a77',base:chosen?.[1]||(side==='w'?'#4b5968':'#59454c'),hair:ageFallbackHair('#40332d',band),hairStyle:'crop',build:.92,covered:true,portraitKey:key,portraitPath:portrait?.fileUrl||null,ageBand:band,skinSource:'appearance palette'};
 }
-window.OfficeRingLabShared=Object.freeze({wrestlerLook,managerLook,wrestlerPhysique,managerPhysique,ringAge,agePhysique,academyAttire,applyPortraitCloth,cameraEnvelope,pinCameraStrength,namedFinishCue,cameraTransform,crowdFlashPoint,drawCrowdFlash,softenEnvironment,venueProfile,venueSeats,spectatorRandom,seating,crowdMood,crowdPose,crowdMix,crowdCue,venueArchitecture,shadeVenue,paintSpectator,environmentShape,environmentPaint});
+window.OfficeRingLabShared=Object.freeze({wrestlerLook,managerLook,wrestlerPhysique,managerPhysique,ringAge,agePhysique,academyAttire,applyPortraitCloth,cameraEnvelope,pinCameraStrength,namedFinishCue,cameraTransform,broadcastBounds,broadcastCamera,crowdFlashPoint,drawCrowdFlash,softenEnvironment,venueProfile,venueSeats,spectatorRandom,seating,crowdMood,crowdPose,crowdMix,crowdCue,venueArchitecture,shadeVenue,paintSpectator,environmentShape,environmentPaint});
 window.OfficeRingLabRender=function boot(live,fail,auditOnly=false){
 const E=window.OfficeMatch,G=E.GRAPH,A=G.A,nodes=Object.values(A),canvas=$('arena'),ctx=canvas.getContext('2d');ctx.imageSmoothingEnabled=false;
 let M={p:{id:'crown',name:'North Crown',reach:57},crowd:55},audience=seating(M);
