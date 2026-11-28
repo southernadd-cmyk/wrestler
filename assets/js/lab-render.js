@@ -1271,43 +1271,91 @@ function impactCues(anim,n,e={}){
  }
  return out.sort((a,b)=>a.t-b.t).filter((c,i,all)=>i===0||c.t-all[i-1].t>.09);
 }
-function fatiguePose(r,condition,weight,phase=0){
- if(!condition||weight<=0||r.z>2||Math.abs(r.angles[0])>37||Math.abs(r.rot)>25)return;
- const fatigue=clamp((65-condition.stamina)/65),hurt=condition.hurt?1:clamp((condition.damage-2)/6);
- const amount=Math.max(fatigue*.7,hurt*.9)*weight;
- if(amount<=0)return;
- const part=condition.part||'',target=r.angles.slice(),side=/right/.test(part)?1:0,arm=side?3:1,leg=side?7:5;
- target[0]+=fatigue*15+hurt*7;
- if(hurt){
-  if(/knee|ankle|leg/.test(part)){target[leg]+=side?23:-23;target[leg+1]+=side?-32:32;target[arm]=side?30:-30;target[arm+1]=side?35:-35;}
-  else if(/neck|head|jaw|nose/.test(part)){target[arm]=side?150:-150;target[arm+1]=side?-65:65;target[0]+=5;}
-  else if(/shoulder|arm|wrist|elbow/.test(part)){target[arm]=side?9:-9;target[arm+1]=side?15:-15;target[side?1:3]=side?-65:65;}
-  else{target[0]+=17;target[1]=-24;target[2]=-70;target[3]=24;target[4]=70;}
+// Visual-only condition profile. A worked body part is not a real
+// injury; both can affect selling, but injury is the stronger signal.
+function sellingProfile(condition){
+ if(!condition)return null;
+ const stamina=Number(condition.stamina),damage=Number(condition.damage);
+ const fatigue=Number.isFinite(stamina)?clamp((68-stamina)/68):0;
+ const hurt=condition.hurt?1:clamp(((Number.isFinite(damage)?damage:0)-2)/7);
+ const part=String(condition.part||'').toLowerCase(),right=/right/.test(part);
+ const region=/knee|ankle|leg|foot/.test(part)?'leg':/neck|head|jaw|nose|face/.test(part)?'head':/shoulder|arm|wrist|elbow|hand/.test(part)?'arm':/back|spine/.test(part)?'back':/rib|gut|body|chest|abdomen|stomach/.test(part)?'body':'general';
+ return {fatigue,hurt,region,side:right?1:0};
+}
+function relativeAngle(a,b){return Math.atan2(Math.sin((a-b)*deg),Math.cos((a-b)*deg))/deg;}
+function clutchPose(r,profile,weight){
+ const {region,side}=profile;if(weight<=0||region==='general')return;
+ const sk=skeleton(r),hand=region==='arm'||region==='leg'?1-side:side,arm=sk.arms[hand],index=hand?3:1;
+ const toward=(p,q,t)=>V(mix(p.x,q.x,t),mix(p.y,q.y,t));
+ const target=region==='head'?toward(sk.head,sk.shoulder,.3):region==='arm'?toward(sk.arms[side][0],sk.arms[side][1],.3):region==='leg'?toward(sk.legs[side][0],sk.legs[side][1],.55):region==='back'?toward(sk.hip,sk.shoulder,.2):toward(sk.hip,sk.shoulder,.55);
+ const prev=Math.hypot(arm[2].x-target.x,arm[2].y-target.y);
+ aimLimb(arm,target,8,7,clamp(weight),Math.PI*.7);
+ if(Math.hypot(arm[2].x-target.x,arm[2].y-target.y)>=prev)return;
+ const local=(p,q)=>{const dx=q.x-p.x,dy=q.y-p.y,c=Math.cos(r.rot*deg),s=Math.sin(r.rot*deg);return Math.atan2((dx*c+dy*s)*r.face,-dx*s+dy*c)/deg;};
+ const shoulder=local(arm[0],arm[1]),elbow=relativeAngle(local(arm[1],arm[2]),shoulder);
+ r.angles[index]+=relativeAngle(shoulder,r.angles[index]);r.angles[index+1]+=relativeAngle(elbow,r.angles[index+1]);
+}
+function fatiguePose(r,condition,weight,phase=0,walking=false){
+ const q=sellingProfile(condition);
+ if(!q||weight<=0||r.z>2||Math.abs(r.angles[0])>37||Math.abs(r.rot)>25)return;
+ const {fatigue,hurt,region,side}=q,w=clamp(weight),leg=side?7:5,sign=side?1:-1;
+ if(fatigue<=0&&hurt<=0)return;
+ const effort=w*(fatigue*.8+hurt*.35);
+ r.angles[0]+=w*(fatigue*13+hurt*(region==='back'?19:region==='body'?13:5))+Math.sin(phase)*1.5*fatigue*w;
+ // The injured leg takes shorter, less flexed steps. The other leg
+ // compensates; travel speed and simulation stamina are never changed.
+ if(region==='leg'&&hurt){
+  const k=1-.48*hurt*w;
+  if(walking){r.angles[leg]*=k;r.angles[leg+1]*=k;r.angles[0]+=Math.sin(phase)*5*hurt*w;}
+  else{r.angles[leg]+=sign*10*hurt*w;r.angles[leg+1]-=sign*16*hurt*w;}
  }
- target[0]+=Math.sin(phase)*2*fatigue;
- r.angles=r.angles.map((a,i)=>mix(a,target[i],amount));
+ if(!walking){r.angles[5]-=5*effort;r.angles[6]+=8*effort;r.angles[7]+=5*effort;r.angles[8]-=8*effort;}
+ if(region==='arm'&&hurt){const index=side?3:1;r.angles[index]*=1-.35*hurt*w;r.angles[index+1]*=1-.25*hurt*w;}
+ if(hurt)clutchPose(r,q,hurt*w*(walking?.4:.88));
 }
 function applyReaction(anim,f,t){
- // Only animate recovery when hands are released. The authored pin,
- // grappling and flight geometry remains unchanged.
+ // A locked grip, pin or airborne pose is never changed by selling.
  if(f.contact||anim.officiating)return f;
  const edge=clamp(t/.18)*clamp((1-t)/.1),condition=anim.condition;
  for(const side of ['a','d']){
   const r=f[side];
-  if(condition&&t>.72)fatiguePose(r,condition[side],clamp((t-.72)/.17)*clamp((1-t)/.08),t*12);
+  if(condition&&t>.62)fatiguePose(r,condition[side],ease(clamp((t-.62)/.22))*clamp((1-t)/.08),t*12);
  }
  for(const c of anim.impacts||[]){
-  const age=(t-c.t)*anim.duration;if(age<0||age>380)continue;
-  const r=f[c.victim],envelope=Math.sin(Math.PI*clamp(age/380))*c.power*edge;
+  const q=sellingProfile(condition?.[c.victim]),age=(t-c.t)*anim.duration;
+  const extra=q?Math.min(.65,q.fatigue*.35+q.hurt*.3):0,life=380*(1+extra);
+  if(age<0||age>life)continue;
+  const r=f[c.victim],envelope=Math.sin(Math.PI*clamp(age/life))*c.power*edge*(1+extra*.35);
   if(c.kind==='landing'&&r.z<2&&Math.abs(r.angles[0])>=48){
-   // Compress and recoil at floor level. No artificial bounce into air.
    r.angles[5]+=18*envelope;r.angles[6]+=29*envelope;r.angles[7]-=13*envelope;r.angles[8]-=23*envelope;
    r.angles[1]-=13*envelope;r.angles[3]+=13*envelope;
   }else if(c.kind==='strike'&&r.z<2&&Math.abs(r.angles[0])<75){
    r.angles[0]+=13*envelope;r.angles[1]-=15*envelope;r.angles[3]+=15*envelope;
+   if(q&&extra>0&&Math.abs(r.rot)<25&&Math.abs(r.angles[0])<37){
+    // A stagger is expressed through stance and torso, not by dragging
+    // the wrestler across the mat or changing the move's endpoint.
+    r.angles[5]-=7*envelope*extra;r.angles[6]+=12*envelope*extra;
+    r.angles[7]+=7*envelope*extra;r.angles[8]-=12*envelope*extra;
+    if(q.hurt>0)clutchPose(r,q,q.hurt*envelope*.65);
+   }
   }
  }
  return f;
+}
+// Spend a little longer in the authored down pose on a free recovery
+// span, then catch up to the exact standing key. Do not retime the bout,
+// modify roots, delay impacts or change any grip or aerial trajectory.
+function sellRecovery(anim,f,a,b,r,lag){
+ if(!anim.condition||anim.officiating||a.contact||b.contact||r<=0||r>=1)return;
+ if(anim.impacts?.some(c=>c.t>=a.t&&c.t<=b.t))return;
+ for(const side of ['a','d']){
+  const from=a[side],to=b[side],q=sellingProfile(anim.condition[side]);
+  if(!q||!downPose(from)||to.z>0.5||Math.abs(to.angles[0])>=37||Math.abs(to.rot)>=25||arenaZone(from)!==arenaZone(to))continue;
+  const delay=Math.min(.22,.13*q.fatigue+.1*q.hurt);
+  if(delay<=0)continue;
+  const slow=clamp(r-delay*Math.sin(Math.PI*r)**2);
+  f[side].angles=interpStaggered(from,to,slow,lag).angles;
+ }
 }
 // Overlapping action: hips and legs lead each key, the torso follows, then
 // shoulders and elbows trail slightly and overshoot before settling. Every
@@ -1349,6 +1397,7 @@ function at(anim,t){
  const key=r>=1?b:a;
  const f={a:interpStaggered(a.a,b.a,r,lag),d:interpStaggered(a.d,b.d,r,lag),contact:q.contact,owner:q.owner||'a',strength,stage:key.stage,contactClip:q.contactClip||anim.desc.clip};
  // Plant only a foot grounded at nearly the same point in both keys.
+ sellRecovery(anim,f,a,b,r,lag);
  f.plants=plantedTargets(a,b,p);
  return applyReaction(anim,weightAction(anim,f,a,b,r),t);
 }
