@@ -1,0 +1,24 @@
+name: One-off L9D anatomy visual review
+on:
+  push:
+    branches: [audit/ring-l9d-anatomy-20261128]
+permissions:
+  contents: read
+jobs:
+  review:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - run: npm install --no-save --no-package-lock --ignore-scripts playwright@1.58.2
+      - name: Capture anatomy and live sprite comparisons
+        run: |
+          python3 -m http.server 8765 --bind 127.0.0.1 >/tmp/ring-review-http.log 2>&1 &
+          trap 'kill $! 2>/dev/null || true' EXIT
+          node tools/ring-l9d-review.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ring-l9d-review
+          path: ring-review-output/
+          if-no-files-found: ignore
