@@ -741,7 +741,7 @@ const misc={
  gd_splash:[[-12,4,0,'crouch',1,0,8,7,0,'flat',-1,0,'','Spring from standing'],[1,4,17,'spread',1,65,8,7,0,'flat',-1,0,'','Spread body'],[5,6,0,'prone',1,0,8,7,0,'flat',-1,0,'body','Splash landing']],
  gd_dragon_screw_ground:[[-13,5,0,'kneel',1,0,12,7,0,'flat',-1,0,'ground-leg','Trap ankle'],[-5,5,0,'sideDown',1,0,10,7,0,'sideDown',-1,0,'ground-leg','Rotate trapped leg'],[-7,5,0,'kneel',1,0,12,7,0,'sideDown',-1,0,'ground-leg','Release torque']]
  });
- const ropeMoveIds=new Set(['shove_ropes','rope_run','rope_rebound','rp_hangman','rp_slingshot','rp_drop_kick_ropes','rp_tiger_feint','rp_ropes_choke','rp_rebound_lariat','rp_springboard_feint','rp_second_rope_elbow','rp_skin_cat','rp_rope_hang']);
+ const ropeMoveIds=new Set(['shove_ropes','rope_run','rope_rebound','rp_hangman','rp_slingshot','rp_drop_kick_ropes','rp_tiger_feint','rp_ropes_choke','rp_rebound_lariat','rp_springboard_feint','rp_second_rope_elbow','rp_skin_cat','rp_rope_hang','hl_stall','hl_distraction_apron','gd_choke_ropes']);
  const comboIds=new Set(['sx_rolling_german','st_jab','st_fighting_spirit','hope_elbows','hope_elbows_standing','fr_no_sell','fr_double_clothesline','double_down_count']);
  function coverageRopeFrames(id){
   const a=(x,y,p,z=0,f=1,rot=0)=>arenaRoot(x,y,p,f,z,rot),d=(x,y,p,z=0,f=-1,rot=0)=>a(x,y,p,z,f,rot),Ff=(t,a,d,c,stage,owner='a')=>({...F(t,a,d,c,stage),owner});
@@ -760,6 +760,9 @@ const misc={
   if(id==='rp_springboard_feint')return [Ff(.18,a(672,280,'grab',0,-1),d(609,280,'guard',0,1),'','Step towards apron'),Ff(.43,a(699,280,'ropeCrouch',5,-1),d(640,280,'run',0,1),'','Fake springboard from apron'),Ff(.65,a(660,280,'kick',5,-1),d(631,280,'sell',0,1),'strike','Kick instead of dive'),Ff(.85,a(650,280,'guard',0,-1),d(600,280,'sell',0,1),'','Return to canvas')];
   if(id==='rp_second_rope_elbow')return [Ff(.17,a(675,280,'climbStep',5,-1),d(570,280,'flat'),'','Climb bottom rope'),Ff(.37,a(682,280,'ropeBalance',13,-1),d(570,280,'flat'),'','Balance on middle rope'),Ff(.58,a(630,280,'elbow',25,-1),d(570,280,'flat'),'','Dive elbow first'),Ff(.80,a(568,280,'elbow',0,-1),d(570,280,'flat'),'strike','Elbow landing')];
   if(id==='rp_skin_cat')return [Ff(.18,a(684,280,'grab',12,-1),opp,'','Grip top rope'),Ff(.37,a(701,280,'inverted',16,-1),opp,'','Swing over top rope'),Ff(.61,a(684,280,'tuck',21,-1,120),opp,'','Pull hips back over'),Ff(.85,a(650,280,'guard',0,-1),opp,'','Feet return to canvas')];
+  if(id==='hl_stall'){return [Ff(.13,a(654,270,'guard'),opp,'','Turn away from exchange'),Ff(.28,a(690,270,'tuck',1),opp,'','Slide under bottom rope'),Ff(.43,a(734,270,'halfKneel'),opp,'','Step onto ringside floor'),Ff(.57,a(752,348,'run'),opp,'','Walk along apron'),Ff(.69,a(740,348,'celebrate'),opp,'','Play to hostile crowd'),Ff(.82,a(693,348,'tuck',1,-1),opp,'','Return under bottom rope'),Ff(.93,a(638,348,'halfKneel',0,-1),opp,'','Back inside ring'),Ff(.98,a(625,348,'guard',0,-1),opp,'','Recover stance')];}
+  if(id==='hl_distraction_apron'){return [Ff(.18,a(649,322,'guard'),opp,'','Approach apron'),Ff(.36,a(695,322,'tuck',1),opp,'','Move through bottom rope'),Ff(.54,a(713,322,'ropeBrace',0,-1),opp,'','Lean on apron and gesture at referee'),Ff(.69,a(713,322,'celebrate',0,-1),opp,'','Maintain distraction'),Ff(.84,a(692,322,'tuck',1,-1),opp,'','Slide back inside'),Ff(.96,a(635,322,'guard',0,-1),opp,'','Resume standing exchange')];}
+  if(id==='gd_choke_ropes'){return [Ff(.22,a(595,280,'kneel'),d(618,280,'sideDown'),'ground-head','Take grounded opponent'),Ff(.50,a(650,280,'kneel'),d(675,280,'prone'),'ground-head','Drag to bottom rope'),Ff(.77,a(657,280,'headlock'),d(678,280,'prone'),'ground-head','Apply rope pressure'),Ff(.92,a(649,280,'kneel'),d(678,280,'prone'),'','Release pressure')];}
   throw Error('Unrecognised rope move '+id);
  }
  function coverageComboFrames(id){
@@ -1073,7 +1076,16 @@ function groundChoreo(anim){
  const crawl=(r,t,pose)=>{const edge=rope(r),p=atPose(r,pose,(edge.x-r.x)*t,(edge.y-r.y)*t);if(Math.abs(edge.x-r.x)>2)p.face=edge.x>=r.x?1:-1;return fixed(p);};
  const holdGrip=anim.desc.grip||start.contact||'';
  let seq=null;
- if(n.id==='rope_crawl'||n.id==='submission_ropes'){
+ if(n.id==='gd_choke_ropes'){
+  const drag=(v,pose='kneel')=>{const p=atPose(v,pose,-dir*12,-3);p.face=dir;return p;};
+  const d1=crawl(victim,.28,'sideDown'),d2=crawl(victim,.65,'prone'),d3=crawl(victim,.94,'prone');
+  seq=[frame(.18,drag(victim),victim,'ground-head','Secure grounded opponent'),
+   frame(.38,drag(d1),d1,'ground-head','Drag towards bottom rope'),
+   frame(.58,drag(d2),d2,'ground-head','Pull along canvas'),
+   frame(.76,drag(d3,'headlock'),d3,'ground-head','Apply rope pressure; referee counts'),
+   frame(.92,drag(d3),d3,'','Release pressure'),
+   frame(1,drag(d3),d3,'','Opponent stays grounded at ropes')];anim.duration=2050;
+ }else if(n.id==='rope_crawl'||n.id==='submission_ropes'){
   const release=n.id==='submission_ropes',grip=start.contact||'';
   const drag=(r)=>{const a=atPose(r,'kneel',-dir*16,-5);a.face=dir;return a;};
   const d1=crawl(victim,.24,'crawlReach'),d2=crawl(victim,.55,'crawlPull'),d3=crawl(victim,.92,'crawlReach');
