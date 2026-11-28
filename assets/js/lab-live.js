@@ -1,6 +1,6 @@
 (function(){'use strict';
 window.OfficeRingLabLive=function bootLive(rig,fail){
-const $=id=>document.getElementById(id),{wrestlerLook,managerLook,applyPortraitCloth,cameraEnvelope,pinCameraStrength,namedFinishCue,cameraTransform,crowdFlashPoint,drawCrowdFlash,softenEnvironment,venueProfile,venueSeats,spectatorRandom,seating,crowdMood,crowdPose,crowdMix,crowdCue,venueArchitecture,shadeVenue,paintSpectator,environmentShape,environmentPaint}=window.OfficeRingLabShared;
+const $=id=>document.getElementById(id),{wrestlerLook,managerLook,ringAge,applyPortraitCloth,cameraEnvelope,pinCameraStrength,namedFinishCue,cameraTransform,crowdFlashPoint,drawCrowdFlash,softenEnvironment,venueProfile,venueSeats,spectatorRandom,seating,crowdMood,crowdPose,crowdMix,crowdCue,venueArchitecture,shadeVenue,paintSpectator,environmentShape,environmentPaint}=window.OfficeRingLabShared;
 const motionQuery=window.matchMedia?.('(prefers-reduced-motion: reduce)'),reducedMotion=()=>!!motionQuery?.matches;
 let drawRequest=null,timerDue=0,resumeDelay=50,hiddenResume=false,skipEntrance=false;
 
@@ -29,20 +29,21 @@ if(typeof window.addEventListener==='function')window.addEventListener('message'
  }
  p.resolve();
 });
+function selectedAgePreview(){return $('agePreview').value;}
 function warmSelectedPortraits(){
  const portraits=window.OfficePortraits;
  if(!portraits?.portraitCell)return;
  for(const id of [$('worker').value,$('opponent').value]){
   const worker=D.TALENT.find(x=>x.id===id)||D.FOES.find(x=>x.id===id);
   if(!worker)continue;
-  // A fresh lab match uses the immutable starting age.
-  const path=portraits.portraitCell({...worker,key:'wrestler:'+id,type:'wrestler'},null)?.fileUrl;
+  // Warm the same age-specific asset that will be shown in this lab bout.
+  const path=ringAge({...worker,key:'wrestler:'+id,type:'wrestler'},null,selectedAgePreview()).portrait?.fileUrl;
   if(path&&!warmedPaths.has(path)){warmedPaths.add(path);window.parent.postMessage({type:'ring-skin-request',token:--warmToken,path},'*');}
  }
 }
 function assignLook(side,worker){
  const a=world[side],portraits=window.OfficePortraits,model={...worker,key:'wrestler:'+worker.id,type:'wrestler'};
- a.look=wrestlerLook(worker,side,G.S,E);
+ a.look=wrestlerLook(worker,side,G.S,E,selectedAgePreview());
  const img=$(side+'Portrait'),portraitPath=a.look.portraitPath;
  img.hidden=false;img.title='Ring appearance from fallback palette';
  const fallback=()=>{img.onerror=()=>{img.hidden=true};try{img.src=portraits.asData(model)}catch(_){img.hidden=true}};
@@ -117,7 +118,7 @@ function cornerRoutine(now,resolved,mood){
 }
 function addCorner(key,side,name,worker=null,teamId=null){
  if(!name||cornerActors[key])return;
- const a=makeActor(key);a.teamSide=side;a.name=name;a.manager=key.endsWith('Manager');a.cornerIndex=key.endsWith('Second')?1:0;a.look=worker?wrestlerLook(worker,side,G.S,E):managerLook(side,G.S?.identity,teamId,G.S);
+ const a=makeActor(key);a.teamSide=side;a.name=name;a.manager=key.endsWith('Manager');a.cornerIndex=key.endsWith('Second')?1:0;a.look=worker?wrestlerLook(worker,side,G.S,E,selectedAgePreview()):managerLook(side,G.S?.identity,teamId,G.S,selectedAgePreview());
  cornerActors[key]=a;world[key]=a;
 }
 function setupCorners(){
@@ -172,11 +173,11 @@ function addOptions(el,items,selected){
 }
 addOptions($('worker'),D.TALENT.map(w=>[w.id,w.name]),'rex');
 function opponents(prefer){const div=D.divisionOf($('worker').value);addOptions($('opponent'),D.FOES.filter(w=>D.divisionOf(w.id)===div).map(w=>[w.id,w.name]),prefer);}
-opponents('silas');$('worker').onchange=()=>{opponents();warmSelectedPortraits();};$('opponent').onchange=warmSelectedPortraits;
+opponents('silas');$('worker').onchange=()=>{opponents();warmSelectedPortraits();};$('opponent').onchange=warmSelectedPortraits;$('agePreview').onchange=warmSelectedPortraits;
 addOptions($('promotion'),D.PROMOS.map(p=>[p.id,p.name]),'crown');
 addOptions($('plan'),Object.entries(D.PLANS).map(([id,p])=>[id,p.name||p.label||id]),'story');
 addOptions($('managerPortrait'),window.OfficePortraits.PLAYER_PORTRAITS.map((p,i)=>[String(i),p.label]),'0');
-const settings={managerPortrait:'managerPortrait',worker:'w',opponent:'f',promotion:'promotion',plan:'plan',finish:'finish',slot:'slot',feudHeat:'feudHeat',seed:'seed',minutes:'minutes',entranceIncident:'entranceIncident',cornerJob:'cornerJob',rivalCorner:'rivalCorner',auto:'auto',speed:'speed',sfx:'sfx'};
+const settings={agePreview:'agePreview',managerPortrait:'managerPortrait',worker:'w',opponent:'f',promotion:'promotion',plan:'plan',finish:'finish',slot:'slot',feudHeat:'feudHeat',seed:'seed',minutes:'minutes',entranceIncident:'entranceIncident',cornerJob:'cornerJob',rivalCorner:'rivalCorner',auto:'auto',speed:'speed',sfx:'sfx'};
 function restoreSettings(){
  const query=new URLSearchParams(location.search);
  for(const [id,key] of Object.entries(settings)){const el=$(id),value=query.get(key);if(value===null)continue;

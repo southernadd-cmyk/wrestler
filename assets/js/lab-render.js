@@ -295,22 +295,48 @@ function managerPhysique(key){
  const [shoulder,waist,limbs,stature]=MANAGER_SHAPES[key]||[1,1,1,1];
  return {shoulder:11*shoulder,waist:10*waist,hip:9.5*waist,arm:4*limbs,leg:5*limbs,stature};
 }
-function wrestlerLook(worker,side,state=null,engine=window.OfficeMatch){
+// The portrait system owns age thresholds and career age lookup. The
+// lab's optional preview band changes presentation only, never career age.
+function ringAge(actor,state,preview='actual'){
+ const portraits=window.OfficePortraits;
+ const band=['young','middle','old'].includes(preview)?preview:portraits?.ageBand?.(actor,state)||'middle';
+ const id=actor.key.startsWith('wrestler:')?actor.key.slice(9):actor.key;
+ return {band,portrait:portraits?.portraitFrame?.(id,band)||null};
+}
+// Subtle paint-only changes preserve each individual's underlying build.
+// Age is not a fitness or ability penalty; match weight and joints stay fixed.
+function agePhysique(p,band,manager=false){
+ const factors=band==='old'?[.97,1.06,1.04,.97,.98,.98]:band==='middle'?[1,1.025,1.015,1,1,1]:[1,1,1,1,1,1];
+ const [shoulder,waist,hip,arm,leg,stature]=factors;
+ const limit=(n,lo,hi)=>Math.max(lo,Math.min(hi,n));
+ const out={...p,shoulder:limit(p.shoulder*shoulder,8,20),waist:limit(p.waist*waist,7,17),hip:limit(p.hip*hip,8,17),arm:limit(p.arm*arm,3,6.1),leg:limit(p.leg*leg,3.6,7.5)};
+ if(manager)out.stature=p.stature*stature;
+ return out;
+}
+function ageFallbackHair(hex,band){
+ if(!/^#[0-9a-f]{6}$/i.test(hex||'')||band==='young')return hex;
+ // Only procedural fallback hair is affected; actual portrait pixels are
+ // never recoloured. Retain the original colour even in the older band.
+ const amount=band==='old'?.38:.12,grey=[174,170,167];
+ const values=[1,3,5].map((k,i)=>Math.round(parseInt(hex.slice(k,k+2),16)*(1-amount)+grey[i]*amount));
+ return '#'+values.map(v=>v.toString(16).padStart(2,'0')).join('');
+}
+function wrestlerLook(worker,side,state=null,engine=window.OfficeMatch,preview='actual'){
  const portraits=window.OfficePortraits,model={...worker,key:'wrestler:'+worker.id,type:'wrestler'};
  let look=null;try{look=portraits?.getLook(model);}catch(_){}
  const get=(key,fallback)=>portraits?.OPTIONS?.[key]?.find(([id])=>id===look?.[key])?.[1]||fallback;
  let profile=window.OfficeData?.PROFILES?.[worker.id]||worker.profile;try{if(!profile)profile=engine?.scout(worker,worker,'story',0)?.you;}catch(_){}
- const portrait=portraits?.portraitCell?.(model,state)||null,covered=window.OfficeData?.divisionOf?.(worker.id)==='women',attire=ringAttire(worker,look,covered),physique=wrestlerPhysique(worker,profile,covered);
- return {id:worker.id,physique,attire,trim:attire.trim,base:attire.base||get('gearColor',side==='w'?'#b89955':'#82505c'),skin:get('complexion','#c99273'),hair:get('hairColor','#3c2b29'),hairStyle:look?.hair||'crop',beard:look?.beard,mask:look?.headwear==='mask',presentation:look?.presentation,covered,build:Math.max(.78,Math.min(1.42,Math.sqrt(physique.kg/85))),face:look?.face,gearStyle:look?.gear,headwear:look?.headwear,accessory:look?.accessory,scars:look?.scars,portraitPath:portrait?.fileUrl||null,ageBand:portrait?.band||null,skinSource:'appearance palette'};
+ const {portrait,band}=ringAge(model,state,preview),covered=window.OfficeData?.divisionOf?.(worker.id)==='women',attire=ringAttire(worker,look,covered),physique=agePhysique(wrestlerPhysique(worker,profile,covered),band);
+ return {id:worker.id,physique,attire,trim:attire.trim,base:attire.base||get('gearColor',side==='w'?'#b89955':'#82505c'),skin:get('complexion','#c99273'),hair:ageFallbackHair(get('hairColor','#3c2b29'),band),hairStyle:look?.hair||'crop',beard:look?.beard,mask:look?.headwear==='mask',presentation:look?.presentation,covered,build:Math.max(.78,Math.min(1.42,Math.sqrt(physique.kg/85))),face:look?.face,gearStyle:look?.gear,headwear:look?.headwear,accessory:look?.accessory,scars:look?.scars,portraitPath:portrait?.fileUrl||null,ageBand:band,skinSource:'appearance palette'};
 }
 // The manager's portrait identity is the same key used by the roster UI.
-function managerLook(side,identity={},teamId=null,state=null){
+function managerLook(side,identity={},teamId=null,state=null,preview='actual'){
  const portraits=window.OfficePortraits,n=Number.isInteger(identity.portrait)&&identity.portrait>=0&&identity.portrait<16?identity.portrait:0;
  const key=side==='w'?'player-manager-'+String(n+1).padStart(2,'0'):teamId?'manager:'+teamId:null;
- const portrait=key?portraits?.portraitCell?.({key},state):null,chosen=MANAGER_ATTIRE[side==='w'?key:teamId];
- return {physique:managerPhysique(side==='w'?key:teamId),attire:{cut:chosen?.[0]||'open',authored:!!chosen},trim:chosen?.[2]||null,skin:'#c59a77',base:chosen?.[1]||(side==='w'?'#4b5968':'#59454c'),hair:'#40332d',hairStyle:'crop',build:.92,covered:true,portraitKey:key,portraitPath:portrait?.fileUrl||null,ageBand:portrait?.band||null,skinSource:'appearance palette'};
+ const {portrait,band}=key?ringAge({key},state,preview):{portrait:null,band:'middle'},chosen=MANAGER_ATTIRE[side==='w'?key:teamId];
+ return {physique:agePhysique(managerPhysique(side==='w'?key:teamId),band,true),attire:{cut:chosen?.[0]||'open',authored:!!chosen},trim:chosen?.[2]||null,skin:'#c59a77',base:chosen?.[1]||(side==='w'?'#4b5968':'#59454c'),hair:ageFallbackHair('#40332d',band),hairStyle:'crop',build:.92,covered:true,portraitKey:key,portraitPath:portrait?.fileUrl||null,ageBand:band,skinSource:'appearance palette'};
 }
-window.OfficeRingLabShared=Object.freeze({wrestlerLook,managerLook,wrestlerPhysique,managerPhysique,applyPortraitCloth,cameraEnvelope,pinCameraStrength,namedFinishCue,cameraTransform,crowdFlashPoint,drawCrowdFlash,softenEnvironment,venueProfile,venueSeats,spectatorRandom,seating,crowdMood,crowdPose,crowdMix,crowdCue,venueArchitecture,shadeVenue,paintSpectator,environmentShape,environmentPaint});
+window.OfficeRingLabShared=Object.freeze({wrestlerLook,managerLook,wrestlerPhysique,managerPhysique,ringAge,agePhysique,applyPortraitCloth,cameraEnvelope,pinCameraStrength,namedFinishCue,cameraTransform,crowdFlashPoint,drawCrowdFlash,softenEnvironment,venueProfile,venueSeats,spectatorRandom,seating,crowdMood,crowdPose,crowdMix,crowdCue,venueArchitecture,shadeVenue,paintSpectator,environmentShape,environmentPaint});
 window.OfficeRingLabRender=function boot(live,fail,auditOnly=false){
 const E=window.OfficeMatch,G=E.GRAPH,A=G.A,nodes=Object.values(A),canvas=$('arena'),ctx=canvas.getContext('2d');ctx.imageSmoothingEnabled=false;
 let M={p:{id:'crown',name:'North Crown',reach:57},crowd:55},audience=seating(M);
