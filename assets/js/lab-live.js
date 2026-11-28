@@ -17,9 +17,11 @@ let rigAnim=null,rigStart=0,rigPrevious=null,rigLead='w',rigDuration=1,rigHeld=n
 let world={w:makeActor('w'),f:makeActor('f'),ref:makeActor('ref')};
 let afterCues=new Map(),afterShown=0,afterVisual='';
 let nearFlash=null,lastNearFlash=-Infinity,seenNearFlash=new WeakSet(),nearFlashIndex=0,cameraPulses=[];
-let audience=seating(null);let skinToken=0,warmToken=0;const skinRequests=new Map(),warmedPaths=new Set();
+let audience=seating(null);let skinToken=0,warmToken=0;const skinRequests=new Map(),warmedPaths=new Set(),crowdRequests=new Map(),crowdHeadCache=new Map();
 if(typeof window.addEventListener==='function')window.addEventListener('message',e=>{
  if(e.source!==window.parent||e.origin==='null'||e.data?.type!=='ring-skin-result')return;
+ const crowd=crowdRequests.get(e.data.token);
+ if(crowd&&crowd.path===e.data.path){crowdRequests.delete(e.data.token);clearTimeout(crowd.timeout);const head=rig.makePortraitHead(e.data.head);const skin=/^#[0-9a-f]{6}$/i.test(e.data.skin||'')?e.data.skin:null;const look=head?{head,skin}:null;if(look)crowdHeadCache.set(crowd.path,look);crowd.resolve(look);return;}
  const p=skinRequests.get(e.data.token);if(!p||e.data.path!==p.path)return;
  skinRequests.delete(e.data.token);clearTimeout(p.timeout);
  if(world[p.side]===p.actor&&p.actor.look.portraitPath===p.path){
@@ -32,6 +34,46 @@ if(typeof window.addEventListener==='function')window.addEventListener('message'
  }
  p.resolve();
 });
+// Portrait assets are presentation-only, never registered as wrestlers or managers.
+function crowdPortraitPool(state){
+ const portraits=window.OfficePortraits,arrived=new Set((state?.academy?.arrived||[]).map(w=>w.id));
+ const active=new Set([M?.w?.id,M?.f?.id,...(state?.roster||[]).map(w=>w.id),...(state?.free||[]).map(w=>w.id),...Object.keys(state?.worldV4?.personnel||{})]);
+ for(const actor of Object.values(cornerActors))if(actor.look?.id)active.add(actor.look.id);
+ const selected='player-manager-'+String((Number(state?.identity?.portrait)||0)+1).padStart(2,'0');
+ const usedStaff=new Set([selected,...Object.values(cornerActors).map(a=>a.look?.portraitKey)]);
+ const pool=[];
+ for(const person of window.OfficeAcademyRegister||[]){
+  if(arrived.has(person.id)||active.has(person.id)||D.REGISTRY?.has(person.id))continue;
+  const path=portraits?.portraitFrame(person.id,'young')?.fileUrl;if(path)pool.push({id:person.id,path});
+ }
+ for(const id of Object.keys(window.OfficeAgePortraitCells||{})){
+  if(!/^player-manager-\d\d$/.test(id)||usedStaff.has(id))continue;
+  const path=portraits?.portraitCell({key:id},state)?.fileUrl;if(path)pool.push({id,path});
+ }
+ return pool;
+}
+function crowdPortraitRequest(path){
+ if(crowdHeadCache.has(path))return Promise.resolve(crowdHeadCache.get(path));
+ return new Promise(resolve=>{
+  const token=++skinToken,timeout=setTimeout(()=>{crowdRequests.delete(token);resolve(null);},6000);
+  crowdRequests.set(token,{path,resolve,timeout});window.parent.postMessage({type:'ring-skin-request',token,path},'*');
+ });
+}
+function loadCrowdPortraits(target,matchGen,state){
+ // Seeded shuffle, without replacement. If seats outnumber portraits, the
+ // remaining fans retain their own procedural faces. No match RNG is touched.
+ const pool=crowdPortraitPool(state).map((p,i)=>({...p,order:spectatorRandom(target.seed,i+4100)})).sort((a,b)=>a.order-b.order||a.id.localeCompare(b.id));
+ const seats=[...target.occupied].sort((a,b)=>spectatorRandom(target.seed,a+4500)-spectatorRandom(target.seed,b+4500)||a-b);
+ const jobs=seats.slice(0,pool.length).map((seat,i)=>({person:target.people[seat],path:pool[i].path}));
+ let next=0;
+ async function worker(){while(gen===matchGen&&next<jobs.length){
+  const job=jobs[next++],look=await crowdPortraitRequest(job.path);
+  if(gen!==matchGen)return;
+  if(look){job.person.head=look.head;job.person.portraitSkin=look.skin;requestDraw();}
+ }}
+ // Keep this off the match startup critical path and bound in-flight requests.
+ for(let i=0;i<4;i++)worker().catch(()=>{});
+}
 function selectedAgePreview(){return $('agePreview').value;}
 function warmSelectedPortraits(){
  const portraits=window.OfficePortraits;
@@ -651,7 +693,7 @@ document.addEventListener('visibilitychange',()=>{
  else{if(hiddenResume&&active&&paused)setPaused(false);hiddenResume=false;requestDraw();}
 });
 function start(){
- if(beta){betaLines=[];betaLast='';}sfx.run(false);sfx.reset();if(sfxToggle.checked){sfxToggle.checked=sfx.enable(true);}rigAnim=null;rigHeld=null;rigPrevious=null;rigPausedAt=null;clearTimeout(timer);gen++;const current=gen;active=false;clearDecision();$('error').hidden=true;$('log').replaceChildren();resetWorld();M=null;after=null;buffer=[];totalEvents=0;seenEvent=null;entered=0;lastEvent=null;lastMove='';afterChoice=null;banks=[];paused=false;hiddenResume=false;skipEntrance=false;mode='entrance';persistSettings();
+ if(beta){betaLines=[];betaLast='';}sfx.run(false);sfx.reset();if(sfxToggle.checked){sfxToggle.checked=sfx.enable(true);}rigAnim=null;rigHeld=null;rigPrevious=null;rigPausedAt=null;clearTimeout(timer);gen++;const current=gen;for(const p of crowdRequests.values()){clearTimeout(p.timeout);p.resolve(null);}crowdRequests.clear();active=false;clearDecision();$('error').hidden=true;$('log').replaceChildren();resetWorld();M=null;after=null;buffer=[];totalEvents=0;seenEvent=null;entered=0;lastEvent=null;lastMove='';afterChoice=null;banks=[];paused=false;hiddenResume=false;skipEntrance=false;mode='entrance';persistSettings();
  G.fresh({manager:'Ring Lab',stable:'Test Stable',portrait:Number($('managerPortrait').value)});
  const w={...D.TALENT.find(x=>x.id===$('worker').value)};G.S.roster.push(w);
  const f=G.F($('opponent').value),p=G.P($('promotion').value);
@@ -685,7 +727,7 @@ function start(){
  // Resolve portrait profiles before the first entrance. The timeout prevents
  // missing images or a blocked message from stalling the match.
  $('start').disabled=true;$('pause').disabled=true;$('step').disabled=true;$('skipEntrances').disabled=true;requestDraw();
- Promise.all(skinReady).then(()=>{if(gen!==current)return;active=true;paused=reducedMotion()||document.hidden;hiddenResume=document.hidden&&!reducedMotion();rigPausedAt=paused?performance.now():null;resumeDelay=50;sfx.run(!paused);$('pause').textContent=paused?'Resume':'Pause';$('pause').disabled=false;$('step').disabled=false;$('skipEntrances').disabled=false;if(beta&&betaMoment==='after'){skipEntrances();betaSeek();}else if(paused)setStatus('Ready for the entrances','Paused — use Step or Resume to begin.');else schedule(50);requestDraw();});
+ Promise.all(skinReady).then(()=>{if(gen!==current)return;active=true;paused=reducedMotion()||document.hidden;hiddenResume=document.hidden&&!reducedMotion();rigPausedAt=paused?performance.now():null;resumeDelay=50;sfx.run(!paused);$('pause').textContent=paused?'Resume':'Pause';$('pause').disabled=false;$('step').disabled=false;$('skipEntrances').disabled=false;if(beta&&betaMoment==='after'){skipEntrances();betaSeek();}else if(paused)setStatus('Ready for the entrances','Paused — use Step or Resume to begin.');else schedule(50);requestDraw();loadCrowdPortraits(audience,current,G.S);});
 }
 $('start').onclick=()=>{try{start();}catch(e){active=false;sfx.run(false);$('start').disabled=false;fail(e);}};
 $('pause').onclick=()=>{hiddenResume=false;setPaused(!paused);};
@@ -706,7 +748,8 @@ function point(x,y,z=0){const p=proj(x,y);return [p[0],p[1]-z];}
 function worldLine(x1,y1,x2,y2,c,width=1,z=0){const a=point(x1,y1,z),b=point(x2,y2,z);line(...a,...b,c,width);}
 function faceRect(x1,y1,x2,y2,c,z=0){poly([point(x1,y1,z),point(x2,y1,z),point(x2,y2,z),point(x1,y2,z)],c);}
 function shade(hex,d){const n=parseInt(hex.slice(1),16);return '#'+[n>>16,(n>>8)&255,n&255].map(v=>Math.max(0,Math.min(255,v+d)).toString(16).padStart(2,'0')).join('');}
-function crowdPerson(x,y,i,now,mood){paintSpectator(x,y,audience.people[i],mood,now,{rect,line});}
+function crowdPerson(x,y,i,now,mood){paintSpectator(x,y,audience.people[i],mood,now,{rect,line,head:paintCrowdHead});}
+function paintCrowdHead(head,x,y,w,h){ctx.drawImage(head,Math.round(x),Math.round(y),w,h);}
 let environmentVisual=null;
 function backdrop(now,mood=null,env=null){
  environmentVisual=env;
