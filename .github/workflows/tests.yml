@@ -120,6 +120,7 @@ jobs:
                   add tests/portrait-ageing.test.cjs ;;
                 assets/js/*match*.js|assets/js/graph-*.js|assets/js/*structure*.js|assets/js/*commentary*.js|assets/js/technique-*.js|assets/js/data.js|assets/js/roster-registry.js)
                   add tests/match-flow.test.cjs
+                  add tests/ring-animation.test.cjs
                   add tests/earned-nearfall.test.cjs
                   add tests/structure-contracts.test.cjs
                   add tests/structure-career-activation.test.cjs ;;
