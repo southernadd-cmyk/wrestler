@@ -153,7 +153,11 @@ function environmentPaint(env,kind,key,level,p,q,draw,color,width=1){
  const factor=kind==='rope'?(level===c.level?1:.26):1;
  environmentShape(p,q,c.focus,c.amount*factor,draw,color,width);
 }
-window.OfficeRingLabShared=Object.freeze({venueProfile,venueSeats,spectatorRandom,seating,crowdMood,crowdPose,crowdMix,crowdCue,venueArchitecture,shadeVenue,paintSpectator,environmentShape,environmentPaint});
+function softenEnvironment(env){
+ if(!env||!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)return env;
+ const out={...env,steps:env.steps*.25};for(const k of ['rope','post','rail','mat'])if(env[k])out[k]={...env[k],amount:env[k].amount*.25,...(k==='mat'?{power:env[k].power*.25}:{})};return out;
+}
+window.OfficeRingLabShared=Object.freeze({softenEnvironment,venueProfile,venueSeats,spectatorRandom,seating,crowdMood,crowdPose,crowdMix,crowdCue,venueArchitecture,shadeVenue,paintSpectator,environmentShape,environmentPaint});
 window.OfficeRingLabRender=function boot(live,fail,auditOnly=false){
 const E=window.OfficeMatch,G=E.GRAPH,A=G.A,nodes=Object.values(A),canvas=$('arena'),ctx=canvas.getContext('2d');ctx.imageSmoothingEnabled=false;
 let M={p:{id:'crown',name:'North Crown',reach:57},crowd:55},audience=seating(M);
@@ -1587,7 +1591,7 @@ function requestDraw(){if(!document.hidden&&drawRequest===null)drawRequest=reque
 function draw(now){
  drawRequest=null;if(document.hidden)return;
  if(playing&&anim){if(last)progress+=Math.min(80,now-last)*Number($('speed').value)/anim.duration;last=now;if(progress>=1){if($('loop').checked)progress=0;else{progress=1;playing=false;$('pause').textContent='Resume'}}}
- const f=anim?at(anim,progress):neutral(),resolved=resolveFrame(f,anim?.desc.clip),{a,d,residual:err}=resolved;backdrop(now,null,environmentFrame(anim,f,resolved,progress));
+ const f=anim?at(anim,progress):neutral(),resolved=resolveFrame(f,anim?.desc.clip),{a,d,residual:err}=resolved;backdrop(now,null,softenEnvironment(environmentFrame(anim,f,resolved,progress)));
  const lead=anim?.lead||'w';const arr=[{s:a,side:lead},{s:d,side:other(lead)}].sort((a,b)=>a.s.ground.y-b.s.ground.y);
  const inside=q=>arenaZone(q.s.r)==='ring';
  for(const q of arr.filter(inside))wrestler(q.s,q.side);frontRopes();for(const q of arr.filter(q=>!inside(q)))wrestler(q.s,q.side);
