@@ -592,7 +592,7 @@ function presentationPose(a,now){
  let sk=rig.presentationFrame(x,y,a.pose,face,0,a.pose==='top'?19:a.pose==='aerial'?Math.round(hit*14):0,{phase:travel/stride*Math.PI*2,weight});
  if((mode==='live'||mode==='after'||mode==='result')&&visualCondition[a.side]&&['stand','guard','run'].includes(a.pose)){
   const r={...sk.r,angles:sk.r.angles.slice()};
-  rig.fatiguePose(r,visualCondition[a.side],walking?.45:1,now*.006);sk=rig.skeleton(r);
+  rig.fatiguePose(r,visualCondition[a.side],walking?.7:1,walking?travel/stride*Math.PI*2:now*.006,walking);sk=rig.skeleton(r);
  }
  if(a.handoff){
   const t=Math.max(0,(now-a.handoff.at)*Number($('speed').value)/260);
