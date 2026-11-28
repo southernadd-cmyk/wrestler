@@ -1,0 +1,24 @@
+name: One-off BETA-VISION rebuilt layout review
+on:
+  push:
+    branches: [audit/beta-layout-rebuild-20261128]
+permissions:
+  contents: read
+jobs:
+  review:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - run: npm install --no-save --no-package-lock --ignore-scripts playwright@1.58.2
+      - name: Verify rebuilt preview and capture screenshots
+        run: |
+          python3 -m http.server 8765 --bind 127.0.0.1 >/tmp/beta-http.log 2>&1 &
+          trap 'kill $! 2>/dev/null || true' EXIT
+          node tools/beta-layout-review.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: beta-layout-review
+          path: beta-preview-output/
+          if-no-files-found: ignore
