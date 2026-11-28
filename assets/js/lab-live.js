@@ -681,32 +681,8 @@ function officialView(now,frame,resolved){
  return {x:refTrack.x,y:refTrack.y,face:(distracted?.visible?point(distracted.x,distracted.y)[0]:d.shoulder.x)>=refTrack.x?1:-1,kind,count,slap,check:kind==='watch'?false:check,outside};
 }
 function drawOfficial(v){
- const {x,y,face,kind,count,slap,check}=v,skin='#c9a07c',edge='#222631',shirt='#d7d8d5',pants='#242b37';
- const hip=check?-7:-13,shoulder=check?-16:-26,lean=check?5:0,headY=shoulder-10;
- ellipse(x,y+1,check?11:7,3,'rgba(10,14,24,.38)');
- ctx.save();ctx.translate(Math.round(x),Math.round(y));ctx.scale(face,1);
- if(kind==='down'){ctx.translate(10,-2);ctx.rotate(-Math.PI/2);}
- if(check){
-  limb(-2,hip,-9,-3,pants,5);limb(-9,-3,-15,-1,pants,4);
-  limb(3,hip,9,-2,pants,5);limb(9,-2,2,-1,pants,4);
-  rect(-17,-2,7,3,edge);rect(0,-2,7,3,edge);
- }else{
-  limb(-3,hip,-5,-1,pants,5);limb(3,hip,5,-1,pants,5);rect(-8,-2,7,3,edge);rect(2,-2,7,3,edge);
- }
- poly([[-6+lean,shoulder-1],[6+lean,shoulder-1],[5,hip],[-5,hip]],edge);
- poly([[-5+lean,shoulder],[5+lean,shoulder],[4,hip-1],[-4,hip-1]],shirt);
- for(const n of [-3,1,5])limb(n+lean,shoulder,n-1,hip-2,'#343944',2);
- limb(-4+lean,shoulder+2,check?-9:-8,hip-2,skin,4);
- let ex=lean+9,ey=hip-2,hx=lean+12,hy=hip-1;
- if(kind==='pin'&&count){
-  // Raise, swing down, strike the canvas, then lift for the next count.
-  const swing=slap<.55?slap/.55:Math.max(0,1-(slap-.55)/.45);
-  ex=lean+8;ey=shoulder-6+Math.round(13*swing);hx=lean+14;hy=Math.round(-22+21*swing);
- }else if(kind==='submission'||kind==='tap'){ex=lean+9;ey=shoulder+3;hx=lean+15;hy=kind==='tap'?-23:-8;}
- else if(kind==='escape'||kind==='break'||kind==='floorCount'){ex=lean+9;ey=shoulder-5;hx=lean+14;hy=shoulder-13;}
- limb(4+lean,shoulder+2,ex,ey,skin,4);limb(ex,ey,hx,hy,skin,4);rect(hx-2,hy-2,4,4,skin);
- rect(lean-5,headY,10,11,edge);rect(lean-4,headY+1,8,9,skin);rect(lean-5,headY-1,10,3,'#42382e');rect(lean+2,headY+4,2,1,edge);
- ctx.restore();
+ rig.referee(rig.refereeSignalPose(v));
+ const {x,y,kind,count}=v;
  if((kind==='pin'||kind==='floorCount')&&count){rect(x-10,y-43,20,11,'#14223c');label(String(count),x,y-35,'#f1ce76',9);}
 }
 function drawCorner(a,now){
@@ -732,51 +708,10 @@ function drawCorner(a,now){
 }
 function actor(a,now){
  if(!a.visible)return;
- const [x,y]=point(a.x,a.y),k=Math.max(0,Math.min(1,(now-a.start)/a.duration)),other=world[a.side==='w'?'f':'w'];
  if(a.teamSide){drawCorner(a,now);return;}
- const ref=a.side==='ref',look=a.look||{skin:'#c9a07c',base:'#d8d9d7',hair:'#42382e',build:1,hairStyle:'crop'};
- const skin=look.skin,gear=look.base,edge='#24222a',hair=look.hair,hi=shade(skin,24),dark=shade(skin,-30),gt=shade(gear,22),gd=shade(gear,-27);
- const facing=a.walk&&k<1?a.face:(other.x>=a.x?1:-1);
- const walking=a.walk&&k<1,step=walking?Math.sin((a.travel||0)/17*Math.PI*2)*4:0;
- const hit=Math.sin(Math.PI*k),down=a.pose==='down',kneel=a.pose==='kneel',top=a.pose==='top',air=a.pose==='aerial';
- // Wrestlers use the very same articulated sprite on the aisle, in the
- // ring, during celebrations and when leaving. Only the referee retains
- // the separate uniform painter below.
- if(!ref){
-  const frame=presentationPose(a,now);
-  rig.wrestler(frame,a.side,look,M?.[a.side]?.name||M?.[a.side]?.short||a.side,{talk:a.pose==='talk'});return;
- }
- ellipse(x,y+2,down?14:8,down?4:3,'rgba(10,14,24,.38)');
- ctx.save();ctx.translate(Math.round(x),Math.round(y-(top?19:air?Math.round(hit*14):0)));ctx.scale(facing,1);
- if(down){ctx.translate(-10,0);ctx.rotate(-Math.PI/2);ctx.translate(0,6);}else if(kneel)ctx.translate(0,5);
- if(a.pose==='strike'||a.pose==='kick')ctx.translate(Math.round(hit*3),0);
- const wide=Math.round((ref?9:13)*look.build),body=ref?12:13,hip=-12,shoulder=hip-body,headY=shoulder-11;
- // Legs, wrestling boots and trunks.
- const stride=walking?step:0;
- limb(-3,hip+1,-5,-5+stride,ref?'#232a36':dark,4);limb(3,hip+1,5,-5-stride,ref?'#232a36':skin,4);
- limb(-5,-5+stride,-5,-1+stride,ref?'#202534':gd,5);limb(5,-5-stride,5,-1-stride,ref?'#202534':gd,5);
- rect(-8,-2+stride,7,3,edge);rect(3,-2-stride,7,3,edge);rect(-7,-3+stride,4,1,gt);rect(4,-3-stride,4,1,gt);
- if(a.pose==='kick'){limb(4,hip,15,-16,skin,5);rect(13,-18,6,5,gd);}
- // Silhouette and sculpted shoulders, not simple square tokens.
- poly([[-wide/2-3,shoulder+2],[-wide/2,shoulder-1],[wide/2,shoulder-1],[wide/2+3,shoulder+2],[wide/2+1,hip],[-wide/2-1,hip]],edge);
- poly([[-wide/2,shoulder],[wide/2,shoulder],[wide/2+1,hip-1],[-wide/2,hip-1]],ref?'#d7d8d5':skin);
- if(ref){for(let xx=-4;xx<5;xx+=4)rect(xx,shoulder,2,body,'#30343e');}
- else{const full=look.presentation==='female'||look.build>1.12;rect(-wide/2,hip-5,wide,6,gear);rect(-wide/2,hip-5,wide,1,gt);rect(-wide/2,hip,wide,3,gd);if(full){rect(-wide/2,shoulder,wide,7,gear);rect(-wide/2,shoulder,wide,2,gt);}else{rect(-wide/2+1,shoulder+2,wide/2-1,2,hi);rect(1,shoulder+3,wide/2-1,2,dark);}rect(-2,hip-4,4,1,gt);}
- // Back arm and foreground arm articulate differently for contact and microphone.
- let ex=wide/2+4,ey=hip-1,fx=-wide/2-4,fy=hip;
- if(a.pose==='guard'||a.pose==='grapple'){ex+=4;ey=shoulder+2;fx+=2;fy=shoulder+5;}
- if(a.pose==='strike'){ex+=Math.round(10*hit)+4;ey=shoulder+1;fx+=2;fy=shoulder+5;}
- if(a.pose==='lift'){ex+=6;ey=shoulder-8;fx-=2;fy=shoulder-6;}
- if(a.pose==='celebrate'){ex+=1;ey=shoulder-15;fx-=1;fy=shoulder-13;}
- if(a.pose==='talk'){ex=8;ey=headY+7;}
- if(a.pose==='aerial'){ex+=8;ey=shoulder-5;fx-=7;fy=shoulder-3;}
- limb(-wide/2,shoulder+3,fx,fy,dark,4);limb(wide/2,shoulder+3,ex,ey,skin,4);rect(ex-2,ey-2,4,4,hi);
- // Face and hair keyed to the game's portrait configuration.
- rect(-3,shoulder-3,6,4,dark);rect(-5,headY,10,11,edge);rect(-4,headY+1,8,9,skin);rect(-3,headY+1,5,2,hi);rect(3,headY+6,2,2,dark);
- if(look.hairStyle!=='bald'){rect(-5,headY-2,10,4,hair);rect(-5,headY,2,5,hair);if(['long','waves','braids','ponytail'].includes(look.hairStyle))rect(-6,headY+1,3,12,hair);if(look.hairStyle==='mohawk')rect(-1,headY-5,3,5,hair);}
- if(look.mask){rect(-4,headY+2,8,6,gear);rect(1,headY+3,3,2,'#e5e2d5');}else{rect(2,headY+4,2,1,edge);if(look.beard&&look.beard!=='none')rect(-2,headY+7,6,2,hair);}
- if(a.pose==='talk'){rect(ex+1,ey-5,2,7,'#171b23');rect(ex,ey-6,4,3,'#c3c5c5');}
- ctx.restore();
+ const frame=presentationPose(a,now);
+ if(a.side==='ref'){rig.referee(frame);return;}
+ rig.wrestler(frame,a.side,a.look,M?.[a.side]?.name||M?.[a.side]?.short||a.side,{talk:a.pose==='talk'});
 }
 function updateActor(a,now){
  if(!a.visible)return;

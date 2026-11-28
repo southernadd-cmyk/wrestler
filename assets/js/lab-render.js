@@ -2554,6 +2554,71 @@ function torsoAnatomy(s,p,tones,covered,cut,gear){
  }
  if(strong){for(const d of [-1,1])patch([[.58,d*w*.12],[.60,d*w*.51],[.48,d*w*.48],[.46,d*w*.15]],tones.mid);}
 }
+// One official identity and uniform for the presentation rig and the
+// specialised officiating gestures. The face is original pixel artwork,
+// not a borrowed wrestler portrait. No simulation or contact changes.
+const REF_SKIN=skinLighting('#c79673');
+const REF_TROUSERS={base:'#343a46',shadow:'#252a34',deep:'#1b2029',light:'#555e6b',mid:'#414957'};
+const REF_SHIRT={base:'#e2e3df',shadow:'#a5adb2',deep:'#747e88',light:'#f5f5ef',mid:'#cbd0d1'};
+function refereeSignalPose(v){
+ const {x,y,face=1,kind='watch',count=0,slap=0,check=false}=v;
+ const hip=check?-7:-13,shoulder=check?-16:-26,lean=check?5:0;
+ const down=kind==='down',p=(a,b)=>down?V(x+face*(10+b),y-2-a):V(x+face*a,y+b);
+ let ex=lean+9,ey=hip-2,hx=lean+12,hy=hip-1;
+ if(kind==='pin'&&count){const swing=slap<.55?slap/.55:Math.max(0,1-(slap-.55)/.45);ex=lean+8;ey=shoulder-6+Math.round(13*swing);hx=lean+14;hy=Math.round(-22+21*swing);}
+ else if(kind==='submission'||kind==='tap'){ex=lean+9;ey=shoulder+3;hx=lean+15;hy=kind==='tap'?-23:-8;}
+ else if(kind==='escape'||kind==='break'||kind==='floorCount'){ex=lean+9;ey=shoulder-5;hx=lean+14;hy=shoulder-13;}
+ return {hip:p(0,hip),shoulder:p(lean,shoulder),head:p(lean,shoulder-9),
+  arms:[[p(lean-5,shoulder+2),p(check?-8:-7,hip-5),p(check?-10:-9,hip-1)],[p(lean+5,shoulder+2),p(ex,ey),p(hx,hy)]],
+  legs:check?[[p(-2,hip),p(-9,-3),p(-15,-1)],[p(3,hip),p(9,-2),p(2,-1)]]:[[p(-3,hip),p(-5,-7),p(-5,-1)],[p(3,hip),p(5,-7),p(5,-1)]],
+  ground:V(x,y),r:{face}};
+}
+function refereeHead(s){
+ const theta=Math.atan2(s.head.x-s.shoulder.x,-(s.head.y-s.shoulder.y));
+ ctx.save();ctx.translate(s.head.x,s.head.y);ctx.rotate(theta);ctx.scale(s.r.face,1);
+ // Shaped jaw, ears, swept dark hair, brows, eyes, nose and mouth.
+ poly([[-6,-6],[-4,-9],[3,-9],[6,-6],[6,1],[4,6],[1,8],[-3,7],[-6,3]],'#29272c');
+ poly([[-5,-5],[-3,-7],[3,-7],[5,-4],[5,2],[3,5],[1,7],[-3,6],[-5,2]],REF_SKIN.base);
+ ellipse(-5,0,1.3,2,REF_SKIN.shadow);ellipse(5,0,1.2,1.8,REF_SKIN.base);
+ poly([[-4,-4],[-2,-5],[2,-5],[3,-2],[1,1],[-3,1]],REF_SKIN.light);
+ poly([[4,-3],[5,1],[3,5],[0,6],[2,2]],REF_SKIN.shadow);
+ poly([[-6,-4],[-6,-7],[-3,-10],[3,-10],[6,-7],[5,-3],[2,-6],[-2,-5],[-5,-2]],'#302b30');
+ line(-4,-7,2,-9,'#6a5c51',.8);line(-2,-7,3,-8,'#51463f',.7);
+ line(-3,-2,-1,-2,'#563b32',.8);line(1,-2,3,-2,'#563b32',.8);
+ line(-3,-.5,-1,-.5,'#f0ded0',.8);line(1,-.5,3,-.5,'#f0ded0',.8);
+ rect(-2,-1,1,1,'#352a28');rect(2,-1,1,1,'#352a28');
+ line(0,0,1,2,REF_SKIN.shadow,.8);line(-1,4,2,4,'#704a3c',.75);
+ ctx.restore();
+}
+function referee(s){
+ const between=(a,b,t)=>V(mix(a.x,b.x,t),mix(a.y,b.y,t));
+ ellipse(s.ground.x,s.ground.y+2,9,3,'rgba(12,17,28,.38)');
+ const leg=(l,far)=>{
+  skinLimb(l,5.4,REF_TROUSERS,far,1);
+  const k=l[1],f=l[2],dx=f.x-k.x,dy=f.y-k.y,len=Math.hypot(dx,dy)||1,nx=-dy/len*s.r.face,ny=dx/len*s.r.face;
+  line(f.x-nx*2,f.y-ny*2,f.x+nx*3,f.y+ny*3,'#1b2029',5);
+  line(f.x,f.y,f.x+nx*2,f.y+ny*2,'#606775',2);
+ };
+ const arm=(a,far)=>{
+  skinLimb(a,4.2,REF_SKIN,far,1);
+  const cuff=between(a[0],a[1],.48);
+  contourSegment(a[0],cuff,5.3,'upper',REF_SHIRT,far,1);
+  line(cuff.x-.7,cuff.y,cuff.x+.7,cuff.y,'#353941',1.2);
+  ellipse(a[2].x,a[2].y,2.3,2.1,'#29272c');ellipse(a[2].x,a[2].y,1.7,1.5,far?REF_SKIN.shadow:REF_SKIN.base);
+ };
+ leg(s.legs[0],true);arm(s.arms[0],true);
+ const h=s.hip,b=s.shoulder,dx=b.x-h.x,dy=b.y-h.y,len=Math.hypot(dx,dy)||1,nx=-dy/len,ny=dx/len;
+ const p=(t,a)=>V(h.x+dx*t+nx*a,h.y+dy*t+ny*a);
+ const patch=(arr,c)=>poly(arr.map(([t,a])=>{const q=p(t,a);return[q.x,q.y]}),c);
+ torsoPanel(h,b,11,15,'#252832');torsoPanel(h,b,9,13,REF_SHIRT.base);
+ for(const stripe of [-1,0,1])patch([[.09,stripe*2.7-.65],[.95,stripe*3.7-.85],[.95,stripe*3.7+.85],[.09,stripe*2.7+.65]],'#343943');
+ patch([[.08,3.8],[.92,5.7],[.92,4.6],[.08,2.8]],'#929ca5');
+ patch([[0,-4.5],[.11,-4.6],[.11,4.6],[0,4.5]],'#222831');
+ patch([[.99,-2.7],[.81,0],[.99,2.7],[.99,1.2],[.89,0],[.99,-1.2]],'#262b32');
+ leg(s.legs[1],false);arm(s.arms[1],false);
+ contourSegment(s.shoulder,s.head,4.8,'lower',REF_SKIN,false,1);
+ refereeHead(s);
+}
 function wrestler(s,side,look=null,name=null,options={}){
  const gear=look?.base||(side==='w'?'#b99447':'#4f769e'),skin=look?.skin||(side==='w'?'#c99976':'#b47c5c'),hair=look?.hair||(side==='w'?'#443026':'#27242a'),edge='#24222a';
  const build=clamp(look?.build||1,.78,1.42),p=look?.physique||wrestlerPhysique({}, {kg:85}),width=p.hip,leg=p.leg,arm=p.arm,covered=look?.covered===true||(!look?.portraitPath&&look?.presentation==='female'),cut=look?.attire?.cut||(covered?'twoPiece':'trunks'),full=covered||cut==='singlet'||cut==='twoPiece',trim=look?.trim||shade(gear,38),wristStyle=look?.attire?.wrist||'band';
@@ -2690,7 +2755,7 @@ function auditInBatches(){
  function batch(){try{const end=performance.now()+6;let result;do{result=job.next();if(result.done)return;}while(performance.now()<end);setTimeout(batch,0);}catch(e){fail(e);}}
  setTimeout(batch,0);
 }
-window.RingAnimationLab={descriptor,build,at,hitStopTime,hitStopActive,hitStopPlan,cuePlaybackTime,impactFX,paintImpactFX,audit,skeleton,contactSolve,resolveFrame,wrestler,makePortraitHead,paintPortraitHead,presentationFrame,bridgePose,handoverStart,pinKind,pinFrames,impactCues,fatiguePose,matPose,outsideChoreo,topChoreo,arenaZone,environmentFrame,R,neutral};
+window.RingAnimationLab={descriptor,build,at,hitStopTime,hitStopActive,hitStopPlan,cuePlaybackTime,impactFX,paintImpactFX,audit,skeleton,contactSolve,resolveFrame,wrestler,referee,refereeSignalPose,makePortraitHead,paintPortraitHead,presentationFrame,bridgePose,handoverStart,pinKind,pinFrames,impactCues,fatiguePose,matPose,outsideChoreo,topChoreo,arenaZone,environmentFrame,R,neutral};
 let drawRequest=null;
 function requestDraw(){if(!document.hidden&&drawRequest===null)drawRequest=requestAnimationFrame(draw);}
 function draw(now){
