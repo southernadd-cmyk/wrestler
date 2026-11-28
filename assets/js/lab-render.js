@@ -853,6 +853,7 @@ function defensiveFrames(n){
  if(kind==='submission'||kind==='rest'){
   if(block){
    const original=A[n.blockOf],desc=descriptor(original),hold=core(desc.clip,desc.grip).at(-1),grip=hold.contact||desc.grip||'ground-back';
+   if(n.id==='sm_rear_naked_blk')hold.d.angles=P.seated.slice();
    const reach=copy(hold.d);reach.angles=P.crawlReach.slice();
    const ha=copy(hold.a),hd=copy(hold.d);ha.x-=12;hd.x-=12;
    return [q(.20,copy(hold.a),copy(hold.d),grip,'Maintain original hold','a'),q(.43,copy(hold.a),reach,grip,kind==='rest'?'Defender tries to rise':'Defender reaches for rope','a'),q(.67,ha,hd,grip,'Drag opponent back down','a'),q(.85,copy(ha),copy(hd),grip,'Hold remains locked','a')];
@@ -871,7 +872,7 @@ function defensiveFrames(n){
  if(kind==='running')return [q(.2,r(-60,'run'),d('guard'),'','Rush in','a'),q(.47,r(5,'run'),r(12,'guard',-1,15),'','Sidestep charge'),q(.69,r(100,'ropeBrace'),r(30,'guard',1,12),'','Attacker hits ropes'),q(.85,r(70,'sell',-1),r(20,'guard',1,10),'','Defender takes control')];
  throw Error('Unknown defensive outcome '+n.id);
 }
-const polishShapes={"os_apron_knee":[213,12,3,210,15,"knee","crouch"],"rp_second_rope_elbow":[556,290,"sideDown",565,275],"fr_fight_on_knees":[1,0,"mountedFist",7,9,"halfKneel"],"os_post":[231,393,223,413]};
+const polishShapes={"os_apron_knee":[213,16,3,213,3,"runKnee","prone"],"rp_second_rope_elbow":[556,290,"sideDown",565,275],"fr_fight_on_knees":[1,0,"mountedFist",7,9,"halfKneel"],"os_post":[231,393,223,413]};
 function descriptor(n){
  if(n.id==='knee_strike_block')return {clip:'kneeClinch',grip:'upper-body',duration:1700,custom:true};
  if(["strike_trade","corner_strikes","counter_rollup","gd_elbow_neck","hope_cutoff","target_strike","mat_scramble","floor_brawl","floor_counter","apron_stand","ramp_approach","floor_regroup","missile_dropkick","lc_rope_walk","lc_handspring"].includes(n.id))return {clip:'finalCore:'+n.id,grip:'',duration:1500,custom:true};
@@ -2103,7 +2104,7 @@ function contactPoints(a,d,type,clip=''){
   const target=/knee_stomp|low_blow_tease|leg_kick/.test(move)?d.legs[0][1]:/arm_stomp|arm_elbows/.test(move)?d.arms[0][1]:/eye|thumb|rake|throat|palm|open_slap|enzuigiri/.test(move)?d.head:/body_kick|side_kick/.test(move)?d.hip:low?d.hip:high?d.head:d.shoulder;
   // Only the new dedicated clips override the generic target rules.
   const named=clip.startsWith('coverage:')?move:'';
-  const specificTarget=["probe_strike","cheap_shot"].includes(named)?d.head:["short_arm_lariat","corner_charge"].includes(named)?d.shoulder:["body_shot","rib_knee","gd_back_rake","gd_lower_back_knee"].includes(named)?d.hip: /^(st_knee_strike|gd_ground_pound|gd_fist_drop|__none__)$/.test(named)?d.head:/^(st_lariat_standing|rn_lariat)$/.test(named)?d.shoulder:target;
+  const specificTarget=move==='os_apron_knee'?V((d.hip.x+d.shoulder.x)/2,(d.hip.y+d.shoulder.y)/2):["probe_strike","cheap_shot"].includes(named)?d.head:["short_arm_lariat","corner_charge"].includes(named)?d.shoulder:["body_shot","rib_knee","gd_back_rake","gd_lower_back_knee"].includes(named)?d.hip: /^(st_knee_strike|gd_ground_pound|gd_fist_drop|__none__)$/.test(named)?d.head:/^(st_lariat_standing|rn_lariat)$/.test(named)?d.shoulder:target;
   const limbs=knee?a.legs.map(l=>l[1]):headbutt?[a.head]:elbow?a.arms.map(l=>l[1]):foot?feet(a):a.arms.map(l=>l[2]);
   const end=limbs.reduce((p,q)=>Math.hypot(p.x-specificTarget.x,p.y-specificTarget.y)<=Math.hypot(q.x-specificTarget.x,q.y-specificTarget.y)?p:q);
   return{target:specificTarget,end,strike:true};
