@@ -1,6 +1,6 @@
 (function(){'use strict';
 window.OfficeRingLabLive=function bootLive(rig,fail){
-const $=id=>document.getElementById(id),{venueProfile,venueSeats,spectatorRandom,seating,crowdMood,crowdPose,crowdMix,crowdCue,venueArchitecture,shadeVenue,paintSpectator,environmentShape,environmentPaint}=window.OfficeRingLabShared;
+const $=id=>document.getElementById(id),{softenEnvironment,venueProfile,venueSeats,spectatorRandom,seating,crowdMood,crowdPose,crowdMix,crowdCue,venueArchitecture,shadeVenue,paintSpectator,environmentShape,environmentPaint}=window.OfficeRingLabShared;
 const motionQuery=window.matchMedia?.('(prefers-reduced-motion: reduce)'),reducedMotion=()=>!!motionQuery?.matches;
 let drawRequest=null,timerDue=0,resumeDelay=50,hiddenResume=false,skipEntrance=false;
 
@@ -178,7 +178,7 @@ function restoreSettings(){
  }
 }
 function persistSettings(){const values={};for(const [id,key] of Object.entries(settings)){const el=$(id);if(el.type==='number'&&!el.validity.valid)continue;values[key]=el.type==='checkbox'?(el.checked?'1':'0'):el.value;}window.parent.postMessage({type:'ring-settings',settings:values},'*');}
-restoreSettings();warmSelectedPortraits();
+restoreSettings();$('sfxState').textContent=$('sfx').checked?'On':'Off';warmSelectedPortraits();
 for(const id of Object.keys(settings))$(id).addEventListener('change',persistSettings);
 for(const id of ['seed','feudHeat'])$(id).addEventListener('input',persistSettings);
 persistSettings();
@@ -795,7 +795,7 @@ function draw(now){
  drawRequest=null;if(document.hidden)return;
  const clock=paused?(rigPausedAt??now):now,mood=currentCrowdMood(clock);
  const graphFrame=mode==='live'&&rigAnim?rigFrameAt(clock):null,graphResolved=graphFrame?rig.resolveFrame(graphFrame,rigAnim.desc.clip):null;
- backdrop(clock,mood,rig.environmentFrame(rigAnim,graphFrame,graphResolved,graphFrame?Math.max(0,(clock-rigStart)/rigDuration):0));
+ backdrop(clock,mood,softenEnvironment(rig.environmentFrame(rigAnim,graphFrame,graphResolved,graphFrame?Math.max(0,(clock-rigStart)/rigDuration):0)));
  if(active&&!paused&&!waiting&&sfx.enabled)sfx.mixCrowd(crowdMix(audience,mood,clock),clock);
  for(const a of Object.values(world))updateActor(a,clock);
  cornerRoutine(clock,graphResolved,mood);
@@ -813,10 +813,10 @@ function draw(now){
  if(speech&&world[speech.side].visible&&!world[speech.side].leaving){const a=world[speech.side],p=point(a.x,a.y);const x=Math.max(78,Math.min(298,p[0]-52)),y=Math.max(50,p[1]-59);rect(x,y,104,14,'#14223c');rect(x,y,104,1,'#f1ce76');label(M[speech.side].short+' SPEAKS',x+52,y+10,'#f1ce76',8);}
  // Only redraw while something is actually animating. The scheduled
  // engine event, controls or visibility change will wake a static frame.
- const moving=Object.values(world).some(a=>a.visible&&(clock<a.start+a.duration||a.handoff));
+ const moving=Object.values(world).some(a=>a.visible&&(!graphFrame||a.teamSide)&&(clock<a.start+a.duration||a.handoff));
  const graphMoving=graphFrame&&clock<rigStart+rigDuration;
  const signalMoving=refSignal&&clock<refSignal.at+refSignal.span+(refSignal.escapeSpan||0);
- if(active&&!paused&&!waiting&&(moving||graphMoving||signalMoving||mood.wave>0||refTrack?.moving||sfx.crowdActive))requestDraw();
+ if(active&&!paused&&!waiting&&(moving||graphMoving||signalMoving||mood.wave>0||(graphFrame&&refTrack?.moving)||sfx.crowdActive))requestDraw();
 }
 requestDraw();
 };
