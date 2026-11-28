@@ -44,10 +44,9 @@ body.beta-feed #lab main,body.beta-feed #lab .layout,body.beta-feed #lab .ringsi
 body.beta-feed #lab .arena{position:relative}
 body.beta-feed #lab .arena canvas{width:100%;height:100%;max-width:none;object-fit:contain;aspect-ratio:auto}
 body.beta-feed #frame{height:100dvh!important}
-#betaAudioGate{display:none}
-body.beta-feed #betaAudioGate:not([hidden]){display:flex;position:absolute;right:8px;top:8px;z-index:5;gap:4px;align-items:center}
-#betaAudioGate button{background:#182337;color:#f1ce76;border:1px solid #a88a55;padding:5px 8px;font:bold 12px system-ui;cursor:pointer}
-#betaAudioGate button:focus-visible{outline:2px solid white}
+#betaSkipEntrance{display:none}
+body.beta-feed #betaSkipEntrance:not([hidden]){display:block;position:absolute;right:8px;top:8px;z-index:5;background:#182337;color:#f1ce76;border:1px solid #a88a55;padding:5px 8px;font:bold 12px system-ui;cursor:pointer}
+#betaSkipEntrance:focus-visible{outline:2px solid white}
 body.beta-feed #shellStatus{position:absolute;z-index:2;top:0;left:0;right:0}
 </style></head><body><div id="shell" hidden><nav style="display:flex;gap:8px;align-items:center;background:#101b37;padding:6px 12px"><a style="color:#f1ce76" href="ring-animation-lab.html">Transition inspector</a><span aria-hidden="true">|</span><a style="color:#f1ce76" href="ring-animation-lab.html?view=match">Full live match</a></nav><p id="shellStatus" role="status" aria-live="polite" style="padding:12px;margin:0;color:#f1ce76">Loading match engine…</p><iframe id="frame" style="height:calc(100dvh - 34px)" title="Isolated animation laboratory" sandbox="allow-scripts" allow="autoplay"></iframe></div><div id="lab" hidden><header>THE OFFICE <small>ANIMATION LAB / V3</small></header><main>
 <div id="error" class="err" role="alert"></div><div class="layout"><section class="panel"><h2>Graph transition inspector</h2><div class="pad">
@@ -249,7 +248,7 @@ if(params.get('frame')!=='1'){
   cache.get(d.path).then(profile=>{if(!profile)cache.delete(d.path);e.source.postMessage({type:'ring-skin-result',token:d.token,path:d.path,skin:profile?.skin||null,head:profile?.head||null,cloth:profile?.cloth||null},'*');});
  });
  $('shellStatus').textContent=live?'Loading match engine…':'Loading transition inspector…';
- const url=new URL('ring-animation-lab.html',location.href);url.searchParams.set('frame','1');url.searchParams.set('rev','681');
+ const url=new URL('ring-animation-lab.html',location.href);url.searchParams.set('frame','1');url.searchParams.set('rev','682');
  if(live){url.searchParams.set('view','match');if(beta)url.searchParams.set('beta','1');for(const key of settingKeys){const value=params.get(key);if(value!==null&&value.length<=80)url.searchParams.set(key,value);}}
  frame.src=url.href;return
 }
@@ -258,7 +257,7 @@ if(live){$('lab').replaceChildren($('matchTemplate').content.cloneNode(true));$(
 if(window.parent===window||window.origin!=='null'){$('error').textContent='Open the lab without the frame parameter.';return}
 const files=live?["ring-entrance-music","ring-entrance-incidents","portrait-age-map","portraits","data","roster-registry","promo-identity","psychology-fuzzy","planning-fuzzy","promo-fuzzy","promo-director","promo-dialogue","promo-semantics","promo-rookie-claims","promo-bank-manifest","promo-bank-loader","planning-dialogue","academy-register","academy","technique-registry","technique-backgrounds","match-catalog","graph-narration","match-graph","match-commentary","match-engine","career","territory","living-world","story","memory","sheets","agents-room","promo-duel","relationships","rivalry","ambitions","booking-office","rival-managers","promotion-business","programmes","approaches","after-bell","ringside","rival-corner","disqualify","stipulations","negotiation-v2","signing","promo-segments","mouthpiece","programme-arcs","outcome","night-report","negotiation-career","ringfax"]:["portraits","data","roster-registry","promo-identity","psychology-fuzzy","promo-dialogue","planning-dialogue","technique-registry","technique-backgrounds","match-catalog","graph-narration","match-graph","match-commentary","match-engine"];
 const fail=e=>{const el=$('error');el.hidden=false;el.textContent=String(e?.stack||e);window.parent.postMessage({type:'ring-error',message:String(e?.message||e)},'*');};
-function load(n){return new Promise((ok,no)=>{const script=document.createElement('script');script.async=false;script.src='assets/js/'+n+'.js'+(n.startsWith('lab-')?'?v=681':'');script.onload=ok;script.onerror=()=>no(Error('Failed to load '+n));document.head.append(script)})}
+function load(n){return new Promise((ok,no)=>{const script=document.createElement('script');script.async=false;script.src='assets/js/'+n+'.js'+(n.startsWith('lab-')?'?v=682':'');script.onload=ok;script.onerror=()=>no(Error('Failed to load '+n));document.head.append(script)})}
 // Dynamically inserted classic scripts with async=false execute in insertion
 // order, even if later downloads finish first. Start all requests together
 // rather than imposing a network round trip on each engine dependency.
