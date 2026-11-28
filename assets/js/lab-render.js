@@ -518,6 +518,7 @@ const floorSpecs={
 // Each authored sequence below uses move-specific setup, action and
 // recovery poses rather than the broad family fallback. Coordinates are
 // in the existing rig's camera space; grapples retain named contact points.
+const contactPolish2={"rear":[-8,7,4,6],"scissors":[-40,-122,12,40,-75,-72,88,30,-92],"crowd":[267,6,302,3],"super":[36,-12,4],"leg":[40,-45,40,24,-40],"arm":[38,-8,4]};
 const individualMoves={
  ch_fireman:[[-12,0,0,'crouch',1,0,5,2,8,'crouch',-1,0,'upper-body','Duck under'],[-9,0,0,'carry',1,0,-3,1,22,'flat',-1,15,'upper-body','Across shoulders'],[-12,5,0,'kneel',1,0,16,6,0,'flat',-1,0,'','Turn over shoulder']],
  ch_snapmare:[[-10,0,0,'headlock',-1,0,7,2,0,'guard',-1,0,'head','Catch the head'],[-7,3,0,'kneel',-1,0,2,2,15,'tuck',-1,90,'head','Flip over shoulder'],[-9,6,0,'kneel',-1,0,-22,7,0,'seated',-1,0,'','Seated landing']],
@@ -540,7 +541,7 @@ const individualMoves={
  sm_kimura:[[-10,4,0,'kneel',1,0,9,6,0,'flat',-1,0,'ground-arm','Secure bent arm'],[-2,6,0,'headlock',1,0,11,7,0,'flat',-1,0,'ground-arm','Figure-four grip'],[-4,6,0,'kneel',1,0,12,7,0,'sell',-1,0,'ground-arm','Rotate shoulder']],
  sm_keylock:[[-7,4,0,'kneel',1,0,9,7,0,'flat',-1,0,'ground-arm','Pin wrist'],[4,5,0,'pin',1,0,9,7,0,'flat',-1,0,'ground-arm','Press arm to mat'],[3,5,0,'crouch',1,0,12,7,0,'flat',-1,0,'ground-arm','Lift elbow']],
  sm_fujiwara:[[-10,4,0,'kneel',1,0,9,7,0,'flat',-1,0,'ground-arm','Isolate arm'],[0,7,0,'flat',1,0,13,7,0,'flat',-1,0,'ground-arm','Lie beside shoulder'],[-2,6,0,'bridge',1,0,13,7,0,'flat',-1,0,'ground-arm','Pull arm back']],
- sm_rear_naked:[[-10,3,0,'kneel',1,0,3,4,0,'seated',1,0,'ground-head','Slide behind'],[-7,6,0,'seated',1,0,3,5,0,'seated',1,0,'ground-head','Wrap around neck'],[-8,7,0,'seated',1,0,4,6,0,'sell',1,0,'ground-head','Hold from behind']],
+ sm_rear_naked:[[-10,3,0,'kneel',1,0,3,4,0,'seated',1,0,'ground-head','Slide behind'],[-7,6,0,'seated',1,0,3,5,0,'seated',1,0,'ground-head','Wrap around neck'],[-8,7,0,'seated',1,0,4,6,0,'seated',1,0,'ground-head','Hold from behind']],
  sm_stf:[[27,5,0,'kneel',-1,0,10,7,0,'flat',1,0,'ground-leg','Trap leg'],[9,5,0,'pin',-1,0,13,7,0,'flat',1,0,'ground-head','Reach across chin'],[8,5,0,'bridge',-1,0,13,7,0,'flat',1,0,'ground-head','Leg trapped, neck pulled']],
  sm_abdominal:[[-12,0,0,'grab',1,0,5,2,0,'guard',1,0,'upper-body','Step beside body'],[-8,1,0,'wrist',1,0,4,2,0,'sell',1,0,'upper-body','Hook arm and leg'],[-8,1,0,'grab',1,0,6,3,0,'crouch',1,0,'upper-body','Standing stretch']],
  sm_bow_arrow:[[-9,5,0,'kneel',1,0,9,7,0,'flat',-1,0,'ground-leg','Catch leg'],[0,7,0,'flat',1,0,5,3,15,'bridge',-1,0,'ground-back','Roll onto back'],[1,7,0,'flat',1,0,7,3,20,'bridge',-1,0,'ground-back','Elevate curved body']],
@@ -854,7 +855,7 @@ function defensiveFrames(n){
   if(block){
    const original=A[n.blockOf],desc=descriptor(original),hold=core(desc.clip,desc.grip).at(-1),grip=hold.contact||desc.grip||'ground-back';
    if(n.id==='sm_rear_naked_blk')hold.d.angles=P.seated.slice();
-   const reach=copy(hold.d);reach.angles=P.crawlReach.slice();
+   const reach=copy(hold.d);reach.angles=n.id==='sm_short_arm_scissors_blk'?contactPolish2.scissors.slice():P.crawlReach.slice();
    const ha=copy(hold.a),hd=copy(hold.d);ha.x-=12;hd.x-=12;
    return [q(.20,copy(hold.a),copy(hold.d),grip,'Maintain original hold','a'),q(.43,copy(hold.a),reach,grip,kind==='rest'?'Defender tries to rise':'Defender reaches for rope','a'),q(.67,ha,hd,grip,'Drag opponent back down','a'),q(.85,copy(ha),copy(hd),grip,'Hold remains locked','a')];
   }
@@ -1455,7 +1456,7 @@ function outsideChoreo(anim,event=null,lead=anim.lead){
   const lift=prep(d,'inverted');lift.z=26;
   seq=[Ff(.2,a,d,'front-facelock','Secure floor lift'),Ff(.48,prep(a,'lift'),lift,piled?'rear-waist':'front-facelock','Raise opponent'),Ff(.67,prep(a,piled?'seated':'bridge'),prep(d,'flat'),'','Hard floor landing'),Ff(.85,prep(a,'kneel'),prep(d,'sideDown'),'','Recover on floor')];Object.assign(finishA,seq.at(-1).a);Object.assign(finishD,seq.at(-1).d);dur=1800;
  }else if(id==='os_crowd_brawl'){
-  seq=[Ff(.2,A(277,depth,'grab'),D(297,depth+7,'guard'),'upper-body','Move towards crowd'),Ff(.5,A(320,depth,'punch'),D(345,depth+6,'sell'),'strike','Exchange beyond barrier'),Ff(.78,A(330,depth+5,'sell'),D(349,depth-4,'punch'),'strike','Return strike','d')];Object.assign(finishA,seq.at(-1).a);Object.assign(finishD,seq.at(-1).d);
+  seq=[Ff(.2,A(contactPolish2.crowd[0],depth+contactPolish2.crowd[1],'grab'),D(contactPolish2.crowd[2],depth+contactPolish2.crowd[3],'guard'),'upper-body','Move towards crowd'),Ff(.5,A(320,depth,'punch'),D(345,depth+6,'sell'),'strike','Exchange beyond barrier'),Ff(.78,A(330,depth+5,'sell'),D(349,depth-4,'punch'),'strike','Return strike','d')];Object.assign(finishA,seq.at(-1).a);Object.assign(finishD,seq.at(-1).d);
  }else{
   const pose=id==='os_floor_chop'?'chop':id==='os_headbutt'?'headbutt':'elbow';
   seq=[Ff(.20,prep(a0,'crouch'),d0,'','Close on floor'),Ff(.52,prep(a0,pose),prep(d0,'sell'),'strike','Ringside strike'),Ff(.80,prep(a0,'guard'),prep(d0,'sell'),'','Ringside reaction')];
@@ -1670,6 +1671,7 @@ function topChoreo(anim,event=null,lead=anim.lead){
    Ff(1,approach('guard',34),standD,'','Back on canvas')];duration=1750;
  }else if(superMove){
   const [load,flip,land,spin,grip]=superSpecs[orig.id],p=perch('grab'),q=perch('ropeBrace',true);
+  if(grip==='leg'&&['sp_hurricanrana','sp_powerbomb'].includes(orig.id)){const v=contactPolish2.leg;q.angles[0]=v[0];for(let i=0;i<4;i++)q.angles[i+5]=v[i+1];}
   const landing=arenaRoot(485+site.side*34,site.y<282?253:320,'flat',face),landingD=R(landing.x+face*16,landing.y+5,0,'flat',-face);
   if(miss){
    const [crashPose,tilt,sell,power]=superFailureSpecs[orig.id],guard=approach('guard',28),crash=at(landing,crashPose,0,tilt*face);
@@ -1685,8 +1687,9 @@ function topChoreo(anim,event=null,lead=anim.lead){
     Ff(1,recover,guard,'','Defender regains control','d')];duration=1900;
   }else{
    const lift=pointBetween(q,landingD,.25,flip,35,spin*.3,-face),mid=pointBetween(p,landing,.42,load,30,spin*.38);
+   const loaded=perch(load);if(id==='sp_superplex'){const v=contactPolish2.super;loaded.angles[0]=v[0];lift.x+=face*v[1];lift.y+=v[2];}if(id==='sp_super_arm_drag'){const v=contactPolish2.arm;loaded.angles[0]=v[0];lift.x+=face*v[1];lift.y+=v[2];}
    seq=[Ff(.16,p,q,grip,'Secure grip on turnbuckle'),
-    Ff(.34,perch(load),lift,grip,'Load elevated opponent'),
+    Ff(.34,loaded,lift,grip,'Load elevated opponent'),
     Ff(.55,mid,pointBetween(q,landingD,.55,flip,38,spin*.7,-face),grip,'Both leave turnbuckle'),
     Ff(.71,pointBetween(p,landing,.83,land,13,spin*.85),pointBetween(q,landingD,.88,'fall',15,spin,-face),'','Rotate towards mat'),
     Ff(.84,at(landing,land),landingD,'','Avalanche landing','a',{kind:'landing',victim:'d',power:.98}),
