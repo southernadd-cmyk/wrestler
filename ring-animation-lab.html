@@ -941,7 +941,7 @@ function outsideChoreo(anim,event=null,lead=anim.lead){
  // Pick the actual rope or corner, then keep the support point there
  // throughout balance and loading. z denotes sole/body clearance.
 function perchPose(site,pose='ropeBalance',second=false,z=site.spring?13:21){
- const x=485+site.side*(205-(second?19:4)),y=site.y+(site.spring?0:second?19:5);
+ const x=485+site.side*(205-(second?19:4)),y=site.y+(site.spring?0:(site.y>282?-1:1)*(second?19:5));
  return arenaRoot(x,y,pose,-site.side,z);
 }
 function topSite(a,d,spring=false){
@@ -956,12 +956,10 @@ function topChoreo(anim,event=null,lead=anim.lead){
  const climb=['top_climb','top_follow','springboard_rise'].includes(id),abort=['top_rope_hesitation','springboard_feint'].includes(id),miss=n.reverse||['aerial_counter','springboard_evaded'].includes(id),blocked=!!n.blockOf;
  if(!(climb||abort||flight||superMove))return anim;
  const old=anim.topSource||anim.seq.slice(1);anim.topSource=old;
- const site=topSite(a,d,spring),face=-site.side,near=perchPose(site),other=lead==='w'?'f':'w';
- // Preserve which corner the source is actually on; avoid a jump to a
- // different rope between climb and launch. Front corners sit just inside.
- if(!site.spring&&site.y===413)site.y=403;
+ const site=topSite(a,d,spring),face=-site.side,other=lead==='w'?'f':'w';
+ // Preserve which corner the source is actually on. Front and rear
+ // turnbuckle supports extend inwards from their drawn posts.
  const perch=(pose,second=false,z=site.spring?13:21)=>perchPose(site,pose,second,z);
- const worldA=arenaWorld(a),worldD=arenaWorld(d);
  const mat=(r,pose='guard')=>{const p=arenaWorld(r);return arenaRoot(clamp(p.x,300,670),clamp(p.y,178,390),pose,r.face);};
  const base=perch('ropeBalance'),base2=perch('ropeBrace',true);
  const px=arenaWorld(base),approach=(pose='guard',offset=30)=>arenaRoot(px.x+face*offset,clamp(px.y+(site.y<282?22:-22),170,394),pose,face);
@@ -971,11 +969,11 @@ function topChoreo(anim,event=null,lead=anim.lead){
  const Ff=(t,a,d,c,label,owner='a',impact=null)=>({...F(t,a,d,c,label),owner,...(impact?{aerialImpact:impact}:{})});
  const at=(r,pose,z=0,rot=0)=>R(r.x,r.y,z,pose,r.face,rot);
  const pointBetween=(p,q,t,pose,z,rot=0,facing=face)=>R(mix(p.x,q.x,t),mix(p.y,q.y,t),z,pose,facing,rot);
- const fallA=at(target,'flat'),guardD=at(target,'guard');let seq=[],duration=1800;
+ let seq=[],duration=1800;
  if(climb){
   const follow=id==='top_follow',v=follow?perch('ropeBrace',true):at(target,'flat');
-  const v0=follow?approach('sell',7):at(target,'sell'),v1=follow?perch('climbStep',true,5):v,v2=follow?perch('climbPull',true,13):v;
-  seq=[Ff(.15,follow?approach('grab',32):at(target,'chop'),v0,follow?'':'strike',follow?'Approach occupied turnbuckle':'Knock opponent down'),
+  const v0=follow?approach('sell',7):downPose(d)?at(target,'flat'):at(target,'sell'),v1=follow?perch('climbStep',true,5):v,v2=follow?perch('climbPull',true,13):v;
+  seq=[Ff(.15,follow?approach('grab',32):R(target.x-face*15,target.y-2,0,downPose(d)?'guard':'chop',face),v0,follow||downPose(d)?'':'strike',follow?'Approach occupied turnbuckle':downPose(d)?'Leave opponent grounded':'Knock opponent down'),
    Ff(.32,approach('ropeBrace'),v1,'','Grip ropes at corner'),
    Ff(.48,perch('climbStep',false,5),v2,'','Step on bottom rope'),
    Ff(.65,perch('climbPull',false,13),v,'','Pull up to middle rope'),
@@ -1012,7 +1010,7 @@ function topChoreo(anim,event=null,lead=anim.lead){
   const aliases={aerial_attack:'ar_elbow_point',aerial_counter:'ar_frog',springboard_strike:'ar_cross_arm',springboard_evaded:'sb_moonsault',missile_dropkick:'sb_dropkick',high_crossbody:'ar_cross_arm'};
   const spec=flightSpecs[orig.id]||flightSpecs[aliases[id]]||flightSpecs.ar_frog;
   const [fly,spin,hit,land,standing,height]=spec,backflip=spin< -100;
-  const recipient=standing&&!miss?at(target,'halfKneel'):at(target,'flat');
+  const recipient=standing&&!miss?at(target,downPose(d)?'plantHand':'halfKneel'):at(target,'flat');
   const evade=R(clamp(target.x-face*28,-96,96),clamp(target.y+22,-58,43),0,'sideDown',-face);
   const endD=miss?at(evade,'halfKneel'):at(target,'flat');
   const landing=R(target.x-face*(standing?11:5),target.y-3,0,miss?'flat':land,face);
