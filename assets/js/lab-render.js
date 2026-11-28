@@ -171,7 +171,61 @@ function drawCrowdFlash(ctx,rect,spot,age,reduced){
  if(alpha<=0)return;
  ctx.save();ctx.globalAlpha=alpha;rect(spot.x-2,spot.y,5,1,'#d4dce2');rect(spot.x,spot.y-2,1,5,'#d4dce2');rect(spot.x,spot.y,1,1,'#f0e6c8');ctx.restore();
 }
-window.OfficeRingLabShared=Object.freeze({crowdFlashPoint,drawCrowdFlash,softenEnvironment,venueProfile,venueSeats,spectatorRandom,seating,crowdMood,crowdPose,crowdMix,crowdCue,venueArchitecture,shadeVenue,paintSpectator,environmentShape,environmentPaint});
+// A presentation-only camera pulse: smooth in, hold briefly, smooth out.
+function cameraEnvelope(t,start,peak,hold,end){
+ if(![t,start,peak,hold,end].every(Number.isFinite)||t<=start||t>=end)return 0;
+ const smooth=x=>{x=Math.max(0,Math.min(1,x));return x*x*(3-2*x);};
+ if(t<peak)return smooth((t-start)/Math.max(1e-6,peak-start));
+ if(t<=hold)return 1;
+ return smooth((end-t)/Math.max(1e-6,end-hold));
+}
+function pinCameraStrength(anim,progress){
+ const o=anim?.officiating;
+ if(!o?.escape||o.counts<2)return 0;
+ const start=Math.max(0,o.begin-.08),end=1,peak=o.begin+(o.end-o.begin)*.65;
+ return cameraEnvelope(progress,start,peak,Math.min(.9,o.end),end);
+}
+// The engine emits some named finishes as commentary, not a graph move.
+// A camera cue may emphasize that narration, but must not invent a move.
+function namedFinishCue(line,M){
+ if(line?.kind!=='play'||!line.big)return false;
+ const t=String(line.text||'').trim().toLowerCase();
+ return [M?.w,M?.f].some(w=>{
+  if(!w?.short||!w.finisher)return false;
+  const prefix=String(w.short).toLowerCase()+' ',name=String(w.finisher).toLowerCase();
+  if(!t.startsWith(prefix))return false;
+  const action=t.slice(prefix.length),phrase=/^(?:hits|flies and hits|locks in) (?:the )?/.exec(action);
+  if(!phrase)return false;
+  const tail=action.slice(phrase[0].length);
+  return tail.startsWith(name)&&(!tail[name.length]||/[\s!.,…]/.test(tail[name.length]));
+ });
+}
+// Work in native pixel coordinates. Protect limbs, shadows and labels,
+// leave room for the existing 2px impact shake, and never reveal an edge.
+function cameraTransform(resolved,strength,W=480,H=272,reduced=false){
+ const neutral={zoom:1,x:0,y:0};
+ if(reduced||!resolved?.a||!resolved?.d||!Number.isFinite(strength)||strength<=0)return neutral;
+ strength=Math.max(0,Math.min(1,strength));
+ const boxes=[resolved.a,resolved.d].map(s=>{
+  const pts=[s.hip,s.shoulder,s.head,...s.arms.flat(),...s.legs.flat(),s.ground];
+  return {left:Math.min(s.ground.x-46,...pts.map(p=>p.x-8)),right:Math.max(s.ground.x+46,...pts.map(p=>p.x+8)),top:Math.min(...pts.map(p=>p.y-8)),bottom:Math.max(s.ground.y+17,...pts.map(p=>p.y+8))};
+ });
+ const left=Math.min(...boxes.map(q=>q.left)),right=Math.max(...boxes.map(q=>q.right)),top=Math.min(...boxes.map(q=>q.top)),bottom=Math.max(...boxes.map(q=>q.bottom));
+ if(![left,right,top,bottom].every(Number.isFinite)||left<0||right>W||top<0||bottom>H)return neutral;
+ // Near a boundary, gently reduce the requested zoom instead of cropping.
+ const pad=5;
+ const zoom=Math.min(1+.1*strength,(W-2*pad)/Math.max(1,right-left),(H-2*pad)/Math.max(1,bottom-top));
+ if(zoom<=1+1e-6)return neutral;
+ const axis=(low,high,extent)=>{
+  const min=Math.max(extent*(1-zoom),pad-low*zoom),max=Math.min(0,extent-pad-high*zoom);
+  if(min>max)return null;
+  const aim=extent/2-(low+high)/2*zoom;
+  return Math.max(min,Math.min(max,aim));
+ };
+ const x=axis(left,right,W),y=axis(top,bottom,H);
+ return x===null||y===null?neutral:{zoom,x,y};
+}
+window.OfficeRingLabShared=Object.freeze({cameraEnvelope,pinCameraStrength,namedFinishCue,cameraTransform,crowdFlashPoint,drawCrowdFlash,softenEnvironment,venueProfile,venueSeats,spectatorRandom,seating,crowdMood,crowdPose,crowdMix,crowdCue,venueArchitecture,shadeVenue,paintSpectator,environmentShape,environmentPaint});
 window.OfficeRingLabRender=function boot(live,fail,auditOnly=false){
 const E=window.OfficeMatch,G=E.GRAPH,A=G.A,nodes=Object.values(A),canvas=$('arena'),ctx=canvas.getContext('2d');ctx.imageSmoothingEnabled=false;
 let M={p:{id:'crown',name:'North Crown',reach:57},crowd:55},audience=seating(M);
