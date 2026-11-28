@@ -1764,6 +1764,13 @@ function environmentFrame(anim,frame,resolved,progress){
 }
 function build(from,to,lead='w'){
  const desc=descriptor(to),src=state(from),end=state(to),reversed=!!to.reverse;
+ // In the edge preview, retain the preceding authored leg-hold posture
+ // rather than starting with an upright wrestler holding a distant leg.
+ // Live handover still substitutes the actual preceding frame.
+ if(from&&({"sm_ankle_lock_blk":["ankle_pick","ch_single_leg"],"sm_deathlock":["ch_single_leg"],"mat_hold":["gd_dragon_screw_ground"],"target_hold":["gd_dragon_screw_ground"]}[to.id]||[]).includes(from.id)){
+  const previous=build(null,from,lead),held=previous.seq.at(-1);
+  src.a=copy(held.a);src.d=copy(held.d);
+ }
  let frames=desc&&core(desc.clip,desc.grip);
  if(desc?.attempt){const attempted=core(desc.attempt,desc.grip)||[];const setup=attempted.find(f=>f.t<=.34);if(setup&&frames){frames=[{...setup,t:.22,stage:'Attempt begins'},...frames.filter(f=>f.t>.23)];}}
  if(frames&&reversed)frames=frames.map(f=>({...f,owner:f.owner||(f.stage==='Attempt begins'?'a':'d')}));
