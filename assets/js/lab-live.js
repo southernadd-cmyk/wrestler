@@ -1,6 +1,6 @@
 (function(){'use strict';
 window.OfficeRingLabLive=function bootLive(rig,fail){
-const $=id=>document.getElementById(id),{wrestlerLook,managerLook,cameraEnvelope,pinCameraStrength,namedFinishCue,cameraTransform,crowdFlashPoint,drawCrowdFlash,softenEnvironment,venueProfile,venueSeats,spectatorRandom,seating,crowdMood,crowdPose,crowdMix,crowdCue,venueArchitecture,shadeVenue,paintSpectator,environmentShape,environmentPaint}=window.OfficeRingLabShared;
+const $=id=>document.getElementById(id),{wrestlerLook,managerLook,applyPortraitCloth,cameraEnvelope,pinCameraStrength,namedFinishCue,cameraTransform,crowdFlashPoint,drawCrowdFlash,softenEnvironment,venueProfile,venueSeats,spectatorRandom,seating,crowdMood,crowdPose,crowdMix,crowdCue,venueArchitecture,shadeVenue,paintSpectator,environmentShape,environmentPaint}=window.OfficeRingLabShared;
 const motionQuery=window.matchMedia?.('(prefers-reduced-motion: reduce)'),reducedMotion=()=>!!motionQuery?.matches;
 let drawRequest=null,timerDue=0,resumeDelay=50,hiddenResume=false,skipEntrance=false;
 
@@ -23,6 +23,7 @@ if(typeof window.addEventListener==='function')window.addEventListener('message'
   const look=p.actor.look,head=rig.makePortraitHead(e.data.head);
   if(/^#[0-9a-f]{6}$/i.test(e.data.skin||'')){look.skin=e.data.skin;look.skinSource='displayed portrait';}
   if(head){look.portraitHead=head;look.headSource='displayed portrait';}
+  applyPortraitCloth(look,e.data.cloth);
   if(p.img)p.img.title=head?'Ring head sampled from this exact portrait':look.skinSource==='displayed portrait'?'Portrait skin colour; fallback head':'Portrait sample unavailable; using appearance palette';
   requestDraw();
  }
@@ -712,7 +713,13 @@ function drawCorner(a,now){
  ellipse(sk.ground.x,sk.ground.y+2,8,3,'rgba(12,17,28,.38)');
  for(const l of sk.legs){limb(l[0].x,l[0].y,l[1].x,l[1].y,'#292d35',5);limb(l[1].x,l[1].y,l[2].x,l[2].y,'#252931',5);rect(l[2].x-3,l[2].y-2,6,3,'#151922');}
  for(const arm of sk.arms){limb(arm[0].x,arm[0].y,arm[1].x,arm[1].y,look.base,4);limb(arm[1].x,arm[1].y,arm[2].x,arm[2].y,look.base,4);rect(arm[2].x-1,arm[2].y-1,3,3,look.skin);}
- limb(sk.hip.x,sk.hip.y,sk.shoulder.x,sk.shoulder.y,look.base,10);line(sk.shoulder.x,sk.shoulder.y,sk.hip.x,sk.hip.y,'#d5cfc4',2);
+ limb(sk.hip.x,sk.hip.y,sk.shoulder.x,sk.shoulder.y,look.base,10);
+ const cut=look.attire?.cut||'open',trim=look.trim||'#d5cfc4',dx=sk.hip.x-sk.shoulder.x,dy=sk.hip.y-sk.shoulder.y;
+ const mid={x:sk.shoulder.x+dx*.62,y:sk.shoulder.y+dy*.62};
+ if(cut==='roll'){limb(sk.shoulder.x,sk.shoulder.y,mid.x,mid.y,trim,5);}
+ else if(cut==='leather'){line(sk.shoulder.x-3,sk.shoulder.y,mid.x,mid.y,trim,1);line(mid.x,mid.y,sk.hip.x+2,sk.hip.y,trim,1);}
+ else if(cut==='blouse'){limb(sk.shoulder.x,sk.shoulder.y,mid.x,mid.y,trim,4);line(mid.x-2,mid.y,mid.x+2,mid.y,trim,1);}
+ else {limb(sk.shoulder.x,sk.shoulder.y,mid.x,mid.y,cut==='tie'?'#d6c9b3':trim,4);if(cut==='tie')line(sk.shoulder.x,sk.shoulder.y+2,mid.x,mid.y,trim,2);}
  if(!rig.paintPortraitHead(sk,look)){ellipse(sk.head.x,sk.head.y,5,6,look.skin);rect(sk.head.x-4,sk.head.y-6,8,3,look.hair);}
 }
 function actor(a,now){
