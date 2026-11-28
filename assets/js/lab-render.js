@@ -420,6 +420,38 @@ const flightSpecs={
  sb_dropkick:['doublekick',-70,'doublekick','flat',1,1],sb_moonsault:['tuck',-360,'flat','pin',0,1.12],sb_elbow:['elbow',0,'elbow','kneel',1,.88],sb_cutter:['headlock',0,'fall','flat',1,1],sb_arm_drag:['wrist',70,'kneel','kneel',1,.92],sb_clothesline:['chop',0,'chop','kneel',1,.96],
  dv_suicide:['flat',0,'pin','kneel',1,.9],dv_plancha:['spread',0,'flat','pin',1,1.05],dv_tope_con_hilo:['tuck',360,'flat','seated',1,1.15],dv_moonsault:['tuck',-360,'flat','pin',1,1.2],dv_apron_senton:['tuck',180,'flat','seated',0,.72],dv_cannonball:['tuck',160,'seated','seated',0,.9],dv_crossbody:['flat',0,'pin','pin',1,1],dv_asai:['tuck',-360,'flat','kneel',1,1.25],dv_somersault:['tuck',360,'pin','kneel',1,1.12]
 };
+// Outcome-specific profiles for failed aerial launches.
+// [checked setup, crash posture, crash tilt, grounded sell, miss power]
+const aerialFailureSpecs={
+ ar_headbutt:["headbutt","prone",0,"crawlReach",0.78],
+ ar_frog:["frogFold","prone",0,"ribGuard",0.82],
+ ar_moonsault:["tuck","prone",-18,"ribGuard",0.89],
+ ar_senton:["tuck","flat",14,"sideDown",0.76],
+ ar_knee:["knee","sideDown",20,"sideDown",0.73],
+ ar_clothesline:["chop","sideDown",-24,"plantHand",0.74],
+ ar_axe:["overhead","sideDown",18,"sideDown",0.72],
+ ar_fist:["punch","prone",-12,"crawlReach",0.75],
+ ar_legdrop:["seated","flat",12,"ribGuard",0.76],
+ ar_450:["tuck","prone",22,"ribGuard",0.92],
+ ar_shooting_star:["tuck","prone",-22,"crawlReach",0.92],
+ ar_swanton:["tuck","flat",-16,"ribGuard",0.87],
+ ar_corkscrew:["tuck","sideDown",24,"sideDown",0.91],
+ ar_stomp:["bootPlant","sideDown",-15,"sideDown",0.72],
+ ar_elbow_point:["elbow","sideDown",15,"ribGuard",0.77],
+ ar_missile_low:["doublekick","flat",-14,"plantHand",0.8],
+ ar_splash:["spread","prone",0,"crawlReach",0.82],
+ ar_cross_arm:["grab","sideDown",-12,"plantHand",0.8],
+ sb_dropkick:["doublekick","flat",-16,"plantHand",0.78],
+ sb_moonsault:["tuck","prone",-18,"ribGuard",0.86],
+ sb_elbow:["elbow","sideDown",18,"sideDown",0.74],
+ sb_cutter:["headlock","sideDown",-24,"crawlReach",0.8],
+ sb_arm_drag:["wrist","sideDown",22,"plantHand",0.74],
+ sb_clothesline:["chop","sideDown",-15,"sideDown",0.77],
+};
+function aerialFailure(n){
+ const original=A[n?.blockOf||n?.counterOf];
+ return original&&aerialFailureSpecs[original.id]||null;
+}
 const cornerSpecs={
  cn_splash:['spread','flat','body','sell',22,0],cn_stinger:['spread','chop','body','sell',17,0],cn_dropkick:['doublekick','doublekick','strike','sell',24,-65],cn_forearm:['guard','elbow','strike','sell',0,0],cn_cannonball:['tuck','seated','body','seated',16,150],cn_shoulders:['crouch','headbutt','body','sell',0,0],cn_mounted_punches:['kneel','punch','strike','guard',17,0],cn_tree_of_woe:['grab','grab','leg','inverted',0,0],cn_chops:['guard','chop','strike','sell',0,0],cn_monkey_flip:['crouch','tuck','leg','fall',8,160],cn_clothesline:['run','chop','strike','sell',0,0],cn_knee:['run','knee','strike','sell',7,0],cn_snapmare:['headlock','kneel','head','seated',0,45],cn_hip_attack:['run','fall','body','sell',7,180],cn_avalanche:['spread','pin','body','sell',12,0],cn_face_buckle:['grab','headlock','head','sell',0,0],cn_choke:['grab','lift','head','guard',0,0],cn_backflip:['crouch','tuck','','guard',22,-360]
 };
@@ -757,6 +789,7 @@ function defensiveFrames(n){
  throw Error('Unknown defensive outcome '+n.id);
 }
 function descriptor(n){
+ if(aerialFailure(n))return {clip:'aerialFailure:'+n.id,grip:'',duration:n.blockOf?1750:1900,custom:true};
  if(defenceType(n))return {clip:'defence:'+n.id,grip:'',duration:n.blockOf?1350:1600,custom:true};
  if(ropeMoveIds.has(n.id))return {clip:'ropeCoverage:'+n.id,grip:G.PHYSICAL_GRIP_MOVES[n.id]||G.GRIP_ENTRY[n.id]||'',duration:1750,custom:true};
  if(comboIds.has(n.id))return {clip:'comboCoverage:'+n.id,grip:'',duration:n.id==='sx_rolling_german'?2850:n.id==='double_down_count'?2300:1550,custom:true};
@@ -802,6 +835,7 @@ const F=(t,a,d,contact='',stage='Action')=>({t,a,d,contact,stage});
 function core(clip,grip){
  const c=close(),f=neutral(),flat=R(21,7,0,'flat',-1),g=grip||'upper-body';
  const gripFrame=F(.23,c.a,c.d,g,'Establish contact');
+ if(clip.startsWith('aerialFailure:')){const n=A[clip.slice(14)];return core(n.blockOf?'block':'escape','');}
  if(clip.startsWith('defence:'))return defensiveFrames(A[clip.slice(8)]);
  if(clip.startsWith('ropeCoverage:'))return coverageRopeFrames(clip.slice(13));
  if(clip.startsWith('comboCoverage:'))return coverageComboFrames(clip.slice(14));
@@ -1222,7 +1256,43 @@ function topChoreo(anim,event=null,lead=anim.lead){
  const at=(r,pose,z=0,rot=0)=>R(r.x,r.y,z,pose,r.face,rot);
  const pointBetween=(p,q,t,pose,z,rot=0,facing=face)=>R(mix(p.x,q.x,t),mix(p.y,q.y,t),z,pose,facing,rot);
  let seq=[],duration=1800;
- if(climb){
+ const failure=aerialFailure(n);
+ if(failure&&blocked){
+  const [ready]=failure,spec=flightSpecs[orig.id],back=spec[1]<-100;
+  // Preserve the intended move's upper-body preparation, but keep the
+  // supported legs and upright torso of the rope crouch.
+  const checked=perch('ropeCrouch');checked.face=back?-face:face;
+  checked.angles[0]=clamp(P[ready][0],-15,25);
+  for(let i=1;i<=4;i++)checked.angles[i]=P[ready][i];
+  const clear=R(clamp(target.x-face*22,-95,95),clamp(target.y+18,-58,43),0,'guard',-face);
+  const v0=downPose(d)?at(target,'sideDown'):at(target,'guard');
+  const v1=downPose(d)?at(clear,'plantHand'):at(clear,'guard');
+  const step=perch('climbStep',false,5);
+  seq=[Ff(.16,checked,v0,'','Prepare '+(orig.name||orig.id)),
+   Ff(.36,perch('ropeBrace'),v1,'','Opponent moves clear; abandon launch'),
+   Ff(.57,site.spring?step:perch('climbPull',false,13),at(clear,'halfKneel'),'',
+    site.spring?'Lower from springboard':'Step down to middle rope'),
+   Ff(.79,site.spring?approach('halfKneel',23):step,clear,'','Step off rope'),
+   Ff(1,approach('guard',34),clear,'','Both standing; no attack')];duration=site.spring?1550:1750;
+ }else if(failure&&miss){
+  const [,crashPose,tilt,sell,power]=failure,[fly,spin,hit,land,standing,height]=flightSpecs[orig.id],back=spin<-100;
+  const load=perch('ropeCrouch');load.face=back?-face:face;
+  const recipient=standing?at(target,'guard'):at(target,'flat');
+  const dy=target.y>0?-30:30;
+  const evade=R(clamp(target.x-face*28,-96,96),clamp(target.y+dy,-56,39),0,standing?'guard':'sideDown',-face);
+  const crash=R(target.x-face*(standing?11:5),target.y-3,0,crashPose,face,tilt*face);
+  const recover=R(crash.x,crash.y,0,sell,face,tilt*face*.35);
+  const endD=at(evade,standing?'guard':'halfKneel');
+  const jump=(t,pose,z,rot=0)=>pointBetween(base,crash,t,pose,z,rot,back?-face:face);
+  const peak=(site.spring?29:40)*height;
+  seq=[Ff(.14,perch('ropeBalance'),recipient,'','Balance before '+(orig.name||orig.id)),
+   Ff(.29,load,recipient,'',site.spring?'Load springboard':'Bend knees for take-off'),
+   Ff(.43,jump(.24,fly,peak*.82,spin*.22),standing?at(evade,'run'):at(evade,'sideDown'),'','Launch; defender moves'),
+   Ff(.59,jump(.59,orig.id==='ar_frog'?'frogFold':fly,peak,spin*.62),evade,'','Missed flight trajectory'),
+   Ff(.73,jump(.88,hit,standing?10:6,spin),evade,'','Target is clear'),
+   Ff(.84,crash,endD,'','Attacker crashes onto empty canvas','d',{kind:'landing',victim:'a',power}),
+   Ff(1,recover,endD,'','Attacker sells missed landing','d')];duration=1900;
+ }else if(climb){
   const follow=id==='top_follow',v=follow?perch('ropeBrace',true):at(target,'flat');
   const v0=follow?approach('sell',7):downPose(d)?at(target,'flat'):at(target,'sell'),v1=follow?perch('climbStep',true,5):v,v2=follow?perch('climbPull',true,13):v;
   seq=[Ff(.15,follow?approach('grab',32):R(target.x-face*15,target.y-2,0,downPose(d)?'guard':'chop',face),v0,follow||downPose(d)?'':'strike',follow?'Approach occupied turnbuckle':downPose(d)?'Leave opponent grounded':'Knock opponent down'),
@@ -1516,6 +1586,11 @@ function at(anim,t){
  const lag=same&&a.contact&&a.contact!=='strike'?.35:1;
  const key=r>=1?b:a;
  const f={a:interpStaggered(a.a,b.a,r,lag),d:interpStaggered(a.d,b.d,r,lag),contact:q.contact,owner:q.owner||'a',strength,stage:key.stage,contactClip:q.contactClip||anim.desc.clip};
+ // Finish the failed aerial rotation without rewinding an entire flip.
+ if(anim.desc.clip.startsWith('aerialFailure:')&&a.stage==='Target is clear'&&b.aerialImpact){
+  const delta=((b.a.rot-a.a.rot+540)%360+360)%360-180;
+  f.a.rot=r>=1?b.a.rot:((a.a.rot+delta*p+540)%360+360)%360-180;
+ }
  // Plant only a foot grounded at nearly the same point in both keys.
  sellRecovery(anim,f,a,b,r,lag);
  f.plants=plantedTargets(a,b,p);
