@@ -240,7 +240,25 @@ const MANAGER_ATTIRE={
  iron:['open','#765034','#e4d4bb'],coastal:['blouse','#79383c','#e8d6b9'],northern:['tie','#353038','#8e3e3c'],eastbank:['open','#645038','#e6c9a1'],meridian:['roll','#66503f','#29262a'],redwood:['open','#594337','#ded2c1'],
  'player-manager-01':['tie','#81623e','#742e42'],'player-manager-04':['blouse','#882c40','#eee2d3'],'player-manager-05':['leather','#302938','#aab0b7'],'player-manager-13':['tie','#786137','#9c3b40']
 };
+// The academy has a finite authored cast; use its artwork brief rather
+// than a random team colour. No career or simulation state is changed.
+const ACADEMY_COLOURS=Object.freeze({
+ 'bottle green':'#28533d','forest green':'#31563b','dark green':'#274c39','dark olive':'#54573b','royal blue':'#3657a3','deep blue':'#253e70','sky blue':'#78a9d4','pale blue':'#a0c2d8','steel grey':'#666e7c','silver grey':'#a8acb5','pale grey':'#b9bec4','dark red':'#752e38','wine red':'#772b43','deep red':'#842d3e','deep plum':'#52324f','dark purple':'#49315f','dark brown':'#50382d','dark teal':'#2a6064','burnt orange':'#b65b31','pale pink':'#dfb5c1','pale gold':'#d4bd7e',
+ maroon:'#792e45',cream:'#e3d5b8',mustard:'#bd9138',black:'#292830',chocolate:'#624334',ivory:'#ece2cd',burgundy:'#7a344a',plum:'#704363',tangerine:'#e17d35',white:'#e9e6df',red:'#ba3941',lime:'#92b94a',navy:'#303e64',rust:'#ad6041',oxblood:'#642e35',cobalt:'#3659a1',gold:'#c9a348',orange:'#d47737',slate:'#59677d',purple:'#7650a0',ochre:'#b48a42',saffron:'#d7a442',tan:'#b79a72',charcoal:'#42434b',yellow:'#d6ba46',moss:'#647348',grey:'#91949e',crimson:'#b1334e',silver:'#c2c6ce',coral:'#d37a73',pink:'#c7689a',olive:'#71744c',copper:'#b77648',cyan:'#45aebf',rose:'#bc6d83',green:'#477652',blue:'#5076a9',emerald:'#328367',teal:'#347c81',violet:'#7657a5',wine:'#713446',bronze:'#a7794b',turquoise:'#3c9f9f',aqua:'#5fbfc0',indigo:'#424579',scarlet:'#cb3a44',mint:'#8dbca4'
+});
+function academyAttire(worker,covered){
+ const person=window.OfficeAcademyRegister?.find(p=>p.id===worker.id);
+ if(!person)return null;
+ const brief=person.gear.toLowerCase().replace(/-/g,' ');
+ const keys=Object.keys(ACADEMY_COLOURS).sort((a,b)=>b.length-a.length);
+ const matches=brief.match(new RegExp('\\b(?:'+keys.join('|')+')\\b','g'))||[];
+ const colors=[...new Set(matches.map(k=>ACADEMY_COLOURS[k]))];
+ const cut=/singlet/.test(brief)?'singlet':/high neck|heavyweight|padded|compression|sleeveless rugby/.test(brief)?'singlet':covered?'twoPiece':/technical|spectacle/i.test(person.wrestling_style)?'tights':'trunks';
+ const pattern=/diagonal|lightning|chevron/.test(brief)?'diagonal':/stripe|band|checker|geometric/.test(brief)?'stripe':/star|crescent|wing/.test(brief)?'motif':'seam';
+ return {cut,base:colors[0]||null,trim:colors[1]||null,wrist:'band',pattern,authored:!!colors[0],source:'academy gear brief'};
+}
 function ringAttire(worker,look,covered){
+ const academy=academyAttire(worker,covered);if(academy)return academy;
  const chosen=RING_ATTIRE[worker.id],brief=String(worker.appearance_brief||'').toLowerCase();
  const style=String(worker.style||'').toLowerCase(),cut=chosen?.[0]||(/singlet/.test(brief)?'singlet':/trunks/.test(brief)?(covered?'twoPiece':'trunks'):/tights/.test(brief)?'tights':/heavy|brawl|power/.test(style)?'singlet':/technical|spectacle|aerial/.test(style)?'tights':covered?'twoPiece':'trunks');
  return {cut,base:chosen?.[1]||null,trim:chosen?.[2]||null,wrist:chosen?.[3]||(/gloves/.test(brief)?'gloves':/left wrist/.test(brief)?'leftTape':/tape|wrap/.test(brief)?'tape':'band'),authored:!!chosen};
@@ -282,7 +300,7 @@ function wrestlerPhysique(worker,profile,covered=false){
  const raw=Number(profile?.kg??worker?.profile?.kg),kg=Number.isFinite(raw)&&raw>0?raw:85;
  const mass=bounded(Math.sqrt(kg/85),.78,1.42);
  const hint=[profile?.trait,worker?.style,worker?.appearance_brief].filter(Boolean).join(' ').toLowerCase();
- const type=PHYSIQUE_OVERRIDES[worker?.id]||(/broad frame|broad shoulder|powerhouse|heavyweight|power gear/.test(hint)?'power':kg>=135||/street brawler/.test(hint)?'stocky':/aerial|daredevil|spectacle/.test(hint)&&kg<95?'lean':'athletic');
+ const type=PHYSIQUE_OVERRIDES[worker?.id]||(/stocky|thickset|barrel.chested/.test(hint)?'stocky':/broad frame|broad shoulder|broad muscular|powerful build|powerhouse|heavyweight|power gear/.test(hint)?'power':/wiry|lean build|slender|petite/.test(hint)?'lean':kg>=135||/street brawler/.test(hint)?'stocky':/aerial|daredevil|spectacle/.test(hint)&&kg<95?'lean':'athletic');
  const proportions={power:[1.18,.93,1.12,1.08],stocky:[1.08,1.14,1.1,1.12],lean:[.91,.86,.88,.92],athletic:[1.04,.95,1,1]}[type];
  // Painted widths in logical canvas pixels. Preserve a readable taper
  // even in the smallest class and prevent huge limbs obscuring contacts.
@@ -325,8 +343,8 @@ function wrestlerLook(worker,side,state=null,engine=window.OfficeMatch,preview='
  const portraits=window.OfficePortraits,model={...worker,key:'wrestler:'+worker.id,type:'wrestler'};
  let look=null;try{look=portraits?.getLook(model);}catch(_){}
  const get=(key,fallback)=>portraits?.OPTIONS?.[key]?.find(([id])=>id===look?.[key])?.[1]||fallback;
- let profile=window.OfficeData?.PROFILES?.[worker.id]||worker.profile;try{if(!profile)profile=engine?.scout(worker,worker,'story',0)?.you;}catch(_){}
- const {portrait,band}=ringAge(model,state,preview),covered=window.OfficeData?.divisionOf?.(worker.id)==='women',attire=ringAttire(worker,look,covered),physique=agePhysique(wrestlerPhysique(worker,profile,covered),band);
+ let profile=worker.profile||window.OfficeData?.PROFILES?.[worker.id];try{if(!profile)profile=engine?.scout(worker,worker,'story',0)?.you;}catch(_){}
+ const {portrait,band}=ringAge(model,state,preview),covered=(worker.division||window.OfficeData?.divisionOf?.(worker.id))==='women',attire=ringAttire(worker,look,covered),physique=agePhysique(wrestlerPhysique(worker,profile,covered),band);
  return {id:worker.id,physique,attire,trim:attire.trim,base:attire.base||get('gearColor',side==='w'?'#b89955':'#82505c'),skin:get('complexion','#c99273'),hair:ageFallbackHair(get('hairColor','#3c2b29'),band),hairStyle:look?.hair||'crop',beard:look?.beard,mask:look?.headwear==='mask',presentation:look?.presentation,covered,build:Math.max(.78,Math.min(1.42,Math.sqrt(physique.kg/85))),face:look?.face,gearStyle:look?.gear,headwear:look?.headwear,accessory:look?.accessory,scars:look?.scars,portraitPath:portrait?.fileUrl||null,ageBand:band,skinSource:'appearance palette'};
 }
 // The manager's portrait identity is the same key used by the roster UI.
@@ -336,7 +354,7 @@ function managerLook(side,identity={},teamId=null,state=null,preview='actual'){
  const {portrait,band}=key?ringAge({key},state,preview):{portrait:null,band:'middle'},chosen=MANAGER_ATTIRE[side==='w'?key:teamId];
  return {physique:agePhysique(managerPhysique(side==='w'?key:teamId),band,true),attire:{cut:chosen?.[0]||'open',authored:!!chosen},trim:chosen?.[2]||null,skin:'#c59a77',base:chosen?.[1]||(side==='w'?'#4b5968':'#59454c'),hair:ageFallbackHair('#40332d',band),hairStyle:'crop',build:.92,covered:true,portraitKey:key,portraitPath:portrait?.fileUrl||null,ageBand:band,skinSource:'appearance palette'};
 }
-window.OfficeRingLabShared=Object.freeze({wrestlerLook,managerLook,wrestlerPhysique,managerPhysique,ringAge,agePhysique,applyPortraitCloth,cameraEnvelope,pinCameraStrength,namedFinishCue,cameraTransform,crowdFlashPoint,drawCrowdFlash,softenEnvironment,venueProfile,venueSeats,spectatorRandom,seating,crowdMood,crowdPose,crowdMix,crowdCue,venueArchitecture,shadeVenue,paintSpectator,environmentShape,environmentPaint});
+window.OfficeRingLabShared=Object.freeze({wrestlerLook,managerLook,wrestlerPhysique,managerPhysique,ringAge,agePhysique,academyAttire,applyPortraitCloth,cameraEnvelope,pinCameraStrength,namedFinishCue,cameraTransform,crowdFlashPoint,drawCrowdFlash,softenEnvironment,venueProfile,venueSeats,spectatorRandom,seating,crowdMood,crowdPose,crowdMix,crowdCue,venueArchitecture,shadeVenue,paintSpectator,environmentShape,environmentPaint});
 window.OfficeRingLabRender=function boot(live,fail,auditOnly=false){
 const E=window.OfficeMatch,G=E.GRAPH,A=G.A,nodes=Object.values(A),canvas=$('arena'),ctx=canvas.getContext('2d');ctx.imageSmoothingEnabled=false;
 let M={p:{id:'crown',name:'North Crown',reach:57},crowd:55},audience=seating(M);
@@ -2492,6 +2510,13 @@ function wrestler(s,side,look=null,name=null,options={}){
   }
  }else{
   torsoPanel(chest,between(s.hip,s.shoulder,.83),Math.max(3,waistWidth-2),shoulderWidth-3,shade(skin,14));
+ }
+ const pattern=look?.attire?.pattern;
+ if(pattern&&pattern!=='seam'){
+  const a=full?between(s.hip,s.shoulder,.65):between(s.hip,s.shoulder,.20),dx=s.shoulder.x-s.hip.x,dy=s.shoulder.y-s.hip.y,len=Math.hypot(dx,dy)||1,nx=-dy/len,ny=dx/len,span=(full?shoulderWidth:waistWidth)*.32;
+  if(pattern==='motif')ellipse(a.x,a.y,1.4,1.4,trim);
+  else if(pattern==='stripe')torso(V(a.x-nx*span,a.y-ny*span),V(a.x+nx*span,a.y+ny*span),trim,1);
+  else if(pattern==='diagonal')torso(V(a.x-nx*span-dx*.08,a.y-ny*span-dy*.08),V(a.x+nx*span+dx*.08,a.y+ny*span+dy*.08),trim,1);
  }
  drawLeg(s.legs[1],false);drawArm(s.arms[1],false);
  torso(s.shoulder,s.head,skin,p.neck);
