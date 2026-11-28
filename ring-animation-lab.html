@@ -1174,7 +1174,7 @@ function entranceSide(l){if(mode!=='entrance'||l.t!=='00:00')return null;if(l.te
 function cornerHome(side,i=0){return side==='w'?[250-i*31,350-i*34]:[733+i*28,357-i*34];}
 function addCorner(key,side,name,worker=null){
  if(!name||cornerActors[key])return;
- const a=makeActor(key);a.teamSide=side;a.name=name;a.manager=!worker;a.look=worker?makeLook(worker,side):{skin:'#c59a77',base:side==='w'?'#4b5968':'#59454c',hair:'#40332d',hairStyle:'crop',build:.92,covered:true};
+ const a=makeActor(key);a.teamSide=side;a.name=name;a.manager=!worker;a.cornerIndex=key.endsWith('Second')?1:0;a.look=worker?makeLook(worker,side):{skin:'#c59a77',base:side==='w'?'#4b5968':'#59454c',hair:'#40332d',hairStyle:'crop',build:.92,covered:true};
  cornerActors[key]=a;world[key]=a;
 }
 function setupCorners(){
@@ -1186,7 +1186,7 @@ function setupCorners(){
 function escort(side){
  Object.values(cornerActors).filter(a=>a.teamSide===side).forEach((a,i)=>{
   Object.assign(a,{x:484+(i?18:-18),y:38+i*13,tx:484,ty:38});
-  move(a.side,...cornerHome(side,i),'stand',entranceMs()-120,side==='w'?[[450,113],[250,113]]:[[518,113],[732,113]]);
+  move(a.side,...cornerHome(side,a.cornerIndex),'stand',entranceMs()-120,side==='w'?[[450,113],[250,113]]:[[518,113],[732,113]]);
  });
 }
 function leaveCorner(a){if(!a?.visible)return;a.leaving=true;move(a.side,484,28,'stand',2200,[[a.teamSide==='w'?250:732,113],[484,113]]);}
@@ -1195,12 +1195,12 @@ function cornerLine(l){
  const candidates=[['wSecond',own?.short],['fSecond',rival?.second?.short],['fManager',rival?.manager]].filter(([key,name])=>name&&cornerActors[key]?.visible&&!cornerActors[key].leaving);
  // Match the actor of the actual narration, not another name mentioned later.
  const named=candidates.find(([key,name])=>t.startsWith(name+' '))||candidates.find(([key,name])=>t.includes(name+' is thrown out')||t.includes(name+' is back in the crowd'));
- if(/second official comes running/i.test(t)){if(cornerAction?.kind==='refbump'){cornerAction.replace=true;move('ref',475,214,'stand',900,[[484,113],[250,113],[250,405],[302,388]]);}return 1000;}
+ if(/second official comes running/i.test(t)){if(cornerAction?.kind==='refbump'){cornerAction.replace=true;Object.assign(world.ref,{x:484,y:28,lastPose:null,handoff:null});move('ref',475,214,'stand',1500,[[484,113],[250,113],[250,405],[302,388]]);}return 1550;}
  if(/official is down/i.test(t)&&own?.job==='refbump'){
   releaseRig(clock);move('ref',world.ref.x,world.ref.y,'down',250);cornerAction={kind:'refbump',at:clock,span:2400/Number($('speed').value)};return 1200;
  }
  if(!named)return 0;
- const [key]=named,a=cornerActors[key],side=a.teamSide,home=cornerHome(side,a.manager?0:1);
+ const [key]=named,a=cornerActors[key],side=a.teamSide,home=cornerHome(side,a.cornerIndex);
  if(/thrown out|points to the back/i.test(t)){leaveCorner(a);cornerAction=null;return 2200;}
  if(/back in the crowd/i.test(t)){move(key,...home,'stand',850,[[side==='w'?270:700,home[1]]]);cornerAction=null;return 950;}
  if(/comes over the barrier.*lays out/i.test(t)){
@@ -1269,6 +1269,7 @@ function releaseRig(now=performance.now()){
  rigAnim=null;rigHeld=null;
 }
 function eventFrame(e){
+ if(cornerAction&&cornerAction.kind==='distract'){const a=cornerActors[cornerAction.key];if(a?.visible&&!a.leaving)move(a.side,...cornerHome(a.teamSide,a.cornerIndex),'stand',450);cornerAction=null;}
  if(Number.isFinite(e.visualCrowd))crowdLevel=e.visualCrowd;
  if(e.visualCondition)visualCondition=e.visualCondition;
  // Scheduled covers have their own narrated count lines. Keep the last
@@ -1630,7 +1631,8 @@ function officialView(now,frame,resolved){
  const dt=Math.max(0,Math.min(100,now-refTrack.last)),dist=Math.hypot(target.x-refTrack.x,target.y-refTrack.y),step=Math.min(1,dt*(check?.26:.15)/Math.max(dist,.001));
  refTrack.x+=(target.x-refTrack.x)*step;refTrack.y+=(target.y-refTrack.y)*step;refTrack.last=now;
  const pos=unproject(refTrack.x,refTrack.y);Object.assign(world.ref,{x:pos[0],y:pos[1],pose:check?'kneel':'stand'});
- return {x:refTrack.x,y:refTrack.y,face:d.shoulder.x>=refTrack.x?1:-1,kind,count,slap,check,outside};
+ const distracted=cornerAction?.kind==='distract'&&now-cornerAction.at<cornerAction.span?cornerActors[cornerAction.key]:null;
+ return {x:refTrack.x,y:refTrack.y,face:(distracted?.visible?point(distracted.x,distracted.y)[0]:d.shoulder.x)>=refTrack.x?1:-1,kind,count,slap,check:kind==='watch'?false:check,outside};
 }
 function drawOfficial(v){
  const {x,y,face,kind,count,slap,check}=v,skin='#c9a07c',edge='#222631',shirt='#d7d8d5',pants='#242b37';
