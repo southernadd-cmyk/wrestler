@@ -1,6 +1,6 @@
 (function(){'use strict';
 window.OfficeRingLabLive=function bootLive(rig,fail){
-const $=id=>document.getElementById(id),{cameraEnvelope,pinCameraStrength,namedFinishCue,cameraTransform,crowdFlashPoint,drawCrowdFlash,softenEnvironment,venueProfile,venueSeats,spectatorRandom,seating,crowdMood,crowdPose,crowdMix,crowdCue,venueArchitecture,shadeVenue,paintSpectator,environmentShape,environmentPaint}=window.OfficeRingLabShared;
+const $=id=>document.getElementById(id),{wrestlerLook,cameraEnvelope,pinCameraStrength,namedFinishCue,cameraTransform,crowdFlashPoint,drawCrowdFlash,softenEnvironment,venueProfile,venueSeats,spectatorRandom,seating,crowdMood,crowdPose,crowdMix,crowdCue,venueArchitecture,shadeVenue,paintSpectator,environmentShape,environmentPaint}=window.OfficeRingLabShared;
 const motionQuery=window.matchMedia?.('(prefers-reduced-motion: reduce)'),reducedMotion=()=>!!motionQuery?.matches;
 let drawRequest=null,timerDue=0,resumeDelay=50,hiddenResume=false,skipEntrance=false;
 
@@ -37,20 +37,20 @@ function warmSelectedPortraits(){
 }
 function assignLook(side,worker){
  const a=world[side],portraits=window.OfficePortraits,model={...worker,key:'wrestler:'+worker.id,type:'wrestler'};
- a.look=makeLook(worker,side);a.look.skinSource='appearance palette';
- const img=$(side+'Portrait'),aged=portraits?.portraitCell(model,G.S);
+ a.look=wrestlerLook(worker,side,G.S,E);
+ const img=$(side+'Portrait'),portraitPath=a.look.portraitPath;
  img.hidden=false;img.title='Ring skin colour from appearance palette';
  const fallback=()=>{img.onerror=()=>{img.hidden=true};try{img.src=portraits.asData(model)}catch(_){img.hidden=true}};
  img.onerror=fallback;
- if(!aged?.fileUrl){fallback();return Promise.resolve();}
- img.src=aged.fileUrl;
+ if(!portraitPath){fallback();return Promise.resolve();}
+ img.src=portraitPath;
  // Sample the exact image being displayed, even when appearance metadata
  // exists or a mask is present. The neck can provide an exposed skin tone.
  return new Promise(resolve=>{
   const token=++skinToken;
   const timeout=setTimeout(()=>{skinRequests.delete(token);if(world[side]===a)img.title='Portrait sample unavailable; using appearance palette';resolve();},1800);
   skinRequests.set(token,{side,actor:a,resolve,timeout});
-  window.parent.postMessage({type:'ring-skin-request',token,path:aged.fileUrl},'*');
+  window.parent.postMessage({type:'ring-skin-request',token,path:portraitPath},'*');
  });
 }
 
@@ -110,7 +110,7 @@ function cornerRoutine(now,resolved,mood){
 }
 function addCorner(key,side,name,worker=null){
  if(!name||cornerActors[key])return;
- const a=makeActor(key);a.teamSide=side;a.name=name;a.manager=key.endsWith('Manager');a.cornerIndex=key.endsWith('Second')?1:0;a.look=worker?makeLook(worker,side):{skin:'#c59a77',base:side==='w'?'#4b5968':'#59454c',hair:'#40332d',hairStyle:'crop',build:.92,covered:true};
+ const a=makeActor(key);a.teamSide=side;a.name=worker?.name||name;a.manager=key.endsWith('Manager');a.cornerIndex=key.endsWith('Second')?1:0;a.look=worker?wrestlerLook(worker,side,G.S,E):{skin:'#c59a77',base:side==='w'?'#4b5968':'#59454c',hair:'#40332d',hairStyle:'crop',build:.92,covered:true};
  cornerActors[key]=a;world[key]=a;
 }
 function setupCorners(){
@@ -543,14 +543,6 @@ function point(x,y,z=0){const p=proj(x,y);return [p[0],p[1]-z];}
 function worldLine(x1,y1,x2,y2,c,width=1,z=0){const a=point(x1,y1,z),b=point(x2,y2,z);line(...a,...b,c,width);}
 function faceRect(x1,y1,x2,y2,c,z=0){poly([point(x1,y1,z),point(x2,y1,z),point(x2,y2,z),point(x1,y2,z)],c);}
 function shade(hex,d){const n=parseInt(hex.slice(1),16);return '#'+[n>>16,(n>>8)&255,n&255].map(v=>Math.max(0,Math.min(255,v+d)).toString(16).padStart(2,'0')).join('');}
-function makeLook(worker,side){
- const portraits=window.OfficePortraits;let look=null;
- try{look=portraits?.getLook({...worker,key:'wrestler:'+worker.id,type:'wrestler'});}catch(_){}
- const get=(key,fallback)=>portraits?.OPTIONS?.[key]?.find(([id])=>id===look?.[key])?.[1]||fallback;
- const base=get('gearColor',side==='w'?'#b89955':'#82505c'),skin=get('complexion','#c99273'),hair=get('hairColor','#3c2b29');
- let kg=75;try{kg=E.scout(M?.w||worker,M?.f||worker,'story',0)?.[side==='w'?'you':'opponent']?.kg||75;}catch(_){}
- return {base,skin,hair,hairStyle:look?.hair||'crop',beard:look?.beard,mask:look?.headwear==='mask',presentation:look?.presentation,covered:D.divisionOf(worker.id)==='women',build:Math.max(.83,Math.min(1.25,kg/82))};
-}
 function crowdPerson(x,y,i,now,mood){paintSpectator(x,y,audience.people[i],mood,now,{rect,line});}
 let environmentVisual=null;
 function backdrop(now,mood=null,env=null){
@@ -707,14 +699,14 @@ function drawOfficial(v){
 }
 function drawCorner(a,now){
  const team=a.teamSide,sk=presentationPose(a,now);
- if(!a.manager){rig.wrestler(sk,team,a.look,a.name,{talk:false});return;}
+ if(!a.manager){rig.wrestler(sk,team,a.look,a.name,{talk:false,priority:1});return;}
  const look=a.look;
  ellipse(sk.ground.x,sk.ground.y+2,8,3,'rgba(12,17,28,.38)');
  for(const l of sk.legs){limb(l[0].x,l[0].y,l[1].x,l[1].y,'#292d35',5);limb(l[1].x,l[1].y,l[2].x,l[2].y,'#252931',5);rect(l[2].x-3,l[2].y-2,6,3,'#151922');}
  for(const arm of sk.arms){limb(arm[0].x,arm[0].y,arm[1].x,arm[1].y,look.base,4);limb(arm[1].x,arm[1].y,arm[2].x,arm[2].y,look.base,4);rect(arm[2].x-1,arm[2].y-1,3,3,look.skin);}
  limb(sk.hip.x,sk.hip.y,sk.shoulder.x,sk.shoulder.y,look.base,10);line(sk.shoulder.x,sk.shoulder.y,sk.hip.x,sk.hip.y,'#d5cfc4',2);
  ellipse(sk.head.x,sk.head.y,5,6,look.skin);rect(sk.head.x-4,sk.head.y-6,8,3,look.hair);
- const tag=a.name.slice(0,18),width=Math.min(85,tag.length*5+7);rect(sk.ground.x-width/2,sk.ground.y+4,width,11,'#132038');label(tag,sk.ground.x,sk.ground.y+12,team==='w'?'#f1ce76':'#d1e9f4',8);
+ rig.queueNameTag(sk.ground,team,a.name,2,true);
 }
 function actor(a,now){
  if(!a.visible)return;
@@ -730,7 +722,7 @@ function actor(a,now){
  // the separate uniform painter below.
  if(!ref){
   const frame=presentationPose(a,now);
-  rig.wrestler(frame,a.side,look,M?.[a.side]?.short||a.side,{talk:a.pose==='talk'});return;
+  rig.wrestler(frame,a.side,look,M?.[a.side]?.name||M?.[a.side]?.short||a.side,{talk:a.pose==='talk'});return;
  }
  ellipse(x,y+2,down?14:8,down?4:3,'rgba(10,14,24,.38)');
  ctx.save();ctx.translate(Math.round(x),Math.round(y-(top?19:air?Math.round(hit*14):0)));ctx.scale(facing,1);
@@ -827,6 +819,7 @@ function draw(now){
  const cameraAmount=cameraStrength(clock),camera=cameraTransform(graphResolved,cameraAmount,W,H,reducedMotion());
  // Shake translates the whole scene; paint the exposed edge first.
  const shake=impactShake(clock);if(shake[0]||shake[1]){ctx.fillStyle='#080e1e';ctx.fillRect(0,0,ctx.canvas.width,ctx.canvas.height);}ctx.save();ctx.translate(shake[0]+camera.x,shake[1]+camera.y);ctx.scale(camera.zoom,camera.zoom);
+ rig.beginNameTags({zoom:camera.zoom,x:shake[0]+camera.x,y:shake[1]+camera.y});
  backdrop(clock,mood,softenEnvironment(rig.environmentFrame(rigAnim,graphFrame,graphResolved,graphFrame?rig.hitStopTime(rigAnim,rigProgress(clock)):0)));rig.paintImpactFX(fx,'mat');if(nearFlash)drawCrowdFlash(ctx,rect,nearFlash.spot,clock-nearFlash.at,reducedMotion());
  if(active&&!paused&&!waiting&&sfx.enabled)sfx.mixCrowd(crowdMix(audience,mood,clock),clock);
  for(const a of Object.values(world))updateActor(a,clock);
@@ -837,13 +830,13 @@ function draw(now){
  else for(const a of arr.filter(a=>a.teamSide&&behind(a)))actor(a,clock);
  if(mode==='live'&&rigAnim){
  const frame=graphFrame,resolved=graphResolved,items=[{s:resolved.a,side:rigLead},{s:resolved.d,side:rigLead==='w'?'f':'w'}].sort((a,b)=>a.s.ground.y-b.s.ground.y);
- const ref=officialView(clock,frame,resolved),paint=q=>q.ref?drawOfficial(q.ref):rig.wrestler(q.s,q.side,world[q.side].look,M[q.side].short);
+ const ref=officialView(clock,frame,resolved),paint=q=>q.ref?drawOfficial(q.ref):rig.wrestler(q.s,q.side,world[q.side].look,M[q.side].name||M[q.side].short);
  items.push({ref,s:{ground:{x:ref.x,y:ref.y}}});items.sort((a,b)=>a.s.ground.y-b.s.ground.y);
  const inRing=q=>q.ref?!q.ref.outside:rig.arenaZone(q.s.r)==='ring';
  for(const q of items.filter(inRing))paint(q);rig.paintImpactFX(fx,'ring');frontRopes();for(const q of items.filter(q=>!inRing(q)))paint(q);rig.paintImpactFX(fx,'outside');for(const a of arr.filter(a=>a.teamSide&&!behind(a)))actor(a,clock);
  }else{for(const a of arr.filter(inside))actor(a,clock);frontRopes();for(const a of arr.filter(a=>!behind(a)&&!inside(a)))actor(a,clock);}
  if(speech&&world[speech.side].visible&&!world[speech.side].leaving){const a=world[speech.side],p=point(a.x,a.y);const x=Math.max(78,Math.min(298,p[0]-52)),y=Math.max(50,p[1]-59);rect(x,y,104,14,'#14223c');rect(x,y,104,1,'#f1ce76');label(M[speech.side].short+' SPEAKS',x+52,y+10,'#f1ce76',8);}
- ctx.restore();
+ ctx.restore();rig.flushNameTags();
  // Only redraw while something is actually animating. The scheduled
  // engine event, controls or visibility change will wake a static frame.
  const moving=Object.values(world).some(a=>a.visible&&(!graphFrame||a.teamSide)&&(clock<a.start+a.duration||a.handoff));
