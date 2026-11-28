@@ -115,7 +115,7 @@ if(params.get('frame')!=='1'){
   if(!cache.has(d.path))cache.set(d.path,new Promise(resolve=>{const img=new Image();img.onload=()=>{try{resolve(samplePortrait(img))}catch(_){resolve(null)}};img.onerror=()=>resolve(null);img.src=d.path;}));
   cache.get(d.path).then(skin=>{if(!skin)cache.delete(d.path);e.source.postMessage({type:'ring-skin-result',token:d.token,skin},'*');});
  });
- frame.src='ring-animation-lab.html?frame=1'+(live?'&view=match':'')+'&rev=637';return
+ frame.src='ring-animation-lab.html?frame=1'+(live?'&view=match':'')+'&rev=638';return
 }
 $('lab').hidden=false;
 if(window.parent===window||window.origin!=='null'){$('error').textContent='Open the lab without the frame parameter.';return}
@@ -688,7 +688,13 @@ function defenceType(n){
  const orig=A[n.counterOf||n.blockOf],line=n.lines?.[0]||'',fam=orig?.family;
  if(fam==='suplex'||fam==='neck'||fam==='strike'||fam==='ground'||fam==='rest'||fam==='lucha'||fam==='running')return fam;
  if(fam==='submission'&&(/rolls through|stretches for the ropes/.test(line)))return fam;
- if(fam==='chain'&&/sprawls on|drops their weight/.test(line))return 'sprawl';
+ if(fam==='submission'&&/hip-tosses|powers out/.test(line))return 'standing-hold';
+ if(fam==='chain')return /sprawls on|drops their weight/.test(line)?'sprawl':'chain-escape';
+ if(fam==='fire')return 'comeback-cutoff';
+ if(fam==='pin'&&n.counterOf)return 'pin-reversal';
+ if(fam==='heel'&&n.counterOf)return 'heel-reversal';
+ if(fam==='power'&&n.counterOf&&!/slips out the back/.test(line))return 'power-escape';
+ if(fam==='corner'&&n.counterOf&&!/gets a boot up/.test(line))return 'corner-escape';
  if(fam==='power'&&/slips out the back|too heavy to lift/.test(line))return fam;
  if(fam==='corner'&&/gets a boot up|slips out of the corner/.test(line))return fam;
  return null;
@@ -698,6 +704,36 @@ function defensiveFrames(n){
  const q=(t,a,d,c,stage,owner='d')=>({...F(t,a,d,c,stage),owner,contactClip:c==='strike'?(kind==='corner'?'kick':kind==='strike'?'forearm':kind==='ground'?'kick':n.id):undefined});
  const a=p=>r(-12,p),d=p=>r(10,p,-1),fall=r(-28,'flat',1,7);
  const guardA=r(-28,'guard'),guardD=r(28,'guard',-1);
+ const line=n.lines?.[0]||'';
+ if(kind==='standing-hold'){
+  if(/hip-tosses/.test(line))return [q(.17,r(-10,'waist',1),r(4,'crouch',1),'body','Abdominal stretch','a'),q(.40,r(-4,'grab',1),r(5,'lift',-1),'arm','Defender turns hips'),q(.64,r(1,'tuck',1,2,20,110),r(6,'crouch',-1,2),'arm','Hip toss out of stretch'),q(.79,r(-24,'flat',1,7),r(8,'guard',-1),'','Attacker lands'),q(.90,r(-22,'halfKneel',1,5),guardD,'','Release stretch')];
+  return [q(.19,r(-5,'grab',1),r(4,'sell',1),'upper-body','Octopus stretch','a'),q(.42,r(-8,'grab',1,0,8),r(5,'lift',1),'arm','Peel attacker off'),q(.67,r(-22,'sell',1,3),r(10,'grab',-1),'','Break stretch'),q(.86,guardA,guardD,'','Both free')];
+ }
+ if(kind==='chain-escape'){
+  if(/arm drag/.test(line))return [q(.18,a('wrist'),d('grab'),'wrist','Attempt arm control','a'),q(.39,a('grab'),d('wrist'),'wrist','Defender catches arm'),q(.60,r(3,'fall',1,3,12,75),r(8,'kneel',-1,4),'wrist','Counter arm drag'),q(.77,r(26,'flat',1,7),r(-6,'kneel',-1,5),'','Arm drag landing'),q(.90,r(25,'halfKneel',-1,4),r(-10,'guard',1),'','Recover facing')];
+  if(/bridges/.test(line))return [q(.20,a('headlock'),d('crouch'),'head','Hold pressure','a'),q(.43,r(-10,'sell'),r(6,'bridge',-1,4),'','Bridge free'),q(.66,r(-7,'crouch'),r(-21,'crouch',1,-4),'','Circle behind'),q(.85,a('guard'),r(-26,'waist',1,2),'rear-waist','Take back control')];
+  return [q(.18,r(-13,'crouch',1,2),d('guard'),'','Attempt low trip','a'),q(.41,r(-9,'kneel',1,4),r(6,'tuck',-1,2,12),'','Step over trapped legs'),q(.64,r(-7,'halfKneel',1,3),r(-22,'run',1,-4),'','Spin around back'),q(.86,a('guard'),r(-26,'waist',1,2),'rear-waist','Rear waist control')];
+ }
+ if(kind==='comeback-cutoff')return [q(.18,r(-15,'celebrate'),r(13,'guard',-1),'','Attacker fires up','a'),q(.39,a('run'),d('guard'),'','Begin comeback','a'),{...q(.58,r(-6,'sell',1,1),r(8,'knee',-1,2),'strike','Defender knee to gut'),contactClip:'bodyshot-knee'},q(.78,r(-15,'sideDown',1,6),r(14,'guard',-1),'','Comeback cut off'),q(.90,fall,guardD,'','Attacker stays down')];
+ if(kind==='pin-reversal')return [q(.18,r(-8,'kneel',1,3),r(5,'sideDown',-1,5),'leg','Attempt roll-up','a'),q(.38,r(-3,'tuck',1,4),r(6,'seated',-1,5),'','Defender sits down on attempt'),q(.59,r(-8,'flat',1,6),r(0,'pin',-1,4),'leg','Almost reverse into cover'),q(.76,r(-23,'sideDown',1,7),r(16,'kneel',-1,5),'','Both roll apart'),q(.90,r(-24,'halfKneel',1,4),r(23,'guard',-1),'','Recover without a count')];
+ if(kind==='power-escape'){
+  if(/bearhug/.test(line))return [q(.18,a('waist'),d('grab'),'body-clinch','Bearhug attempt','a'),q(.39,a('sell'),d('grab'),'head','Clap both ears'),q(.62,r(-7,'fall',1,4),r(5,'headlock',-1,3),'head','Defender headlock takeover'),q(.83,fall,r(2,'kneel',-1,5),'ground-head','Headlock on mat')];
+  if(/dropkick/.test(line))return [q(.18,r(-47,'run'),d('guard'),'','Lariat rebound','a'),q(.37,r(-5,'chop'),r(10,'crouch',-1),'','Duck lariat'),{...q(.60,r(-8,'sell'),r(8,'doublekick',-1,2,13),'strike','Counter dropkick'),contactClip:'dropkick'},q(.84,fall,r(16,'sideDown',-1,6),'','Both land')];
+  return [q(.18,r(-48,'run'),d('guard'),'','Shoulder charge','a'),q(.41,r(5,'run'),r(2,'flat',-1,5),'','Defender drops flat'),q(.60,r(18,'fall',1,3,7,35),r(3,'halfKneel',-1,4),'leg','Defender trips runner'),q(.84,r(34,'flat',1,7),r(7,'guard',1),'','Attacker hits canvas')];
+ }
+ if(kind==='corner-escape'){
+  if(/backflip/.test(line))return [q(.18,r(65,'tuck',1,-27,20),r(90,'guard',-1,-32),'','Backflip attempt','a'),q(.43,r(79,'flat',1,-28,22),r(86,'carry',-1,-28),'body','Catch in midair'),q(.68,r(58,'flat',1,-8),r(79,'kneel',-1,-11),'','Drop attacker'),q(.88,r(52,'halfKneel',1,-7),r(76,'guard',-1,-15),'','Defender free of corner')];
+  return [q(.18,r(70,'grab',1,-30),r(90,'sell',-1,-32),'upper-body','Corner pressure','a'),q(.42,r(64,'sell',1,-27),r(84,'grab',-1,-30),'','Shove attacker away'),q(.65,r(35,'sell',1,-13),r(56,'run',-1,-17),'','Fight out of corner'),q(.86,r(15,'guard',1),r(47,'guard',-1,-5),'','Back in open ring')];
+ }
+ if(kind==='heel-reversal'){
+  if(/follows .*floor/.test(line)){
+   const ar=(x,y,p,z=0,face=1)=>arenaRoot(x,y,p,face,z);
+   return [q(.18,ar(745,335,'neutral',0,-1),ar(660,335,'guard',0,1),'','Stalling on floor','a'),q(.39,ar(740,335,'sell',0,-1),ar(724,335,'grab',0,1),'','Follow to ringside'),q(.63,ar(690,335,'tuck',3,-1),ar(718,335,'grab',0,-1),'upper-body','Throw through ropes'),q(.85,ar(610,335,'halfKneel',0,-1),ar(655,335,'guard',0,-1),'','Return inside')];
+  }
+  const kick=/kick as/.test(line),headbutt=/headbutt/.test(line),forearm=/forearm|swinging/.test(line),pose=kick?'kick':headbutt?'headbutt':forearm?'elbow':'punch',strike=kick?'kick':headbutt?'headbutt':forearm?'forearm':'punch';
+  const setup=/arguing|mid-pose|begging/.test(line)?'celebrate':/fake|spring up/.test(line)?'halfKneel':'grab';
+  return [q(.18,a(setup),d('guard'),'','Illegal tactic attempt','a'),q(.40,a('sell'),d('wrist'),'wrist','Defender breaks tactic'),{...q(.62,r(-8,'sell'),d(pose),'strike','Defender answers'),contactClip:strike},q(.85,r(-24,'sell'),guardD,'','Defender takes control')];
+ }
  if(kind==='submission'||kind==='rest'){
   if(block){
    const original=A[n.blockOf],desc=descriptor(original),hold=core(desc.clip,desc.grip).at(-1),grip=hold.contact||desc.grip||'ground-back';
@@ -1512,7 +1548,30 @@ function resolveFrame(f,clip=''){
  limitRoot(u,ou,x*.55,y*.55);limitRoot(v,ov,-x*.45,-y*.45);
  a=skeleton(ar);d=skeleton(dr);
  separate(10);
- const residual=contactSolve(actor(),victim(),f.contact,clip,weight);
+ // Only refine a contact that is actually engaged. Keep the best
+ // physically bounded candidate; do not drag a grounded opponent
+ // across the mat or change aerial clearance to manufacture a hit.
+ let residual=contactSolve(actor(),victim(),f.contact,clip,weight);
+ if(weight>.85&&residual>3){
+  let best={ar:copy(ar),dr:copy(dr),a,d,residual};
+  const baseU=copy(u),baseV=copy(v),grounded=matPose(ov),maxU=grounded?21:18,maxV=grounded?10:18;
+  const initial=contactPoints(skeleton(baseU),skeleton(baseV),f.contact,clip),dx=initial.target.x-initial.end.x,dy=initial.target.y-initial.end.y,dist=Math.hypot(dx,dy)||1;
+  const need=Math.max(0,dist-(initial.strike?1:14.5));
+  // Try alternative load distributions, including a deeper stance.
+  // The original solution is always retained if none is better.
+  for(const share of grounded?[.85,.65,1]:[.5,.75,.25]){
+   for(const scale of [1,1.35]){
+    const U=copy(baseU),V=copy(baseV),cx=dx/dist*need*scale,cy=dy/dist*need*scale;
+    limitRoot(U,ou,clamp(baseU.x-ou.x+cx*share,-maxU,maxU),clamp(baseU.y-ou.y+cy*share,-13,13));
+    limitRoot(V,ov,clamp(baseV.x-ov.x-cx*(1-share),-maxV,maxV),clamp(baseV.y-ov.y-cy*(1-share),grounded?-7:-13,grounded?7:13));
+    const aa=skeleton(reverse?V:U),dd=skeleton(reverse?U:V);
+    if(uprightPair(aa,dd)&&bodyGap(aa,dd)<10-.01)continue;
+    const actor=reverse?dd:aa,victim=reverse?aa:dd,err=contactSolve(actor,victim,f.contact,clip,weight);
+    if(err<best.residual-.05&&supportBottom(actor)<=actor.ground.y-Math.max(0,actor.r.z)+1.5){best={ar:reverse?V:U,dr:reverse?U:V,a:aa,d:dd,residual:err};}
+   }
+  }
+  ar=best.ar;dr=best.dr;a=best.a;d=best.d;residual=best.residual;
+ }
  return{a,d,raw,residual,shift:Math.max(Math.hypot(ar.x-f.a.x,ar.y-f.a.y),Math.hypot(dr.x-f.d.x,dr.y-f.d.y))};
 }
 function drawLimb(pts,color,width){
