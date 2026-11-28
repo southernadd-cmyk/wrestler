@@ -4,6 +4,7 @@ const $=id=>document.getElementById(id),{wrestlerLook,managerLook,ringAge,applyP
 const motionQuery=window.matchMedia?.('(prefers-reduced-motion: reduce)'),reducedMotion=()=>!!motionQuery?.matches;
 let drawRequest=null,timerDue=0,resumeDelay=50,hiddenResume=false,skipEntrance=false;
 let broadcastView=null,broadcastAt=null;
+const beta=new URL(location.href).searchParams.get('beta')==='1';let betaChoice=null,betaLast='',betaMoment='match';
 
 const D=window.OfficeData,E=window.OfficeMatch,G=window.OfficeGame,A=window.OfficeAfter;
 if(!D||!E||!G||!A)throw Error('Production engine did not initialise');
@@ -417,8 +418,9 @@ function enqueueEngine(){
  if(!l&&M.decision)buffer.push({kind:'decision'});
  else if(!l&&M.done)buffer.push({kind:'afterStart'});
 }
-function clearDecision(){waiting=false;$('decision').hidden=true;$('decision').replaceChildren();}
+function clearDecision(){betaChoice=null;waiting=false;$('decision').hidden=true;$('decision').replaceChildren();}
 function choice(title,options,choose,preferred){
+ if(beta)betaChoice={title,options:options.map(o=>({id:o.id,label:o.label||o.id,hint:o.hint||'',tags:o.tags||[]}))};
  const el=$('decision');el.hidden=false;el.replaceChildren();const h=document.createElement('strong');h.textContent=title;el.append(h);waiting=true;
  for(const o of options){const b=document.createElement('button');b.textContent=o.label||o.id;b.onclick=()=>{if(!waiting)return;clearDecision();choose(o.id);if(active&&!paused){sfx.run(!document.hidden);schedule(50);}requestDraw();};el.append(b);}
  if($('auto').checked&&options.length){const o=preferred.map(id=>options.find(x=>x.id===id)).find(Boolean)||options[0];clearDecision();choose(o.id);}else sfx.run(false);
@@ -429,7 +431,7 @@ function afterStart(){
  $('rating').textContent=M.final.stars.toFixed(2)+' / 5';setStatus('After the bell','The real post-match resolver now takes over.');
  after=A.begin(c,A.capture(M.final,{}),null);if(!after)throw Error('After-the-bell engine could not initialise');
  A.attachDialogue(after,banks);
- afterSeen=0;enqueueAfter();
+ afterSeen=0;enqueueAfter();if(beta)$('auto').checked=false;
 }
 function enqueueAfter(){
  const v=A.view(after);
@@ -453,6 +455,44 @@ function afterLine(l){
   }
  }
 }
+// Prototype-only transport. The opaque engine frame remains isolated
+// from the real career; the shell forwards only same-origin test commands.
+function betaSeek(){
+ if(!M||!active||mode==='after'||mode==='complete')return;
+ setPaused(true);clearTimeout(timer);$('auto').checked=true;
+ if(waiting){const b=$('decision').querySelector('button');if(b)b.click();}
+ let limit=5000;
+ while(active&&!waiting&&mode!=='after'&&mode!=='complete'&&limit--){process();settleEntranceActors();if(rigAnim)rigPausedAt=rigStart+rigDuration;}
+ if(mode!=='after')throw Error('Preview could not reach the after-bell scene');
+ $('auto').checked=false;rigPausedAt=performance.now();settleEntranceActors();
+ // Let the real after-bell dialogue and first choice play from here.
+ setPaused(false);requestDraw();
+}
+function betaPublish(){
+ if(!beta||!M)return;
+ const rows=Array.from($('log').children).slice(-24).map(p=>({t:p.querySelector('time')?.textContent||'',text:p.textContent.slice((p.querySelector('time')?.textContent||'').length),kind:p.className}));
+ const av=after?A.view(after):null;
+ const state={mode,active,paused,waiting,clock:$('clock').textContent,phase:$('phase').textContent,venue:$('venue').textContent,
+ w:{name:M.w.name,short:M.w.short,path:world.w.look?.portraitPath,energy:M.wSt},f:{name:M.f.name,short:M.f.short,path:world.f.look?.portraitPath,energy:M.fSt},
+ crowd:Math.round(M.crowd),rating:M.final?.stars??E.liveStars(M),action:$('action').textContent,detail:$('detail').textContent,control:$('control').textContent,rows,
+ calls:Object.entries(E.CALLS).map(([id,o])=>({id,name:o.name,hint:o.hint,enabled:mode==='live'&&E.canCall(M,id)})),
+ remaining:M.calls,momentum:M.mom,choice:betaChoice,after:av?{stage:av.stage,title:av.title,ask:av.ask,stepLabel:av.stepLabel,planLabel:av.planLabel,log:av.log,cons:av.cons}:null};
+ const json=JSON.stringify(state);if(json===betaLast)return;betaLast=json;window.parent.postMessage({type:'beta-state',state},'*');
+}
+if(beta)window.addEventListener('message',e=>{
+ if(e.source!==window.parent||e.origin==='null'||e.data?.type!=='beta-command')return;
+ const d=e.data;
+ try{
+  if(d.action==='start'&&!active){betaMoment=d.moment==='after'?'after':'match';$('auto').checked=true;$('sfx').checked=false;start();}
+  else if(d.action==='pause'&&active)setPaused(!paused);
+  else if(d.action==='speed'&&['.5','1','2','4'].includes(d.value)){$('speed').value=d.value;}
+  else if(d.action==='seek'&&active)betaSeek();
+  else if(d.action==='camera'&&['auto','wide'].includes(d.value)){$('cameraView').value=d.value;broadcastView=null;}
+  else if(d.action==='call'&&mode==='live'&&E.canCall(M,d.id))E.call(M,d.id);
+  else if(d.action==='choose'&&waiting&&betaChoice){const i=betaChoice.options.findIndex(o=>o.id===d.id);if(i>=0)$('decision').querySelectorAll('button')[i]?.click();}
+  requestDraw();betaPublish();
+ }catch(err){fail(err);}
+});
 function finishRun(){$('skipEntrances').disabled=true;sfx.stopTheme();sfx.run(false);active=false;paused=false;mode='complete';speech=null;world.w.visible=false;world.f.visible=false;phase('Complete');setStatus('Both wrestlers have left the arena','Match complete • '+M.final.stars.toFixed(2)+' / 5 • '+(M.final.finishRoute||M.final.outcome));$('pause').disabled=true;$('step').disabled=true;$('start').disabled=false;clearDecision();}
 function process(){
  if(!active||waiting)return 0;
@@ -534,7 +574,7 @@ function start(){
  // Resolve portrait profiles before the first entrance. The timeout prevents
  // missing images or a blocked message from stalling the match.
  $('start').disabled=true;$('pause').disabled=true;$('step').disabled=true;$('skipEntrances').disabled=true;requestDraw();
- Promise.all(skinReady).then(()=>{if(gen!==current)return;active=true;paused=reducedMotion()||document.hidden;hiddenResume=document.hidden&&!reducedMotion();rigPausedAt=paused?performance.now():null;resumeDelay=50;sfx.run(!paused);$('pause').textContent=paused?'Resume':'Pause';$('pause').disabled=false;$('step').disabled=false;$('skipEntrances').disabled=false;if(paused)setStatus('Ready for the entrances','Paused — use Step or Resume to begin.');else schedule(50);requestDraw();});
+ Promise.all(skinReady).then(()=>{if(gen!==current)return;active=true;paused=reducedMotion()||document.hidden;hiddenResume=document.hidden&&!reducedMotion();rigPausedAt=paused?performance.now():null;resumeDelay=50;sfx.run(!paused);$('pause').textContent=paused?'Resume':'Pause';$('pause').disabled=false;$('step').disabled=false;$('skipEntrances').disabled=false;if(beta){skipEntrances();if(betaMoment==='after')betaSeek();}else if(paused)setStatus('Ready for the entrances','Paused — use Step or Resume to begin.');else schedule(50);requestDraw();});
 }
 $('start').onclick=()=>{try{start();}catch(e){active=false;sfx.run(false);$('start').disabled=false;fail(e);}};
 $('pause').onclick=()=>{hiddenResume=false;setPaused(!paused);};
@@ -795,6 +835,7 @@ function draw(now){
  }else{for(const a of arr.filter(inside))actor(a,clock);frontRopes();for(const a of arr.filter(a=>!behind(a)&&!inside(a)))actor(a,clock);}
  if(speech&&world[speech.side].visible&&!world[speech.side].leaving){const a=world[speech.side],p=point(a.x,a.y);const x=Math.max(78,Math.min(298,p[0]-52)),y=Math.max(50,p[1]-59);rect(x,y,104,14,'#14223c');rect(x,y,104,1,'#f1ce76');label(M[speech.side].short+' SPEAKS',x+52,y+10,'#f1ce76',8);}
  ctx.restore();
+ betaPublish();
  // Only redraw while something is actually animating. The scheduled
  // engine event, controls or visibility change will wake a static frame.
  const moving=Object.values(world).some(a=>a.visible&&(!graphFrame||a.teamSide)&&(clock<a.start+a.duration||a.handoff));
