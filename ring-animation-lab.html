@@ -115,7 +115,7 @@ if(params.get('frame')!=='1'){
   if(!cache.has(d.path))cache.set(d.path,new Promise(resolve=>{const img=new Image();img.onload=()=>{try{resolve(samplePortrait(img))}catch(_){resolve(null)}};img.onerror=()=>resolve(null);img.src=d.path;}));
   cache.get(d.path).then(skin=>{if(!skin)cache.delete(d.path);e.source.postMessage({type:'ring-skin-result',token:d.token,skin},'*');});
  });
- frame.src='ring-animation-lab.html?frame=1'+(live?'&view=match':'')+'&rev=632';return
+ frame.src='ring-animation-lab.html?frame=1'+(live?'&view=match':'')+'&rev=633';return
 }
 $('lab').hidden=false;
 if(window.parent===window||window.origin!=='null'){$('error').textContent='Open the lab without the frame parameter.';return}
@@ -373,6 +373,13 @@ const P={
  lowStrike:[54,-32,-42,85,-42,-55,110,45,-90],
  bootPlant:[12,-35,-38,32,45,-8,12,38,-27],
  ribGuard:[71,-38,-80,40,88,-55,55,-80,38],
+ climbStep:[18,-135,45,122,-45,-48,100,11,-18],
+ climbPull:[12,-143,35,140,-40,-15,25,48,-98],
+ ropeBalance:[6,-104,-5,104,5,-16,28,16,-28],
+ ropeCrouch:[25,-78,-20,78,20,-48,90,48,-90],
+ ropeBrace:[20,-125,20,125,-20,-24,40,24,-40],
+ frogFold:[35,-82,-55,82,55,-63,110,63,-110],
+ frogExtend:[84,-120,5,-65,-10,-78,-10,-94,5],
  seated:[-10,-32,-60,32,60,-85,75,85,-75],
  kneel:[12,-55,-50,55,50,-65,115,65,-115],
  bridge:[-75,-45,-35,45,35,-55,85,55,-85],
@@ -531,7 +538,11 @@ const neutral=()=>pair(R(-25,0,0,'guard',1),R(25,3,0,'guard',-1));
 const close=()=>pair(R(-13,0,0,'grab',1),R(13,2,0,'grab',-1));
 function state(n){if(!n)return neutral();const f=neutral(),a=f.a,d=f.d;
  if(n.zone==='mat'){if(n.down==='d')Object.assign(d,R(20,8,0,'flat',-1));else if(n.down==='a')Object.assign(a,R(-20,8,0,'flat',1));else {Object.assign(a,R(-18,2,0,'kneel',1));Object.assign(d,R(18,5,0,'seated',-1));}}
- if(n.zone==='top'){Object.assign(a,R(83,-39,20,'crouch',-1));Object.assign(d,R(32,3,0,'guard',1));}
+ if(n.zone==='top'){
+  const spring=n.id==='springboard_rise';
+  Object.assign(a,perchPose({side:1,y:spring?275:151,spring},'ropeBalance'));
+  Object.assign(d,n.id==='top_follow'?perchPose({side:1,y:151,spring:false},'ropeBrace',true):arenaRoot(490,280,n.down==='d'?'flat':'guard',1));
+ }
  if(n.zone==='corner'){Object.assign(a,R(58,-20,0,'guard',1));Object.assign(d,R(90,-32,0,'sell',-1));}
  if(n.zone==='outside'){const l=outsideLocations(n),p=(zone,i)=>l.area==='ramp'?arenaRoot(466+i*37,88+i*23,n.down===(i?'d':'a')?'flat':'guard',i?-1:1):arenaRoot(zone==='ring'?645:zone==='apron'?698:738+i*29,320+i*14,n.down===(i?'d':'a')?'flat':'guard',i?-1:1);Object.assign(a,p(l.a,0));Object.assign(d,p(l.d,1));}
  const grip=G.GRIP_ENTRY[n.id];if(grip&&n.zone==='standing'){return pair(R(-12,0,0,grip==='wrist'?'wrist':grip==='head'?'headlock':grip==='rear-waist'?'waist':'grab',1),R(12,2,0,'grab',grip==='rear-waist'?1:-1))}
@@ -926,6 +937,109 @@ function outsideChoreo(anim,event=null,lead=anim.lead){
  seq.push(Ff(1,finishA,finishD,phys?.grip||'','Actual destination',rev?'d':'a'));
  anim.seq=[start,...seq];anim.duration=dur;anim.outsideEnd=true;return anim;
 }
+// The drawn ropes are at z=5,13,21 above the same projected canvas.
+ // Pick the actual rope or corner, then keep the support point there
+ // throughout balance and loading. z denotes sole/body clearance.
+function perchPose(site,pose='ropeBalance',second=false,z=site.spring?13:21){
+ const x=485+site.side*(205-(second?19:4)),y=site.y+(site.spring?0:second?19:5);
+ return arenaRoot(x,y,pose,-site.side,z);
+}
+function topSite(a,d,spring=false){
+ const p=arenaWorld(a),q=arenaWorld(d),high=a.z>=9? p : d.z>=9?q:p;
+ const side=high.x<485?-1:1;
+ return {side,y:spring?clamp(high.y,205,360):high.y>282?413:151,spring};
+}
+function topChoreo(anim,event=null,lead=anim.lead){
+ const n=anim.to;if(!n||anim.officiating)return anim;
+ const id=n.id,orig=A[n.counterOf||n.blockOf]||n,source=anim.seq[0],a=source.a,d=source.d;
+ const superMove=orig.family==='superplex',spring=orig.family==='springboard'||/springboard/.test(id),flight=orig.family==='aerial'||orig.family==='springboard'||['aerial_attack','aerial_counter','springboard_strike','springboard_evaded','missile_dropkick','high_crossbody'].includes(id);
+ const climb=['top_climb','top_follow','springboard_rise'].includes(id),abort=['top_rope_hesitation','springboard_feint'].includes(id),miss=n.reverse||['aerial_counter','springboard_evaded'].includes(id),blocked=!!n.blockOf;
+ if(!(climb||abort||flight||superMove))return anim;
+ const old=anim.topSource||anim.seq.slice(1);anim.topSource=old;
+ const site=topSite(a,d,spring),face=-site.side,near=perchPose(site),other=lead==='w'?'f':'w';
+ // Preserve which corner the source is actually on; avoid a jump to a
+ // different rope between climb and launch. Front corners sit just inside.
+ if(!site.spring&&site.y===413)site.y=403;
+ const perch=(pose,second=false,z=site.spring?13:21)=>perchPose(site,pose,second,z);
+ const worldA=arenaWorld(a),worldD=arenaWorld(d);
+ const mat=(r,pose='guard')=>{const p=arenaWorld(r);return arenaRoot(clamp(p.x,300,670),clamp(p.y,178,390),pose,r.face);};
+ const base=perch('ropeBalance'),base2=perch('ropeBrace',true);
+ const px=arenaWorld(base),approach=(pose='guard',offset=30)=>arenaRoot(px.x+face*offset,clamp(px.y+(site.y<282?22:-22),170,394),pose,face);
+ const target=arenaZone(d)==='ring'&&d.z<5?mat(d,'flat'):arenaRoot(485+site.side*28,280,'flat',-face);
+ // Allow space for a dive when the recipient is too close to the post.
+ if(Math.hypot(target.x-base.x,target.y-base.y)<33){target.x=base.x+face*53;target.y=clamp(base.y+(site.y<282?29:-29),-44,37);}
+ const Ff=(t,a,d,c,label,owner='a',impact=null)=>({...F(t,a,d,c,label),owner,...(impact?{aerialImpact:impact}:{})});
+ const at=(r,pose,z=0,rot=0)=>R(r.x,r.y,z,pose,r.face,rot);
+ const pointBetween=(p,q,t,pose,z,rot=0,facing=face)=>R(mix(p.x,q.x,t),mix(p.y,q.y,t),z,pose,facing,rot);
+ const fallA=at(target,'flat'),guardD=at(target,'guard');let seq=[],duration=1800;
+ if(climb){
+  const follow=id==='top_follow',v=follow?perch('ropeBrace',true):at(target,'flat');
+  const v0=follow?approach('sell',7):at(target,'sell'),v1=follow?perch('climbStep',true,5):v,v2=follow?perch('climbPull',true,13):v;
+  seq=[Ff(.15,follow?approach('grab',32):at(target,'chop'),v0,follow?'':'strike',follow?'Approach occupied turnbuckle':'Knock opponent down'),
+   Ff(.32,approach('ropeBrace'),v1,'','Grip ropes at corner'),
+   Ff(.48,perch('climbStep',false,5),v2,'','Step on bottom rope'),
+   Ff(.65,perch('climbPull',false,13),v,'','Pull up to middle rope'),
+   Ff(.83,perch('ropeCrouch'),v,'','Plant boots and balance'),
+   Ff(1,perch('ropeBalance'),v,'','Set launch position')];duration=2200;
+  if(spring){seq[0].stage='Send opponent down';seq[3].stage='Plant on middle rope';seq[4].stage='Compress rope for springboard';}
+ }else if(abort||blocked){
+  const opponentOnTop=superMove,standD=opponentOnTop?approach('guard',51):at(target,'guard');
+  seq=[Ff(.17,perch('ropeCrouch'),opponentOnTop?perch('ropeBrace',true):at(target,'sideDown'),'','Check the launch'),
+   Ff(.38,perch('ropeBrace'),opponentOnTop?perch('ropeBrace',true):at(target,'halfKneel'),'','Opponent moves clear; no attack'),
+   Ff(.62,perch('climbPull',false,13),opponentOnTop?perch('climbStep',true,5):standD,'','Step down to middle rope'),
+   Ff(.79,perch('climbStep',false,5),standD,'','Step off lower rope'),
+   Ff(1,approach('guard',34),standD,'','Back on canvas')];duration=1750;
+ }else if(superMove){
+  const [load,flip,land,spin,grip]=superSpecs[orig.id],p=perch('grab'),q=perch('ropeBrace',true);
+  const landing=arenaRoot(485+site.side*34,site.y<282?253:320,'flat',face),landingD=R(landing.x+face*16,landing.y+5,0,'flat',-face);
+  if(miss){
+   const guard=approach('guard',28),crash=at(landing,'flat');
+   seq=[Ff(.18,p,q,grip,'Contest grip on top rope'),
+    Ff(.38,perch('sell'),perch('punch',true),'strike','Opponent punches free','d'),
+    Ff(.57,pointBetween(p,landing,.48,'fall',29,75),perch('ropeBrace',true),'','Attacker falls from turnbuckle','d'),
+    Ff(.76,crash,perch('climbStep',true,5),'','Attacker crashes on canvas','d',{kind:'landing',victim:'a',power:.94}),
+    Ff(1,crash,guard,'','Defender regains control','d')];duration=1900;
+  }else{
+   const lift=pointBetween(q,landingD,.25,flip,35,spin*.3,-face),mid=pointBetween(p,landing,.42,load,30,spin*.38);
+   seq=[Ff(.16,p,q,grip,'Secure grip on turnbuckle'),
+    Ff(.34,perch(load),lift,grip,'Load elevated opponent'),
+    Ff(.55,mid,pointBetween(q,landingD,.55,flip,38,spin*.7,-face),grip,'Both leave turnbuckle'),
+    Ff(.71,pointBetween(p,landing,.83,land,13,spin*.85),pointBetween(q,landingD,.88,'fall',15,spin,-face),'','Rotate towards mat'),
+    Ff(.84,at(landing,land),landingD,'','Avalanche landing','a',{kind:'landing',victim:'d',power:.98}),
+    Ff(1,at(landing,land),landingD,'','Both recover on mat')];duration=2200;
+  }
+ }else{
+  const aliases={aerial_attack:'ar_elbow_point',aerial_counter:'ar_frog',springboard_strike:'ar_cross_arm',springboard_evaded:'sb_moonsault',missile_dropkick:'sb_dropkick',high_crossbody:'ar_cross_arm'};
+  const spec=flightSpecs[orig.id]||flightSpecs[aliases[id]]||flightSpecs.ar_frog;
+  const [fly,spin,hit,land,standing,height]=spec,backflip=spin< -100;
+  const recipient=standing&&!miss?at(target,'halfKneel'):at(target,'flat');
+  const evade=R(clamp(target.x-face*28,-96,96),clamp(target.y+22,-58,43),0,'sideDown',-face);
+  const endD=miss?at(evade,'halfKneel'):at(target,'flat');
+  const landing=R(target.x-face*(standing?11:5),target.y-3,0,miss?'flat':land,face);
+  const jump=(t,pose,z,rot=0)=>pointBetween(base,landing,t,pose,z,rot,backflip?-face:face);
+  const heightPeak=(site.spring?29:40)*height,load=perch('ropeCrouch');
+  if(backflip)load.face=-face;
+  const contact=standing&&!miss&&/dropkick|missile|clothesline|axe|elbow/.test(orig.id)?'strike':'';
+  seq=[Ff(.14,perch(orig.id==='ar_elbow_point'?'celebrate':'ropeBalance'),recipient,'','Balance before launch'),
+   Ff(.29,load,miss?at(target,'sideDown'):standing?at(target,'guard'):recipient,'',site.spring?'Load springboard':'Bend knees for take-off'),
+   Ff(.43,jump(.24,fly,heightPeak*.82,spin*.22),miss?evade:standing?at(target,'guard'):recipient,'','Launch'),
+   Ff(.59,jump(.59,orig.id==='ar_frog'?'frogFold':fly,heightPeak,spin*.62),miss?evade:standing?at(target,'guard'):recipient,'','Airborne rotation'),
+   Ff(.73,jump(.88,orig.id==='ar_frog'?'frogExtend':hit,standing&&!miss?10:6,spin),miss?evade:standing?at(target,'sell'):recipient,miss?'':contact,miss?'Opponent rolls clear':'Approach impact'),
+   Ff(.84,landing,endD,'',miss?'Missed dive — attacker lands alone':'Aerial landing',miss?'d':'a',{kind:'landing',victim:miss?'a':'d',power:miss?.86:.94}),
+   Ff(1,landing,endD,'',miss?'Defender recovers':'Hold landing pose',miss?'d':'a')];duration=1900;
+ }
+ // Authoritative physical locations win over preview defaults. In
+ // particular a reversal changes the downed side, not who attempted it.
+ const end=seq.at(-1),loc=event?.physical?.locations;
+ if(loc){
+  for(const [key,sideKey] of [['a',lead],['d',other]]){
+   if(loc[sideKey]==='top'&&end[key].z<9)end[key]=perch('ropeBalance',key==='d');
+   else if(loc[sideKey]==='ring'&&end[key].z>2)end[key]=mat(end[key],event.down===sideKey?'flat':'guard');
+   if(loc[sideKey]==='ring'&&event.down===sideKey&&!matPose(end[key]))end[key]=mat(end[key],'flat');
+  }
+ }
+ anim.seq=[source,...seq];anim.duration=duration;anim.topEnd=true;return anim;
+}
 function build(from,to,lead='w'){
  const desc=descriptor(to),src=state(from),end=state(to),reversed=!!to.reverse;
  let frames=desc&&core(desc.clip,desc.grip);
@@ -956,12 +1070,13 @@ function build(from,to,lead='w'){
  }
  // Runtime block outcomes never display a landed version of the attempted move.
  const seq=[F(0,src.a,src.d,G.GRIP_ENTRY[from?.id]||'','Previous state'),...frames,{...F(1,end.a,end.d,G.GRIP_ENTRY[to.id]||'','Destination state'),owner:reversed?'d':'a'}];
- return outsideChoreo(groundChoreo({from,to,lead,reversed,desc,seq,duration:desc.duration}));
+ return topChoreo(outsideChoreo(groundChoreo({from,to,lead,reversed,desc,seq,duration:desc.duration})));
 }
 function interp(a,b,t){return{x:mix(a.x,b.x,t),y:mix(a.y,b.y,t),z:mix(a.z,b.z,t),rot:mix(a.rot,b.rot,t),face:t<.5?a.face:b.face,angles:a.angles.map((v,i)=>mix(v,b.angles[i],t))}}
 // Impact cues are derived from authored contact/landing keyframes, not
 // from the engine event's arrival time. Never make a blocked move land.
 function impactCues(anim,n,e={}){
+ if(anim.topEnd)return anim.seq.filter(q=>q.aerialImpact).map(q=>({...q.aerialImpact,t:q.t,owner:q.owner||'a'}));
  if(!n||n.blockOf||anim.officiating||n.family==='submission'||n.family==='rest'||n.family==='pin'||['aerialResolution','grappleResolution','strikeResolution','contactResolution'].some(k=>e[k]&&e[k]!=='landed'))return [];
  const out=[],seq=anim.seq,heavy=/suplex|power|aerial|dive|neck|slam|bomb|piledriver|spinebuster|superplex/.test((n.family||'')+' '+n.id),ground=/ground|stomp|senton|splash|drop/.test((n.family||'')+' '+n.id);
  for(let i=1;i<seq.length-1;i++){
@@ -1108,6 +1223,7 @@ function uprightPair(a,d){
 }
 function bodyGap(a,d){return Math.abs(a.hip.x-d.hip.x);}
 function limitRoot(r,original,dx,dy){
+ if(original.z>=5&&original.z<=21&&Math.abs(original.rot)<1){const p=arenaWorld(original);if(Math.abs(Math.abs(p.x-485)-205)<9){r.x=original.x;r.y=original.y;return;}}
  const zone=arenaZone(original),candidate=copy(original);candidate.x=clamp(original.x+dx,-224,224);candidate.y=clamp(original.y+dy,-125,110);
  if(arenaZone(candidate)!==zone){
   // Project a correction only within the original surface, not through ropes.
@@ -1239,7 +1355,7 @@ function handoverStart(anim,previous,swap){
  start.contact=previous.contact||'';start.strength=previous.strength??1;
  start.owner=swap?((previous.owner||'a')==='a'?'d':'a'):(previous.owner||'a');
  start.contactClip=previous.contactClip;
- if(!anim.officiating&&anim.to){anim.duration=anim.desc.duration;anim.outsideEnd=false;groundChoreo(anim);outsideChoreo(anim);}
+ if(!anim.officiating&&anim.to){anim.duration=anim.desc.duration;anim.outsideEnd=false;anim.topEnd=false;groundChoreo(anim);outsideChoreo(anim);topChoreo(anim);}
 }
 let anim=null,progress=0,playing=false,last=0;
 function fillSelect(el,values,preferred){el.replaceChildren();for(const n of values){const o=document.createElement('option');o.value=n.id;o.textContent=title(n)+' · '+n.id;el.append(o)}if(values.some(n=>n.id===preferred))el.value=preferred}
@@ -1266,7 +1382,7 @@ function audit(){
  $('coverageText').textContent=custom+' custom-node mappings, '+shared+' shared-node mappings. '+covered+' of '+edges+' authored edges compose a clip. '+invalid+' non-finite sampled poses. '+contactReview+' of '+contactSamples+' sampled contact poses exceed 2 px after bounded correction (before correction: '+rawReview+'; '+contactEdges+' edges need review). '+(missing.length?'Unmapped nodes: '+missing.join(', '):'No unmapped graph nodes.')+' Visual quality is not assessed by this check.';
  return{nodes:nodes.length,edges,custom,shared,covered,invalid,contactSamples,contactReview,rawReview,contactEdges,maxShift,missing};
 }
-window.RingAnimationLab={descriptor,build,at,audit,skeleton,contactSolve,resolveFrame,wrestler,presentationFrame,bridgePose,handoverStart,pinKind,pinFrames,impactCues,fatiguePose,matPose,outsideChoreo,arenaZone,R,neutral};
+window.RingAnimationLab={descriptor,build,at,audit,skeleton,contactSolve,resolveFrame,wrestler,presentationFrame,bridgePose,handoverStart,pinKind,pinFrames,impactCues,fatiguePose,matPose,outsideChoreo,topChoreo,arenaZone,R,neutral};
 function draw(now){
  if(playing&&anim){if(last)progress+=Math.min(80,now-last)*Number($('speed').value)/anim.duration;last=now;if(progress>=1){if($('loop').checked)progress=0;else{progress=1;playing=false;$('pause').textContent='Resume'}}}
  backdrop(now);const f=anim?at(anim,progress):neutral(),resolved=resolveFrame(f,anim?.desc.clip),{a,d,residual:err}=resolved;
@@ -1551,7 +1667,7 @@ function snapshot(e){
  $('physical').textContent='Zones: '+(p.locations?.w||e.position||'unknown')+' / '+(p.locations?.f||e.position||'unknown')+(p.grip?' • '+p.grip:'')+(e.down?' • '+(e.down==='w'?M.w.short:M.f.short)+' down':'');
  $('control').textContent=s==='w'?M.w.short:s==='f'?M.f.short:'Neutral';
 }
-function fitEndpoint(anim,e,lead){const end=anim.seq.at(-1);for(const [key,side] of [['a',lead],['d',lead==='w'?'f':'w']]){const zone=e.physical?.locations?.[side],p=end[key];if(anim.outsideEnd&&rig.arenaZone(p)===zone){/* retain authored surface endpoint */}else if(zone==='floor'){p.x=side===lead?153:184;p.y=e.physical?.area==='ramp'?-65:30;p.z=0;}else if(zone==='apron'){p.x=side===lead?116:137;p.y=26;p.z=0;}else if(zone==='top'){p.x=side===lead?82:94;p.y=-39;p.z=20;}else if(zone==='ring'&&p.x>108){p.x=side===lead?-22:22;p.y=4;p.z=0;}if(e.down===side&&zone!=='top'&&!anim.officiating){if(!anim.groundEnd||(!rig.matPose(p)&&!(anim.to.family==='submission'&&p.z>2&&end.contact))){p.angles=rig.R(0,0,0,'flat').angles;p.z=0;}}}if(e.physical&&'grip' in e.physical&&!anim.officiating)end.contact=e.physical.grip||'';}
+function fitEndpoint(anim,e,lead){const end=anim.seq.at(-1);for(const [key,side] of [['a',lead],['d',lead==='w'?'f':'w']]){const zone=e.physical?.locations?.[side],p=end[key];if(anim.topEnd&&(zone==='top'&&p.z>=9||zone==='ring'&&rig.arenaZone(p)==='ring')){/* retain rope and landing locations */}else if(anim.outsideEnd&&rig.arenaZone(p)===zone){/* retain authored surface endpoint */}else if(zone==='floor'){p.x=side===lead?153:184;p.y=e.physical?.area==='ramp'?-65:30;p.z=0;}else if(zone==='apron'){p.x=side===lead?116:137;p.y=26;p.z=0;}else if(zone==='top'){p.x=side===lead?82:94;p.y=-39;p.z=20;}else if(zone==='ring'&&p.x>108){p.x=side===lead?-22:22;p.y=4;p.z=0;}if(e.down===side&&zone!=='top'&&!anim.officiating){if((!anim.groundEnd&&!anim.topEnd)||(!rig.matPose(p)&&!(anim.to.family==='submission'&&p.z>2&&end.contact))){p.angles=rig.R(0,0,0,'flat').angles;p.z=0;}}}if(e.physical&&'grip' in e.physical&&!anim.officiating)end.contact=e.physical.grip||'';}
 function rigFrameAt(now){
  return rig.at(rigAnim,Math.max(0,Math.min(1,((rigPausedAt??now)-rigStart)/rigDuration)));
 }
@@ -1591,7 +1707,7 @@ function eventFrame(e){
   if(next){
    if(rigAnim){rig.handoverStart(next,rigFrameAt(now),rigLead!==lead);}
    else{rig.handoverStart(next,{a:capturePresentation(lead,now),d:capturePresentation(lead==='w'?'f':'w',now),contact:'',strength:0},false);}
-   rig.outsideChoreo(next,e,lead);
+   rig.outsideChoreo(next,e,lead);rig.topChoreo(next,e,lead);
    rigAnim=next;rigStart=now;rigPausedAt=paused?now:null;rigDuration=rigAnim.duration/Number($('speed').value);rigLead=lead;
    fitEndpoint(rigAnim,e,lead);rigAnim.impacts=rig.impactCues(rigAnim,n,e);rigAnim.crowdBig=!!e.scriptedBig;rigAnim.condition={a:visualCondition[lead],d:visualCondition[otherSide(lead)]};rigHeld=rig.at(rigAnim,1);
   }else releaseRig(now);
