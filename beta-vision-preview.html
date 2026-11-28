@@ -1,11 +1,11 @@
 <!doctype html>
 <html lang="en-GB"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>The Office — BETA-VISION match screen preview</title>
 <link rel="icon" href="favicon.ico"><link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Next:wght@400;700&family=Jersey+10&family=Jersey+15&family=VT323&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="assets/css/core.css"><link rel="stylesheet" href="assets/css/match-night.css"><link rel="stylesheet" href="assets/css/beta-vision-preview.css?v=4"></head>
+<link rel="stylesheet" href="assets/css/core.css"><link rel="stylesheet" href="assets/css/match-night.css"><link rel="stylesheet" href="assets/css/beta-vision-preview.css?v=5"></head>
 <body class="beta-body"><div id="tv" class="beta-preview" aria-label="Match screen prototype">
 <nav class="beta-nav" aria-label="Preview modes"><b>THE OFFICE <span>· BETA-VISION TEST</span></b><div class="beta-nav-tools"><button class="btn" id="matchTab" aria-pressed="true">Match view</button><button class="btn" id="afterTab" aria-pressed="false">After the bell</button><button class="btn" id="restart">Restart preview</button><a href="./">Back to game</a></div></nav>
 <div class="beta-fixture"><b id="stripTitle">North Crown live</b><span>the Crown Ballroom</span><span class="beta-fixture-end">Match 1 of 1 · Test</span></div>
-<header class="score" id="score"><div class="side you"><img class="portrait x2" id="wPic" alt=""><h2 id="wName">Rex</h2><div class="stam"><i id="wEnergy" style="width:100%"></i></div></div><div class="mid"><div class="live-stars" id="stars">–</div><div class="clock" id="clock">00:00</div><div class="phase" id="phase">Loading</div></div><div class="side them"><img class="portrait x2" id="fPic" alt=""><h2 id="fName">Silas</h2><div class="stam"><i id="fEnergy" style="width:100%"></i></div></div></header>
+<header class="score" id="score"><div class="side you"><img class="portrait x2" id="wPic" alt=""><h2 id="wName">Rex</h2><div class="stam"><i id="wEnergy" style="width:100%"></i></div></div><div class="mid"><div class="beta-atmosphere"><span>Atmosphere</span><b id="crowd">–</b><div class="gbar" id="crowdMeter" role="progressbar" aria-label="Crowd atmosphere" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i id="crowdBar"></i></div></div><div class="clock" id="clock">00:00</div><div class="phase" id="phase">Loading</div></div><div class="side them"><img class="portrait x2" id="fPic" alt=""><h2 id="fName">Silas</h2><div class="stam"><i id="fEnergy" style="width:100%"></i></div></div></header>
 <div class="mom" id="momentum" role="meter" aria-label="Preview momentum" aria-valuemin="-100" aria-valuemax="100" aria-valuenow="0"><i id="momBar" style="width:50%"></i></div>
 
 <main class="beta-workspace" id="stage">
@@ -13,6 +13,7 @@
 <div class="beta-panel-title"><h3>Ringside television</h3><span>BETA-VISION</span></div>
 <div class="beta-set"><div class="beta-bezel"><div class="beta-glass"><iframe id="feed" title="BETA-VISION live ring footage" allow="autoplay"></iframe><span class="beta-live" id="liveLabel">LIVE</span></div><div class="beta-hardware"><span class="beta-brand">BETA<span>–</span>VISION</span><span class="beta-model">COLOUR RECEIVER</span><span class="beta-speaker" aria-hidden="true"></span><span class="beta-led" aria-hidden="true"></span></div></div></div>
 
+<section class="beta-layout" id="layoutPanel" aria-label="Match layout progress"><header><b>Layout progress</b><span id="layoutCount">Preparing layout…</span></header><div id="layoutTrack" class="plan-strip"></div></section>
 <div class="beta-transport"><div class="beta-transport-head"><h3>Playback</h3><label for="camera">Camera <select id="camera"><option value="auto">Broadcast</option><option value="wide">Wide</option></select></label><button class="btn" id="sound" aria-pressed="false">Sound: off</button></div><div class="speed"><button class="btn" id="pause">Pause</button><button class="btn" data-speed=".5">Slow</button><button class="btn" data-speed="1" aria-pressed="true">Normal</button><button class="btn" data-speed="4">Fast</button><button class="btn" id="seek">To the end</button><button class="btn" id="skipEntrance" hidden>Skip entrances</button></div>
 </div>
 <div id="betaError" role="alert" hidden></div>
@@ -24,11 +25,11 @@
 <div class="scene beta-after-log" id="afterTalk" aria-label="After the bell conversation" hidden></div>
 </section>
 <section class="win beta-controls"><header class="tbar"><h3 id="controlHeading">Ringside</h3></header><div class="beta-controls-body" id="controlBody">
-<div id="matchControls"><div class="ringside-status"><div class="gauge"><label>Atmosphere <b id="crowd">–</b></label><div class="gbar"><i id="crowdBar"></i></div></div><div class="gauge"><label>Layout progress <b>Preview bout</b></label></div></div><div class="ringside-command"><div class="callsleft">Calls left <span id="callsLeft">–</span></div><div class="calls" id="calls"></div><div class="callhint well" id="hint">Your calls go to the wrestler. They don’t always listen.</div></div>
-<details class="ringside-plan"><summary class="section-h">Agreed before the bell</summary><dl><div><dt>Booked finish</dt><dd>Clean win</dd></div><div><dt>Game plan</dt><dd>Test bout</dd></div><div><dt>Running order</dt><dd>Real match engine</dd></div></dl><p>Plans are instructions, not guaranteed results.</p></details></div>
+<div id="matchControls"><div class="beta-rating"><span>Match rating</span><b id="stars">–</b></div><details class="ringside-plan"><summary class="section-h">Agreed before the bell</summary><dl><div><dt>Booked finish</dt><dd>Clean win</dd></div><div><dt>Game plan</dt><dd>Test bout</dd></div><div><dt>Running order</dt><dd>Real match engine</dd></div></dl><p>Plans are instructions, not guaranteed results.</p></details></div>
 <div id="afterControls" hidden><div class="decide2"><h3 class="section-h" id="afterTitle">After the bell</h3><p class="lede" id="afterAsk">The bell has gone. Nobody has left the ring.</p><div class="picks" id="afterOptions"></div></div><section class="after-consequences" id="consequences" hidden><h3 class="section-h">Consequences</h3><ul class="cons" id="cons"></ul></section></div>
 </div></section>
 </div>
 </main>
+<section class="beta-dock" id="callDock" aria-label="Ringside calls"><div class="beta-dock-head"><h3>Ringside calls</h3><span>Calls left <b id="callsLeft">–</b></span></div><div class="calls" id="calls"></div></section>
 <footer class="beta-footer" id="foot">Layout prototype · actual ring renderer · isolated test match</footer>
-</div><script src="assets/js/beta-vision-preview.js?v=4" defer></script></body></html>
+</div><script src="assets/js/beta-vision-preview.js?v=5" defer></script></body></html>
