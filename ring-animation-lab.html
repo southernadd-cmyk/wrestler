@@ -115,7 +115,7 @@ if(params.get('frame')!=='1'){
   if(!cache.has(d.path))cache.set(d.path,new Promise(resolve=>{const img=new Image();img.onload=()=>{try{resolve(samplePortrait(img))}catch(_){resolve(null)}};img.onerror=()=>resolve(null);img.src=d.path;}));
   cache.get(d.path).then(skin=>{if(!skin)cache.delete(d.path);e.source.postMessage({type:'ring-skin-result',token:d.token,skin},'*');});
  });
- frame.src='ring-animation-lab.html?frame=1'+(live?'&view=match':'')+'&rev=633';return
+ frame.src='ring-animation-lab.html?frame=1'+(live?'&view=match':'')+'&rev=634';return
 }
 $('lab').hidden=false;
 if(window.parent===window||window.origin!=='null'){$('error').textContent='Open the lab without the frame parameter.';return}
@@ -1588,10 +1588,42 @@ function move(side,x,y,pose='stand',duration=450,waypoints=[]){
 let entranceCues={w:'normal',f:'normal'};
 function entranceMs(){return sfx.enabled?12000:2800;}
 function entranceSide(l){if(mode!=='entrance'||l.t!=='00:00')return null;if(l.text.startsWith(M.f.name+' comes out first.'))return 'f';if(l.text.startsWith('Here comes '+M.w.name+'.'))return 'w';return null;}
-function cornerHome(side,i=0){return side==='w'?[250-i*31,350-i*34]:[733+i*28,357-i*34];}
+function cornerHome(side,i=0){return side==='w'?[249-i*32,350+i*21]:[732+i*36,344+i*25];}
+function cornerRoute(side){return [[side==='w'?193:786,113],[side==='w'?193:786,337]];}
+function cornerDestination(side,index,own,foe,beat){
+ // Two separate lanes, outside the apron and clear of the timekeeper,
+ // commentary desk and entrance steps. React to nearby floor action.
+ const left=side==='w',x=left?(index?216:249):(index?772:734),home=cornerHome(side,index);
+ const y=Math.max(left?337:307,Math.min(left?381:410,home[1]+Math.sin(beat*.9+index*1.8)*24+(own.y-home[1])*.20));
+ const options=[[x,y],[x,Math.min(left?382:420,y+24)],[x,Math.max(left?332:305,y-26)]];
+ return options.sort((a,b)=>Math.min(...[own,foe].map(p=>Math.hypot(b[0]-p.x,b[1]-p.y)))-Math.min(...[own,foe].map(p=>Math.hypot(a[0]-p.x,a[1]-p.y))))[0];
+}
+function cornerRoutine(now,resolved,mood){
+ if(paused||!active||mode!=='live')return;
+ const pos=side=>{if(resolved){const sk=side===rigLead?resolved.a:resolved.d,p=unproject(sk.ground.x,sk.ground.y);return{x:p[0],y:p[1]};}return world[side];};
+ for(const a of Object.values(cornerActors)){
+  if(!a.visible||a.leaving||cornerAction?.key===a.side||now<a.start+a.duration)continue;
+  const own=pos(a.teamSide),foe=pos(otherSide(a.teamSide)),home=cornerHome(a.teamSide,a.cornerIndex);
+  const inLane=a.teamSide==='w'?a.x>=193&&a.x<=260&&a.y>=332&&a.y<=382:a.x>=720&&a.x<=786&&a.y>=300&&a.y<=420;
+  const nearby=Math.min(Math.hypot(a.x-own.x,a.y-own.y),Math.hypot(a.x-foe.x,a.y-foe.y))<46;
+  if(inLane&&!nearby&&a.nextPatrol&&now<a.nextPatrol)continue;
+  const beat=(a.patrolBeat||0)+1;a.patrolBeat=beat;
+  const dest=cornerDestination(a.teamSide,a.cornerIndex,own,foe,beat);
+  a.nextPatrol=now+(1100+(beat%3)*350)/Number($('speed').value);
+  if(!inLane&&a.x>266&&a.x<704){
+   move(a.side,...dest,'stand',900,[[a.teamSide==='w'?260:710,a.y],[a.teamSide==='w'?260:710,home[1]]]);
+  }else if(Math.hypot(dest[0]-a.x,dest[1]-a.y)>9){
+   move(a.side,...dest,'stand',nearby?600:950);
+  }else{
+   const ownDown=resolved&&((a.teamSide===rigLead?resolved.a:resolved.d).r.angles[0]**2>2400);
+   const pose=ownDown?'talk':mood.wave>.4?'celebrate':beat%3===0?'talk':'guard';
+   move(a.side,a.x,a.y,pose,650);
+  }
+ }
+}
 function addCorner(key,side,name,worker=null){
  if(!name||cornerActors[key])return;
- const a=makeActor(key);a.teamSide=side;a.name=name;a.manager=!worker;a.cornerIndex=key.endsWith('Second')?1:0;a.look=worker?makeLook(worker,side):{skin:'#c59a77',base:side==='w'?'#4b5968':'#59454c',hair:'#40332d',hairStyle:'crop',build:.92,covered:true};
+ const a=makeActor(key);a.teamSide=side;a.name=name;a.manager=key.endsWith('Manager');a.cornerIndex=key.endsWith('Second')?1:0;a.look=worker?makeLook(worker,side):{skin:'#c59a77',base:side==='w'?'#4b5968':'#59454c',hair:'#40332d',hairStyle:'crop',build:.92,covered:true};
  cornerActors[key]=a;world[key]=a;
 }
 function setupCorners(){
@@ -1601,14 +1633,21 @@ function setupCorners(){
  if(rival){addCorner('fManager','f',rival.manager);if(rival.second)addCorner('fSecond','f',rival.second.short,G.F(rival.second.id)||D.findWrestler(rival.second.id));}
 }
 function escort(side){
- Object.values(cornerActors).filter(a=>a.teamSide===side).forEach((a,i)=>{
+ Object.values(cornerActors).filter(a=>a.teamSide===side&&a.manager).forEach((a,i)=>{
   Object.assign(a,{x:484+(i?18:-18),y:38+i*13,tx:484,ty:38});
-  move(a.side,...cornerHome(side,a.cornerIndex),'stand',entranceMs()-120,side==='w'?[[450,113],[250,113]]:[[518,113],[732,113]]);
+  move(a.side,...cornerHome(side,a.cornerIndex),'stand',entranceMs()-120,cornerRoute(side));
  });
 }
-function leaveCorner(a){if(!a?.visible)return;a.leaving=true;move(a.side,484,28,'stand',2200,[[a.teamSide==='w'?250:732,113],[484,113]]);}
+function leaveCorner(a){if(!a?.visible)return;a.leaving=true;move(a.side,484,28,'stand',2200,[[a.teamSide==='w'?193:786,337],[a.teamSide==='w'?193:786,113],[484,113]]);}
 function cornerLine(l){
  const t=l.text||'',own=M.sheet?.corner,rival=M.rivalCorner,clock=paused?(rigPausedAt??performance.now()):performance.now();
+ // Seconds are backstage until the actual engine announcement.
+ for(const key of ['wSecond','fSecond']){
+  const a=cornerActors[key];if(!a||a.visible||a.leaving)continue;
+  if(t.startsWith(a.name+' ')&&/comes out|takes up|at ringside|joins|walks down|in the corner|at the back of/i.test(t)){
+   Object.assign(a,{x:484,y:28,tx:484,ty:28});move(key,...cornerHome(a.teamSide,a.cornerIndex),'stand',1550,cornerRoute(a.teamSide));return 1650;
+  }
+ }
  const candidates=[['wSecond',own?.short],['fSecond',rival?.second?.short],['fManager',rival?.manager]].filter(([key,name])=>name&&cornerActors[key]?.visible&&!cornerActors[key].leaving);
  // Match the actor of the actual narration, not another name mentioned later.
  const named=candidates.find(([key,name])=>t.startsWith(name+' '))||candidates.find(([key,name])=>t.includes(name+' is thrown out')||t.includes(name+' is back in the crowd'));
@@ -1628,7 +1667,7 @@ function cornerLine(l){
  }
  if(/is over the barrier.*referee turns/i.test(t)){move(key,side==='w'?265:705,home[1],'guard',500);cornerAction={kind:'distract',key,at:clock,span:1000/Number($('speed').value)};return 1000;}
  if(/apron|referee by the sleeve|referee.s face/i.test(t)&&/shout|argue|sleeve|face/i.test(t)){move(key,side==='w'?267:704,home[1],'talk',450);cornerAction={kind:'distract',key,at:clock,span:1800/Number($('speed').value)};return 900;}
- if(/screaming instructions/i.test(t)){move(key,...home,'talk',400);return 800;}
+ if(/screaming instructions/i.test(t)){move(key,...home,'talk',400);a.nextPatrol=clock+800/Number($('speed').value);return 800;}
  return 0;
 }
 function enterRing(side){escort(side);sfx.entrance(side,entranceMs()/Number($('speed').value),entranceCues[side]);const a=world[side];Object.assign(a,{x:484,y:29,tx:484,ty:29});move(side,side==='w'?356:613,side==='w'?345:220,'stand',entranceMs()-200,[[484,113],[250,113],[250,405],[302,388]]);}
@@ -1686,7 +1725,7 @@ function releaseRig(now=performance.now()){
  rigAnim=null;rigHeld=null;
 }
 function eventFrame(e){
- if(cornerAction&&cornerAction.kind==='distract'){const a=cornerActors[cornerAction.key];if(a?.visible&&!a.leaving)move(a.side,...cornerHome(a.teamSide,a.cornerIndex),'stand',450);cornerAction=null;}
+ if(cornerAction&&['distract','runin'].includes(cornerAction.kind)){const a=cornerActors[cornerAction.key];if(a?.visible&&!a.leaving)move(a.side,...cornerHome(a.teamSide,a.cornerIndex),'stand',450);cornerAction=null;}
  if(Number.isFinite(e.visualCrowd))crowdLevel=e.visualCrowd;
  if(e.visualCondition)visualCondition=e.visualCondition;
  // Scheduled covers have their own narrated count lines. Keep the last
@@ -1926,7 +1965,7 @@ function start(){
  Promise.all(skinReady).then(()=>{if(gen!==current)return;active=true;sfx.run(true);$('pause').textContent='Pause';$('pause').disabled=false;$('step').disabled=false;schedule(50);});
 }
 $('start').onclick=()=>{try{start();}catch(e){active=false;sfx.run(false);$('start').disabled=false;fail(e);}};
-$('pause').onclick=()=>{if(!active)return;paused=!paused;sfx.run(!paused);$('pause').textContent=paused?'Resume':'Pause';if(paused){clearTimeout(timer);rigPausedAt=performance.now();}else{if(rigPausedAt!==null){const delta=performance.now()-rigPausedAt;rigStart+=delta;for(const a of Object.values(world)){a.start+=Math.max(0,performance.now()-Math.max(a.start,rigPausedAt));if(a.handoff)a.handoff.at+=Math.max(0,performance.now()-Math.max(a.handoff.at,rigPausedAt));}if(refSignal)refSignal.at+=delta;if(crowdPulse)crowdPulse.at+=delta;if(cornerAction)cornerAction.at+=delta;if(refTrack)refTrack.last+=delta;rigPausedAt=null;schedule(Math.max(50,rigAnim?rigDuration-(performance.now()-rigStart):50));}else schedule(50);}};
+$('pause').onclick=()=>{if(!active)return;paused=!paused;sfx.run(!paused);$('pause').textContent=paused?'Resume':'Pause';if(paused){clearTimeout(timer);rigPausedAt=performance.now();}else{if(rigPausedAt!==null){const delta=performance.now()-rigPausedAt;rigStart+=delta;for(const a of Object.values(world)){a.start+=Math.max(0,performance.now()-Math.max(a.start,rigPausedAt));if(a.handoff)a.handoff.at+=Math.max(0,performance.now()-Math.max(a.handoff.at,rigPausedAt));if(a.nextPatrol)a.nextPatrol+=delta;}if(refSignal)refSignal.at+=delta;if(crowdPulse)crowdPulse.at+=delta;if(cornerAction)cornerAction.at+=delta;if(refTrack)refTrack.last+=delta;rigPausedAt=null;schedule(Math.max(50,rigAnim?rigDuration-(performance.now()-rigStart):50));}else schedule(50);}};
 $('step').onclick=()=>{if(!active||waiting)return;paused=true;sfx.run(false);rigPausedAt=performance.now();$('pause').textContent='Resume';clearTimeout(timer);try{process();if(rigAnim){rigPausedAt=rigStart+rigDuration;}}catch(e){active=false;sfx.run(false);$('start').disabled=false;fail(e);}};
 $('start').disabled=false;
 // The match engine remains in world coordinates. This low-resolution camera
@@ -2004,7 +2043,7 @@ function frontRopes(){const v=venueProfile(M);for(let z=5;z<=21;z+=8){worldLine(
 function limb(x1,y1,x2,y2,color,width){line(x1,y1,x2,y2,'#24232a',width+2);line(x1,y1,x2,y2,color,width);line(x1,y1-1,x2,y2-1,shade(color,15),Math.max(1,width-2));}
 function presentationPose(a,now){
  const [x,y]=point(a.x,a.y),k=Math.max(0,Math.min(1,(now-a.start)/a.duration)),other=world[(a.teamSide||a.side)==='w'?'f':'w'];
- const walking=a.walk&&k<1&&['stand','run','guard'].includes(a.pose),face=walking?a.face:other.x>=a.x?1:-1;
+ const walking=a.walk&&k<1&&['stand','run','guard'].includes(a.pose),face=walking?a.face:a.teamSide?(a.teamSide==='w'?1:-1):other.x>=a.x?1:-1;
  const total=a.screenDistance||0,travel=a.travel||0,stride=a.pose==='run'?23:17;
  const weight=walking?Math.min(1,travel/6,Math.max(0,total-travel)/6):0;
  const hit=Math.sin(Math.PI*k);
@@ -2217,15 +2256,18 @@ function currentCrowdMood(clock){
  return crowdMood(clock,crowdLevel,pulse,venueProfile(M));
 }
 function draw(now){
- const clock=paused?(rigPausedAt??now):now,mood=currentCrowdMood(clock);backdrop(clock,mood);
+ const clock=paused?(rigPausedAt??now):now,mood=currentCrowdMood(clock);
+ const graphFrame=mode==='live'&&rigAnim?rigFrameAt(clock):null,graphResolved=graphFrame?rig.resolveFrame(graphFrame,rigAnim.desc.clip):null;
+ backdrop(clock,mood,rig.environmentFrame(rigAnim,graphFrame,graphResolved,graphFrame?Math.max(0,(clock-rigStart)/rigDuration):0));
  if(active&&!paused&&sfx.enabled)sfx.mixCrowd(crowdMix(audience,mood,clock),clock);
  for(const a of Object.values(world))updateActor(a,clock);
+ cornerRoutine(clock,graphResolved,mood);
  const arr=Object.values(world).sort((a,b)=>a.y-b.y);
  const behind=a=>a.y<ring.t,inside=a=>a.y>=ring.t&&a.y<=ring.b+4&&a.x>=ring.l-8&&a.x<=ring.r+8;
  if(!(mode==='live'&&rigAnim))for(const a of arr.filter(behind))actor(a,clock);
  else for(const a of arr.filter(a=>a.teamSide&&behind(a)))actor(a,clock);
  if(mode==='live'&&rigAnim){
- const frame=rigFrameAt(clock),resolved=rig.resolveFrame(frame,rigAnim.desc.clip),items=[{s:resolved.a,side:rigLead},{s:resolved.d,side:rigLead==='w'?'f':'w'}].sort((a,b)=>a.s.ground.y-b.s.ground.y);
+ const frame=graphFrame,resolved=graphResolved,items=[{s:resolved.a,side:rigLead},{s:resolved.d,side:rigLead==='w'?'f':'w'}].sort((a,b)=>a.s.ground.y-b.s.ground.y);
  const ref=officialView(clock,frame,resolved),paint=q=>q.ref?drawOfficial(q.ref):rig.wrestler(q.s,q.side,world[q.side].look,M[q.side].short);
  items.push({ref,s:{ground:{x:ref.x,y:ref.y}}});items.sort((a,b)=>a.s.ground.y-b.s.ground.y);
  const inRing=q=>q.ref?!q.ref.outside:rig.arenaZone(q.s.r)==='ring';
