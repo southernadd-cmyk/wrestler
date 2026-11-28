@@ -32,19 +32,22 @@ function contract(o={}){const c={id:'rc-'+(n++),pid:'dock',rid:rival[0],wid:'rex
 }
 
 // 2. The plan is deterministic and names the stable's manager; some cards bring trouble, some do not.
-let found=null,quiet=null;
-for(let i=0;i<80&&(!found||!quiet);i++){
+let found=null,quiet=null,solo=null;
+for(let i=0;i<160&&(!found||!quiet||!solo);i++){
  G.S.card=[];
  const c=contract({finish:i%2?'win_dirty':'lose_protected'});
  const p=RC.plan(c);
- assert.ok(p,'a rival stable gives a plan');
- assert.equal(p.manager,team.manager,'the stable manager is the one at ringside');
  assert.equal(JSON.stringify(RC.plan(c)),JSON.stringify(p),'the same card gives the same plan');
+ if(!p){if(!solo)solo=c;continue;}
+ assert.equal(p.manager,team.manager,'an attending manager belongs to the stable');
  if(p.job&&!found)found=c;
  if(!p.job&&!quiet)quiet=c;
 }
 assert.ok(found,'some cards bring interference');
-assert.ok(quiet,'some cards are quiet');
+assert.ok(quiet,'some cards have a manager without interference');
+assert.ok(solo,'some stable members wrestle alone');
+assert.equal(RC.telegraph(solo),null,'solo match has no ringside warning');
+const soloMatch={};RC.attach(soloMatch,solo);assert.equal(soloMatch.rivalCorner,undefined,'solo match has no corner plan');
 {
  const p=RC.plan(found);
  assert.ok(RC.JOBS[p.job],'the job is one of the defined jobs');
