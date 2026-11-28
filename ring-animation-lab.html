@@ -184,10 +184,36 @@ function portraitHeadPixels(data,path=''){
  }
  return head.filter(v=>v>=0).length>=130?head:null;
 }
+// Clothing is visible only in the lower part of these bust portraits.
+// Sample outer shoulders for the main garment, central lower cloth for
+// trim. Reject skin-like and border-matching pixels; never invent a swatch
+// when there is insufficient evidence.
+function portraitCloth(data,skin){
+ const pixel=(x,y)=>Array.from(data.subarray((y*72+x)*4,(y*72+x)*4+4));
+ const dist=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2]);
+ const s=skin?[1,3,5].map(i=>parseInt(skin.slice(i,i+2),16)):null;
+ const hex=c=>'#'+c.map(v=>Math.round(v).toString(16).padStart(2,'0')).join('');
+ const bins=new Map();
+ for(let y=76;y<89;y++)for(let x=5;x<67;x++){
+  const p=pixel(x,y),[r,g,b,a]=p;
+  if(a<200||Math.max(r,g,b)<19)continue;
+  if(s&&dist(p,s)<52)continue;
+  if(r>g*1.13&&g>b*1.08&&r-g<94&&g-b<73&&(!s||dist(p,s)<85))continue;
+  const e=pixel(x<36?1:70,y);if(e[3]>=200&&dist(p,e)<13)continue;
+  const shoulder=x<24||x>48,weight=shoulder?2:1,key=[r,g,b].map(v=>Math.round(v/24)).join(',');
+  const q=bins.get(key)||{n:0,w:0,r:0,g:0,b:0};q.n++;q.w+=weight;q.r+=r*weight;q.g+=g*weight;q.b+=b*weight;bins.set(key,q);
+ }
+ const colors=[...bins.values()].map(q=>({n:q.n,w:q.w,c:[q.r/q.w,q.g/q.w,q.b/q.w]}));
+ const clusters=colors.map(q=>{const close=colors.filter(v=>dist(q.c,v.c)<39),w=close.reduce((n,v)=>n+v.w,0),n=close.reduce((n,v)=>n+v.n,0);return {w,n,c:[0,1,2].map(k=>close.reduce((n,v)=>n+v.c[k]*v.w,0)/w)};}).sort((a,b)=>b.w-a.w);
+ const main=clusters[0];if(!main||main.n<30)return null;
+ const trim=clusters.find(q=>q.n>=14&&q.w>=main.w*.15&&dist(q.c,main.c)>65);
+ return {base:hex(main.c),trim:trim?hex(trim.c):null};
+}
 function samplePortrait(img,path){
  const c=document.createElement('canvas');c.width=72;c.height=90;const g=c.getContext('2d',{willReadFrequently:true});g.imageSmoothingEnabled=false;g.drawImage(img,0,0,72,90);
  const data=g.getImageData(0,0,72,90).data;
- return {skin:sampleSkinPixels(data),head:portraitHeadPixels(data,path)};
+ const skin=sampleSkinPixels(data);
+ return {skin,head:portraitHeadPixels(data,path),cloth:portraitCloth(data,skin)};
 }
 if(params.get('frame')!=='1'){
  $('shell').hidden=false;const frame=$('frame'),cache=new Map();
@@ -203,10 +229,10 @@ if(params.get('frame')!=='1'){
   }
   if(d.type!=='ring-skin-request'||typeof d.path!=='string'||!/^assets\/portrait-ages\/cells\/\d{2}-[0-8]-[0-7]\.webp$/.test(d.path)||!Number.isInteger(d.token))return;
   if(!cache.has(d.path))cache.set(d.path,new Promise(resolve=>{const img=new Image();img.onload=()=>{try{resolve(samplePortrait(img,d.path))}catch(_){resolve(null)}};img.onerror=()=>resolve(null);img.src=d.path;}));
-  cache.get(d.path).then(profile=>{if(!profile)cache.delete(d.path);e.source.postMessage({type:'ring-skin-result',token:d.token,path:d.path,skin:profile?.skin||null,head:profile?.head||null},'*');});
+  cache.get(d.path).then(profile=>{if(!profile)cache.delete(d.path);e.source.postMessage({type:'ring-skin-result',token:d.token,path:d.path,skin:profile?.skin||null,head:profile?.head||null,cloth:profile?.cloth||null},'*');});
  });
  $('shellStatus').textContent=live?'Loading match engine…':'Loading transition inspector…';
- const url=new URL('ring-animation-lab.html',location.href);url.searchParams.set('frame','1');url.searchParams.set('rev','663');
+ const url=new URL('ring-animation-lab.html',location.href);url.searchParams.set('frame','1');url.searchParams.set('rev','664');
  if(live){url.searchParams.set('view','match');for(const key of settingKeys){const value=params.get(key);if(value!==null&&value.length<=80)url.searchParams.set(key,value);}}
  frame.src=url.href;return
 }
@@ -215,7 +241,7 @@ if(live){$('lab').replaceChildren($('matchTemplate').content.cloneNode(true));$(
 if(window.parent===window||window.origin!=='null'){$('error').textContent='Open the lab without the frame parameter.';return}
 const files=live?["ring-entrance-music","ring-entrance-incidents","portrait-age-map","portraits","data","roster-registry","promo-identity","psychology-fuzzy","planning-fuzzy","promo-fuzzy","promo-director","promo-dialogue","promo-semantics","promo-rookie-claims","promo-bank-manifest","promo-bank-loader","planning-dialogue","academy-register","academy","technique-registry","technique-backgrounds","match-catalog","graph-narration","match-graph","match-commentary","match-engine","career","territory","living-world","story","memory","sheets","agents-room","promo-duel","relationships","rivalry","ambitions","booking-office","rival-managers","promotion-business","programmes","approaches","after-bell","ringside","rival-corner","disqualify","stipulations","negotiation-v2","signing","promo-segments","mouthpiece","programme-arcs","outcome","night-report","negotiation-career","ringfax"]:["portraits","data","roster-registry","promo-identity","psychology-fuzzy","promo-dialogue","planning-dialogue","technique-registry","technique-backgrounds","match-catalog","graph-narration","match-graph","match-commentary","match-engine"];
 const fail=e=>{const el=$('error');el.hidden=false;el.textContent=String(e?.stack||e);window.parent.postMessage({type:'ring-error',message:String(e?.message||e)},'*');};
-function load(n){return new Promise((ok,no)=>{const script=document.createElement('script');script.async=false;script.src='assets/js/'+n+'.js'+(n.startsWith('lab-')?'?v=663':'');script.onload=ok;script.onerror=()=>no(Error('Failed to load '+n));document.head.append(script)})}
+function load(n){return new Promise((ok,no)=>{const script=document.createElement('script');script.async=false;script.src='assets/js/'+n+'.js'+(n.startsWith('lab-')?'?v=664':'');script.onload=ok;script.onerror=()=>no(Error('Failed to load '+n));document.head.append(script)})}
 // Dynamically inserted classic scripts with async=false execute in insertion
 // order, even if later downloads finish first. Start all requests together
 // rather than imposing a network round trip on each engine dependency.

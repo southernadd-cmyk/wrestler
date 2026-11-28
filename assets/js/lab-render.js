@@ -227,22 +227,51 @@ function cameraTransform(resolved,strength,W=480,H=272,reduced=false){
 }
 // One appearance resolver for ring performers. Age-cell identity is explicit;
 // the older traits are fallbacks, not verified portrait likeness.
+// Ring clothing below the shoulders is a design choice, not recoverable
+// from bust artwork. Known character briefs and visible outfits take
+// precedence; the remaining ring cuts follow their established style.
+const RING_ATTIRE={
+ rex:['trunks','#252a31','#b8bdc1'],mara:['tights','#841b78','#e48bbe'],lyra:['singlet','#812c9a','#24c8b6'],brick:['singlet','#782a3e','#d5a2a1'],
+ dax:['tights','#28353c','#a59878'],red:['singlet','#862d36','#d3a18f'],imani:['singlet','#a01e35','#d5a63b'],aisha:['singlet','#252c39','#d12d39','gloves'],nikita:['tights','#26232d','#d82b45','wrap'],
+ kofi:['singlet','#155d92','#ebbd32'],bao:['singlet','#39376e','#e5e5df','tape'],ivo:['singlet','#28375d','#bac4ca','wrap'],rina:['tights','#59418a','#e6dfd8'],theo:['trunks','#383a40','#9aa0aa'],gideon:['trunks','#23456b','#a4b4c7'],emmett:['trunks','#39376b','#c2c2cf'],
+ jun:['tights','#327e7d','#f1eae0','tape'],tomasash:['trunks','#373944','#e6ddd1','leftTape'],kezia:['singlet','#52663d','#c2b68b'],marisol:['singlet','#248c91','#b6e7dd'],winnie:['singlet','#674994','#cfbfdc'],zane:['singlet','#49683e','#b1c3a3'],cleo:['singlet','#9e2e43','#c9c8ce'],liya:['tights','#25262d','#c9a34c'],nadia:['tights','#68418f','#e7bd70'],ash:['singlet','#24262d','#767b85'],iris:['tights','#4f4864','#794567','wrap']
+};
+const MANAGER_ATTIRE={
+ iron:['open','#765034','#e4d4bb'],coastal:['blouse','#79383c','#e8d6b9'],northern:['tie','#353038','#8e3e3c'],eastbank:['open','#645038','#e6c9a1'],meridian:['roll','#66503f','#29262a'],redwood:['open','#594337','#ded2c1'],
+ 'player-manager-01':['tie','#81623e','#742e42'],'player-manager-04':['blouse','#882c40','#eee2d3'],'player-manager-05':['leather','#302938','#aab0b7'],'player-manager-13':['tie','#786137','#9c3b40']
+};
+function ringAttire(worker,look,covered){
+ const chosen=RING_ATTIRE[worker.id],brief=String(worker.appearance_brief||'').toLowerCase();
+ const style=String(worker.style||'').toLowerCase(),cut=chosen?.[0]||(/singlet/.test(brief)?'singlet':/trunks/.test(brief)?(covered?'twoPiece':'trunks'):/tights/.test(brief)?'tights':/heavy|brawl|power/.test(style)?'singlet':/technical|spectacle|aerial/.test(style)?'tights':covered?'twoPiece':'trunks');
+ return {cut,base:chosen?.[1]||null,trim:chosen?.[2]||null,wrist:chosen?.[3]||(/gloves/.test(brief)?'gloves':/left wrist/.test(brief)?'leftTape':/tape|wrap/.test(brief)?'tape':'band'),authored:!!chosen};
+}
+function applyPortraitCloth(look,cloth){
+ if(!look||!cloth||!/^#[0-9a-f]{6}$/i.test(cloth.base||''))return false;
+ // Curated ring colours differ intentionally from some entrance jackets.
+ // Keep them; use sampled clothing for the remaining cast and managers
+ // without an individually authored outfit.
+ if(look.attire?.authored)return false;
+ look.base=cloth.base;
+ if(/^#[0-9a-f]{6}$/i.test(cloth.trim||''))look.trim=cloth.trim;
+ look.clothSource='displayed portrait';
+ return true;
+}
 function wrestlerLook(worker,side,state=null,engine=window.OfficeMatch){
  const portraits=window.OfficePortraits,model={...worker,key:'wrestler:'+worker.id,type:'wrestler'};
  let look=null;try{look=portraits?.getLook(model);}catch(_){}
  const get=(key,fallback)=>portraits?.OPTIONS?.[key]?.find(([id])=>id===look?.[key])?.[1]||fallback;
  let kg=75;try{kg=engine?.scout(worker,worker,'story',0)?.you?.kg||75;}catch(_){}
- const portrait=portraits?.portraitCell?.(model,state)||null;
- return {id:worker.id,base:get('gearColor',side==='w'?'#b89955':'#82505c'),skin:get('complexion','#c99273'),hair:get('hairColor','#3c2b29'),hairStyle:look?.hair||'crop',beard:look?.beard,mask:look?.headwear==='mask',presentation:look?.presentation,covered:window.OfficeData?.divisionOf?.(worker.id)==='women',build:Math.max(.83,Math.min(1.25,kg/82)),face:look?.face,gearStyle:look?.gear,headwear:look?.headwear,accessory:look?.accessory,scars:look?.scars,portraitPath:portrait?.fileUrl||null,ageBand:portrait?.band||null,skinSource:'appearance palette'};
+ const portrait=portraits?.portraitCell?.(model,state)||null,covered=window.OfficeData?.divisionOf?.(worker.id)==='women',attire=ringAttire(worker,look,covered);
+ return {id:worker.id,attire,trim:attire.trim,base:attire.base||get('gearColor',side==='w'?'#b89955':'#82505c'),skin:get('complexion','#c99273'),hair:get('hairColor','#3c2b29'),hairStyle:look?.hair||'crop',beard:look?.beard,mask:look?.headwear==='mask',presentation:look?.presentation,covered,build:Math.max(.83,Math.min(1.25,kg/82)),face:look?.face,gearStyle:look?.gear,headwear:look?.headwear,accessory:look?.accessory,scars:look?.scars,portraitPath:portrait?.fileUrl||null,ageBand:portrait?.band||null,skinSource:'appearance palette'};
 }
 // The manager's portrait identity is the same key used by the roster UI.
 function managerLook(side,identity={},teamId=null,state=null){
  const portraits=window.OfficePortraits,n=Number.isInteger(identity.portrait)&&identity.portrait>=0&&identity.portrait<16?identity.portrait:0;
  const key=side==='w'?'player-manager-'+String(n+1).padStart(2,'0'):teamId?'manager:'+teamId:null;
- const portrait=key?portraits?.portraitCell?.({key},state):null;
- return {skin:'#c59a77',base:side==='w'?'#4b5968':'#59454c',hair:'#40332d',hairStyle:'crop',build:.92,covered:true,portraitKey:key,portraitPath:portrait?.fileUrl||null,ageBand:portrait?.band||null,skinSource:'appearance palette'};
+ const portrait=key?portraits?.portraitCell?.({key},state):null,chosen=MANAGER_ATTIRE[side==='w'?key:teamId];
+ return {attire:{cut:chosen?.[0]||'open',authored:!!chosen},trim:chosen?.[2]||null,skin:'#c59a77',base:chosen?.[1]||(side==='w'?'#4b5968':'#59454c'),hair:'#40332d',hairStyle:'crop',build:.92,covered:true,portraitKey:key,portraitPath:portrait?.fileUrl||null,ageBand:portrait?.band||null,skinSource:'appearance palette'};
 }
-window.OfficeRingLabShared=Object.freeze({wrestlerLook,managerLook,cameraEnvelope,pinCameraStrength,namedFinishCue,cameraTransform,crowdFlashPoint,drawCrowdFlash,softenEnvironment,venueProfile,venueSeats,spectatorRandom,seating,crowdMood,crowdPose,crowdMix,crowdCue,venueArchitecture,shadeVenue,paintSpectator,environmentShape,environmentPaint});
+window.OfficeRingLabShared=Object.freeze({wrestlerLook,managerLook,applyPortraitCloth,cameraEnvelope,pinCameraStrength,namedFinishCue,cameraTransform,crowdFlashPoint,drawCrowdFlash,softenEnvironment,venueProfile,venueSeats,spectatorRandom,seating,crowdMood,crowdPose,crowdMix,crowdCue,venueArchitecture,shadeVenue,paintSpectator,environmentShape,environmentPaint});
 window.OfficeRingLabRender=function boot(live,fail,auditOnly=false){
 const E=window.OfficeMatch,G=E.GRAPH,A=G.A,nodes=Object.values(A),canvas=$('arena'),ctx=canvas.getContext('2d');ctx.imageSmoothingEnabled=false;
 let M={p:{id:'crown',name:'North Crown',reach:57},crowd:55},audience=seating(M);
@@ -2356,16 +2385,16 @@ function paintPortraitHead(s,look){
 }
 function wrestler(s,side,look=null,name=null,options={}){
  const gear=look?.base||(side==='w'?'#b99447':'#4f769e'),skin=look?.skin||(side==='w'?'#c99976':'#b47c5c'),hair=look?.hair||(side==='w'?'#443026':'#27242a'),edge='#24222a';
- const build=clamp(look?.build||1,.83,1.25),width=Math.round(11*build),leg=Math.round(5*build),arm=Math.round(4*build),full=look?.presentation==='female'||look?.covered===true||build>1.12;
+ const build=clamp(look?.build||1,.83,1.25),width=Math.round(11*build),leg=Math.round(5*build),arm=Math.round(4*build),covered=look?.covered===true||(!look?.portraitPath&&look?.presentation==='female'),cut=look?.attire?.cut||(covered?'twoPiece':'trunks'),full=covered||cut==='singlet'||cut==='twoPiece',trim=look?.trim||shade(gear,38),wristStyle=look?.attire?.wrist||'band';
  const between=(a,b,t)=>V(mix(a.x,b.x,t),mix(a.y,b.y,t));
  const torso=(a,b,c,w)=>line(a.x,a.y,b.x,b.y,c,w);
  ellipse(s.ground.x,s.ground.y+3,Math.round(10*build),3,'rgba(12,17,28,.4)');
  const waist=between(s.hip,s.shoulder,.33),chest=between(s.hip,s.shoulder,.55),shoulderWidth=width+2,waistWidth=width-1;
  const drawLeg=(l,far)=>{
   const tone=far?shade(skin,-22):skin,boot=shade(gear,far?-38:-22),knee=l[1],foot=l[2];
-  drawLimb(l,tone,leg);ellipse(knee.x,knee.y,leg*.56,leg*.57,edge);ellipse(knee.x,knee.y,leg*.4,leg*.4,shade(gear,far?-30:-10));
+  drawLimb(l,cut==='tights'?shade(gear,far?-19:0):tone,leg);if(cut==='tights')torso(between(l[0],knee,.2),between(l[0],knee,.85),trim,1);ellipse(knee.x,knee.y,leg*.56,leg*.57,edge);ellipse(knee.x,knee.y,leg*.4,leg*.4,shade(gear,far?-30:-10));
   const cuff=between(knee,foot,.33);torso(cuff,foot,edge,leg+2);torso(cuff,foot,boot,leg);
-  torso(cuff,between(knee,foot,.5),shade(gear,12),leg);
+  torso(cuff,between(knee,foot,.5),trim,leg);
   // The sole follows the animated shin, including inverted and aerial poses.
   const dx=foot.x-knee.x,dy=foot.y-knee.y,len=Math.hypot(dx,dy)||1,nx=-dy/len*s.r.face,ny=dx/len*s.r.face;
   torso(V(foot.x-nx*1.5,foot.y-ny*1.5),V(foot.x+nx*3,foot.y+ny*3),edge,leg+1);
@@ -2374,18 +2403,25 @@ function wrestler(s,side,look=null,name=null,options={}){
  const drawArm=(a,far)=>{
   const tone=far?shade(skin,-22):skin;
   drawLimb(a,tone,arm);const hand=a[2],wrist=between(a[1],hand,.68);
-  torso(wrist,hand,far?shade(gear,-25):shade(gear,10),arm);
-  ellipse(hand.x,hand.y,arm*.57,arm*.57,edge);ellipse(hand.x,hand.y,arm*.39,arm*.39,tone);
+  const taped=wristStyle==='tape'||wristStyle==='leftTape'&&far,glove=wristStyle==='gloves';
+  torso(wrist,hand,taped?'#e3dfd4':wristStyle==='wrap'?'#292630':far?shade(gear,-25):trim,arm);
+  ellipse(hand.x,hand.y,arm*.57,arm*.57,edge);ellipse(hand.x,hand.y,arm*.39,arm*.39,glove?trim:tone);
  };
  drawLeg(s.legs[0],true);drawArm(s.arms[0],true);
  // Tapered shoulders and waist, not a single cylindrical body stroke.
  torsoPanel(s.hip,s.shoulder,width+2,shoulderWidth+3,edge);
  torsoPanel(s.hip,s.shoulder,width,shoulderWidth,skin);
  torsoPanel(s.hip,waist,width,waistWidth,gear);
- torsoPanel(waist,between(s.hip,s.shoulder,.41),waistWidth,waistWidth,shade(gear,22));
+ torsoPanel(waist,between(s.hip,s.shoulder,.41),waistWidth,waistWidth,trim);
  if(full){
-  torsoPanel(chest,s.shoulder,width,shoulderWidth,gear);
-  torsoPanel(between(s.hip,s.shoulder,.85),s.shoulder,shoulderWidth-1,shoulderWidth,shade(gear,22));
+  if(cut==='singlet'){
+   torsoPanel(waist,s.shoulder,waistWidth,shoulderWidth,gear);
+   const dx=s.shoulder.x-s.hip.x,dy=s.shoulder.y-s.hip.y,len=Math.hypot(dx,dy)||1,nx=-dy/len,ny=dx/len;
+   for(const sign of [-1,1])torso(V(chest.x+nx*sign*width*.35,chest.y+ny*sign*width*.35),V(s.shoulder.x+nx*sign*width*.35,s.shoulder.y+ny*sign*width*.35),trim,1);
+  }else{
+   torsoPanel(chest,s.shoulder,width,shoulderWidth,gear);
+   torsoPanel(between(s.hip,s.shoulder,.85),s.shoulder,shoulderWidth-1,shoulderWidth,trim);
+  }
  }else{
   torsoPanel(chest,between(s.hip,s.shoulder,.83),width-3,shoulderWidth-3,shade(skin,14));
  }
