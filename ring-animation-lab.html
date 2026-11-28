@@ -115,7 +115,7 @@ if(params.get('frame')!=='1'){
   if(!cache.has(d.path))cache.set(d.path,new Promise(resolve=>{const img=new Image();img.onload=()=>{try{resolve(samplePortrait(img))}catch(_){resolve(null)}};img.onerror=()=>resolve(null);img.src=d.path;}));
   cache.get(d.path).then(skin=>{if(!skin)cache.delete(d.path);e.source.postMessage({type:'ring-skin-result',token:d.token,skin},'*');});
  });
- frame.src='ring-animation-lab.html?frame=1'+(live?'&view=match':'')+'&rev=630';return
+ frame.src='ring-animation-lab.html?frame=1'+(live?'&view=match':'')+'&rev=631';return
 }
 $('lab').hidden=false;
 if(window.parent===window||window.origin!=='null'){$('error').textContent='Open the lab without the frame parameter.';return}
@@ -513,7 +513,7 @@ function state(n){if(!n)return neutral();const f=neutral(),a=f.a,d=f.d;
  if(n.zone==='mat'){if(n.down==='d')Object.assign(d,R(20,8,0,'flat',-1));else if(n.down==='a')Object.assign(a,R(-20,8,0,'flat',1));else {Object.assign(a,R(-18,2,0,'kneel',1));Object.assign(d,R(18,5,0,'seated',-1));}}
  if(n.zone==='top'){Object.assign(a,R(83,-39,20,'crouch',-1));Object.assign(d,R(32,3,0,'guard',1));}
  if(n.zone==='corner'){Object.assign(a,R(58,-20,0,'guard',1));Object.assign(d,R(90,-32,0,'sell',-1));}
- if(n.zone==='outside'){Object.assign(a,R(155,28,0,n.down==='a'?'flat':'guard',1));Object.assign(d,R(184,35,0,n.down==='d'?'flat':'guard',-1));}
+ if(n.zone==='outside'){const l=outsideLocations(n),p=(zone,i)=>l.area==='ramp'?arenaRoot(466+i*37,88+i*23,n.down===(i?'d':'a')?'flat':'guard',i?-1:1):arenaRoot(zone==='ring'?645:zone==='apron'?698:738+i*29,320+i*14,n.down===(i?'d':'a')?'flat':'guard',i?-1:1);Object.assign(a,p(l.a,0));Object.assign(d,p(l.d,1));}
  const grip=G.GRIP_ENTRY[n.id];if(grip&&n.zone==='standing'){return pair(R(-12,0,0,grip==='wrist'?'wrist':grip==='head'?'headlock':grip==='rear-waist'?'waist':'grab',1),R(12,2,0,'grab',grip==='rear-waist'?1:-1))}
  return f;
 }
@@ -753,6 +753,143 @@ function groundChoreo(anim){
  else{anim.seq=[start,...authored];anim.groundEnd=false;}
  return anim;
 }
+// Screen-space locations are derived from the arena's actual projected
+// geometry. A floor actor is not an in-ring actor merely shifted right.
+function arenaRoot(x,y,pose='guard',face=1,z=0,rot=0){
+ const p=proj(x,y);return R(p[0]-240,p[1]-146,z,pose,face,rot);
+}
+function arenaWorld(r){
+ const y=(r.y+146-11)/.45,dx=r.x/(.85+y*.00055),a=Math.abs(dx),inner=205*.63;
+ return {x:485+Math.sign(dx)*(a<=inner?a/.63:205+(a-inner)/.33),y};
+}
+function arenaZone(r){
+ const p=arenaWorld(r);
+ if(p.x>=280&&p.x<=690&&p.y>=151&&p.y<=413)return 'ring';
+ if(p.x>=266&&p.x<=704&&p.y>=141&&p.y<=438)return 'apron';
+ return 'floor';
+}
+function outsideLocations(n){
+ if(!n||n.zone!=='outside')return {a:'ring',d:'ring',area:'ring'};
+ const id=n.id;
+ if(['outside_toss','os_ropes_backdrop','floor_regroup'].includes(id))return {a:'ring',d:'floor',area:'floor'};
+ if(id==='apron_stand')return {a:'apron',d:'floor',area:'apron'};
+ if(['os_apron_knee','os_apron_ddt','os_apron_slam'].includes(id))return {a:'apron',d:'apron',area:'apron'};
+ return {a:'floor',d:'floor',area:/ramp/.test(id)?'ramp':'floor'};
+}
+function outsideChoreo(anim,event=null,lead=anim.lead){
+ const n=anim.to;if(!n||anim.officiating)return anim;
+ const start=anim.seq[0],fromA=arenaZone(start.a),fromD=arenaZone(start.d),isOutside=n.zone==='outside'||n.id==='roll_inside'||n.id==='os_count_tease';
+ if(!isOutside&&fromA==='ring'&&fromD==='ring')return anim;
+ if(!isOutside&&n.zone==='top')return anim;
+ const phys=event?.physical,other=lead==='w'?'f':'w',loc=phys?.locations?{a:phys.locations[lead],d:phys.locations[other],area:phys.area}:outsideLocations(n);
+ if(!['ring','floor','apron'].includes(loc.a)||!['ring','floor','apron'].includes(loc.d))return anim;
+ const old=anim.outsideSource||anim.seq.slice(1);anim.outsideSource=old;
+ const id=n.id,rev=!!n.reverse,blocked=!!n.blockOf,counter=!!n.counterOf,moveId=n.counterOf||n.blockOf||id;
+ const aw=arenaWorld(start.a),dw=arenaWorld(start.d);
+ const side=moveId==='os_steps'?-1:(fromD!=='ring'&&Math.abs(dw.x-485)>130?Math.sign(dw.x-485):fromA!=='ring'&&Math.abs(aw.x-485)>130?Math.sign(aw.x-485):1);
+ const x=v=>485+side*v,depth=clamp(fromD==='floor'&&dw.y>=160?dw.y:fromA==='floor'&&aw.y>=160?aw.y:320,205,382);
+ const facing=side,at=(offset,y,pose='guard',face=facing,z=0,rot=0)=>arenaRoot(x(offset),y,pose,face,z,rot);
+ const rigAt=(zone,index,pose='guard',y=depth)=>{
+  if(zone==='ring')return at(index===0?153:188,y,pose,index===0?side:-side);
+  if(zone==='apron')return at(213,y+(index===0?-13:17),pose,index===0?side:-side);
+  if(loc.area==='ramp')return arenaRoot(466+index*37,88+index*23,pose,index===0?1:-1);
+  return at(index===0?253:286,y+(index===0?-14:12),pose,index===0?side:-side);
+ };
+ const a0=rigAt(loc.a,0),d0=rigAt(loc.d,1),finishA=copy(a0),finishD=copy(d0),Ff=(t,a,d,c,stage,owner='a')=>({...F(t,a,d,c,stage),owner});
+ const endPose=(r,pose)=>{const p=copy(r);p.angles=P[pose].slice();p.z=0;p.rot=0;return p;};
+ const prep=(r,pose)=>endPose(r,pose);
+ const A=(o,y,p='guard',z=0,rot=0)=>at(o,y,p,side,z,rot),D=(o,y,p='guard',z=0,rot=0)=>at(o,y,p,-side,z,rot);
+ let seq=[],dur=1600;
+ // Crossing the ropes uses a low body under the bottom strand, or a
+ // visibly elevated trajectory over the top strand, never a standing slide.
+ const cross=(zone,which,pose='guard')=>rigAt(zone,which,pose);
+ if(blocked||counter){
+  const actor=rev?'d':'a',receiver=rev?'a':'d';
+  const aa=fromA==='ring'&&loc.a==='floor'?rigAt('ring',0,'guard'):copy(start.a),dd=copy(start.d);
+  const av=prep(aa,'crouch'),dv=prep(dd,'grab');
+  seq=[Ff(.22,av,dv,'','Attempt checked'),Ff(.52,prep(aa,rev?'sell':'guard'),prep(dd,rev?'elbow':'guard'),'','Block / reversal',actor),Ff(.78,prep(finishA,rev?'sell':'guard'),prep(finishD,rev?'guard':'sell'),'','Separate without landed attempt',actor)];
+ }else if(id==='outside_toss'||id==='os_ropes_backdrop'){
+  const y=depth,back=id==='os_ropes_backdrop';
+  seq=[Ff(.18,A(151,y,'grab'),D(184,y,'guard'),'upper-body','Drive opponent towards ropes'),Ff(.42,A(182,y,back?'crouch':'lift'),D(204,y,'tuck',17,back?100:25),'upper-body','Lift over ropes'),Ff(.64,A(190,y,'guard'),D(243,y,'fall',30,65),'','Clear top strand'),Ff(.83,A(170,y,'guard'),D(273,y,'flat'),'','Landing on ringside floor')];finishA.x=seq.at(-1).a.x;finishA.y=seq.at(-1).a.y;Object.assign(finishD,seq.at(-1).d);dur=1850;
+ }else if(id==='floor_regroup'){
+  const y=depth;
+  seq=[Ff(.20,A(115,y,'guard'),D(184,y,'sideDown'),'','Roll to the ropes'),Ff(.46,A(151,y,'guard'),D(205,y,'tuck',1),'','Slide beneath bottom rope'),Ff(.72,A(155,y,'guard'),D(245,y,'halfKneel'),'','Lower to floor')];Object.assign(finishA,seq.at(-1).a);Object.assign(finishD,seq.at(-1).d);dur=1650;
+ }else if(id==='roll_inside'||id==='os_count_tease'||(!isOutside&&loc.a==='ring'&&loc.d==='ring')){
+  const y=depth,tease=id==='os_count_tease';
+  const returning=(which,t)=>{
+   const r=which==='a'?start.a:start.d,zone=arenaZone(r),face=-side;
+   if(zone==='ring')return prep(r,'guard');
+   const o=t===0?246:t===1?213:t===2?186:151;
+   return at(o,y+(which==='a'?-12:10),t===3?'halfKneel':t===0?'crouch':'tuck',face,t===1?3:0);
+  };
+  seq=[Ff(.18,returning('a',0),returning('d',0),'','Approach apron'),
+   Ff(.38,returning('a',tease?2:1),returning('d',0),'','First wrestler under bottom rope'),
+   Ff(.58,returning('a',3),returning('d',1),'','Second wrestler climbs onto apron'),
+   Ff(.77,returning('a',3),returning('d',2),'','Both clear bottom rope'),
+   Ff(.91,prep(finishA,'halfKneel'),prep(finishD,'halfKneel'),'','Rise on canvas')];
+  dur=1900;
+  if(!isOutside){
+   // Continue the real following in-ring move, not replace it.
+   seq=seq.map(q=>({...q,t:q.t*.52}));seq.push(...old.map(q=>({...q,a:copy(q.a),d:copy(q.d),t:.52+q.t*.48})));anim.seq=[start,...seq];anim.outsideEnd=true;anim.duration=anim.desc.duration+1250;return anim;
+  }
+ }else if(id==='apron_stand'){
+  seq=[Ff(.23,A(250,depth,'grab'),D(272,depth,'guard'),'upper-body','Lead opponent to apron'),Ff(.49,A(225,depth,'plantHand'),D(243,depth+12,'grab'),'','Hands on apron'),Ff(.76,A(213,depth,'halfKneel'),D(253,depth+12,'guard'),'','Step onto apron')];dur=1700;
+ }else if(id==='ramp_approach'){
+  const midway=(r,tx,ty)=>{const p=arenaWorld(r);return arenaRoot((p.x+tx)/2,(p.y+ty)/2,'grab',1);};
+  seq=[Ff(.28,midway(start.a,466,88),midway(start.d,503,111),'upper-body','Steer along ringside aisle'),Ff(.65,arenaRoot(466,88,'grab',1),arenaRoot(503,111,'sell',-1),'upper-body','Reach entrance ramp')];dur=1900;
+ }else if(n.family==='dive'){
+  const apron=/apron_senton|cannonball/.test(id),spec=flightSpecs[id],launch=apron?213:150;
+  const [flight,spin,impact,land,standing,height]=spec;
+  const victim=D(270,depth,downPose(start.d)?'flat':'guard');
+  seq=[Ff(.18,A(apron?213:85,depth,apron?'crouch':'run'),victim,'','Approach launch point'),
+   Ff(.38,A(launch,depth,'crouch',apron?5:0),victim,'','Plant for dive'),
+   Ff(.56,A(220,depth,flight,(/suicide/.test(id)?13:29)*height,spin*.55),victim,'','Clear ropes in flight'),
+   Ff(.73,A(258,depth,impact,7,spin),D(270,depth,'fall',2),'body','Collide at ringside'),
+   Ff(.9,A(257,depth-8,land),D(286,depth+8,'flat'),'','Floor landing')];
+  Object.assign(finishA,seq.at(-1).a);Object.assign(finishD,seq.at(-1).d);dur=1800;
+ }else if(/barricade/.test(id)||id==='floor_counter'){
+  const spear=id==='os_barricade_spear',owner=rev?'d':'a',pusher=rev?D:A,target=rev?A:D;
+  const pairAt=(t,p,q,g,stage)=>Ff(t,rev?q:p,rev?p:q,g,stage,owner);
+  seq=[pairAt(.20,pusher(249,depth-8,spear?'run':'grab'),target(275,depth+4,'guard'),'','Line up at barricade'),
+   pairAt(.48,pusher(270,depth-3,spear?'pin':'grab',spear?4:0),target(295,depth+5,'fall',3),spear?'body':'upper-body','Drive into barricade'),
+   pairAt(.72,pusher(spear?310:272,depth,'kneel'),target(spear?331:312,depth+7,'flat'),'','Barricade impact'),
+   pairAt(.89,pusher(spear?310:270,depth,spear?'sideDown':'guard'),target(spear?331:310,depth+7,'sideDown'),'','Recoil from rail')];
+  Object.assign(finishA,seq.at(-1).a);Object.assign(finishD,seq.at(-1).d);dur=1800;
+ }else if(id==='os_steps'){
+  const y=414;
+  seq=[Ff(.20,A(263,365,'grab'),D(239,382,'guard'),'upper-body','Steer toward ring steps'),Ff(.49,A(251,391,'chop'),D(225,y,'fall',4),'upper-body','Drive into steps'),Ff(.74,A(260,392,'guard'),D(235,433,'flat'),'','Impact beside steps')];Object.assign(finishA,seq.at(-1).a);Object.assign(finishD,seq.at(-1).d);dur=1750;
+ }else if(id==='os_post'||id==='os_post_leg'){
+  const y=413,leg=id.endsWith('_leg');
+  seq=[Ff(.2,A(260,365,'grab'),D(239,384,'guard'),'upper-body','Position at corner post'),Ff(.48,A(244,402,leg?'crouch':'headlock'),D(220,y,leg?'seated':'sell'),leg?'leg':'head','Drive against ring post'),Ff(.73,A(248,421,leg?'kneel':'guard'),D(237,430,leg?'seated':'sideDown'),leg?'leg':'','Recoil beside post')];Object.assign(finishA,seq.at(-1).a);Object.assign(finishD,seq.at(-1).d);dur=1700;
+ }else if(id.startsWith('os_apron_')||id==='os_ropes_choke'){
+  const y=depth,ddt=id.endsWith('ddt'),slam=id.endsWith('slam'),knee=id.endsWith('knee'),choke=id==='os_ropes_choke',apronD=loc.d==='apron';
+  const target=D(apronD?213:245,y+12,knee||choke?'prone':'crouch');
+  seq=[Ff(.22,A(213,y-12,ddt?'headlock':slam?'carry':'guard'),target,ddt?'front-facelock':slam?'upper-body':'','Set at apron edge'),
+   Ff(.49,A(213,y-4,ddt?'bridge':slam?'lift':knee?'kneel':choke?'headlock':id.endsWith('kick')?'kick':'elbow',knee?9:0),D(apronD?213:242,y+9,ddt?'inverted':slam?'flat':choke?'crouch':'sell',slam?19:ddt?9:0),ddt?'front-facelock':slam?'upper-body':choke?'head':'strike','Apron contact'),
+   Ff(.77,A(213,y-12,ddt?'kneel':'guard'),D(apronD?213:257,y+14,ddt||slam||knee?'flat':'sell'),'','Recoil at edge')];
+  if(loc.a==='apron')Object.assign(finishA,seq.at(-1).a);if(apronD)Object.assign(finishD,seq.at(-1).d);dur=1700;
+ }else if(id==='os_floor_piledriver'||id==='os_ramp_suplex'){
+  const a=loc.area==='ramp'?arenaRoot(473,88,'crouch',1):A(253,depth-6,'crouch'),d=loc.area==='ramp'?arenaRoot(492,100,'tuck',-1):D(269,depth,'tuck'),piled=id.includes('piledriver');
+  const lift=prep(d,'inverted');lift.z=26;
+  seq=[Ff(.2,a,d,'front-facelock','Secure floor lift'),Ff(.48,prep(a,'lift'),lift,piled?'rear-waist':'front-facelock','Raise opponent'),Ff(.67,prep(a,piled?'seated':'bridge'),prep(d,'flat'),'','Hard floor landing'),Ff(.85,prep(a,'kneel'),prep(d,'sideDown'),'','Recover on floor')];Object.assign(finishA,seq.at(-1).a);Object.assign(finishD,seq.at(-1).d);dur=1800;
+ }else if(id==='os_crowd_brawl'){
+  seq=[Ff(.2,A(277,depth,'grab'),D(297,depth+7,'guard'),'upper-body','Move towards crowd'),Ff(.5,A(320,depth,'punch'),D(345,depth+6,'sell'),'strike','Exchange beyond barrier'),Ff(.78,A(330,depth+5,'sell'),D(349,depth-4,'punch'),'strike','Return strike','d')];Object.assign(finishA,seq.at(-1).a);Object.assign(finishD,seq.at(-1).d);
+ }else{
+  const pose=id==='os_floor_chop'?'chop':id==='os_headbutt'?'headbutt':'elbow';
+  seq=[Ff(.20,prep(a0,'crouch'),d0,'','Close on floor'),Ff(.52,prep(a0,pose),prep(d0,'sell'),'strike','Ringside strike'),Ff(.80,prep(a0,'guard'),prep(d0,'sell'),'','Ringside reaction')];
+ }
+ // Honour the engine destination; preserve the final specific pose when
+ // it is on the required surface, rather than snapping to a fixed spot.
+ const last=seq.at(-1);
+ for(const [key,sideKey,target] of [['a',lead,finishA],['d',other,finishD]]){
+  const q=last[key],zone=loc[key];
+  if(arenaZone(q)===zone)Object.assign(target,copy(q));
+  else if(arenaZone(target)!==zone)Object.assign(target,rigAt(zone,key==='a'?0:1));
+  if(event?.down===sideKey||(!event&&n.down===(rev?(key==='a'?'d':'a'):key)))Object.assign(target,endPose(target,'flat'));
+ }
+ seq.push(Ff(1,finishA,finishD,phys?.grip||'','Actual destination',rev?'d':'a'));
+ anim.seq=[start,...seq];anim.duration=dur;anim.outsideEnd=true;return anim;
+}
 function build(from,to,lead='w'){
  const desc=descriptor(to),src=state(from),end=state(to),reversed=!!to.reverse;
  let frames=desc&&core(desc.clip,desc.grip);
@@ -783,7 +920,7 @@ function build(from,to,lead='w'){
  }
  // Runtime block outcomes never display a landed version of the attempted move.
  const seq=[F(0,src.a,src.d,G.GRIP_ENTRY[from?.id]||'','Previous state'),...frames,{...F(1,end.a,end.d,G.GRIP_ENTRY[to.id]||'','Destination state'),owner:reversed?'d':'a'}];
- return groundChoreo({from,to,lead,reversed,desc,seq,duration:desc.duration});
+ return outsideChoreo(groundChoreo({from,to,lead,reversed,desc,seq,duration:desc.duration}));
 }
 function interp(a,b,t){return{x:mix(a.x,b.x,t),y:mix(a.y,b.y,t),z:mix(a.z,b.z,t),rot:mix(a.rot,b.rot,t),face:t<.5?a.face:b.face,angles:a.angles.map((v,i)=>mix(v,b.angles[i],t))}}
 // Impact cues are derived from authored contact/landing keyframes, not
@@ -935,9 +1072,13 @@ function uprightPair(a,d){
 }
 function bodyGap(a,d){return Math.abs(a.hip.x-d.hip.x);}
 function limitRoot(r,original,dx,dy){
- const z=original.x>143?'outside':original.x>108?'apron':'ring',lo=z==='outside'?144:z==='apron'?109:-105,hi=z==='outside'?198:z==='apron'?143:108;
- // Keep the authored zone, including pre-existing edge coordinates.
- r.x=clamp(original.x+dx,Math.min(lo,original.x),Math.max(hi,original.x));r.y=clamp(original.y+dy,Math.min(-90,original.y),Math.max(43,original.y));
+ const zone=arenaZone(original),candidate=copy(original);candidate.x=clamp(original.x+dx,-224,224);candidate.y=clamp(original.y+dy,-125,110);
+ if(arenaZone(candidate)!==zone){
+  // Project a correction only within the original surface, not through ropes.
+  let lo=0,hi=1;for(let i=0;i<12;i++){const t=(lo+hi)/2,q={...original,x:mix(original.x,candidate.x,t),y:mix(original.y,candidate.y,t)};if(arenaZone(q)===zone)lo=t;else hi=t;}
+  candidate.x=mix(original.x,candidate.x,lo);candidate.y=mix(original.y,candidate.y,lo);
+ }
+ r.x=candidate.x;r.y=candidate.y;
 }
 function resolveFrame(f,clip=''){
  clip=f.contactClip||clip;
@@ -1062,7 +1203,7 @@ function handoverStart(anim,previous,swap){
  start.contact=previous.contact||'';start.strength=previous.strength??1;
  start.owner=swap?((previous.owner||'a')==='a'?'d':'a'):(previous.owner||'a');
  start.contactClip=previous.contactClip;
- if(!anim.officiating){anim.duration=anim.desc.duration;groundChoreo(anim);}
+ if(!anim.officiating){anim.duration=anim.desc.duration;anim.outsideEnd=false;groundChoreo(anim);outsideChoreo(anim);}
 }
 let anim=null,progress=0,playing=false,last=0;
 function fillSelect(el,values,preferred){el.replaceChildren();for(const n of values){const o=document.createElement('option');o.value=n.id;o.textContent=title(n)+' · '+n.id;el.append(o)}if(values.some(n=>n.id===preferred))el.value=preferred}
@@ -1089,12 +1230,12 @@ function audit(){
  $('coverageText').textContent=custom+' custom-node mappings, '+shared+' shared-node mappings. '+covered+' of '+edges+' authored edges compose a clip. '+invalid+' non-finite sampled poses. '+contactReview+' of '+contactSamples+' sampled contact poses exceed 2 px after bounded correction (before correction: '+rawReview+'; '+contactEdges+' edges need review). '+(missing.length?'Unmapped nodes: '+missing.join(', '):'No unmapped graph nodes.')+' Visual quality is not assessed by this check.';
  return{nodes:nodes.length,edges,custom,shared,covered,invalid,contactSamples,contactReview,rawReview,contactEdges,maxShift,missing};
 }
-window.RingAnimationLab={descriptor,build,at,audit,skeleton,contactSolve,resolveFrame,wrestler,presentationFrame,bridgePose,handoverStart,pinKind,pinFrames,impactCues,fatiguePose,matPose,R,neutral};
+window.RingAnimationLab={descriptor,build,at,audit,skeleton,contactSolve,resolveFrame,wrestler,presentationFrame,bridgePose,handoverStart,pinKind,pinFrames,impactCues,fatiguePose,matPose,outsideChoreo,arenaZone,R,neutral};
 function draw(now){
  if(playing&&anim){if(last)progress+=Math.min(80,now-last)*Number($('speed').value)/anim.duration;last=now;if(progress>=1){if($('loop').checked)progress=0;else{progress=1;playing=false;$('pause').textContent='Resume'}}}
  backdrop(now);const f=anim?at(anim,progress):neutral(),resolved=resolveFrame(f,anim?.desc.clip),{a,d,residual:err}=resolved;
  const lead=anim?.lead||'w';const arr=[{s:a,side:lead},{s:d,side:other(lead)}].sort((a,b)=>a.s.ground.y-b.s.ground.y);
- const inside=q=>q.s.ground.x>=100&&q.s.ground.x<=380&&q.s.ground.y<=196;
+ const inside=q=>arenaZone(q.s.r)==='ring';
  for(const q of arr.filter(inside))wrestler(q.s,q.side);frontRopes();for(const q of arr.filter(q=>!inside(q)))wrestler(q.s,q.side);
  if(anim){$('stage').textContent=f.stage;$('elapsed').textContent=(anim.duration*progress/1000).toFixed(2)+' s';$('scrub').value=String(Math.round(progress*1000));$('contact').textContent=f.contact?'Contact target: '+f.contact+' · '+(f.contact==='strike'?'nearest limb distance ':'reach residual ')+err.toFixed(1)+' px (raw '+resolved.raw.toFixed(1)+')'+(err>2?' — review':''):'No active contact constraint';}
  requestAnimationFrame(draw);
@@ -1349,7 +1490,7 @@ function snapshot(e){
  $('physical').textContent='Zones: '+(p.locations?.w||e.position||'unknown')+' / '+(p.locations?.f||e.position||'unknown')+(p.grip?' • '+p.grip:'')+(e.down?' • '+(e.down==='w'?M.w.short:M.f.short)+' down':'');
  $('control').textContent=s==='w'?M.w.short:s==='f'?M.f.short:'Neutral';
 }
-function fitEndpoint(anim,e,lead){const end=anim.seq.at(-1);for(const [key,side] of [['a',lead],['d',lead==='w'?'f':'w']]){const zone=e.physical?.locations?.[side],p=end[key];if(zone==='floor'){p.x=side===lead?153:184;p.y=e.physical?.area==='ramp'?-65:30;p.z=0;}else if(zone==='apron'){p.x=side===lead?116:137;p.y=26;p.z=0;}else if(zone==='top'){p.x=side===lead?82:94;p.y=-39;p.z=20;}else if(zone==='ring'&&p.x>108){p.x=side===lead?-22:22;p.y=4;p.z=0;}if(e.down===side&&zone!=='top'&&!anim.officiating){if(!anim.groundEnd||(!rig.matPose(p)&&!(anim.to.family==='submission'&&p.z>2&&end.contact))){p.angles=rig.R(0,0,0,'flat').angles;p.z=0;}}}if(e.physical&&'grip' in e.physical&&!anim.officiating)end.contact=e.physical.grip||'';}
+function fitEndpoint(anim,e,lead){const end=anim.seq.at(-1);for(const [key,side] of [['a',lead],['d',lead==='w'?'f':'w']]){const zone=e.physical?.locations?.[side],p=end[key];if(anim.outsideEnd&&rig.arenaZone(p)===zone){/* retain authored surface endpoint */}else if(zone==='floor'){p.x=side===lead?153:184;p.y=e.physical?.area==='ramp'?-65:30;p.z=0;}else if(zone==='apron'){p.x=side===lead?116:137;p.y=26;p.z=0;}else if(zone==='top'){p.x=side===lead?82:94;p.y=-39;p.z=20;}else if(zone==='ring'&&p.x>108){p.x=side===lead?-22:22;p.y=4;p.z=0;}if(e.down===side&&zone!=='top'&&!anim.officiating){if(!anim.groundEnd||(!rig.matPose(p)&&!(anim.to.family==='submission'&&p.z>2&&end.contact))){p.angles=rig.R(0,0,0,'flat').angles;p.z=0;}}}if(e.physical&&'grip' in e.physical&&!anim.officiating)end.contact=e.physical.grip||'';}
 function rigFrameAt(now){
  return rig.at(rigAnim,Math.max(0,Math.min(1,((rigPausedAt??now)-rigStart)/rigDuration)));
 }
@@ -1389,6 +1530,7 @@ function eventFrame(e){
   if(next){
    if(rigAnim){rig.handoverStart(next,rigFrameAt(now),rigLead!==lead);}
    else{rig.handoverStart(next,{a:capturePresentation(lead,now),d:capturePresentation(lead==='w'?'f':'w',now),contact:'',strength:0},false);}
+   rig.outsideChoreo(next,e,lead);
    rigAnim=next;rigStart=now;rigPausedAt=paused?now:null;rigDuration=rigAnim.duration/Number($('speed').value);rigLead=lead;
    fitEndpoint(rigAnim,e,lead);rigAnim.impacts=rig.impactCues(rigAnim,n,e);rigAnim.condition={a:visualCondition[lead],d:visualCondition[otherSide(lead)]};rigHeld=rig.at(rigAnim,1);
   }else releaseRig(now);
@@ -1691,7 +1833,7 @@ function refereeTarget(a,d,check,outside=false){
  const center=check?d.shoulder:{x:(a.hip.x+d.hip.x)/2,y:(a.ground.y+d.ground.y)/2};
  const pts=[a.hip,a.shoulder,a.head,...a.legs.flat(),d.hip,d.shoulder,d.head,...d.legs.flat()];
  const radius=check?29:48;
- const minX=outside?390:117,maxX=outside?445:363,minY=outside?40:94,maxY=outside?220:184;
+ const left=outside&&d.ground.x<240,minX=outside?(left?35:390):117,maxX=outside?(left?90:445):363,minY=outside?40:94,maxY=outside?220:184;
  let best=null;
  for(const [dx,dy] of [[0,1],[1,.55],[-1,.55],[1,-.55],[-1,-.55],[0,-1],[1,0],[-1,0]]){
   const x=Math.max(minX,Math.min(maxX,center.x+dx*radius)),y=Math.max(minY,Math.min(maxY,center.y+dy*radius));
@@ -1724,7 +1866,7 @@ function officialView(now,frame,resolved){
  if(kind==='tap'){const v=M.graph?.outcome?.winner;if(v==='w'||v==='f')side=v;}
  const a=side===rigLead?resolved.a:resolved.d,d=side===rigLead?resolved.d:resolved.a;
  const check=['pin','submission','tap','escape','break'].includes(kind);
- const outside=check&&d.ground.x>380&&M?.o?.stip==='anywhere';
+ const outside=check&&rig.arenaZone(d.r)==='floor'&&M?.o?.stip==='anywhere';
  let target=refereeTarget(a,d,check,outside);
  if(cornerAction?.kind==='distract'&&now-cornerAction.at<cornerAction.span){const c=cornerActors[cornerAction.key];if(c?.visible){const p=point(c.x,c.y);target={x:Math.max(117,Math.min(363,p[0])),y:Math.max(94,Math.min(184,p[1]))};kind='watch';count=0;}}
  if(cornerAction?.kind==='refbump'&&now-cornerAction.at<cornerAction.span&&!cornerAction.replace){kind='down';count=0;}
@@ -1882,7 +2024,7 @@ function draw(now){
  const frame=rigFrameAt(clock),resolved=rig.resolveFrame(frame,rigAnim.desc.clip),items=[{s:resolved.a,side:rigLead},{s:resolved.d,side:rigLead==='w'?'f':'w'}].sort((a,b)=>a.s.ground.y-b.s.ground.y);
  const ref=officialView(clock,frame,resolved),paint=q=>q.ref?drawOfficial(q.ref):rig.wrestler(q.s,q.side,world[q.side].look,M[q.side].short);
  items.push({ref,s:{ground:{x:ref.x,y:ref.y}}});items.sort((a,b)=>a.s.ground.y-b.s.ground.y);
- const inRing=q=>q.ref?!q.ref.outside:q.s.ground.x>=100&&q.s.ground.x<=380&&q.s.ground.y<=196;
+ const inRing=q=>q.ref?!q.ref.outside:rig.arenaZone(q.s.r)==='ring';
  for(const q of items.filter(inRing))paint(q);drawImpactCue(rigAnim,clock,resolved);frontRopes();for(const q of items.filter(q=>!inRing(q)))paint(q);for(const a of arr.filter(a=>a.teamSide&&!behind(a)))actor(a,clock);
  }else{for(const a of arr.filter(inside))actor(a,clock);frontRopes();for(const a of arr.filter(a=>!behind(a)&&!inside(a)))actor(a,clock);}
  if(speech&&world[speech.side].visible&&!world[speech.side].leaving){const a=world[speech.side],p=point(a.x,a.y);const x=Math.max(78,Math.min(298,p[0]-52)),y=Math.max(50,p[1]-59);rect(x,y,104,14,'#14223c');rect(x,y,104,1,'#f1ce76');label(M[speech.side].short+' SPEAKS',x+52,y+10,'#f1ce76',8);}
