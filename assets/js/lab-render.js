@@ -2503,7 +2503,56 @@ function paintPortraitHead(s,look){
 function skinLighting(hex){
  const rgb=[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16));
  const mixTo=(target,t)=>'#'+rgb.map((c,i)=>Math.round(c+(target[i]-c)*t).toString(16).padStart(2,'0')).join('');
- return {base:hex,shadow:mixTo([0,0,0],.19),light:mixTo([255,226,195],.16),mid:mixTo([255,226,195],.065)};
+ return {base:hex,shadow:mixTo([0,0,0],.19),deep:mixTo([0,0,0],.32),light:mixTo([255,226,195],.20),mid:mixTo([255,226,195],.085)};
+}
+// Paint tapered, rounded muscle groups along the existing bones. Widths
+// are visual only; the solver still owns every joint and contact point.
+function contourSegment(a,b,width,kind,tones,far=false,bulk=1){
+ const dx=b.x-a.x,dy=b.y-a.y,len=Math.hypot(dx,dy);
+ if(len<.01){ellipse(a.x,a.y,width*.5,width*.5,far?tones.shadow:tones.base);return;}
+ const nx=-dy/len,ny=dx/len;
+ const point=(t,w)=>V(a.x+dx*t+nx*w,a.y+dy*t+ny*w);
+ const upper=kind==='upper',r=width*.5;
+ const profile=upper?[[0,.77],[.26,1.04*bulk],[.56,1.0*bulk],[.83,.81],[1,.68]]:[[0,.79],[.30,.94],[.61,.77],[1,.59]];
+ const shape=(offset=0)=>[...profile.map(([t,k])=>point(t,r*k+offset)),...profile.slice().reverse().map(([t,k])=>point(t,-r*k-offset))].map(p=>[p.x,p.y]);
+ poly(shape(.65),'#24222a');poly(shape(),far?tones.shadow:tones.base);
+ // A lit plane and a narrow shaded plane follow the bone, not the
+ // screen axes. Keep them inside the contour even on thin forearms.
+ const lit=far?tones.base:tones.light,dark=far?tones.deep:tones.shadow;
+ const sign=nx<0?-1:1;
+ const band=(side,color,amount)=>{
+  const q=[[.13,.46],[.34,.78],[.64,.63],[.87,.35]];
+  poly([...q.map(([t,k])=>point(t,side*r*k)),...q.slice().reverse().map(([t,k])=>point(t,side*r*k*amount))].map(p=>[p.x,p.y]),color);
+ };
+ band(sign,dark,.36);band(-sign,lit,.40);
+}
+function skinLimb(pts,width,tones,far,bulk){
+ contourSegment(pts[0],pts[1],width,'upper',tones,far,bulk);
+ contourSegment(pts[1],pts[2],width*.94,'lower',tones,far,1);
+ ellipse(pts[1].x,pts[1].y,width*.32,width*.30,far?tones.shadow:tones.mid);
+}
+function torsoAnatomy(s,p,tones,covered,cut,gear){
+ const dx=s.shoulder.x-s.hip.x,dy=s.shoulder.y-s.hip.y,len=Math.hypot(dx,dy)||1,nx=-dy/len,ny=dx/len;
+ const point=(t,across)=>V(s.hip.x+dx*t+nx*across,s.hip.y+dy*t+ny*across);
+ const patch=(pts,color)=>poly(pts.map(([t,x])=>{const q=point(t,x);return [q.x,q.y]}),color);
+ const w=p.waist*.5,ch=p.shoulder*.5,sign=nx<0?-1:1;
+ const naked=!covered&&cut!=='singlet'&&cut!=='twoPiece';
+ // Side planes lend volume to the ribcage under skin or close-fitting gear.
+ if(cut==='singlet'){
+  patch([[.43,sign*w*.78],[.68,sign*ch*.82],[.93,sign*ch*.84],[.93,sign*ch*.50],[.64,sign*w*.37]],shade(gear,-16));
+  patch([[.53,-sign*w*.55],[.88,-sign*ch*.76],[.92,-sign*ch*.42],[.66,-sign*w*.25]],shade(gear,12));
+  return;
+ }
+ if(!naked)return;
+ patch([[.43,sign*w*.78],[.69,sign*ch*.86],[.93,sign*ch*.88],[.88,sign*ch*.53],[.62,sign*w*.43]],tones.shadow);
+ const strong=p.type==='power'||p.type==='athletic';
+ // Separate the pectoral planes; narrower and softer on lean/stocky
+ // bodies. Never draw anatomy over covered chests or garment trim.
+ for(const d of [-1,1]){
+  patch([[.88,d*ch*.12],[.91,d*ch*.72],[.72,d*ch*.69],[.67,d*ch*.19]],d===sign?tones.mid:tones.light);
+  if(strong)patch([[.68,d*ch*.16],[.69,d*ch*.66],[.64,d*ch*.48],[.63,d*ch*.15]],tones.shadow);
+ }
+ if(strong){for(const d of [-1,1])patch([[.58,d*w*.12],[.60,d*w*.51],[.48,d*w*.48],[.46,d*w*.15]],tones.mid);}
 }
 function wrestler(s,side,look=null,name=null,options={}){
  const gear=look?.base||(side==='w'?'#b99447':'#4f769e'),skin=look?.skin||(side==='w'?'#c99976':'#b47c5c'),hair=look?.hair||(side==='w'?'#443026':'#27242a'),edge='#24222a';
@@ -2515,9 +2564,10 @@ function wrestler(s,side,look=null,name=null,options={}){
  const waist=between(s.hip,s.shoulder,.33),chest=between(s.hip,s.shoulder,.55),shoulderWidth=p.shoulder,waistWidth=p.waist;
  const drawLeg=(l,far)=>{
   const tone=far?tones.shadow:skin,boot=shade(gear,far?-38:-22),knee=l[1],foot=l[2];
-  drawLimb(l,cut==='tights'?shade(gear,far?-19:0):tone,leg);
-  // Broader upper thighs on power and stocky frames; endpoints remain fixed.
-  if(p.type==='power'||p.type==='stocky')torso(l[0],between(l[0],knee,.65),cut==='tights'?shade(gear,far?-19:0):tone,leg+.6);if(cut==='tights')torso(between(l[0],knee,.2),between(l[0],knee,.85),trim,1);ellipse(knee.x,knee.y,leg*.56,leg*.57,edge);ellipse(knee.x,knee.y,leg*.4,leg*.4,shade(gear,far?-30:-10));
+  const bulk=p.type==='power'||p.type==='stocky'?1.12:1;
+  if(cut==='tights'){const fabric={base:gear,shadow:shade(gear,-19),deep:shade(gear,-29),light:shade(gear,18),mid:shade(gear,8)};skinLimb(l,leg,fabric,far,bulk);torso(between(l[0],knee,.2),between(l[0],knee,.85),trim,1);}
+  else skinLimb(l,leg,tones,far,bulk);
+  ellipse(knee.x,knee.y,leg*.48,leg*.46,edge);ellipse(knee.x,knee.y,leg*.37,leg*.35,shade(gear,far?-30:-10));
   const cuff=between(knee,foot,.33);torso(cuff,foot,edge,leg+2);torso(cuff,foot,boot,leg);
   torso(cuff,between(knee,foot,.5),trim,leg);
   // The sole follows the animated shin, including inverted and aerial poses.
@@ -2527,10 +2577,10 @@ function wrestler(s,side,look=null,name=null,options={}){
  };
  const drawArm=(a,far)=>{
   const tone=far?tones.shadow:skin;
-  drawLimb(a,tone,arm);if(p.type==='power')torso(a[0],between(a[0],a[1],.7),tone,arm+.8);const hand=a[2],wrist=between(a[1],hand,.68);
+  skinLimb(a,arm,tones,far,p.type==='power'?1.18:p.type==='stocky'?1.09:1);const hand=a[2],wrist=between(a[1],hand,.68);
   const taped=wristStyle==='tape'||wristStyle==='leftTape'&&far,glove=wristStyle==='gloves';
   torso(wrist,hand,taped?'#e3dfd4':wristStyle==='wrap'?'#292630':far?shade(gear,-25):trim,arm);
-  ellipse(hand.x,hand.y,arm*.57,arm*.57,edge);ellipse(hand.x,hand.y,arm*.39,arm*.39,glove?trim:tone);
+  ellipse(hand.x,hand.y,arm*.55,arm*.52,edge);ellipse(hand.x,hand.y,arm*.42,arm*.40,glove?trim:tone);if(!glove&&!far)ellipse(hand.x-.35,hand.y-.3,arm*.16,arm*.15,tones.light);
  };
  drawLeg(s.legs[0],true);drawArm(s.arms[0],true);
  // Tapered shoulders and waist, not a single cylindrical body stroke.
@@ -2547,9 +2597,8 @@ function wrestler(s,side,look=null,name=null,options={}){
    torsoPanel(chest,s.shoulder,width,shoulderWidth,gear);
    torsoPanel(between(s.hip,s.shoulder,.85),s.shoulder,shoulderWidth-1,shoulderWidth,trim);
   }
- }else{
-  torsoPanel(chest,between(s.hip,s.shoulder,.83),Math.max(3,waistWidth-2),shoulderWidth-3,tones.light);
  }
+ torsoAnatomy(s,p,tones,covered,cut,gear);
  const pattern=look?.attire?.pattern;
  if(pattern&&pattern!=='seam'){
   const a=full?between(s.hip,s.shoulder,.65):between(s.hip,s.shoulder,.20),dx=s.shoulder.x-s.hip.x,dy=s.shoulder.y-s.hip.y,len=Math.hypot(dx,dy)||1,nx=-dy/len,ny=dx/len,span=(full?shoulderWidth:waistWidth)*.32;
@@ -2558,7 +2607,7 @@ function wrestler(s,side,look=null,name=null,options={}){
   else if(pattern==='diagonal')torso(V(a.x-nx*span-dx*.08,a.y-ny*span-dy*.08),V(a.x+nx*span+dx*.08,a.y+ny*span+dy*.08),trim,1);
  }
  drawLeg(s.legs[1],false);drawArm(s.arms[1],false);
- torso(s.shoulder,s.head,skin,p.neck);
+ contourSegment(s.shoulder,s.head,p.neck,'lower',tones,false,1);
  // Draw face, hair and mask in the head's local coordinate system, so
  // these features rotate with the wrestler rather than the camera.
  if(!paintPortraitHead(s,look)){
