@@ -207,7 +207,14 @@ function snapshot(e){
 }
 function fitEndpoint(anim,e,lead){const end=anim.seq.at(-1);for(const [key,side] of [['a',lead],['d',lead==='w'?'f':'w']]){const zone=e.physical?.locations?.[side],p=end[key];if((anim.topEnd||anim.coverageEnd)&&(zone==='top'&&p.z>=9||zone==='ring'&&rig.arenaZone(p)==='ring')){/* retain rope and landing locations */}else if(anim.outsideEnd&&rig.arenaZone(p)===zone){/* retain authored surface endpoint */}else if(zone==='floor'){p.x=side===lead?153:184;p.y=e.physical?.area==='ramp'?-65:30;p.z=0;}else if(zone==='apron'){p.x=side===lead?116:137;p.y=26;p.z=0;}else if(zone==='top'){p.x=side===lead?82:94;p.y=-39;p.z=20;}else if(zone==='ring'&&p.x>108){p.x=side===lead?-22:22;p.y=4;p.z=0;}if(e.down===side&&zone!=='top'&&!anim.officiating){if((!anim.groundEnd&&!anim.topEnd&&!anim.coverageEnd)||(!rig.matPose(p)&&!(anim.to.family==='submission'&&p.z>2&&end.contact))){p.angles=rig.R(0,0,0,'flat').angles;p.z=0;}}}if(e.physical&&'grip' in e.physical&&!anim.officiating)end.contact=e.physical.grip||'';}
 function rigFrameAt(now){
- return rig.at(rigAnim,Math.max(0,Math.min(1,((rigPausedAt??now)-rigStart)/rigDuration)));
+ return rig.at(rigAnim,rig.hitStopTime(rigAnim,rigProgress(now)));
+}
+function rigProgress(now){return Math.max(0,Math.min(1,((rigPausedAt??now)-rigStart)/rigDuration));}
+function impactShake(now){
+ if(mode!=='live'||!rigAnim||reducedMotion())return[0,0];
+ const hold=rig.hitStopActive(rigAnim,rigProgress(now));if(!hold)return[0,0];
+ const amp=(hold.kind==='landing'?2.2:1.4)*hold.power*(1-hold.age),phase=hold.age*Math.PI*6;
+ return[Math.round(Math.sin(phase)*amp),Math.round(Math.cos(phase*1.3)*amp*.6)];
 }
 function capturePresentation(side,now){
  const a=world[side];updateActor(a,now);return presentationPose(a,now).r;
@@ -748,8 +755,10 @@ function updateActor(a,now){
 }
 function drawImpactCue(anim,now,resolved){
  const elapsed=Math.max(0,Math.min(anim.duration,((rigPausedAt??now)-rigStart)/rigDuration*anim.duration));
+ const plan=rig.hitStopPlan(anim);
  for(const c of anim.impacts||[]){
-  const age=elapsed-c.t*anim.duration,life=c.kind==='landing'?280:170;
+  // With hit-stop the impact lands at its remapped raw time, not c.t.
+  const stop=plan?.stops.find(st=>st.t===c.t),age=elapsed-(stop?stop.raw:c.t)*anim.duration,life=c.kind==='landing'?280:170;
   if(age<0||age>life||elapsed>=anim.duration)continue;
   const sk=resolved[c.victim],p=clamp01(age/life),strength=c.power*(1-p)*(reducedMotion()?.25:1);
   if(c.kind==='landing'){
@@ -795,6 +804,8 @@ function draw(now){
  drawRequest=null;if(document.hidden)return;
  const clock=paused?(rigPausedAt??now):now,mood=currentCrowdMood(clock);
  const graphFrame=mode==='live'&&rigAnim?rigFrameAt(clock):null,graphResolved=graphFrame?rig.resolveFrame(graphFrame,rigAnim.desc.clip):null;
+ // Shake translates the whole scene; paint the exposed edge first.
+ const shake=impactShake(clock);if(shake[0]||shake[1]){ctx.fillStyle='#080e1e';ctx.fillRect(0,0,ctx.canvas.width,ctx.canvas.height);}ctx.save();ctx.translate(shake[0],shake[1]);
  backdrop(clock,mood,softenEnvironment(rig.environmentFrame(rigAnim,graphFrame,graphResolved,graphFrame?Math.max(0,(clock-rigStart)/rigDuration):0)));
  if(active&&!paused&&!waiting&&sfx.enabled)sfx.mixCrowd(crowdMix(audience,mood,clock),clock);
  for(const a of Object.values(world))updateActor(a,clock);
@@ -811,6 +822,7 @@ function draw(now){
  for(const q of items.filter(inRing))paint(q);drawImpactCue(rigAnim,clock,resolved);frontRopes();for(const q of items.filter(q=>!inRing(q)))paint(q);for(const a of arr.filter(a=>a.teamSide&&!behind(a)))actor(a,clock);
  }else{for(const a of arr.filter(inside))actor(a,clock);frontRopes();for(const a of arr.filter(a=>!behind(a)&&!inside(a)))actor(a,clock);}
  if(speech&&world[speech.side].visible&&!world[speech.side].leaving){const a=world[speech.side],p=point(a.x,a.y);const x=Math.max(78,Math.min(298,p[0]-52)),y=Math.max(50,p[1]-59);rect(x,y,104,14,'#14223c');rect(x,y,104,1,'#f1ce76');label(M[speech.side].short+' SPEAKS',x+52,y+10,'#f1ce76',8);}
+ ctx.restore();
  // Only redraw while something is actually animating. The scheduled
  // engine event, controls or visibility change will wake a static frame.
  const moving=Object.values(world).some(a=>a.visible&&(!graphFrame||a.teamSide)&&(clock<a.start+a.duration||a.handoff));

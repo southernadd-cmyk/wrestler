@@ -1309,12 +1309,47 @@ function applyReaction(anim,f,t){
  }
  return f;
 }
+// Overlapping action: hips and legs lead each key, the torso follows, then
+// shoulders and elbows trail slightly and overshoot before settling. Every
+// joint still starts on key A and lands exactly on key B, so authored poses
+// and contact keys are unchanged; only the in-between timing differs.
+// Angle order: torso, lShoulder, lElbow, rShoulder, rElbow, lHip, lKnee, rHip, rKnee.
+const JOINT_LAG=[.08,.14,.22,.14,.22,0,.04,0,.04],JOINT_OVERSHOOT=[0,.05,.08,.05,.08,0,0,0,0];
+function jointEase(r,lag,over){const x=clamp((r-lag)/(1-lag));return ease(x)+over*Math.sin(Math.PI*x)*x*x;}
+function interpStaggered(a,b,r,scale){const p=ease(r);return{x:mix(a.x,b.x,p),y:mix(a.y,b.y,p),z:mix(a.z,b.z,p),rot:mix(a.rot,b.rot,p),face:p<.5?a.face:b.face,angles:a.angles.map((v,i)=>mix(v,b.angles[i],jointEase(r,JOINT_LAG[i]*scale,JOINT_OVERSHOOT[i]*scale)))}}
 function at(anim,t){
  let i=1;while(i<anim.seq.length-1&&t>anim.seq[i].t)i++;
- const a=anim.seq[i-1],b=anim.seq[i],p=ease(clamp((t-a.t)/(b.t-a.t))),q=p<.5?a:b;
+ const a=anim.seq[i-1],b=anim.seq[i],r=clamp((t-a.t)/(b.t-a.t)),p=ease(r),q=p<.5?a:b;
  const same=a.contact===b.contact&&(a.owner||'a')===(b.owner||'a')&&(a.contact!=='strike'||(a.contactClip||anim.desc.clip)===(b.contactClip||anim.desc.clip));
  const strength=same?mix(a.strength??1,b.strength??1,p):Math.abs(2*p-1)*(q.strength??1);
- return applyReaction(anim,{a:interp(a.a,b.a,p),d:interp(a.d,b.d,p),contact:q.contact,owner:q.owner||'a',strength,stage:q.stage,contactClip:q.contactClip||anim.desc.clip},t);
+ // Held grips keep limbs nearly locked so hands stay on the opponent.
+ const lag=same&&a.contact&&a.contact!=='strike'?.35:1;
+ return applyReaction(anim,{a:interpStaggered(a.a,b.a,r,lag),d:interpStaggered(a.d,b.d,r,lag),contact:q.contact,owner:q.owner||'a',strength,stage:q.stage,contactClip:q.contactClip||anim.desc.clip},t);
+}
+// Hit-stop: freeze the pose briefly on each strong impact. The clip's total
+// duration is unchanged (motion between impacts is played slightly faster),
+// so engine scheduling built on rigDuration is unaffected.
+function hitStopPlan(anim){
+ // Cache per impacts array: impacts are attached after build().
+ if(anim._stopsFor===anim.impacts&&anim._stops!==undefined)return anim._stops;anim._stopsFor=anim.impacts;
+ const imp=(anim.impacts||[]).filter(c=>c.power>.35&&c.t>0&&c.t<1).sort((x,y)=>x.t-y.t);
+ if(!imp.length||!(anim.duration>0))return anim._stops=null;
+ let holds=imp.map(c=>Math.min(.08,(55+55*c.power)/anim.duration));const H=holds.reduce((s,h)=>s+h,0);if(H>.2)holds=holds.map(h=>h*.2/H);
+ const s=1-holds.reduce((x,h)=>x+h,0),stops=[];let raw=0,out=0;
+ imp.forEach((c,k)=>{raw+=(c.t-out)*s;out=c.t;stops.push({t:c.t,raw,hold:holds[k],power:c.power,kind:c.kind});raw+=holds[k];});
+ return anim._stops={s,stops};
+}
+function hitStopTime(anim,u){
+ const plan=hitStopPlan(anim);if(!plan)return u;
+ let raw=0,out=0;
+ for(const st of plan.stops){if(u<st.raw)return out+(u-raw)/plan.s;if(u<st.raw+st.hold)return st.t;raw=st.raw+st.hold;out=st.t;}
+ return Math.min(1,out+(u-raw)/plan.s);
+}
+// Active hold at raw progress u, for camera shake: {power, kind, age 0..1} or null.
+function hitStopActive(anim,u){
+ const plan=hitStopPlan(anim);if(!plan)return null;
+ for(const st of plan.stops)if(u>=st.raw&&u<st.raw+st.hold)return{power:st.power,kind:st.kind,age:(u-st.raw)/st.hold};
+ return null;
 }
 const deg=Math.PI/180;
 const V=(x,y)=>({x,y});const addV=(a,b)=>V(a.x+b.x,a.y+b.y);
@@ -1585,7 +1620,7 @@ function auditInBatches(){
  function batch(){try{const end=performance.now()+6;let result;do{result=job.next();if(result.done)return;}while(performance.now()<end);setTimeout(batch,0);}catch(e){fail(e);}}
  setTimeout(batch,0);
 }
-window.RingAnimationLab={descriptor,build,at,audit,skeleton,contactSolve,resolveFrame,wrestler,presentationFrame,bridgePose,handoverStart,pinKind,pinFrames,impactCues,fatiguePose,matPose,outsideChoreo,topChoreo,arenaZone,environmentFrame,R,neutral};
+window.RingAnimationLab={descriptor,build,at,hitStopTime,hitStopActive,hitStopPlan,audit,skeleton,contactSolve,resolveFrame,wrestler,presentationFrame,bridgePose,handoverStart,pinKind,pinFrames,impactCues,fatiguePose,matPose,outsideChoreo,topChoreo,arenaZone,environmentFrame,R,neutral};
 let drawRequest=null;
 function requestDraw(){if(!document.hidden&&drawRequest===null)drawRequest=requestAnimationFrame(draw);}
 function draw(now){
