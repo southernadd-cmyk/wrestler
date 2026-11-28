@@ -1159,7 +1159,7 @@ function outsideChoreo(anim,event=null,lead=anim.lead){
  const old=anim.outsideSource||anim.seq.slice(1);anim.outsideSource=old;
  const id=n.id,rev=!!n.reverse,blocked=!!n.blockOf,counter=!!n.counterOf,moveId=n.counterOf||n.blockOf||id;
  const aw=arenaWorld(start.a),dw=arenaWorld(start.d);
- const side=moveId==='os_steps'?-1:(fromD!=='ring'&&Math.abs(dw.x-485)>130?Math.sign(dw.x-485):fromA!=='ring'&&Math.abs(aw.x-485)>130?Math.sign(aw.x-485):1);
+ const side=moveId==='os_steps'?-1:(fromD!=='ring'&&Math.abs(dw.x-485)>130?Math.sign(dw.x-485):fromA!=='ring'&&Math.abs(aw.x-485)>130?Math.sign(aw.x-485):counter&&moveId.startsWith('rp_')&&ringsideFailureSpecs[moveId]?Math.sign((Math.abs(dw.x-485)>=Math.abs(aw.x-485)?dw.x:aw.x)-485)||1:1);
  const x=v=>485+side*v,depth=clamp(fromD==='floor'&&dw.y>=160?dw.y:fromA==='floor'&&aw.y>=160?aw.y:320,205,382);
  const facing=side,at=(offset,y,pose='guard',face=facing,z=0,rot=0)=>arenaRoot(x(offset),y,pose,face,z,rot);
  const rigAt=(zone,index,pose='guard',y=depth)=>{
@@ -1524,7 +1524,7 @@ function environmentFrame(anim,frame,resolved,progress){
   for(const q of cues){
    const age=elapsed-q.t*anim.duration,w=damp(age,520);if(!w)continue;
    const sk=skeleton(q[(q.owner||'a')==='d'?'a':'d']),p=arenaWorld(sk.r);
-   if(/barricade/.test(q.stage.toLowerCase())&&/barricade|floor_counter|^dv_|^os_/.test(id)){
+   if(/barricade/.test(q.stage.toLowerCase())&&(/barricade|floor_counter|^dv_/.test(id)||clip.startsWith('ringsideFailure:'))){
     out.rail={key:p.x<485?'left':'right',focus:clamp((p.y-135)/345,.08,.92),amount:(p.x<485?1:-1)*8*w};
    }else if(/steps/.test(q.stage.toLowerCase())&&id==='os_steps')out.steps=3*w;
    else if(/post|corner action|turnbuckle impact/.test(q.stage.toLowerCase())){
