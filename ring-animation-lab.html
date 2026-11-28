@@ -602,7 +602,45 @@ const misc={
  quiet_reversal:[[-11,0,0,'grab',1,0,10,2,0,'guard',-1,0,'','Wait for grip'],[-8,0,0,'grab',1,0,4,-12,0,'crouch',1,0,'','Step around flank'],[10,0,0,'guard',1,0,-3,2,0,'waist',1,0,'rear-waist','Take quiet control']],
  last_second_counter:[[-12,0,0,'lift',1,0,6,2,0,'crouch',-1,0,'','Recognise setup'],[-8,0,0,'sell',1,0,4,2,0,'wrist',-1,0,'wrist','Turn last-second grip'],[-22,1,0,'sell',1,0,12,2,0,'guard',-1,0,'','Reset in control']]
  };
+
+ // Rope exchanges are staged at the actual projected side ropes, not the
+ // old generic centre-ring recoil. Screen-space support stays in the ring.
+ const ropeMoveIds=new Set(['shove_ropes','rope_run','rope_rebound','rp_hangman','rp_slingshot','rp_drop_kick_ropes','rp_tiger_feint','rp_ropes_choke','rp_rebound_lariat','rp_springboard_feint','rp_second_rope_elbow','rp_skin_cat','rp_rope_hang']);
+ const comboIds=new Set(['st_jab','st_fighting_spirit','hope_elbows','hope_elbows_standing','fr_no_sell','fr_double_clothesline','double_down_count']);
+ function coverageRopeFrames(id){
+  const a=(x,y,p,z=0,f=1,rot=0)=>arenaRoot(x,y,p,f,z,rot),d=(x,y,p,z=0,f=-1,rot=0)=>a(x,y,p,z,f,rot),Ff=(t,a,d,c,stage,owner='a')=>({...F(t,a,d,c,stage),owner});
+  const left=a(287,280,'guard'),right=d(683,280,'guard'),center=a(477,282,'guard'),opp=d(510,282,'guard'),near=d(676,280,'sell');
+  if(id==='rope_run'||id==='shove_ropes'){
+   const shove=id==='shove_ropes';
+   return shove?[Ff(.18,a(660,280,'headlock'),d(675,280,'grab'),'head','Headlock at rope'),Ff(.36,a(630,280,'run',0,-1),d(675,280,'grab'),'','Push free'),Ff(.63,a(290,280,'ropeBrace',0,-1),d(580,280,'guard'),'','Rebound off opposite ropes'),Ff(.84,a(450,280,'run'),d(550,280,'guard'),'','Return to centre')]:[Ff(.16,a(465,280,'wrist'),d(487,280,'run',0,1),'wrist','Whip opponent'),Ff(.40,a(465,280,'guard'),d(682,280,'ropeBrace',0,1),'','Load side rope'),Ff(.62,a(465,280,'guard'),d(665,280,'run'),'','Rebound'),Ff(.85,a(420,280,'guard'),d(510,280,'run'),'','Return to centre')];
+  }
+  if(id==='rope_rebound')return [Ff(.18,a(290,280,'ropeBrace',0,-1),d(530,285,'guard'),'','First rebound'),Ff(.43,a(680,280,'ropeBrace'),d(540,300,'run',0,1),'','Change direction at far ropes'),Ff(.67,a(320,280,'run',0,-1),d(470,302,'sell'),'','Sprint back'),Ff(.87,a(475,280,'guard'),d(520,302,'guard'),'','Change direction again')];
+  if(id==='rp_hangman')return [Ff(.20,a(640,280,'headlock'),near,'head','Draw head to rope'),Ff(.53,a(655,280,'kneel'),d(683,280,'fall',13,1),'head','Neck over top rope'),Ff(.83,a(640,280,'guard'),d(650,285,'sell'),'','Release neck from rope')];
+  if(id==='rp_slingshot')return [Ff(.20,a(650,280,'grab'),d(668,280,'flat'),'leg','Take legs at ropes'),Ff(.49,a(645,280,'bridge'),d(683,280,'tuck',10,1),'leg','Slingshot into bottom rope'),Ff(.80,a(630,280,'seated'),d(658,282,'sideDown'),'','Recoil from rope')];
+  if(id==='rp_drop_kick_ropes')return [Ff(.18,a(560,280,'run'),d(682,280,'fall',5,1),'','Drape opponent on rope'),Ff(.51,a(642,280,'doublekick',14),d(682,280,'sell',5,1),'strike','Dropkick against middle rope'),Ff(.82,a(628,280,'sideDown'),d(650,281,'sell'),'','Both recoil')];
+  if(id==='rp_tiger_feint')return [Ff(.19,a(650,280,'grab'),d(610,280,'guard',0,1),'','Take rope'),Ff(.49,a(686,280,'doublekick',12,-1,40),d(628,280,'sell',0,1),'','Swing feet through rope without contact'),Ff(.84,a(657,280,'guard',0,-1),d(595,280,'sell',0,1),'','Return inside')];
+  if(id==='rp_ropes_choke'||id==='rp_rope_hang')return [Ff(.18,a(641,280,'grab'),d(670,280,'guard',0,1),'upper-body','Position opponent at rope'),Ff(.45,a(652,280,id==='rp_rope_hang'?'wrist':'headlock'),d(683,280,id==='rp_rope_hang'?'spread':'fall',5,1),id==='rp_rope_hang'?'wrist':'head',id==='rp_rope_hang'?'Trap arms in ropes':'Pressure across middle rope'),Ff(.67,a(654,280,id==='rp_rope_hang'?'punch':'headlock'),d(683,280,'sell',5,1),id==='rp_rope_hang'?'strike':'head',id==='rp_rope_hang'?'Strike trapped opponent':'Referee counts'),Ff(.86,a(630,280,'guard'),d(657,280,'sell'),'','Release rope pressure')];
+  if(id==='rp_rebound_lariat')return [Ff(.19,left,opp,'','Hit side rope'),Ff(.45,a(385,280,'run'),opp,'','Run off rope'),Ff(.64,a(477,280,'chop'),d(505,282,'sell'),'strike','Rebound lariat contact'),Ff(.84,a(525,280,'guard'),d(550,282,'flat'),'','Lariat landing')];
+  if(id==='rp_springboard_feint')return [Ff(.18,a(672,280,'grab',0,-1),d(609,280,'guard',0,1),'','Step towards apron'),Ff(.43,a(699,280,'ropeCrouch',5,-1),d(640,280,'run',0,1),'','Fake springboard from apron'),Ff(.65,a(660,280,'kick',5,-1),d(631,280,'sell',0,1),'strike','Kick instead of dive'),Ff(.85,a(650,280,'guard',0,-1),d(600,280,'sell',0,1),'','Return to canvas')];
+  if(id==='rp_second_rope_elbow')return [Ff(.17,a(675,280,'climbStep',5,-1),d(570,280,'flat'),'','Climb bottom rope'),Ff(.37,a(682,280,'ropeBalance',13,-1),d(570,280,'flat'),'','Balance on middle rope'),Ff(.58,a(630,280,'elbow',25,-1),d(570,280,'flat'),'','Dive elbow first'),Ff(.80,a(568,280,'elbow',0,-1),d(570,280,'flat'),'strike','Elbow landing')];
+  if(id==='rp_skin_cat')return [Ff(.18,a(684,280,'grab',12,-1),opp,'','Grip top rope'),Ff(.37,a(701,280,'inverted',16,-1),opp,'','Swing over top rope'),Ff(.61,a(684,280,'tuck',21,-1,120),opp,'','Pull hips back over'),Ff(.85,a(650,280,'guard',0,-1),opp,'','Feet return to canvas')];
+  throw Error('Unrecognised rope move '+id);
+ }
+ function coverageComboFrames(id){
+  const f=(t,a,d,contact,stage,owner='a')=>({...F(t,a,d,contact,stage),owner}),r=(x,p,face=1)=>R(x,0,0,p,face),a=p=>r(-11,p),d=p=>r(10,p,-1);
+  if(id==='st_jab')return [f(.16,a('guard'),d('guard'),'','Measure distance'),f(.28,a('punch'),d('sell'),'strike','First jab'),f(.40,a('guard'),d('guard'),'','Retract'),f(.50,a('punch'),d('sell'),'strike','Second jab'),f(.62,a('guard'),d('guard'),'','Retract again'),f(.75,a('punch'),d('sell'),'strike','Third jab'),f(.86,r(-22,'guard'),r(24,'sell',-1),'','Separate')];
+  if(id==='st_fighting_spirit'||id==='fr_no_sell'||id==='hope_elbows'||id==='hope_elbows_standing'){
+   const noSell=id==='fr_no_sell',escape=id.startsWith('hope_'),pose=escape?'elbow':'punch',seq=[f(.14,a('guard'),d('guard'),'','Square up')];
+   for(let i=0;i<3;i++){const owner=noSell||escape||i===1?'d':'a',t=.26+i*.23;seq.push(owner==='a'?f(t,a(pose),d('sell'),'strike','Strike exchange','a'):f(t,a(noSell?'guard':'sell'),d(pose),'strike',noSell?'Forearm with no reaction':escape?'Defender elbows free':'Return strike','d'));if(i<2)seq.push(f(t+.10,a('guard'),d('guard'),'','Reset stance'));}
+   seq.push(f(.86,r(-22,'guard'),r(24,'guard',-1),'','Both stay standing'));return seq;
+  }
+  if(id==='fr_double_clothesline')return [f(.19,r(-43,'run'),r(43,'run',-1),'','Both charge'),f(.48,a('chop'),d('chop'),'strike','Simultaneous clotheslines'),f(.69,R(-20,3,4,'fall',1,35),R(20,3,4,'fall',-1,-35),'','Both fall backwards'),f(.85,R(-29,6,0,'flat',1),R(29,7,0,'flat',-1),'','Both land')];
+  if(id==='double_down_count')return [f(.18,R(-24,5,0,'flat'),R(24,5,0,'flat',-1),'','Both down'),f(.48,R(-24,5,0,'sideDown'),R(24,5,0,'sideDown',-1),'','Referee counts'),f(.72,R(-24,5,0,'plantHand'),R(24,5,0,'plantHand',-1),'','Both stir'),f(.87,R(-24,5,0,'halfKneel'),R(24,5,0,'halfKneel',-1),'','Rise through one knee')];
+  throw Error('Unrecognised combo '+id);
+ }
 function descriptor(n){
+ if(ropeMoveIds.has(n.id))return {clip:'ropeCoverage:'+n.id,grip:G.PHYSICAL_GRIP_MOVES[n.id]||G.GRIP_ENTRY[n.id]||'',duration:1750,custom:true};
+ if(comboIds.has(n.id))return {clip:'comboCoverage:'+n.id,grip:'',duration:n.id==='double_down_count'?2300:1550,custom:true};
  if(coverageMoves[n.id])return {clip:'coverage:'+n.id,grip:G.PHYSICAL_GRIP_MOVES[n.id]||G.GRIP_ENTRY[n.id]||'',duration:/^pw_|^sx_|slam|gutbuster/.test(n.id)?1550:1250,custom:true};
  if(individualMoves[n.id])return {clip:'individual:'+n.id,grip:G.PHYSICAL_GRIP_MOVES[n.id]||'',duration:1450,custom:true};
  if(flightSpecs[n.id])return {clip:'flight:'+n.id,grip:'',duration:n.family==='dive'?1500:1400,custom:true};
@@ -645,6 +683,8 @@ const F=(t,a,d,contact='',stage='Action')=>({t,a,d,contact,stage});
 function core(clip,grip){
  const c=close(),f=neutral(),flat=R(21,7,0,'flat',-1),g=grip||'upper-body';
  const gripFrame=F(.23,c.a,c.d,g,'Establish contact');
+ if(clip.startsWith('ropeCoverage:'))return coverageRopeFrames(clip.slice(13));
+ if(clip.startsWith('comboCoverage:'))return coverageComboFrames(clip.slice(14));
  if(clip.startsWith('coverage:')){const spec=coverageMoves[clip.slice(9)];return spec.map((v,i)=>F([.22,.52,.81][i],R(...v.slice(0,6)),R(...v.slice(6,12)),v[12],v[13]));}
  if(clip.startsWith('individual:')){
   const id=clip.slice(11),spec=individualMoves[id];
@@ -794,7 +834,7 @@ function groundChoreo(anim){
  const start=anim.seq[0],old=anim.groundSource||anim.seq.slice(1);anim.groundSource=old;
  const authored=old.map(q=>({...q,a:copy(q.a),d:copy(q.d)})),first=start.a,second=start.d;
  const special=['rope_crawl','submission_ropes','rope_break','stand_reset','dramatic_sell','mat_scramble','submission_roll','grounded_switch','mat_hold','target_hold','target_strike','submission_set'];
- const matAttack=!n.reverse&&!n.counterOf&&!n.blockOf&&n.zone==='mat'&&(n.family==='ground'||n.family==='submission'||special.includes(n.id));
+ const matAttack=!n.reverse&&!n.counterOf&&!n.blockOf&&n.zone==='mat'&&(n.family==='ground'||n.family==='submission'||(n.family==='rest'&&anim.coverageEnd)||special.includes(n.id));
  const onRing=r=>Math.abs(r.x)<=108&&r.y>=-65&&r.y<=45;
  if(!onRing(first)||!onRing(second)||(!matAttack&&!special.includes(n.id)&&!(downPose(first)||downPose(second)))){anim.seq=[start,...authored];anim.groundEnd=false;return anim;}
  const dir=first.x<=second.x?1:-1,clampX=x=>clamp(x,-105,105),clampY=y=>clamp(y,-60,43);
@@ -1194,7 +1234,7 @@ function build(from,to,lead='w'){
    officiating:{kind:'pin',owner,counts:pin==='cover'?0:pin==='early'?1:2,begin:to.id==='near_kickout'?.18:.46,end:to.id==='near_kickout'?.48:.72,escape:pin!=='cover'}};
  }
  // Runtime block outcomes never display a landed version of the attempted move.
- const last=frames.at(-1),covered=desc.clip.startsWith('coverage:');
+ const last=frames.at(-1),covered=/^(coverage|ropeCoverage|comboCoverage):/.test(desc.clip);
  if(covered){const keep=(r,fallback,down)=>down?(matPose(r)&&r.z<=2?copy(r):atPose(r,'flat')):r.z<=2?copy(r):fallback;
   const downA=reversed?to.down==='d':to.down==='a',downD=reversed?to.down==='a':to.down==='d';
   end.a=keep(last.a,end.a,downA);end.d=keep(last.d,end.d,downD);
@@ -1212,6 +1252,7 @@ function impactCues(anim,n,e={}){
  for(let i=1;i<seq.length-1;i++){
   const q=seq[i],p=seq[i-1],owner=q.owner||'a',victim=owner==='d'?'a':'d',r=q[victim],before=p[victim];
   if(q.stage==='Attempt begins')continue;
+  if(anim.coverageEnd&&/gutbuster impact|drop across knee/i.test(q.stage)){out.push({t:q.t,owner,victim,kind:'landing',power:.8});continue;}
   if(q.contact==='strike'){
    out.push({t:q.t,owner,victim,kind:'strike',power:heavy?.8:ground?.57:/lariat|clothesline|boot|superkick|knee|spear/.test(n.id)?.69:.36});continue;
   }
