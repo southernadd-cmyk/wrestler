@@ -192,7 +192,7 @@ function crowdMix(audience,mood,now){
  const clamp=v=>Math.max(0,Math.min(1,v)),size=clamp(audience.count/217),density=clamp((clapping+cheering)/217);
  // Fractional layer weights distinguish a handful of fans from a full
  // arena. Independent excerpt offsets and rates decorrelate the voices.
- const units=6*Math.pow(density,.8),gain=.075+.035*mood.heat+.025*mood.wave;
+ const units=6*Math.pow(density,.8),gain=.045+.023*mood.heat+.015*mood.wave;
  const layers=Array.from({length:6},(_,i)=>gain*clamp(units-i));
  const ambient=(.010+.028*mood.heat)*Math.sqrt(size)+.018*Math.sqrt(booing/217);
  return {layers,ambient,clapping,cheering,booing,density};
@@ -1406,7 +1406,7 @@ function createSfx(){
    audio.addEventListener('timeupdate',()=>{
     if(audio.currentTime>=Math.min(4.6,Number.isFinite(audio.duration)?audio.duration-.03:4.6)){try{audio.currentTime=Math.min(offset,Number.isFinite(audio.duration)?Math.max(0,audio.duration-.15):offset);}catch(_){}}
    });
-   audio.addEventListener('ended',()=>{if(voice.wanted&&!voice.failed){seekVoice(voice);playVoice(voice);}});
+   audio.addEventListener('ended',()=>{if(voice.wanted&&!voice.failed&&enabled&&running&&!quiet){seekVoice(voice);playVoice(voice);}});
    applause.push(voice);
   }
  }
@@ -1433,7 +1433,7 @@ function createSfx(){
    const k=1-Math.exp(-dt/(target>v.volume?35:115));
    v.volume+=(target-v.volume)*k;
    v.audio.volume=Math.max(0,Math.min(1,v.volume));
-   if(target>.001){v.wanted=true;if(v.audio.paused){if(!v.pending)seekVoice(v);playVoice(v);}}
+   if(target>.001){v.wanted=true;if(v.audio.paused&&!v.pending&&!v.failed&&!clipBlocked){seekVoice(v);playVoice(v);}}
    else if(v.volume<.001&&v.wanted){v.wanted=false;v.audio.pause();seekVoice(v);}
   }
  }
