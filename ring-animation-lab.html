@@ -115,7 +115,7 @@ if(params.get('frame')!=='1'){
   if(!cache.has(d.path))cache.set(d.path,new Promise(resolve=>{const img=new Image();img.onload=()=>{try{resolve(samplePortrait(img))}catch(_){resolve(null)}};img.onerror=()=>resolve(null);img.src=d.path;}));
   cache.get(d.path).then(skin=>{if(!skin)cache.delete(d.path);e.source.postMessage({type:'ring-skin-result',token:d.token,skin},'*');});
  });
- frame.src='ring-animation-lab.html?frame=1'+(live?'&view=match':'')+'&rev=627';return
+ frame.src='ring-animation-lab.html?frame=1'+(live?'&view=match':'')+'&rev=628';return
 }
 $('lab').hidden=false;
 if(window.parent===window||window.origin!=='null'){$('error').textContent='Open the lab without the frame parameter.';return}
@@ -125,19 +125,121 @@ function load(n){return new Promise((ok,no)=>{const s=document.createElement('sc
 (async()=>{for(const n of files)await load(n);boot()})().catch(fail);
 // A fixed seating plan per show; attendance is a presentation estimate, not
 // the engine's changing crowd enthusiasm or a simulated financial gate.
-const seats=[];
-for(let row=0;row<3;row++){for(let x=9;x<182;x+=15)seats.push({x,y:12+row*17,row,priority:2-row});for(let x=299;x<480;x+=15)seats.push({x,y:12+row*17,row,priority:2-row});}
-for(let row=0;row<10;row++){for(let x=6;x<62;x+=14)seats.push({x,y:66+row*17,priority:(48-x)/16});for(let x=423;x<480;x+=14)seats.push({x,y:66+row*17,priority:(x-430)/16});}
-for(let x=70;x<415;x+=14)seats.push({x,y:260,priority:-.8});
+// The four fictional promotions have different building types and
+// visible seating layouts; keep the ring and navigation geometry fixed.
+const venueProfiles={
+ dock:{short:'DOCKSIDE',venue:'SHED 9',kind:'warehouse',wall:'#30383e',trim:'#a89978',seat:'#30383a',rail:'#777b73',light:'#e3cba3',mark:'#59645e',post:['#565f63','#855248'],rope:['#c4baa3','#d6cfbf','#c4baa3'],crowd:.96},
+ pulse:{short:'PULSE UNDERGROUND',venue:'THE PULSE',kind:'club',wall:'#272438',trim:'#ba8cdb',seat:'#30283d',rail:'#665b80',light:'#b5a5e9',mark:'#797295',post:['#7653a1','#a15f83'],rope:['#b599d9','#f0d9f4','#b599d9'],crowd:1.12},
+ crown:{short:'NORTH CROWN',venue:'CROWN BALLROOM',kind:'ballroom',wall:'#3a3036',trim:'#c2a26d',seat:'#40333e',rail:'#a08c74',light:'#efd8ae',mark:'#908474',post:['#395c8e','#8d4145'],rope:['#d9c7a9','#f0e8d6','#d9c7a9'],crowd:1},
+ union:{short:'GRAND UNION',venue:'GRAND UNION ARENA',kind:'arena',wall:'#243342',trim:'#a3c0d3',seat:'#293a50',rail:'#9aa9b7',light:'#d9e9f4',mark:'#607e8e',post:['#355d80','#a04b54'],rope:['#c4dbe8','#f0f3f4','#c4dbe8'],crowd:1.05}
+};
+function venueProfile(M){return venueProfiles[M?.p?.id]||venueProfiles.crown;}
+function venueSeats(M){
+ const kind=venueProfile(M).kind,out=[];
+ const add=(x,y,priority,section)=>out.push({x,y,priority,section});
+ const rows=kind==='warehouse'?2:kind==='arena'?4:3,dx=kind==='arena'?13:15;
+ for(let row=0;row<rows;row++){
+  const y=kind==='arena'?7+row*13:12+row*17;
+  for(let x=9;x<182;x+=dx)add(x,y,2-row,'back');
+  for(let x=299;x<=472;x+=dx)add(x,y,2-row,'back');
+ }
+ const columns=kind==='warehouse'?2:kind==='club'?3:4;
+ for(let row=0;row<10;row++){
+  for(let col=0;col<columns;col++){
+   const x=48-col*14,y=66+row*17;
+   add(x,y,(48-x)/16,'left');add(480-x,y,(48-x)/16,'right');
+  }
+ }
+ for(let x=70;x<415;x+=14)add(x,260,-.8,'front');
+ return out;
+}
+function spectatorRandom(seed,i){let v=(seed^Math.imul(i+1,0x9e3779b9))>>>0;v=Math.imul(v^(v>>>16),0x85ebca6b);return ((v^(v>>>13))>>>0)/4294967296;}
 function seating(M){
  const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),reach=clamp(Number(M?.p?.reach??57),0,100),
   popularity=clamp(((M?.w?.heat??50)+(M?.f?.heat??50))/2,0,100),
-  feud=clamp(Number(M?.o?.feudHeat??0),0,100),slot=M?.o?.slot||'mid',seed=Number(M?.o?.seed||2718);
- const rand=i=>{let v=(seed^Math.imul(i+1,0x9e3779b9))>>>0;v=Math.imul(v^(v>>>16),0x85ebca6b);return ((v^(v>>>13))>>>0)/4294967296;};
+  feud=clamp(Number(M?.o?.feudHeat??0),0,100),slot=M?.o?.slot||'mid',seed=Number(M?.o?.seed||2718),seats=venueSeats(M);
+ const rand=i=>spectatorRandom(seed,i);
  const occupancy=clamp(.10+.0065*reach+.0028*popularity+.0012*feud+({opener:-.04,mid:0,feature:.045,main:.075}[slot]||0)+(M?.o?.blowoff ? .025 : 0)+(rand(999)-.5)*.05,.16,1);
  const count=Math.round(seats.length*occupancy);
  const occupied=new Set(seats.map((s,i)=>({i,score:rand(i)*2+s.priority*.42})).sort((a,b)=>a.score-b.score||a.i-b.i).slice(0,count).map(s=>s.i));
- return {count,capacity:seats.length,occupied};
+ const people=seats.map((s,i)=>({shirt:Math.floor(rand(i+500)*10),skin:Math.floor(rand(i+800)*8),hair:Math.floor(rand(i+1100)*6),style:Math.floor(rand(i+1400)*7),temper:rand(i+1700),phase:rand(i+2000)*Math.PI*2,sign:rand(i+2300)<.045}));
+ return {count,capacity:seats.length,occupied,seats,people,seed};
+}
+function crowdMood(now,level,pulse,profile){
+ const heat=Math.max(0,Math.min(1,(Number(level)||0)/100)),age=pulse?Math.max(0,now-pulse.at):Infinity;
+ const wave=pulse&&age<pulse.span?Math.max(0,1-age/pulse.span)*pulse.power:0;
+ return {heat,wave,kind:wave>0?pulse.kind:'idle',energy:Math.min(1,(heat*.55+wave*.68)*profile.crowd)};
+}
+function crowdPose(person,mood,now){
+ const beat=now/160+person.phase,engaged=person.temper<mood.energy;
+ if(mood.kind==='tension'&&mood.wave>.15&&person.temper<.82)return {pose:'lean',rise:1};
+ if(mood.kind==='boo'&&engaged)return {pose:'boo',rise:Math.sin(beat)>0?1:0};
+ if((mood.kind==='cheer'||mood.kind==='impact')&&engaged&&mood.wave>.12){
+  return {pose:person.sign?'sign':person.style%3===0?'clap':'cheer',rise:2+Math.round(Math.sin(beat)*1.5)};
+ }
+ if(engaged&&mood.heat>.45)return {pose:person.style%3===0?'clap':'watch',rise:0};
+ return {pose:'sit',rise:0};
+}
+function crowdCue(l){
+ const t=String(l?.text||'');
+ if(l?.kind==='count'){
+  if(/\bTHREE!|TAPS!/.test(t))return {kind:'cheer',power:.95,span:1450};
+  if(/\bONE!|\bTWO!|cover|hooks? .*leg/i.test(t))return {kind:'tension',power:.83,span:1050};
+ }
+ if(/kick(?:s|ed)?[ -]?out|shoulder up|kicks? free|two and a half|crowd erupts|big pop|roof comes off/i.test(t))return {kind:'cheer',power:.9,span:1350};
+ if(/\bboos?\b|jeers|hostile crowd/i.test(t))return {kind:'boo',power:.83,span:1250};
+ if(/\bclaps?\b|applause|crowd (?:roars|explodes)/i.test(t)||l?.kind==='crowd'&&l.big)return {kind:'cheer',power:.75,span:1150};
+ return null;
+}
+function venueArchitecture(M,p,draw){
+ const {rect,line,poly,label}=draw,v=venueProfile(M);
+ rect(0,0,480,55,v.wall);rect(0,55,480,217,p.floor);
+ if(v.kind==='warehouse'){
+  // Corrugated metal, steel supports and sodium strip lighting.
+  for(let x=0;x<480;x+=12)line(x,0,x,55,'#252d32');
+  for(const x of [3,174,306,475]){rect(x,0,5,58,'#1c252b');line(x+1,0,x+1,58,'#697275');}
+  for(let y=70;y<272;y+=20)line(0,y,480,y,shadeVenue(p.floor,-7));
+  for(const x of [64,348]){rect(x,0,63,3,'#211f20');rect(x+2,1,59,2,v.light);}
+  rect(177,31,126,15,'#242a2c');
+ }else if(v.kind==='club'){
+  // Low black ceiling, LED uprights and purple floor wash.
+  for(const x of [171,306]){rect(x,0,5,57,'#1a1929');for(let y=2;y<55;y+=6)rect(x+1,y,3,3,y%12===2?v.trim:'#537cba');}
+  poly([[180,0],[199,0],[256,72],[161,72]],'#35334a');poly([[281,0],[300,0],[319,72],[224,72]],'#38334d');
+  for(let y=67;y<272;y+=20)line(0,y,480,y,shadeVenue(p.floor,-5));
+  rect(177,31,126,15,'#191627');line(177,31,303,31,v.trim);
+ }else if(v.kind==='ballroom'){
+  // Wood panelling and brass-trimmed proscenium.
+  for(let x=0;x<480;x+=32){rect(x,0,30,54,'#41343a');rect(x+2,3,26,48,'#342b31');line(x+3,4,x+26,4,'#78654f');}
+  for(let y=63;y<272;y+=12)line(0,y,480,y,shadeVenue(p.floor,-6));
+  for(let x=0;x<480;x+=26)line(x,55,x,272,shadeVenue(p.floor,-4));
+  rect(174,30,132,16,'#382a2b');line(174,30,306,30,v.trim,2);
+ }else{
+  // Broadcast truss, stepped grandstand and a lit entrance portal.
+  rect(0,0,480,5,'#121d29');for(let x=0;x<480;x+=20){line(x,0,x+10,5,'#72869a');line(x+10,5,x+20,0,'#72869a');}
+  for(const x of [56,130,338,412])rect(x,2,12,3,v.light);
+  for(let y=64;y<272;y+=18)line(0,y,480,y,shadeVenue(p.floor,-5));
+  rect(175,30,130,16,'#142737');line(175,30,305,30,v.trim,2);
+ }
+}
+function shadeVenue(hex,d){const n=parseInt(hex.slice(1),16);return '#'+[n>>16,(n>>8)&255,n&255].map(v=>Math.max(0,Math.min(255,v+d)).toString(16).padStart(2,'0')).join('');}
+function paintSpectator(x,y,person,mood,now,draw){
+ const {rect,line}=draw,shirts=['#535767','#705251','#495a63','#756e5b','#4e5450','#67617a','#59677a','#886b55','#385a57','#795f79'];
+ const skin=['#e0b997','#b98965','#8f654e','#6a4939','#4e332c','#c59a77','#a4775b','#efd1ae'][person.skin],shirt=shirts[person.shirt],hair=['#27262a','#694932','#b69b69','#3c2c28','#a4a0a0','#482b25'][person.hair],pose=crowdPose(person,mood,now);
+ y-=pose.rise;
+ rect(x-6,y+3,12,11,'#141927');rect(x-5,y+1,10,8,shirt);rect(x-3,y-5,6,7,skin);rect(x-3,y-6,6,2,hair);
+ if(person.style===1)rect(x-4,y-7,8,2,hair);
+ if(person.style===2){rect(x-4,y-3,2,7,hair);rect(x+3,y-3,2,7,hair);}
+ if(person.style===3)rect(x-3,y-2,6,1,'#302c32');
+ if(person.style===4){rect(x-4,y-7,8,2,shirt);rect(x+2,y-5,4,1,shirt);}
+ if(person.style===5)rect(x-2,y,4,1,hair);
+ if(pose.pose==='cheer'||pose.pose==='sign'){
+  line(x-4,y+4,x-7,y-4,shirt,3);line(x+4,y+4,x+7,y-4,shirt,3);rect(x-8,y-5,2,3,skin);rect(x+6,y-5,2,3,skin);
+  if(pose.pose==='sign'){rect(x-7,y-10,14,5,'#d8d0b5');rect(x-4,y-8,8,1,'#514b48');}
+ }else if(pose.pose==='clap'){
+  const spread=1+Math.round((Math.sin(now/125+person.phase)+1)*2);
+  line(x-4,y+3,x-spread,y-1,shirt,2);line(x+4,y+3,x+spread,y-1,shirt,2);rect(x-spread-1,y-2,2,2,skin);rect(x+spread-1,y-2,2,2,skin);
+ }else if(pose.pose==='boo'){line(x+4,y+3,x+7,y-3,shirt,3);rect(x+6,y-4,3,3,skin);}
+ else if(pose.pose==='lean'){line(x-4,y+3,x-2,y+7,shirt,2);line(x+4,y+3,x+2,y+7,shirt,2);}
 }
 function boot(){
 if(live){$('lab').replaceChildren($('matchTemplate').content.cloneNode(true));$('lab').className='match-mode';}
@@ -164,30 +266,25 @@ function makeLook(worker,side){
  let kg=75;try{kg=E.scout(M?.w||worker,M?.f||worker,'story',0)?.[side==='w'?'you':'opponent']?.kg||75;}catch(_){}
  return {base,skin,hair,hairStyle:look?.hair||'crop',beard:look?.beard,mask:look?.headwear==='mask',presentation:look?.presentation,build:Math.max(.83,Math.min(1.25,kg/82)),skinSource:'appearance palette'};
 }
-function crowdPerson(x,y,i,now){
- const shirts=['#535767','#705251','#495a63','#756e5b','#4e5450','#67617a','#59677a','#886b55'];
- const shirt=shirts[(i*7+Math.floor(i/9))%shirts.length],skin=['#c69976','#8f654e','#d6b28d','#674b42'][i%4],up=M&&M.crowd>65&&i%6===0&&Math.sin(now/300+i)>-.3;
- rect(x-6,y+3,12,11,'#141927');rect(x-5,y+1,10,8,shirt);rect(x-3,y-5,6,7,skin);rect(x-3,y-6,6,2,i%3?'#28262a':'#9a7659');rect(x-2,y-2,1,1,'#272128');
- if(up){line(x-4,y+4,x-8,y-4,shirt,3);line(x+4,y+4,x+8,y-4,shirt,3);rect(x-9,y-5,2,3,skin);rect(x+7,y-5,2,3,skin);}
-}
-function backdrop(now){
- const p=pal();rect(0,0,W,H,'#111827');
- // A dark, compact regional hall rather than a huge stadium.
- rect(0,0,W,55,'#171e2d');rect(0,55,W,H-55,p.floor);
- for(let y=62;y<272;y+=13)line(0,y,W,y,shade(p.floor,-5));
- for(let x=0;x<480;x+=29)line(x,55,x,272,shade(p.floor,-5));
+function crowdPerson(x,y,i,now,mood){paintSpectator(x,y,audience.people[i],mood,now,{rect,line});}
+function backdrop(now,mood=null){
+ const p=pal(),v=venueProfile(M);mood=mood||crowdMood(now,M?.crowd,null,v);
+ rect(0,0,W,H,'#111827');venueArchitecture(M,p,{rect,line,poly,label});
  // Entrance stage with theatre curtain and small overhead sign.
  const a=proj(386,0),b=proj(584,0);rect(a[0]-4,0,b[0]-a[0]+8,33,'#0c1120');rect(a[0],2,b[0]-a[0],28,p.curtain);
  for(let x=a[0];x<b[0];x+=5)rect(x,2,2,27,shade(p.curtain,-18));
- rect(233,2,14,28,'#0a0c12');rect(a[0]-4,30,b[0]-a[0]+8,4,'#a68c66');
+ rect(233,2,14,28,'#0a0c12');rect(a[0]-4,30,b[0]-a[0]+8,4,v.trim);
  faceRect(410,50,560,142,'#59515a');worldLine(410,50,410,142,'#939099',2);worldLine(560,50,560,142,'#939099',2);
- label(M?.p?.name?.toUpperCase()||'NORTH CROWN',240,44,'#d9bd89',8);
- // Seating arranged around a clear ringside aisle.
- for(let row=0;row<3;row++){rect(0,10+row*17,185,12,'#222a38');rect(295,10+row*17,185,12,'#222a38');}
- seats.forEach(({x,y},i)=>{if(audience.occupied.has(i))crowdPerson(x,y,i,now);else{rect(x-5,y-2,10,8,'#252d39');rect(x-4,y-3,8,2,'#48505a');rect(x-4,y+6,8,2,'#1b222c');}});
+ label(v.venue,240,42,v.light,8);
+ // Venue-specific seating retains the reach/heat/feud/slot attendance formula.
+ audience.seats.forEach(({x,y},i)=>{
+  rect(x-6,y+3,12,11,'#171c26');
+  if(audience.occupied.has(i))crowdPerson(x,y,i,now,mood);
+  else{rect(x-5,y-2,10,8,v.seat);rect(x-4,y-3,8,2,shade(v.seat,23));rect(x-4,y+6,8,2,'#1b222c');}
+ });
  // Safety barrier: rail, uprights, lower rail.
- for(const x of [181,798]){worldLine(x,135,x,480,'#161d29',4);worldLine(x,135,x,480,'#939aa0',2,3);for(let y=140;y<480;y+=40){const t=point(x,y);rect(t[0]-1,t[1]-5,3,7,'#6e7781');}}
- worldLine(181,480,798,480,'#161d29',4);worldLine(181,480,798,480,'#939aa0',2,3);
+ for(const x of [181,798]){worldLine(x,135,x,480,'#161d29',4);worldLine(x,135,x,480,v.rail,2,3);for(let y=140;y<480;y+=40){const t=point(x,y);rect(t[0]-1,t[1]-5,3,7,'#6e7781');}}
+ worldLine(181,480,798,480,'#161d29',4);worldLine(181,480,798,480,v.rail,2,3);
  for(let x=195;x<800;x+=38){const t=point(x,480);rect(t[0]-1,t[1]-5,3,7,'#6e7781');}
  // Commentary desk and timekeeper, on opposite sides of the ring.
  faceRect(203,219,262,319,'#131c2d');faceRect(204,219,258,311,'#625a50',4);
@@ -202,18 +299,22 @@ function backdrop(now){
  faceRect(280,151,690,413,p.mat);faceRect(289,160,681,404,p.matHi);
  // Fine fabric seams and a subtle ring centre mark.
  for(let y=177;y<402;y+=29)worldLine(294,y,677,y,shade(p.matHi,-9));
- const center=point(485,284);label('THE OFFICE',center[0],center[1]+3,shade(p.matHi,-35),15);
- label('WRESTLING',center[0],center[1]+13,shade(p.matHi,-28),7);
- label('THE OFFICE',240,bl[1]+12,'#e1d6c1',10);
+ const center=point(485,284);
+ if(v.kind==='warehouse'){for(let k=0;k<5;k++)line(center[0]-37+k*15,center[1]+15,center[0]-25+k*15,center[1]+15,v.mark,2);}
+ else if(v.kind==='club'){line(center[0]-37,center[1]-9,center[0]-18,center[1]-9,v.mark,2);line(center[0]+18,center[1]+11,center[0]+37,center[1]+11,v.mark,2);}
+ else if(v.kind==='ballroom'){line(center[0]-34,center[1]-9,center[0]+34,center[1]-9,v.mark);line(center[0]-34,center[1]+10,center[0]+34,center[1]+10,v.mark);}
+ else{line(center[0]-47,center[1]-10,center[0]+47,center[1]-10,v.mark,2);line(center[0]-47,center[1]+11,center[0]+47,center[1]+11,v.mark,2);}
+ label(v.short,center[0],center[1]+3,shade(p.matHi,-46),v.short.length>14?9:13);
+ label(v.short,240,bl[1]+12,v.light,10);
  for(let x=bl[0]+6;x<br[0]-5;x+=12)line(x,bl[1]+3,x,bl[1]+15,shade(p.skirt,-8));
  // Steps actually align with the existing engine's entrance route.
  for(let z=0;z<3;z++)faceRect(248+z*8,390,279,428-z*8,['#65707e','#89949b','#acb4b6'][z],z*3);
  // Back and side ropes. Front ropes are layered over the athletes.
- for(let z=5;z<=21;z+=8){worldLine(280,151,690,151,'#574c46',2,z-1);worldLine(280,151,690,151,p.rope,1,z);worldLine(280,151,280,413,p.rope,1,z);worldLine(690,151,690,413,p.rope,1,z);}
+ for(let z=5;z<=21;z+=8){worldLine(280,151,690,151,'#574c46',2,z-1);const rope=v.rope[(z-5)/8];worldLine(280,151,690,151,rope,1,z);worldLine(280,151,280,413,rope,1,z);worldLine(690,151,690,413,rope,1,z);}
  for(const x of [280,690])post(x,151);
 }
-function post(x,y){const p=point(x,y),c=x===280?'#395c8e':'#8d4145';rect(p[0]-3,p[1]-25,6,28,'#171c26');rect(p[0]-2,p[1]-25,4,26,c);rect(p[0]-1,p[1]-25,1,26,shade(c,35));for(let z=5;z<=21;z+=8){rect(p[0]-4,p[1]-z-2,8,4,'#191e29');rect(p[0]-3,p[1]-z-2,6,3,shade(c,15));}}
-function frontRopes(){const p=pal();for(let z=5;z<=21;z+=8){worldLine(280,413,690,413,'#514b48',2,z-1);worldLine(280,413,690,413,p.rope,1,z);}post(280,413);post(690,413);}
+function post(x,y){const p=point(x,y),c=venueProfile(M).post[x===280?0:1];rect(p[0]-3,p[1]-25,6,28,'#171c26');rect(p[0]-2,p[1]-25,4,26,c);rect(p[0]-1,p[1]-25,1,26,shade(c,35));for(let z=5;z<=21;z+=8){rect(p[0]-4,p[1]-z-2,8,4,'#191e29');rect(p[0]-3,p[1]-z-2,6,3,shade(c,15));}}
+function frontRopes(){const v=venueProfile(M);for(let z=5;z<=21;z+=8){worldLine(280,413,690,413,'#514b48',2,z-1);worldLine(280,413,690,413,v.rope[(z-5)/8],1,z);}post(280,413);post(690,413);}
 
 const clamp=(v,a=0,b=1)=>Math.max(a,Math.min(b,v)),mix=(a,b,t)=>a+(b-a)*t,ease=t=>t*t*(3-2*t);
 const title=n=>n.name||n.id.replaceAll('_',' ').replace(/^./,s=>s.toUpperCase());
@@ -907,7 +1008,7 @@ const canvas=$('arena'),ctx=canvas.getContext('2d');ctx.imageSmoothingEnabled=fa
 const col={w:'#f1ce76',f:'#d1e9f4',ref:'#e3e5e9'};
 const ring={l:280,r:690,t:151,b:413};
 const curtain={x:484,y:21};
-let officialPin=null,refSignal=null,refTrack=null,visualCondition={w:null,f:null};
+let officialPin=null,refSignal=null,refTrack=null,visualCondition={w:null,f:null},crowdPulse=null,crowdLevel=0;
 let rigAnim=null,rigStart=0,rigPrevious=null,rigLead='w',rigDuration=1,rigHeld=null,rigPausedAt=null;let M=null,c=null,after=null,afterSeen=0,seq=0,buffer=[],timer=0,paused=false,active=false,waiting=false,mode='idle',entered=0,seenEvent=null,totalEvents=0,gen=0,banks=[],speech=null,impact=null,refPose='stand',lastMove='',lastEvent=null,afterChoice=null;
 let world={w:makeActor('w'),f:makeActor('f'),ref:makeActor('ref')};
 let audience=seating(null);let skinToken=0;const skinRequests=new Map();
@@ -1056,7 +1157,7 @@ const sfx=createSfx(),sfxToggle=$('sfx');
 sfxToggle.onchange=()=>{const on=sfx.enable(sfxToggle.checked);sfxToggle.checked=on;if(on)sfx.run(active&&!paused);};
 if(typeof window.addEventListener==='function')window.addEventListener('pagehide',()=>sfx.run(false));
 function makeActor(side){return {side,x:curtain.x,y:curtain.y,tx:curtain.x,ty:curtain.y,angle:0,pose:'stand',visible:side==='ref',walk:false,fromX:curtain.x,fromY:curtain.y,start:0,duration:1,face:1,travel:0,path:null,lastPose:null,handoff:null};}
-function resetWorld(){world={w:makeActor('w'),f:makeActor('f'),ref:makeActor('ref')};Object.assign(world.ref,{x:475,y:214,tx:475,ty:214,fromX:475,fromY:214});speech=null;impact=null;refPose='stand';officialPin=null;refSignal=null;refTrack=null;visualCondition={w:null,f:null};}
+function resetWorld(){world={w:makeActor('w'),f:makeActor('f'),ref:makeActor('ref')};Object.assign(world.ref,{x:475,y:214,tx:475,ty:214,fromX:475,fromY:214});speech=null;impact=null;refPose='stand';officialPin=null;refSignal=null;refTrack=null;visualCondition={w:null,f:null};crowdPulse=null;crowdLevel=0;}
 resetWorld();
 function move(side,x,y,pose='stand',duration=450,waypoints=[]){
  const a=world[side],now=paused?(rigPausedAt??performance.now()):performance.now();
@@ -1125,6 +1226,7 @@ function releaseRig(now=performance.now()){
  rigAnim=null;rigHeld=null;
 }
 function eventFrame(e){
+ if(Number.isFinite(e.visualCrowd))crowdLevel=e.visualCrowd;
  if(e.visualCondition)visualCondition=e.visualCondition;
  // Scheduled covers have their own narrated count lines. Keep the last
  // landed pose until the explicit cover, not a reset to hidden actors.
@@ -1216,9 +1318,10 @@ function officiateLine(l,now){
  return 0;
 }
 function lineFrame(l){
- const t=l.t||stamp(M.t);
+ const t=l.t||stamp(M.t),cue=crowdCue(l),clock=paused?(rigPausedAt??performance.now()):performance.now();
+ if(cue)crowdPulse={...cue,at:clock,span:cue.span/Number($('speed').value)};
  const side=entranceSide(l);
- if(side){entered++;enterRing(side);phase('Entrances');const cue=entranceCues[side],title=sfx.themeTitle(side,cue);if(title&&sfx.enabled)log(t,'Entrance audio · '+title,'event');}
+ if(side){entered++;enterRing(side);phase('Entrances');crowdPulse={kind:'cheer',power:.52,at:clock,span:Math.min(2500,entranceMs())/Number($('speed').value)};const cue=entranceCues[side],title=sfx.themeTitle(side,cue);if(title&&sfx.enabled)log(t,'Entrance audio · '+title,'event');}
  if((l.kind==='crowd'&&l.big)||/\b(?:big pop|roof comes off|crowd (?:erupts|roars|explodes)|front rows erupt)\b/i.test(l.text))sfx.pop();
  if(mode==='entrance'&&l.kind==='bell'){sfx.endEntrance();sfx.bell(false);mode='live';move('w',427,290,'guard');move('f',541,290,'guard');phase('Wrestling');}
  const officialDelay=mode==='live'?officiateLine(l,paused?(rigPausedAt??performance.now()):performance.now()):0;
@@ -1248,8 +1351,8 @@ function enqueueEngine(){
  const previous=seenEvent;const l=E.next(M);const events=M.graph?.events||[];const idx=previous?events.lastIndexOf(previous):-1;
  const added=events.slice(idx+1);if(events.length)seenEvent=events.at(-1);
  const condition=conditionSnapshot(M);
- for(const e of added){if(!e.id.startsWith('outcome_'))buffer.push({kind:'event',e:{...e,visualCondition:condition}});}
- if(l)buffer.push({kind:'line',l,condition});
+ for(const e of added){if(!e.id.startsWith('outcome_'))buffer.push({kind:'event',e:{...e,visualCondition:condition,visualCrowd:M.crowd}});}
+ if(l)buffer.push({kind:'line',l,condition,crowd:M.crowd});
  if(!l&&M.decision)buffer.push({kind:'decision'});
  else if(!l&&M.done)buffer.push({kind:'afterStart'});
 }
@@ -1295,7 +1398,7 @@ function process(){
  const frame=buffer.shift();if(!frame)return 100;
  switch(frame.kind){
  case 'event':eventFrame(frame.e);return rigAnim?rigAnim.duration:690;
- case 'line':{if(frame.condition)visualCondition=frame.condition;const entrance=entranceSide(frame.l),officialDelay=lineFrame(frame.l);return entrance?entranceMs():mode==='entrance'?650:frame.l.kind==='bell'?1000:Math.max(officialDelay,550+Math.min(1000,(frame.l.pause||0)*250));}
+ case 'line':{if(Number.isFinite(frame.crowd))crowdLevel=frame.crowd;if(frame.condition)visualCondition=frame.condition;const entrance=entranceSide(frame.l),officialDelay=lineFrame(frame.l);return entrance?entranceMs():mode==='entrance'?650:frame.l.kind==='bell'?1000:Math.max(officialDelay,550+Math.min(1000,(frame.l.pause||0)*250));}
  case 'decision':choice(M.decision.prompt||M.decision.title||'Ringside decision',M.decision.options,id=>E.resolve(M,id),['home','protect','cut','job','stop']);return 700;
  case 'afterStart':afterStart();return 900;
  case 'afterLine':afterLine(frame.l);return frame.l.who?2300:1500;
@@ -1318,7 +1421,7 @@ function start(){
  c={id:'ringlab-'+seed+'-'+w.id+'-'+f.id,wid:w.id,rid:f.id,pid:p.id,slot:$('slot').value,feudHeat,finish:$('finish').value};
  M=E.create({w,f,p,seed,slot:c.slot,feudHeat:c.feudHeat,finish:c.finish,minutes:Number($('minutes').value),plan:{game:$('plan').value,leash:'script',talk:'none'},identity:{manager:'Ring Lab',stable:'Test Stable'}});
  const incident=window.OfficeRingEntranceIncidents,preview=incident.preview($('entranceIncident').value,c,w,f,p);
- audience=seating(M);
+ audience=seating(M);crowdLevel=M.crowd;
  const entranceSheet={entrance:[...(M.o.sheet?.entrance||[]),...preview]};entranceCues=incident.resolve(entranceSheet,w,f);
  for(const line of preview)E.note(M,line);
  sfx.prepareThemes(w,f,entranceCues);for(const p of skinRequests.values()){clearTimeout(p.timeout);p.resolve();}skinRequests.clear();const skinReady=[];for(const [side,actor] of [['w',w],['f',f]]){skinReady.push(assignLook(side,actor));$(side+'Name').textContent=actor.name;$(side+'Style').textContent=actor.style;}
@@ -1331,7 +1434,7 @@ function start(){
  Promise.all(skinReady).then(()=>{if(gen!==current)return;active=true;sfx.run(true);$('pause').textContent='Pause';$('pause').disabled=false;$('step').disabled=false;schedule(50);});
 }
 $('start').onclick=()=>{try{start();}catch(e){active=false;sfx.run(false);$('start').disabled=false;fail(e);}};
-$('pause').onclick=()=>{if(!active)return;paused=!paused;sfx.run(!paused);$('pause').textContent=paused?'Resume':'Pause';if(paused){clearTimeout(timer);rigPausedAt=performance.now();}else{if(rigPausedAt!==null){const delta=performance.now()-rigPausedAt;rigStart+=delta;for(const a of Object.values(world)){a.start+=Math.max(0,performance.now()-Math.max(a.start,rigPausedAt));if(a.handoff)a.handoff.at+=Math.max(0,performance.now()-Math.max(a.handoff.at,rigPausedAt));}if(refSignal)refSignal.at+=delta;if(refTrack)refTrack.last+=delta;rigPausedAt=null;schedule(Math.max(50,rigAnim?rigDuration-(performance.now()-rigStart):50));}else schedule(50);}};
+$('pause').onclick=()=>{if(!active)return;paused=!paused;sfx.run(!paused);$('pause').textContent=paused?'Resume':'Pause';if(paused){clearTimeout(timer);rigPausedAt=performance.now();}else{if(rigPausedAt!==null){const delta=performance.now()-rigPausedAt;rigStart+=delta;for(const a of Object.values(world)){a.start+=Math.max(0,performance.now()-Math.max(a.start,rigPausedAt));if(a.handoff)a.handoff.at+=Math.max(0,performance.now()-Math.max(a.handoff.at,rigPausedAt));}if(refSignal)refSignal.at+=delta;if(crowdPulse)crowdPulse.at+=delta;if(refTrack)refTrack.last+=delta;rigPausedAt=null;schedule(Math.max(50,rigAnim?rigDuration-(performance.now()-rigStart):50));}else schedule(50);}};
 $('step').onclick=()=>{if(!active||waiting)return;paused=true;sfx.run(false);rigPausedAt=performance.now();$('pause').textContent='Resume';clearTimeout(timer);try{process();if(rigAnim){rigPausedAt=rigStart+rigDuration;}}catch(e){active=false;sfx.run(false);$('start').disabled=false;fail(e);}};
 $('start').disabled=false;
 // The match engine remains in world coordinates. This low-resolution camera
@@ -1357,30 +1460,25 @@ function makeLook(worker,side){
  let kg=75;try{kg=E.scout(M?.w||worker,M?.f||worker,'story',0)?.[side==='w'?'you':'opponent']?.kg||75;}catch(_){}
  return {base,skin,hair,hairStyle:look?.hair||'crop',beard:look?.beard,mask:look?.headwear==='mask',presentation:look?.presentation,covered:D.divisionOf(worker.id)==='women',build:Math.max(.83,Math.min(1.25,kg/82))};
 }
-function crowdPerson(x,y,i,now){
- const shirts=['#535767','#705251','#495a63','#756e5b','#4e5450','#67617a','#59677a','#886b55'];
- const shirt=shirts[(i*7+Math.floor(i/9))%shirts.length],skin=['#c69976','#8f654e','#d6b28d','#674b42'][i%4],up=M&&M.crowd>65&&i%6===0&&Math.sin(now/300+i)>-.3;
- rect(x-6,y+3,12,11,'#141927');rect(x-5,y+1,10,8,shirt);rect(x-3,y-5,6,7,skin);rect(x-3,y-6,6,2,i%3?'#28262a':'#9a7659');rect(x-2,y-2,1,1,'#272128');
- if(up){line(x-4,y+4,x-8,y-4,shirt,3);line(x+4,y+4,x+8,y-4,shirt,3);rect(x-9,y-5,2,3,skin);rect(x+7,y-5,2,3,skin);}
-}
-function backdrop(now){
- const p=pal();rect(0,0,W,H,'#111827');
- // A dark, compact regional hall rather than a huge stadium.
- rect(0,0,W,55,'#171e2d');rect(0,55,W,H-55,p.floor);
- for(let y=62;y<272;y+=13)line(0,y,W,y,shade(p.floor,-5));
- for(let x=0;x<480;x+=29)line(x,55,x,272,shade(p.floor,-5));
+function crowdPerson(x,y,i,now,mood){paintSpectator(x,y,audience.people[i],mood,now,{rect,line});}
+function backdrop(now,mood=null){
+ const p=pal(),v=venueProfile(M);mood=mood||crowdMood(now,M?.crowd,null,v);
+ rect(0,0,W,H,'#111827');venueArchitecture(M,p,{rect,line,poly,label});
  // Entrance stage with theatre curtain and small overhead sign.
  const a=proj(386,0),b=proj(584,0);rect(a[0]-4,0,b[0]-a[0]+8,33,'#0c1120');rect(a[0],2,b[0]-a[0],28,p.curtain);
  for(let x=a[0];x<b[0];x+=5)rect(x,2,2,27,shade(p.curtain,-18));
- rect(233,2,14,28,'#0a0c12');rect(a[0]-4,30,b[0]-a[0]+8,4,'#a68c66');
+ rect(233,2,14,28,'#0a0c12');rect(a[0]-4,30,b[0]-a[0]+8,4,v.trim);
  faceRect(410,50,560,142,'#59515a');worldLine(410,50,410,142,'#939099',2);worldLine(560,50,560,142,'#939099',2);
- label(M?.p?.name?.toUpperCase()||'NORTH CROWN',240,44,'#d9bd89',8);
- // Seating arranged around a clear ringside aisle.
- for(let row=0;row<3;row++){rect(0,10+row*17,185,12,'#222a38');rect(295,10+row*17,185,12,'#222a38');}
- seats.forEach(({x,y},i)=>{if(audience.occupied.has(i))crowdPerson(x,y,i,now);else{rect(x-5,y-2,10,8,'#252d39');rect(x-4,y-3,8,2,'#48505a');rect(x-4,y+6,8,2,'#1b222c');}});
+ label(v.venue,240,42,v.light,8);
+ // Venue-specific seating retains the reach/heat/feud/slot attendance formula.
+ audience.seats.forEach(({x,y},i)=>{
+  rect(x-6,y+3,12,11,'#171c26');
+  if(audience.occupied.has(i))crowdPerson(x,y,i,now,mood);
+  else{rect(x-5,y-2,10,8,v.seat);rect(x-4,y-3,8,2,shade(v.seat,23));rect(x-4,y+6,8,2,'#1b222c');}
+ });
  // Safety barrier: rail, uprights, lower rail.
- for(const x of [181,798]){worldLine(x,135,x,480,'#161d29',4);worldLine(x,135,x,480,'#939aa0',2,3);for(let y=140;y<480;y+=40){const t=point(x,y);rect(t[0]-1,t[1]-5,3,7,'#6e7781');}}
- worldLine(181,480,798,480,'#161d29',4);worldLine(181,480,798,480,'#939aa0',2,3);
+ for(const x of [181,798]){worldLine(x,135,x,480,'#161d29',4);worldLine(x,135,x,480,v.rail,2,3);for(let y=140;y<480;y+=40){const t=point(x,y);rect(t[0]-1,t[1]-5,3,7,'#6e7781');}}
+ worldLine(181,480,798,480,'#161d29',4);worldLine(181,480,798,480,v.rail,2,3);
  for(let x=195;x<800;x+=38){const t=point(x,480);rect(t[0]-1,t[1]-5,3,7,'#6e7781');}
  // Commentary desk and timekeeper, on opposite sides of the ring.
  faceRect(203,219,262,319,'#131c2d');faceRect(204,219,258,311,'#625a50',4);
@@ -1395,18 +1493,22 @@ function backdrop(now){
  faceRect(280,151,690,413,p.mat);faceRect(289,160,681,404,p.matHi);
  // Fine fabric seams and a subtle ring centre mark.
  for(let y=177;y<402;y+=29)worldLine(294,y,677,y,shade(p.matHi,-9));
- const center=point(485,284);label('THE OFFICE',center[0],center[1]+3,shade(p.matHi,-35),15);
- label('WRESTLING',center[0],center[1]+13,shade(p.matHi,-28),7);
- label('THE OFFICE',240,bl[1]+12,'#e1d6c1',10);
+ const center=point(485,284);
+ if(v.kind==='warehouse'){for(let k=0;k<5;k++)line(center[0]-37+k*15,center[1]+15,center[0]-25+k*15,center[1]+15,v.mark,2);}
+ else if(v.kind==='club'){line(center[0]-37,center[1]-9,center[0]-18,center[1]-9,v.mark,2);line(center[0]+18,center[1]+11,center[0]+37,center[1]+11,v.mark,2);}
+ else if(v.kind==='ballroom'){line(center[0]-34,center[1]-9,center[0]+34,center[1]-9,v.mark);line(center[0]-34,center[1]+10,center[0]+34,center[1]+10,v.mark);}
+ else{line(center[0]-47,center[1]-10,center[0]+47,center[1]-10,v.mark,2);line(center[0]-47,center[1]+11,center[0]+47,center[1]+11,v.mark,2);}
+ label(v.short,center[0],center[1]+3,shade(p.matHi,-46),v.short.length>14?9:13);
+ label(v.short,240,bl[1]+12,v.light,10);
  for(let x=bl[0]+6;x<br[0]-5;x+=12)line(x,bl[1]+3,x,bl[1]+15,shade(p.skirt,-8));
  // Steps actually align with the existing engine's entrance route.
  for(let z=0;z<3;z++)faceRect(248+z*8,390,279,428-z*8,['#65707e','#89949b','#acb4b6'][z],z*3);
  // Back and side ropes. Front ropes are layered over the athletes.
- for(let z=5;z<=21;z+=8){worldLine(280,151,690,151,'#574c46',2,z-1);worldLine(280,151,690,151,p.rope,1,z);worldLine(280,151,280,413,p.rope,1,z);worldLine(690,151,690,413,p.rope,1,z);}
+ for(let z=5;z<=21;z+=8){worldLine(280,151,690,151,'#574c46',2,z-1);const rope=v.rope[(z-5)/8];worldLine(280,151,690,151,rope,1,z);worldLine(280,151,280,413,rope,1,z);worldLine(690,151,690,413,rope,1,z);}
  for(const x of [280,690])post(x,151);
 }
-function post(x,y){const p=point(x,y),c=x===280?'#395c8e':'#8d4145';rect(p[0]-3,p[1]-25,6,28,'#171c26');rect(p[0]-2,p[1]-25,4,26,c);rect(p[0]-1,p[1]-25,1,26,shade(c,35));for(let z=5;z<=21;z+=8){rect(p[0]-4,p[1]-z-2,8,4,'#191e29');rect(p[0]-3,p[1]-z-2,6,3,shade(c,15));}}
-function frontRopes(){const p=pal();for(let z=5;z<=21;z+=8){worldLine(280,413,690,413,'#514b48',2,z-1);worldLine(280,413,690,413,p.rope,1,z);}post(280,413);post(690,413);}
+function post(x,y){const p=point(x,y),c=venueProfile(M).post[x===280?0:1];rect(p[0]-3,p[1]-25,6,28,'#171c26');rect(p[0]-2,p[1]-25,4,26,c);rect(p[0]-1,p[1]-25,1,26,shade(c,35));for(let z=5;z<=21;z+=8){rect(p[0]-4,p[1]-z-2,8,4,'#191e29');rect(p[0]-3,p[1]-z-2,6,3,shade(c,15));}}
+function frontRopes(){const v=venueProfile(M);for(let z=5;z<=21;z+=8){worldLine(280,413,690,413,'#514b48',2,z-1);worldLine(280,413,690,413,v.rope[(z-5)/8],1,z);}post(280,413);post(690,413);}
 function limb(x1,y1,x2,y2,color,width){line(x1,y1,x2,y2,'#24232a',width+2);line(x1,y1,x2,y2,color,width);line(x1,y1-1,x2,y2-1,shade(color,15),Math.max(1,width-2));}
 function presentationPose(a,now){
  const [x,y]=point(a.x,a.y),k=Math.max(0,Math.min(1,(now-a.start)/a.duration)),other=world[a.side==='w'?'f':'w'];
@@ -1582,8 +1684,21 @@ function drawImpactCue(anim,now,resolved){
  }
 }
 function clamp01(x){return Math.max(0,Math.min(1,x));}
+function currentCrowdMood(clock){
+ let pulse=crowdPulse;
+ if(mode==='live'&&rigAnim){
+  const progress=Math.max(0,Math.min(1,(clock-rigStart)/rigDuration)),o=rigAnim.officiating;
+  if(o&&progress>=o.begin&&progress<=o.end)pulse={kind:'tension',at:clock,span:1,power:.86};
+  else if(o?.escape&&progress>o.end&&progress<1)pulse={kind:'cheer',at:clock,span:1,power:.9};
+  else for(const cue of rigAnim.impacts||[]){
+   const at=rigStart+cue.t*rigDuration,span=950/Number($('speed').value);
+   if(cue.power>=.55&&clock>=at&&clock-at<span)pulse={kind:'impact',at,span,power:cue.power};
+  }
+ }
+ return crowdMood(clock,crowdLevel,pulse,venueProfile(M));
+}
 function draw(now){
- const clock=paused?(rigPausedAt??now):now;backdrop(clock);
+ const clock=paused?(rigPausedAt??now):now;backdrop(clock,currentCrowdMood(clock));
  for(const a of Object.values(world))updateActor(a,clock);
  const arr=Object.values(world).sort((a,b)=>a.y-b.y);
  const behind=a=>a.y<ring.t,inside=a=>a.y>=ring.t&&a.y<=ring.b+4&&a.x>=ring.l-8&&a.x<=ring.r+8;
