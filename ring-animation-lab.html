@@ -115,7 +115,7 @@ if(params.get('frame')!=='1'){
   if(!cache.has(d.path))cache.set(d.path,new Promise(resolve=>{const img=new Image();img.onload=()=>{try{resolve(samplePortrait(img))}catch(_){resolve(null)}};img.onerror=()=>resolve(null);img.src=d.path;}));
   cache.get(d.path).then(skin=>{if(!skin)cache.delete(d.path);e.source.postMessage({type:'ring-skin-result',token:d.token,skin},'*');});
  });
- frame.src='ring-animation-lab.html?frame=1'+(live?'&view=match':'')+'&rev=635';return
+ frame.src='ring-animation-lab.html?frame=1'+(live?'&view=match':'')+'&rev=636';return
 }
 $('lab').hidden=false;
 if(window.parent===window||window.origin!=='null'){$('error').textContent='Open the lab without the frame parameter.';return}
@@ -177,7 +177,7 @@ function crowdPose(person,mood,now){
  if((mood.kind==='cheer'||mood.kind==='impact')&&engaged&&mood.wave>.12){
   return {pose:person.sign?'sign':person.style%3===0?'clap':'cheer',rise:2+Math.round(Math.sin(beat)*1.5)};
  }
- if(engaged&&mood.heat>.45)return {pose:person.style%3===0?'clap':'watch',rise:0};
+ if(engaged&&mood.heat>.45)return {pose:'watch',rise:0};
  return {pose:'sit',rise:0};
 }
 // One crowd mood drives both spectator sprites and recorded applause.
@@ -192,9 +192,10 @@ function crowdMix(audience,mood,now){
  const clamp=v=>Math.max(0,Math.min(1,v)),size=clamp(audience.count/217),density=clamp((clapping+cheering)/217);
  // Fractional layer weights distinguish a handful of fans from a full
  // arena. Independent excerpt offsets and rates decorrelate the voices.
- const units=6*Math.pow(density,.8),gain=.045+.023*mood.heat+.015*mood.wave;
+ // Heat controls the strength of a reaction, never a continuous noise bed.
+ const envelope=clamp(mood.wave/.55),units=6*Math.pow(density,.8),gain=(.045+.023*mood.heat+.015*mood.wave)*envelope;
  const layers=Array.from({length:6},(_,i)=>gain*clamp(units-i));
- const ambient=(.010+.028*mood.heat)*Math.sqrt(size)+.018*Math.sqrt(booing/217);
+ const ambient=mood.kind==='boo'?.065*Math.sqrt(booing/217)*envelope:0;
  return {layers,ambient,clapping,cheering,booing,density};
 }
 function crowdCue(l){
@@ -1530,9 +1531,8 @@ function createSfx(){
    }).catch(()=>{if(theme===item&&enabled&&running){themeError=true;report()}})}catch(_){themeError=true;report()}
  }
  function entrance(side,duration,cue='normal'){
-  quiet=cue==='silence';if(quiet){stopTheme();stopApplause();ambient?.pause();return;}
+  quiet=cue==='silence';if(quiet){stopTheme();stopApplause();if(ambient){ambient.pause();ambient.volume=0;}return;}
   if(!enabled||!running)return;
-  if(ambient?.paused)tryPlay(ambient);
   const key=cue==='normal'?side:side+':'+cue;
   if(themeSide===key)return;
   if(!entranceClips.has(key)&&M){const p=side==='w'?M.w:M.f;addTheme(key,cue==='normal'?window.OfficeRingEntranceMusic?.resolve(p.id):window.OfficeRingEntranceIncidents?.track(cue,M.w,M.f));}
@@ -1598,13 +1598,15 @@ function createSfx(){
   if(!enabled||!running||quiet||!ambient)return;
   const dt=lastMix===null?30:Math.max(0,Math.min(100,clock-lastMix));lastMix=clock;
   ambient.volume=Math.max(0,Math.min(1,ambient.volume+(mix.ambient-ambient.volume)*(1-Math.exp(-dt/130))));
+  if(mix.ambient>.001&&ambient.paused&&!clipBlocked)tryPlay(ambient);
+  else if(mix.ambient<=.001&&ambient.volume<.001){ambient.volume=0;ambient.pause();}
   for(let i=0;i<applause.length;i++){
    const v=applause[i],target=mix.layers[i]||0;
    const k=1-Math.exp(-dt/(target>v.volume?35:115));
    v.volume+=(target-v.volume)*k;
    v.audio.volume=Math.max(0,Math.min(1,v.volume));
    if(target>.001){v.wanted=true;if(v.audio.paused&&!v.pending&&!v.failed&&!clipBlocked){seekVoice(v);playVoice(v);}}
-   else if(v.volume<.001&&v.wanted){v.wanted=false;v.audio.pause();seekVoice(v);}
+   else if(v.volume<.001){v.wanted=false;v.volume=0;v.audio.volume=0;v.audio.pause();}
   }
  }
  function setup(){
@@ -1613,7 +1615,7 @@ function createSfx(){
  }
  function sync(){
   if(!ac)return;const t=ac.currentTime;master.gain.cancelScheduledValues(t);master.gain.setTargetAtTime(enabled&&running?.85:0,t,.025);
-  if(enabled&&running){if(quiet)ambient?.pause();else if(ambient?.paused)tryPlay(ambient);if(theme&&!themeEnded&&theme.audio.paused)playTheme();}else{ambient?.pause();stopTheme(false);stopApplause();for(const voice of voices){try{voice.stop()}catch(_){} }voices.clear();}
+  if(enabled&&running){if(quiet)ambient?.pause();if(theme&&!themeEnded&&theme.audio.paused)playTheme();}else{if(ambient){ambient.pause();ambient.volume=0;}stopTheme(false);stopApplause();for(const voice of voices){try{voice.stop()}catch(_){} }voices.clear();}
  }
  function report(){if(!enabled){$('sfxState').textContent='Off';return;}const blocked=ac&&ac.state!=='running';$('sfxState').textContent=blocked?'Blocked — retry':themeError?'On · music unavailable':clipError?'On · crowd unavailable':clipBlocked?'On · crowd blocked':'On';$('sfxState').title=blocked||clipBlocked?'Click the SFX switch off and on to enable browser audio':themeError?'Entrance recording failed to play; match continues without it':clipError?'A recorded crowd clip failed to load; bell remains available':'';}
  function enable(v){enabled=!!v;if(enabled){try{if(!setup()){enabled=false;report();return false}clipBlocked=false;prepareClips();Promise.resolve(ac.resume()).then(()=>{sync();report()}).catch(()=>report());}catch(_){enabled=false;report();return false}}sync();report();return enabled;}
