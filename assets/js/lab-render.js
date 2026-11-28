@@ -497,6 +497,19 @@ const misc={
  // Second coverage pass: explicitly authored movement, not aliases to a
  // generic family. Each row contains both actors, grip and action phase.
  const coverageMoves={
+ // Distinct technical holds and pin entries.
+ rs_side_headlock:[[-1.5,14.5,0,"headlock",1,0,-3.5,-4.5,0,"sideDown",1,0,"ground-head","Gather head from side"],[-5,6,0,"seated",1,0,8,7,0,"sideDown",1,0,"ground-head","Sit beside shoulder and squeeze"],[-5,6,0,"sideDown",1,0,8,7,0,"sideDown",1,0,"ground-head","Maintain side headlock"]],
+ rs_front_chancery:[[-16.5,14.5,0,"headlock",1,0,15,-4.5,0,"halfKneel",-1,0,"ground-head","Trap head under arm"],[-7,5,0,"kneel",1,0,5,7,0,"prone",-1,0,"ground-head","Drop weight across neck"],[-6,5,0,"headlock",1,0,5,7,0,"prone",-1,0,"ground-head","Grind front chancery"]],
+ rs_seated_chinlock:[[-0.5,-2,0,"kneel",1,0,-7.5,7.5,0,"seated",1,0,"ground-head","Set knee behind shoulder blades"],[-7,5,0,"kneel",1,0,3,6,0,"seated",1,0,"ground-head","Pull chin back over knee"],[-8,5,0,"kneel",1,0,4,6,0,"seated",1,0,"ground-head","Maintain chinlock pressure"]],
+ rs_reverse_chinlock:[[-3.5,-4,0,"seated",1,0,-8.5,7,0,"seated",1,0,"ground-head","Sit behind rival"],[-8,6,0,"seated",1,0,3,7,0,"seated",1,0,"ground-head","Pull backward from seated base"],[-8,6,0,"bridge",1,0,3,7,0,"seated",1,0,"ground-head","Hold reverse chinlock"]],
+ leg_wrench:[[17.5,15.5,0,"kneel",-1,0,17.5,-3.5,0,"flat",1,0,"ground-leg","Isolate bent leg"],[22,9,0,"seated",-1,0,4,7,0,"sideDown",1,0,"ground-leg","Fold leg into lap"],[18,6,0,"seated",-1,0,7,7,0,"sideDown",1,0,"ground-leg","Maintain leg pressure"]],
+ grapevine:[[17.5,15.5,0,"kneel",-1,0,17.5,-3.5,0,"flat",1,0,"ground-leg","Catch both legs"],[18,9,0,"tuck",-1,0,1,7,0,"flat",1,0,"ground-leg","Thread legs around opponent"],[15,7,0,"seated",-1,0,4,7,0,"flat",1,0,"ground-leg","Lock intertwined legs"]],
+ ch_rolling_wristlock:[[-15.5,3,0,"wrist",1,0,12.5,2,0,"grab",-1,0,"wrist","Secure wrist"],[-1,5,0,"tuck",1,120,8,2,0,"crouch",-1,0,"wrist","Roll beneath trapped arm"],[5,0,0,"wrist",-1,0,-9,2,0,"sell",1,0,"wrist","Rise holding wrist"]],
+ pn_inside_cradle:[[-2.5,12.5,0,"headlock",1,0,-1,-7.5,0,"crouch",-1,0,"leg","Hook near leg and head"],[-5,6,0,"tuck",1,0,5,6,0,"tuck",-1,0,"leg","Fold into inside cradle"],[-6.5,16.5,0,"seated",1,0,7,-3.5,0,"flat",-1,0,"leg","Cradle shoulders down"]],
+ pn_oconnor:[[-14.5,10.5,0,"waist",1,0,-2,-4,0,"guard",1,0,"rear-waist","Catch waist from behind"],[-10,8,0,"bridge",1,0,5,5,0,"tuck",1,-100,"leg","Roll opponent backwards"],[-9.5,12,0,"seated",1,0,16,1,0,"flat",1,0,"leg","Hold folded legs"]],
+ rs_cover_rest:[[-12,5,0,"kneel",1,0,7,7,0,"flat",-1,0,"","Approach grounded rival"],[-8.5,6,0,"pin",1,0,7,7,0,"flat",-1,0,"body","Lay across chest"],[1.5,11.5,0,"pin",1,0,1,1,0,"flat",-1,0,"body","Lateral press"]],
+ collar_snap:[[-20,0,0,"guard",1,0,18,2,0,"guard",-1,0,"","Close distance"],[-13.5,1.5,0,"headlock",1,0,11.5,2,0,"crouch",-1,0,"head","Snap head toward clinch"],[-16,0,0,"grab",1,0,8,2,0,"grab",-1,0,"upper-body","Establish clinch"]],
+
  // Distinct strike preparations, striking limbs and grounded recoveries.
  st_lariat_standing:[[-15,0,0,"grab",1,0,10,2,0,"guard",-1,0,"","Square shoulders"],[-14.5,6,0,"lariatArm",1,0,10,-4,0,"sell",-1,0,"strike","Sweep arm across neck"],[0,3,0,"guard",1,0,26,7,0,"flat",-1,0,"","Knockdown landing"]],
  rn_lariat:[[-94,0,0,"ropeBrace",1,0,14,2,0,"guard",-1,0,"","Rebound off ropes"],[-13,7.5,0,"lariatArm",1,0,11.5,-4,0,"sell",-1,0,"strike","Running lariat across neck"],[25,3,0,"run",1,0,37,7,0,"flat",-1,0,"","Knockdown landing"]],
@@ -911,7 +924,7 @@ function core(clip,grip){
 function pinKind(n){
  if(!n)return '';
  if(n.id==='cover')return 'cover';
- if(n.id==='early_cover')return 'early';
+ if(n.id==='early_cover'||n.id==='rs_cover_rest')return 'early';
  if(n.id==='near_kickout'||n.id==='counter_rollup'||n.nearfall&&!n.blockOf&&!n.counterOf)return 'escape';
  return '';
 }
@@ -1325,7 +1338,7 @@ function build(from,to,lead='w'){
   const owner=reversed?'d':'a',hold=frames.at(-1),pa=reversed?hold.d:hold.a,pd=reversed?hold.a:hold.d;
   const setup=to.id==='near_kickout'?[]:frames.filter(f=>f.t<.8).map(f=>({...f,t:f.t*.43}));
   let phases;
-  if(to.id==='near_kickout'||to.id==='counter_rollup'||pin==='cover'||pin==='early'){
+  if(to.id==='near_kickout'||to.id==='counter_rollup'||pin==='cover'||(pin==='early'&&to.id!=='rs_cover_rest')){
    const pair=pinFrames(pa,pd,pin==='cover'?'hold':'escape');
    const begin=to.id==='near_kickout'?0:.36;
    phases=pair.map(f=>({...f,t:begin+f.t*(1-begin),a:reversed?f.d:f.a,d:reversed?f.a:f.d,owner}));
@@ -1346,7 +1359,7 @@ function build(from,to,lead='w'){
   end.a=keep(last.a,end.a,downA);end.d=keep(last.d,end.d,downD);
  }
  const held=desc.clip.startsWith('defence:')&&to.blockOf&&['submission','rest'].includes(defenceType(to));
- const seq=[F(0,src.a,src.d,G.GRIP_ENTRY[from?.id]||'','Previous state'),...frames,{...F(1,end.a,end.d,held?last.contact:G.GRIP_ENTRY[to.id]||'',held?'Hold remains locked':'Destination state'),owner:reversed?'d':'a'}];
+ const seq=[F(0,src.a,src.d,G.GRIP_ENTRY[from?.id]||'','Previous state'),...frames,{...F(1,end.a,end.d,held||to.id==='collar_snap'?last.contact:G.GRIP_ENTRY[to.id]||'',held?'Hold remains locked':'Destination state'),owner:reversed?'d':'a'}];
  return topChoreo(outsideChoreo(groundChoreo({from,to,lead,reversed,desc,seq,duration:desc.duration,coverageEnd:covered})));
 }
 function interp(a,b,t){return{x:mix(a.x,b.x,t),y:mix(a.y,b.y,t),z:mix(a.z,b.z,t),rot:mix(a.rot,b.rot,t),face:t<.5?a.face:b.face,angles:a.angles.map((v,i)=>mix(v,b.angles[i],t))}}
