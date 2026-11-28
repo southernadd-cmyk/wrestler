@@ -2371,6 +2371,16 @@ function flushNameTags(){
   label(b.tag,b.x+b.w/2+1,b.y+b.h-(b.size===14?4:3),accent,b.size);
  }
 }
+// Build once at portrait arrival; drawImage is one operation per wrestler
+// per frame, with no portrait sampling or pixel loops in the animation.
+function makePortraitHead(pixels){
+ if(!Array.isArray(pixels)||pixels.length!==16*18||pixels.some(p=>!Number.isInteger(p)||p< -1||p>0xffffff)||pixels.filter(p=>p>=0).length<90)return null;
+ const c=document.createElement('canvas');c.width=16;c.height=18;
+ const g=c.getContext('2d');if(!g)return null;
+ const out=g.createImageData(16,18);
+ for(let i=0;i<pixels.length;i++){const p=pixels[i];if(p<0)continue;const j=i*4;out.data[j]=p>>16;out.data[j+1]=(p>>8)&255;out.data[j+2]=p&255;out.data[j+3]=255;}
+ g.putImageData(out,0,0);return c;
+}
 function wrestler(s,side,look=null,name=null,options={}){
  const gear=look?.base||(side==='w'?'#b99447':'#4f769e'),skin=look?.skin||(side==='w'?'#c99976':'#b47c5c'),hair=look?.hair||(side==='w'?'#443026':'#27242a'),edge='#24222a';
  const build=clamp(look?.build||1,.83,1.25),width=Math.round(11*build),leg=Math.round(5*build),arm=Math.round(4*build),full=look?.presentation==='female'||look?.covered===true||build>1.12;
@@ -2412,6 +2422,11 @@ function wrestler(s,side,look=null,name=null,options={}){
  // these features rotate with the wrestler rather than the camera.
  const theta=Math.atan2(s.head.x-s.shoulder.x,-(s.head.y-s.shoulder.y));
  ctx.save();ctx.translate(Math.round(s.head.x),Math.round(s.head.y));ctx.rotate(theta);ctx.scale(s.r.face,1);
+ if(look?.portraitHead){
+  // Preserve the actual face, hair, beard and mask pixels instead of
+  // layering an unrelated procedural face over the displayed portrait.
+  ctx.drawImage(look.portraitHead,-7,-8,14,16);
+ }else{
  const style=look?.hairStyle||'crop';
  if(['long','waves','braids','ponytail'].includes(style)){
   rect(-6,-4,3,12,hair);if(style==='long'||style==='waves')rect(3,-4,3,10,hair);
@@ -2425,6 +2440,7 @@ function wrestler(s,side,look=null,name=null,options={}){
  }
  if(look?.mask){rect(-4,-3,8,6,gear);rect(1,-2,3,1,'#e5e2d5');}
  else{rect(2,-1,1,1,edge);if(look?.beard&&look.beard!=='none'){const b=look.beard;rect(b==='goatee'?-1:-3,b==='moustache'?2:3,b==='goatee'?3:6,b==='full'?3:1,b==='shadow'?shade(skin,-30):hair);}}
+ }
  ctx.restore();
  if(options.talk){const hand=s.arms[1][2];rect(hand.x-1,hand.y-6,2,7,'#171b23');rect(hand.x-2,hand.y-7,4,3,'#c3c5c5');}
  queueNameTag(s.ground,side,name||(side==='w'?'Gold':'Blue'),options.priority??0);
@@ -2489,7 +2505,7 @@ function auditInBatches(){
  function batch(){try{const end=performance.now()+6;let result;do{result=job.next();if(result.done)return;}while(performance.now()<end);setTimeout(batch,0);}catch(e){fail(e);}}
  setTimeout(batch,0);
 }
-window.RingAnimationLab={descriptor,build,at,hitStopTime,hitStopActive,hitStopPlan,cuePlaybackTime,impactFX,paintImpactFX,audit,skeleton,contactSolve,resolveFrame,wrestler,beginNameTags,queueNameTag,flushNameTags,presentationFrame,bridgePose,handoverStart,pinKind,pinFrames,impactCues,fatiguePose,matPose,outsideChoreo,topChoreo,arenaZone,environmentFrame,R,neutral};
+window.RingAnimationLab={descriptor,build,at,hitStopTime,hitStopActive,hitStopPlan,cuePlaybackTime,impactFX,paintImpactFX,audit,skeleton,contactSolve,resolveFrame,wrestler,makePortraitHead,beginNameTags,queueNameTag,flushNameTags,presentationFrame,bridgePose,handoverStart,pinKind,pinFrames,impactCues,fatiguePose,matPose,outsideChoreo,topChoreo,arenaZone,environmentFrame,R,neutral};
 let drawRequest=null;
 function requestDraw(){if(!document.hidden&&drawRequest===null)drawRequest=requestAnimationFrame(draw);}
 function draw(now){
