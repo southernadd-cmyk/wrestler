@@ -571,6 +571,16 @@ function betaSeek(){
  // Let the real after-bell dialogue and first choice play from here.
  setPaused(false);requestDraw();
 }
+function betaLayout(){
+ const report=E.structureReport(M),plan=M.sheet?.structurePlan?.objectives;
+ if(report&&Array.isArray(plan)){
+  const frac=Math.min(1,M.t/Math.max(1,M.len)),beats=plan.map((o,i)=>{const state=report.objectives[i],first=state.evidence.find(e=>e.at===state.at),window=o.window,progress=first?.progress??null;
+   return {lane:i%2,start:window[0]*100,width:(window[1]-window[0])*100,owner:o.actor,slot:o.title,short:['Open','Answer','Build','Finish'][i],title:o.title+(o.call?' · called: '+o.call.label:' · called in the ring'),move:o.call?.label||'Called live',state:state.status==='pending'&&frac>=window[0]?'due':state.status,mark:progress==null?null:Math.max(0,Math.min(100,(progress-window[0])/Math.max(.001,window[1]-window[0])*100))};
+  });
+  return {head:Math.round(frac*100),beats,done:beats.filter(b=>['achieved','adapted'].includes(b.state)).length,total:beats.length,unit:'objectives'};
+ }
+ return window.OfficeSheets.strip(M);
+}
 function betaPublish(){
  if(!beta||!M)return;
  const rows=betaLines;
@@ -578,8 +588,8 @@ function betaPublish(){
  const state={mode,active,paused,waiting,sound:sfx.enabled,soundStatus:$('sfxState').textContent,clock:$('clock').textContent,phase:$('phase').textContent,venue:$('venue').textContent,
  w:{name:M.w.name,short:M.w.short,path:world.w.look?.portraitPath,energy:M.wSt},f:{name:M.f.name,short:M.f.short,path:world.f.look?.portraitPath,energy:M.fSt},
  crowd:Math.round(M.crowd),rating:M.final?.stars??E.liveStars(M),action:$('action').textContent,detail:$('detail').textContent,control:$('control').textContent,rows,
- calls:Object.entries(E.CALLS).map(([id,o])=>({id,name:o.name,hint:o.hint,enabled:mode==='live'&&E.canCall(M,id)})),
- remaining:M.calls,momentum:M.mom,choice:betaChoice,after:av?{stage:av.stage,title:av.title,ask:av.ask,stepLabel:av.stepLabel,planLabel:av.planLabel,log:av.log.slice(0,afterShown),cons:av.cons,visual:afterVisual}:null};
+ calls:Object.entries(E.CALLS).map(([id,o])=>({id,name:o.name,hint:o.hint,pending:id==='big'&&!!M.bigSpotRequest,enabled:mode==='live'&&E.canCall(M,id)})),
+ remaining:M.calls,momentum:M.mom,layout:betaLayout(),choice:betaChoice,after:av?{stage:av.stage,title:av.title,ask:av.ask,stepLabel:av.stepLabel,planLabel:av.planLabel,log:av.log.slice(0,afterShown),cons:av.cons,visual:afterVisual}:null};
  const json=JSON.stringify(state);if(json===betaLast)return;betaLast=json;window.parent.postMessage({type:'beta-state',state},'*');
 }
 if(beta)window.addEventListener('message',e=>{
