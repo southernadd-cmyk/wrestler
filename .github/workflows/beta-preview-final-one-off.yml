@@ -1,0 +1,24 @@
+name: One-off BETA-VISION commentary, action and audio review
+on:
+  push:
+    branches: [audit/beta-commentary-actions-audio-20261128]
+permissions:
+  contents: read
+jobs:
+  review:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - run: npm install --no-save --no-package-lock --ignore-scripts playwright@1.58.2
+      - name: Verify preview interactions and layout
+        run: |
+          python3 -m http.server 8765 --bind 127.0.0.1 >/tmp/beta-http.log 2>&1 &
+          trap 'kill $! 2>/dev/null || true' EXIT
+          node tools/beta-preview-final-review.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: beta-preview-review
+          path: beta-preview-output/
+          if-no-files-found: ignore
