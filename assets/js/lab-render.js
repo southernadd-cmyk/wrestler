@@ -448,6 +448,27 @@ const aerialFailureSpecs={
  sb_arm_drag:["wrist","sideDown",22,"plantHand",0.74],
  sb_clothesline:["chop","sideDown",-15,"sideDown",0.77],
 };
+// [crash pose, tilt, grounded sell, impact power]
+const superFailureSpecs={
+ sp_superplex:["flat",0,"ribGuard",0.94],
+ sp_avalanche_german:["sideDown",24,"sideDown",0.95],
+ sp_hurricanrana:["prone",-18,"crawlReach",0.88],
+ sp_powerbomb:["flat",-12,"ribGuard",0.95],
+ sp_spider:["sideDown",-28,"sideDown",0.96],
+ sp_super_ddt:["prone",12,"crawlReach",0.94],
+ sp_super_arm_drag:["sideDown",18,"plantHand",0.87],
+};
+const diveFailureSpecs={
+ dv_suicide:["prone",-12,"crawlReach",0.9],
+ dv_plancha:["prone",8,"ribGuard",0.89],
+ dv_tope_con_hilo:["flat",16,"sideDown",0.94],
+ dv_moonsault:["prone",-18,"ribGuard",0.95],
+ dv_apron_senton:["flat",12,"ribGuard",0.84],
+ dv_cannonball:["sideDown",22,"sideDown",0.86],
+ dv_crossbody:["sideDown",-15,"plantHand",0.9],
+ dv_asai:["prone",-24,"crawlReach",0.95],
+ dv_somersault:["flat",-16,"ribGuard",0.93],
+};
 function aerialFailure(n){
  const original=A[n?.blockOf||n?.counterOf];
  return original&&aerialFailureSpecs[original.id]||null;
@@ -789,6 +810,9 @@ function defensiveFrames(n){
  throw Error('Unknown defensive outcome '+n.id);
 }
 function descriptor(n){
+ const attempted=n.blockOf||n.counterOf;
+ if(superFailureSpecs[attempted])return {clip:'superFailure:'+n.id,grip:'',duration:n.blockOf?1750:1900,custom:true};
+ if(diveFailureSpecs[attempted])return {clip:'diveFailure:'+n.id,grip:'',duration:n.blockOf?1750:2000,custom:true};
  if(aerialFailure(n))return {clip:'aerialFailure:'+n.id,grip:'',duration:n.blockOf?1750:1900,custom:true};
  if(defenceType(n))return {clip:'defence:'+n.id,grip:'',duration:n.blockOf?1350:1600,custom:true};
  if(ropeMoveIds.has(n.id))return {clip:'ropeCoverage:'+n.id,grip:G.PHYSICAL_GRIP_MOVES[n.id]||G.GRIP_ENTRY[n.id]||'',duration:1750,custom:true};
@@ -835,6 +859,7 @@ const F=(t,a,d,contact='',stage='Action')=>({t,a,d,contact,stage});
 function core(clip,grip){
  const c=close(),f=neutral(),flat=R(21,7,0,'flat',-1),g=grip||'upper-body';
  const gripFrame=F(.23,c.a,c.d,g,'Establish contact');
+ if(clip.startsWith('superFailure:')||clip.startsWith('diveFailure:')){const n=A[clip.split(':')[1]];return core(n.blockOf?'block':'escape','');}
  if(clip.startsWith('aerialFailure:')){const n=A[clip.slice(14)];return core(n.blockOf?'block':'escape','');}
  if(clip.startsWith('defence:'))return defensiveFrames(A[clip.slice(8)]);
  if(clip.startsWith('ropeCoverage:'))return coverageRopeFrames(clip.slice(13));
@@ -1120,7 +1145,43 @@ function outsideChoreo(anim,event=null,lead=anim.lead){
  // Crossing the ropes uses a low body under the bottom strand, or a
  // visibly elevated trajectory over the top strand, never a standing slide.
  const cross=(zone,which,pose='guard')=>rigAt(zone,which,pose);
- if(blocked||counter){
+ if(diveFailureSpecs[moveId]&&(blocked||counter)){
+  const [fly,spin,hit,land,standing,height]=flightSpecs[moveId];
+  const [crashPose,tilt,sell,power]=diveFailureSpecs[moveId];
+  const apron=/apron_senton|cannonball/.test(moveId),back=spin<-100;
+  const load=A(apron?213:150,depth,'ropeCrouch',0);load.face=back?-side:side;
+  for(let i=1;i<=4;i++)load.angles[i]=P[fly][i];
+  const ready=A(apron?213:85,depth,apron?'ropeBalance':'run');
+  const recipient=D(270,depth,'guard'),clear=D(267,depth+(depth>295?-48:48),'guard');
+  // A stopped dive ends on the engine's declared surface via an ordinary
+  // descent, never via an offensive flight. The graph currently places both
+  // wrestlers on the floor even when the original attack is abandoned.
+  if(blocked){
+   const safe=rigAt(loc.a,0),step=A(213,depth,'tuck',2),lower=A(245,depth,'halfKneel');
+   const checked=copy(load);checked.angles[0]=clamp(checked.angles[0],-15,25);
+   seq=[Ff(.18,ready,recipient,'','Approach '+(moveId.replace(/^dv_/,'').replaceAll('_',' '))),
+    Ff(.38,checked,clear,'','Opponent moves clear; no dive'),
+    Ff(.59,loc.a==='ring'?A(175,depth,'guard'):step,clear,'','Lower beneath ropes'),
+    Ff(.80,loc.a==='floor'?lower:loc.a==='apron'?A(213,depth,'halfKneel'):safe,clear,'','Step down without attacking')];
+   Object.assign(finishA,safe);Object.assign(finishD,arenaZone(clear)===loc.d?clear:d0);dur=1750;
+  }else{
+   // Keep the actual dive silhouette and carry its momentum towards the
+   // ringside barricade after the defender vacates the original target.
+   const peak=(/suicide/.test(moveId)?13:29)*height;
+   const crash=A(306,depth,crashPose,0,tilt*side);
+   const recovery=A(300,depth,sell,0,tilt*side*.35);
+   const launch=A(apron?213:150,depth,'ropeCrouch');launch.face=back?-side:side;
+   const airborne=(offset,z,pose,rot)=>at(offset,depth,pose,back?-side:side,z,rot);
+   seq=[Ff(.16,ready,recipient,'','Approach launch point'),
+    Ff(.34,launch,recipient,'','Plant for '+(moveId.replace(/^dv_/,'').replaceAll('_',' '))),
+    Ff(.50,airborne(220,peak*.82,fly,spin*.35),clear,'','Defender steps aside'),
+    Ff(.64,airborne(264,peak,fly,spin*.68),clear,'','Missed dive trajectory'),
+    Ff(.75,airborne(291,6,hit,spin),clear,'','Target is clear'),
+    {...Ff(.85,crash,clear,'','Barricade impact','d'),aerialImpact:{kind:'landing',victim:'a',power}},
+    Ff(.94,recovery,clear,'','Attacker sells crash on floor','d')];
+   Object.assign(finishA,recovery);Object.assign(finishD,clear);dur=2000;
+  }
+ }else if(blocked||counter){
   const actor=rev?'d':'a',receiver=rev?'a':'d';
   const aa=fromA==='ring'&&loc.a==='floor'?rigAt('ring',0,'guard'):copy(start.a),dd=copy(start.d);
   const av=prep(aa,'crouch'),dv=prep(dd,'grab');
@@ -1218,7 +1279,7 @@ function outsideChoreo(anim,event=null,lead=anim.lead){
   const q=last[key],zone=loc[key];
   if(arenaZone(q)===zone)Object.assign(target,copy(q));
   else if(arenaZone(target)!==zone)Object.assign(target,rigAt(zone,key==='a'?0:1));
-  if(event?.down===sideKey||(!event&&n.down===(rev?(key==='a'?'d':'a'):key)))Object.assign(target,endPose(target,'flat'));
+  if((event?.down===sideKey||(!event&&n.down===(rev?(key==='a'?'d':'a'):key)))&&!(diveFailureSpecs[moveId]&&rev&&matPose(target)))Object.assign(target,endPose(target,'flat'));
  }
  seq.push(Ff(1,finishA,finishD,phys?.grip||'','Actual destination',rev?'d':'a'));
  anim.seq=[start,...seq];anim.duration=dur;anim.outsideEnd=true;return anim;
@@ -1302,6 +1363,18 @@ function topChoreo(anim,event=null,lead=anim.lead){
    Ff(.83,perch('ropeCrouch'),v,'','Plant boots and balance'),
    Ff(1,perch('ropeBalance'),v,'','Set launch position')];duration=2200;
   if(spring){seq[0].stage='Send opponent down';seq[3].stage='Plant on middle rope';seq[4].stage='Compress rope for springboard';}
+ }else if(superMove&&blocked&&superFailureSpecs[orig.id]){
+  const [load,,,,grip]=superSpecs[orig.id];
+  const checked=perch('ropeCrouch'),brace=perch('ropeBrace',true);
+  for(let i=1;i<=4;i++)checked.angles[i]=P[load][i];
+  // Both competitors descend after the contested attempt; the engine
+  // records standing, rather than a successful avalanche throw.
+  const standA=approach('guard',34),standD=approach('guard',60);
+  seq=[Ff(.17,checked,brace,'','Prepare '+orig.name),
+   Ff(.38,perch('ropeBrace'),brace,'','Defender hooks rope and refuses lift'),
+   Ff(.60,perch('climbPull',false,13),perch('climbStep',true,5),'','Release contested hold'),
+   Ff(.79,perch('climbStep',false,5),standD,'','Both climb down'),
+   Ff(1,standA,standD,'','No throw; both standing')];duration=1750;
  }else if(abort||blocked){
   const opponentOnTop=superMove,standD=opponentOnTop?approach('guard',51):at(target,'guard');
   seq=[Ff(.17,perch('ropeCrouch'),opponentOnTop?perch('ropeBrace',true):at(target,'sideDown'),'','Check the launch'),
@@ -1313,12 +1386,17 @@ function topChoreo(anim,event=null,lead=anim.lead){
   const [load,flip,land,spin,grip]=superSpecs[orig.id],p=perch('grab'),q=perch('ropeBrace',true);
   const landing=arenaRoot(485+site.side*34,site.y<282?253:320,'flat',face),landingD=R(landing.x+face*16,landing.y+5,0,'flat',-face);
   if(miss){
-   const guard=approach('guard',28),crash=at(landing,'flat');
-   seq=[Ff(.18,p,q,grip,'Contest grip on top rope'),
-    Ff(.38,perch('sell'),perch('punch',true),'strike','Opponent punches free','d'),
-    Ff(.57,pointBetween(p,landing,.48,'fall',29,75),perch('ropeBrace',true),'','Attacker falls from turnbuckle','d'),
-    Ff(.76,crash,perch('climbStep',true,5),'','Attacker crashes on canvas','d',{kind:'landing',victim:'a',power:.94}),
-    Ff(1,crash,guard,'','Defender regains control','d')];duration=1900;
+   const [crashPose,tilt,sell,power]=superFailureSpecs[orig.id],guard=approach('guard',28),crash=at(landing,crashPose,0,tilt*face);
+   const recover=at(landing,sell,0,tilt*face*.35);
+   // Maintain the same contested grip and counter contact geometry while
+   // distinguishing the attempted load and the attacker's fall.
+   const loadPose=perch('ropeCrouch');for(let i=1;i<=4;i++)loadPose.angles[i]=P[load][i];
+   seq=[Ff(.12,loadPose,q,'','Prepare '+orig.name),
+    Ff(.18,p,q,grip,'Contest grip on top rope'),
+    {...Ff(.38,perch('sell'),perch('punch',true),'strike','Opponent punches free','d'),contactClip:'escape'},
+    Ff(.57,pointBetween(p,landing,.48,flip==='inverted'?'tuck':'fall',29,clamp(spin*.28+75,-90,130)),perch('ropeBrace',true),'','Attacker falls from turnbuckle','d'),
+    Ff(.76,crash,perch('climbStep',true,5),'','Attacker crashes on canvas','d',{kind:'landing',victim:'a',power}),
+    Ff(1,recover,guard,'','Defender regains control','d')];duration=1900;
   }else{
    const lift=pointBetween(q,landingD,.25,flip,35,spin*.3,-face),mid=pointBetween(p,landing,.42,load,30,spin*.38);
    seq=[Ff(.16,p,q,grip,'Secure grip on turnbuckle'),
@@ -1378,7 +1456,7 @@ function environmentFrame(anim,frame,resolved,progress){
   for(const q of cues){
    const age=elapsed-q.t*anim.duration,w=damp(age,520);if(!w)continue;
    const sk=skeleton(q[(q.owner||'a')==='d'?'a':'d']),p=arenaWorld(sk.r);
-   if(/barricade/.test(q.stage.toLowerCase())&&/barricade|floor_counter/.test(id)){
+   if(/barricade/.test(q.stage.toLowerCase())&&/barricade|floor_counter|^dv_/.test(id)){
     out.rail={key:p.x<485?'left':'right',focus:clamp((p.y-135)/345,.08,.92),amount:(p.x<485?1:-1)*8*w};
    }else if(/steps/.test(q.stage.toLowerCase())&&id==='os_steps')out.steps=3*w;
    else if(/post|corner action|turnbuckle impact/.test(q.stage.toLowerCase())){
@@ -1437,7 +1515,7 @@ function interp(a,b,t){return{x:mix(a.x,b.x,t),y:mix(a.y,b.y,t),z:mix(a.z,b.z,t)
 // Impact cues are derived from authored contact/landing keyframes, not
 // from the engine event's arrival time. Never make a blocked move land.
 function impactCues(anim,n,e={}){
- if(anim.topEnd)return anim.seq.filter(q=>q.aerialImpact).map(q=>({...q.aerialImpact,t:q.t,owner:q.owner||'a'}));
+ if(anim.topEnd||anim.desc.clip.startsWith('diveFailure:'))return anim.seq.filter(q=>q.aerialImpact).map(q=>({...q.aerialImpact,t:q.t,owner:q.owner||'a'}));
  if(!n||n.blockOf||anim.officiating||n.family==='submission'||n.family==='rest'||n.family==='pin'||['aerialResolution','grappleResolution','strikeResolution','contactResolution'].some(k=>e[k]&&e[k]!=='landed'))return [];
  const out=[],seq=anim.seq,heavy=/suplex|power|aerial|dive|neck|slam|bomb|piledriver|spinebuster|superplex/.test((n.family||'')+' '+n.id),ground=/ground|stomp|senton|splash|drop/.test((n.family||'')+' '+n.id);
  for(let i=1;i<seq.length-1;i++){
@@ -1587,7 +1665,7 @@ function at(anim,t){
  const key=r>=1?b:a;
  const f={a:interpStaggered(a.a,b.a,r,lag),d:interpStaggered(a.d,b.d,r,lag),contact:q.contact,owner:q.owner||'a',strength,stage:key.stage,contactClip:q.contactClip||anim.desc.clip};
  // Finish the failed aerial rotation without rewinding an entire flip.
- if(anim.desc.clip.startsWith('aerialFailure:')&&a.stage==='Target is clear'&&b.aerialImpact){
+ if(/^(aerialFailure|diveFailure):/.test(anim.desc.clip)&&a.stage==='Target is clear'&&b.aerialImpact){
   const delta=((b.a.rot-a.a.rot+540)%360+360)%360-180;
   f.a.rot=r>=1?b.a.rot:((a.a.rot+delta*p+540)%360+360)%360-180;
  }
