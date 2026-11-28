@@ -673,7 +673,7 @@ function groundChoreo(anim){
  const special=['rope_crawl','submission_ropes','rope_break','stand_reset','dramatic_sell','mat_scramble','submission_roll','grounded_switch','mat_hold','target_hold','target_strike','submission_set'];
  const matAttack=!n.reverse&&!n.counterOf&&!n.blockOf&&n.zone==='mat'&&(n.family==='ground'||n.family==='submission'||special.includes(n.id));
  const onRing=r=>Math.abs(r.x)<=108&&r.y>=-65&&r.y<=45;
- if(!onRing(first)||!onRing(second)||(!matAttack&&!special.includes(n.id)&&!(downPose(first)||downPose(second)))){anim.seq=[start,...authored];return anim;}
+ if(!onRing(first)||!onRing(second)||(!matAttack&&!special.includes(n.id)&&!(downPose(first)||downPose(second)))){anim.seq=[start,...authored];anim.groundEnd=false;return anim;}
  const dir=first.x<=second.x?1:-1,clampX=x=>clamp(x,-105,105),clampY=y=>clamp(y,-60,43);
  const fixed=(r)=>{r.x=clampX(r.x);r.y=clampY(r.y);return r;};
  const victim=downPose(second)?copy(second):atPose(second,'flat');
@@ -1349,7 +1349,7 @@ function snapshot(e){
  $('physical').textContent='Zones: '+(p.locations?.w||e.position||'unknown')+' / '+(p.locations?.f||e.position||'unknown')+(p.grip?' • '+p.grip:'')+(e.down?' • '+(e.down==='w'?M.w.short:M.f.short)+' down':'');
  $('control').textContent=s==='w'?M.w.short:s==='f'?M.f.short:'Neutral';
 }
-function fitEndpoint(anim,e,lead){const end=anim.seq.at(-1);for(const [key,side] of [['a',lead],['d',lead==='w'?'f':'w']]){const zone=e.physical?.locations?.[side],p=end[key];if(zone==='floor'){p.x=side===lead?153:184;p.y=e.physical?.area==='ramp'?-65:30;p.z=0;}else if(zone==='apron'){p.x=side===lead?116:137;p.y=26;p.z=0;}else if(zone==='top'){p.x=side===lead?82:94;p.y=-39;p.z=20;}else if(zone==='ring'&&p.x>108){p.x=side===lead?-22:22;p.y=4;p.z=0;}if(e.down===side&&zone!=='top'&&!anim.officiating){if(!anim.groundEnd||!rig.matPose(p)){p.angles=rig.R(0,0,0,'flat').angles;p.z=0;}}}if(e.physical&&'grip' in e.physical&&!anim.officiating)end.contact=e.physical.grip||'';}
+function fitEndpoint(anim,e,lead){const end=anim.seq.at(-1);for(const [key,side] of [['a',lead],['d',lead==='w'?'f':'w']]){const zone=e.physical?.locations?.[side],p=end[key];if(zone==='floor'){p.x=side===lead?153:184;p.y=e.physical?.area==='ramp'?-65:30;p.z=0;}else if(zone==='apron'){p.x=side===lead?116:137;p.y=26;p.z=0;}else if(zone==='top'){p.x=side===lead?82:94;p.y=-39;p.z=20;}else if(zone==='ring'&&p.x>108){p.x=side===lead?-22:22;p.y=4;p.z=0;}if(e.down===side&&zone!=='top'&&!anim.officiating){if(!anim.groundEnd||(!rig.matPose(p)&&!(anim.to.family==='submission'&&p.z>2&&end.contact))){p.angles=rig.R(0,0,0,'flat').angles;p.z=0;}}}if(e.physical&&'grip' in e.physical&&!anim.officiating)end.contact=e.physical.grip||'';}
 function rigFrameAt(now){
  return rig.at(rigAnim,Math.max(0,Math.min(1,((rigPausedAt??now)-rigStart)/rigDuration)));
 }
