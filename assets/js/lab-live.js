@@ -1,8 +1,9 @@
 (function(){'use strict';
 window.OfficeRingLabLive=function bootLive(rig,fail){
-const $=id=>document.getElementById(id),{wrestlerLook,managerLook,ringAge,applyPortraitCloth,cameraEnvelope,pinCameraStrength,namedFinishCue,cameraTransform,crowdFlashPoint,drawCrowdFlash,softenEnvironment,venueProfile,venueSeats,spectatorRandom,seating,crowdMood,crowdPose,crowdMix,crowdCue,venueArchitecture,shadeVenue,paintSpectator,environmentShape,environmentPaint}=window.OfficeRingLabShared;
+const $=id=>document.getElementById(id),{wrestlerLook,managerLook,ringAge,applyPortraitCloth,cameraEnvelope,pinCameraStrength,namedFinishCue,broadcastBounds,broadcastCamera,crowdFlashPoint,drawCrowdFlash,softenEnvironment,venueProfile,venueSeats,spectatorRandom,seating,crowdMood,crowdPose,crowdMix,crowdCue,venueArchitecture,shadeVenue,paintSpectator,environmentShape,environmentPaint}=window.OfficeRingLabShared;
 const motionQuery=window.matchMedia?.('(prefers-reduced-motion: reduce)'),reducedMotion=()=>!!motionQuery?.matches;
 let drawRequest=null,timerDue=0,resumeDelay=50,hiddenResume=false,skipEntrance=false;
+let broadcastView=null,broadcastAt=null;
 
 const D=window.OfficeData,E=window.OfficeMatch,G=window.OfficeGame,A=window.OfficeAfter;
 if(!D||!E||!G||!A)throw Error('Production engine did not initialise');
@@ -69,7 +70,7 @@ const sfx=window.OfficeRingLabAudio(()=>M),sfxToggle=$('sfx');
 sfxToggle.onchange=()=>{const on=sfx.enable(sfxToggle.checked);sfxToggle.checked=on;if(on)sfx.run(active&&!paused&&!waiting&&!document.hidden);requestDraw();};
 if(typeof window.addEventListener==='function')window.addEventListener('pagehide',()=>sfx.run(false));
 function makeActor(side){return {side,x:curtain.x,y:curtain.y,tx:curtain.x,ty:curtain.y,angle:0,pose:'stand',visible:side==='ref',walk:false,fromX:curtain.x,fromY:curtain.y,start:0,duration:1,face:1,travel:0,path:null,lastPose:null,handoff:null};}
-function resetWorld(){cameraPulses=[];nearFlash=null;lastNearFlash=-Infinity;seenNearFlash=new WeakSet();nearFlashIndex=0;world={w:makeActor('w'),f:makeActor('f'),ref:makeActor('ref')};Object.assign(world.ref,{x:475,y:214,tx:475,ty:214,fromX:475,fromY:214});speech=null;impact=null;refPose='stand';officialPin=null;refSignal=null;refTrack=null;visualCondition={w:null,f:null};crowdPulse=null;crowdLevel=0;cornerActors={};cornerAction=null;}
+function resetWorld(){broadcastView=null;broadcastAt=null;cameraPulses=[];nearFlash=null;lastNearFlash=-Infinity;seenNearFlash=new WeakSet();nearFlashIndex=0;world={w:makeActor('w'),f:makeActor('f'),ref:makeActor('ref')};Object.assign(world.ref,{x:475,y:214,tx:475,ty:214,fromX:475,fromY:214});speech=null;impact=null;refPose='stand';officialPin=null;refSignal=null;refTrack=null;visualCondition={w:null,f:null};crowdPulse=null;crowdLevel=0;cornerActors={};cornerAction=null;}
 resetWorld();
 function move(side,x,y,pose='stand',duration=450,waypoints=[]){
  const a=world[side],now=paused?(rigPausedAt??performance.now()):performance.now();
@@ -177,7 +178,7 @@ opponents('silas');$('worker').onchange=()=>{opponents();warmSelectedPortraits()
 addOptions($('promotion'),D.PROMOS.map(p=>[p.id,p.name]),'crown');
 addOptions($('plan'),Object.entries(D.PLANS).map(([id,p])=>[id,p.name||p.label||id]),'story');
 addOptions($('managerPortrait'),window.OfficePortraits.PLAYER_PORTRAITS.map((p,i)=>[String(i),p.label]),'0');
-const settings={agePreview:'agePreview',managerPortrait:'managerPortrait',worker:'w',opponent:'f',promotion:'promotion',plan:'plan',finish:'finish',slot:'slot',feudHeat:'feudHeat',seed:'seed',minutes:'minutes',entranceIncident:'entranceIncident',cornerJob:'cornerJob',rivalCorner:'rivalCorner',auto:'auto',speed:'speed',sfx:'sfx'};
+const settings={cameraView:'cameraView',agePreview:'agePreview',managerPortrait:'managerPortrait',worker:'w',opponent:'f',promotion:'promotion',plan:'plan',finish:'finish',slot:'slot',feudHeat:'feudHeat',seed:'seed',minutes:'minutes',entranceIncident:'entranceIncident',cornerJob:'cornerJob',rivalCorner:'rivalCorner',auto:'auto',speed:'speed',sfx:'sfx'};
 function restoreSettings(){
  const query=new URLSearchParams(location.search);
  for(const [id,key] of Object.entries(settings)){const el=$(id),value=query.get(key);if(value===null)continue;
@@ -190,6 +191,7 @@ function restoreSettings(){
 function persistSettings(){const values={};for(const [id,key] of Object.entries(settings)){const el=$(id);if(el.type==='number'&&!el.validity.valid)continue;values[key]=el.type==='checkbox'?(el.checked?'1':'0'):el.value;}window.parent.postMessage({type:'ring-settings',settings:values},'*');}
 restoreSettings();$('sfxState').textContent=$('sfx').checked?'On':'Off';warmSelectedPortraits();
 for(const id of Object.keys(settings))$(id).addEventListener('change',persistSettings);
+$('cameraView').addEventListener('change',()=>{broadcastView=null;broadcastAt=null;requestDraw();});
 for(const id of ['seed','feudHeat'])$(id).addEventListener('input',persistSettings);
 persistSettings();
 function setStatus(action,detail){$('action').textContent=action;$('detail').textContent=detail||'';}
@@ -835,20 +837,36 @@ function draw(now){
  const clock=paused?(rigPausedAt??now):now,mood=currentCrowdMood(clock);
  const graphFrame=mode==='live'&&rigAnim?rigFrameAt(clock):null,graphResolved=graphFrame?rig.resolveFrame(graphFrame,rigAnim.desc.clip):null;
  const fx=graphFrame?rig.impactFX(rigAnim,rigProgress(clock),reducedMotion()):[];updateNearFlash(clock);
- const cameraAmount=cameraStrength(clock),camera=cameraTransform(graphResolved,cameraAmount,W,H,reducedMotion());
+ const cameraAmount=cameraStrength(clock);
+ // Update actors and official once, before choosing the viewport. The same
+ // official pose is then painted below; tracking must not advance twice.
+ for(const a of Object.values(world))updateActor(a,clock);
+ cornerRoutine(clock,graphResolved,mood);
+ const official=graphResolved?officialView(clock,graphFrame,graphResolved):null;
+ const floor=graphResolved?[graphResolved.a,graphResolved.d].some(s=>rig.arenaZone(s.r)==='floor'):[world.w,world.f].some(a=>a.visible&&(a.x<ring.l-8||a.x>ring.r+8||a.y>ring.b+4||a.y<ring.t));
+ const wide=mode!=='live'||$('cameraView').value==='wide'||reducedMotion()||floor||!!cornerAction||!!speech;
+ let camera={zoom:1,x:0,y:0};
+ if(!wide){
+  const boxes=graphResolved?[broadcastBounds(graphResolved.a),broadcastBounds(graphResolved.d)]:[world.w,world.f].filter(a=>a.visible).map(a=>{const [x,y]=point(a.x,a.y);return {left:x-32,right:x+32,top:y-55,bottom:y+12};});
+  const ref=official||(()=>{const [x,y]=point(world.ref.x,world.ref.y);return {x,y};})();
+  boxes.push({left:ref.x-25,right:ref.x+25,top:ref.y-54,bottom:ref.y+12});
+  // Use the full arena immediately when action needs it; ease into the
+  // closer shot once the protected actors fit. Paused/stepped frames use
+  // a settled view so a screenshot is independent of wall-clock time.
+  camera=broadcastCamera(boxes,cameraAmount,paused?null:broadcastView,broadcastAt===null?16:clock-broadcastAt,W,H);
+ }
+ broadcastView=camera;broadcastAt=clock;
  // Shake translates the whole scene; paint the exposed edge first.
  const shake=impactShake(clock);if(shake[0]||shake[1]){ctx.fillStyle='#080e1e';ctx.fillRect(0,0,ctx.canvas.width,ctx.canvas.height);}ctx.save();ctx.translate(shake[0]+camera.x,shake[1]+camera.y);ctx.scale(camera.zoom,camera.zoom);
  backdrop(clock,mood,softenEnvironment(rig.environmentFrame(rigAnim,graphFrame,graphResolved,graphFrame?rig.hitStopTime(rigAnim,rigProgress(clock)):0)));rig.paintImpactFX(fx,'mat');if(nearFlash)drawCrowdFlash(ctx,rect,nearFlash.spot,clock-nearFlash.at,reducedMotion());
  if(active&&!paused&&!waiting&&sfx.enabled)sfx.mixCrowd(crowdMix(audience,mood,clock),clock);
- for(const a of Object.values(world))updateActor(a,clock);
- cornerRoutine(clock,graphResolved,mood);
  const arr=Object.values(world).sort((a,b)=>a.y-b.y);
  const behind=a=>a.y<ring.t,inside=a=>a.y>=ring.t&&a.y<=ring.b+4&&a.x>=ring.l-8&&a.x<=ring.r+8;
  if(!(mode==='live'&&rigAnim))for(const a of arr.filter(behind))actor(a,clock);
  else for(const a of arr.filter(a=>a.teamSide&&behind(a)))actor(a,clock);
  if(mode==='live'&&rigAnim){
  const frame=graphFrame,resolved=graphResolved,items=[{s:resolved.a,side:rigLead},{s:resolved.d,side:rigLead==='w'?'f':'w'}].sort((a,b)=>a.s.ground.y-b.s.ground.y);
- const ref=officialView(clock,frame,resolved),paint=q=>q.ref?drawOfficial(q.ref):rig.wrestler(q.s,q.side,world[q.side].look,M[q.side].name||M[q.side].short);
+ const ref=official,paint=q=>q.ref?drawOfficial(q.ref):rig.wrestler(q.s,q.side,world[q.side].look,M[q.side].name||M[q.side].short);
  items.push({ref,s:{ground:{x:ref.x,y:ref.y}}});items.sort((a,b)=>a.s.ground.y-b.s.ground.y);
  const inRing=q=>q.ref?!q.ref.outside:rig.arenaZone(q.s.r)==='ring';
  for(const q of items.filter(inRing))paint(q);rig.paintImpactFX(fx,'ring');frontRopes();for(const q of items.filter(q=>!inRing(q)))paint(q);rig.paintImpactFX(fx,'outside');for(const a of arr.filter(a=>a.teamSide&&!behind(a)))actor(a,clock);
