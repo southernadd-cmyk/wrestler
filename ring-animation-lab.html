@@ -37,6 +37,13 @@ h2{background:#203568;color:#9ed9ea;padding:7px 9px;font-size:12px;letter-spacin
 .match-mode .strap{grid-column:1/-1}.match-mode .commentary{grid-column:1;grid-row:2}.match-mode .ringside{grid-column:2;grid-row:2}
 @media(max-width:700px){.match-mode .layout{grid-template-columns:minmax(0,1fr)}.match-mode .ringside{grid-column:1;grid-row:2}.match-mode .commentary{grid-column:1;grid-row:3}}
 .sfx-toggle{display:inline-flex!important;align-items:center;gap:5px;margin:0!important;font-size:11px;color:#d9e6f0;cursor:pointer}.sfx-toggle input{appearance:none;width:25px!important;height:13px;margin:0;border-radius:8px;background:#364363;border:1px solid #8495af;padding:0!important;position:relative;cursor:pointer}.sfx-toggle input:before{content:"";position:absolute;left:2px;top:2px;width:7px;height:7px;border-radius:50%;background:#c2cfdd}.sfx-toggle input:checked{background:#306b65}.sfx-toggle input:checked:before{left:14px;background:#f4da90}.sfx-toggle input:focus-visible{outline:2px solid #f4cd73;outline-offset:2px}
+/* Only the dedicated match-screen prototype enables this canvas-only mode. */
+body.beta-feed,body.beta-feed #shell,body.beta-feed #lab{margin:0;padding:0;background:#080e1e;overflow:hidden;width:100%;height:100dvh}
+body.beta-feed #shell nav,body.beta-feed #lab header,body.beta-feed #lab .controls,body.beta-feed #lab .strap,body.beta-feed #lab .commentary,body.beta-feed #lab .ringside h2,body.beta-feed #lab .ringbar,body.beta-feed #lab .info,body.beta-feed #lab .transport,body.beta-feed #lab .decision,body.beta-feed #lab .note{display:none!important}
+body.beta-feed #lab main,body.beta-feed #lab .layout,body.beta-feed #lab .ringside,body.beta-feed #lab .arena{display:block;width:100%;height:100%;max-width:none;padding:0;margin:0;border:0;background:#080e1e}
+body.beta-feed #lab .arena canvas{width:100%;height:100%;max-width:none;object-fit:contain;aspect-ratio:auto}
+body.beta-feed #frame{height:100dvh!important}
+body.beta-feed #shellStatus{position:absolute;z-index:2;top:0;left:0;right:0}
 </style></head><body><div id="shell" hidden><nav style="display:flex;gap:8px;align-items:center;background:#101b37;padding:6px 12px"><a style="color:#f1ce76" href="ring-animation-lab.html">Transition inspector</a><span aria-hidden="true">|</span><a style="color:#f1ce76" href="ring-animation-lab.html?view=match">Full live match</a></nav><p id="shellStatus" role="status" aria-live="polite" style="padding:12px;margin:0;color:#f1ce76">Loading match engine…</p><iframe id="frame" style="height:calc(100dvh - 34px)" title="Isolated animation laboratory" sandbox="allow-scripts" allow="autoplay"></iframe></div><div id="lab" hidden><header>THE OFFICE <small>ANIMATION LAB / V3</small></header><main>
 <div id="error" class="err" role="alert"></div><div class="layout"><section class="panel"><h2>Graph transition inspector</h2><div class="pad">
 <div class="audit" id="audit"><div><small>Graph nodes</small><b id="nodeCount">—</b></div><div><small>Authored edges</small><b id="edgeCount">—</b></div><div><small>Custom clip nodes</small><b id="customCount">—</b></div><div><small>Shared clip nodes</small><b id="sharedCount">—</b></div><div><small>Composed edges</small><b id="coveredCount">—</b></div><div><small>Unmapped edges</small><b id="missingCount">—</b></div></div>
@@ -69,7 +76,8 @@ h2{background:#203568;color:#9ed9ea;padding:7px 9px;font-size:12px;letter-spacin
 
 (function(){'use strict';
 const $=id=>document.getElementById(id);
-const params=new URL(location.href).searchParams,live=params.get('view')==='match';
+const params=new URL(location.href).searchParams,live=params.get('view')==='match',beta=live&&params.get('beta')==='1';
+if(beta)document.body.classList.add('beta-feed');
 const settingKeys=['w','f','promotion','plan','finish','slot','feudHeat','seed','minutes','entranceIncident','managerPortrait','agePreview','cameraView','cornerJob','rivalCorner','auto','speed','sfx'];
 // The parent is same-origin with the local portrait assets; the game frame
 // remains opaque-origin. Only allow colour samples of known portrait cell URLs.
@@ -219,11 +227,13 @@ function samplePortrait(img,path){
 }
 if(params.get('frame')!=='1'){
  $('shell').hidden=false;const frame=$('frame'),cache=new Map();
+ if(beta)window.addEventListener('message',e=>{if(e.source===window.parent&&e.origin===location.origin&&e.data?.type==='beta-command')frame.contentWindow.postMessage(e.data,'*');});
  window.addEventListener('message',e=>{
   const d=e.data;if(e.source!==frame.contentWindow||e.origin!=='null'||!d)return;
-  if(d.type==='ring-ready'){$('shellStatus').hidden=true;return;}
-  if(d.type==='ring-error'){$('shellStatus').hidden=false;$('shellStatus').textContent='Ring view could not load: '+String(d.message||'Unknown error').slice(0,300);return;}
-  if(live&&d.type==='ring-settings'&&d.settings&&typeof d.settings==='object'){
+  if(d.type==='ring-ready'){$('shellStatus').hidden=true;if(beta&&window.parent!==window)window.parent.postMessage({type:'beta-ready'},location.origin);return;}
+  if(beta&&d.type==='beta-state'){if(window.parent!==window)window.parent.postMessage(d,location.origin);return;}
+  if(d.type==='ring-error'){if(beta&&window.parent!==window)window.parent.postMessage({type:'beta-error',message:d.message},location.origin);$('shellStatus').hidden=false;$('shellStatus').textContent='Ring view could not load: '+String(d.message||'Unknown error').slice(0,300);return;}
+  if(live&&!beta&&d.type==='ring-settings'&&d.settings&&typeof d.settings==='object'){
    const url=new URL(location.href);
    for(const key of settingKeys){const value=d.settings[key];if(typeof value==='string'&&value.length<=80&&/^[a-zA-Z0-9_.-]+$/.test(value))url.searchParams.set(key,value);}
    try{history.replaceState(null,'',url);}catch(_){}
@@ -234,7 +244,7 @@ if(params.get('frame')!=='1'){
   cache.get(d.path).then(profile=>{if(!profile)cache.delete(d.path);e.source.postMessage({type:'ring-skin-result',token:d.token,path:d.path,skin:profile?.skin||null,head:profile?.head||null,cloth:profile?.cloth||null},'*');});
  });
  $('shellStatus').textContent=live?'Loading match engine…':'Loading transition inspector…';
- const url=new URL('ring-animation-lab.html',location.href);url.searchParams.set('frame','1');url.searchParams.set('rev','674');
+ const url=new URL('ring-animation-lab.html',location.href);url.searchParams.set('frame','1');url.searchParams.set('rev','675');
  if(live){url.searchParams.set('view','match');for(const key of settingKeys){const value=params.get(key);if(value!==null&&value.length<=80)url.searchParams.set(key,value);}}
  frame.src=url.href;return
 }
@@ -243,7 +253,7 @@ if(live){$('lab').replaceChildren($('matchTemplate').content.cloneNode(true));$(
 if(window.parent===window||window.origin!=='null'){$('error').textContent='Open the lab without the frame parameter.';return}
 const files=live?["ring-entrance-music","ring-entrance-incidents","portrait-age-map","portraits","data","roster-registry","promo-identity","psychology-fuzzy","planning-fuzzy","promo-fuzzy","promo-director","promo-dialogue","promo-semantics","promo-rookie-claims","promo-bank-manifest","promo-bank-loader","planning-dialogue","academy-register","academy","technique-registry","technique-backgrounds","match-catalog","graph-narration","match-graph","match-commentary","match-engine","career","territory","living-world","story","memory","sheets","agents-room","promo-duel","relationships","rivalry","ambitions","booking-office","rival-managers","promotion-business","programmes","approaches","after-bell","ringside","rival-corner","disqualify","stipulations","negotiation-v2","signing","promo-segments","mouthpiece","programme-arcs","outcome","night-report","negotiation-career","ringfax"]:["portraits","data","roster-registry","promo-identity","psychology-fuzzy","promo-dialogue","planning-dialogue","technique-registry","technique-backgrounds","match-catalog","graph-narration","match-graph","match-commentary","match-engine"];
 const fail=e=>{const el=$('error');el.hidden=false;el.textContent=String(e?.stack||e);window.parent.postMessage({type:'ring-error',message:String(e?.message||e)},'*');};
-function load(n){return new Promise((ok,no)=>{const script=document.createElement('script');script.async=false;script.src='assets/js/'+n+'.js'+(n.startsWith('lab-')?'?v=674':'');script.onload=ok;script.onerror=()=>no(Error('Failed to load '+n));document.head.append(script)})}
+function load(n){return new Promise((ok,no)=>{const script=document.createElement('script');script.async=false;script.src='assets/js/'+n+'.js'+(n.startsWith('lab-')?'?v=675':'');script.onload=ok;script.onerror=()=>no(Error('Failed to load '+n));document.head.append(script)})}
 // Dynamically inserted classic scripts with async=false execute in insertion
 // order, even if later downloads finish first. Start all requests together
 // rather than imposing a network round trip on each engine dependency.
