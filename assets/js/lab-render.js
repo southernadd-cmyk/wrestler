@@ -498,6 +498,7 @@ const misc={
  // generic family. Each row contains both actors, grip and action phase.
  const coverageMoves={
  // Distinct technical holds and pin entries.
+ grapple_trip:[[-15,0,0,"crouch",1,0,9,2,0,"guard",-1,0,"","Shoot for lead leg"],[-7,3,0,"kneel",1,0,6,2,4,"fall",-1,35,"leg","Capture leg and drive through"],[-8,5,0,"halfKneel",1,0,22,7,0,"flat",-1,0,"","Trip landing"]],
  rs_side_headlock:[[-1.5,14.5,0,"headlock",1,0,-3.5,-4.5,0,"sideDown",1,0,"ground-head","Gather head from side"],[-5,6,0,"seated",1,0,8,7,0,"sideDown",1,0,"ground-head","Sit beside shoulder and squeeze"],[-5,6,0,"sideDown",1,0,8,7,0,"sideDown",1,0,"ground-head","Maintain side headlock"]],
  rs_front_chancery:[[-16.5,14.5,0,"headlock",1,0,15,-4.5,0,"halfKneel",-1,0,"ground-head","Trap head under arm"],[-7,5,0,"kneel",1,0,5,7,0,"prone",-1,0,"ground-head","Drop weight across neck"],[-6,5,0,"headlock",1,0,5,7,0,"prone",-1,0,"ground-head","Grind front chancery"]],
  rs_seated_chinlock:[[-0.5,-2,0,"kneel",1,0,-7.5,7.5,0,"seated",1,0,"ground-head","Set knee behind shoulder blades"],[-7,5,0,"kneel",1,0,3,6,0,"seated",1,0,"ground-head","Pull chin back over knee"],[-8,5,0,"kneel",1,0,4,6,0,"seated",1,0,"ground-head","Maintain chinlock pressure"]],
