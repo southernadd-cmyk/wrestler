@@ -1317,14 +1317,38 @@ function applyReaction(anim,f,t){
 const JOINT_LAG=[.08,.14,.22,.14,.22,0,.04,0,.04],JOINT_OVERSHOOT=[0,.05,.08,.05,.08,0,0,0,0];
 function jointEase(r,lag,over){const x=clamp((r-lag)/(1-lag));return ease(x)+over*Math.sin(Math.PI*x)*x*x;}
 function interpStaggered(a,b,r,scale){const p=ease(r);return{x:mix(a.x,b.x,p),y:mix(a.y,b.y,p),z:mix(a.z,b.z,p),rot:mix(a.rot,b.rot,p),face:p<.5?a.face:b.face,angles:a.angles.map((v,i)=>mix(v,b.angles[i],jointEase(r,JOINT_LAG[i]*scale,JOINT_OVERSHOOT[i]*scale)))}}
+// Contact constraints blend continuously between poses. The impact
+// itself is a discrete authored-key cue, independent of that blend.
+function contactAt(anim,a,b,p){
+ const same=a.contact===b.contact&&(a.owner||'a')===(b.owner||'a')&&(a.contact!=='strike'||(a.contactClip||anim.desc.clip)===(b.contactClip||anim.desc.clip));
+ const q=p<.5?a:b;
+ return {q,same,strength:same?mix(a.strength??1,b.strength??1,p):Math.abs(2*p-1)*(q.strength??1)};
+}
+// Grounded anticipation and follow-through between authored keys only.
+// Do not bend a locked grip, aerial trajectory, or blocked attempt.
+function weightAction(anim,f,a,b,r){
+ if(anim.officiating||anim.to?.blockOf||!anim.impacts?.length||r<=0||r>=1)return f;
+ const before=anim.impacts.find(c=>c.t===b.t),after=anim.impacts.find(c=>c.t===a.t);
+ const lift=!before&&!after&&!a.contact&&/lift|hoist|load|scoop|launch/i.test(b.stage||'')&&anim.impacts.find(c=>c.kind==='landing'&&c.t>b.t);
+ const cue=before||after||lift;if(!cue||cue.power<.5)return f;
+ const owner=lift?(b.owner||'a'):cue.owner,pose=f[owner];
+ if(!pose||pose.z>2||Math.abs(pose.angles[0])>30||Math.abs(pose.rot)>18||arenaZone(pose)!=='ring')return f;
+ if((a.contact&&a.contact!=='strike')||(b.contact&&b.contact!=='strike'&&!lift))return f;
+ const amount=Math.sin(Math.PI*r)**2*cue.power*(f.contact?1-clamp(f.strength):1);
+ const anticipate=!!(before||lift);
+ pose.angles[0]+=(anticipate?-10:7)*amount;
+ pose.angles[5]-=9*amount;pose.angles[6]+=14*amount;
+ pose.angles[7]+=9*amount;pose.angles[8]-=14*amount;
+ return f;
+}
 function at(anim,t){
  let i=1;while(i<anim.seq.length-1&&t>anim.seq[i].t)i++;
- const a=anim.seq[i-1],b=anim.seq[i],r=clamp((t-a.t)/(b.t-a.t)),p=ease(r),q=p<.5?a:b;
- const same=a.contact===b.contact&&(a.owner||'a')===(b.owner||'a')&&(a.contact!=='strike'||(a.contactClip||anim.desc.clip)===(b.contactClip||anim.desc.clip));
- const strength=same?mix(a.strength??1,b.strength??1,p):Math.abs(2*p-1)*(q.strength??1);
+ const a=anim.seq[i-1],b=anim.seq[i],r=clamp((t-a.t)/(b.t-a.t)),p=ease(r),{q,strength,same}=contactAt(anim,a,b,p);
  // Held grips keep limbs nearly locked so hands stay on the opponent.
  const lag=same&&a.contact&&a.contact!=='strike'?.35:1;
- return applyReaction(anim,{a:interpStaggered(a.a,b.a,r,lag),d:interpStaggered(a.d,b.d,r,lag),contact:q.contact,owner:q.owner||'a',strength,stage:q.stage,contactClip:q.contactClip||anim.desc.clip},t);
+ const key=r>=1?b:a;
+ const f={a:interpStaggered(a.a,b.a,r,lag),d:interpStaggered(a.d,b.d,r,lag),contact:q.contact,owner:q.owner||'a',strength,stage:key.stage,contactClip:q.contactClip||anim.desc.clip};
+ return applyReaction(anim,weightAction(anim,f,a,b,r),t);
 }
 // Hit-stop: freeze the pose briefly on each strong impact. The clip's total
 // duration is unchanged (motion between impacts is played slightly faster),
@@ -1344,6 +1368,17 @@ function hitStopTime(anim,u){
  let raw=0,out=0;
  for(const st of plan.stops){if(u<st.raw)return out+(u-raw)/plan.s;if(u<st.raw+st.hold)return st.t;raw=st.raw+st.hold;out=st.t;}
  return Math.min(1,out+(u-raw)/plan.s);
+}
+// Map authored cue time to the raw playback clock, including cues
+// without a freeze. All consumers see the same impact onset.
+function cuePlaybackTime(anim,t){
+ const plan=hitStopPlan(anim);if(!plan)return t;
+ let raw=0,out=0;
+ for(const st of plan.stops){
+  if(t<=st.t)return raw+(t-out)*plan.s;
+  raw=st.raw+st.hold;out=st.t;
+ }
+ return Math.min(1,raw+(t-out)*plan.s);
 }
 // Active hold at raw progress u, for camera shake: {power, kind, age 0..1} or null.
 function hitStopActive(anim,u){
@@ -1620,13 +1655,14 @@ function auditInBatches(){
  function batch(){try{const end=performance.now()+6;let result;do{result=job.next();if(result.done)return;}while(performance.now()<end);setTimeout(batch,0);}catch(e){fail(e);}}
  setTimeout(batch,0);
 }
-window.RingAnimationLab={descriptor,build,at,hitStopTime,hitStopActive,hitStopPlan,audit,skeleton,contactSolve,resolveFrame,wrestler,presentationFrame,bridgePose,handoverStart,pinKind,pinFrames,impactCues,fatiguePose,matPose,outsideChoreo,topChoreo,arenaZone,environmentFrame,R,neutral};
+window.RingAnimationLab={descriptor,build,at,hitStopTime,hitStopActive,hitStopPlan,cuePlaybackTime,audit,skeleton,contactSolve,resolveFrame,wrestler,presentationFrame,bridgePose,handoverStart,pinKind,pinFrames,impactCues,fatiguePose,matPose,outsideChoreo,topChoreo,arenaZone,environmentFrame,R,neutral};
 let drawRequest=null;
 function requestDraw(){if(!document.hidden&&drawRequest===null)drawRequest=requestAnimationFrame(draw);}
 function draw(now){
  drawRequest=null;if(document.hidden)return;
  if(playing&&anim){if(last)progress+=Math.min(80,now-last)*Number($('speed').value)/anim.duration;last=now;if(progress>=1){if($('loop').checked)progress=0;else{progress=1;playing=false;$('pause').textContent='Resume'}}}
- const f=anim?at(anim,progress):neutral(),resolved=resolveFrame(f,anim?.desc.clip),{a,d,residual:err}=resolved;backdrop(now,null,softenEnvironment(environmentFrame(anim,f,resolved,progress)));
+ const poseProgress=anim?hitStopTime(anim,progress):progress;
+ const f=anim?at(anim,poseProgress):neutral(),resolved=resolveFrame(f,anim?.desc.clip),{a,d,residual:err}=resolved;backdrop(now,null,softenEnvironment(environmentFrame(anim,f,resolved,poseProgress)));
  const lead=anim?.lead||'w';const arr=[{s:a,side:lead},{s:d,side:other(lead)}].sort((a,b)=>a.s.ground.y-b.s.ground.y);
  const inside=q=>arenaZone(q.s.r)==='ring';
  for(const q of arr.filter(inside))wrestler(q.s,q.side);frontRopes();for(const q of arr.filter(q=>!inside(q)))wrestler(q.s,q.side);
