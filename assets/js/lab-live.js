@@ -4,7 +4,7 @@ const $=id=>document.getElementById(id),{wrestlerLook,managerLook,ringAge,applyP
 const motionQuery=window.matchMedia?.('(prefers-reduced-motion: reduce)'),reducedMotion=()=>!!motionQuery?.matches;
 let drawRequest=null,timerDue=0,resumeDelay=50,hiddenResume=false,skipEntrance=false;
 let broadcastView=null,broadcastAt=null;
-const beta=new URL(location.href).searchParams.get('beta')==='1';let betaChoice=null,betaLast='',betaMoment='match',betaLines=[],betaPlayEntrances=false;
+const beta=new URL(location.href).searchParams.get('beta')==='1';let betaChoice=null,betaLast='',betaMoment='match',betaLines=[];
 
 const D=window.OfficeData,E=window.OfficeMatch,G=window.OfficeGame,A=window.OfficeAfter;
 if(!D||!E||!G||!A)throw Error('Production engine did not initialise');
@@ -70,23 +70,16 @@ function requestPortraitLook(a,img=null){
 // No recordings, third-party samples, network requests or match RNG calls.
 const sfx=window.OfficeRingLabAudio(()=>M),sfxToggle=$('sfx');
 sfxToggle.onchange=()=>{const on=sfx.enable(sfxToggle.checked);sfxToggle.checked=on;if(on)sfx.run(active&&!paused&&!waiting&&!document.hidden);requestDraw();};
-// Build the preview-only audio controls in the live document. A cached
-// HTML template from an older revision must never prevent engine startup.
-let betaAudioGate=null;
-function betaSound(on,replay=false){
- sfxToggle.checked=on;sfxToggle.onchange();
- if(betaAudioGate){betaAudioGate.hidden=sfx.enabled&&!$('sfxState')?.textContent.startsWith('Blocked');betaPublish();}
- if(replay&&sfx.enabled){betaMoment='match';betaPlayEntrances=true;$('auto').checked=true;start();}
-}
+// A single transient TV control, inside the sandbox for direct user input.
+let betaSkip=null;
+function betaSound(on){sfxToggle.checked=on;sfxToggle.onchange();betaPublish();}
+function retryBetaAudio(){if(sfx.enabled&&/blocked|music unavailable/i.test($('sfxState').textContent))betaSound(true);}
 if(beta){
- const arena=canvas.parentElement;
- betaAudioGate=$('betaAudioGate')||document.createElement('div');
- betaAudioGate.id='betaAudioGate';betaAudioGate.hidden=false;
- const makeButton=(id,label,handler)=>{const btn=document.createElement('button');btn.id=id;btn.type='button';btn.textContent=label;btn.onclick=handler;return btn;};
- betaAudioGate.replaceChildren(makeButton('betaEnableAudio','Enable sound',()=>betaSound(true)),makeButton('betaReplayAudio','Replay with entrances',()=>betaSound(true,true)));
- if(!betaAudioGate.isConnected&&arena)arena.prepend(betaAudioGate);
+ betaSkip=document.createElement('button');betaSkip.id='betaSkipEntrance';betaSkip.type='button';betaSkip.textContent='Skip entrances';betaSkip.hidden=true;
+ betaSkip.onclick=()=>{retryBetaAudio();skipEntrances();betaPublish();};canvas.parentElement.append(betaSkip);
+ canvas.addEventListener('click',retryBetaAudio);
  const audioStatus=$('sfxState');
- if(audioStatus&&typeof MutationObserver==='function')new MutationObserver(()=>{if(audioStatus.textContent.startsWith('Blocked'))betaAudioGate.hidden=false;betaPublish();}).observe(audioStatus,{childList:true,characterData:true,subtree:true});
+ if(audioStatus&&typeof MutationObserver==='function')new MutationObserver(betaPublish).observe(audioStatus,{childList:true,characterData:true,subtree:true});
 }
 if(typeof window.addEventListener==='function')window.addEventListener('pagehide',()=>sfx.run(false));
 function makeActor(side){return {side,x:curtain.x,y:curtain.y,tx:curtain.x,ty:curtain.y,angle:0,pose:'stand',visible:side==='ref',walk:false,fromX:curtain.x,fromY:curtain.y,start:0,duration:1,face:1,travel:0,path:null,lastPose:null,handoff:null};}
@@ -582,7 +575,9 @@ function betaLayout(){
  return window.OfficeSheets.strip(M);
 }
 function betaPublish(){
- if(!beta||!M)return;
+ if(!beta)return;
+ if(betaSkip)betaSkip.hidden=!(active&&mode==='entrance'&&betaMoment==='match'&&!$('skipEntrances').disabled);
+ if(!M)return;
  const rows=betaLines;
  const av=after?A.view(after):null;
  const state={mode,active,paused,waiting,sound:sfx.enabled,soundStatus:$('sfxState').textContent,clock:$('clock').textContent,phase:$('phase').textContent,venue:$('venue').textContent,
@@ -596,7 +591,7 @@ if(beta)window.addEventListener('message',e=>{
  if(e.source!==window.parent||e.origin==='null'||e.data?.type!=='beta-command')return;
  const d=e.data;
  try{
-  if(d.action==='start'&&!active){betaMoment=d.moment==='after'?'after':'match';$('auto').checked=true;$('sfx').checked=sfx.enabled;start();}
+  if(d.action==='start'&&!active){betaMoment=d.moment==='after'?'after':'match';$('auto').checked=true;$('sfx').checked=d.sound!==false;start();}
   else if(d.action==='sound'){if(!d.on)betaSound(false);else betaSound(true);}
   else if(d.action==='skip'&&active)skipEntrances();
   else if(d.action==='pause'&&active)setPaused(!paused);
@@ -690,7 +685,7 @@ function start(){
  // Resolve portrait profiles before the first entrance. The timeout prevents
  // missing images or a blocked message from stalling the match.
  $('start').disabled=true;$('pause').disabled=true;$('step').disabled=true;$('skipEntrances').disabled=true;requestDraw();
- Promise.all(skinReady).then(()=>{if(gen!==current)return;active=true;paused=reducedMotion()||document.hidden;hiddenResume=document.hidden&&!reducedMotion();rigPausedAt=paused?performance.now():null;resumeDelay=50;sfx.run(!paused);$('pause').textContent=paused?'Resume':'Pause';$('pause').disabled=false;$('step').disabled=false;$('skipEntrances').disabled=false;if(beta){if(betaMoment==='after'){skipEntrances();betaSeek();}else if(betaPlayEntrances){betaPlayEntrances=false;if(!paused)schedule(50);}else skipEntrances();}else if(paused)setStatus('Ready for the entrances','Paused — use Step or Resume to begin.');else schedule(50);requestDraw();});
+ Promise.all(skinReady).then(()=>{if(gen!==current)return;active=true;paused=reducedMotion()||document.hidden;hiddenResume=document.hidden&&!reducedMotion();rigPausedAt=paused?performance.now():null;resumeDelay=50;sfx.run(!paused);$('pause').textContent=paused?'Resume':'Pause';$('pause').disabled=false;$('step').disabled=false;$('skipEntrances').disabled=false;if(beta&&betaMoment==='after'){skipEntrances();betaSeek();}else if(paused)setStatus('Ready for the entrances','Paused — use Step or Resume to begin.');else schedule(50);requestDraw();});
 }
 $('start').onclick=()=>{try{start();}catch(e){active=false;sfx.run(false);$('start').disabled=false;fail(e);}};
 $('pause').onclick=()=>{hiddenResume=false;setPaused(!paused);};
