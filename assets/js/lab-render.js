@@ -1348,6 +1348,8 @@ function at(anim,t){
  const lag=same&&a.contact&&a.contact!=='strike'?.35:1;
  const key=r>=1?b:a;
  const f={a:interpStaggered(a.a,b.a,r,lag),d:interpStaggered(a.d,b.d,r,lag),contact:q.contact,owner:q.owner||'a',strength,stage:key.stage,contactClip:q.contactClip||anim.desc.clip};
+ // Plant only a foot grounded at nearly the same point in both keys.
+ f.plants=plantedTargets(a,b,p);
  return applyReaction(anim,weightAction(anim,f,a,b,r),t);
 }
 // Hit-stop: freeze the pose briefly on each strong impact. The clip's total
@@ -1414,6 +1416,73 @@ function solveArm(arm,target){
   along=(64-49+d*d)/(2*d),height=Math.sqrt(Math.max(0,64-along*along));
  const end=V(a.x+ux*d,a.y+uy*d),bend=(arm[1].x-a.x)*(-uy)+(arm[1].y-a.y)*ux>=0?1:-1;
  arm[1]=V(a.x+ux*along-uy*height*bend,a.y+uy*along+ux*height*bend);arm[2]=end;return Math.hypot(end.x-target.x,end.y-target.y);
+}
+// Two-bone endpoint solve. Retain the authored bend direction and blend
+// joint angles, not positions, so both segment lengths remain exact.
+function aimLimb(limb,target,l1,l2,weight=1,maxTurn=Math.PI){
+ const [a,j,k]=limb,dx=target.x-a.x,dy=target.y-a.y,raw=Math.hypot(dx,dy);
+ const fallback=Math.hypot(j.x-a.x,j.y-a.y)||1,d=clamp(raw,Math.max(.001,Math.abs(l1-l2)),l1+l2);
+ const ux=raw>1e-6?dx/raw:(j.x-a.x)/fallback,uy=raw>1e-6?dy/raw:(j.y-a.y)/fallback;
+ const along=(l1*l1-l2*l2+d*d)/(2*d),height=Math.sqrt(Math.max(0,l1*l1-along*along));
+ const end=V(a.x+ux*d,a.y+uy*d),bend=(j.x-a.x)*(-uy)+(j.y-a.y)*ux>=0?1:-1;
+ const joint=V(a.x+ux*along-uy*height*bend,a.y+uy*along+ux*height*bend);
+ const angle=(u,v)=>Math.atan2(v.y-u.y,v.x-u.x),delta=(u,v)=>Math.atan2(Math.sin(v-u),Math.cos(v-u));
+ const h0=angle(a,j),h1=angle(j,k),d0=delta(h0,angle(a,joint)),d1=delta(h1,angle(joint,end));
+ const blend=Math.min(weight,maxTurn/Math.max(1e-9,Math.abs(d0),Math.abs(d1)));
+ const q0=h0+d0*blend,q1=h1+d1*blend;
+ limb[1]=V(a.x+l1*Math.cos(q0),a.y+l1*Math.sin(q0));
+ limb[2]=V(limb[1].x+l2*Math.cos(q1),limb[1].y+l2*Math.sin(q1));
+ return Math.hypot(limb[2].x-target.x,limb[2].y-target.y);
+}
+function standingPlant(r){return r.z<.5&&Math.abs(r.rot)<15&&Math.abs(r.angles[0])<35&&!matPose(r)&&arenaZone(r)==='ring';}
+function plantedTargets(a,b,p){
+ const result={};
+ for(const side of ['a','d']){
+  const u=a[side],v=b[side];
+  if(!standingPlant(u)||!standingPlant(v)||u.face!==v.face||Math.abs(u.y-v.y)>1.5||Math.abs(u.x-v.x)>5)continue;
+  const s=skeleton(u),t=skeleton(v);
+  const targets=s.legs.map((l,i)=>{const x=l[2],y=t.legs[i][2];return Math.abs(x.y+3-s.ground.y)<.65&&Math.abs(y.y+3-t.ground.y)<.65&&Math.abs(x.x-y.x)<=2.5?V(mix(x.x,y.x,p),mix(x.y,y.y,p)):null;});
+  if(targets.some(Boolean))result[side]=targets;
+ }
+ return result;
+}
+function cloneRig(s){return {...s,arms:s.arms.map(l=>l.map(p=>({...p}))),legs:s.legs.map(l=>l.map(p=>({...p})))};}
+function supportError(s){return Math.abs(supportBottom(s)-(s.ground.y-Math.max(0,s.r.z)));}
+function strikeAim(a,d,clip,weight){
+ const p=contactPoints(a,d,'strike',clip),arm=a.arms.find(l=>l[2]===p.end),leg=a.legs.find(l=>l[2]===p.end),limb=arm||leg;
+ const old=Math.hypot(p.end.x-p.target.x,p.end.y-p.target.y);
+ // Knees, elbows and headbutts retain their authored striking joint.
+ if(!limb||weight<=.4||old<=1)return old;
+ if(leg&&a.r.z<.5&&Math.abs(limb[2].y+3-a.ground.y)<.65&&Math.abs(p.target.y+3-a.ground.y)>1.5)return old;
+ const prev=limb.slice(),support=supportError(a);
+ aimLimb(limb,p.target,8,arm?7:8,weight*clamp((old-1)/3)*clamp((weight-.4)/.6),Math.PI*.38);
+ const err=Math.hypot(limb[2].x-p.target.x,limb[2].y-p.target.y);
+ if(err>=old-.02||supportError(a)>support+1e-7){limb[1]=prev[1];limb[2]=prev[2];return old;}
+ return err;
+}
+function renderedContact(a,d,type,clip){
+ if(!type)return null;const p=contactPoints(a,d,type,clip),end=p.strike?p.end:p.arm[2];
+ return Math.hypot(end.x-p.target.x,end.y-p.target.y);
+}
+function plantFeet(a,d,f,clip,residual){
+ if(!f.plants)return residual;
+ const actor=f.owner==='d'?d:a,victim=f.owner==='d'?a:d;
+ for(const side of ['a','d']){
+  const s=side==='a'?a:d,targets=f.plants[side];if(!targets||!standingPlant(s.r))continue;
+  for(let i=0;i<2;i++){
+   const target=targets[i],l=s.legs[i];if(!target||Math.abs(target.y+3-s.ground.y)>1.5||Math.abs(l[2].y+3-s.ground.y)>1.5)continue;
+   // Do not plant a striking leg or the leg being held.
+   if(f.contact==='strike'&&s===actor&&l.includes(contactPoints(actor,victim,f.contact,clip).end))continue;
+   if(s===victim&&f.contact&&/leg/.test(f.contact))continue;
+   const before=Math.hypot(l[2].x-target.x,l[2].y-target.y);if(before<.15||before>6)continue;
+   const prev=l.slice(),support=supportError(s),previousContact=renderedContact(actor,victim,f.contact,clip);
+   const err=aimLimb(l,target,8,8,1,Math.PI*.22);
+   const next=renderedContact(actor,victim,f.contact,clip);
+   if(err>before-.05||supportError(s)>support+1e-7||(residual!==null&&next>Math.min(residual,previousContact)+1e-7)){l[1]=prev[1];l[2]=prev[2];}
+   else if(residual!==null)residual=next;
+  }
+ }
+ return residual;
 }
 function contactPoints(a,d,type,clip=''){
  if(type==='strike'){
@@ -1489,7 +1558,7 @@ function resolveFrame(f,clip=''){
   limitRoot(dr,f.d,clamp(dr.x-f.d.x-dir*need,-12,12),dr.y-f.d.y);
   a=skeleton(ar);d=skeleton(dr);
  };
- if(!f.contact){separate(12);return{a,d,raw:null,residual:null,shift:Math.max(Math.hypot(ar.x-f.a.x,ar.y-f.a.y),Math.hypot(dr.x-f.d.x,dr.y-f.d.y))};}
+ if(!f.contact){separate(12);plantFeet(a,d,f,clip,null);return{a,d,raw:null,residual:null,shift:Math.max(Math.hypot(ar.x-f.a.x,ar.y-f.a.y),Math.hypot(dr.x-f.d.x,dr.y-f.d.y))};}
  const p=contactPoints(actor(),victim(),f.contact,clip),dx=p.target.x-p.end.x,dy=p.target.y-p.end.y,len=Math.hypot(dx,dy);
  const need=Math.max(0,len-(p.strike?1:14.5));
  const cap=p.strike?12:15;
@@ -1523,6 +1592,29 @@ function resolveFrame(f,clip=''){
   }
   ar=best.ar;dr=best.dr;a=best.a;d=best.d;residual=best.residual;
  }
+ // Retain the existing solver as fallback. Try a limb-first strike
+ // on both the corrected and less-shifted roots; accept only if the
+ // anatomical contact, support plane and planted feet do not worsen.
+ if(f.contact==='strike'&&weight>.4){
+  const shift=(x,y)=>Math.max(Math.hypot(x.r.x-f.a.x,x.r.y-f.a.y),Math.hypot(y.r.x-f.d.x,y.r.y-f.d.y));
+  const plantError=(x,y)=>['a','d'].flatMap(side=>(f.plants?.[side]||[]).map((q,i)=>q?Math.hypot((side==='a'?x:y).legs[i][2].x-q.x,(side==='a'?x:y).legs[i][2].y-q.y):0));
+  let best={a,d,residual,shift:shift(a,d)};
+  const supports=[supportError(a),supportError(d)],plants=plantError(a,d);
+  for(const scale of [1,.5,0]){
+   let aa,dd;
+   if(scale===1){aa=cloneRig(a);dd=cloneRig(d);}
+   else{const x=copy(f.a),y=copy(f.d);limitRoot(x,f.a,(ar.x-f.a.x)*scale,(ar.y-f.a.y)*scale);limitRoot(y,f.d,(dr.x-f.d.x)*scale,(dr.y-f.d.y)*scale);aa=skeleton(x);dd=skeleton(y);}
+   if(uprightPair(aa,dd)&&bodyGap(aa,dd)<10-.01)continue;
+   const ac=reverse?dd:aa,vi=reverse?aa:dd,initial=contactPoints(ac,vi,'strike',clip);
+   if(!ac.arms.some(l=>l[2]===initial.end)&&!ac.legs.some(l=>l[2]===initial.end))continue;
+   strikeAim(ac,vi,clip,weight);
+   if(supportError(aa)>supports[0]+1e-7||supportError(dd)>supports[1]+1e-7||plantError(aa,dd).some((v,i)=>v>plants[i]+1e-7))continue;
+   const err=renderedContact(ac,vi,'strike',clip),s=shift(aa,dd);
+   if(err<best.residual-.02||(err<=best.residual+1e-7&&s<best.shift-.05))best={a:aa,d:dd,residual:err,shift:s};
+  }
+  a=best.a;d=best.d;residual=best.residual;ar=a.r;dr=d.r;
+ }
+ residual=plantFeet(a,d,f,clip,residual);
  return{a,d,raw,residual,shift:Math.max(Math.hypot(ar.x-f.a.x,ar.y-f.a.y),Math.hypot(dr.x-f.d.x,dr.y-f.d.y))};
 }
 function drawLimb(pts,color,width){
