@@ -487,6 +487,22 @@ const misc={
  // Second coverage pass: explicitly authored movement, not aliases to a
  // generic family. Each row contains both actors, grip and action phase.
  const coverageMoves={
+ // Dedicated loading, rotation and landing for named throws.
+ sx_belly_back:[[-5.5,4.5,0,"waist",1,0,1.5,-2.5,0,"guard",1,0,"rear-waist","Scoop from behind"],[-8,0,0,"carry",1,-24,2,1,23,"tuck",1,-55,"rear-waist","Lift across hip"],[-14,6,0,"bridge",1,0,-24,7,0,"flat",1,0,"","Fall backwards"]],
+ sx_northern:[[-6.5,4.5,0,"waist",1,0,1.5,-1,0,"crouch",-1,0,"upper-body","Head under arm"],[-7,1,0,"lift",1,-30,1,1,26,"tuck",-1,-90,"upper-body","Arch underneath opponent"],[-11,6,0,"bridge",1,0,-22,7,0,"flat",-1,0,"","Northern lights landing into bridge"]],
+ sx_dragon:[[-6.5,3,0,"overhead",1,0,2.5,-1,0,"spread",1,0,"head","Full nelson from behind"],[-7,1,0,"lift",1,-35,1,1,25,"spread",1,-110,"head","Full nelson overhead arc"],[-12,7,0,"bridge",1,0,-26,7,0,"flat",1,0,"","Dragon bridge landing"]],
+ sx_tiger:[[-16.5,4.5,0,"grab",1,0,8.5,-2.5,0,"headlock",1,0,"arm","Hook both arms behind back"],[-8,1,0,"carry",1,-35,1,1,25,"tuck",1,-120,"arm","Lift trapped arms"],[-13,6,0,"bridge",1,0,-24,7,0,"flat",1,0,"","Tiger suplex bridge landing"]],
+ sx_double_underhook:[[-8.5,4.5,0,"grab",1,0,1.5,0.5,0,"crouch",-1,0,"upper-body","Both arms underhooked"],[-6,0,0,"lift",1,-15,2,2,28,"inverted",-1,-35,"upper-body","Lift between locked arms"],[-14,6,0,"flat",1,0,-24,7,0,"flat",-1,0,"","Turn over onto back"]],
+ sx_butterfly:[[-10,0,0,"headlock",1,0,5,2,0,"crouch",-1,0,"upper-body","Butterfly lock at shoulders"],[-5,1,0,"lift",1,-25,0,1,29,"tuck",-1,-85,"upper-body","Tuck through butterfly grip"],[-11,7,0,"sideDown",1,0,-26,7,0,"flat",-1,0,"","Roll through butterfly throw"]],
+ sx_snap_ddt:[[-5.5,-4.5,0,"headlock",1,0,1.5,6.5,0,"crouch",-1,0,"front-facelock","Quick facelock"],[-5,1,0,"lift",1,-25,2,2,22,"inverted",-1,-85,"front-facelock","Snap backward"],[-5,6,0,"pin",1,0,8,7,0,"flat",-1,0,"","Snap suplex landing into cover"]],
+ sx_half_nelson:[[-8.5,-4.5,0,"headlock",1,0,3.5,6.5,0,"guard",1,0,"head","Single arm under neck"],[-6,1,0,"lift",1,-25,2,1,27,"fall",1,-110,"head","Throw over one shoulder"],[-10,7,0,"sideDown",1,0,-30,7,0,"flat",1,0,"","Half nelson landing"]],
+ sx_saito:[[-11,0,0,"waist",1,0,4,2,0,"guard",1,0,"rear-waist","Rear side waist grip"],[-6,1,0,"carry",1,-45,1,1,19,"tuck",1,-135,"rear-waist","Drop backwards onto shoulder line"],[-12,7,0,"flat",1,0,-20,7,0,"flat",1,0,"","Upper back landing"]],
+ sx_falcon_arrow:[[-5.5,1.5,0,"headlock",1,0,1.5,0.5,0,"crouch",-1,0,"front-facelock","Vertical suplex setup"],[-3,0,0,"overhead",1,0,-2,1,32,"inverted",-1,0,"body","Lift vertically then turn"],[-6,6,0,"seated",1,0,13,7,0,"flat",-1,0,"","Sit out into falcon arrow"]],
+ pw_running_powerbomb:[[-44.5,4.5,0,"lift",1,0,-47.5,-3.5,26,"seated",-1,0,"body","Load onto shoulders"],[-9,1,0,"carry",1,0,-3,2,25,"seated",-1,0,"body","Charge with elevated opponent"],[25,6,0,"crouch",1,0,39,7,0,"flat",-1,0,"","Running powerbomb landing"]],
+ pw_argentine:[[-5.5,-4.5,0,"crouch",1,0,-0.5,6.5,5,"tuck",-1,0,"upper-body","Load over shoulders"],[-9.5,-1.5,0,"carry",1,0,4.5,5.5,31,"bridge",-1,0,"body","Bend spine across shoulders"],[-7,5,0,"halfKneel",1,0,13,7,0,"flat",-1,0,"","Lower opponent to canvas"]],
+ nk_double_arm_ddt:[[-10,1.5,0,"grab",1,0,3.5,2,0,"crouch",-1,0,"upper-body","Trap both arms"],[-5,1,0,"bridge",1,0,3,2,14,"inverted",-1,35,"upper-body","Fall back with trapped arms"],[-10,7,0,"flat",1,0,12,7,0,"prone",-1,0,"","Face first landing"]],
+ nk_jumping_neckbreaker:[[-6.5,-3,0,"headlock",1,0,0.5,6.5,0,"guard",1,0,"head","Hook neck from side"],[-5,1,12,"headlock",1,55,5,2,3,"fall",1,35,"head","Jump and turn across neck"],[-8,7,0,"flat",1,0,13,7,0,"flat",1,0,"","Both land"]],
+
  // Power offence: different loading directions, carried postures and finishes.
  gutbuster:[[-13,0,0,'crouch',1,0,8,2,0,'grab',-1,0,'body-clinch','Catch waist'],[-8,0,0,'carry',1,0,0,0,25,'prone',-1,0,'body','Across chest'],[-7,5,0,'knee',1,0,3,5,10,'prone',-1,0,'body','Drop across knee']],
  pw_double_chop_slam:[[-12,0,0,'grab',1,0,8,2,0,'crouch',-1,0,'body','Scoop body'],[-8,0,0,'overhead',1,0,0,0,33,'prone',-1,0,'body','Raise across shoulders'],[-8,5,0,'halfKneel',1,0,6,6,7,'prone',-1,0,'body','Gutbuster impact']],
