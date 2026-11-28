@@ -39,7 +39,7 @@ function seating(M){
  const occupancy=clamp(.10+.0065*reach+.0028*popularity+.0012*feud+({opener:-.04,mid:0,feature:.045,main:.075}[slot]||0)+(M?.o?.blowoff ? .025 : 0)+(rand(999)-.5)*.05,.16,1);
  const count=Math.round(seats.length*occupancy);
  const occupied=new Set(seats.map((s,i)=>({i,score:rand(i)*2+s.priority*.42})).sort((a,b)=>a.score-b.score||a.i-b.i).slice(0,count).map(s=>s.i));
- const people=seats.map((s,i)=>({shirt:Math.floor(rand(i+500)*10),skin:Math.floor(rand(i+800)*8),hair:Math.floor(rand(i+1100)*6),style:Math.floor(rand(i+1400)*7),temper:rand(i+1700),phase:rand(i+2000)*Math.PI*2,sign:rand(i+2300)<.045}));
+ const people=seats.map((s,i)=>({shirt:Math.floor(rand(i+500)*16),build:Math.floor(rand(i+3500)*3),clothes:Math.floor(rand(i+3800)*6),skin:Math.floor(rand(i+800)*8),hair:Math.floor(rand(i+1100)*6),style:Math.floor(rand(i+1400)*7),temper:rand(i+1700),phase:rand(i+2000)*Math.PI*2,sign:rand(i+2300)<.045}));
  return {count,capacity:seats.length,occupied,seats,people,seed};
 }
 function crowdMood(now,level,pulse,profile){
@@ -121,15 +121,29 @@ function venueArchitecture(M,p,draw){
 }
 function shadeVenue(hex,d){const n=parseInt(hex.slice(1),16);return '#'+[n>>16,(n>>8)&255,n&255].map(v=>Math.max(0,Math.min(255,v+d)).toString(16).padStart(2,'0')).join('');}
 function paintSpectator(x,y,person,mood,now,draw){
- const {rect,line}=draw,shirts=['#535767','#705251','#495a63','#756e5b','#4e5450','#67617a','#59677a','#886b55','#385a57','#795f79'];
- const skin=['#e0b997','#b98965','#8f654e','#6a4939','#4e332c','#c59a77','#a4775b','#efd1ae'][person.skin],shirt=shirts[person.shirt],hair=['#27262a','#694932','#b69b69','#3c2c28','#a4a0a0','#482b25'][person.hair],pose=crowdPose(person,mood,now);
+ const {rect,line,head}=draw,shirts=['#535767','#705251','#495a63','#756e5b','#4e5450','#67617a','#59677a','#886b55','#385a57','#795f79','#87724c','#6e7781','#834d47','#586f67','#927b8d','#465372'];
+ const skin=person.portraitSkin||['#e0b997','#b98965','#8f654e','#6a4939','#4e332c','#c59a77','#a4775b','#efd1ae'][person.skin],shirt=shirts[person.shirt],hair=['#27262a','#694932','#b69b69','#3c2c28','#a4a0a0','#482b25'][person.hair],pose=crowdPose(person,mood,now);
+ const width=person.build===2?6:person.build===0?4:5,detail=shadeVenue(shirt,28),shadow=shadeVenue(shirt,-20);
  y-=pose.rise;
- rect(x-6,y+3,12,11,'#141927');rect(x-5,y+1,10,8,shirt);rect(x-3,y-5,6,7,skin);rect(x-3,y-6,6,2,hair);
- if(person.style===1)rect(x-4,y-7,8,2,hair);
- if(person.style===2){rect(x-4,y-3,2,7,hair);rect(x+3,y-3,2,7,hair);}
- if(person.style===3)rect(x-3,y-2,6,1,'#302c32');
- if(person.style===4){rect(x-4,y-7,8,2,shirt);rect(x+2,y-5,4,1,shirt);}
- if(person.style===5)rect(x-2,y,4,1,hair);
+ rect(x-6,y+3,12,11,'#141927');
+ rect(x-width,y+2,width*2,8,shadow);rect(x-width+1,y+2,width*2-2,6,shirt);
+ rect(x-width,y+3,1,5,detail);rect(x+width-1,y+3,1,5,shadow);
+ rect(x-2,y+1,4,2,skin);
+ if(person.clothes===1){line(x-3,y+2,x,y+5,detail);line(x+3,y+2,x,y+5,detail);}
+ else if(person.clothes===2){rect(x-width+1,y+5,width*2-2,1,detail);rect(x-width+1,y+7,width*2-2,1,detail);}
+ else if(person.clothes===3){rect(x-1,y+3,2,6,detail);rect(x-3,y+2,6,1,shadow);}
+ else if(person.clothes===4){rect(x-2,y+4,4,2,detail);}
+ else if(person.clothes===5){rect(x-3,y+2,6,2,detail);rect(x+1,y+4,2,3,detail);}
+ if(person.head&&head){head(person.head,x-5,y-9,10,11);}
+ else{
+  rect(x-3,y-6,6,8,skin);rect(x-4,y-5,1,3,shadeVenue(skin,-18));rect(x+3,y-5,1,3,shadeVenue(skin,-18));
+  rect(x-3,y-7,6,2,hair);rect(x-2,y-3,1,1,'#302c32');rect(x+1,y-3,1,1,'#302c32');rect(x-1,y,2,1,shadeVenue(skin,-25));
+  if(person.style===1)rect(x-4,y-8,8,2,hair);
+  if(person.style===2){rect(x-4,y-4,2,7,hair);rect(x+3,y-4,2,7,hair);}
+  if(person.style===3)rect(x-3,y-3,6,1,'#302c32');
+  if(person.style===4){rect(x-4,y-8,8,2,shirt);rect(x+2,y-6,4,1,shirt);}
+  if(person.style===5)rect(x-2,y,4,1,hair);
+ }
  if(pose.pose==='cheer'||pose.pose==='sign'){
   line(x-4,y+4,x-7,y-4,shirt,3);line(x+4,y+4,x+7,y-4,shirt,3);rect(x-8,y-5,2,3,skin);rect(x+6,y-5,2,3,skin);
   if(pose.pose==='sign'){rect(x-7,y-10,14,5,'#d8d0b5');rect(x-4,y-8,8,1,'#514b48');}
