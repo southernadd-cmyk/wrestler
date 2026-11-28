@@ -2374,10 +2374,10 @@ function flushNameTags(){
 // Build once at portrait arrival; drawImage is one operation per wrestler
 // per frame, with no portrait sampling or pixel loops in the animation.
 function makePortraitHead(pixels){
- if(!Array.isArray(pixels)||pixels.length!==16*18||pixels.some(p=>!Number.isInteger(p)||p< -1||p>0xffffff)||pixels.filter(p=>p>=0).length<90)return null;
- const c=document.createElement('canvas');c.width=16;c.height=18;
+ if(!Array.isArray(pixels)||pixels.length!==20*22||pixels.some(p=>!Number.isInteger(p)||p< -1||p>0xffffff)||pixels.filter(p=>p>=0).length<130)return null;
+ const c=document.createElement('canvas');c.width=20;c.height=22;
  const g=c.getContext('2d');if(!g)return null;
- const out=g.createImageData(16,18);
+ const out=g.createImageData(20,22);
  for(let i=0;i<pixels.length;i++){const p=pixels[i];if(p<0)continue;const j=i*4;out.data[j]=p>>16;out.data[j+1]=(p>>8)&255;out.data[j+2]=p&255;out.data[j+3]=255;}
  g.putImageData(out,0,0);return c;
 }
@@ -2425,7 +2425,7 @@ function wrestler(s,side,look=null,name=null,options={}){
  if(look?.portraitHead){
   // Preserve the actual face, hair, beard and mask pixels instead of
   // layering an unrelated procedural face over the displayed portrait.
-  ctx.drawImage(look.portraitHead,-7,-8,14,16);
+  ctx.drawImage(look.portraitHead,-8,-9,16,18);
  }else{
  const style=look?.hairStyle||'crop';
  if(['long','waves','braids','ponytail'].includes(style)){
