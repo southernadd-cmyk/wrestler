@@ -2848,7 +2848,29 @@ function presentationFrame(x,y,pose,face,step=0,z=0,gait=null){
   for(const [i,a] of Object.entries(targets))r.angles[i]=mix(r.angles[i],a,gait.weight);
   r.angles[0]=mix(r.angles[0],pose==='run'?18:5,gait.weight);
  }else if(step){r.angles[5]=step*9;r.angles[6]=Math.max(0,-step)*9;r.angles[7]=-step*9;r.angles[8]=-Math.max(0,step)*9;r.angles[1]=-17-step*7;r.angles[3]=17-step*7;}
- if(pose==='talk'){r.angles[3]=122;r.angles[4]=-25;}
+ // Distinct post-match gestures use the same skeleton and sprite painter.
+ const gesture=Math.max(0,Math.min(1,gait?.gesture??1)),wave=Math.sin(gesture*Math.PI*4);
+ const arm=(i,a,b)=>{r.angles[i]=a;r.angles[i+1]=b;};
+ switch(pose){
+  case 'offer':arm(3,87,0);arm(1,-12,-8);break;
+  case 'raisehand':arm(3,156,-6);break;
+  case 'clap':arm(1,48+wave*13,35);arm(3,105-wave*13,-34);break;
+  case 'wave':arm(3,155+wave*13,-18);break;
+  case 'beckon':arm(3,110+wave*12,-55);break;
+  case 'point':arm(3,94,0);break;
+  case 'separate':arm(1,-93,-5);arm(3,93,5);break;
+  case 'openhands':arm(1,-57,-48);arm(3,57,48);break;
+  case 'hurt':r.angles[0]=20;arm(1,50,58);arm(3,-38,-55);r.angles[5]=16;r.angles[7]=-10;break;
+  case 'turn':arm(3,12,-12);break;
+  case 'taunt':arm(1,-125,-25);arm(3,92,-35);break;
+  case 'micRespect':case 'micGloat':case 'micProtest':case 'micChallenge':case 'talk':
+   arm(3,122,-25);
+   if(pose==='micRespect')arm(1,-54,-20);
+   if(pose==='micGloat')arm(1,-145,15);
+   if(pose==='micProtest')arm(1,55,30);
+   if(pose==='micChallenge')arm(1,-91,-5);
+   break;
+ }
  return skeleton(r);
 }
 function bridgePose(from,to,t){
