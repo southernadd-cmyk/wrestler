@@ -755,10 +755,9 @@ function updateActor(a,now){
 }
 function drawImpactCue(anim,now,resolved){
  const elapsed=Math.max(0,Math.min(anim.duration,((rigPausedAt??now)-rigStart)/rigDuration*anim.duration));
- const plan=rig.hitStopPlan(anim);
  for(const c of anim.impacts||[]){
   // With hit-stop the impact lands at its remapped raw time, not c.t.
-  const stop=plan?.stops.find(st=>st.t===c.t),age=elapsed-(stop?stop.raw:c.t)*anim.duration,life=c.kind==='landing'?280:170;
+  const age=elapsed-rig.cuePlaybackTime(anim,c.t)*anim.duration,life=c.kind==='landing'?280:170;
   if(age<0||age>life||elapsed>=anim.duration)continue;
   const sk=resolved[c.victim],p=clamp01(age/life),strength=c.power*(1-p)*(reducedMotion()?.25:1);
   if(c.kind==='landing'){
@@ -786,7 +785,7 @@ function currentCrowdMood(clock){
   else if(o?.escape&&progress>o.end)consider({kind:'cheer',at:rigStart+o.end*rigDuration,span:1250/speed,power:.9});
   else{
    for(const cue of rigAnim.impacts||[]){
-    if(cue.power>=.36)consider({kind:'impact',at:rigStart+cue.t*rigDuration,span:(cue.power>.7?1150:800)/speed,power:cue.power});
+    if(cue.power>=.36)consider({kind:'impact',at:rigStart+rig.cuePlaybackTime(rigAnim,cue.t)*rigDuration,span:(cue.power>.7?1150:800)/speed,power:cue.power});
    }
    if(rigAnim.crowdBig&&!(rigAnim.impacts||[]).length)consider({kind:'cheer',at:rigStart+.72*rigDuration,span:1250/speed,power:.84});
   }
@@ -806,7 +805,7 @@ function draw(now){
  const graphFrame=mode==='live'&&rigAnim?rigFrameAt(clock):null,graphResolved=graphFrame?rig.resolveFrame(graphFrame,rigAnim.desc.clip):null;
  // Shake translates the whole scene; paint the exposed edge first.
  const shake=impactShake(clock);if(shake[0]||shake[1]){ctx.fillStyle='#080e1e';ctx.fillRect(0,0,ctx.canvas.width,ctx.canvas.height);}ctx.save();ctx.translate(shake[0],shake[1]);
- backdrop(clock,mood,softenEnvironment(rig.environmentFrame(rigAnim,graphFrame,graphResolved,graphFrame?Math.max(0,(clock-rigStart)/rigDuration):0)));
+ backdrop(clock,mood,softenEnvironment(rig.environmentFrame(rigAnim,graphFrame,graphResolved,graphFrame?rig.hitStopTime(rigAnim,rigProgress(clock)):0)));
  if(active&&!paused&&!waiting&&sfx.enabled)sfx.mixCrowd(crowdMix(audience,mood,clock),clock);
  for(const a of Object.values(world))updateActor(a,clock);
  cornerRoutine(clock,graphResolved,mood);
