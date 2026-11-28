@@ -469,6 +469,35 @@ const diveFailureSpecs={
  dv_asai:["prone",-24,"crawlReach",0.95],
  dv_somersault:["flat",-16,"ribGuard",0.93],
 };
+// Setup, defensive motion, crash silhouette, tilt and reversal beat.
+const ringsideFailureSpecs={
+ os_barricade:["wrist","grab","sell",8,"Turn the whip around"],
+ os_post:["headlock","grab","sell",-10,"Turn away from ring post"],
+ os_post_leg:["crouch","kick","sideDown",18,"Kick free of trapped leg"],
+ os_apron_knee:["knee","grab","sideDown",14,"Step clear of knee"],
+ os_apron_ddt:["headlock","grab","sideDown",-20,"Slip out of facelock"],
+ os_floor_piledriver:["carry","crouch","sell",-12,"Lower weight to block lift"],
+ os_ramp_suplex:["lift","crouch","sell",12,"Block lift and reverse"],
+ os_barricade_spear:["run","elbow","sideDown",-16,"Sidestep charge"],
+ os_floor_chop:["chop","grab","sell",9,"Catch swinging arm"],
+ os_steps:["wrist","grab","sell",-8,"Reverse whip away from steps"],
+ os_apron_slam:["carry","crouch","sideDown",20,"Slip behind attempted lift"],
+ os_crowd_brawl:["punch","lift","sideDown",-24,"Throw back over barricade"],
+ os_headbutt:["headbutt","grab","sell",14,"Pull head clear"],
+ os_apron_forearm:["elbow","grab","sell",-16,"Deflect forearm"],
+ os_ropes_choke:["headlock","grab","sideDown",26,"Pull attacker off apron"],
+ os_apron_kick:["kick","grab","sideDown",-18,"Catch and turn leg"],
+ rp_hangman:["headlock","crouch","fall",45,"Duck under neck hold"],
+ rp_slingshot:["grab","crouch","tuck",80,"Escape leg grip"],
+ rp_drop_kick_ropes:["doublekick","crouch","doublekick",-35,"Evade dropkick"],
+ rp_tiger_feint:["doublekick","ropeBrace","tuck",90,"Evade rope swing"],
+ rp_ropes_choke:["headlock","kick","fall",40,"Kick free of rope pressure"],
+ rp_rebound_lariat:["chop","crouch","fall",65,"Duck the lariat"],
+ rp_springboard_feint:["ropeCrouch","ropeBrace","tuck",-80,"Avoid feinted springboard"],
+ rp_second_rope_elbow:["elbow","crouch","elbow",35,"Evade rope elbow"],
+ rp_skin_cat:["inverted","ropeBrace","tuck",120,"Prevent return over rope"],
+ rp_rope_hang:["wrist","elbow","fall",-50,"Free trapped arm"],
+};
 function aerialFailure(n){
  const original=A[n?.blockOf||n?.counterOf];
  return original&&aerialFailureSpecs[original.id]||null;
@@ -811,6 +840,7 @@ function defensiveFrames(n){
 }
 function descriptor(n){
  const attempted=n.blockOf||n.counterOf;
+ if(n.counterOf&&ringsideFailureSpecs[attempted])return {clip:'ringsideFailure:'+n.id,grip:'',duration:2000,custom:true};
  if(superFailureSpecs[attempted])return {clip:'superFailure:'+n.id,grip:'',duration:n.blockOf?1750:1900,custom:true};
  if(diveFailureSpecs[attempted])return {clip:'diveFailure:'+n.id,grip:'',duration:n.blockOf?1750:2000,custom:true};
  if(aerialFailure(n))return {clip:'aerialFailure:'+n.id,grip:'',duration:n.blockOf?1750:1900,custom:true};
@@ -859,6 +889,7 @@ const F=(t,a,d,contact='',stage='Action')=>({t,a,d,contact,stage});
 function core(clip,grip){
  const c=close(),f=neutral(),flat=R(21,7,0,'flat',-1),g=grip||'upper-body';
  const gripFrame=F(.23,c.a,c.d,g,'Establish contact');
+ if(clip.startsWith('ringsideFailure:'))return core('escape','');
  if(clip.startsWith('superFailure:')||clip.startsWith('diveFailure:')){const n=A[clip.split(':')[1]];return core(n.blockOf?'block':'escape','');}
  if(clip.startsWith('aerialFailure:')){const n=A[clip.slice(14)];return core(n.blockOf?'block':'escape','');}
  if(clip.startsWith('defence:'))return defensiveFrames(A[clip.slice(8)]);
@@ -1145,7 +1176,44 @@ function outsideChoreo(anim,event=null,lead=anim.lead){
  // Crossing the ropes uses a low body under the bottom strand, or a
  // visibly elevated trajectory over the top strand, never a standing slide.
  const cross=(zone,which,pose='guard')=>rigAt(zone,which,pose);
- if(diveFailureSpecs[moveId]&&(blocked||counter)){
+ if(counter&&ringsideFailureSpecs[moveId]){
+  const [wind,defend,crashPose,tilt,label]=ringsideFailureSpecs[moveId],rope=moveId.startsWith('rp_');
+  const y=depth,clearY=clamp(y+(y>295?-32:32),165,400);
+  // The engine records both competitors on the floor, standing, after
+  // these reversals. Show the attacker's spill and the defender following
+  // safely, without a successful version of the attempted attack.
+  const endA=A(292,y,'sell'),endD=D(260,clearY,'guard');
+  if(rope){
+   const through=moveId==='rp_ropes_choke'||moveId==='rp_rope_hang',spring=/springboard|second_rope|skin_cat|tiger_feint/.test(moveId);
+   const run=moveId==='rp_rebound_lariat'||moveId==='rp_drop_kick_ropes';
+   const z=spring?(moveId==='rp_skin_cat'?12:13):0;
+   const windup=A(run?102:168,y,run?'run':spring?'ropeCrouch':wind,z);
+   const launch=A(194,y,wind,spring?13:run&&moveId==='rp_drop_kick_ropes'?12:0);
+   const guard=D(181,clearY,defend),duck=D(179,clearY,'crouch');
+   seq=[Ff(.16,windup,D(178,y,'guard'),'','Prepare attempted rope move'),
+    Ff(.33,launch,guard,'',label,'d'),
+    Ff(.49,A(215,y,crashPose,through?9:30,tilt*side*.6),duck,'',through?'Tumble through ropes':'Momentum carries attacker over top rope','d'),
+    Ff(.66,A(248,y,'fall',through?10:24,tilt*side),D(203,clearY,'tuck',1),'','Defender follows beneath bottom rope','d'),
+    {...Ff(.78,A(270,y,'sideDown'),D(227,clearY,'halfKneel'),'','Attacker lands on ringside floor','d'),aerialImpact:{kind:'landing',victim:'a',power:.84}},
+    Ff(.91,A(282,y,'plantHand'),endD,'','Attacker struggles back up','d')];
+   Object.assign(finishA,endA);Object.assign(finishD,endD);dur=2050;
+  }else{
+   const apron=/apron|ropes_choke/.test(moveId),crowd=moveId==='os_crowd_brawl';
+   const startOffset=crowd?341:apron?213:252;
+   // If a source is inside the ring, establish the exit before attacking.
+   const entering=fromA==='ring'?A(195,y,'tuck',1):apron?A(213,y,'ropeBrace'):A(startOffset,y,'guard');
+   const setA=A(startOffset,y,wind),setD=D(crowd?326:apron?243:270,y, 'guard');
+   const counterA=A(crowd?329:apron?230:268,y,'sell'),counterD=D(crowd?319:apron?253:256,clearY,defend);
+   const crash=A(crowd?292:306,y,crashPose,0,tilt*side);
+   seq=[Ff(.13,entering,setD,'','Approach contested position'),
+    Ff(.28,setA,setD,'','Prepare attempted ringside move'),
+    Ff(.45,counterA,counterD,'',label,'d'),
+    Ff(.63,A(crowd?310:290,y,'fall',crowd?22:apron?8:3,tilt*side*.5),D(crowd?316:268,clearY,'grab'),'','Defender turns attacker towards rail','d'),
+    {...Ff(.77,crash,D(crowd?305:276,clearY,'guard'),'',crowd?'Landing back on ringside floor':'Barricade impact','d'),aerialImpact:{kind:'landing',victim:'a',power:crowd?.85:.76}},
+    Ff(.91,A(292,y,'sell'),endD,'','Attacker regains footing','d')];
+   Object.assign(finishA,endA);Object.assign(finishD,endD);dur=1950;
+  }
+ }else if(diveFailureSpecs[moveId]&&(blocked||counter)){
   const [fly,spin,hit,land,standing,height]=flightSpecs[moveId];
   const [crashPose,tilt,sell,power]=diveFailureSpecs[moveId];
   const apron=/apron_senton|cannonball/.test(moveId),back=spin<-100;
@@ -1277,7 +1345,7 @@ function outsideChoreo(anim,event=null,lead=anim.lead){
  const last=seq.at(-1);
  for(const [key,sideKey,target] of [['a',lead,finishA],['d',other,finishD]]){
   const q=last[key],zone=loc[key];
-  if(arenaZone(q)===zone)Object.assign(target,copy(q));
+  if(arenaZone(q)===zone&&!(counter&&ringsideFailureSpecs[moveId]))Object.assign(target,copy(q));
   else if(arenaZone(target)!==zone)Object.assign(target,rigAt(zone,key==='a'?0:1));
   if((event?.down===sideKey||(!event&&n.down===(rev?(key==='a'?'d':'a'):key)))&&!(diveFailureSpecs[moveId]&&rev&&matPose(target)))Object.assign(target,endPose(target,'flat'));
  }
@@ -1456,7 +1524,7 @@ function environmentFrame(anim,frame,resolved,progress){
   for(const q of cues){
    const age=elapsed-q.t*anim.duration,w=damp(age,520);if(!w)continue;
    const sk=skeleton(q[(q.owner||'a')==='d'?'a':'d']),p=arenaWorld(sk.r);
-   if(/barricade/.test(q.stage.toLowerCase())&&/barricade|floor_counter|^dv_/.test(id)){
+   if(/barricade/.test(q.stage.toLowerCase())&&/barricade|floor_counter|^dv_|^os_/.test(id)){
     out.rail={key:p.x<485?'left':'right',focus:clamp((p.y-135)/345,.08,.92),amount:(p.x<485?1:-1)*8*w};
    }else if(/steps/.test(q.stage.toLowerCase())&&id==='os_steps')out.steps=3*w;
    else if(/post|corner action|turnbuckle impact/.test(q.stage.toLowerCase())){
@@ -1515,7 +1583,7 @@ function interp(a,b,t){return{x:mix(a.x,b.x,t),y:mix(a.y,b.y,t),z:mix(a.z,b.z,t)
 // Impact cues are derived from authored contact/landing keyframes, not
 // from the engine event's arrival time. Never make a blocked move land.
 function impactCues(anim,n,e={}){
- if(anim.topEnd||anim.desc.clip.startsWith('diveFailure:'))return anim.seq.filter(q=>q.aerialImpact).map(q=>({...q.aerialImpact,t:q.t,owner:q.owner||'a'}));
+ if(anim.topEnd||/^(diveFailure|ringsideFailure):/.test(anim.desc.clip))return anim.seq.filter(q=>q.aerialImpact).map(q=>({...q.aerialImpact,t:q.t,owner:q.owner||'a'}));
  if(!n||n.blockOf||anim.officiating||n.family==='submission'||n.family==='rest'||n.family==='pin'||['aerialResolution','grappleResolution','strikeResolution','contactResolution'].some(k=>e[k]&&e[k]!=='landed'))return [];
  const out=[],seq=anim.seq,heavy=/suplex|power|aerial|dive|neck|slam|bomb|piledriver|spinebuster|superplex/.test((n.family||'')+' '+n.id),ground=/ground|stomp|senton|splash|drop/.test((n.family||'')+' '+n.id);
  for(let i=1;i<seq.length-1;i++){
