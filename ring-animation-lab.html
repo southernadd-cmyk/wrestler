@@ -115,7 +115,7 @@ if(params.get('frame')!=='1'){
   if(!cache.has(d.path))cache.set(d.path,new Promise(resolve=>{const img=new Image();img.onload=()=>{try{resolve(samplePortrait(img))}catch(_){resolve(null)}};img.onerror=()=>resolve(null);img.src=d.path;}));
   cache.get(d.path).then(skin=>{if(!skin)cache.delete(d.path);e.source.postMessage({type:'ring-skin-result',token:d.token,skin},'*');});
  });
- frame.src='ring-animation-lab.html?frame=1'+(live?'&view=match':'')+'&rev=629';return
+ frame.src='ring-animation-lab.html?frame=1'+(live?'&view=match':'')+'&rev=630';return
 }
 $('lab').hidden=false;
 if(window.parent===window||window.origin!=='null'){$('error').textContent='Open the lab without the frame parameter.';return}
@@ -344,6 +344,15 @@ const P={
  inverted:[180,-25,-40,25,40,-7,7,7,-7],
  fall:[75,-45,-20,45,20,-14,20,14,-20],
  flat:[90,-55,-20,-95,12,-86,-4,-94,4],
+ prone:[-90,-32,65,48,-85,-82,-10,-88,-3],
+ sideDown:[75,-45,-60,32,85,-68,45,-90,12],
+ crawlReach:[-72,-122,12,20,-75,-72,88,30,-92],
+ crawlPull:[-58,-36,-70,115,-10,-38,100,65,-120],
+ plantHand:[53,-28,-40,18,85,-68,92,54,-95],
+ halfKneel:[24,-20,-65,35,75,-38,115,49,-60],
+ lowStrike:[54,-32,-42,85,-42,-55,110,45,-90],
+ bootPlant:[12,-35,-38,32,45,-8,12,38,-27],
+ ribGuard:[71,-38,-80,40,88,-55,55,-80,38],
  seated:[-10,-32,-60,32,60,-85,75,85,-75],
  kneel:[12,-55,-50,55,50,-65,115,65,-115],
  bridge:[-75,-45,-35,45,35,-55,85,55,-85],
@@ -653,6 +662,97 @@ function pinFrames(pinner,victim,kind='hold',contact='leg'){
  F(.72,liftA,liftD,'','Shoulder up — kick-out'),F(1,outA,outD,'','Cover broken')];
  return [F(.52,holdA,holdD,contact,'Hook the leg'),F(1,holdA,holdD,contact,'Hold shoulders down')];
 }
+function downPose(r){return r.z<=2&&Math.abs(r.angles[0])>=48&&Math.abs(r.rot)<60;}
+function matPose(r){return r.z<=2&&(downPose(r)||Math.abs(r.angles[5])>=55&&Math.abs(r.angles[7])>=40);}
+function atPose(r,pose,dx=0,dy=0,rot=0){return R(r.x+dx,r.y+dy,0,pose,r.face,rot);}
+function groundChoreo(anim){
+ if(anim.officiating)return anim;
+ const n=anim.to;if(!n)return anim;
+ const start=anim.seq[0],old=anim.groundSource||anim.seq.slice(1);anim.groundSource=old;
+ const authored=old.map(q=>({...q,a:copy(q.a),d:copy(q.d)})),first=start.a,second=start.d;
+ const special=['rope_crawl','submission_ropes','rope_break','stand_reset','dramatic_sell','mat_scramble','submission_roll','grounded_switch','mat_hold','target_hold','target_strike','submission_set'];
+ const matAttack=!n.reverse&&!n.counterOf&&!n.blockOf&&n.zone==='mat'&&(n.family==='ground'||n.family==='submission'||special.includes(n.id));
+ const onRing=r=>Math.abs(r.x)<=108&&r.y>=-65&&r.y<=45;
+ if(!onRing(first)||!onRing(second)||(!matAttack&&!special.includes(n.id)&&!(downPose(first)||downPose(second)))){anim.seq=[start,...authored];anim.groundEnd=false;return anim;}
+ const dir=first.x<=second.x?1:-1,clampX=x=>clamp(x,-105,105),clampY=y=>clamp(y,-60,43);
+ const fixed=(r)=>{r.x=clampX(r.x);r.y=clampY(r.y);return r;};
+ const victim=downPose(second)?copy(second):atPose(second,'flat');
+ const lowA=atPose(victim,'kneel',-dir*17,-2);lowA.face=dir;
+ const retreat=atPose(first,'guard',-dir*15,-5);fixed(retreat);
+ const kneel=(r)=>fixed(atPose(r,'halfKneel',0,0));
+ const frame=(t,a,d,grip,stage,owner='a')=>({...F(t,fixed(a),fixed(d),grip,stage),owner});
+ const rope=(r)=>{
+  const choices=[{x:-105,y:r.y},{x:105,y:r.y},{x:r.x,y:43},{x:r.x,y:-60}].sort((a,b)=>Math.hypot(a.x-r.x,a.y-r.y)-Math.hypot(b.x-r.x,b.y-r.y));
+  return choices[0];
+ };
+ const crawl=(r,t,pose)=>{const edge=rope(r),p=atPose(r,pose,(edge.x-r.x)*t,(edge.y-r.y)*t);if(Math.abs(edge.x-r.x)>2)p.face=edge.x>=r.x?1:-1;return fixed(p);};
+ const holdGrip=anim.desc.grip||start.contact||'';
+ let seq=null;
+ if(n.id==='rope_crawl'||n.id==='submission_ropes'){
+  const release=n.id==='submission_ropes',grip=start.contact||'';
+  const drag=(r)=>{const a=atPose(r,'kneel',-dir*16,-5);a.face=dir;return a;};
+  const d1=crawl(victim,.24,'crawlReach'),d2=crawl(victim,.55,'crawlPull'),d3=crawl(victim,.92,'crawlReach');
+  seq=[frame(.22,drag(d1),d1,grip,'Reach towards bottom rope'),frame(.46,drag(d2),d2,grip,'Pull body along canvas'),frame(.70,drag(d3),d3,grip,'Reach the rope')];
+  if(release)seq.push(frame(.86,retreat,kneel(d3),'','Referee orders release'),frame(1,retreat,atPose(d3,'sell'),'','Stand after break'));
+  else seq.push(frame(1,drag(d3),d3,grip,'Still grounded at rope'));
+  anim.duration=release?1800:1650;
+ }else if(n.id==='stand_reset'||n.id==='rope_break'||n.id==='dramatic_sell'||n.id==='submission_roll'){
+  const rolled=atPose(victim,'sideDown',dir*5,1),planted=atPose(victim,'plantHand',dir*8,2),k=kneel(planted),up=atPose(k,'sell');
+  const a=matPose(first)?kneel(first):retreat;
+  const finalA=matPose(first)?atPose(a,'guard'):retreat;
+  seq=[frame(.20,a,rolled,'','Roll clear'),frame(.42,a,planted,'','Plant hand on canvas'),frame(.65,finalA,k,'','One knee underneath'),frame(.84,finalA,up,'','Push to feet'),frame(1,finalA,atPose(up,n.id==='dramatic_sell'?'sell':'guard'),'','Recover balance',n.reverse?'d':'a')];
+  if(n.id==='dramatic_sell')seq[1].d=atPose(victim,'ribGuard',dir*8,2);
+  // If the preceding event already left both upright, do not invent a fall.
+  if(!matPose(second)&&n.id!=='submission_roll'&&n.id!=='dramatic_sell')seq=null;
+  else anim.duration=1550;
+ }else if(n.id==='mat_scramble'||n.id==='grounded_switch'){
+  const flip=n.reverse,down=atPose(victim,'sideDown'),a1=atPose(lowA,'plantHand',dir*3,2),d1=atPose(down,'crawlPull',-dir*4,1);
+  seq=[frame(.23,a1,d1,holdGrip,'Shift hips'),frame(.52,atPose(a1,'sideDown',dir*8,1),atPose(d1,'halfKneel',-dir*5,-2),'','Roll through leverage',flip?'d':'a'),frame(.80,flip?atPose(a1,'prone'):atPose(lowA,'kneel'),flip?atPose(d1,'kneel'):atPose(victim,'prone'),holdGrip,'Settle into mat control',flip?'d':'a')];
+  seq.push({...seq.at(-1),t:1,a:copy(seq.at(-1).a),d:copy(seq.at(-1).d)});anim.duration=1450;
+ }else if(n.id==='mat_hold'||n.id==='target_hold'||n.id==='submission_set'){
+  const g=holdGrip||'ground-back',anchor=atPose(victim,'prone');
+  seq=[frame(.24,lowA,anchor,g,'Settle weight'),frame(.55,atPose(lowA,'lowStrike',dir*6,1),atPose(anchor,'crawlPull'),g,'Apply pressure'),frame(.84,atPose(lowA,'pin',dir*5,1),anchor,g,'Maintain mat control')];
+  seq.push({...seq.at(-1),t:1,a:copy(seq.at(-1).a),d:copy(seq.at(-1).d)});anim.duration=1450;
+ }else if(matAttack){
+  // Ground offence must not bring its target to standing just to strike.
+  // Keep specific submission shapes (including genuine elevated stretches).
+  const last=authored.at(-2)||authored[0],isStrike=n.family==='ground'&&n.id!=='gd_dragon_screw_ground'||n.id==='target_strike';
+  if(last){
+   const anchor=downPose(second)?second:victim,reference=authored[0].d,dx=anchor.x-reference.x,dy=anchor.y-reference.y;
+   for(const q of authored.slice(0,-1)){
+    q.a.x+=dx;q.a.y+=dy;q.d.x+=dx;q.d.y+=dy;
+    fixed(q.a);fixed(q.d);
+    if(isStrike){q.d.z=0;q.d.angles=anchor.angles.slice();q.d.rot=anchor.rot;q.d.face=anchor.face;q.d.x=anchor.x;q.d.y=anchor.y;}
+    else if(q.d.z<2&&!matPose(q.d))q.d.angles=P.sideDown.slice();
+   }
+   if(isStrike){
+    // Use move-specific anatomical contact instead of the generic jab.
+    if(/stomp/.test(n.id)){
+     const hit=authored.find(q=>/Stomp/i.test(q.stage));if(hit){hit.a.angles=P.bootPlant.slice();hit.contact='strike';hit.contactClip=n.id;}
+    }else if(/elbow_drop|headbutt|fist_drop|elbow_neck|arm_elbows|ground_pound/.test(n.id)){
+     const hit=authored.find(q=>q.contact==='strike')||authored[1];if(hit){hit.a.angles=P.lowStrike.slice();hit.a.z=0;hit.contact='strike';hit.contactClip=n.id;}
+    }
+    const end=authored.at(-1);end.a=copy(last.a);end.d=copy(last.d);end.contact='';end.stage='Stay down after impact';
+   }else{
+    const end=authored.at(-1);end.a=copy(last.a);end.d=copy(last.d);end.contact=last.contact;end.stage='Maintain grounded hold';
+   }
+   seq=authored;
+  }
+ }else if(downPose(first)||downPose(second)){
+  // A standing-only next move needs an actual rise before its setup.
+  // Do not insert one into aerial, outside, pin, block or reversal clips.
+  if(n.zone==='standing'&&!n.reverse&&!n.blockOf&&!n.counterOf){
+   const q=authored[0],ra=downPose(first),rd=downPose(second);
+   if((ra&&!matPose(q.a))||(rd&&!matPose(q.d))){
+    const p=(r,need,pose)=>need?atPose(r,pose):copy(r);
+    seq=[frame(.10,p(first,ra,'plantHand'),p(second,rd,'plantHand'),'','Plant hand'),frame(.22,p(first,ra,'halfKneel'),p(second,rd,'halfKneel'),'','Rise through one knee'),...authored.map(q=>({...q,t:.28+q.t*.72}))];anim.duration+=420;
+   }
+  }
+ }
+ if(seq){anim.seq=[start,...seq];anim.groundEnd=true;}
+ else{anim.seq=[start,...authored];anim.groundEnd=false;}
+ return anim;
+}
 function build(from,to,lead='w'){
  const desc=descriptor(to),src=state(from),end=state(to),reversed=!!to.reverse;
  let frames=desc&&core(desc.clip,desc.grip);
@@ -683,7 +783,7 @@ function build(from,to,lead='w'){
  }
  // Runtime block outcomes never display a landed version of the attempted move.
  const seq=[F(0,src.a,src.d,G.GRIP_ENTRY[from?.id]||'','Previous state'),...frames,{...F(1,end.a,end.d,G.GRIP_ENTRY[to.id]||'','Destination state'),owner:reversed?'d':'a'}];
- return {from,to,lead,reversed,desc,seq,duration:desc.duration};
+ return groundChoreo({from,to,lead,reversed,desc,seq,duration:desc.duration});
 }
 function interp(a,b,t){return{x:mix(a.x,b.x,t),y:mix(a.y,b.y,t),z:mix(a.z,b.z,t),rot:mix(a.rot,b.rot,t),face:t<.5?a.face:b.face,angles:a.angles.map((v,i)=>mix(v,b.angles[i],t))}}
 // Impact cues are derived from authored contact/landing keyframes, not
@@ -790,11 +890,11 @@ function contactPoints(a,d,type,clip=''){
   const move=clip.toLowerCase().split(':').at(-1);
   // Namespaced choreography must use the same anatomical contact as the
   // original clips. Select the striking joint, never an arbitrary hand.
-  const knee=/knee/.test(move),headbutt=/headbutt/.test(move),elbow=/elbow|forearm|groundstrike/.test(move),
+  const knee=/knee/.test(move)&&!/stomp/.test(move),headbutt=/headbutt/.test(move),elbow=/elbow|forearm|groundstrike/.test(move),
     foot=/kick|missile|stomp|boot/.test(move)&&!knee,
     low=/bodyshot|gut|rib|shoulders/.test(move)||knee,
     high=/headbutt|elbow|forearm|lariat|clothesline|missile|uppercut|kick|boot/.test(move);
-  const target=low?d.hip:high?d.head:d.shoulder;
+  const target=/knee_stomp/.test(move)?d.legs[0][1]:/arm_stomp|arm_elbows/.test(move)?d.arms[0][1]:low?d.hip:high?d.head:d.shoulder;
   const limbs=knee?a.legs.map(l=>l[1]):headbutt?[a.head]:elbow?a.arms.map(l=>l[1]):foot?feet(a):a.arms.map(l=>l[2]);
   const end=limbs.reduce((p,q)=>Math.hypot(p.x-target.x,p.y-target.y)<=Math.hypot(q.x-target.x,q.y-target.y)?p:q);
   return{target,end,strike:true};
@@ -962,6 +1062,7 @@ function handoverStart(anim,previous,swap){
  start.contact=previous.contact||'';start.strength=previous.strength??1;
  start.owner=swap?((previous.owner||'a')==='a'?'d':'a'):(previous.owner||'a');
  start.contactClip=previous.contactClip;
+ if(!anim.officiating){anim.duration=anim.desc.duration;groundChoreo(anim);}
 }
 let anim=null,progress=0,playing=false,last=0;
 function fillSelect(el,values,preferred){el.replaceChildren();for(const n of values){const o=document.createElement('option');o.value=n.id;o.textContent=title(n)+' · '+n.id;el.append(o)}if(values.some(n=>n.id===preferred))el.value=preferred}
@@ -988,7 +1089,7 @@ function audit(){
  $('coverageText').textContent=custom+' custom-node mappings, '+shared+' shared-node mappings. '+covered+' of '+edges+' authored edges compose a clip. '+invalid+' non-finite sampled poses. '+contactReview+' of '+contactSamples+' sampled contact poses exceed 2 px after bounded correction (before correction: '+rawReview+'; '+contactEdges+' edges need review). '+(missing.length?'Unmapped nodes: '+missing.join(', '):'No unmapped graph nodes.')+' Visual quality is not assessed by this check.';
  return{nodes:nodes.length,edges,custom,shared,covered,invalid,contactSamples,contactReview,rawReview,contactEdges,maxShift,missing};
 }
-window.RingAnimationLab={descriptor,build,at,audit,skeleton,contactSolve,resolveFrame,wrestler,presentationFrame,bridgePose,handoverStart,pinKind,pinFrames,impactCues,fatiguePose,R,neutral};
+window.RingAnimationLab={descriptor,build,at,audit,skeleton,contactSolve,resolveFrame,wrestler,presentationFrame,bridgePose,handoverStart,pinKind,pinFrames,impactCues,fatiguePose,matPose,R,neutral};
 function draw(now){
  if(playing&&anim){if(last)progress+=Math.min(80,now-last)*Number($('speed').value)/anim.duration;last=now;if(progress>=1){if($('loop').checked)progress=0;else{progress=1;playing=false;$('pause').textContent='Resume'}}}
  backdrop(now);const f=anim?at(anim,progress):neutral(),resolved=resolveFrame(f,anim?.desc.clip),{a,d,residual:err}=resolved;
@@ -1248,7 +1349,7 @@ function snapshot(e){
  $('physical').textContent='Zones: '+(p.locations?.w||e.position||'unknown')+' / '+(p.locations?.f||e.position||'unknown')+(p.grip?' • '+p.grip:'')+(e.down?' • '+(e.down==='w'?M.w.short:M.f.short)+' down':'');
  $('control').textContent=s==='w'?M.w.short:s==='f'?M.f.short:'Neutral';
 }
-function fitEndpoint(anim,e,lead){const end=anim.seq.at(-1);for(const [key,side] of [['a',lead],['d',lead==='w'?'f':'w']]){const zone=e.physical?.locations?.[side],p=end[key];if(zone==='floor'){p.x=side===lead?153:184;p.y=e.physical?.area==='ramp'?-65:30;p.z=0;}else if(zone==='apron'){p.x=side===lead?116:137;p.y=26;p.z=0;}else if(zone==='top'){p.x=side===lead?82:94;p.y=-39;p.z=20;}else if(zone==='ring'&&p.x>108){p.x=side===lead?-22:22;p.y=4;p.z=0;}if(e.down===side&&zone!=='top'&&!anim.officiating){p.angles=rig.R(0,0,0,'flat').angles;p.z=0;}}if(e.physical&&'grip' in e.physical&&!anim.officiating)end.contact=e.physical.grip||'';}
+function fitEndpoint(anim,e,lead){const end=anim.seq.at(-1);for(const [key,side] of [['a',lead],['d',lead==='w'?'f':'w']]){const zone=e.physical?.locations?.[side],p=end[key];if(zone==='floor'){p.x=side===lead?153:184;p.y=e.physical?.area==='ramp'?-65:30;p.z=0;}else if(zone==='apron'){p.x=side===lead?116:137;p.y=26;p.z=0;}else if(zone==='top'){p.x=side===lead?82:94;p.y=-39;p.z=20;}else if(zone==='ring'&&p.x>108){p.x=side===lead?-22:22;p.y=4;p.z=0;}if(e.down===side&&zone!=='top'&&!anim.officiating){if(!anim.groundEnd||(!rig.matPose(p)&&!(anim.to.family==='submission'&&p.z>2&&end.contact))){p.angles=rig.R(0,0,0,'flat').angles;p.z=0;}}}if(e.physical&&'grip' in e.physical&&!anim.officiating)end.contact=e.physical.grip||'';}
 function rigFrameAt(now){
  return rig.at(rigAnim,Math.max(0,Math.min(1,((rigPausedAt??now)-rigStart)/rigDuration)));
 }
