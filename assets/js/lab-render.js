@@ -872,6 +872,7 @@ function defensiveFrames(n){
  throw Error('Unknown defensive outcome '+n.id);
 }
 function descriptor(n){
+ if(["mat_hold","target_hold","submission_set","grounded_switch","leveraged_bridge","armbar_roll","submission_roll","springboard_rise","springboard_feint","top_rope_hesitation","aerial_attack","aerial_counter","springboard_strike","springboard_evaded","high_crossbody"].includes(n.id))return {clip:'coreAction:'+n.id,grip:'',duration:1550,custom:true};
  const attempted=n.blockOf||n.counterOf;
  if(n.counterOf&&ringsideFailureSpecs[attempted])return {clip:'ringsideFailure:'+n.id,grip:'',duration:2000,custom:true};
  if(superFailureSpecs[attempted])return {clip:'superFailure:'+n.id,grip:'',duration:n.blockOf?1750:1900,custom:true};
@@ -920,6 +921,7 @@ function state(n){if(!n)return neutral();const f=neutral(),a=f.a,d=f.d;
 // optional physical contact. Endpoint is always the actual destination metadata.
 const F=(t,a,d,contact='',stage='Action')=>({t,a,d,contact,stage});
 function core(clip,grip){
+ if(clip.startsWith('coreAction:'))return core(clip.slice(11)==='submission_roll'?'escape':'rest','');
  const c=close(),f=neutral(),flat=R(21,7,0,'flat',-1),g=grip||'upper-body';
  const gripFrame=F(.23,c.a,c.d,g,'Establish contact');
  if(clip.startsWith('ringsideFailure:'))return core('escape','');
@@ -1076,7 +1078,7 @@ function groundChoreo(anim){
  const n=anim.to;if(!n)return anim;
  const start=anim.seq[0],old=anim.groundSource||anim.seq.slice(1);anim.groundSource=old;
  const authored=old.map(q=>({...q,a:copy(q.a),d:copy(q.d)})),first=start.a,second=start.d;
- const special=['rope_crawl','submission_ropes','rope_break','stand_reset','dramatic_sell','mat_scramble','submission_roll','grounded_switch','mat_hold','target_hold','target_strike','submission_set'];
+ const special=['mat_hold','target_hold','submission_set','grounded_switch','leveraged_bridge','armbar_roll','submission_roll','rope_crawl','submission_ropes','rope_break','stand_reset','dramatic_sell','mat_scramble','submission_roll','grounded_switch','mat_hold','target_hold','target_strike','submission_set'];
  const matAttack=!n.reverse&&!n.counterOf&&!n.blockOf&&n.zone==='mat'&&(n.family==='ground'||n.family==='submission'||(n.family==='rest'&&anim.coverageEnd)||special.includes(n.id)||["rib_knee"].includes(n.id));
  const onRing=r=>Math.abs(r.x)<=108&&r.y>=-65&&r.y<=45;
  if(!onRing(first)||!onRing(second)||(!matAttack&&!special.includes(n.id)&&!(downPose(first)||downPose(second)))){anim.seq=[start,...authored];anim.groundEnd=false;return anim;}
@@ -1094,7 +1096,55 @@ function groundChoreo(anim){
  const crawl=(r,t,pose)=>{const edge=rope(r),p=atPose(r,pose,(edge.x-r.x)*t,(edge.y-r.y)*t);if(Math.abs(edge.x-r.x)>2)p.face=edge.x>=r.x?1:-1;return fixed(p);};
  const holdGrip=anim.desc.grip||start.contact||'';
  let seq=null;
- if(n.id==='gd_choke_ropes'){
+ if(n.id==='mat_hold'){
+  const g=holdGrip||'ground-back',anchor=atPose(victim,'prone');
+   const p=atPose(lowA,'pin',dir*5,1),brace=copy(p);brace.angles[5]=-65;brace.angles[6]=95;
+   seq=[frame(.24,lowA,anchor,g,'Plant knee alongside grounded opponent'),
+    frame(.55,atPose(lowA,'lowStrike',dir*6,1),atPose(anchor,'crawlPull'),g,'Shift chest weight to stop escape'),
+    frame(.72,brace,anchor,g,'Widen base and smother escape'),
+    frame(.84,p,anchor,g,'Maintain chest pressure'),frame(1,p,anchor,g,'Keep opponent grounded')];anim.duration=1450;
+ }else if(n.id==='target_hold'){
+  const g=holdGrip||'ground-back',anchor=atPose(victim,'prone');
+   const pressure=atPose(lowA,'lowStrike',dir*6,1),p=atPose(lowA,'pin',dir*5,1),check=copy(pressure);check.angles[6]=100;check.angles[8]=-105;
+   seq=[frame(.24,lowA,anchor,g,'Isolate worked limb'),
+    frame(.42,check,atPose(anchor,'crawlPull'),g,'Adjust knee and trap limb'),
+    frame(.55,pressure,atPose(anchor,'crawlPull'),g,'Apply sustained pressure'),
+    frame(.84,p,anchor,g,'Keep pressure without striking'),frame(1,p,anchor,g,'Maintain isolation')];anim.duration=1600;
+ }else if(n.id==='submission_set'){
+  const g=holdGrip||'ground-back',anchor=atPose(victim,'prone');
+   const hold=atPose(lowA,'pin',dir*5,1),p=atPose(lowA,'lowStrike',dir*6,1),cinch=copy(hold);cinch.angles[0]=58;cinch.angles[6]=95;
+   seq=[frame(.24,lowA,anchor,g,'Gather opponent into submission'),
+    frame(.55,p,atPose(anchor,'crawlPull'),g,'Tighten hold as opponent resists'),
+    frame(.72,cinch,anchor,g,'Set hips and cinch grip'),
+    frame(.84,hold,anchor,g,'Maintain submission'),frame(1,hold,anchor,g,'Keep opponent trapped')];anim.duration=1750;
+ }else if(n.id==='grounded_switch'){
+  const down=atPose(victim,'sideDown'),a1=atPose(lowA,'plantHand',dir*3,2),d1=atPose(down,'crawlPull',-dir*4,1);
+   const hold=atPose(lowA,'kneel'),anchor=atPose(victim,'prone');
+   seq=[frame(.23,a1,d1,holdGrip,'Plant hand and move knee'),
+    frame(.43,atPose(lowA,'halfKneel',dir*9,3),atPose(down,'sideDown'),'','Pivot hips across grounded opponent'),
+    frame(.64,atPose(lowA,'kneel',dir*6,2),anchor,holdGrip,'Reapply weight from new position'),
+    frame(.84,hold,anchor,holdGrip,'Settle into switched hold'),frame(1,hold,anchor,holdGrip,'Maintain mat control')];anim.duration=1500;
+ }else if(n.id==='leveraged_bridge'){
+  const v=atPose(victim,'flat'),p=atPose(v,'bridge',-dir*12,-2),b=atPose(v,'bridge',dir*4,1);
+   const fallen=atPose(p,'flat',-dir*3,2),top=atPose(b,'kneel',dir*3,-2);
+   seq=[frame(.18,atPose(lowA,'pin'),v,'','Attacker holds leverage'),
+    frame(.38,atPose(lowA,'pin'),b,'','Defender arches shoulders and hips','d'),
+    frame(.60,atPose(p,'sideDown'),atPose(b,'bridge'),'','Turn the bridge underneath attacker','d'),
+    frame(.82,fallen,top,'','Attacker nearly caught flat','d'),frame(1,fallen,top,'','Defender keeps leverage','d')];anim.duration=1550;
+ }else if(n.id==='armbar_roll'){
+  const v=atPose(victim,'sideDown'),p=atPose(lowA,'seated'),fallen=atPose(lowA,'prone',dir*5,1),top=atPose(v,'kneel',-dir*5,2);
+   seq=[frame(.18,p,v,'','Attacker traps arm'),
+    frame(.40,atPose(p,'sideDown'),atPose(v,'tuck',-dir*2,1),'','Defender rolls towards trapped arm','d'),
+    frame(.62,atPose(p,'sideDown',dir*6,1),atPose(v,'plantHand',-dir*4,1),'','Turn pressure back onto attacker','d'),
+    frame(.82,fallen,top,'','Defender clears arm and takes control','d'),frame(1,fallen,top,'','Attacker grounded after reversal','d')];anim.duration=1550;
+ }else if(n.id==='submission_roll'){
+  const rolled=atPose(victim,'sideDown',dir*5,1),planted=atPose(victim,'plantHand',dir*8,2),k=kneel(planted),up=atPose(k,'sell');
+   const a=matPose(first)?kneel(first):retreat,finalA=matPose(first)?atPose(a,'guard'):retreat;
+   seq=[frame(.16,atPose(a,'kneel'),atPose(victim,'tuck'),'','Defender shifts hips into hold','d'),
+    frame(.33,a,rolled,'','Roll through and free trapped limb','d'),frame(.50,a,planted,'','Plant hand and break grip','d'),
+    frame(.70,finalA,k,'','Rise through one knee','d'),frame(.87,finalA,up,'','Push to feet','d'),
+    frame(1,finalA,atPose(up,'guard'),'','Both standing; hold broken','d')];anim.duration=1700;
+ }else if(n.id==='gd_choke_ropes'){
   const drag=(v,pose='kneel')=>{const p=atPose(v,pose,-dir*12,-3);p.face=dir;return p;};
   const d1=crawl(victim,.28,'sideDown'),d2=crawl(victim,.65,'prone'),d3=crawl(victim,.94,'prone');
   seq=[frame(.18,drag(victim),victim,'ground-head','Secure grounded opponent'),
@@ -1428,7 +1478,74 @@ function topChoreo(anim,event=null,lead=anim.lead){
  const pointBetween=(p,q,t,pose,z,rot=0,facing=face)=>R(mix(p.x,q.x,t),mix(p.y,q.y,t),z,pose,facing,rot);
  let seq=[],duration=1800;
  const failure=aerialFailure(n);
- if(failure&&blocked){
+ if(id==='springboard_rise'){
+  const v=at(target,'flat'),v0=downPose(d)?v:at(target,'sell');
+   seq=[Ff(.14,R(target.x-face*15,target.y-2,0,downPose(d)?'guard':'chop',face),v0,downPose(d)?'':'strike',downPose(d)?'Leave opponent grounded':'Send opponent down'),
+    Ff(.30,approach('ropeBrace'),v,'','Grip side rope'),
+    Ff(.49,perch('climbStep',false,5),v,'','Step onto bottom strand'),
+    Ff(.68,perch('climbPull',false,13),v,'','Transfer weight onto middle strand'),
+    Ff(.86,perch('ropeCrouch',false,13),v,'','Compress middle rope'),
+    Ff(1,perch('ropeBalance',false,13),v,'','Ready for springboard')];duration=2050;
+ }else if(id==='springboard_feint'){
+  const v=at(target,'guard'),step=perch('climbStep',false,5);
+   const drawn=R(clamp(target.x-face*14,-95,95),clamp(target.y+6,-56,39),0,'guard',-face);
+   seq=[Ff(.18,perch('ropeBrace',false,13),v,'','Touch middle rope and threaten launch'),
+    Ff(.36,perch('ropeCrouch',false,13),drawn,'','Draw opponent towards springboard'),
+    Ff(.54,step,drawn,'','Withdraw without leaving the rope'),
+    Ff(.78,approach('halfKneel',23),drawn,'','Step back down'),Ff(1,approach('guard',34),drawn,'','Feint complete; no attack')];duration=1550;
+ }else if(id==='top_rope_hesitation'){
+  const v=at(target,'sideDown'),clear=R(clamp(target.x-face*24,-96,96),clamp(target.y+(target.y>0?-23:23),-56,39),0,'guard',-face);
+   seq=[Ff(.14,perch('ropeBalance'),v,'','Balance on top rope'),
+    Ff(.30,perch('ropeCrouch'),at(clear,'sideDown'),'','Hesitate as target rolls away'),
+    Ff(.48,perch('ropeBrace'),at(clear,'plantHand'),'','Abandon launch'),
+    Ff(.65,perch('climbPull',false,13),at(clear,'halfKneel'),'','Step down to middle rope'),
+    Ff(.82,perch('climbStep',false,5),clear,'','Step down to lower rope'),Ff(1,approach('guard',34),clear,'','Both on canvas')];duration=1850;
+ }else if(id==='aerial_attack'){
+  const victim=at(target,'flat'),land=R(target.x-face*5,target.y-3,0,'elbow',face);
+   seq=[Ff(.14,perch('celebrate'),victim,'','Raise elbow from top rope'),
+    Ff(.30,perch('ropeCrouch'),victim,'','Load legs'),
+    Ff(.46,pointBetween(base,land,.30,'elbow',37,15),victim,'','Leap elbow first'),
+    Ff(.64,pointBetween(base,land,.70,'elbow',26,28),victim,'','Lead with bent elbow'),
+    Ff(.76,pointBetween(base,land,.91,'elbow',8,18),victim,'','Descend towards chest'),
+    Ff(.86,land,victim,'','Diving elbow landing','a',{kind:'landing',victim:'d',power:.94}),
+    Ff(1,at(land,'sideDown'),victim,'','Roll off after elbow')];duration=1900;
+ }else if(id==='aerial_counter'){
+  const v=at(target,'flat'),dy=target.y>0?-28:28,clear=R(clamp(target.x-face*25,-95,95),clamp(target.y+dy,-56,39),0,'sideDown',-face);
+   const land=R(target.x-face*5,target.y-3,0,'sideDown',face,18*face);
+   seq=[Ff(.14,perch('celebrate'),v,'','Prepare diving elbow'),
+    Ff(.30,perch('ropeCrouch'),v,'','Load legs'),
+    Ff(.45,pointBetween(base,land,.27,'elbow',36,15),clear,'','Defender begins rolling away'),
+    Ff(.64,pointBetween(base,land,.69,'elbow',24,25),clear,'','Elbow dive misses target'),
+    Ff(.85,land,at(clear,'halfKneel'),'','Elbow crashes onto empty canvas','d',{kind:'landing',victim:'a',power:.86}),
+    Ff(1,at(land,'ribGuard'),at(clear,'guard'),'','Defender regains control','d')];duration=1900;
+ }else if(id==='springboard_strike'){
+  const victim=at(target,'halfKneel'),land=R(target.x-face*6,target.y-3,0,'pin',face);
+   seq=[Ff(.15,perch('ropeBalance'),victim,'','Balance on middle rope'),
+    Ff(.30,perch('ropeCrouch'),victim,'','Compress rope for crossbody'),
+    Ff(.46,pointBetween(base,land,.31,'spread',30,18),at(target,'guard'),'','Spring forward'),
+    Ff(.64,pointBetween(base,land,.68,'flat',24,0),at(target,'guard'),'','Extend across opponent'),
+    Ff(.77,pointBetween(base,land,.91,'pin',8,0),at(target,'fall'),'','Crossbody carries opponent down'),
+    Ff(.86,land,at(target,'flat'),'','Crossbody landing','a',{kind:'landing',victim:'d',power:.94}),
+    Ff(1,land,at(target,'flat'),'','Both grounded after crossbody')];duration=1750;
+ }else if(id==='springboard_evaded'){
+  const v=at(target,'halfKneel'),dy=target.y>0?-30:30,clear=R(clamp(target.x-face*28,-96,96),clamp(target.y+dy,-56,39),0,'guard',-face);
+   const land=R(target.x-face*6,target.y-3,0,'prone',face,-12*face);
+   seq=[Ff(.15,perch('ropeBalance'),v,'','Balance for springboard crossbody'),
+    Ff(.30,perch('ropeCrouch'),v,'','Compress middle rope'),
+    Ff(.46,pointBetween(base,land,.31,'spread',30,18),clear,'','Defender sidesteps launch'),
+    Ff(.64,pointBetween(base,land,.68,'flat',24,0),clear,'','Crossbody misses'),
+    Ff(.85,land,clear,'','Attacker lands chest first','d',{kind:'landing',victim:'a',power:.86}),
+    Ff(1,at(land,'prone'),clear,'','Defender takes control','d')];duration=1750;
+ }else if(id==='high_crossbody'){
+  const v=at(target,'halfKneel'),land=R(target.x-face*6,target.y-3,0,'pin',face);
+   seq=[Ff(.14,perch('ropeBalance'),v,'','Balance on top rope'),
+    Ff(.29,perch('ropeCrouch'),v,'','Load legs for high crossbody'),
+    Ff(.44,pointBetween(base,land,.24,'spread',43,20),at(target,'guard'),'','Launch high above canvas'),
+    Ff(.61,pointBetween(base,land,.59,'flat',40,0),at(target,'guard'),'','Extend body horizontally'),
+    Ff(.75,pointBetween(base,land,.87,'pin',12,0),at(target,'fall'),'','Carry opponent to canvas'),
+    Ff(.86,land,at(target,'flat'),'','High crossbody landing','a',{kind:'landing',victim:'d',power:.94}),
+    Ff(1,land,at(target,'flat'),'','Recover on canvas')];duration=2050;
+ }else if(failure&&blocked){
   const [ready]=failure,spec=flightSpecs[orig.id],back=spec[1]<-100;
   // Preserve the intended move's upper-body preparation, but keep the
   // supported legs and upright torso of the rope crouch.
