@@ -710,6 +710,7 @@ function defensiveFrames(n){
  if(kind==='suplex')return block?[q(.2,a('grab'),d('grab'),'upper-body','Attempt suplex grip','a'),q(.48,a('crouch'),d('halfKneel'),'upper-body','Hook leg and lower weight','a'),q(.82,a('grab'),d('guard'),'upper-body','Reset grip','a')]:[q(.18,a('lift'),r(4,'tuck',-1,1,8),'upper-body','Attempted lift','a'),q(.38,a('sell'),r(-21,'guard',1,3),'','Slip down behind'),q(.58,r(-10,'inverted',1,2,25,50),r(-20,'bridge',1,2),'rear-waist','Counter suplex'),q(.83,fall,r(-7,'bridge',1,5),'','Counter suplex landing')];
  if(kind==='neck')return block?[q(.2,a('headlock'),d('crouch'),'head','Attempted head grip','a'),q(.5,a('sell'),d('grab'),'','Push head grip away'),q(.84,guardA,guardD,'','Separate')]:[q(.2,a('headlock'),d('crouch'),'head','Attempted neck move','a'),q(.42,a('run'),d('crouch'),'','Push free and duck'),q(.62,r(5,'inverted',1,2,28,100),r(10,'lift',-1,2),'upper-body','Counter back body drop'),q(.83,r(33,'flat',1,7),guardD,'','Backdrop landing')];
  if(kind==='strike')return block?[q(.20,a('punch'),d('guard'),'','Incoming strike','a'),q(.48,a('punch'),d('grab'),'wrist','Intercept striking arm'),q(.82,guardA,guardD,'','Strike blocked')]:[q(.2,a('punch'),d('grab'),'wrist','Catch incoming arm'),q(.42,r(-6,'sell',-1),d('wrist'),'wrist','Turn attacker around'),q(.65,r(-9,'sell',1),d('elbow'),'strike','Return forearm'),q(.85,r(-29,'sell'),guardD,'','Attacker recoils')];
+ if(kind==='ground'&&/kicks? .*away/.test(n.lines?.[0]||''))return [q(.18,r(-10,'kneel',1,3),r(8,'flat',-1,6),'','Attacker closes on grounded opponent','a'),q(.43,r(-8,'sell',1,3),r(8,'kick',-1,6),'strike','Grounded defender kicks attacker away'),q(.67,r(-26,'sell'),r(13,'plantHand',-1,6),'','Defender plants hand'),q(.85,guardA,guardD,'','Defender rises')];
  if(kind==='ground')return [q(.18,r(-10,'crouch',1,3),r(8,'flat',-1,6),'','Ground strike attempt','a'),q(.4,r(-1,'lowStrike',1,4,8),r(25,'sideDown',-1,8),'','Roll clear'),q(.65,r(1,'kneel',1,6),r(25,'plantHand',-1,8),'','Strike misses canvas'),q(.86,r(-13,'guard'),r(31,'guard',-1),'','Defender back up')];
  if(kind==='lucha')return block?[q(.2,r(-8,'tuck',1,1,12),d('guard'),'','Attempt acrobatic entry','a'),q(.48,r(-2,'spread',1,2,5),d('guard'),'','Defender stays upright'),q(.84,guardA,guardD,'','Land without contact')]:[q(.2,r(-4,'tuck',1,1,22),d('grab'),'','Attempt aerial entry','a'),q(.47,r(5,'flat',1,1,25),d('carry'),'body','Defender catches attacker'),q(.76,r(23,'flat',1,7),r(9,'kneel',-1,5),'','Counter slam landing'),q(.87,r(23,'flat',1,7),guardD,'','Defender in control')];
  if(kind==='sprawl')return [q(.2,a('crouch'),d('guard'),'','Takedown attempt','a'),q(.46,r(-9,'kneel',1,5),r(7,'prone',-1,5),'upper-body','Sprawl and drop weight'),q(.67,r(-8,'halfKneel',1,4),r(-20,'crouch',1,0),'','Spin behind'),q(.85,a('guard'),r(-25,'waist',1,2),'rear-waist','Take back control')];
@@ -1432,11 +1433,11 @@ function contactPoints(a,d,type,clip=''){
   const move=clip.toLowerCase().split(':').at(-1);
   // Namespaced choreography must use the same anatomical contact as the
   // original clips. Select the striking joint, never an arbitrary hand.
-  const knee=/knee/.test(move)&&!/stomp/.test(move),headbutt=/headbutt/.test(move),elbow=/elbow|forearm|groundstrike/.test(move),
-    foot=/kick|missile|stomp|boot/.test(move)&&!knee,
+  const knee=/knee/.test(move)&&!/stomp|low_blow_tease/.test(move),headbutt=/headbutt/.test(move),elbow=/elbow|forearm|groundstrike/.test(move),
+    foot=/kick|missile|stomp|boot|enzuigiri|low_blow_tease/.test(move)&&!knee,
     low=/bodyshot|gut|rib|shoulders/.test(move)||knee,
     high=/headbutt|elbow|forearm|lariat|clothesline|missile|uppercut|kick|boot/.test(move);
-  const target=/knee_stomp/.test(move)?d.legs[0][1]:/arm_stomp|arm_elbows/.test(move)?d.arms[0][1]:low?d.hip:high?d.head:d.shoulder;
+  const target=/knee_stomp|low_blow_tease|leg_kick/.test(move)?d.legs[0][1]:/arm_stomp|arm_elbows/.test(move)?d.arms[0][1]:/eye|thumb|rake|throat|palm|open_slap|enzuigiri/.test(move)?d.head:/body_kick|side_kick/.test(move)?d.hip:low?d.hip:high?d.head:d.shoulder;
   const limbs=knee?a.legs.map(l=>l[1]):headbutt?[a.head]:elbow?a.arms.map(l=>l[1]):foot?feet(a):a.arms.map(l=>l[2]);
   const end=limbs.reduce((p,q)=>Math.hypot(p.x-target.x,p.y-target.y)<=Math.hypot(q.x-target.x,q.y-target.y)?p:q);
   return{target,end,strike:true};
