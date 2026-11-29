@@ -1454,6 +1454,19 @@ function ringRopePaint(env,type,key,z,a,b,draw,colour,width){
 function post(x,y){const p=point(x,y),c=venueProfile(M).post[x===280?0:1];rect(p[0]-3,p[1]-25,6,28,'#171c26');rect(p[0]-2,p[1]-25,4,26,c);rect(p[0]-1,p[1]-25,1,26,shade(c,35));for(let z=5;z<=21;z+=8){const e=environmentVisual?.post,key=(x===280?'left':'right')+'-'+(y===151?'back':'front'),offset=e?.key===key?e.amount*(x===280?1:-1):0;rect(p[0]-4+offset,p[1]-z-2,8,4,'#191e29');rect(p[0]-3+offset,p[1]-z-2,6,3,shade(c,15));}}
 function frontRopes(){const v=venueProfile(M);for(let z=5;z<=21;z+=8){ringRopePaint(environmentVisual,'rope','front',z,point(280,413,z-1),point(690,413,z-1),line,'#514b48',2);ringRopePaint(environmentVisual,'rope','front',z,point(280,413,z),point(690,413,z),line,v.rope[(z-5)/8]);}post(280,413);post(690,413);}
 function limb(x1,y1,x2,y2,color,width){line(x1,y1,x2,y2,'#24232a',width+2);line(x1,y1,x2,y2,color,width);line(x1,y1-1,x2,y2-1,shade(color,15),Math.max(1,width-2));}
+// Screen y increases toward the camera. Use a small dead band to
+// avoid repeatedly flipping the head when both stand at the same depth.
+function refereeFacingView(ref,target,previous='front'){
+ const depth=ref.y-target.y;
+ return depth>5?'back':depth< -5?'front':previous;
+}
+function presentationRefView(a,x,y){
+ const targets=['w','f'].map(side=>world[side]).filter(p=>p.visible&&!p.leaving);
+ if(!targets.length)return 'front';
+ const points=targets.map(p=>point(p.x,p.y));
+ const focus={x:points.reduce((n,p)=>n+p[0],0)/points.length,y:points.reduce((n,p)=>n+p[1],0)/points.length};
+ return refereeFacingView({x,y},focus,a.refView);
+}
 function presentationPose(a,now){
  const [x,y]=point(a.x,a.y),k=Math.max(0,Math.min(1,(now-a.start)/a.duration)),other=world[(a.teamSide||a.side)==='w'?'f':'w'];
  const walking=a.walk&&k<1&&gaitPose(a.pose),face=mode==='after'&&a.afterFace!=null?a.afterFace:walking?a.face:a.incidentFace!=null?a.incidentFace:a.teamSide?(a.teamSide==='w'?1:-1):other.x>=a.x?1:-1;
@@ -1470,6 +1483,7 @@ function presentationPose(a,now){
   const t=Math.max(0,(now-a.handoff.at)*Number($('speed').value)/260);
   if(t<1)sk=rig.bridgePose(a.handoff.r,sk.r,t);else a.handoff=null;
  }
+ if(a.side==='ref'){a.refView=presentationRefView(a,x,y);sk.r={...sk.r,refView:a.refView};}
  a.lastPose=sk.r;return sk;
 }
 // Choose a real position beside the visible shoulder line. Prefer a
@@ -1525,9 +1539,12 @@ function officialView(now,frame,resolved){
  refTrack.x+=(target.x-refTrack.x)*step;refTrack.y+=(target.y-refTrack.y)*step;refTrack.last=now;refTrack.moving=dist>.5;
  const pos=unproject(refTrack.x,refTrack.y);Object.assign(world.ref,{x:pos[0],y:pos[1],pose:check?'kneel':'stand'});
  const distracted=cornerAction?.kind==='distract'&&now-cornerAction.at<cornerAction.span?cornerActors[cornerAction.key]:null;
- return {x:refTrack.x,y:refTrack.y,face:(refSignal?.kind==='finish_distracted'?point(720,175)[0]:distracted?.visible?point(distracted.x,distracted.y)[0]:kind==='dq_warning'?a.shoulder.x:d.shoulder.x)>=refTrack.x?1:-1,kind,count,slap,check:kind==='watch'?false:check,outside};
+ const special=refSignal?.kind==='finish_distracted'?point(720,175):distracted?.visible?point(distracted.x,distracted.y):null;
+ const focus=special?{x:special[0],y:special[1]}:kind==='floorCount'?(rig.arenaZone(d.r)==='floor'?d.ground:a.ground):kind==='dq_warning'?a.ground:check?d.ground:{x:(a.ground.x+d.ground.x)/2,y:(a.ground.y+d.ground.y)/2};
+ const view=refereeFacingView(refTrack,focus,world.ref.refView);world.ref.refView=view;
+ return {x:refTrack.x,y:refTrack.y,face:(special?special[0]:kind==='dq_warning'?a.shoulder.x:d.shoulder.x)>=refTrack.x?1:-1,view,kind,count,slap,check:kind==='watch'?false:check,outside};
 }
-function refWhistle(frame){if(!['brief','trust','three','confused','steer'].includes(ringVisual.ref))return;const h=frame.head;line(h.x-2,h.y+5,h.x+2,h.y+10,'#292e35');rect(h.x+1,h.y+9,3,2,'#d9e1e3');}
+function refWhistle(frame){if(frame.r.refView==='back'||!['brief','trust','three','confused','steer'].includes(ringVisual.ref))return;const h=frame.head;line(h.x-2,h.y+5,h.x+2,h.y+10,'#292e35');rect(h.x+1,h.y+9,3,2,'#d9e1e3');}
 function drawOfficial(v,frame=rig.refereeSignalPose(v)){
  rig.referee(frame,{shadow:false});refWhistle(frame);
  const {x,y,kind,count}=v;
