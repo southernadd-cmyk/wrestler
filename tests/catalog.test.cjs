@@ -239,7 +239,7 @@ assert.ok(sigCalls.size>N*.5,'commentary recognises signatures in most matches')
 
 // Legacy unsigned distribution is preserved; planned-only finish alternatives are
 // tested with signed selections in the focused finish test.
-assert.equal(M.FINISH_ROUTE_COUNT,34,'34 finish routes including eight planned clean alternatives');
+assert.equal(M.FINISH_ROUTE_COUNT,41,'41 finish routes including fifteen planned alternatives');
 for(let i=0;i<240;i++){
  const o={...options(i),finish:i%2?'win_dq':'lose_dq',feudHeat:i%4*20},x=work(M.create(o));
  if(x.outcome==='booked'){assert.equal(x.graph.outcome.id,o.finish);routes.add(o.finish+'.'+x.final.finishRoute);assert.match(x.log.map(l=>l.text).join(' '),/disqualified|disqualification/);}
