@@ -53,13 +53,14 @@ assert.ok(css.includes('.office-filter-tabs{'));
 // Phase 3 keeps planning, live broadcast and outcome review accessible and read-only.
 const matchCss=fs.readFileSync(path.join(root,'assets/css/match-night.css'),'utf8');
 for(const token of [
- 'function backstageBrief(c,P,v)','class="match-brief"',
+ 'function matchDeskSheet(st,v,c,w,f,p,selected,structurePicked,finishLine)','class="desk-rail" aria-label="Planning stage"','class="paper match-desk-sheet"',
  'class="ringside-plan"','function renderPastCommentary()',
  'data-commentary-view="all"','data-commentary-view="key"',
  'if(d.commentaryView)','class="result-brief"',
  'class="result-log"','<h3 class="section-h">Consequences</h3>'
 ])assert.ok(ui.includes(token),'missing match-night context/overview: '+token);
-for(const cls of ['.match-brief{','.ringside-plan{','.commentary-views{','.result-brief{','.result-log>summary{'])
+assert.ok(backstage.includes('.match-desk{')&&backstage.includes('.desk-rail{'),'current planning layout styles');
+for(const cls of ['.ringside-plan{','.commentary-views{','.result-brief{','.result-log>summary{'])
  assert.ok(matchCss.includes(cls),'missing match-night style: '+cls);
 assert.match(ui,/commentaryView==='key'\?night\.past\.filter/);
 assert.match(ui,/renderPastCommentary\(\);persistNight\(\)/);

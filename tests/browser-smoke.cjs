@@ -304,13 +304,15 @@ async function journey(browser,name,viewport){
     return {win:bounds('.s-back>.win').width,scene:bounds('#afterTalk').width,
       decision:bounds('.s-back .decide2').width};
   });
-  // The original desktop split is deliberate while choices are visible.
+  // The intentional post-bell desktop split is dialogue 2 : choices 3.
   // Together both panels must fill the window, not bunch up at its left edge.
   assert.ok(geom.scene+geom.decision>=geom.win*.90,
     name+': dialogue and choices crammed into a corner '+JSON.stringify(geom));
   if(viewport.width>=1181&&viewport.height>=600){
-    assert.ok(geom.scene>geom.decision*1.4,
-      name+': dialogue should have the wider desktop column '+JSON.stringify(geom));
+    assert.ok(geom.scene>=geom.decision*.60&&geom.scene<=geom.decision*.74,
+      name+': post-bell dialogue and choices should retain the 2:3 desktop split '+JSON.stringify(geom));
+    assert.ok(geom.scene>=300,
+      name+': dialogue column must remain readable '+JSON.stringify(geom));
     assert.ok(geom.decision>=360,
       name+': decision column must remain usable '+JSON.stringify(geom));
   }
@@ -360,19 +362,20 @@ async function journey(browser,name,viewport){
    G.save();window.OfficeUI.go('desk');
   });
   await page.locator('#continue').click();
-  const brief=page.locator('#tv .match-brief');
+  const brief=page.locator('#tv .match-desk-sheet');
   await brief.waitFor();
-  assert.match(await brief.innerText(),/Promoter.s booking/);
-  assert.match(await brief.innerText(),/Finish route/);
-  assert.match(await brief.innerText(),/Running order/);
-  assert.match(await brief.innerText(),/Finish\s*\n\s*Nothing extra needed/);
-  // Phase 4: exercise actual user controls on desktop and mobile.
-  const structureDisclosure=page.locator('#tv .structure-chooser');
-  await structureDisclosure.locator('summary').click();
-  assert.equal(await page.locator('#tv .structure-option').count(),5);
+  const briefBody=brief.locator('.sheet-body');
+  assert.match(await briefBody.textContent(),/Booked by .+\(locked\)/);
+  assert.match(await briefBody.textContent(),/Titan wins clean/);
+  assert.match(await briefBody.textContent(),/Choose a structure/);
+  assert.match(await briefBody.textContent(),/Finish:/);
+  assert.equal(await page.locator('#tv .desk-rail [aria-current="step"]').innerText(),'1 Structure');
+  // Phase 4: the first structure choice is exposed, not in a disclosure.
+  assert.equal(await page.locator('#tv .structure-option:visible').count(),5);
   await page.locator('#tv [data-structure="kings_road"]').click();
-  assert.equal(await page.evaluate(()=>window.OfficeUI.night.plan.room.structurePlanning),true);
+  await page.waitForFunction(()=>window.OfficeUI.night.plan.room?.structurePlanning===true);
   await page.locator('#tv [data-structurelead="f"]').click();
+  await page.waitForFunction(()=>window.OfficeUI.night.plan.room?.structure?.roles?.lead==='f');
   const chosen=await page.evaluate(()=>{
    const p=window.OfficeUI.night.plan;
    const saved=JSON.parse(localStorage.getItem('the-office-v23-match'));
@@ -384,24 +387,26 @@ async function journey(browser,name,viewport){
   assert.equal(chosen.lead,'f');
   assert.equal(chosen.saved.lead,'f');
   assert.equal(chosen.finish,'win_clean');
+  await page.locator('#tv .structure-change summary').click();
   await page.locator('#tv [data-structure="traditional"]').click();
+  await page.waitForFunction(()=>window.OfficeUI.night.plan.room&&!window.OfficeUI.night.plan.room.structurePlanning);
   assert.equal(await page.evaluate(()=>window.OfficeUI.night.plan.structureChoice==null),true);
-  assert.equal(await page.evaluate(()=>!!window.OfficeUI.night.plan.room.structurePlanning),false);
   const geometry=await page.evaluate(()=>{
-   const children=[...document.querySelectorAll('#tv .match-brief>div')];
+   const children=[...document.querySelectorAll('#tv .match-desk-sheet, #tv .match-desk-room, #tv .desk-rail')];
    return {view:innerWidth,cards:children.map(el=>{const r=el.getBoundingClientRect();return {left:r.left,right:r.right,width:r.width}}),
      stage:document.querySelector('#tv .stage')?.getBoundingClientRect().width};
   });
-  assert.equal(geometry.cards.length,4,name+': all four booked-plan facts should be present');
+  assert.equal(geometry.cards.length,3,name+': planning rail, match sheet and room should be present');
   assert.ok(geometry.cards.every(r=>r.left>=-2&&r.right<=geometry.view+2&&r.width>=80),
-    name+': match brief overflows '+JSON.stringify(geometry));
+    name+': match desk overflows '+JSON.stringify(geometry));
   assert.ok(geometry.stage<=geometry.view+2,name+': backstage exceeds viewport');
   assert.equal(await page.evaluate(()=>window.OfficeGame.S.card[0].finish),'win_clean',
     name+': presentation must not alter booked finish');
   // Phase 5: selecting Traditional re-renders and closes the optional disclosure.
   // Reopen Advanced before making another structure selection.
-  await page.locator('#tv .structure-chooser summary').click();
+  await page.locator('#tv .structure-change summary').click();
   await page.locator('#tv [data-structure="kings_road"]').click();
+  await page.waitForFunction(()=>window.OfficeUI.night.plan.room?.structurePlanning===true);
   await page.locator('#tv [data-room="plan_technical"]').click();
   await page.locator('#tv [data-room="board_ok"]').click();
   let discussed=false;
@@ -418,8 +423,25 @@ async function journey(browser,name,viewport){
    await page.locator('#tv [data-room="'+id+'"]').click();
   }
   assert.equal(discussed,true,name+': at least one performed backstage structure discussion');
-  assert.match(await page.locator('#tv .structure-review').innerText(),/Dramatic structure versus booked result/);
-  assert.match(await page.locator('#tv .structure-review').innerText(),/Backstage agreement/);
+  // The current review uses the persistent match sheet alongside the
+  // finish-review panel, not the retired structure-review section.
+  const review=page.locator('#tv .finish-review');
+  await review.waitFor();
+  assert.match(await review.innerText(),/Review the match/);
+  assert.match(await review.innerText(),/Agreed finish/);
+  const reviewed=await page.evaluate(()=>{
+   const st=window.OfficeUI.night.plan.room,v=window.OfficeRoom.view(st);
+   return {stage:st.stage,brief:v.structureBrief,decision:st.structureTalk?.decision};
+  });
+  assert.equal(reviewed.stage,'review');
+  assert.equal(reviewed.decision,'open');
+  assert.match(reviewed.brief.discussion,/no named move is promised/);
+  const sheet=page.locator('#tv .match-desk-sheet .sheet-body');
+  const sheetText=await sheet.textContent();
+  assert.match(sheetText,/Titan wins clean/);
+  assert.ok(sheetText.includes(reviewed.brief.label));
+  assert.ok(sheetText.includes(reviewed.brief.discussion),'negotiated agreement is retained on the match sheet');
+  assert.ok(sheetText.includes(reviewed.brief.route),'agreed finishing route is retained on the match sheet');
   await page.locator('#tv [data-room="review_ok"]').click();
   await page.locator('#tv [data-room="talk_none"]').click();
   const signedStructure=await page.evaluate(()=>{
@@ -535,12 +557,22 @@ async function responsiveAudit(browser,name,viewport){
     name+': new market style cannot filter available wrestlers');
   if(viewport.width<=720){
    const grid=await page.evaluate(()=>{
-    const p=document.querySelector('#view .management-filters'),r=p.getBoundingClientRect();
-    const q=p.querySelector('label:first-child').getBoundingClientRect();
-    return {toolbar:r.width,query:q.width,queryLeft:q.left,toolbarLeft:r.left};
+    const p=document.querySelector('#view .management-filters');
+    const box=e=>{const r=e.getBoundingClientRect();return {left:r.left,right:r.right,top:r.top,bottom:r.bottom,width:r.width,height:r.height}};
+    return {toolbar:box(p),controls:[...p.querySelectorAll('input,select,button')].map(box)};
    });
-   assert.ok(grid.query>=grid.toolbar-32,
-     name+': mobile search should occupy a full, readable row '+JSON.stringify(grid));
+   const {toolbar,controls}=grid;
+   assert.equal(controls.length,4,name+': all mobile scouting filters and reset are present');
+   assert.ok(controls.every(r=>r.width>=100&&r.height>=36&&r.left>=toolbar.left&&r.right<=toolbar.right&&r.top>=toolbar.top&&r.bottom<=toolbar.bottom),
+     name+': mobile filter controls must be readable and contained '+JSON.stringify(grid));
+   for(let i=0;i<controls.length;i++)for(let j=i+1;j<controls.length;j++){
+    const a=controls[i],b=controls[j];
+    assert.ok(!(a.left<b.right-1&&a.right>b.left+1&&a.top<b.bottom-1&&a.bottom>b.top+1),
+      name+': mobile filter controls overlap '+JSON.stringify(grid));
+   }
+   await page.locator('#view [data-scout-budget]').selectOption('reserve');
+   assert.equal(await page.locator('#view [data-scout-budget]').inputValue(),'reserve');
+   assert.equal(await page.locator('#view [data-scout-style]').inputValue(),style);
    await page.evaluate(()=>window.OfficeUI.go('inbox'));
    const tabs=await page.locator('#view .office-filter-tabs button').evaluateAll(btns=>btns.map(el=>el.getBoundingClientRect().top));
    assert.ok(tabs.length===4&&Math.abs(tabs[0]-tabs[1])<2&&tabs[2]>tabs[0]+20&&Math.abs(tabs[2]-tabs[3])<2,
@@ -786,19 +818,22 @@ async function laptopLayoutAudit(browser,name,viewport){
 
 (async()=>{
  const browser=await chromium.launch({headless:true,args:['--no-sandbox']});
+ const failures=[];
+ const audit=async(fn,name,viewport)=>{try{await fn(browser,name,viewport);}catch(e){failures.push(name);console.error('FAIL '+name,e);}};
  try{
-  await laptopLayoutAudit(browser,'laptop-1366',{width:1366,height:768});
-  await laptopLayoutAudit(browser,'laptop-1024',{width:1024,height:768});
-  await laptopLayoutAudit(browser,'desktop-wide',{width:1920,height:1080});
-  await laptopLayoutAudit(browser,'phone',{width:390,height:844});
-  if(process.env.OFFICE_LAYOUT_ONLY==='1')return;
-  await journey(browser,'desktop',{width:1280,height:720});
-  await journey(browser,'phone',{width:390,height:844});
-  await responsiveAudit(browser,'laptop',{width:1024,height:768});
-  await responsiveAudit(browser,'tablet',{width:768,height:820});
-  await responsiveAudit(browser,'small-phone',{width:360,height:740});
-  await responsiveAudit(browser,'desktop-wide',{width:1440,height:900});
-  await negotiationPrototypeAudit(browser,'booking-desktop',{width:1280,height:720});
-  await negotiationPrototypeAudit(browser,'booking-phone',{width:390,height:844});
+  await audit(laptopLayoutAudit,'laptop-1366',{width:1366,height:768});
+  await audit(laptopLayoutAudit,'laptop-1024',{width:1024,height:768});
+  await audit(laptopLayoutAudit,'desktop-wide',{width:1920,height:1080});
+  await audit(laptopLayoutAudit,'phone',{width:390,height:844});
+  if(process.env.OFFICE_LAYOUT_ONLY==='1'){if(failures.length)throw Error('Failed browser journeys: '+failures.join(', '));return;}
+  await audit(journey,'desktop',{width:1280,height:720});
+  await audit(journey,'phone',{width:390,height:844});
+  await audit(responsiveAudit,'laptop',{width:1024,height:768});
+  await audit(responsiveAudit,'tablet',{width:768,height:820});
+  await audit(responsiveAudit,'small-phone',{width:360,height:740});
+  await audit(responsiveAudit,'desktop-wide',{width:1440,height:900});
+  await audit(negotiationPrototypeAudit,'booking-desktop',{width:1280,height:720});
+  await audit(negotiationPrototypeAudit,'booking-phone',{width:390,height:844});
+  if(failures.length)throw Error('Failed browser journeys: '+failures.join(', '));
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1;});

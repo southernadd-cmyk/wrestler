@@ -1,7 +1,7 @@
 name: Simulation tests
 
 # The only automatic release gate: select fast checks from changed files.
-# Full simulation and Chromium audits: nightly, release tags, or manual dispatch.
+# Full simulation and Chromium audits: nightly, release tags, manual dispatch, or explicit release-audit PRs.
 on:
   pull_request:
   push:
@@ -34,6 +34,7 @@ jobs:
           EVENT_NAME: ${{ github.event_name }}
           REF_TYPE: ${{ github.ref_type }}
           FULL_REFACTOR: ${{ github.event_name == 'pull_request' && startsWith(github.head_ref, 'graph-refactor/') }}
+          FULL_RELEASE_AUDIT: ${{ github.event_name == 'pull_request' && startsWith(github.head_ref, 'release-audit/') }}
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
@@ -65,7 +66,7 @@ jobs:
             add tests/promo-segments.test.cjs
             add tests/psychology-fuzzy.test.cjs
           }
-          if [[ "$EVENT_NAME" == "workflow_dispatch" || "$EVENT_NAME" == "schedule" || "$REF_TYPE" == "tag" || "$FULL_REFACTOR" == "true" ]]; then
+          if [[ "$EVENT_NAME" == "workflow_dispatch" || "$EVENT_NAME" == "schedule" || "$REF_TYPE" == "tag" || "$FULL_REFACTOR" == "true" || "$FULL_RELEASE_AUDIT" == "true" ]]; then
             echo "mode=full" >> "$GITHUB_OUTPUT"
             exit 0
           fi
@@ -198,20 +199,25 @@ jobs:
         env:
           GRAPH_REFACTOR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: node tests/graph-refactor-parity.cjs
-      - name: Full simulation suite (scheduled, tagged, manual or graph refactor)
+      - name: Full simulation suite (scheduled, tagged, manual, graph refactor or release audit)
         if: steps.select.outputs.mode == 'full'
         shell: bash
         run: |
           set -euo pipefail
+          failed=()
           for suite in tests/*.test.cjs; do
             echo "::group::$suite"
-            node "$suite"
+            if ! node "$suite"; then failed+=("$suite"); fi
             echo "::endgroup::"
           done
+          if (( ${#failed[@]} )); then
+            printf 'Failed test file: %s\n' "${failed[@]}"
+            exit 1
+          fi
 
   browser:
     name: Browser journeys (Chromium)
-    if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' || github.ref_type == 'tag' || (github.event_name == 'pull_request' && (startsWith(github.head_ref, 'browser-audit/') || startsWith(github.head_ref, 'graph-refactor/')))
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' || github.ref_type == 'tag' || (github.event_name == 'pull_request' && (startsWith(github.head_ref, 'browser-audit/') || startsWith(github.head_ref, 'graph-refactor/') || startsWith(github.head_ref, 'release-audit/')))
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -251,8 +257,11 @@ jobs:
             OFFICE_LAYOUT_ONLY=1 node tests/browser-smoke.cjs
             exit 0
           fi
-          node tests/browser-smoke.cjs
-          node tests/graph-lab-browser.cjs
-          node tests/fuzzy-lab-browser.cjs
-          node tests/ringfax-browser.cjs
-          node tests/promo-browser.cjs
+          failed=()
+          for suite in tests/browser-smoke.cjs tests/graph-lab-browser.cjs tests/fuzzy-lab-browser.cjs tests/ringfax-browser.cjs tests/promo-browser.cjs; do
+            if ! node "$suite"; then failed+=("$suite"); fi
+          done
+          if (( ${#failed[@]} )); then
+            printf 'Failed browser test file: %s\n' "${failed[@]}"
+            exit 1
+          fi
