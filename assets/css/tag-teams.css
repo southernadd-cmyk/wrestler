@@ -12,7 +12,8 @@
 .tt-partners>div{display:flex;align-items:center;gap:10px;min-width:0}.tt-partners .portrait{flex-shrink:0}
 .tt-partners b,.tt-partners small{display:block}.tt-partners small{font-size:.9375rem}
 .tt-read{font-size:.9375rem;line-height:1.45;margin:10px 0}.tt-form,.tt-rename{display:grid;gap:10px}
-.tt-form label,.tt-rename label{display:grid;gap:4px;font-weight:700}.tt-form input,.tt-form select,.tt-rename input{width:100%;min-width:0;font:inherit;padding:7px}
+.tt-form label,.tt-rename label{display:grid;gap:4px;font-weight:700}.tt-form input,.tt-form select,.tt-rename input{width:100%;min-width:0;font:inherit;padding:7px;background:var(--paper);color:var(--ink);caret-color:var(--ink);border:2px solid var(--ink);border-radius:0;box-shadow:var(--bevel-in);color-scheme:light}
+.tt-form input::placeholder,.tt-rename input::placeholder{color:var(--ink-2);opacity:1}
 .tt-form>.btn{justify-self:start}.tt-picks{display:grid;gap:10px}
 .tt-rename{grid-template-columns:minmax(0,1fr) auto;align-items:end;max-width:500px}
 .tt-actions{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}
