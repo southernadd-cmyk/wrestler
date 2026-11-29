@@ -162,7 +162,7 @@ function hydrate(x){
  root.OfficeTerritory?.prepare(x);
  root.OfficeWorldV4?.activate(x);
  root.OfficeTagTeams?.reconcile(x);
- root.OfficeTagCircuit?.prepare(x);
+ root.OfficeTagCircuit?.restore(x);
  return x;
 }
 // Import is transactional with respect to the active career reference. Reject

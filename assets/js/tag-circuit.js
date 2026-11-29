@@ -22,7 +22,7 @@
   for(const pid of PROMOTIONS)c.promotions[pid]??={standings:{},title:{holder:null,since:null,defences:0,lastDefended:null}};
   return c;
  }
- function belt(pid){const p=D.PROMOS.find(p=>p.id===pid);return p?{pid,div:'tags',name:p.name+' Tag Team Championship',short:p.name+' tag title',img:'assets/belts/'+ART[pid]+'-tag.png'}:null;}
+ function belt(pid){const p=D.PROMOS.find(p=>p.id===pid);return p?{pid,div:'tags',name:p.name+' Tag Team Championship',short:p.name+' tag title',img:'assets/belts/'+ART[pid]+'-tag.webp'}:null;}
  function title(s,pid){const h=s.tagCircuit?.promotions[pid]?.title;return h&&valid(s,team(s,h.holder))?h:null;}
  function changeTitle(s,pid,id,week,how){
   const c=state(s),p=c.promotions[pid],from=p.title.holder,t=id?team(s,id):null;
@@ -48,6 +48,14 @@
    return {...row,id:t.id,name:t.name,members:t.members.slice(),owner:t.owner,stable:stable||'Your stable',owned:t.owner==='player',champion:t.id===champ,status:t.status,ready:ready(s,t,abs(s))};
   }).sort((a,b)=>b.score-a.score||b.wins-a.wins||a.id.localeCompare(b.id));
   const n=rows.length;return rows.map((t,i)=>({...t,position:i+1,slot:i*12<2*n?'main':i*12<5*n?'feature':i*12<9*n?'mid':'opener'}));
+ }
+ // Loading a save must not give rival managers an extra formation review: only
+ // repair existing state. A save that predates tag teams still receives its
+ // one-time world introduction through prepare().
+ function restore(s){
+  if(!s?.tagCircuit)return prepare(s);
+  if(!s.worldV4||!s.territory)return null;
+  T.reconcile(s);state(s);reconcile(s,abs(s));return null;
  }
  function prepare(s,week=abs(s),notes=null){
   if(!s.worldV4||!s.territory)return null;
@@ -174,7 +182,7 @@
    reports.push(name+': '+(m.winner?winner.name+' defeated '+loser.name+' by '+m.finish:a.name+' v '+b.name+' ended without a decision')+(titleChanged?' to win the '+belt(m.pid).name:titleMatch?' in a tag title defence':' in the tag division')+'.');
   }
  }
- root.OfficeTagCircuit={PROMOTIONS,enabled:pid=>PROMOTIONS.includes(pid),prepare,reconcile,rank,belt,title,forecast,plan,settle,record,worker};
+ root.OfficeTagCircuit={PROMOTIONS,enabled:pid=>PROMOTIONS.includes(pid),prepare,restore,reconcile,rank,belt,title,forecast,plan,settle,record,worker};
  const decide=B.decide;
  B.decide=function(s,t,week,busy){
   const copy=JSON.parse(JSON.stringify({...s,territory:t}));

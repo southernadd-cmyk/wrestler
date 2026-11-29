@@ -5,7 +5,7 @@ name: Simulation tests
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [main, tagteams]
     tags: ['v*']
   schedule:
     - cron: '23 3 * * *'
@@ -65,6 +65,12 @@ jobs:
             add tests/promo-segments.test.cjs
             add tests/psychology-fuzzy.test.cjs
           }
+          # Tag teams wrap the singles engine, career settlement and booking reservations.
+          add_tag() {
+            add tests/tag-teams.test.cjs
+            add tests/tag-circuit.test.cjs
+            add tests/tag-match.test.cjs
+          }
           if [[ "$EVENT_NAME" == "workflow_dispatch" || "$EVENT_NAME" == "schedule" || "$REF_TYPE" == "tag" || "$FULL_REFACTOR" == "true" ]]; then
             echo "mode=full" >> "$GITHUB_OUTPUT"
             exit 0
@@ -118,15 +124,21 @@ jobs:
                 assets/js/academy*.js|tests/academy-intake.test.cjs)
                   add tests/academy-intake.test.cjs
                   add tests/portrait-ageing.test.cjs ;;
+                assets/js/tag-*.js|assets/css/tag-*.css|scripts/build-tagteams-preview.cjs)
+                  add_tag
+                  add tests/save-integrity.test.cjs
+                  add tests/ui-accessibility.test.cjs ;;
                 assets/js/*match*.js|assets/js/graph-*.js|assets/js/*structure*.js|assets/js/*commentary*.js|assets/js/technique-*.js|assets/js/data.js|assets/js/roster-registry.js)
                   add tests/match-flow.test.cjs
                   add tests/ring-animation.test.cjs
                   add tests/earned-nearfall.test.cjs
                   add tests/structure-contracts.test.cjs
-                  add tests/structure-career-activation.test.cjs ;;
+                  add tests/structure-career-activation.test.cjs
+                  add_tag ;;
                 assets/js/*negotiat*.js|assets/js/*book*.js|assets/js/*territory*.js)
                   add tests/booking-office.test.cjs
-                  add tests/negotiations-v2.test.cjs ;;
+                  add tests/negotiations-v2.test.cjs
+                  add_tag ;;
                 assets/js/*train*.js|assets/js/*roster*.js)
                   add tests/training-intelligence.test.cjs ;;
                 assets/js/*career*.js|assets/js/*save*.js|assets/js/*injur*.js)
@@ -134,7 +146,8 @@ jobs:
                   add tests/roster.test.cjs
                   add tests/academy-intake.test.cjs
                   add tests/portrait-ageing.test.cjs
-                  add tests/early-career-finances.test.cjs ;;
+                  add tests/early-career-finances.test.cjs
+                  add_tag ;;
                 index.html)
                   add tests/ui-accessibility.test.cjs
                   # Script loading changes can affect more than presentation.
