@@ -393,6 +393,8 @@ function persistSettings(){const values={};for(const [id,key] of Object.entries(
 restoreSettings();$('sfxState').textContent=$('sfx').checked?'On':'Off';warmSelectedPortraits();
 for(const id of Object.keys(settings))$(id).addEventListener('change',persistSettings);
 $('cameraView').addEventListener('change',()=>{broadcastView=null;broadcastAt=null;requestDraw();});
+const crtToggle=$('crt');function applyCRT(on){rig.setCRT(on);if(crtToggle)crtToggle.checked=rig.crtOn();requestDraw();}
+if(crtToggle){crtToggle.checked=rig.crtOn();crtToggle.addEventListener('change',()=>{applyCRT(crtToggle.checked);window.parent.postMessage({type:'ring-crt',on:rig.crtOn()},'*');});}
 for(const id of ['seed','feudHeat'])$(id).addEventListener('input',persistSettings);
 persistSettings();
 function setStatus(action,detail){$('action').textContent=action;$('detail').textContent=detail||'';}
@@ -1190,9 +1192,10 @@ if(beta)window.addEventListener('message',e=>{
  if(e.source!==window.parent||e.origin==='null'||e.data?.type!=='beta-command')return;
  const d=e.data;
  try{
-  if(d.action==='start'&&!active&&!audioPending){betaMoment=d.moment==='after'?'after':'match';$('auto').checked=betaMoment==='after';$('sfx').checked=d.sound!==false;start(d.production||null);}
+  if(d.action==='start'&&!active&&!audioPending){betaMoment=d.moment==='after'?'after':'match';$('auto').checked=betaMoment==='after';$('sfx').checked=d.sound!==false;if(typeof d.crt==='boolean')applyCRT(d.crt);start(d.production||null);}
   else if(audioPending)return;
   else if(d.action==='sound'){if(!d.on)betaSound(false);else betaSound(true);}
+  else if(d.action==='crt'&&typeof d.on==='boolean'){applyCRT(d.on);window.parent.postMessage({type:'ring-crt',on:d.on},'*');}
   else if(d.action==='skip'&&active)skipEntrances();
   else if(d.action==='continue-after'&&mode==='debrief'&&!betaCareerPlay){afterStart();resumeDelay=50;setPaused(false);}
   else if(d.action==='career-after-state'&&betaCareerPlay&&d.state&&d.career){G.S=d.career;if(mode==='debrief'){afterStart(d.state);}else if(mode==='career-wait'){after=d.state;mode='after';const q=d.choice;if(q){if(q.stage==='angle')afterChoice=q.id;assignAfterCues(q.stage,q.id,q.from);}enqueueAfter();}else return;resumeDelay=50;if(paused)setPaused(false);else schedule(50);}
