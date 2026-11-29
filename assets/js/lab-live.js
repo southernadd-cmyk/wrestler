@@ -543,7 +543,7 @@ function lineFrame(l){
    if(state==='steer')move('w',440,275,'point',600);
   }
  }
- if(l.kind==='bell'&&l.bellCue&&(mode==='entrance'||mode==='live')){ringVisual.bell=l.bellCue;bellSignal={at:clock,final:mode!=='entrance'};}
+ if(l.kind==='bell'&&l.bellCue&&(mode==='entrance'||mode==='live')){ringVisual.bell=l.bellCue;if(l.bellCue==='broken_pan')ringVisual.panBroken=true;bellSignal={at:clock,final:mode!=='entrance'};}
  const side=entranceSide(l);
  if(side){entered++;enterRing(side);phase('Entrances');crowdPulse={...(cue||{kind:'cheer',power:.49,span:1150}),at:clock,span:Math.min(2500,entranceMs())/Number($('speed').value)};const musicCue=entranceCues[side],title=sfx.themeTitle(side,musicCue);if(title&&sfx.enabled&&!skipEntrance)log(t,'Entrance audio · '+title,'event');}
  // Audio follows the same sampled crowd reaction as the sprites.
@@ -841,7 +841,7 @@ function restoreBetaPresentation(production){
  const shown=M.log.slice(0,Math.max(0,M.log.length-M.queue.length));
  betaLines=shown.slice(-41).map(l=>{const s=D.BOOTH?.[l.who];return {t:l.t,text:l.text,kind:l.kind||'',big:!!l.big,who:l.who||'',speaker:s?{name:s.name,short:s.short,img:s.img}:null};});
  arenaLighting=shown.findLast(l=>l.lightingCue)?.lightingCue||'normal';
- for(const l of shown){if(l.ringCue)ringVisual[l.ringCue.kind]=l.ringCue.state;if(l.bellCue)ringVisual.bell=l.bellCue;}
+ for(const l of shown){if(l.ringCue)ringVisual[l.ringCue.kind]=l.ringCue.state;if(l.bellCue){ringVisual.bell=l.bellCue;if(l.bellCue==='broken_pan')ringVisual.panBroken=true;}}
  const inRing=production.committed||shown.some(l=>l.kind==='bell');
  if(inRing){mode=M.stage==='over'?'result':'live';skipEntrance=true;sfx.endEntrance();$('skipEntrances').disabled=true;
   move('w',427,290,'guard');move('f',541,290,'guard');settleEntranceActors();phase(mode==='result'?'The bell':'Wrestling');
@@ -969,7 +969,7 @@ function backdrop(now,mood=null,env=null){
  let desk=point(232,260,5);rect(desk[0]-12,desk[1]-12,10,8,'#222b37');rect(desk[0]+2,desk[1]+4,10,8,'#252d36');label('COMMS',desk[0],desk[1]+20,'#e1cda6',7);
  faceRect(707,232,768,284,'#181c28');faceRect(708,233,768,278,'#514b45',3);const bell=point(738,253,4);
  const pan=['saucepan','broken_pan'].includes(ringVisual.bell);
- if(pan){ellipse(bell[0],bell[1],6,3,'#9da7ad');rect(bell[0]-5,bell[1]-4,10,4,'#b7c2c6');ellipse(bell[0],bell[1]-4,5,2,'#303840');line(bell[0]+5,bell[1]-2,bell[0]+(ringVisual.bell==='broken_pan'&&bellSignal?.at!=null?11:12),bell[1]+(ringVisual.bell==='broken_pan'&&bellSignal?.at!=null?5:-2),'#88613f',2);}
+ if(pan){ellipse(bell[0],bell[1],6,3,'#9da7ad');rect(bell[0]-5,bell[1]-4,10,4,'#b7c2c6');ellipse(bell[0],bell[1]-4,5,2,'#303840');line(bell[0]+5,bell[1]-2,bell[0]+(ringVisual.panBroken?11:12),bell[1]+(ringVisual.panBroken?5:-2),'#88613f',2);}
  else if(ringVisual.bell!=='shout'){rect(bell[0]-4,bell[1]-2,8,4,'#d0a85e');rect(bell[0]-2,bell[1]-5,4,4,'#ead399');}
  if(bellSignal&&now-bellSignal.at<950){const msg=ringVisual.bell==='shout'?'DING!':ringVisual.bell==='broken_pan'?(bellSignal.final?'STOP!':'CLANG!'):pan?'CLANG!':'DING!';label(msg,bell[0],bell[1]-14,'#f1ce76',8);}
  // Elevated platform and shaded apron.
