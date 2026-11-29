@@ -33,7 +33,10 @@ function career(seed,weeks=48){
  }
  const seen=new Set(),subjects=new Map(),occurrences=new Map(),errors=[];
  for(let week=0;week<weeks&&!G.S.over;week++){
-  for(const w of G.S.roster){w.fatigue=Math.max(60,w.fatigue);w.morale=Math.max(45,w.morale);w.heat=Math.max(45,w.heat);w.matches=Math.max(4,w.matches);w.pro=Math.max(60,w.pro);w.ring=Math.max(60,w.ring)}
+  // This is a busy-stable event stress fixture, not a balance simulation.
+  // Keep fatigue eligible AFTER weekly rest and ensure the spectacle/clash
+  // slots can actually occur. Do not relax event diversity requirements.
+  for(const w of G.S.roster){w.fatigue=Math.max(75,w.fatigue);w.morale=Math.max(45,w.morale);w.heat=Math.max(65,w.heat);w.ego=Math.max(70,w.ego);w.matches=Math.max(4,w.matches);w.pro=Math.max(60,w.pro);w.ring=Math.max(60,w.ring)}
   G.endWeek();
   for(const m of G.pending().slice()){
    if(!m.options?.length){errors.push('no options: '+m.dtype);continue}
@@ -50,7 +53,10 @@ function career(seed,weeks=48){
  return {types:[...seen].sort(),subjects:Object.fromEntries([...subjects].map(([k,v])=>[k,[...v]])),occurrences:Object.fromEntries(occurrences),errors};
 }
 const runs=[11,23,37,58].map(seed=>career(seed)),types=new Set(runs.flatMap(r=>r.types));
-for(const seed of [11,23,37,58])assert.ok(career(seed,16).types.length>=8,'a season still needs a varied inbox');
+const seasons=[11,23,37,58].map(seed=>({seed,...career(seed,16)}));
+console.log('Inbox variety by seed (16 weeks): '+JSON.stringify(seasons.map(({seed,types})=>({seed,types}))));
+console.log('Inbox variety across 48-week careers: '+JSON.stringify([...types].sort()));
+for(const {seed,types} of seasons)assert.ok(types.length>=8,'a season still needs a varied inbox, seed '+seed+': '+types.join(', '));
 for(const r of runs)assert.deepEqual(r.errors,[]);
 assert.ok(types.size>=25,'larger event catalog is not reachable in careers: '+[...types]);
 for(const type of ['hurt','favour','dive'])for(const r of runs)

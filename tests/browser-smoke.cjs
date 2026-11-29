@@ -362,19 +362,20 @@ async function journey(browser,name,viewport){
    G.save();window.OfficeUI.go('desk');
   });
   await page.locator('#continue').click();
-  const brief=page.locator('#tv .match-brief');
+  const brief=page.locator('#tv .match-desk-sheet');
   await brief.waitFor();
-  assert.match(await brief.innerText(),/Promoter.s booking/);
-  assert.match(await brief.innerText(),/Finish route/);
-  assert.match(await brief.innerText(),/Running order/);
-  assert.match(await brief.innerText(),/Finish\s*\n\s*Nothing extra needed/);
-  // Phase 4: exercise actual user controls on desktop and mobile.
-  const structureDisclosure=page.locator('#tv .structure-chooser');
-  await structureDisclosure.locator('summary').click();
-  assert.equal(await page.locator('#tv .structure-option').count(),5);
+  const briefBody=brief.locator('.sheet-body');
+  assert.match(await briefBody.textContent(),/Booked by .+\(locked\)/);
+  assert.match(await briefBody.textContent(),/Titan wins clean/);
+  assert.match(await briefBody.textContent(),/Choose a structure/);
+  assert.match(await briefBody.textContent(),/Finish:/);
+  assert.equal(await page.locator('#tv .desk-rail [aria-current="step"]').innerText(),'1 Structure');
+  // Phase 4: the first structure choice is exposed, not in a disclosure.
+  assert.equal(await page.locator('#tv .structure-option:visible').count(),5);
   await page.locator('#tv [data-structure="kings_road"]').click();
-  assert.equal(await page.evaluate(()=>window.OfficeUI.night.plan.room.structurePlanning),true);
+  await page.waitForFunction(()=>window.OfficeUI.night.plan.room?.structurePlanning===true);
   await page.locator('#tv [data-structurelead="f"]').click();
+  await page.waitForFunction(()=>window.OfficeUI.night.plan.room?.structure?.roles?.lead==='f');
   const chosen=await page.evaluate(()=>{
    const p=window.OfficeUI.night.plan;
    const saved=JSON.parse(localStorage.getItem('the-office-v23-match'));
@@ -386,24 +387,26 @@ async function journey(browser,name,viewport){
   assert.equal(chosen.lead,'f');
   assert.equal(chosen.saved.lead,'f');
   assert.equal(chosen.finish,'win_clean');
+  await page.locator('#tv .structure-change summary').click();
   await page.locator('#tv [data-structure="traditional"]').click();
+  await page.waitForFunction(()=>window.OfficeUI.night.plan.room&&!window.OfficeUI.night.plan.room.structurePlanning);
   assert.equal(await page.evaluate(()=>window.OfficeUI.night.plan.structureChoice==null),true);
-  assert.equal(await page.evaluate(()=>!!window.OfficeUI.night.plan.room.structurePlanning),false);
   const geometry=await page.evaluate(()=>{
-   const children=[...document.querySelectorAll('#tv .match-brief>div')];
+   const children=[...document.querySelectorAll('#tv .match-desk-sheet, #tv .match-desk-room, #tv .desk-rail')];
    return {view:innerWidth,cards:children.map(el=>{const r=el.getBoundingClientRect();return {left:r.left,right:r.right,width:r.width}}),
      stage:document.querySelector('#tv .stage')?.getBoundingClientRect().width};
   });
-  assert.equal(geometry.cards.length,4,name+': all four booked-plan facts should be present');
+  assert.equal(geometry.cards.length,3,name+': planning rail, match sheet and room should be present');
   assert.ok(geometry.cards.every(r=>r.left>=-2&&r.right<=geometry.view+2&&r.width>=80),
-    name+': match brief overflows '+JSON.stringify(geometry));
+    name+': match desk overflows '+JSON.stringify(geometry));
   assert.ok(geometry.stage<=geometry.view+2,name+': backstage exceeds viewport');
   assert.equal(await page.evaluate(()=>window.OfficeGame.S.card[0].finish),'win_clean',
     name+': presentation must not alter booked finish');
   // Phase 5: selecting Traditional re-renders and closes the optional disclosure.
   // Reopen Advanced before making another structure selection.
-  await page.locator('#tv .structure-chooser summary').click();
+  await page.locator('#tv .structure-change summary').click();
   await page.locator('#tv [data-structure="kings_road"]').click();
+  await page.waitForFunction(()=>window.OfficeUI.night.plan.room?.structurePlanning===true);
   await page.locator('#tv [data-room="plan_technical"]').click();
   await page.locator('#tv [data-room="board_ok"]').click();
   let discussed=false;
