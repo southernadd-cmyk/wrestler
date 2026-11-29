@@ -1868,7 +1868,83 @@ function submissionAlternatives(key){
   hold('sub_named','sm_crossface',(x,M,w,f)=>inRing(M)&&!!winner(w,f).sub,{named:true})
  ];
 }
-const STIP_FINISH_ROUTES={submission:Object.fromEntries(['win_clean','win_dirty','lose_protected','lose_clean'].map(key=>[key,submissionAlternatives(key)]))};
+// MF6: the selected no-DQ or anywhere route owns its terminal tape.
+// Weapons are legal under these stipulations; "dirty" describes the story,
+// not a referee violation. Actual cheap tactics still carry their own evidence.
+function hardcoreAlternatives(stip,key){
+ const side=key.startsWith('win')?'w':'f',own=side==='w',winner=(w,f)=>own?w:f;
+ const fresh=x=>!(own?x.tiredW:x.tiredF);
+ const ready=(x,M)=>fresh(x)&&M.story?.position==='standing';
+ const risky=(x,M)=>ready(x,M)&&!['around','rest'].includes(M.gearPlan?.knock);
+ const pin=(id,when,kind,setup,opt={})=>({id,when,run(M,w,f,step){
+  const A=winner(w,f),B=own?f:w;
+  const action=say(M,setup(A,B),'play',{...step(),big:true,pause:1,...(opt.cue?{finishCue:{kind:opt.cue,side}}:{})});
+  if(action)action.stipCue=opt.cue?{kind:'hardcore_selected',side,finish:true}:{kind,side,finish:true,...(opt.location?{location:opt.location,action:opt.action}:{})};
+  if(opt.dirty)M.terminalDirty=side;
+  if(opt.cue&&opt.cue!=='small_package'&&opt.cue!=='schoolboy'){
+   say(M,A.short+' catches '+B.short+' in a small package!','play',{...step(),big:true,finishCue:{kind:'small_package',side}});
+  }
+  if(!opt.cue){
+   const cover=say(M,A.short+' holds both shoulders down.','play',{...step(),pause:1});
+   if(cover)cover.stipCue={kind:'hardcore_cover',side};
+  }
+  count3(M,step);
+  say(M,A.name+' wins by pinfall'+(opt.location?' '+({stage:'on the entrance stage',crowd:'in the crowd',ringside:'at ringside',bar:'by the bar',backstage:'backstage',merch:'at the merchandise stall',aisle:'in the aisle',ring:'in the ring'}[opt.location]||''):'')+'.','bell',{...step(),big:true});
+  M.finishReceipt={v:1,finisher:null,route:id};
+  if(M.graph?.outcome){M.graph.outcome.method='pinfall';if(opt.location)M.graph.outcome.finishLocation=opt.location;}
+ }});
+ const sub=(id)=>({id,when:ready,run(M,w,f,step){
+  const A=winner(w,f),B=own?f:w;
+  const action=say(M,A.short+' traps '+B.short+' in a crossface!','play',{...step(),big:true,pause:2,finishCue:{kind:'sub_hold',side,moveId:'sm_crossface'}});
+  if(action)action.stipCue={kind:'hardcore_selected',side,finish:true};
+  const tap=say(M,B.short+' TAPS!','count',{...step(),big:true});if(tap)tap.stipCue={kind:'submission_end',side};
+  say(M,A.name+' wins by submission.','bell',{...step(),big:true});
+  M.finishReceipt={v:1,finisher:null,route:id};if(M.graph?.outcome)M.graph.outcome.method='submission';
+ }});
+ if(stip==='nodq'){
+  const chair=pin('nd_chair',()=>true,'chair_finish',(A,B)=>A.short+' drives '+B.short+' down onto a chair in the ring!');
+  const table=pin('nd_table',()=>true,'table_finish',(A,B)=>A.short+' slams '+B.short+' through a table!');
+  if(key==='win_clean')return [chair,pin('nd_table',risky,'table_finish',(A,B)=>A.short+' slams '+B.short+' through a table!'),sub('nd_crossface')];
+  if(key==='lose_clean')return [table,pin('nd_chair',risky,'chair_finish',(A,B)=>A.short+' drives '+B.short+' down onto a chair in the ring!'),sub('nd_crossface')];
+  if(key==='win_dirty')return [
+   pin('nd_chair_reverse',()=>true,'chair_reverse',(A,B)=>B.short+' raises a chair, but '+A.short+' takes it away and strikes back!'),
+   pin('nd_low_blow',ready,null,(A,B)=>A.short+' goes low. The referee cannot disqualify them!',{cue:'hidden_low_blow',dirty:true}),
+   pin('nd_fake_injury',ready,null,(A,B)=>A.short+' feigns an injury, then catches '+B.short+' with a surprise cheap shot!',{cue:'fake_injury',dirty:true})
+  ];
+  return [
+   pin('nd_chair_miss',()=>true,'chair_miss',(A,B)=>B.short+' swings the chair, misses, and '+A.short+' catches them in a roll-up!'),
+   pin('nd_missed_charge',ready,null,(A,B)=>B.short+' misses a corner charge and crashes into the buckles!',{cue:'missed_charge'}),
+   pin('nd_showboat',ready,null,(A,B)=>B.short+' celebrates too soon and '+A.short+' sneaks up behind them!',{cue:'showboat'})
+  ];
+ }
+ const floor=(id,location,action,when,setup,opt={})=>pin(id,when,'anywhere_terminal',setup,{location,action,...opt});
+ if(key==='win_clean')return [
+  floor('fca_stage','stage','slam',()=>true,(A,B)=>A.short+' brings '+B.short+' down hard on the entrance stage!'),
+  floor('fca_ringside','ringside','slam',ready,(A,B)=>A.short+' slams '+B.short+' onto the ringside floor!'),
+  floor('fca_crowd','crowd','strike',ready,(A,B)=>A.short+' catches '+B.short+' with a decisive strike among the fans!')
+ ];
+ if(key==='lose_clean')return [
+  floor('fca_bar','bar','slam',()=>true,(A,B)=>A.short+' slams '+B.short+' onto the floor by the bar!'),
+  floor('fca_backstage','backstage','strike',ready,(A,B)=>A.short+' catches '+B.short+' with a decisive blow in the entrance passage!'),
+  floor('fca_ring','ring','cradle',ready,(A,B)=>A.short+' catches '+B.short+' with a cradle in the ring!')
+ ];
+ if(key==='win_dirty')return [
+  floor('fca_merch','merch','rollup',()=>true,(A,B)=>A.short+' shoves '+B.short+' into the merchandise stall and rolls them up!'),
+  floor('fca_crowd_rollup','crowd','rollup',ready,(A,B)=>A.short+' takes advantage of the chaos among the fans and rolls '+B.short+' up!'),
+  floor('fca_aisle_low','aisle','low',ready,(A,B)=>A.short+' goes low in the aisle and folds '+B.short+' into a cover!',{dirty:true})
+ ];
+ return [
+  floor('fca_aisle_rollup','aisle','rollup',()=>true,(A,B)=>B.short+' argues with a fan in the aisle; '+A.short+' rolls them up!'),
+  floor('fca_barricade_miss','ringside','miss',ready,(A,B)=>B.short+' misses a charge and crashes into the barricade; '+A.short+' takes the opening!'),
+  floor('fca_bar_distraction','bar','rollup',ready,(A,B)=>B.short+' turns towards the commotion at the bar; '+A.short+' catches them from behind!')
+ ];
+}
+const STIP_KEYS=['win_clean','win_dirty','lose_protected','lose_clean'];
+const STIP_FINISH_ROUTES={
+ submission:Object.fromEntries(STIP_KEYS.map(key=>[key,submissionAlternatives(key)])),
+ nodq:Object.fromEntries(STIP_KEYS.map(key=>[key,hardcoreAlternatives('nodq',key)])),
+ anywhere:Object.fromEntries(STIP_KEYS.map(key=>[key,hardcoreAlternatives('anywhere',key)]))
+};
 function finishRoutesFor(finish,stip){
  return STIP_FINISH_ROUTES[stip]?.[finish]||FINISH_ROUTES[finish]||FINISH_ROUTES.win_clean;
 }
@@ -1885,8 +1961,8 @@ function pickFinishRoute(M){
  if(agreed&&legal(agreed)){M.r();return agreed;}
  if(agreed)M.finishRouteFallbackFrom=agreed.id;
  if(specific){
-  // Old submission sheets named a normal finish which the stipulation overrode.
-  // Preserve the booked winner, never substitute a pinfall, and record the actual method.
+  // Old stipulation sheets named ordinary finishes which used to be overridden.
+  // Preserve the booked winner and choose only a method from the applicable catalogue.
   M.r();
   if(M.o.sheet?.finishRoute&&!agreed)M.finishRouteFallbackFrom=M.o.sheet.finishRoute;
   const named=!agreed&&list.find(r=>r.id==='sub_named'&&legal(r));
@@ -1915,7 +1991,7 @@ function finish(M){
  }else if(promise==='clean'){
   say(M,['win_clean','lose_clean'].includes(o.finish)?'Both wrestlers promised a straight contest. The official is watching closely.':'A clean fight was promised on the microphone. That promise is now being tested.','story',{...step()});
  }
- if(Psy.get(M).position==='outside'){say(M,noCountout(M)?`${w.short} and ${f.short} bring the finish back inside by choice.`:`${w.short} and ${f.short} scramble back inside before the referee reaches ten.`,'play',{...step()});Psy.get(M).position='standing';}
+ if(Psy.get(M).position==='outside'&&o.stip!=='anywhere'){say(M,noCountout(M)?`${w.short} and ${f.short} bring the finish back inside by choice.`:`${w.short} and ${f.short} scramble back inside before the referee reaches ten.`,'play',{...step()});Psy.get(M).position='standing';}
  if(Psy.get(M).position==='mat'){say(M,'They fight back to their feet. Both know the next exchange can end it.','play',{...step()});Psy.get(M).position='standing';}
  Graph.resetPhysical(M);
  if(M.outcome==='nc'){
