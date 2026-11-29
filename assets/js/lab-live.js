@@ -1342,7 +1342,8 @@ function officialView(now,frame,resolved){
    const t=Math.min(.999999,(p-o.begin)/(o.end-o.begin))*o.counts;
    count=Math.floor(t)+1;slap=t%1;
   }else if(o.escape&&p>o.end){kind='escape';count=o.counts;}
- }else if(officialPin&&!officialPin.pending){kind='pin';side=officialPin.side;count=officialPin.count||0;}
+ }else if(['clean_break','rope_break','submission_ropes'].includes(rigAnim?.to?.id)&&rigAnim.seq.some(q=>/Referee (?:signals|orders)/.test(q.stage)&&p>=q.t-.08&&p<=q.t+.22)){kind='break';}
+ else if(officialPin&&!officialPin.pending){kind='pin';side=officialPin.side;count=officialPin.count||0;}
  else if(rigAnim?.ropeContact==='leverageHold'){kind='submission';side=rigLead;}
  else if(rigAnim?.desc?.clip==='stipulation'&&rigAnim.seq.some(f=>f.stage==='Submission applied')&&rigProgress(now)<1){kind='submission';side=rigLead;}
  else if(lastEvent&&E.GRAPH.A[lastEvent.id]?.family==='submission'&&!E.GRAPH.A[lastEvent.id]?.blockOf){kind='submission';side=lastEvent.control==='f'?'f':'w';}
