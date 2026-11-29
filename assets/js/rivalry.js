@@ -17,6 +17,7 @@
  // ---------------------------------------------------------------------------------------------
  // How each finish route reads as a public fact. The contract says who wins; the route says how.
  const ROUTE={
+  dq_repeat_punch_f:{how:'dq'},dq_repeat_punch_w:{how:'dq'},dq_corner_break_f:{how:'dq'},dq_corner_break_w:{how:'dq'},dq_eye_rake_f:{how:'dq'},dq_eye_rake_w:{how:'dq'},dq_low_blow_w:{how:'dq'},dq_choke_f:{how:'dq'},
   hidden_low_blow_w:{how:'dirty',cheat:'an unseen low blow'},fake_injury_w:{how:'dirty',cheat:'a feigned injury and cheap shot'},hidden_choke_w:{how:'dirty',cheat:'an unseen illegal choke'},
   hidden_low_blow_f:{how:'protected',cheat:'an unseen low blow'},rope_leverage_f:{how:'protected',cheat:'both feet on the ropes'},missed_charge_f:{how:'protected',stolen:true},showboat_f:{how:'protected',stolen:true},
   small_package:{how:'clean'},backslide:{how:'clean'},crucifix_pin:{how:'clean'},crossface_submission:{how:'clean',submission:true},
