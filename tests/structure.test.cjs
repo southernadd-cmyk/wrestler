@@ -2,7 +2,7 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
 const root=path.join(__dirname,'..'),html=fs.readFileSync(path.join(root,'index.html'),'utf8');
 const {allFiles,core,script}=require('./_source.cjs');
-const tags=[...html.matchAll(/<script src="assets\/js\/([^"]+)" defer><\/script>/g)].map(x=>x[1]);
+const tags=[...html.matchAll(/<script src="assets\/js\/([^"]+)" defer><\/script>/g)].map(x=>x[1].split('?')[0]);
 assert.deepEqual(tags,allFiles,'loaded browser modules must match test order');
 assert.ok(!/<script>/.test(html)&&!/<style>/.test(html),'HTML must not contain the engine or CSS');
 for(const file of allFiles)new vm.Script(fs.readFileSync(path.join(root,'assets','js',file),'utf8'),{filename:file});
