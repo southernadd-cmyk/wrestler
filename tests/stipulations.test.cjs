@@ -98,9 +98,10 @@ function offer(o={}){const s=G.S,x={id:'so-'+(n++),pid:'dock',rid:'silas',slot:'
   const winner=finish.startsWith('win')?w:f;
   if(stip==='falls'){assert.equal(M.stipScore.w+M.stipScore.f,3,'the deciding pin counts as the third fall');assert.equal(M.stipScore[finish.startsWith('win')?'w':'f'],2,'the winner has two falls');assert.match(text,/Final falls: [12]–[12]/);}
   else{
-   assert.equal(M.final.finishRoute,X.FINISH[stip][finish][0],'the rivalry reads a route with the same meaning');
+   if(stip==='submission')assert.ok(MX.finishRoutesFor(finish,stip).some(r=>r.id===M.final.finishRoute),'performed submission belongs to its own catalogue');
+   else assert.equal(M.final.finishRoute,X.FINISH[stip][finish][0],'the rivalry reads a route with the same meaning');
    assert.equal(M.final.finishReceipt.route,M.final.finishRoute,'receipt uses performed stipulation route');
-   const named=stip==='submission'?['win_clean','lose_clean','lose_protected'].includes(finish)&&!!winner.sub:['win_clean','lose_clean'].includes(finish);
+   const named=stip==='submission'?M.final.finishRoute==='sub_named':['win_clean','lose_clean'].includes(finish);
    assert.equal(M.final.finishReceipt.finisher,named?(finish.startsWith('win')?'w':'f'):null,'only the actually performed named finisher is credited');
    assert.ok(end.includes(winner.short)||end.includes(winner.name),'the booked winner wins: '+end);
    if(stip==='submission'){
@@ -121,6 +122,31 @@ function offer(o={}){const s=G.S,x={id:'so-'+(n++),pid:'dock',rid:'silas',slot:'
  }
  assert.ok(played>=40,'played '+played);
  console.log('PASS every stipulation and finish plays by the rules ('+played+' matches)');
+}
+
+// MF5: force each selected finish at the terminal stage, without a long simulation.
+{
+ career();const w={...G.W('rex'),style:'Brawl',sub:true},f={...G.F('silas'),style:'Brawl',sub:true},p=G.P('dock');
+ let count=0;
+ for(const key of ['win_clean','win_dirty','lose_protected','lose_clean'])for(const route of MX.finishRoutesFor(key,'submission')){
+  const m=MX.create({w:{...w},f:{...f},p,slot:'main',minutes:10,finish:key,stip:'submission',feudHeat:50,plan:{game:'technical',leash:'script',talk:'none'},seed:611+count});
+  m.o.sheet={finishRoute:route.id};m.stage='finish';m.queue=[];m.decision=null;m.t=m.len;
+  m.story.position='standing';m.story.down=null;m.wSt=route.id==='sub_referee_stoppage'?20:80;m.fSt=80;
+  m.graph.damage={w:4,f:4};m.graph.targets={w:'left knee',f:'left knee'};
+  if(route.id==='sub_counter_armbar')m.graph.events.push({id:'counter_strike',t:m.t-10,reverse:true,preControl:key.startsWith('win')?'f':'w'});
+  for(let j=0;j<1000&&!m.done;j++)MX.next(m);
+  assert.ok(m.done,route.id+' completed');
+  assert.equal(m.finishRoute,route.id,'signed route survives execution');
+  assert.equal(m.final.finishReceipt.route,route.id);
+  assert.equal(m.graph.outcome.winner,key.startsWith('win')?'w':'f');
+  const action=m.log.find(l=>l.stipCue?.kind==='submission_selected');
+  const result=m.log.find(l=>l.stipCue?.kind==='submission_end');
+  assert.ok(action&&result&&action.stipCue.side===result.stipCue.side);
+  assert.ok(!m.log.some(l=>l.kind==='count'&&/ONE!|TWO!|THREE!/.test(l.text)));
+  count++;
+ }
+ assert.equal(count,19);
+ console.log('PASS MF5 selected submission terminal methods ('+count+')');
 }
 
 // 6b. Falls Count Anywhere also has no DQ, and real near-falls may happen on the floor.
