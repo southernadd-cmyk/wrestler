@@ -1771,10 +1771,16 @@ function applyBetaJournal(engine,m,journal){
  }
  return m;
 }
+function betaCanonical(value){
+ const normalized=JSON.parse(JSON.stringify(value));
+ const ordered=x=>Array.isArray(x)?x.map(ordered):x&&typeof x==='object'?Object.fromEntries(Object.keys(x).sort().map(k=>[k,ordered(x[k])])):x;
+ return JSON.stringify(ordered(normalized));
+}
 function verifyBetaReceipt(m,receipt){
- if(!receipt||!Array.isArray(receipt.log))throw Error('Invalid match receipt');
+ if(receipt?.version!==2||!Array.isArray(receipt.fin?.log)||!receipt.evidence)throw Error('Invalid match receipt');
  const log=m.log.map(({t,text,kind,big,who,actionId})=>({t,text,kind,big,who,actionId}));
- if(!m.done||!m.final||m.queue.length||m.decision||m.final.stars!==receipt.stars||m.final.outcome!==receipt.outcome||m.final.finishRoute!==receipt.finishRoute||JSON.stringify(log)!==JSON.stringify(receipt.log))throw Error('Match evidence did not match the career engine');
+ const evidence={sheet:m.sheet||null,rivalCorner:m.rivalCorner||null,events:m.graph?.events||[],outcome:m.graph?.outcome||null,rng:m.r.getState()};
+ if(!m.done||!m.final||m.queue.length||m.decision||betaCanonical({...m.final,log})!==betaCanonical(receipt.fin)||betaCanonical(evidence)!==betaCanonical(receipt.evidence))throw Error('Match evidence did not match the career engine');
  return m;
 }
 let betaCareerSession=null;
@@ -1794,7 +1800,7 @@ function betaSnapshotForNight(){
  if(!checkpoint||!b.contract)return null;
  return {version:1,contract:b.contract,options:checkpoint.o,career:S(),checkpoint,
   resume:!committed&&((checkpoint.log?.length||0)>0||checkpoint.t>0),
-  committed,afterState:n.stage==='after'?n.after:null,
+  committed,afterState:n.stage==='after'?n.after:null,requiredAfter:!!n.after?.required,
   consequences:committed?n.results.find(x=>x.cid===b.cid)?.consequences||[]:[],
   more:committed?n.i<n.queue.length:n.i+1<n.queue.length};
 }
@@ -1846,20 +1852,20 @@ function openBetaVisionCareer(snapshot){
     betaProgress(s,d.journal);const saved=persistNight();reply('beta-career-saved',{count:s.journal.length,saved});return;
    }
    if(d.type==='beta-career-settle'){
-    if(s.committed){reply('beta-career-settled',{consequences:n.results.at(-1)?.consequences||[]});return;}
+    if(s.committed){reply('beta-career-settled',{consequences:n.results.at(-1)?.consequences||[],requiredAfter:!!n.after?.required,more:n.i<n.queue.length,saved:persistNight()});return;}
     if(n.stage!=='live'||current()?.id!==cid||S().history.some(h=>h.cid===cid))throw Error('Booking no longer pending');
     if(s.invalid)throw Error('Match checkpoint invalid; reopen the match');
     betaProgress(s,d.journal);verifyBetaReceipt(n.M,d.receipt);persistNight();result();
     if(n.stage!=='result'||!S().history.some(h=>h.cid===cid))throw Error('Career settlement failed');
-    s.committed=true;betaLock(s);reply('beta-career-settled',{consequences:n.results.at(-1)?.consequences||[],more:n.i<n.queue.length,saved:persistNight()});return;
+    s.committed=true;betaLock(s);reply('beta-career-settled',{consequences:n.results.at(-1)?.consequences||[],more:n.i<n.queue.length,requiredAfter:!!n.after?.required,saved:persistNight()});return;
    }
    if(d.type==='beta-career-after'){
     if(!s.committed||n.stage!=='result'||!n.afterReady)throw Error('No settled match ready');
     s.busy=true;const {c,fin,plan}=n.afterReady;
     const banks=await Promise.resolve(window.OfficePlanningDialogue?.loadPair(G.W(c.wid),G.F(c.rid))||[]).catch(()=>[]);
     if(!valid())return;
-    n.after??=OfficeAfter.begin(c,fin,plan);if(!n.after)throw Error('Post-bell scene unavailable');
-    OfficeAfter.attachDialogue(n.after,banks);syncAfterEvidence();showAfter();betaLock(s);
+    n.after=commitAfterScene(n.after,()=>{const st=n.after?JSON.parse(JSON.stringify(n.after)):OfficeAfter.begin(c,fin,plan);if(!st)throw Error('Post-bell scene unavailable');OfficeAfter.attachDialogue(st,banks);return st;});
+    syncAfterEvidence();showAfter();betaLock(s);
     reply('beta-career-after-state',{state:n.after,career:S()});return;
    }
    if(d.type==='beta-career-after-choice'){
@@ -1867,15 +1873,15 @@ function openBetaVisionCareer(snapshot){
     const st=n.after,v=OfficeAfter.view(st);
     if(d.stage!==v.stage||d.logLength!==st.log.length||!v.options.some(o=>o.id===d.id))throw Error('Decision no longer available');
     const from=st.log.length;
-    const ok=v.stage==='angle'?OfficeAfter.choose(st,d.id):v.stage==='follow'?OfficeAfter.continueAngle(st,d.id):v.stage==='mic'?OfficeAfter.speak(st,d.id):false;
-    if(!ok)throw Error('Decision not accepted');
+    n.after=resolveAfterScene(st,v.stage,d.id);
     syncAfterEvidence();showAfter();betaLock(s);
-    reply('beta-career-after-state',{state:st,career:S(),choice:{stage:v.stage,id:d.id,from}});return;
+    reply('beta-career-after-state',{state:n.after,career:S(),choice:{stage:v.stage,id:d.id,from}});return;
    }
    if(d.type==='beta-career-advance'){
-    if(!s.committed||n.stage!=='after'||n.after?.stage!=='done'||n.queue[n.i-1]!==cid)throw Error('Complete the current post-bell scene first');
+    if(!s.committed||n.queue[n.i-1]!==cid||!(n.stage==='result'&&!n.after?.required||n.stage==='after'&&n.after?.stage==='done'))throw Error('Complete the current post-bell scene first');
     popup.close();s.release();advanceNight();return;
    }
+   if(d.type==='beta-career-fallback'){popup.close();s.release();return;}
    if(d.type==='beta-career-return'){
     if(!s.committed&&!s.invalid&&Array.isArray(d.journal))betaProgress(s,d.journal);
     if(!persistNight()){reply('beta-career-failure',{message:'Browser storage unavailable. Match remains open; try saving again or return via the office tab.'});return;}
@@ -2139,6 +2145,15 @@ function result(){
  $('#tv').innerHTML=`<div class="strip"><b>${esc(p.name)}: full time</b><span>${esc(w.name)} v ${esc(f.name)}</span><span class="r">Match ${night.i} of ${night.queue.length}</span></div><div class="stage screen s-result"><div class="final"><div class="bigstars">${starsText(fin.stars)||'DUD'}</div><div class="verdict">${esc(verdict)}</div>${matchSummary}</div>${story?win('How the match went',story,{h:'h3',cls:'mf-win',note:`Crowd ${fin.crowdStart} at the bell · loudest ${fin.crowdPeak} · ${fin.crowd} at the finish`}):''}${win('What changed',`<h3 class="section-h">Consequences</h3><ul class="cons">${cons.map(x=>`<li class="${x.tone>0?'up':x.tone<0?'down':''}">${esc(x.text)}</li>`).join('')}</ul><h3 class="section-h">Match statistics</h3>${facts}${!story&&fin.crowdTrace?.length>2?`<h3 class="section-h" style="margin-top:12px">The crowd</h3>${crowdChart(fin.crowdTrace,M.len,finalStrip)}`:''}${sheetHtml}`,{h:'h3'})}${win('Full commentary',`<details class="result-log"><summary>Read full commentary (${fin.log.length} entries)</summary><div class="well">${logList(fin.log)}</div></details>`,{h:'h3',cls:'quiet',body:'tight'})}</div><div class="tv-foot"><span class="dim">${more?`Next up: ${esc(G.W(S().card.find(x=>x.id===night.queue[night.i])?.wid)?.name||'')}`:'That’s the night.'}</span>${requiredAfter?`<span class="foot-btns"><span class="dim">${esc(night.after.intervention?.line||'A wrestler has acted after the bell.')}</span><button class="btn go" data-tv="after">Respond after the bell</button></span>`:night.afterReady?`<span class="foot-btns"><button class="btn" data-tv="${more?'next':'done'}">${more?'Next match':'Finish show'}</button><button class="btn go" data-tv="after" title="Decide what happens after the bell, then take the microphone">After the bell</button></span>`:`<button class="btn go" data-tv="${more?'next':'done'}">${more?'Next match':'Back to the office'}</button>`}</div>`;
  night.M=null;night.plan=null;night.promo=null;night.stage='result';night.resultHTML=$('#tv').innerHTML;persistNight();
 }
+// The exact continuation and its effects are saved in one career write.
+function commitAfterScene(previous,work){
+ return G.atomicSettlement(()=>{const st=work();if(!st)throw Error('Post-bell scene unavailable');G.S.after??={};G.S.after.resumeScene={period:G.abs(),state:JSON.parse(JSON.stringify(st))};return st;});
+}
+function resolveAfterScene(st,stage,id){
+ const copy=JSON.parse(JSON.stringify(st));
+ return commitAfterScene(st,()=>{const ok=stage==='angle'?OfficeAfter.choose(copy,id):stage==='follow'?OfficeAfter.continueAngle(copy,id):stage==='mic'?OfficeAfter.speak(copy,id):false;if(!ok)throw Error('Decision not accepted');return copy;});
+}
+function originalAfterChoice(st,stage,id){try{night.after=resolveAfterScene(st,stage,id);syncAfterEvidence();showAfter();}catch(e){console.error('Post-bell decision failed',e);toast('Decision not saved. Retry the choice.');}}
 function syncAfterEvidence(){
  const st=night?.after;if(!st)return;
  const r=night.results?.find(x=>x.cid===st.cid),h=S().history?.find(x=>x.cid===st.cid);
@@ -2146,8 +2161,9 @@ function syncAfterEvidence(){
 }
 function advanceNight(){
  if(!night||night.after?.required&&night.after.stage!=='done')return;
- night.beta=null;night.afterReady=null;
  if(night.i>=night.queue.length)return endNight();
+ const last=night.queue[night.i-1];if(G.S.after?.resumeScene?.state?.cid===last){delete G.S.after.resumeScene;G.save();}
+ night.beta=null;night.afterReady=null;
  night.after=null;night.signing=null;night.segment=null;night.seg=null;prep();
 }
 function endNight(){
@@ -2157,6 +2173,7 @@ function endNight(){
  night.settling=true;
  // Weekly finance, world updates and the recap form one career commit.
  try{G.atomicSettlement(()=>{
+  if(G.S.after?.resumeScene)delete G.S.after.resumeScene;
   G.endWeek();
   if(res.length)G.msg(OfficeNightReport.build(before,S(),res.map(r=>({...r,label:starsText(r.stars)||'DUD'}))));
  });}catch(error){console.error('Weekly settlement rolled back',error);toast('Week settlement failed. Nothing was charged. Retry Finish show.');return;}finally{night.settling=false;}
@@ -2354,9 +2371,9 @@ document.addEventListener('click',e=>{
  if(d.cornerwho){if(night?.stage!=='meeting'||!night.plan)return;night.plan.cornerWho=d.cornerwho;night.plan.corner=null;return showMeeting()}
  if(d.cornerjob){if(night?.stage!=='meeting'||!night.plan)return;const x=OfficeRingside.parse(d.cornerjob);if(!x)return;night.plan.cornerWho=x.id;night.plan.corner=night.plan.corner===d.cornerjob?null:d.cornerjob;return showMeeting()}
  if(d.arcchoice){if(night?.stage!=='meeting'||night.plan?.room?.stage!=='done')return;const v=window.OfficeProgrammeArcs?.options(current());if(!v?.choices.some(x=>x.id===d.arcchoice))return;night.plan.arcChoice=d.arcchoice;return showMeeting()}
- if(d.afterangle){if(e.detail>1)return;const st=night?.after;if(night?.stage!=='after'||!st||st.stage!=='angle')return;OfficeAfter.choose(st,d.afterangle);syncAfterEvidence();return showAfter()}
- if(d.afterfollow){if(e.detail>1)return;const st=night?.after;if(night?.stage!=='after'||!st||st.stage!=='follow')return;OfficeAfter.continueAngle(st,d.afterfollow);syncAfterEvidence();return showAfter()}
- if(d.aftermic){if(e.detail>1)return;const st=night?.after;if(night?.stage!=='after'||!st||st.stage!=='mic')return;OfficeAfter.speak(st,d.aftermic);syncAfterEvidence();return showAfter()}
+ if(d.afterangle){if(e.detail>1)return;const st=night?.after;if(night?.stage!=='after'||!st||st.stage!=='angle')return;return originalAfterChoice(st,'angle',d.afterangle)}
+ if(d.afterfollow){if(e.detail>1)return;const st=night?.after;if(night?.stage!=='after'||!st||st.stage!=='follow')return;return originalAfterChoice(st,'follow',d.afterfollow)}
+ if(d.aftermic){if(e.detail>1)return;const st=night?.after;if(night?.stage!=='after'||!st||st.stage!=='mic')return;return originalAfterChoice(st,'mic',d.aftermic)}
  if(d.tv==='after'){
   if(!night||!['result','after'].includes(night.stage))return;
   if(night.afterReady&&(!night.after||!night.after.dialogue)&&night.stage==='result'){
@@ -2369,8 +2386,7 @@ document.addEventListener('click',e=>{
     if(n.afterLoading!==token)return;
     delete n.afterLoading;
     if(night!==n||n.stage!=='result'||n.afterReady!==ready)return;
-    n.after??=OfficeAfter.begin(c,fin,plan);
-    OfficeAfter.attachDialogue(n.after,banks);
+    try{n.after=commitAfterScene(n.after,()=>{const st=n.after?JSON.parse(JSON.stringify(n.after)):OfficeAfter.begin(c,fin,plan);if(!st)throw Error('Post-bell scene unavailable');OfficeAfter.attachDialogue(st,banks);return st;});}catch(e){console.error(e);toast('Could not prepare post-bell scene. Retry.');if(button){button.disabled=false;button.textContent='After the bell';}return;}
     syncAfterEvidence();
     if(n.after)showAfter();
    });

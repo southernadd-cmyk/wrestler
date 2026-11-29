@@ -296,3 +296,6 @@
 }
 
 .beta-career-progress{display:flex;flex:none;align-items:center;justify-content:space-between;gap:6px;padding:3px 8px;background:var(--deep);color:var(--dim);font-size:13px;min-width:0}.beta-career-progress:has(> [hidden]:first-child):has(> [hidden]:last-child){display:none}.beta-career-progress .btn{margin-left:auto;min-height:36px}.beta-career-progress span{overflow-wrap:anywhere}
+
+#betaError{flex:none;display:flex;align-items:center;gap:8px;justify-content:space-between}#betaErrorText{min-width:0;overflow-wrap:anywhere}#betaFallback{flex:none;max-width:50%;white-space:normal}
+.bv-final-timeline{display:grid;gap:4px;background:var(--well);color:var(--white);padding:6px}.bv-final-beat{display:grid;grid-template-columns:minmax(65px,1fr) minmax(80px,3fr) minmax(65px,1fr);gap:6px;align-items:center;font-size:15px}.bv-beat-track{height:20px;position:relative;background:var(--deep);border:1px solid var(--well-line)}.bv-beat-track i{position:absolute;top:2px;bottom:2px;background:var(--dim)}.bv-beat-track i.s-achieved{background:var(--good)}.bv-beat-track i.s-adapted{background:var(--gold)}.bv-beat-track i.s-missed{background:var(--bad)}.bv-beat-track em{position:absolute;top:0;bottom:0;width:2px;background:var(--white)}

@@ -111,6 +111,8 @@ function flowReport(fin,w,f){
  '</div><p>'+esc(a.planAdherence.adaptedCalls+' adapted calls · '+a.planAdherence.openObjectives+' open objectives · '+a.structuralCoherence.missed+' missed · '+a.executionQuality.botches+' mistakes · psychology '+a.executionQuality.psychologyScore.toFixed(2)+' stars')+'</p><p class="dim">The rating is earned by the wrestling itself. No structure bonus.</p></div>':'';
  const rows=(items)=>'<ol class="structure-result-list">'+items.map(x=>'<li><b>'+esc(x.title)+'</b> · <span class="structure-status">'+esc(x.status)+'</span><small>'+esc(x.detail)+'</small>'+(x.note?'<small>'+esc(x.note)+'</small>':'')+'</li>').join('')+'</ol>';
  const agreed=objectives.length?rows(objectives):sheet?rows(sheet.beats):'<p>Called in the ring — no signed layout to assess.</p>';
+ const layoutTimeline=layout?.beats?.length?'<h4>Final match layout</h4><div class="bv-final-timeline" role="list" aria-label="Final match layout">'+layout.beats.map(b=>'<div role="listitem" class="bv-final-beat"><span>'+esc(b.slot)+'</span><div class="bv-beat-track"><i class="s-'+esc(b.state)+'" style="left:'+Math.max(0,Math.min(100,Number(b.start)||0))+'%;width:'+Math.max(0,Math.min(100-(Number(b.start)||0),Number(b.width)||0))+'%"></i>'+(b.mark==null?'':'<em style="left:'+Math.max(0,Math.min(100,(Number(b.start)||0)+(Number(b.width)||0)*(Number(b.mark)||0)/100))+'%"></em>')+'</div><span>'+esc(b.state)+'</span></div>').join('')+'</div>':'';
+ const changes=sheet?'<p>'+esc(sheet.premise||'Agreed running order')+' · Ringside changes: '+(sheet.calls?.length||0)+' · Renegotiated beats: '+(sheet.revisions?.length||0)+'</p>':'';
  const seq=sequences.length?'<h4>Negotiated sequences</h4>'+rows(sequences):'';
  const calls=(fin.ringsideEvidence||[]).map(e=>'<li>'+esc(callNames[e.id]?.name||e.id)+' — '+esc(e.accepted===true?'Accepted':e.accepted===false?'Not accepted':e.status||e.result||'Recorded')+'</li>').join('');
 
@@ -124,7 +126,7 @@ function flowReport(fin,w,f){
  return summary+'<div class="bv-report-tabs" role="group" aria-label="Result views">'+tab('overview','Overview',true)+tab('performance','Performance')+tab('layout','Match plan')+tab('commentary','Commentary')+'</div>'+
  '<div class="bv-result-content">'+panel('overview',overview,true)+
  panel('performance',section('How the match went',story||fallback))+
- panel('layout',section(structureName?'Dramatic structure: '+structureName:'Agreed versus performed',assessment+agreed+seq))+
+ panel('layout',section(structureName?'Dramatic structure: '+structureName:'Agreed versus performed',assessment+changes+layoutTimeline+agreed+seq))+
  panel('commentary',section('Full commentary','<div class="bv-commentary-log"><ol class="fulllog">'+fin.log.map(l=>'<li><span class="t">'+esc(l.t)+'</span><span>'+esc(l.text)+'</span></li>').join('')+'</ol></div>'))+'</div>';
 
 }

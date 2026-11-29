@@ -115,7 +115,10 @@ const snap=s=>JSON.stringify({bonds:s.bonds.pairs||s.bonds,feuds:s.feuds,cash:s.
 {
  assert.doesNotMatch(ui,/afterPicker|data-afterplan|d\.afterplan/,'the meeting has no after-the-bell step');
  assert.doesNotMatch(ui,/Decide now\. They need to know/,'Dennis no longer asks about it');
- assert.match(ui,/if\(d\.afterangle\)\{[\s\S]*?OfficeAfter\.choose\(st,d\.afterangle\)/,'the after-bell screen takes the choice');
+ assert.match(ui,/if\(d\.afterangle\)\{[^\n]*?originalAfterChoice\(st,'angle',d\.afterangle\)/,'the after-bell screen takes the choice through the transaction');
+ assert.match(ui,/function originalAfterChoice\(st,stage,id\)\{try\{night\.after=resolveAfterScene\(st,stage,id\)/);
+ assert.match(ui,/function resolveAfterScene\(st,stage,id\)\{[\s\S]*?return commitAfterScene\(st,\(\)=>\{const ok=stage==='angle'\?OfficeAfter\.choose\(copy,id\)/);
+ assert.match(ui,/function commitAfterScene\(previous,work\)\{[\s\S]*?G\.atomicSettlement\(\(\)=>\{[\s\S]*?G\.S\.after\.resumeScene=\{period:G\.abs\(\),state:JSON\.parse\(JSON\.stringify\(st\)\)\}/);
  assert.match(ui,/pickCards\(v\.options,v\.stage==='angle'\?'afterangle':v\.stage==='follow'\?'afterfollow':'aftermic'\)/);
  assert.match(ui,/if\(night\.plan\?\.after\)c\.afterPlan=night\.plan\.after;/,'an old night’s agreed plan is honoured');
  assert.match(ui,/\.\.\.\(c\.afterPlan\?\{plan:c\.afterPlan\}:\{\}\)/,'a new night proposes the scene with no plan');
@@ -238,7 +241,7 @@ const snap=s=>JSON.stringify({bonds:s.bonds.pairs||s.bonds,feuds:s.feuds,cash:s.
  };
  assert.equal(run(),run(),'dialogue is deterministic after reload');
  assert.match(ui,/OfficePlanningDialogue\?\.loadPair\(G\.W\(c\.wid\),G\.F\(c\.rid\)\)/);
- assert.match(ui,/OfficeAfter\.attachDialogue\(n\.after,banks\)/);
+ assert.match(ui,/n\.after=commitAfterScene\(n\.after,\(\)=>\{[^\n]*?OfficeAfter\.attachDialogue\(st,banks\);return st;\}\)/);
  console.log('PASS character dialogue is saved, attributed and wired to the live result');
 }
 {
@@ -314,7 +317,8 @@ const snap=s=>JSON.stringify({bonds:s.bonds.pairs||s.bonds,feuds:s.feuds,cash:s.
   assert.equal(A.state().calls.length,0,'a challenge is not a booked match');
   assert.ok(A.speak(saved,'walk'));assert.equal(saved.stage,'done');
  }
- assert.match(ui,/OfficeAfter\.continueAngle\(st,d\.afterfollow\)/);
+ assert.match(ui,/if\(d\.afterfollow\)\{[^\n]*?originalAfterChoice\(st,'follow',d\.afterfollow\)/);
+ assert.match(ui,/stage==='follow'\?OfficeAfter\.continueAngle\(copy,id\)/);
  console.log('PASS unresolved scenes have four bounded, saved continuation choices');
 }
 
