@@ -3576,8 +3576,10 @@ function refereeSignalPose(v){
  if(kind==='pin'&&count){const swing=slap<.55?slap/.55:Math.max(0,1-(slap-.55)/.45);ex=lean+8;ey=shoulder-6+Math.round(13*swing);hx=lean+14;hy=Math.round(-22+21*swing);}
  else if(kind==='submission'||kind==='tap'){ex=lean+9;ey=shoulder+3;hx=lean+15;hy=kind==='tap'?-23:-8;}
  else if(kind==='escape'||kind==='break'||kind==='floorCount'){ex=lean+9;ey=shoulder-5;hx=lean+14;hy=shoulder-13;}
+ else if(kind==='dq_warning'){ex=lean+10;ey=shoulder-3;hx=lean+17;hy=shoulder-11;}
+ else if(kind==='dq_verdict'){ex=lean+11;ey=shoulder-7;hx=lean+17;hy=shoulder-15;}
  return {hip:p(0,hip),shoulder:p(lean,shoulder),head:p(lean,shoulder-9),
-  arms:[[p(lean-5,shoulder+2),p(check?-8:-7,hip-5),p(check?-10:-9,hip-1)],[p(lean+5,shoulder+2),p(ex,ey),p(hx,hy)]],
+  arms:[kind==='dq_verdict'?[p(lean-5,shoulder+2),p(lean-11,shoulder-7),p(lean-17,shoulder-15)]:[p(lean-5,shoulder+2),p(check?-8:-7,hip-5),p(check?-10:-9,hip-1)],[p(lean+5,shoulder+2),p(ex,ey),p(hx,hy)]],
   legs:check?[[p(-2,hip),p(-9,-3),p(-15,-1)],[p(3,hip),p(9,-2),p(2,-1)]]:[[p(-3,hip),p(-5,-7),p(-5,-1)],[p(3,hip),p(5,-7),p(5,-1)]],
   ground:V(x,y),r:{face}};
 }
