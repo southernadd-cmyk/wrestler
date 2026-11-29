@@ -17,6 +17,8 @@
  // ---------------------------------------------------------------------------------------------
  // How each finish route reads as a public fact. The contract says who wins; the route says how.
  const ROUTE={
+  hidden_low_blow_w:{how:'dirty',cheat:'an unseen low blow'},fake_injury_w:{how:'dirty',cheat:'a feigned injury and cheap shot'},hidden_choke_w:{how:'dirty',cheat:'an unseen illegal choke'},
+  hidden_low_blow_f:{how:'protected',cheat:'an unseen low blow'},rope_leverage_f:{how:'protected',cheat:'both feet on the ropes'},missed_charge_f:{how:'protected',stolen:true},showboat_f:{how:'protected',stolen:true},
   small_package:{how:'clean'},backslide:{how:'clean'},crucifix_pin:{how:'clean'},crossface_submission:{how:'clean',submission:true},
   finisher:{how:'clean'},reversal_finisher:{how:'clean',stolen:true},top_rope:{how:'clean'},limb_finish:{how:'clean',worked:true},
   strike_knockout:{how:'clean'},outlasted:{how:'clean',outlasted:true},
