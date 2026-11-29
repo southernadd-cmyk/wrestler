@@ -101,6 +101,29 @@ const heldLanding=landingClip(true,'body'),heldQuiet=landingClip(false,'body');
 assert.deepEqual(rig.at(heldLanding,.34).d,rig.at(heldQuiet,.34).d,'locked grip protected');
 assert.deepEqual(rig.at(landingClip(true,'',8),.34).d,rig.at(landingClip(false,'',8),.34).d,'airborne pose protected');
 const savedLanding=rig.at(landing,.34);rig.at(landing,.54);assert.deepEqual(rig.at(landing,.34),savedLanding,'deterministic seek');
+// Retarget the same choreography to different stature without stretching
+// bones in the contact solver or changing the authored support plane.
+const shortPose={...standing,stature:.9},tallPose={...standing,stature:1.12};
+const shortRig=rig.skeleton(shortPose),tallRig=rig.skeleton(tallPose);
+assert.ok(gap(tallRig.hip,tallRig.head)>gap(shortRig.hip,shortRig.head));
+assert.deepEqual(shortRig.ground,tallRig.ground);
+function boneCheck(sk,size){
+ for(const arm of sk.arms){assert.ok(Math.abs(gap(arm[0],arm[1])-8*size)<1e-7);assert.ok(Math.abs(gap(arm[1],arm[2])-7*size)<1e-7);}
+ for(const leg of sk.legs){assert.ok(Math.abs(gap(leg[0],leg[1])-8*size)<1e-7);assert.ok(Math.abs(gap(leg[1],leg[2])-8*size)<1e-7);}
+}
+boneCheck(shortRig,.9);boneCheck(tallRig,1.12);
+const retarget=clip();retarget.statures={a:.9,d:1.12};
+for(const t of [0,.1,.25,.5,.75,1]){
+ const frame=rig.at(retarget,t);
+ assert.equal(frame.a.stature,.9);assert.equal(frame.d.stature,1.12);
+ for(const contact of ['', 'upper-body','wrist','leg','strike']){
+  const out=rig.resolveFrame({...frame,contact,strength:.9},'punch');
+  boneCheck(out.a,.9);boneCheck(out.d,1.12);
+ }
+}
+assert.equal(retarget.seq[0].a.stature,undefined,'shared keyframes unchanged');
+const presenter=rig.presentationFrame(240,146,'stand',1,0,0,null,1.12);
+boneCheck(presenter,1.12);boneCheck(rig.bridgePose(shortRig.r,presenter.r,.5),1.12);
 const result=rig.audit();
 assert.equal(result.invalid,0,'non-finite authored or solved poses');
 assert.equal(result.missing.length,0,'unmapped nodes');
