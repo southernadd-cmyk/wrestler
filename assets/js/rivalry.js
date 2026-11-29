@@ -17,6 +17,7 @@
  // ---------------------------------------------------------------------------------------------
  // How each finish route reads as a public fact. The contract says who wins; the route says how.
  const ROUTE={
+  small_package:{how:'clean'},backslide:{how:'clean'},crucifix_pin:{how:'clean'},crossface_submission:{how:'clean',submission:true},
   finisher:{how:'clean'},reversal_finisher:{how:'clean',stolen:true},top_rope:{how:'clean'},limb_finish:{how:'clean',worked:true},
   strike_knockout:{how:'clean'},outlasted:{how:'clean',outlasted:true},
   tights:{how:'dirty',cheat:'a handful of tights'},feet_on_ropes:{how:'dirty',cheat:'both feet on the ropes'},
