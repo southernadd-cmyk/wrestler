@@ -1360,7 +1360,7 @@ function showSigning(){
  const decide=v.stage==='done'?`<div class="decide2"><h3 class="section-h">Signed</h3><p class="lede"><b>${esc(v.result.reaction)}</b></p></div>`:
   `<div class="decide2"><h3 class="section-h">${esc(v.name)} <small>${v.round+1} of ${v.total}</small></h3><p class="lede">${esc(v.help)}</p>${pickCards(v.options,'contract')}</div>`;
  $('#tv').innerHTML=strip(c,'contract signing')+'<div class="stage screen s-back">'+win('The contract signing: '+w.short+' and '+f.short,matchupBar(c,w,f,middle)+arcCue+sceneLog(entries,'signTalk',w,f,p.id)+decide,{h:'h3',body:'tight'})+'</div>'+
-  `<div class="tv-foot"><span class="dim">${esc(v.stage==='done'?'The paperwork is done.':'Every choice turns the room up or down.')}</span>${v.stage==='done'?'<button class="btn go" data-tv="bell">Ring the bell</button>':`<span class="dim">${esc(v.name)}</span>`}</div>`;
+  `<div class="tv-foot"><span class="dim">${esc(v.stage==='done'?'The paperwork is done.':'Every choice turns the room up or down.')}</span>${v.stage==='done'?'<button class="btn" data-tv="bell">Original match</button><button class="btn go" data-tv="betabell">BETA-VISION · Ring the bell</button>':`<span class="dim">${esc(v.name)}</span>`}</div>`;
  scrollTalk('signTalk');persistNight();
 }
 
@@ -1398,7 +1398,7 @@ function showSegment(loadedBanks,previousPosition){
  const decide=v.stage==='done'?`<div class="decide2"><h3 class="section-h">${esc(v.heading)}</h3><p class="lede"><b>${esc(v.result.reaction)}</b> ${esc(v.result.hook)}</p>${reconciliation?`<p class="dim"><b>${esc(OfficeRoom.AGENT)} — ${esc(reconciliation.status)}:</b> ${esc(reconciliation.reason)}</p>`:''}</div>`:
   `<div class="decide2"><h3 class="section-h">${esc(v.heading)} <small>${v.round+1} of ${v.total}</small></h3><p class="lede">${esc(v.help)}</p>${segmentChoices(v)}</div>`;
  $('#tv').innerHTML=strip(c,'microphone time')+'<div class="stage screen s-back s-promo">'+win(v.name+': '+w.short+(v.type==='ambush'?' and ':' before facing ')+f.short,matchupBar(c,w,f,middle)+sceneLog(entries,'segTalk',w,f,p.id)+decide,{h:'h3',body:'tight'})+'</div>'+
-  `<div class="tv-foot"><span class="dim">${esc(v.stage==='done'?'That is the segment.':'Every choice says what it risks.')}</span>${v.stage==='done'?'<button class="btn go" data-tv="bell">Ring the bell</button>':`<span class="dim">${esc(v.heading)}</span>`}</div>`;
+  `<div class="tv-foot"><span class="dim">${esc(v.stage==='done'?'That is the segment.':'Every choice says what it risks.')}</span>${v.stage==='done'?'<button class="btn" data-tv="bell">Original match</button><button class="btn go" data-tv="betabell">BETA-VISION · Ring the bell</button>':`<span class="dim">${esc(v.heading)}</span>`}</div>`;
  scrollTalk('segTalk',!choicePosition);restoreDecisionScroll('s-promo',choicePosition);persistNight();
 }
 
@@ -1676,7 +1676,7 @@ function showMeeting(loadedBanks,previousPosition){
  const conversation=v.board?'<details class="board-conversation"><summary><b>Dennis</b><span>'+esc(lastDennis?.text||'')+'</span><small>Show all ('+v.log.length+')</small></summary>'+deskTranscript(v.log,'roomTalk',w,f)+'</details>':deskTranscript(v.log,'roomTalk',w,f);
  const body=sheet.rail+'<div class="match-desk">'+sheet.sheet+'<section class="match-desk-room"><h3 class="desk-title">Backstage with '+esc(OfficeRoom.AGENT)+'</h3>'+matchupBar(c,w,f,v.board?'':'<span>v</span>',stats(w)+wNote,stats(f)+fNote)+conversation+decisionWithStructure+'</section></div>';
  const signing=window.OfficeSigning?.eligible(c);
- const nextBtn=v.board?`<button class="btn go" data-room="board_ok" ${st.structurePlanning&&v.finishPlan?.blocked?'disabled title="Resolve the highlighted planning warnings first"':''}>Agree finish and spots</button>`:v.stage!=='done'?`<span class="dim">${esc(v.title)}</span>`:signing?'<button class="btn go" data-tv="signing">To the contract signing</button>':st.sheet.skipPromo?'<button class="btn go" data-tv="bell">Ring the bell</button>':'<button class="btn go" data-tv="promos">To the microphone</button>';
+ const nextBtn=v.board?`<button class="btn go" data-room="board_ok" ${st.structurePlanning&&v.finishPlan?.blocked?'disabled title="Resolve the highlighted planning warnings first"':''}>Agree finish and spots</button>`:v.stage!=='done'?`<span class="dim">${esc(v.title)}</span>`:signing?'<button class="btn go" data-tv="signing">To the contract signing</button>':st.sheet.skipPromo?'<button class="btn" data-tv="bell">Original match</button><button class="btn go" data-tv="betabell">BETA-VISION · Ring the bell</button>':'<button class="btn go" data-tv="promos">To the microphone</button>';
  $('#tv').innerHTML=strip(c,'backstage')+'<div class="stage screen s-back s-meeting sheet-redesign'+(v.board?' board-redesign':'')+'">'+win('Backstage with '+OfficeRoom.AGENT+', your road agent',body,{h:'h3',body:'tight'})+'</div>'+
   '<div class="tv-foot"><span class="dim">'+esc(v.stage==='done'?(st.sheet.skipPromo?'No promo tonight. Straight to the ring.':'Match layout signed.'):v.board?'Spots you pick yourself stay put when the finish changes.':'Every option says what it will cost you.')+'</span>'+nextBtn+'</div>';
  scrollTalk('roomTalk',!choicePosition);
@@ -1745,7 +1745,7 @@ function showPromos(loadedBanks,previousPosition){
  const context=(st.speaker?`<p class="dim mouth-note">${esc(st.speaker.short)} is doing the talking for ${esc(w.short)}.</p>`:'')+read+cue+open+conversation+claim;
  const body=crowdBroadcast(v,w,f)+'<div class="promo-conversation">'+deskTranscript(entries,'micTalk',sp,f)+(context?'<section class="promo-context paper" aria-label="Promo context" tabindex="0"><h3 class="desk-context-title">Dennis’s read</h3>'+context+'</section>':'')+'</div>'+decide;
  $('#tv').innerHTML=strip(c,'microphone time')+'<div class="stage screen s-back s-promo broadcast-redesign">'+win((v.conversation?.formatName||'The promo')+': '+w.short+' against '+f.short,body,{h:'h3',body:'tight'})+'</div>'+
-  `<div class="tv-foot"><span class="dim">${esc(v.stage==='done'?'It is said.':'Once it is out of your mouth, it stays said.')}</span>${v.stage==='done'?'<button class="btn go" data-tv="bell">Ring the bell</button>':`<span class="dim">${esc(v.name)}</span>`}</div>`;
+  `<div class="tv-foot"><span class="dim">${esc(v.stage==='done'?'It is said.':'Once it is out of your mouth, it stays said.')}</span>${v.stage==='done'?'<button class="btn" data-tv="bell">Original match</button><button class="btn go" data-tv="betabell">BETA-VISION · Ring the bell</button>':`<span class="dim">${esc(v.name)}</span>`}</div>`;
  scrollTalk('micTalk',!choicePosition);
  restoreDecisionScroll('s-promo',choicePosition);
  persistNight();
@@ -1759,21 +1759,86 @@ function ladderFor(pid,wid,fid){
    champName:G.P(pid)?.name+' '+D.DIVISIONS[div].name+' Champion',belt:c?.title?D.belt(c.title.pid,c.title.div)?.name:null};
  }catch(e){return null}
 }
-// The television preview receives an immutable copy of the actual opening
-// match configuration. It has no settlement channel back into the career.
-function openBetaVisionReplay(snapshot){
- if(!snapshot){toast('The match preview could not capture this booking.');return;}
- const popup=window.open('beta-vision-preview.html?career=1','_blank');
- if(!popup){toast('Allow pop-ups to open the BETA-VISION replay.');return;}
- const receive=e=>{
-  if(e.origin!==location.origin||e.source!==popup||e.data?.type!=='beta-career-ready')return;
-  window.removeEventListener('message',receive);clearTimeout(timeout);
-  popup.postMessage({type:'beta-career-fixture',snapshot},location.origin);
- };
- window.addEventListener('message',receive);
- const timeout=setTimeout(()=>window.removeEventListener('message',receive),60000);
+// BetaVision renders a copy. Only this career tab may settle or advance.
+function replayBetaJournal(engine,checkpoint,journal,receipt){
+ if(!Array.isArray(journal)||journal.length>50000||!receipt||!Array.isArray(receipt.log))throw Error('Invalid match receipt');
+ const m=engine.restore(JSON.parse(JSON.stringify(checkpoint)));
+ for(const entry of journal){
+  if(!Array.isArray(entry))throw Error('Invalid match command');
+  const [op,id]=entry;
+  if(op==='n')engine.next(m);
+  else if(op==='c'&&!m.done&&engine.canCall(m,id))engine.call(m,id);
+  else if(op==='d'&&!m.done&&m.decision?.options.some(o=>o.id===id))engine.resolve(m,id);
+  else throw Error('Match command no longer valid');
+ }
+ const log=m.log.map(({t,text,kind,big,who,actionId})=>({t,text,kind,big,who,actionId}));
+ if(!m.done||!m.final||m.queue.length||m.decision||m.final.stars!==receipt.stars||m.final.outcome!==receipt.outcome||m.final.finishRoute!==receipt.finishRoute||JSON.stringify(log)!==JSON.stringify(receipt.log))throw Error('Match evidence did not match the career engine');
+ return m;
 }
-function bell(){
+let betaCareerSession=null;
+function betaLock(s){
+ if(betaCareerSession!==s)return;
+ $('#tv').innerHTML='<div class="strip"><b>BETA-VISION · career match</b></div><div class="stage"><p role="status">'+(s.committed?'Match recorded. Complete the post-bell scene in BetaVision.':'The live match is running in BetaVision. Your career is waiting for its result.')+'</p><p>Closing BetaVision before settlement returns you to the start of this match. After settlement the recorded result is retained.</p><button class="btn" id="betaReturn">Return to the office match screen</button></div>';
+ $('#betaReturn').onclick=()=>{s.popup.close();s.release();};
+}
+function openBetaVisionCareer(snapshot){
+ if(!snapshot||betaCareerSession)return false;
+ const popup=window.open('beta-vision-preview.html?career=1&play=1','_blank');
+ if(!popup){toast('Allow pop-ups to use BETA-VISION, or play the original match.');return false;}
+ const n=night,cid=current()?.id,period=G.abs(),initialHTML=$('#tv').innerHTML;
+ const token=crypto.randomUUID?.()||String(Math.random())+Date.now();
+ const s={popup,n,cid,period,token,committed:false,ready:false,busy:false};
+ betaCareerSession=s;n.paused=true;clearTimeout(n.timer);persistNight();
+ const reply=(type,data={})=>{if(!popup.closed)popup.postMessage({type,token,...data},location.origin);};
+ const valid=()=>betaCareerSession===s&&night===n&&G.abs()===period;
+ s.release=()=>{
+  if(betaCareerSession!==s)return;
+  clearInterval(s.poll);window.removeEventListener('message',receive);betaCareerSession=null;
+  if(night!==n)return;
+  if(s.committed){if(n.stage==='after'&&n.after)showAfter();else if(n.resultHTML)$('#tv').innerHTML=n.resultHTML;}
+  else{$('#tv').innerHTML=initialHTML;n.paused=true;updateLive();persistNight();}
+ };
+ async function receive(e){
+  if(e.origin!==location.origin||e.source!==popup||!valid())return;
+  const d=e.data;
+  if(d?.type==='beta-career-ready'&&!s.ready){s.ready=true;reply('beta-career-fixture',{snapshot:{...snapshot,token}});return;}
+  if(!s.ready||d?.token!==token||s.busy)return;
+  try{
+   if(d.type==='beta-career-settle'){
+    if(s.committed){reply('beta-career-settled',{consequences:n.results.at(-1)?.consequences||[]});return;}
+    if(n.stage!=='live'||current()?.id!==cid||S().history.some(h=>h.cid===cid))throw Error('Booking no longer pending');
+    const completed=replayBetaJournal(Mx,snapshot.checkpoint,d.journal,d.receipt),original=n.M;n.M=completed;
+    try{result();}catch(err){if(n.stage==='live')n.M=original;throw err;}
+    if(n.stage!=='result'||!S().history.some(h=>h.cid===cid)){n.M=original;throw Error('Career settlement failed');}
+    s.committed=true;betaLock(s);reply('beta-career-settled',{consequences:n.results.at(-1)?.consequences||[]});return;
+   }
+   if(d.type==='beta-career-after'){
+    if(!s.committed||n.stage!=='result'||!n.afterReady)throw Error('No settled match ready');
+    s.busy=true;const {c,fin,plan}=n.afterReady;
+    const banks=await Promise.resolve(window.OfficePlanningDialogue?.loadPair(G.W(c.wid),G.F(c.rid))||[]).catch(()=>[]);
+    if(!valid())return;
+    n.after??=OfficeAfter.begin(c,fin,plan);if(!n.after)throw Error('Post-bell scene unavailable');
+    OfficeAfter.attachDialogue(n.after,banks);syncAfterEvidence();showAfter();betaLock(s);
+    reply('beta-career-after-state',{state:n.after,career:S()});return;
+   }
+   if(d.type==='beta-career-after-choice'){
+    if(!s.committed||n.stage!=='after'||!n.after||n.after.cid!==cid)throw Error('Post-bell scene no longer active');
+    const st=n.after,v=OfficeAfter.view(st);
+    if(d.stage!==v.stage||d.logLength!==st.log.length||!v.options.some(o=>o.id===d.id))throw Error('Decision no longer available');
+    const from=st.log.length;
+    const ok=v.stage==='angle'?OfficeAfter.choose(st,d.id):v.stage==='follow'?OfficeAfter.continueAngle(st,d.id):v.stage==='mic'?OfficeAfter.speak(st,d.id):false;
+    if(!ok)throw Error('Decision not accepted');
+    syncAfterEvidence();showAfter();betaLock(s);
+    reply('beta-career-after-state',{state:st,career:S(),choice:{stage:v.stage,id:d.id,from}});return;
+   }
+   if(d.type==='beta-career-return'){popup.close();s.release();}
+  }catch(err){console.warn('BETA-VISION handoff',err);reply('beta-career-failure',{message:'Career handoff stopped: '+String(err.message||err)+'. Return to the office match screen.'});}finally{s.busy=false;}
+ }
+ window.addEventListener('message',receive);
+ s.poll=setInterval(()=>{if(popup.closed||!valid())s.release();},500);
+ betaLock(s);return true;
+}
+function bell(betaPlay=false){
  const c=current(),w=G.W(c.wid),f=G.F(c.rid),p=G.P(c.pid),P=night.plan;
  const trainingFatigue=w.training==='rest'?0:w.training==='promo'?0:w.program?.type==='camp'?8:w.intensity==='hard'?15:w.intensity==='standard'?5:0;
  const preparation={...w.prep};const focus=D.TRAINING[w.training]?.stat;
@@ -1789,12 +1854,10 @@ function bell(){
  try{structureExecution=OfficeSheets.STRUCTURES.executionChoice(matchSheet,P.structureChoice);}
  catch(err){console.warn('Match structure refused',err);toast('Signed structure mismatch. Review the backstage layout.');return showMeeting();}
  night.M=Mx.create({w:{...w,fatigue:G.clamp(w.fatigue+trainingFatigue)},f,p,ladder:ladderFor(p.id,w.id,f.id),slot:c.slot,minutes:P.sheet?.minutes||c.minutes,finish:c.finish,stip:c.stip||null,feudHeat:Math.max(c.feudHeat||0,G.feud(w.id,f.id)?.heat||0),blowoff:c.blowoff,promo:promoRes,plan:{game:P.game,leash:P.leash,talk:P.talk},preparation,flags:{...w.flags,...(P.sheet?.flags||{})},memory:OfficeMemory.context(w.id,f.id),sheet:matchSheet,livePsychologyVersion:structureExecution?1:undefined,sequenceTimingVersion:structureExecution?1:undefined,sequenceDependencyVersion:structureExecution?1:undefined,sequenceHandoverVersion:structureExecution?1:undefined,sequenceRecoveryProjectionVersion:structureExecution?1:undefined,sequenceRecoveryPacingVersion:structureExecution?1:undefined,sequenceAlternativeReadinessVersion:structureExecution?1:undefined,bigSpotArbitrationVersion:3,structureExecution,identity:G.normaliseIdentity(S().identity),seed:Math.floor(Math.random()*2**31)});
- // Capture before the first engine tick and before career settlement. JSON
- // is the same data-only boundary used for career and match autosaves.
- let betaSnapshot=null;
- try{betaSnapshot=JSON.parse(JSON.stringify({version:1,contract:c,options:night.M.o,career:S()}));}
- catch(err){console.warn('BETA-VISION preview snapshot unavailable',err);}
  if(window.OfficeRivalCorner)OfficeRivalCorner.attach(night.M,c);
+ let betaSnapshot=null;
+ if(betaPlay)try{betaSnapshot=JSON.parse(JSON.stringify({version:1,contract:c,options:night.M.o,career:S(),checkpoint:{...night.M,rState:night.M.r.getState()}}));}
+ catch(err){console.warn('BETA-VISION career checkpoint unavailable',err);}
  night.past=[];night.paused=false;commentaryView='all';
  const callBtns=Object.entries(Mx.CALLS).map(([k,o],i)=>`<button class="btn call" data-call="${k}" data-hint="${esc(o.hint)}"><kbd>${i+1}</kbd>${esc(o.name)}</button>`).join('');
  const livePlan=`<details class="ringside-plan" aria-label="Match instructions" open>
@@ -1804,18 +1867,17 @@ function bell(){
    ${structureExecution?'<div><dt>Structure</dt><dd>'+esc(OfficeSheets.STRUCTURES.catalogue().find(s=>s.id===P.structureChoice.id)?.label||P.structureChoice.id)+' · '+esc(P.structureChoice.lead==='w'?w.short:f.short)+' leads</dd></div>':''}
    <div><dt>Running order</dt><dd>${Mx.structureReport(night.M)?'Four objectives tracked live':P.sheet?.signed?'Agreed beats tracked live':P.leash==='free'?'Called in the ring':'No signed running order'}</dd></div></dl>
    <p>Plans are instructions, not guaranteed results. Watch the match layout and calls as the bout unfolds.</p>
-   ${betaSnapshot?'<button type="button" class="btn" id="betaCareerReplay">BETA-VISION replay (test)</button>':''}
   </details>`;
  const bench=`<div class="ringside-status"><div class="gauge"><label>Atmosphere <b id="lCrowd">0</b></label><div class="gbar" role="progressbar" aria-label="Atmosphere" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i id="lCrowdBar"></i></div></div><div class="gauge"><label>Layout progress <b id="lSheet">–</b></label></div></div><div class="ringside-command"><div class="callsleft">Calls left <span id="lCalls">●●●</span></div><div class="calls">${callBtns}</div><div class="callhint well" id="lHint">Your calls go to the wrestler. They don’t always listen.</div></div><h3 class="section-h">Commentary speed</h3><div class="speed" role="group" aria-label="Commentary speed"><button class="btn" data-pause>Pause</button>${['slow','normal','fast','skip'].map(s=>`<button class="btn" data-speed="${s}" aria-pressed="${night.speed===s}">${{slow:'Slow',normal:'Normal',fast:'Fast',skip:'To the end'}[s]}</button>`).join('')}</div>${livePlan}`;
  $('#tv').innerHTML=`${strip(c)}<header class="score"><div class="side you">${face('wrestler',w.id,w.name,'portrait x2')}<h2>${esc(w.short)}</h2><div class="stam" id="sY" role="progressbar" aria-label="${esc(w.short)} stamina" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"><i></i></div></div><div class="mid"><div class="live-stars" id="lStars" aria-label="Live rating">–</div><div class="clock" id="lClock">00:00</div><div class="phase" id="lPhase">Entrances</div></div><div class="side them">${face('wrestler',f.id,f.name,'portrait x2')}<h2>${esc(f.short)}</h2><div class="stam" id="sT" role="progressbar" aria-label="${esc(f.short)} stamina" aria-valuemin="0" aria-valuemax="100" aria-valuenow="92"><i></i></div></div></header><div class="mom" role="meter" aria-label="Momentum: positive favours ${esc(w.short)}, negative favours ${esc(f.short)}" aria-valuemin="-100" aria-valuemax="100" aria-valuenow="0"><i id="lMom" style="width:50%"></i></div><div class="plan-strip" id="lPlan" hidden></div>
  <div class="stage screen s-live">${win('Live commentary',`<div class="feed well"><div class="sr" id="lAnnounce" role="status"></div><div class="now" id="lNow"><span class="t"></span><span class="tx"></span></div><div class="commentary-views" role="group" aria-label="Commentary history">
    <span>Commentary archive</span><button data-commentary-view="all" aria-pressed="true">All lines</button><button data-commentary-view="key" aria-pressed="false">Key moments</button>
    </div><ol class="past" id="lPast" aria-label="Earlier commentary"></ol></div>`,{h:'h3',cls:'quiet',body:'tight',note:`${esc(w.short)} on top: gold bar`})}${win('Ringside',bench,{h:'h3'})}</div><div class="decision" id="decision" hidden></div>`;
- $('#betaCareerReplay')?.addEventListener('click',()=>openBetaVisionReplay(betaSnapshot));
- night.stage='live';updateLive();persistNight();schedule(300);
+ night.stage='live';updateLive();persistNight();if(betaPlay&&openBetaVisionCareer(betaSnapshot))return;schedule(300);
 }
 function schedule(ms){clearTimeout(night.timer);night.timer=setTimeout(pump,ms)}
 function pump(){
+ if(betaCareerSession)return;
  const M=night?.M;if(!M)return;
  // Completed bouts never require Resume just to reveal their result.
  if(M.done)return result();
@@ -2273,7 +2335,7 @@ document.addEventListener('click',e=>{
   if(!OfficeMic.choices(st).some(o=>o.id===d.mic))return;OfficeMic.choose(st,d.mic);return showPromos()}
  if(d.tv==='meeting')return showMeeting();
  if(d.tv==='promos'){if(night?.stage==='meeting'&&night.plan?.room?.stage!=='done')return;return showPromos();}
- if(d.tv==='bell'){if(window.OfficeSigning?.eligible(current())&&night?.signing?.stage!=='done')return;if(night?.segment?.cid===current()?.id&&night.segment.type!=='duel'&&night.seg?.stage!=='done')return;if(!night?.plan?.sheet?.skipPromo&&!night?.signing&&night?.promo?.v>=4&&night.promo.stage!=='done')return;if(night?.stage==='meeting'&&night.plan?.room?.stage!=='done')return;return bell();}
+ if(d.tv==='bell'||d.tv==='betabell'){if(window.OfficeSigning?.eligible(current())&&night?.signing?.stage!=='done')return;if(night?.segment?.cid===current()?.id&&night.segment.type!=='duel'&&night.seg?.stage!=='done')return;if(!night?.plan?.sheet?.skipPromo&&!night?.signing&&night?.promo?.v>=4&&night.promo.stage!=='done')return;if(night?.stage==='meeting'&&night.plan?.room?.stage!=='done')return;return bell(d.tv==='betabell');}
  if(['next','done'].includes(d.tv)&&night?.after?.required&&night.after.stage!=='done')return;
  if(d.tv==='next'){night.after=null;night.afterReady=null;night.signing=null;night.segment=null;night.seg=null;prep();return}
  if(d.tv==='done'){night.afterReady=null;return endNight();}
@@ -2315,7 +2377,7 @@ document.addEventListener('keydown',e=>{
   if(OfficeRingfax.press('go',value,S()))render();return;
  }
  if(route.s==='ringfax'&&(/^F[1-4]$/.test(e.key)||!e.target?.closest?.('input,textarea,select,[contenteditable]'))&&OfficeRingfax.key(e.key,S())){e.preventDefault();render();return;}
- if(night?.M&&!$('#tv').hidden){
+ if(night?.M&&!betaCareerSession&&!$('#tv').hidden){
   const box=$('#decision');if(box&&!box.hidden)return;
   if(e.key===' '){e.preventDefault();night.paused=!night.paused;updateLive();if(!night.paused)schedule(100);return}
   const n=+e.key;if(n>=1&&n<=6){doCall(Object.keys(Mx.CALLS)[n-1]);return}

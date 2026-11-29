@@ -4,7 +4,7 @@ const $=id=>document.getElementById(id),{wrestlerLook,managerLook,ringAge,applyP
 const motionQuery=window.matchMedia?.('(prefers-reduced-motion: reduce)'),reducedMotion=()=>!!motionQuery?.matches;
 let drawRequest=null,timerDue=0,resumeDelay=50,hiddenResume=false,skipEntrance=false;
 let broadcastView=null,broadcastAt=null;
-const beta=new URL(location.href).searchParams.get('beta')==='1';let betaChoice=null,betaLast='',betaMoment='match',betaLines=[],betaSeeking=false,betaChoiceSerial=0,betaProduction=false,betaFinalReport=null;
+const beta=new URL(location.href).searchParams.get('beta')==='1';let betaChoice=null,betaLast='',betaMoment='match',betaLines=[],betaSeeking=false,betaChoiceSerial=0,betaProduction=false,betaFinalReport=null,betaCareerPlay=false,betaJournal=[];
 
 const D=window.OfficeData,E=window.OfficeMatch,G=window.OfficeGame,A=window.OfficeAfter;
 if(!D||!E||!G||!A)throw Error('Production engine did not initialise');
@@ -465,7 +465,7 @@ function conditionSnapshot(M){
  const out={};for(const side of ['w','f']){const hurt=side==='w'?!!M.injury:!!M.foeHurt;out[side]={stamina:Number(side==='w'?M.wSt:M.fSt)||0,damage:Number(M.graph?.damage?.[side])||0,hurt,part:(hurt?(side==='w'?M.injuryPart:M.foeInjuryPart):null)||M.graph?.selling?.[side]?.part||M.graph?.targets?.[side]||''};}return out;
 }
 function enqueueEngine(){
- const previous=seenEvent;const l=E.next(M);const events=M.graph?.events||[];const idx=previous?events.lastIndexOf(previous):-1;
+ const previous=seenEvent;if(betaCareerPlay)betaJournal.push(['n']);const l=E.next(M);const events=M.graph?.events||[];const idx=previous?events.lastIndexOf(previous):-1;
  const added=events.slice(idx+1);if(events.length)seenEvent=events.at(-1);
  const condition=conditionSnapshot(M);
  for(const e of added){if(!e.id.startsWith('outcome_'))buffer.push({kind:'event',e:{...e,visualCondition:condition,visualCrowd:M.crowd}});}
@@ -561,12 +561,12 @@ function assignAfterCues(stage,id,from){
  }
  if(groups.length>count)afterCues.set(from+count-1,[...groups[count-1],...groups.slice(count).flat()]);
 }
-function afterStart(){
+function afterStart(authoritative=null){
  releaseRig();rigHeld=null;mode='after';phase('After the bell');const win=winner();
  move('w',431,290,win==='w'?'celebrate':'stand');move('f',537,290,win==='f'?'celebrate':'stand');move('ref',484,235,'stand');
  $('rating').textContent=M.final.stars.toFixed(2)+' / 5';setStatus('After the bell','The real post-match resolver now takes over.');
- after=A.begin(c,A.capture(M.final,{}),betaProduction?(c.afterPlan||null):null);if(!after)throw Error('After-the-bell engine could not initialise');
- A.attachDialogue(after,banks);
+ after=authoritative||A.begin(c,A.capture(M.final,{}),betaProduction?(c.afterPlan||null):null);if(!after)throw Error('After-the-bell engine could not initialise');
+ if(!authoritative)A.attachDialogue(after,banks);
  afterSeen=0;afterShown=0;afterCues=new Map();afterVisual='';
  const winSide=winner();if(winSide){afterCues.set(0,[{w:winSide==='w'?[453,290,'raisehand',1]:[430,290,'stand',1],f:winSide==='f'?[518,290,'raisehand',-1]:[540,290,'stand',-1],ref:[winSide==='w'?480:491,281,'raisehand',winSide==='w'?-1:1],ms:1000}]);}
  if(after.intervention){const i=after.log.findIndex(x=>x.text===after.intervention.line);if(i>=0)afterCues.set(i,afterChoreography('opening',after.intervention.id,null).flat());}
@@ -648,7 +648,7 @@ function betaPublish(){
  w:{name:M.w.name,short:M.w.short,path:world.w.look?.portraitPath,energy:M.wSt},f:{name:M.f.name,short:M.f.short,path:world.f.look?.portraitPath,energy:M.fSt},
  crowd:Math.round(M.crowd),rating:M.final?.stars??E.liveStars(M),action:$('action').textContent,detail:$('detail').textContent,control:$('control').textContent,rows,
  calls:Object.entries(E.CALLS).map(([id,o])=>({id,name:o.name,hint:o.hint,pending:id==='big'&&!!M.bigSpotRequest,enabled:mode==='live'&&E.canCall(M,id)})),
- remaining:M.calls,momentum:M.mom,layout:betaLayout(),result:mode==='debrief'?betaFinalReport:null,choice:betaChoice,after:av?{stage:av.stage,title:av.title,ask:av.ask,stepLabel:av.stepLabel,planLabel:av.planLabel,log:av.log.slice(0,afterShown),cons:av.cons,visual:afterVisual}:null};
+ remaining:M.calls,momentum:M.mom,layout:betaLayout(),result:mode==='debrief'?betaFinalReport:null,journal:betaCareerPlay&&mode==='debrief'?betaJournal:null,choice:betaChoice,after:av?{stage:av.stage,title:av.title,ask:av.ask,stepLabel:av.stepLabel,planLabel:av.planLabel,log:av.log.slice(0,afterShown),cons:av.cons,visual:afterVisual}:null};
  const json=JSON.stringify(state);if(json===betaLast)return;betaLast=json;window.parent.postMessage({type:'beta-state',state},'*');
 }
 if(beta)window.addEventListener('message',e=>{
@@ -658,30 +658,31 @@ if(beta)window.addEventListener('message',e=>{
   if(d.action==='start'&&!active){betaMoment=d.moment==='after'?'after':'match';$('auto').checked=betaMoment==='after';$('sfx').checked=d.sound!==false;start(d.production||null);}
   else if(d.action==='sound'){if(!d.on)betaSound(false);else betaSound(true);}
   else if(d.action==='skip'&&active)skipEntrances();
-  else if(d.action==='continue-after'&&mode==='debrief'){afterStart();resumeDelay=50;setPaused(false);}
+  else if(d.action==='continue-after'&&mode==='debrief'&&!betaCareerPlay){afterStart();resumeDelay=50;setPaused(false);}
+  else if(d.action==='career-after-state'&&betaCareerPlay&&d.state&&d.career){G.S=d.career;if(mode==='debrief'){afterStart(d.state);}else if(mode==='career-wait'){after=d.state;mode='after';const q=d.choice;if(q){if(q.stage==='angle')afterChoice=q.id;assignAfterCues(q.stage,q.id,q.from);}enqueueAfter();}else return;resumeDelay=50;if(paused)setPaused(false);else schedule(50);}
   else if(d.action==='pause'&&active&&!waiting&&mode!=='debrief')setPaused(!paused);
   else if(d.action==='speed'&&['.5','1','2','4'].includes(d.value)){$('speed').value=d.value;}
   else if(d.action==='seek'&&active)betaSeek();
   else if(d.action==='camera'&&['auto','wide'].includes(d.value)){$('cameraView').value=d.value;broadcastView=null;}
-  else if(d.action==='call'&&mode==='live'&&E.canCall(M,d.id))E.call(M,d.id);
+  else if(d.action==='call'&&mode==='live'&&E.canCall(M,d.id)){if(betaCareerPlay)betaJournal.push(['c',d.id]);E.call(M,d.id);}
   else if(d.action==='choose'&&waiting&&betaChoice&&d.token===betaChoice.token){const i=betaChoice.options.findIndex(o=>o.id===d.id);if(i>=0)$('decision').querySelectorAll('button')[i]?.click();}
   requestDraw();betaPublish();
  }catch(err){fail(err);}
 });
 function finishRun(){for(const a of Object.values(world))if(a.side.startsWith('security'))a.visible=false;$('skipEntrances').disabled=true;sfx.stopTheme();sfx.run(false);active=false;paused=false;mode='complete';speech=null;world.w.visible=false;world.f.visible=false;phase('Complete');setStatus('Both wrestlers have left the arena','Match complete • '+M.final.stars.toFixed(2)+' / 5 • '+(M.final.finishRoute||M.final.outcome));$('pause').disabled=true;$('step').disabled=true;$('start').disabled=false;clearDecision();}
 function process(){
- if(!active||waiting)return 0;
+ if(!active||waiting||mode==='career-wait'||mode==='debrief')return 0;
  if(!buffer.length){if(mode==='after')enqueueAfter();else enqueueEngine();}
  const frame=buffer.shift();if(!frame)return 100;
  switch(frame.kind){
  case 'event':eventFrame(frame.e);return rigAnim?rigAnim.duration:690;
  case 'line':{if(Number.isFinite(frame.crowd))crowdLevel=frame.crowd;if(frame.condition)visualCondition=frame.condition;const entrance=entranceSide(frame.l),officialDelay=lineFrame(frame.l);return entrance?entranceMs():mode==='entrance'?Math.max(650,officialDelay):frame.l.kind==='bell'?1000:Math.max(officialDelay,550+Math.min(1000,(frame.l.pause||0)*250));}
- case 'decision':choice(M.decision.prompt||M.decision.title||'Ringside decision',M.decision.options,id=>E.resolve(M,id),['home','protect','cut','job','stop'],M.decision.body,M.decision.id);return 700;
+ case 'decision':choice(M.decision.prompt||M.decision.title||'Ringside decision',M.decision.options,id=>{if(betaCareerPlay)betaJournal.push(['d',id]);E.resolve(M,id);},['home','protect','cut','job','stop'],M.decision.body,M.decision.id);return 700;
  case 'debrief':debrief();return 0;
  case 'afterStart':afterStart();return 900;
  case 'afterLine':return afterLine(frame.l,frame.index,frame.beats);
  case 'afterBeat':return applyAfterBeat(frame.beat);
- case 'afterDecision':{const v=A.view(after);choice(v.ask||v.title,v.options,id=>{const from=after.log.length;let ok;if(v.stage==='angle'){afterChoice=id;ok=A.choose(after,id);}else if(v.stage==='follow')ok=A.continueAngle(after,id);else ok=A.speak(after,id);if(ok)assignAfterCues(v.stage,id,from);enqueueAfter();},v.stage==='angle'?['staredown','handshake']:v.stage==='follow'?['defuse']:['credit','concede','rematch']);return 700;}
+ case 'afterDecision':{const v=A.view(after);choice(v.ask||v.title,v.options,id=>{const from=after.log.length;if(betaCareerPlay){mode='career-wait';window.parent.postMessage({type:'beta-career-event',stage:v.stage,id,logLength:from},'*');return;}let ok;if(v.stage==='angle'){afterChoice=id;ok=A.choose(after,id);}else if(v.stage==='follow')ok=A.continueAngle(after,id);else ok=A.speak(after,id);if(ok)assignAfterCues(v.stage,id,from);enqueueAfter();},v.stage==='angle'?['staredown','handshake']:v.stage==='follow'?['defuse']:['credit','concede','rematch']);return 700;}
  case 'exitF':speech=null;for(const a of Object.values(world))if(a.side.startsWith('security')&&a.visible&&!a.leaving){a.leaving=true;move(a.side,484,28,'stand',1800,[[302,388],[250,405],[250,113],[484,113]]);}phase('Exits');setStatus(M.f.name+' leaves the ring','Presentation: return to the curtain');exitRing('f');return 2400;
  case 'exitW':if(world.f.visible&&world.f.leaving){updateActor(world.f,performance.now());if(world.f.visible&&!paused){buffer.unshift(frame);return 120;}}world.f.visible=false;sfx.departed('f');setStatus(M.w.name+' leaves the ring','Presentation: return to the curtain');exitRing('w');return 2400;
  case 'complete':if(world.w.visible&&world.w.leaving){updateActor(world.w,performance.now());if(world.w.visible&&!paused){buffer.unshift(frame);return 120;}}finishRun();return 0;
@@ -717,7 +718,7 @@ document.addEventListener('visibilitychange',()=>{
  else{if(hiddenResume&&active&&paused)setPaused(false);hiddenResume=false;requestDraw();}
 });
 function start(production=null){
- betaProduction=!!(beta&&production);betaFinalReport=null;
+ betaProduction=!!(beta&&production);betaFinalReport=null;betaCareerPlay=!!(betaProduction&&production.checkpoint&&production.token);betaJournal=[];
  if(beta){betaLines=[];betaLast='';}sfx.run(false);sfx.reset();if(sfxToggle.checked){sfxToggle.checked=sfx.enable(true);}rigAnim=null;rigHeld=null;rigPrevious=null;rigPausedAt=null;clearTimeout(timer);gen++;const current=gen;for(const p of crowdRequests.values()){clearTimeout(p.timeout);p.resolve(null);}crowdRequests.clear();active=false;clearDecision();$('error').hidden=true;$('log').replaceChildren();resetWorld();M=null;after=null;buffer=[];totalEvents=0;seenEvent=null;entered=0;lastEvent=null;lastMove='';afterChoice=null;banks=[];paused=false;hiddenResume=false;skipEntrance=false;mode='entrance';persistSettings();
  let w,f,p,seed,preview=[];
  const incident=window.OfficeRingEntranceIncidents;
@@ -730,8 +731,7 @@ function start(production=null){
   c=contract;({w,f,p,seed}=o);
   // Exactly the production create() options, including all negotiated
   // execution-version flags. No lab defaults or synthetic promo are applied.
-  M=E.create(o);
-  window.OfficeRivalCorner?.attach(M,c);
+  if(betaCareerPlay)M=E.restore(production.checkpoint);else{M=E.create(o);window.OfficeRivalCorner?.attach(M,c);}
  }else{
  G.fresh({manager:'Ring Lab',stable:'Test Stable',portrait:Number($('managerPortrait').value)});
  w={...D.TALENT.find(x=>x.id===$('worker').value)};G.S.roster.push(w);
