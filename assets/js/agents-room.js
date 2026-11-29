@@ -1624,12 +1624,48 @@
    if(!pool.length)continue;
    const first=pool[0],soft=pool.slice().sort((a,b)=>pain(a)-pain(b)||a.localeCompare(b)).find(id=>id!==first);
    cards.push({by:side,owner:side,action:first,label:name(first),risk:!!A[first]?.risk});
-   if(soft)cards.push({by:'agent',owner:side,action:soft,label:name(soft),risk:!!A[soft]?.risk});
+   if(soft)cards.push({by:'agent',owner:side,action:soft,label:name(soft),risk:!!A[soft]?.risk,reason:'soft'});
   }
+  // Appended after the original cards so their positions stay stable: a move that
+  // builds the agreed damage finish, then one from a family not yet on offer.
+  // Earlier objectives' finish picks are skipped so the plan varies its damage moves.
+  const taken=new Set();
+  for(const prior of structureSlots(st)){
+   if(prior===obj||prior.id===obj.id)break;
+   for(const side of prior.actor==='either'?['w','f']:[prior.actor]){
+    const ids=structureFinishPool(st,prior,side),id=ids.find(x=>!taken.has(x))||ids[0];if(id)taken.add(id);
+   }
+  }
+  for(const side of permitted){
+   const ids=structureFinishPool(st,obj,side).filter(id=>!cards.some(c=>c.owner===side&&c.action===id));
+   const finish=ids.find(id=>!taken.has(id))||ids[0];
+   if(finish)cards.push({by:'agent',owner:side,action:finish,label:name(finish),risk:!!A[finish].risk,reason:'finish'});
+  }
+  const lead=obj.actor==='either'?st.structure.roles.lead:obj.actor;
+  const shown=new Set(cards.map(c=>A[c.action]?.family).filter(Boolean));
+  const variety=structurePool(st,obj,lead).find(id=>A[id].family&&!shown.has(A[id].family)&&!cards.some(c=>c.action===id));
+  if(variety)cards.push({by:'agent',owner:lead,action:variety,label:name(variety),risk:!!A[variety].risk,reason:'variety'});
   const used=new Set();
   return cards.filter(c=>{
    const k=c.owner+'|'+c.action;if(used.has(k))return false;used.add(k);return true;
   });
+ }
+ // Focused-damage moves the objective's director would recognise, for the side that must
+ // build a limb, submission or injury finish. These bypass the "impact" crowd/cost floor:
+ // a backbreaker that works the back is a fair way to dominate when the finish needs it.
+ function structureFinishPool(st,obj,owner){
+  const route=routeOf(st);
+  if(finishBeneficiary(route)!==owner||(obj.actor!=='either'&&obj.actor!==owner))return [];
+  const o=who(st,owner),r=who(st,other(owner)),cutoff=Math.min(.98,obj.window[1]+.08);
+  const careful=['technical_exchange','callback','opening_advantage'].includes(obj.intent);
+  return FOCUS_IDS().filter(id=>{
+   const n=A[id];
+   if(typeof n.after!=='number'||n.after>cutoff||!finishWork(st,route,owner,id)||!legal(id,o,r)||banned(st,id)||
+     !P.DIRECTOR.compatibleCall(obj,id,owner))return false;
+   if(obj.intent!=='shortcut'&&DIRTY_NAME.test((n.name||id).toLowerCase()))return false;
+   if(careful&&n.risk)return false;
+   return (n.cost??1)>=0;
+  }).sort(rankFinish(st,o));
  }
  // MP5A: read-only evidence contract for a single existing called spot.
  // The room owns eligibility; fuzzy consumers cannot invent a legal card.
@@ -2040,10 +2076,12 @@
    const cur=st.structureBoard?.[obj.id];
    const cards=structureCards(st,obj).map((c,i)=>({
     id:'objective_'+obj.id+'_'+i,label:c.label,by:c.by,
-    who:c.by==='agent'?AGENT:nameOf(st,c.by),risk:!!c.risk,
+    who:c.by==='agent'?AGENT:nameOf(st,c.by),risk:!!c.risk,contribution:finishContribution(st,routeOf(st),c),
     selected:!!cur&&cur.action===c.action&&cur.owner===c.owner,
     tags:[...(c.by==='agent'?['Dennis’s suggestion']:['Wrestler’s suggestion']),
-     ...(c.risk?['High risk']:[]),...(supportsFinish(st,st.board.finish?.route,c)?['May support the finish']:[])]
+     ...(c.by==='agent'&&obj.actor==='either'?[nameOf(st,c.owner)+' does it']:[]),
+     ...(c.risk?['High risk']:[]),...(supportsFinish(st,routeOf(st),c)?['May support the finish']:[]),
+     ...cardReasons(st,c.by!=='agent'&&!c.reason?{...c,reason:'top'}:c)]
    }));
    cards.push({id:'objective_'+obj.id+'_open',label:'Call this objective in the ring',by:'agent',who:AGENT,
     selected:!!cur?.open,risk:false,tags:['No named move commitment']});
@@ -2052,7 +2090,7 @@
     tags:['Remove sequence only']});
    const owned=obj.actor==='either'?'Both wrestlers may contribute':nameOf(st,obj.actor)+' leads';
    return {slot:obj.id,name:obj.title,ask:owned+'. Agree a real move if you want, or leave it open.',
-    cards,current:cur?.sequence?(cur.label+' · '+(agreedSequence(st,obj)?cur.sequence.actions.map(name).join(' → '):'setup requires revision')):cur?.label||null,actor:obj.actor,intent:obj.intent,window:obj.window.slice()};
+    cards,current:cur?.sequence?(cur.label+' · '+(agreedSequence(st,obj)?cur.sequence.actions.map(name).join(' → '):'setup requires revision')):cur?.label||null,actor:cur?.owner||obj.actor,contribution:finishContribution(st,st.lockRoute||st.board.finish?.route,cur),intent:obj.intent,window:obj.window.slice()};
   });
  }
  function structureReconcile(st){
@@ -2151,6 +2189,39 @@
  const winSideOf=st=>st.finish.startsWith('win')?'w':'f';
  const slotOwner=(S,c)=>S.id==='payoff'?c.owner:S.owner;
  const cardsFor=(st,slot)=>pitches(st,slot).filter(c=>c.action);
+ // The running-order board shows the three pitches plus up to two of Dennis's extras:
+ // a move that genuinely builds a damage finish on the right body part, and a different look.
+ // Backstage situations keep reading the plain pitches through cardsFor.
+ // Extras offered in earlier slots are not repeated later, so Dennis's pencil marks
+ // build the finish with different moves rather than the same one three times.
+ function boardCards(st,slot){
+  const taken=new Set();
+  for(const S of SPINE){
+   const cards=slotCards(st,S.id,taken);
+   if(S.id===slot)return cards;
+   for(const c of cards)if(c.reason)taken.add(c.action);
+  }
+  return cardsFor(st,slot);
+ }
+ function slotCards(st,slot,taken){
+  const base=cardsFor(st,slot),S=SLOTS.find(x=>x.id===slot),route=routeOf(st),lim=LIMIT[slot];
+  const out=base.slice(),seen=new Set(base.map(c=>c.action));
+  const fits=(id,o,r)=>{const n=A[id];return !seen.has(id)&&typeof n.after==='number'&&n.after<=lim&&!n.nearfall&&(slot==='payoff'||!n.risk)&&(n.cost??1)>-1&&
+   (slot==='payoff'||slot==='pressure'||n.requires==='standing')&&legal(id,o,r)&&!banned(st,id);};
+  const fresh=ids=>ids.find(id=>!taken.has(id))||ids[0];
+  const ben=finishBeneficiary(route);
+  if(ben&&(slot==='payoff'||S.owner===ben)){
+   const o=who(st,ben),r=who(st,other(ben));
+   const id=fresh(FOCUS_IDS().filter(id=>finishWork(st,route,ben,id)&&fits(id,o,r)).sort(rankFinish(st,o)));
+   if(id){out.push({by:'agent',owner:ben,action:id,slot,label:name(id),risk:!!A[id].risk,reason:'finish'});seen.add(id);}
+  }
+  const side=slot==='payoff'?winSideOf(st):S.owner,o=who(st,side),r=who(st,other(side));
+  const fams=new Set(out.map(c=>A[c.action]?.family).filter(Boolean));
+  const v=fresh(pool(slot,o,r).filter(id=>fits(id,o,r)&&!fams.has(A[id].family))
+   .sort((a,b)=>Number(!!A[a].risk)-Number(!!A[b].risk)||(A[b].crowd||0)-(A[a].crowd||0)||appeal(b,o)-appeal(a,o)||a.localeCompare(b)));
+  if(v)out.push({by:'agent',owner:side,action:v,slot,label:name(v),risk:!!A[v].risk,reason:'variety'});
+  return out;
+ }
  // Anything ruled out tonight: the ring, the promoter's note (if promised) or "nothing risky".
  function banned(st,id){
   const n=A[id];if(!n||id==='scheduled_nearfall')return false;
@@ -2159,12 +2230,43 @@
   if(N&&((N.banIds||[]).includes(id)||(n.family&&(N.ban||[]).includes(n.family))))return true;
   return st.spice<0&&!!n.risk;
  }
+ // The finish the board is currently built around: a negotiated lock wins over the pencilled pick.
+ const routeOf=st=>st.lockRoute||st.board?.finish?.route||null;
+ // The opponent's worked limb is deterministic in match-graph.js (targets.f), keyed on OUR style.
+ const limbTarget=st=>st.w.style==='Technical'?'arm':st.w.style==='Spectacle'?'leg':st.w.style==='Brawl'?'ribs':'back';
+ const LIMB_WORDS={arm:'shoulder',leg:'left knee',ribs:'ribs',back:'lower back'};
+ // Who has to do the focused damage for a damage finish: us for the limb, them for a tap or a bad wheel.
+ const finishBeneficiary=route=>route==='limb_finish'?'w':['submission_defeat','injury_gives'].includes(route)?'f':null;
+ let focusIds=null;
+ const FOCUS_IDS=()=>focusIds??=Object.keys(A).filter(id=>{const n=A[id];return !!n.name&&n.focus>0&&!n.reverse&&!n.nearfall&&!n.blockOf&&!n.counterOf;});
+ // A move that would actually count toward the agreed damage finish, on the right body part.
+ function finishWork(st,route,owner,id){
+  const n=A[id];
+  if(!n||!(n.focus>0)||n.reverse||finishBeneficiary(route)!==owner)return false;
+  return route!=='limb_finish'||!n.part||n.part===limbTarget(st);
+ }
+ const rankFinish=(st,o)=>(a,b)=>{
+  const t=limbTarget(st),sa=A[a].focus*2+(A[a].part===t?1:0)+appeal(a,o)*.2-(A[a].risk?3:0),sb=A[b].focus*2+(A[b].part===t?1:0)+appeal(b,o)*.2-(A[b].risk?3:0);
+  return sb-sa||a.localeCompare(b);
+ };
+ const DIRTY_NAME=/rake|bite|poke|hair.pull|referee|low.blow|faked.injury/;
+ // Why a card is on the board, in one or two words the player can act on.
+ function cardReasons(st,c){
+  const n=A[c.action],out=[];if(!n||!['w','f'].includes(c.owner))return out;
+  const o=who(st,c.owner),route=routeOf(st);
+  if(c.reason==='finish'||finishWork(st,route,c.owner,c.action))out.push(n.part?'Works the '+(LIMB_WORDS[n.part]||n.part):'Wears them down');
+  if((D.PROFILES[o.id]?.signature||[]).includes(c.action))out.push('Signature move');
+  if(c.reason==='variety')out.push('Different look');
+  if(c.reason==='soft')out.push('Least wear');
+  if(c.reason==='top')out.push('Best fit');
+  return out;
+ }
  // Read the called spots against the signed method, using actual graph metadata.
  // A compatible spot can help the build but cannot guarantee the physical condition.
  function supportsFinish(st,route,c){
   const n=c?.action&&A[c.action];
-  if(!n||c.impossible||banned(st,c.action))return false;
-  if(route==='limb_finish')return c.owner==='w'&&n.focus>0&&!n.reverse;
+  if(!n||c.impossible||c.conflict||banned(st,c.action))return false;
+  if(route==='limb_finish')return c.owner==='w'&&n.focus>0&&!n.reverse&&(!n.part||n.part===limbTarget(st));
   if(route==='submission_defeat'||route==='injury_gives')return c.owner==='f'&&n.focus>0&&!n.reverse;
   if(route==='reversal_finisher')return c.owner==='w'&&!!n.reverse;
   if(route==='finisher_reversed')return c.owner==='f'&&!!n.reverse;
@@ -2172,15 +2274,43 @@
   if(route==='strike_knockout')return c.owner==='w'&&n.family==='strike';
   return false;
  }
+ function finishContribution(st,route,c){
+  if(!supportsFinish(st,route,c))return 0;
+  if(['limb_finish','submission_defeat','injury_gives'].includes(route)){
+   const n=A[c.action];
+   // The opponent's target is deterministic in match-graph.js. Do not count off-target work.
+   if(route==='limb_finish'&&n.part&&n.part!==limbTarget(st))return 0;
+   return n.focus||0;
+  }
+  if(['reversal_finisher','finisher_reversed'].includes(route))return 1;
+  return 0;
+ }
+ // True when no combination of the offered called spots could plan the focused damage a
+ // damage finish needs: the player should know before picking it, not after.
+ function finishReach(st,route){
+  const metric=finishMetric(route);
+  if(!metric||metric.unit!=='focused damage'||st.lockRoute)return false;
+  const saved=st.board.finish;
+  try{
+   st.board.finish={route};
+   const best=boardView(st).reduce((n,row)=>n+Math.max(0,...row.cards.map(c=>c.contribution||0)),0);
+   return best<metric.required;
+  }finally{if(saved===undefined)delete st.board.finish;else st.board.finish=saved;}
+ }
+ function finishMetric(route){
+  if(['limb_finish','submission_defeat','injury_gives'].includes(route))return {unit:'focused damage',required:route==='injury_gives'?3:4};
+  if(['reversal_finisher','finisher_reversed'].includes(route))return {unit:'reversals',required:3};
+  return null;
+ }
  function finishPlan(st){
   const route=st.lockRoute||st.board.finish?.route;
   if(!route)return null;
   const requirement=ROUTE_CONDITION[route]||null;
   const slots=st.structurePlanning?structureSlots(st).map(o=>({id:o.id,name:o.title})):SPINE;
   const chosen=st.structurePlanning?st.structureBoard||{}:st.board;
-  const supported=slots.filter(S=>supportsFinish(st,route,chosen[S.id])).map(S=>S.name.toLowerCase());
+  const supported=slots.filter(S=>finishMetric(route)?finishContribution(st,route,chosen[S.id])>0:supportsFinish(st,route,chosen[S.id])).map(S=>S.name.toLowerCase());
   const available=!ROUTE_STATIC[route]||ROUTE_STATIC[route](st.w,st.f,st);
-  const impossible=slots.filter(S=>chosen[S.id]?.action&&(chosen[S.id].impossible||banned(st,chosen[S.id].action))).map(S=>S.name.toLowerCase());
+  const impossible=st.structurePlanning?structureWarnings(st).map(x=>x.toLowerCase()):slots.filter(S=>chosen[S.id]?.action&&(chosen[S.id].impossible||banned(st,chosen[S.id].action))).map(S=>S.name.toLowerCase());
   let summary=requirement?(supported.length?
    supported.join(' and ')+' could help set it up, but the required in-ring events must still happen.':
    'No selected called spot specifically prepares this condition; it must still be earned in the match.'):
@@ -2196,7 +2326,20 @@
   if(route==='exhausted_cover')summary='Your wrestler must actually become exhausted; the written running order cannot guarantee it.';
   if(impossible.length)summary+=' Warning: '+impossible.join(' and ')+' contains an impossible or prohibited spot.';
   if(!available)summary='This method is no longer eligible for the wrestlers or feud. '+summary;
-  return {route,label:ROUTE_NAME[route]||route,requirement,summary,supported,available,blocked:impossible.length,
+  const metric=finishMetric(route);
+  let preparation=null;
+  if(metric){
+   const entries=slots.map(S=>chosen[S.id]).filter(c=>finishContribution(st,route,c)>0);
+   if(metric.unit==='focused damage'){
+    const generic=entries.filter(c=>!A[c.action].part).reduce((n,c)=>n+finishContribution(st,route,c),0);
+    const byPart={};
+    for(const c of entries){const part=A[c.action].part;if(part)byPart[part]=(byPart[part]||0)+finishContribution(st,route,c);}
+    const parts=Object.entries(byPart).sort((a,b)=>b[1]-a[1]);
+    const target=route==='limb_finish'?limbTarget(st):null;
+    preparation={...metric,planned:generic+(target?(byPart[target]||0):(parts[0]?.[1]||0)),target:target||parts[0]?.[0]||null,estimated:!target,mixed:parts.length>1};
+   }else preparation={...metric,planned:entries.length};
+  }
+  return {route,label:ROUTE_NAME[route]||route,requirement,summary,supported,available,blocked:impossible.length,preparation,
    kind:!available||impossible.length?'warning':requirement?'conditional':'direct'};
  }
  function seedBoard(st,{refresh=false}={}){
@@ -2209,8 +2352,8 @@
   if(st.structurePlanning){structureSeed(st,{refresh});return;}
   const route=st.board.finish?.route,win=winSideOf(st);
   for(const S of SPINE){
-   if(refresh&&st.board[S.id]?.chosen)continue;
-   const cards=cardsFor(st,S.id).filter(c=>!c.impossible&&!banned(st,c.action));
+   if(refresh&&(st.board[S.id]?.chosen||st.boardOpen?.[S.id]))continue;
+   const cards=boardCards(st,S.id).filter(c=>!c.impossible&&!banned(st,c.action));
    const set=cards.filter(c=>supportsFinish(st,route,c));
    const original=S.id==='payoff'?(cards.find(k=>k.by===win&&!k.risk)||cards.find(k=>k.by==='agent')):(cards.find(k=>k.by==='agent')||cards[0]);
    const c=set.find(x=>x.by==='agent')||set[0]||original;
@@ -2219,13 +2362,15 @@
  }
  function slotTags(st,S,c){
   const t=[],owner=slotOwner(S,c);
-  if(c.by==='agent')t.push(c.action==='scheduled_nearfall'?'Safer':'Middle of the road');
+  if(c.by==='agent'&&!c.reason)t.push(c.action==='scheduled_nearfall'?'Safer':'Middle of the road');
+  else if(c.by==='agent'){}
   else if(c.by===owner)t.push(nameOf(st,owner)+' ▲');
   else t.push(nameOf(st,c.by)+' ▲',nameOf(st,owner)+' ▼');
   if(S.id==='payoff'&&owner!=='either'&&owner!==winSideOf(st)&&['win_clean','lose_clean'].includes(st.finish))t.push('Then loses clean');
   if(c.risk)t.push('High risk');
   if(c.impossible)t.push('Will not work');
-  if(supportsFinish(st,st.board.finish?.route,c))t.push('Helps finish setup');
+  if(supportsFinish(st,routeOf(st),c))t.push('Helps finish setup');
+  t.push(...cardReasons(st,c));
   if(owner!=='either'&&(who(st,owner)?.learned||[]).includes(c.action))t.push('Learned in training');
   return t;
  }
@@ -2233,9 +2378,10 @@
   if(st.structurePlanning)return structureBoardView(st);
   return SPINE.map(S=>{
    const cur=st.board[S.id];
-   const cards=cardsFor(st,S.id).map((c,i)=>({id:'slot_'+S.id+'_'+i,label:c.label,by:c.by,who:c.by==='agent'?AGENT:nameOf(st,c.by),
-    selected:!!cur&&cur.action===c.action,risk:!!c.risk,impossible:!!c.impossible,tags:slotTags(st,S,c)}));
-   return {slot:S.id,name:S.name,ask:fmt(st,S.ask.replace(/\{O\}/g,S.owner==='f'?'{F}':'{W}')),cards,current:cur?.label||null};
+   const cards=boardCards(st,S.id).map((c,i)=>({id:'slot_'+S.id+'_'+i,label:c.label,by:c.by,who:c.by==='agent'?AGENT:nameOf(st,c.by),
+    selected:!!cur&&cur.action===c.action&&cur.owner===c.owner,risk:!!c.risk,impossible:!!c.impossible,contribution:finishContribution(st,routeOf(st),c),tags:slotTags(st,S,c)}));
+   cards.push({id:'slot_'+S.id+'_open',label:'Leave open',who:AGENT,selected:!cur?.action,tags:[]});
+   return {slot:S.id,name:S.name,ask:fmt(st,S.ask.replace(/\{O\}/g,S.owner==='f'?'{F}':'{W}')),cards,current:cur?.label||null,actor:cur?.owner||S.owner,contribution:finishContribution(st,st.lockRoute||st.board.finish?.route,cur),window:st.base?.nodes?.find(n=>n.id===S.id)?.window};
   });
  }
  // Some decisions wreck a beat that was already agreed. Dennis swaps in the nearest thing that still works.
@@ -2249,7 +2395,7 @@
   }
   for(const S of SPINE){
    const b=st.board[S.id];if(!b||!banned(st,b.action))continue;
-   const alt=cardsFor(st,S.id).find(c=>c.action!==b.action&&!c.impossible&&!banned(st,c.action)&&(S.id==='payoff'||c.owner===b.owner));
+   const alt=boardCards(st,S.id).find(c=>c.action!==b.action&&!c.impossible&&!banned(st,c.action)&&(S.id==='payoff'||c.owner===b.owner));
    if(alt){
     st.board[S.id]={by:'agent',owner:alt.owner,action:alt.action,label:alt.label};
     log(st,'agent','That rules out the '+b.label+'. '+(alt.action==='scheduled_nearfall'?'The big spot becomes a run of near falls.':nameOf(st,alt.owner)+' does the '+alt.label+' instead.'));
@@ -2380,9 +2526,10 @@
    return {id:'plan_'+id,label:pl.name,hint:(PLAN_HINT[id]||pl.blurb||'')+(reading?' '+reading.advice:''),tags};});
   if(st.stage==='board'){
    const out=st.lockRoute?[]:finishCards(st).map((c,i)=>({id:'route_'+i,label:c.label,
-    hint:(ROUTE_CONDITION[c.route]||'No extra in-ring prerequisite.')+' The booked result does not change.',
-    tags:[...(ROUTE_CONDITION[c.route]?['Conditional finish']:[]),...c.hate.map(side=>nameOf(st,side)+' objects')],
-    route:c.route,selected:st.board.finish?.route===c.route}));
+    hint:(ROUTE_CONDITION[c.route]||'No extra in-ring prerequisite.')+' The booked result does not change.',requirement:ROUTE_CONDITION[c.route]||null,
+    tags:[...(ROUTE_CONDITION[c.route]?['Conditional finish']:[]),...c.hate.map(side=>nameOf(st,side)+' objects'),
+     ...(finishReach(st,c.route)?['Hard to set up in this layout']:[])],
+    route:c.route,selected:st.board.finish?.route===c.route,...(c.route==='limb_finish'?{target:LIMB_WORDS[limbTarget(st)]}:{})}));
    for(const r of boardView(st))for(const c of r.cards)out.push({id:c.id,label:c.label,hint:r.name+': '+c.who+'’s idea.',tags:c.tags,slot:r.slot,selected:c.selected});
    out.push({id:'board_ok',label:'Agree the running order',hint:'Then deal with whatever comes up.',tags:[]});
    return out;
@@ -2450,8 +2597,9 @@
     if(st.board.finish?.route===c.route)return st;
     st.board.finish={by:c.by,owner:'either',route:c.route,label:c.label};
     seedBoard(st,{refresh:true});
-    log(st,'you','“The finish: '+c.label.toLowerCase()+'.”');
-    log(st,'agent','Right. I’ve adjusted my pencil marks for that finish. Any spot you chose yourself stays put.');
+    st.log=st.log.filter(entry=>!entry.finishAdjustment);
+    log(st,'you','“The finish: '+c.label.toLowerCase()+'.”');st.log[st.log.length-1].finishAdjustment=true;
+    log(st,'agent','Right. I’ve adjusted my pencil marks for that finish. Any spot you chose yourself stays put.');st.log[st.log.length-1].finishAdjustment=true;
     st.decided.push({stage:'board',situation:'finish',id,label:c.label,tags:o.tags});
     return st;
    }
@@ -2494,8 +2642,17 @@
     else log(st,'agent','Noted. The objective is distinct from a guaranteed landed move.');
     return st;
    }
-   const m=id.match(/^slot_(\w+)_(\d+)$/),S=SPINE.find(x=>x.id===m[1]),c=cardsFor(st,S.id)[+m[2]];
-   if(st.board[S.id]?.action===c.action)return st;
+   const m=id.match(/^slot_(\w+)_(\d+|open)$/),S=SPINE.find(x=>x.id===m[1]);
+   if(m[2]==='open'){
+    delete st.board[S.id];(st.boardOpen??={})[S.id]=true;
+    log(st,'you','“'+S.name+': call it in the ring.”');log(st,'agent','Noted. Leave that one to the wrestlers.');
+    st.decided.push({stage:'board',situation:S.id,id,label:o.label,tags:o.tags});return st;
+   }
+   const c=boardCards(st,S.id)[+m[2]];if(st.boardOpen)delete st.boardOpen[S.id];
+   const current=st.board[S.id];
+   if(current?.action===c.action&&current.owner===c.owner&&current.by===c.by){
+    current.chosen=true;return st;
+   }
    log(st,'you','“'+S.name+': the '+c.label+'.”');
    st.decided.push({stage:'board',situation:S.id,id,label:c.label,tags:o.tags});
    st.board[S.id]={by:c.by,owner:c.owner,action:c.action,label:c.label,impossible:!!c.impossible,chosen:true};
@@ -2578,7 +2735,7 @@
    n.actions=[b.action];n.owner=b.owner;
    const O=b.owner==='w'?w:b.owner==='f'?f:null;
    // Alternatives the same wrestler could reach for if the agreed move will not come.
-   n.backup=b.action==='scheduled_nearfall'?[]:cardsFor(st,n.id).filter(c=>c.action!==b.action&&!c.impossible&&c.owner===b.owner&&!banned(st,c.action)).map(c=>c.action).slice(0,2);
+   n.backup=b.action==='scheduled_nearfall'?[]:boardCards(st,n.id).filter(c=>c.action!==b.action&&!c.impossible&&c.owner===b.owner&&!banned(st,c.action)).map(c=>c.action).slice(0,2);
    if(n.id==='payoff'&&b.action!=='scheduled_nearfall')n.backup.push('scheduled_nearfall');
    n.title=n.id==='opening'?O.short+' gets the early edge with the '+b.label:n.id==='pressure'?O.short+' takes over with the '+b.label:
     n.id==='reversal'?O.short+' comes back with the '+b.label:O?O.short+' hits the '+b.label:'A run of near falls';
@@ -2823,8 +2980,8 @@
   return M;
  };
  // After the bell: the promoter's note is checked and any bonus promised in the room is paid.
- const G=root.OfficeGame,applied=G.applyResult;
- G.applyResult=function(c,fin){
+ const G=root.OfficeGame;
+ G.registerResultStage('agents-room',applied=>function(c,fin){
   const seen=G.S?.history?.some(h=>h.cid===c.id),out=applied(c,fin);
   if(seen)return out;
   const h=G.S?.history?.[0],add=(text,tone)=>{out.push({text,tone});h?.notes?.push(text);};
@@ -2852,6 +3009,6 @@
    add('The scout in row F '+(good?'wrote something down and underlined it':'put the notebook away early')+'.'+(d?' Reputation '+(d>0?'+':'−')+Math.abs(d)+'.':''),Math.sign(d));
   }
   G.save();return out;
- };
+ });
  root.OfficeRoom={agreedSequence,readSequenceOffer,sequenceCandidates,sequenceEvidence,proposalEvidence,negotiationFor,negotiable,DAFT_OWN,DAFT_MORE,daftFor,keepThreads,liveThreads,THREAD_WEEKS,learnable,promoReconciliation,addVow,begin,act,view,options,pitches,sheet,consent,legal,wants,feed,target,bias,verify,agreed,tagsOf,story,boardView,reconcile,banned,SPINE,SITUATIONS,SLOTS,NOTES,VOICE,LINES,DAFT,ROUTE_NAME,AGENT,voice};
 })(typeof window!=='undefined'?window:globalThis);

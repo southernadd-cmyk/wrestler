@@ -343,13 +343,15 @@ function trialBlock(){
  return `<p class="lede">Deliver a 3★ match <b>and</b> meet two of the other three by the end of week 4. Pass, and your backer invests £450.</p><div class="criteria">${trials.map(x=>`<div class="crit ${x[2]?'met':''}"><i>${x[2]?'✓':'○'}</i><span><b>${esc(x[0])}</b><small>${esc(x[1])}</small></span></div>`).join('')}</div><div class="countdown"><b>${left} ${plural(left,'week')}</b><span class="dim">until the backer reviews the stable.</span></div>`;
 }
 function trayItems(){
- const s=S(),out=[],need=G.pending();
+ const s=S(),out=[],need=G.pending(),week=G.officeBrief();
  const errors=G.systemErrors();if(errors.length)out.push({k:'urgent',ic:'!',t:errors.length+' system alert'+(errors.length===1?'':'s'),d:'A simulation extension reported an error. Export your career and review details in Save and load.',go:'game',b:'Review'});
  if(need.length)out.push({k:'urgent',ic:'!',t:`${need.length} ${plural(need.length,'message needs','messages need')} a reply`,d:'You can’t continue until you answer.',go:'inbox',b:'Read'});
  else{const u=s.inbox.filter(m=>!m.read).length;if(u)out.push({k:'',ic:'▸',t:`${u} unread ${plural(u,'message')}`,d:'Reports, results and news from the circuit.',go:'inbox',b:'Read'})}
  if(!s.roster.length)out.push({k:'urgent',ic:'!',t:'Nobody under contract',d:'Sign a headliner, or two cheaper wrestlers.',go:'scouting',b:'Free agents'});
  if(s.card.length)out.push({k:'ok',ic:'✓',t:`${s.card.length} ${plural(s.card.length,'match')} on this week’s card`,d:'Continue takes you to ringside.',go:'fixtures',b:'Fixtures'});
- else if(s.roster.length&&s.offers.length)out.push({k:'',ic:'▸',t:`${s.offers.length} ${plural(s.offers.length,'offer')} on the table, nothing booked`,d:'An unbooked week earns nothing but still costs wages.',go:'offers',b:'Offers'});
+ if(week.today.length)out.push({k:'urgent',ic:'!',t:`${week.today.length} bookable ${plural(week.today.length,'offer')} this week`,d:`${week.unbooked.length} free ${plural(week.unbooked.length,'wrestler')} could work. Offers may compete for the same wrestler.`,go:'offers',b:'Review'});
+ if(week.deadline.length)out.push({k:'urgent',ic:'!',t:`${week.deadline.length} future ${plural(week.deadline.length,'offer')} expire this week`,d:'Decide before the deadline passes.',go:'offers',b:'Review'});
+ if(week.after<0)out.push({k:'urgent',ic:'!',t:'Projected overdraft',d:'After booked purses and weekly costs: '+money(week.after)+'.',go:'offers',b:'Review'});
  for(const w of s.roster){
   if(w.injury)out.push({k:'urgent',ic:'+',t:`${w.short} is injured`,d:`Out for ${w.injury} ${plural(w.injury,'week')}.`,go:'profile',id:w.id,b:'Profile'});
   else if(w.fatigue>=45)out.push({k:'urgent',ic:'!',t:`${w.short} is tired`,d:`Fatigue ${w.fatigue}. Consider rest this week.`,go:'training',b:'Training'});
@@ -362,15 +364,17 @@ function trayItems(){
 }
 function renderDesk(){
  const s=S(),stakes=s.season===1&&s.week<=4;
- const pending=G.pending().length;
+ const pending=G.pending().length,week=G.officeBrief();
  const brief=pending?
   {heading:pending+' '+plural(pending,'decision')+' awaiting reply',why:'Reply before you can advance the week.',go:'inbox',cta:'Review decisions'}:
   !s.roster.length?
   {heading:'Build '+G.normaliseIdentity(s.identity).stable,why:'Sign your first wrestler before accepting bookings.',go:'scouting',cta:'Find talent'}:
+  week.today.length?
+  {heading:week.today.length+' bookable '+plural(week.today.length,'offer')+' this week',why:week.unbooked.length+' available '+plural(week.unbooked.length,'wrestler')+' could earn a purse. Review before the show.',go:'offers',cta:'Review offers'}:
+  week.deadline.length?
+  {heading:week.deadline.length+' future '+plural(week.deadline.length,'offer')+' expire this week',why:'Review the terms before the deadline.',go:'offers',cta:'Review offers'}:
   s.card.length?
   {heading:s.card.length+' '+plural(s.card.length,'match')+' booked',why:'Check the card and prepare for match night.',go:'fixtures',cta:'Review card'}:
-  s.offers.length?
-  {heading:s.offers.length+' '+plural(s.offers.length,'offer')+' available',why:'Consider the terms before advancing the week.',go:'offers',cta:'Review offers'}:
   {heading:'Ready to advance',why:'Use Continue to reach next week and receive new offers.',go:null,cta:null};
  const briefing=`<div class="desk-brief"><div><small>NEXT ACTION</small><b>${esc(brief.heading)}</b><span>${esc(brief.why)}</span></div>${brief.go?`<button class="btn sm" data-go="${brief.go}">${esc(brief.cta)}</button>`:''}</div>`;
  let mission='';
@@ -662,15 +666,10 @@ function renderTraining(){
   const selected=w.id===chosen.id;
   const condition=w.injury?`Injured · ${w.injury} ${plural(w.injury,'week')}`:w.fatigue>=60?'Rest recommended':w.fatigue>=40?'Fatigue building':'Available';
   const line=w.program?`${w.program.type==='camp'?'Residential camp':'Training block'} · ${w.program.left} wk left`:w.training==='rest'?'Rest':w.training==='promo'?'Promo':`${D.TRAINING[w.training]?.name||'Training'} · ${G.INTENSITY[w.intensity||'light']?.name||'Light drills'}`;
-  return `<button type="button" class="train-person ${selected?'selected':''}" data-trainpick="${esc(w.id)}" aria-pressed="${selected}" aria-label="Manage training for ${esc(w.name)}">
-   ${face('wrestler',w.id,w.name)}
-   <span class="train-person-main"><b>${esc(w.name)}</b><small>${esc(line)}</small><small class="${w.injury||w.fatigue>=60?'bad':''}">${esc(condition)}</small></span>
-   <span class="train-person-fatigue"><small>Fatigue ${Math.round(w.fatigue)}</small>${bar(w.fatigue,fatKind(w.fatigue))}</span>
-  </button>`;
- }).join(''):`<div class="empty">Sign a wrestler to begin training.<br><button class="btn sm" data-go="scouting">Free agents</button></div>`;
- const overview=`${figures}<p class="train-context">Select a wrestler to manage their weekly training. Plans continue until you change them.</p>
- <div class="train-roster well" role="group" aria-label="Stable training roster">${people}</div>
- <p class="train-footnote">Condition alerts identify injuries or fatigue of 60+. Sessions with Dennis are shared across the whole stable.</p>${s.trainingReviews?.length?`<div class="train-review-teaser"><b>Last completed week: ${weekLabel(s.trainingReviews.at(-1).a)}</b><p>${money(s.trainingReviews.at(-1).trainingCost||0)} spent on training and promos</p><button class="btn sm" data-trainpane="reports">Read review</button></div>`:''}`;
+  return `<tr class="pick" data-selected="${selected}"><td><button type="button" class="row-pick" data-trainpick="${esc(w.id)}" aria-pressed="${selected}" aria-label="Manage training for ${esc(w.name)}">${face('wrestler',w.id,w.name)} <b>${esc(w.name)}</b></button></td><td>${esc(line)}</td><td>${Math.round(w.fatigue)}</td><td class="${w.injury||w.fatigue>=60?'bad':''}">${esc(condition)}</td></tr>`;
+ }).join(''):'';
+ const overview=`${figures}<div class="train-roster well" aria-label="Stable training roster">${roster.length?`<table class="grid train-grid"><thead><tr><th>Wrestler</th><th>Assignment</th><th>Fatigue</th><th>Condition</th></tr></thead><tbody>${people}</tbody></table>`:'<div class="empty">Sign a wrestler to begin training.<br><button class="btn sm" data-go="scouting">Free agents</button></div>'}</div>
+ <p class="train-footnote">Plans continue until changed. Condition alerts: injury or fatigue of 60+. Dennis’s sessions are shared.</p>${s.trainingReviews?.length?`<div class="train-review-teaser"><b>Last completed week: ${weekLabel(s.trainingReviews.at(-1).a)}</b><p>${money(s.trainingReviews.at(-1).trainingCost||0)} spent on training and promos</p><button class="btn sm" data-trainpane="reports">Read review</button></div>`:''}`;
  const tabs=`<div class="train-tabs" role="group" aria-label="Training view">
   <button type="button" class="btn sm ${trainingPane==='development'?'go':''}" data-trainpane="development" aria-pressed="${trainingPane==='development'}">Wrestler development</button>
   <button type="button" class="btn sm ${trainingPane==='coaches'?'go':''}" data-trainpane="coaches" aria-pressed="${trainingPane==='coaches'}">Coaching staff</button>
@@ -733,12 +732,12 @@ function renderTraining(){
    <div><h3>${esc(w.name)}</h3><p>${esc(w.style||'Wrestler')} · ${status(w)}</p><p>Fatigue ${Math.round(w.fatigue)} ${bar(w.fatigue,fatKind(w.fatigue))}</p></div>
    <button class="btn sm" data-openw="${esc(w.id)}">Full profile</button></div>
    ${attributes}
-   <h3 class="section-h">Weekly training</h3>
+   <div class="train-workbench"><section><h3 class="section-h">Weekly training</h3>
    <div class="train-settings"><label class="field">Focus${focusSelect}</label><label class="field">Intensity${intensitySelect}</label></div>
    <div class="train-effect"><b>${money(G.trainingCost(w))} this week</b><p>${esc(expectation)}</p>${paused?`<p>${esc(trainNote(w))}</p>`:''}</div>
-   <h3 class="section-h">Development programme</h3>${programme}
+   </section><section><h3 class="section-h">Development programme</h3>${programme}
    ${w.prepHistory?.length?`<p class="train-footnote">Last completed: ${esc(D.TRAINING[w.prepHistory[0].focus]?.name||w.prepHistory[0].focus)} · +${w.prepHistory[0].gains} points (${weekLabel(w.prepHistory[0].week)}).</p>`:''}
-   ${trainingAdvicePanel(w)}${sessions}`;
+   </section></div><div class="train-workbench"><section>${trainingAdvicePanel(w)}</section><section>${sessions}</section></div>`;
  }
  paint('s-split s-train',
   win('Stable training',overview,{keep:'train-roster'})+
@@ -887,7 +886,7 @@ function fitNotes(o,w){
 function offerPick(o){
  const s=S(),p=G.P(o.pid);
  const div=D.divisionOf(o.rid);
- const options=s.roster.filter(w=>(!o.wid||o.wid===w.id)&&D.divisionOf(w)===div&&G.availableAt(w,o.eventAbs)&&!G.bookingConflict(w.id,o.rid,o.eventAbs)&&(!o.programme||o.programme.beats.every(b=>G.availableAt(w,b.at)&&!G.bookingConflict(w.id,b.rid,b.at))));
+ const options=G.offerCandidates(o);
  const sel=options.find(w=>w.id===o.talk?.wid)||options.find(w=>w.id===pick[o.id])||options.slice().sort((a,b)=>(D.STYLE_PLAN[b.style]===p.likes)-(D.STYLE_PLAN[a.style]===p.likes)||a.fatigue-b.fatigue)[0];
  if(sel)pick[o.id]=sel.id;
  return {options,sel};
@@ -1004,7 +1003,7 @@ function bizCell(p){
  const v=window.OfficeBusiness?.view(p.id);if(!v)return '';
  const arrow={up:'▲',down:'▼',flat:'▬'}[v.trend],tone=v.tone==='Struggling'?'bad':v.tone==='Hot'?'good':'';
  const f=v.finance,delta=f?`<small class="dim" title="${esc('Last show: gate '+money(f.gate)+', sponsors '+money(f.sponsors)+', production '+money(f.production)+', talent '+money(f.talent)+', big matches '+money(f.marquee)+', savings '+money(f.savings))}"> · Last show ${f.net>=0?'+':''}${money(f.net)}</small>`:'';
- return `<span class="${tone}"><b>${esc(v.tone)}</b> ${arrow}</span><br><span class="dim">Crowd ${v.crowd} (usual ${v.base}) · Buzz ${v.buzz} · ${money(v.money)}</span>${delta}`;
+ return `<span class="${tone}"><b>${esc(v.tone)}</b> <span class="${v.trend==='up'?'good':v.trend==='down'?'bad':''}">${arrow}</span></span><br><span class="dim">Crowd ${v.crowd} (usual ${v.base}) · Buzz ${v.buzz} · ${money(v.money)}</span>${delta}`;
 }
 function renderPromoters(){
  const s=S();
@@ -1125,9 +1124,9 @@ function renderMeeting(oid,wid){
  const pending=!!proposed&&!done;
  const changed=orig.slot!==cur.slot||orig.finish!==cur.finish||orig.fee!==cur.fee||originalStip!==cur.stip;
  const slotN=k=>esc(D.SLOTS[k].name),finN=k=>esc(D.FINISHES[k].name);
- const term=(label,a,b)=>a===b?`<div><dt>${label}</dt><dd>${b}</dd></div>`:`<div class="changed"><dt>${label}</dt><dd><s>${a}</s><b>${b}</b></dd></div>`;
+ const term=(label,a,b)=>`<tr${a===b?'':' class="changed"'}><th scope="row">${label}</th><td>${a}</td><td>${a===b?b:`<b>${b}</b>`}</td></tr>`;
  const chip=pending?['warn','Proposed · unsigned']:!done?['','Original offer']:t.verdict==='agreed'?['good','Accepted terms']:t.verdict==='counter'?['warn','Accepted compromise']:t.verdict==='refused'?['bad','Refused']:['','Original'];
- const deal=`<section class="deal neg-contract${changed?' is-new':''}"><header><small>${pending?'Proposed terms · not yet accepted':'Terms you would sign'}</small><span class="deal-chip ${chip[0]}">${chip[1]}</span></header><dl>${term('Card position',slotN(orig.slot),slotN(cur.slot))}${term('Booked finish',finN(orig.finish),finN(cur.finish))}${originalStip||cur.stip?term('Stipulation',esc(stipName(originalStip)||'None'),esc(stipName(cur.stip)||'None')):''}${term('Appearance fee',money(orig.fee),money(cur.fee))}</dl><p class="neg-contract-note">${pending?'Proposed terms are not accepted yet.':changed?'Accepted changes are highlighted.':'Original invitation.'} Nothing is booked until you sign.</p></section>`;
+ const deal=`<section class="deal neg-contract${changed?' is-new':''}"><header><small>${pending?'Proposed terms · not yet accepted':'Terms you would sign'}</small><span class="deal-chip ${chip[0]}">${chip[1]}</span></header><table class="grid neg-terms-grid"><thead><tr><th>Term</th><th>Original</th><th>Current</th></tr></thead><tbody>${term('Card position',slotN(orig.slot),slotN(cur.slot))}${term('Booked finish',finN(orig.finish),finN(cur.finish))}${originalStip||cur.stip?term('Stipulation',esc(stipName(originalStip)||'None'),esc(stipName(cur.stip)||'None')):''}${term('Appearance fee',money(orig.fee),money(cur.fee))}</tbody></table><p class="neg-contract-note">${pending?'Proposed terms are not accepted yet.':changed?'Accepted changes are highlighted.':'Original invitation.'} Nothing is booked until you sign.</p></section>`;
  const transcript=t.log.map(x=>`<div class="neg-message ${x.who==='You'?'is-you':'is-booker'}">${x.who==='You'?'<span class="neg-avatar-you" aria-hidden="true">YOU</span>':face('booker',p.id,p.voice,'portrait')}<div class="neg-speech"><b>${esc(x.who==='You'?'You':p.voice)}</b><p>${esc(x.text)}</p></div></div>`).join('');
  const ids=`data-oid="${oid}" data-wid="${wid}"`;
  const ask=(id,label,hint)=>`<button class="choice neg-choice" data-talkaction="${id}" ${ids}><b>${label}</b><span>${hint}</span></button>`;
@@ -1167,7 +1166,7 @@ function renderMeeting(oid,wid){
   options=`<section class="neg-verdict ${t.verdict==='refused'?'is-refused':''}"><b>${outcome}</b><p>${esc(t.detail||'')}</p><small>${changed?'Sign the revised offer, sign the original, or leave both unsigned.':'The original offer can still be signed.'}</small></section>`;
  }
  const tradeSummary=t.package?`<section class="neg-trade-summary" aria-label="Negotiated exchange"><b>What you are trading</b><dl><div><dt>You give</dt><dd>${esc(t.package.give)}</dd></div><div><dt>In return</dt><dd>${esc(t.package.get)}</dd></div></dl><small>${pending?'Proposal only — you must accept it before signing.':'Accepted package — sign to book the match.'}</small></section>`:'';
- const response=`<div class="neg-response"><h3>${prompt}</h3>${promoterAdvice}${t.step==='start'?'<p class="neg-tip">Reading or signing the original offer is free. Asking for better terms uses one meeting; failed arguments can reduce promoter trust.</p>':''}<div class="neg-choices">${options}</div></div>`;
+ const response=`<div class="neg-response"><h3>${prompt}</h3>${promoterAdvice}${t.step==='start'?'<p class="neg-tip">Reading or signing the original offer is free. Asking for better terms uses one meeting; failed arguments can reduce promoter trust.</p>':''}<div class="neg-choices"><div class="neg-choice-heading" aria-hidden="true"><span>Response</span><span>Effect / consideration</span></div>${options}</div></div>`;
  const btn=(cls,attrs,label,sub)=>`<button class="btn two ${cls}" ${attrs}><span>${label}</span><small>${sub}</small></button>`;
  const reply=`Reply by ${weekLabel(o.expiresAbs)}`;
  const lastChance=o.expiresAbs===G.abs()?'<p class="neg-deadline-note">Final chance: sign before advancing the week or this invitation and all proposed terms expire.</p>':'';
@@ -1175,17 +1174,17 @@ function renderMeeting(oid,wid){
  const original=done&&changed?btn('',`data-talkbook="${oid}" data-revert="1" ${ids}`,`Sign original · ${money(orig.fee)}`,`${slotN(orig.slot)} · ${finN(orig.finish)}`):'';
  const sign=btn('go',`data-talkbook="${oid}" ${ids}`,done&&changed?'Sign accepted terms':done?'Sign original terms':pending?'Sign original instead':'Sign as offered',`${pending?money(orig.fee):money(cur.fee)} · ${pending?slotN(orig.slot):slotN(cur.slot)} · ${pending?finN(orig.finish):finN(cur.finish)}`);
  d.innerHTML=`<header class="tbar"><h2 id="office-dialog-title">Speaking with ${esc(p.voice)}</h2><span class="note">${esc(p.name)}</span></header>
- <div class="neg-intro"><span><b>${esc(w.name)}</b> versus <b>${esc(f.name)}</b></span><span>${reply}</span></div>
+ <div class="neg-intro"><span><b>${esc(w.name)}</b> versus <b>${esc(f.name)}</b></span><span>Meetings left: ${S().focus} / 2 · ${reply}</span></div>
  ${lastChance}
  <div class="neg-layout">
   <section class="neg-main" aria-label="Conversation with ${esc(p.voice)}">
    <div class="neg-section-header"><b>Conversation</b><span>${esc(p.desc)} · Trust ${p.trust}</span></div>
-   ${promoterPriorities}
    <div class="neg-transcript well" role="log" aria-label="Negotiation history" aria-live="off">${transcript}</div>
    ${response}
   </section>
   <aside class="neg-aside" aria-label="Booking terms">
    <details class="neg-terms"${phoneLayout()?'':' open'}><summary>${pending?'Proposed terms (not agreed)':changed?'Accepted contract terms':'Original contract terms'}</summary>${deal}</details>
+   ${promoterPriorities}<div class="neg-trust"><b>Promoter trust ${p.trust} / 100</b>${bar(p.trust,p.trust<30?'danger':p.trust>=65?'':'warn')}</div>
    ${tradeSummary}
    <p class="neg-meeting-note">${t.step==='start'?'No meeting used yet':`Meeting used · ${S().focus} left this week`}. ${t.cost?`Promoter trust lost here: −${t.cost}. `:''}The promoter decides the winner; this cannot be reversed by negotiation.</p>
   </aside>
@@ -1240,13 +1239,21 @@ function logList(log){return `<ol class="fulllog">${(log||[]).map(l=>`<li class=
 /* ---------- continue ---------- */
 function proceed(){
  const s=S();
+ if(s.after?.autonomous&&resumeNight())return;
+ OfficeTerritory.reconcileOrdinaryTitles();
  if(G.pending().length){inboxFilter='action';openMsg=G.pending()[0].id;go('inbox',phoneLayout()?openMsg:null);toast('Reply to the messages marked in red first.');return}
- if(s.card.length){startNight();return}
+ if(s.card.length){
+  const week=G.officeBrief();
+  if(week.today.length||week.deadline.length){
+   dialog('Start match night?',`<p>${s.card.length} ${plural(s.card.length,'match')} booked. This show will advance the week when finished.</p><p>${week.today.length} additional bookable current-week ${plural(week.today.length,'offer')} and ${week.deadline.length} future ${plural(week.deadline.length,'offer')} expiring this week remain.</p><p>Projected bank after signed purses and costs: <b>${money(week.after)}</b>.</p>`,[['Review offers','review-week-offers'],['Start match night','confirm-start-night','go']]);return;
+  }
+  startNight();return;
+ }
  if(!s.roster.length&&s.week===1){go('scouting');toast('Sign a wrestler first.');return}
  // An empty week costs real money and an opportunity. Show the consequences before advancing.
  const cost=G.wages()+G.overhead()+G.trainingBill();
- const outstanding=s.offers.filter(o=>o.eventAbs===G.abs()).length;
- dialog('Advance without a booking?',`<p>No matches are booked this week. You will earn <b>£0 in match purses</b> and pay an estimated <b>${money(cost)}</b> in wages, overheads and training.</p><p>Your bank is projected to move from <b>${money(s.cash)}</b> to <b>${money(s.cash-cost)}</b>.</p><p>${outstanding?outstanding+' current-week '+plural(outstanding,'offer')+' may expire. ':''}Advancing uses up this week of the season and any active sponsor trial.</p>`,[['Review offers','review-week-offers'],['Advance anyway','confirm-empty-week','red']]);
+ const week=G.officeBrief(),outstanding=week.today.length+week.deadline.length;
+ dialog('Advance without a booking?',`<p>No matches are booked this week. You will earn <b>£0 in match purses</b> and pay an estimated <b>${money(cost)}</b> in wages, overheads and training.</p><p>Your bank is projected to move from <b>${money(s.cash)}</b> to <b>${money(s.cash-cost)}</b>.</p><p>${outstanding?outstanding+' bookable '+plural(outstanding,'offer')+' will be lost or expire. ':''}Advancing uses up this week of the season and any active sponsor trial.</p>`,[['Review offers','review-week-offers'],['Advance anyway','confirm-empty-week','red']]);
  return;
  toast(`Week ${s.week}. ${s.offers.length} ${plural(s.offers.length,'offer')} on the table.`);
 }
@@ -1257,9 +1264,9 @@ function gameOver(){
 /* ======================= MATCH NIGHT ======================= */
 const NIGHT_STORE='the-office-v23-match'; // same key: preserve existing mid-match saves
 function persistNight(){
- if(!night?.queue)return;
+ if(!night?.queue||G.saveStatus().ok===false)return;
  try{const m=night.M?{...night.M,rState:night.M.r?.getState?.()}:null;
- localStorage.setItem(NIGHT_STORE,JSON.stringify({queue:night.queue,i:night.i,speed:night.speed,results:night.results,before:night.before||null,resultHTML:night.stage==='result'?night.resultHTML||null:null,plan:night.plan,promo:night.promo,mouth:night.mouth||null,segment:night.segment||null,seg:night.seg||null,signing:night.signing||null,after:night.after||null,afterReady:night.afterReady||null,stage:night.stage||'prep',M:m,past:night.past||[]}));
+ localStorage.setItem(NIGHT_STORE,JSON.stringify({careerSeed:S().careerSeed,period:night.period??night.before?.abs??G.abs(),queue:night.queue,i:night.i,speed:night.speed,results:night.results,before:night.before||null,resultHTML:night.stage==='result'?night.resultHTML||null:null,plan:night.plan,promo:night.promo,mouth:night.mouth||null,segment:night.segment||null,seg:night.seg||null,signing:night.signing||null,after:night.after||null,afterReady:night.afterReady||null,stage:night.stage||'prep',M:m,past:night.past||[]}));
  }catch(e){console.warn('Match autosave failed',e)}
 }
 function clearNight(){try{localStorage.removeItem(NIGHT_STORE)}catch(e){}}
@@ -1268,14 +1275,19 @@ function openTV(){tvPreviousFocus=document.activeElement;clearToast();$('#tv').h
 function closeTVFocus(){$('#app').inert=false;$('#tv').removeAttribute('tabindex');if(tvPreviousFocus?.isConnected)tvPreviousFocus.focus();tvPreviousFocus=null}
 function resumeNight(){
  let saved=null;try{saved=JSON.parse(localStorage.getItem(NIGHT_STORE)||'null')}catch(e){}
- // After the last match the card is empty, but a post-match segment still waiting for its last word comes back.
- const afterOpen=saved?.stage==='after'&&!!saved.after; // Both live and completed post-bell screens must resume, even when the card is empty.
- const resultOpen=saved?.stage==='result'&&!!saved.resultHTML;
- if(!saved||!Array.isArray(saved.queue)||(!S()?.card?.length&&!afterOpen&&!resultOpen))return false;
+ saved=G.recoverNight(saved);
+ if(!saved){clearNight();return false;}
+ const afterOpen=saved?.stage==='after'&&!!saved.after;
+ const resultOpen=saved.stage==='result'&&!!saved.resultHTML;
  night={...saved,paused:true};
  if(afterOpen){openTV();showAfter();return true}
- if(resultOpen){openTV();$('#tv').innerHTML=saved.resultHTML;return true}
- if(night.i>=night.queue.length){endNight();return true}
+ if(resultOpen){openTV();$('#tv').innerHTML=saved.resultHTML;
+  // Old result snapshots may not yet have resolved the autonomous opening.
+  const ready=night.afterReady;
+  if(!night.after&&ready)night.after=OfficeAfter.prepareAutonomous(ready.c,ready.fin,ready.plan);
+  if(night.after?.required&&night.after.stage!=='done')return showAfter(),true;
+  return true}
+ if(night.stage==='recovered-result'||night.i>=night.queue.length){openTV();$('#tv').innerHTML='<div class="strip"><b>Show recovered</b></div><div class="stage"><p>The completed matches are already recorded in your career. No match will be paid or played twice.</p></div><div class="tv-foot"><button class="btn go" data-tv="done">Finish show</button></div>';return true;}
  openTV();
  if(saved.stage==='live'&&saved.M){
   const restored=Mx.restore(saved.M);
@@ -1287,7 +1299,8 @@ function resumeNight(){
 }
 const SPEED={slow:{line:2600,pause:1100},normal:{line:1500,pause:750},fast:{line:520,pause:260},skip:{line:0,pause:0}};
 function startNight(){
- night={queue:S().card.slice().sort((a,b)=>D.SLOTS[a.slot].rank-D.SLOTS[b.slot].rank).map(c=>c.id),i:0,speed:night?.speed||'normal',results:[],before:OfficeNightReport.capture(S())};
+ if(S().after?.autonomous&&resumeNight())return;
+ night={period:G.abs(),queue:S().card.slice().sort((a,b)=>D.SLOTS[a.slot].rank-D.SLOTS[b.slot].rank).map(c=>c.id),i:0,speed:night?.speed||'normal',results:[],before:OfficeNightReport.capture(S())};
  openTV();night.stage='prep';prep();persistNight();
 }
 function current(){return S().card.find(c=>c.id===night.queue[night.i])}
@@ -1297,7 +1310,7 @@ function prep(){
  // v3.6: match night opens backstage. The game plan is the first thing Dennis asks about.
  const c=current();if(!c)return endNight();
  const w=G.W(c.wid);
- night.plan=night.plan&&night.plan.cid===c.id?night.plan:{cid:c.id,game:D.STYLE_PLAN[w.style],leash:w.psych>=75&&w.ego<75?'free':'script',talk:'none'};
+ night.plan=night.plan&&night.plan.cid===c.id?night.plan:{cid:c.id,game:D.STYLE_PLAN[w.style],leash:w.psych>=75&&w.ego<75?'free':'script',talk:'none',structureSelected:false};
  return showMeeting();
 }
 
@@ -1319,11 +1332,6 @@ function cornerPicker(c,w,f){
 }
 
 /* ---------- after the bell (v0.3.20) ---------- */
-function afterPicker(c,w,f){
- if(!window.OfficeAfter)return '';
- const on=night.plan?.after||'none';
- return `<h3 class="section-h after-h">After the bell</h3><p class="dim">${esc(OfficeRoom.AGENT)}: “And when it’s over? Decide now. They need to know before they go out.”</p><div class="picks after-picks">${OfficeAfter.plans(c,w,f).map(o=>`<button class="decision-option${o.id===on?' on':''}" data-afterplan="${esc(o.id)}" aria-pressed="${o.id===on}"><b>${esc(o.label)}</b><span>${esc(o.hint)}</span>${tagChips(o.tags)}</button>`).join('')}</div>`;
-}
 function afterNext(){const more=night.i<night.queue.length;return `<button class="btn go" data-tv="${more?'next':'done'}">${more?'Next match':'Finish show'}</button>`}
 function showAfter(){
  const st=night.after;if(!st)return night.i<night.queue.length?prep():endNight();
@@ -1331,9 +1339,10 @@ function showAfter(){
  const v=OfficeAfter.view(st);night.stage='after';
  const entries=v.log.map(e=>({who:e.who,side:e.side==='stage'?'c':e.side,text:e.text}));
  const cons=v.stage==='done'&&v.cons.length?`<section class="after-consequences" aria-label="Consequences"><h3 class="section-h">Consequences</h3><ul class="cons">${v.cons.map(x=>`<li class="${x.tone>0?'up':x.tone<0?'down':''}">${esc(x.text)}</li>`).join('')}</ul></section>`:'';
- const decide=v.stage==='mic'?`<div class="decide2"><h3 class="section-h">${esc(v.title)}</h3><p class="lede">${esc(v.ask)}</p>${pickCards(v.options,'aftermic')}</div>`:'';
- const middle=`<b class="fin">${esc(v.plan==='none'?'Straight to the microphone':v.planLabel)}</b><span>${esc(p?.venue||'')}</span>`;
- $('#tv').innerHTML=`<div class="strip"><b>${esc(p?.name||'')}: after the bell</b><span>${esc(w?.name||'')} v ${esc(f?.name||'')}</span><span class="r">Match ${night.i} of ${night.queue.length}</span></div><div class="stage screen s-back s-after${v.stage==='done'?' is-done':''}">${win('After the bell',matchupBar({},w,f,middle)+sceneLog(entries,'afterTalk',w,f,p?.id)+decide+cons,{h:'h3',body:'tight'})}</div><div class="tv-foot"><span class="dim">${esc(v.stage==='mic'?'The microphone is live.':'The crowd starts filing out.')}</span>${v.stage==='done'?afterNext():''}</div>`;
+ // The first call is the angle, made with the result known; then the microphone.
+ const decide=['angle','follow','mic'].includes(v.stage)?`<div class="decide2"><h3 class="section-h">${esc(v.title)}</h3><p class="lede">${esc(v.ask)}</p>${pickCards(v.options,v.stage==='angle'?'afterangle':v.stage==='follow'?'afterfollow':'aftermic')}</div>`:'';
+ const middle=`<b class="fin">${esc(v.stepLabel)}</b><span>${esc(v.stage==='angle'?(p?.venue||''):v.plan==='none'?'No further action':v.planLabel)}</span>`;
+ $('#tv').innerHTML=`<div class="strip"><b>${esc(p?.name||'')}: after the bell</b><span>${esc(w?.name||'')} v ${esc(f?.name||'')}</span><span class="r">Match ${night.i} of ${night.queue.length}</span></div><div class="stage screen s-back s-after${v.stage==='done'?' is-done':''}">${win('After the bell',matchupBar({},w,f,middle)+sceneLog(entries,'afterTalk',w,f,p?.id)+decide+cons,{h:'h3',body:'tight'})}</div><div class="tv-foot"><span class="dim">${esc(v.stage==='angle'?'The bell has gone. Nobody has left the ring.':v.stage==='follow'?'The situation is unresolved.':v.stage==='mic'?'The microphone is live.':'The crowd starts filing out.')}</span>${v.stage==='done'?afterNext():v.cons.length?`<span class="dim" role="status">${esc(v.cons.at(-1).text)}</span>`:''}</div>`;
  scrollTalk('afterTalk');persistNight();
 }
 
@@ -1359,12 +1368,13 @@ function showSigning(){
 function showSegmentPick(c,w,f,p){
  night.stage='segpick';
  const SG=window.OfficeSegments;
- const body=matchupBar(c,w,f,'<b class="fin">What kind of segment?</b>')+`<div class="decide2"><h3 class="section-h">Before the match</h3><p class="lede">${esc(OfficeRoom.AGENT)}: “${esc(SG.advice(c,w,f))}”</p>${pickCards(SG.menu(c,w,f,p),'segment')}</div>`;
- $('#tv').innerHTML=strip(c,'microphone time')+'<div class="stage screen s-back">'+win('The segment',body,{h:'h3',body:'tight'})+'</div><div class="tv-foot"><span class="dim">Not every segment needs two people talking.</span></div>';
+ const body=matchupBar(c,w,f,'<b class="fin">Mic '+esc(w.mic)+' v '+esc(f.mic)+'</b>')+`<div class="decide2"><h3 class="section-h">Before the match</h3><p class="lede">${esc(OfficeRoom.AGENT)}: “${esc(SG.advice(c,w,f))}”</p>${deskTable(SG.menu(c,w,f,p),'segment',w,f,p)}</div>`;
+ $('#tv').innerHTML=strip(c,'microphone time')+'<div class="stage screen s-back s-promo">'+win('The segment',body,{h:'h3',body:'tight'})+'</div><div class="tv-foot"><span class="dim">Not every segment needs two people talking.</span></div>';
  persistNight();
 }
-function showSegment(loadedBanks){
+function showSegment(loadedBanks,previousPosition){
  const c=current();if(!c)return endNight();
+ const choicePosition=previousPosition===undefined?(night.stage==='segment'?decisionScroll('s-promo'):null):previousPosition;
  const w=G.W(c.wid),f=G.F(c.rid),p=G.P(c.pid),SG=window.OfficeSegments,type=night.segment.type;
  if(!night.seg||night.seg.cid!==c.id||night.seg.type!==type){
   // A solo promo or a grilling speaks in the wrestler's own words: fetch their bank first.
@@ -1375,7 +1385,7 @@ function showSegment(loadedBanks){
    const id=window.OfficePromoIdentity?.bankId?.(w)||w.id;
    Promise.resolve(window.OfficePromoBanks?.load([id])||[]).catch(()=>[]).then(banks=>{
     if(n.segLoading!==token)return;delete n.segLoading;
-    if(night===n&&n.stage==='segment'&&current()?.id===cid&&n.segment?.type===type)showSegment(banks);
+    if(night===n&&n.stage==='segment'&&current()?.id===cid&&n.segment?.type===type)showSegment(banks,choicePosition);
    });return;
   }
   night.seg=SG.begin(type,c,w,f,p,{banks:loadedBanks||[]});
@@ -1387,9 +1397,9 @@ function showSegment(loadedBanks){
  const reconciliation=v.stage==='done'&&v.result.promise?OfficeRoom.promoReconciliation(night.plan?.sheet,v.result,w,f,c.finish):null;
  const decide=v.stage==='done'?`<div class="decide2"><h3 class="section-h">${esc(v.heading)}</h3><p class="lede"><b>${esc(v.result.reaction)}</b> ${esc(v.result.hook)}</p>${reconciliation?`<p class="dim"><b>${esc(OfficeRoom.AGENT)} — ${esc(reconciliation.status)}:</b> ${esc(reconciliation.reason)}</p>`:''}</div>`:
   `<div class="decide2"><h3 class="section-h">${esc(v.heading)} <small>${v.round+1} of ${v.total}</small></h3><p class="lede">${esc(v.help)}</p>${pickCards(v.options,'seg')}</div>`;
- $('#tv').innerHTML=strip(c,'microphone time')+'<div class="stage screen s-back">'+win(v.name+': '+w.short+(v.type==='ambush'?' and ':' before facing ')+f.short,matchupBar(c,w,f,middle)+sceneLog(entries,'segTalk',w,f,p.id)+decide,{h:'h3',body:'tight'})+'</div>'+
+ $('#tv').innerHTML=strip(c,'microphone time')+'<div class="stage screen s-back s-promo">'+win(v.name+': '+w.short+(v.type==='ambush'?' and ':' before facing ')+f.short,matchupBar(c,w,f,middle)+sceneLog(entries,'segTalk',w,f,p.id)+decide,{h:'h3',body:'tight'})+'</div>'+
   `<div class="tv-foot"><span class="dim">${esc(v.stage==='done'?'That is the segment.':'Every choice says what it risks.')}</span>${v.stage==='done'?'<button class="btn go" data-tv="bell">Ring the bell</button>':`<span class="dim">${esc(v.heading)}</span>`}</div>`;
- scrollTalk('segTalk');persistNight();
+ scrollTalk('segTalk',!choicePosition);restoreDecisionScroll('s-promo',choicePosition);persistNight();
 }
 
 /* ---------- the mouthpiece (v0.3.25) ---------- */
@@ -1399,7 +1409,7 @@ function showMouthpiece(c,w,f,p,talkers){
   ...talkers.map(x=>({id:x.id,label:x.short+' does the talking',hint:'Mic '+x.mic+' against '+w.short+'’s '+w.mic+'. '+(x.refuse||x.note||'')+(x.ego?' '+x.ego:''),tags:x.refuse?['Refuses']:['Better talker','Builds a bond',...(x.ego?['Ego risk']:[]),'They will mock it']}))]
   .filter(o=>!/Refuses/.test(o.tags.join()));
  const body=matchupBar(c,w,f,'<b class="fin">Who talks?</b>')+`<div class="decide2"><h3 class="section-h">Who has the microphone?</h3><p class="lede">${esc(OfficeRoom.AGENT)}: “${esc(w.short)} isn’t the best talker in the stable. Do we send somebody out to do it for them?”</p>${pickCards(opts,'mouth')}</div>`;
- $('#tv').innerHTML=strip(c,'microphone time')+'<div class="stage screen s-back">'+win('Before the promo',body,{h:'h3',body:'tight'})+'</div><div class="tv-foot"><span class="dim">A mouthpiece speaks; the wrestler is held to it.</span></div>';
+ $('#tv').innerHTML=strip(c,'microphone time')+'<div class="stage screen s-back s-promo">'+win('Before the promo',body,{h:'h3',body:'tight'})+'</div><div class="tv-foot"><span class="dim">A mouthpiece speaks; the wrestler is held to it.</span></div>';
  persistNight();
 }
 
@@ -1409,7 +1419,23 @@ function signatureText(w){const A=window.OfficeMatch?.GRAPH?.A||{},list=(D.PROFI
  return list.length?' Known for: '+list.join(', ')+'.':'';}
 function beatLabel(x){if(x.startsWith('outcome_')){const k=x.slice(8);return 'finish: '+(FINISH_WORDS[k]||k.replace(/_/g,' '));}
  const n=window.OfficeMatch?.GRAPH?.A?.[x];if(n?.name)return n.counterOf?'reversal of the '+n.name:n.blockOf?'blocked '+n.name:n.name;return x.replace(/_/g,' ');}
-function scrollTalk(id){const el=document.getElementById(id);if(el)el.scrollTop=el.scrollHeight;if(phoneLayout())$('#tv').scrollTop=0}
+function scrollTalk(id,resetViewport=true){const el=document.getElementById(id);if(el)el.scrollTop=el.scrollHeight;if(resetViewport&&phoneLayout())$('#tv').scrollTop=0}
+// The scroll owner changes with screen size: the viewport, stage, window body
+// or choice pane. Capture all of them before replacing the conversation DOM.
+function decisionScrollNodes(stage){
+ const tv=$('#tv'),screen=tv?.querySelector('.'+stage),panel=screen?.querySelector('.decide2');
+ if(!panel)return null;
+ return {tv,stage:screen,win:panel.closest('.win'),body:panel.closest('.wbody'),panel,context:screen.querySelector('.promo-context')};
+}
+function decisionScroll(stage){
+ const nodes=decisionScrollNodes(stage);if(!nodes)return null;
+ return Object.fromEntries(Object.entries(nodes).map(([key,node])=>[key,node?.scrollTop||0]));
+}
+function restoreDecisionScroll(stage,position){
+ if(!position)return;const nodes=decisionScrollNodes(stage);if(!nodes)return;
+ // Native scrollTop clamps to the available space when the next round is shorter.
+ for(const [key,node] of Object.entries(nodes))if(node)node.scrollTop=position[key]||0;
+}
 function tagChips(tags){
  // What an option will do, at a glance: green helps, red costs, amber is a risk or a gamble.
  const cls=t=>/▲ or ▼|Gamble|risk|Risk|Risky|stake|if |Unlikely|booked|Will not work|either way|loses clean/.test(t)?'warn':/▼|−£|Shorter|Limits|No promo/.test(t)?'down':/▲|\+£|Safe|Safer|Better|Wins|Builds|Steady/.test(t)?'up':'';
@@ -1424,12 +1450,77 @@ function sceneLog(entries,id,w,f,pid){
   const sharp=e.kind==='objection'||e.kind==='fluff'||e.kind==='uneven';
   return `<div class="bub ${pos}${sharp?' sharp':''}${pos==='c'?' aside':''}">${pic?`<span class="pf">${pic}</span>`:''}<div class="say">${e.who&&pos!=='c'&&pos!=='you'?`<small>${esc(e.who)}</small>`:''}<p>${esc(e.text)}${swing}</p></div></div>`;
  };
- return `<div class="scene" id="${id}" tabindex="0" aria-label="Conversation">${entries.map(row).join('')}</div>`;
+ const compact=['roomTalk','micTalk','segTalk'].includes(id);
+ if(!compact)return `<div class="scene" id="${id}" tabindex="0" aria-label="Conversation">${entries.map(row).join('')}</div>`;
+ // The latest exchange is on the desk. Earlier dialogue is available without
+ // taking up a permanent scrolling column or hiding the active decisions.
+ const recent=entries.slice(-2),history=entries.slice(0,-2);
+ return `<div class="scene desk-dialogue" id="${id}" aria-label="Conversation">${history.length?`<details class="dialogue-history"><summary>Earlier conversation (${history.length})</summary><div class="dialogue-history-lines">${history.map(row).join('')}</div></details>`:''}<div class="dialogue-current">${recent.map(row).join('')}</div></div>`;
 }
 function pickCards(options,attr,compact){
  // In the duel there are five options at once, so hints are cut to their first sentence.
  const brief=t=>compact?String(t||'').split(/(?<=[.!?])\s/)[0]:t;
  return `<div class="picks${compact?' five':''}">${options.map(o=>`<button class="decision-option" data-${attr}="${esc(o.id)}"><b>${esc(o.label)}</b>${o.hint?`<span>${esc(brief(o.hint))}</span>`:''}${tagChips(o.tags)}</button>`).join('')}</div>`;
+}
+function deskTable(options,attr,w,f,p,approachOnly=false){
+ const planning=attr==='room',promo=attr==='mic',seg=attr==='segment';
+ const riskLabels=['Safe','Steady','Risky','Very risky'];
+ const cols=planning?(approachOnly?[]:[w.short,f.short,'Sheet']):promo?['Risk','Crowd','Rivalry','Cred. ',p?.name?.split(' ')[0]||'Promoter','Promise']:seg?['Risk','Details']:['Effects'];
+ const sign=t=>/▲|Wins the crowd|Stokes the rivalry|Builds credibility/.test(t)?'up':/▼/.test(t)?'down':'';
+ // A cell is {label, inner, empty}; columns are decided after every row is built.
+ const cell=(a,label)=>({label,inner:a.map(t=>`<span class="${sign(t)}">${esc(t)}</span>`).join(' · '),empty:!a.length});
+ const rows=options.map(o=>{
+  let tags=[...(o.tags||[])],cells=[];
+  const take=fn=>{const a=tags.filter(fn);tags=tags.filter(t=>!fn(t));return a;};
+  if(planning&&!approachOnly){
+   for(const x of [w,f])cells.push(cell(take(t=>t.startsWith(x.short+' ')&&/[▲▼]/.test(t)).map(t=>t.slice(x.short.length).trim()),x.short));
+   cells.push(cell(take(t=>/layout|running order|Changes |Keeps |finish|Limits the match|objective|sequence|called spots/i.test(t)),'Sheet'));
+  }else if(promo||seg){
+   const risk=take(t=>riskLabels.includes(t))[0],r=riskLabels.indexOf(risk);
+   cells.push({label:'Risk',inner:r<0?'':`<span class="risk-pips risk-${r}" title="${risk}" aria-label="${risk}">${'●'.repeat(r+1)}${'○'.repeat(3-r)}</span>`,empty:r<0});
+   if(promo){
+    for(const [label,re] of [['Crowd',/Wins the crowd|Big swing either way|Small gain|Crowd [▲▼]/i],['Rivalry',/Stokes the rivalry|Rivalry [▲▼]/i],['Cred.',/Builds credibility/i],[cols[4],null],['Promise',/Promise|Names the finisher|match strip|booked|Unlikely|Safe bet/i]]){
+     const a=take(t=>re?re.test(t):t.startsWith(cols[4]+' ')&&/[▲▼]/.test(t));
+     cells.push(cell(a.map(t=>t==='Wins the crowd'||t==='Stokes the rivalry'||t==='Builds credibility'?'▲':t.startsWith(cols[4]+' ')?t.slice(cols[4].length).trim():t),label));
+    }
+   }else cells.push(cell(take(()=>true),'Details'));
+  }else if(!planning)cells.push(cell(take(()=>true),'Effects'));
+  return {o,tags,cells};
+ });
+ // A column earns its place only when most options use it. Columns that are
+ // empty everywhere are dropped; sparse ones fold into the response as a tag.
+ // Planning responses always read as tiles: every effect is a tag on its option.
+ const keep=cols.map((_,c)=>!planning&&rows.filter(r=>!r.cells[c].empty).length*2>rows.length);
+ return `<div class="well desk-table"><table class="grid"><thead><tr><th>#</th><th>${planning?'Response':promo?'Line':'Choice'}</th>${cols.filter((_,c)=>keep[c]).map(x=>`<th>${esc(x)}</th>`).join('')}</tr></thead><tbody>${rows.map(({o,tags,cells},i)=>{
+  const folded=cells.filter((x,c)=>!keep[c]&&!x.empty).map(x=>`<span class="desk-fold"><span class="desk-fold-label">${esc(x.label.trim())}</span> ${x.inner}</span>`);
+  return `<tr class="pick"><td class="desk-index">${i+1}</td><td class="wrap desk-response"><button class="row-pick decision-option" data-${attr}="${esc(o.id)}"><b>${esc(o.label)}</b>${o.hint?`<small>${esc(o.hint)}</small>`:''}${tags.length||folded.length?`<small class="desk-effects">${[...tags.map(t=>{const m=t.match(/^(.*?)s*([▲▼].*)$/);return m&&m[1]?`<span class="desk-fold"><span class="desk-fold-label">${esc(m[1])}</span> <span class="${sign(t)}">${esc(m[2])}</span></span>`:`<span class="desk-fold"><span class="${sign(t)}">${esc(t)}</span></span>`}),...folded].join(' ')}</small>`:''}</button></td>${cells.filter((_,c)=>keep[c]).map(x=>`<td class="desk-effect" data-label="${esc(x.label)}">${x.empty?'–':x.inner}</td>`).join('')}</tr>`;
+ }).join('')}</tbody></table></div>`;
+}
+function deskTranscript(entries,id,w,f){
+ return `<div class="scene well desk-transcript" id="${id}" aria-label="Full conversation">${entries.map(e=>`<div class="desk-line ${esc(e.side||'')}"><b>${esc(e.who||(e.side==='w'?w.short:e.side==='f'?f.short:e.side==='agent'?'Dennis':e.side==='you'?'You':e.side==='host'?'Host':''))}</b><span>${esc(e.text||e.line||'')}</span><span class="${e.swing>0?'up':e.swing<0?'down':''}" ${e.swing?'title="Change towards your wrestler"':''}>${e.swing?(e.swing>0?'▲':'▼')+Math.abs(e.swing):''}</span></div>`).join('')}</div>`;
+}
+function momentumShape(id,windows=[],minutes){
+ // Draw the actual timing windows, not a fictional momentum prediction.
+ const defaults=id==='traditional'?OfficeSheets.TRADITIONAL_WINDOWS:OfficeSheets.STRUCTURES.create({id,lead:'w'}).objectives;
+ const phases=defaults.map((d,i)=>({name:windows[i]?.name||d.name||d.title,window:windows[i]?.window||d.window}));
+ const labels=phases.map(r=>r.name+' '+Math.round(r.window[0]*100)+'–'+Math.round(r.window[1]*100)+'%').join('; ');
+ const compact=!!minutes;
+ if(compact)return `<svg class="momentum-shape" viewBox="0 0 240 48" preserveAspectRatio="none" role="img" aria-label="${esc('Planned timing windows: '+labels+' · '+minutes+' minutes')}">${phases.map((r,i)=>`<rect x="${5+230*r.window[0]}" y="${3+i*11}" width="${230*(r.window[1]-r.window[0])}" height="8" fill="var(--gold)"><title>${esc(r.name)}</title></rect>`).join('')}</svg>`;
+ return `<svg class="momentum-shape" viewBox="0 0 240 106" preserveAspectRatio="xMidYMid meet" role="img" aria-label="${esc('Planned timing windows: '+labels+(minutes?' · '+minutes+' minutes':''))}">${[0,.25,.5,.75,1].map(t=>`<path d="M${5+t*230} 2V104" stroke="var(--well-line)" stroke-dasharray="2 3"/>`).join('')}${phases.map((r,i)=>`<text x="5" y="${12+i*25}" fill="var(--white)" font-size="10">${esc(r.name)}</text><rect x="${5+230*r.window[0]}" y="${15+i*25}" width="${230*(r.window[1]-r.window[0])}" height="8" fill="var(--gold)"><title>${esc(r.name)}: ${Math.round(r.window[0]*100)}–${Math.round(r.window[1]*100)}%</title></rect>`).join('')}</svg>`;
+}
+function matchDeskSheet(st,v,c,w,f,p,selected,structurePicked,finishLine){
+ const rows=OfficeRoom.boardView(st),minutes=st.sheet?.minutes||Math.max(5,c.minutes+(st.fx.minutes||0)),named=rows.filter(r=>r.current&&!/call this objective in the ring/i.test(r.current)).length;
+ const route=v.structureBrief?.route||OfficeRoom.ROUTE_NAME[st.lockRoute||st.board?.finish?.route]||'Not selected';
+ const approach=st.game?D.PLANS[st.game]?.name||st.game:'Not selected';
+ const structure=selected==='traditional'?'Traditional':OfficeSheets.STRUCTURES.catalogue().find(x=>x.id===selected)?.label||selected;
+ const details=v.agreed.filter(x=>!x.startsWith('Structure: ')&&!x.startsWith('Finish: ')&&!rows.some(r=>x.startsWith(r.name+': '))&&x!==approach);
+ const rail=['Structure','Approach','Finish & spots','Backstage','Sign'],index=!structurePicked?0:st.stage==='plan'?1:st.stage==='board'?2:st.stage==='scene'?3:4;
+ return {rail:`<nav class="desk-rail" aria-label="Planning stage">${rail.map((x,i)=>i<index&&(i===0||night.plan.roomCheckpoints?.[i])?`<button type="button" class="complete" data-planback="${i}" title="Return to ${esc(x)}">${i+1} ${x} ✓</button>`:`<span ${i===index?'aria-current="step"':''} class="${i<index?'complete':i===index?'active':''}">${i+1} ${x}${i<index?' ✓':''}</span>`).join('')}</nav>`,
+ sheet:`<aside class="paper match-desk-sheet"><h3 class="desk-title">Match sheet</h3><details class="sheet-mobile"><summary>${named} of ${rows.length} named · ${st.stage==='done'?'Signed':st.stage==='review'?'Ready to review':esc(rail[index])}</summary><div class="sheet-mobile-body"></div></details><div class="sheet-body"><small>Booked by ${esc(p.name)} (locked)</small><h3>${esc(finishLine||D.FINISHES[c.finish]?.name||c.finish)}</h3><p>${esc(D.SLOTS[c.slot].name)} · ${minutes} minutes${c.stip?' · '+esc(stipName(c.stip)):''}</p><b>${structurePicked?esc(structure):'Choose a structure'}${v.structureBrief?' · '+esc(v.structureBrief.lead)+' leads':''}</b><p>${esc(approach)}</p>${structurePicked?momentumShape(selected,rows,minutes):''}<ol class="desk-objectives">${rows.map(r=>`<li class="${st.structureTalk?.objective===r.slot&&st.stage==='scene'?'active':''}"><b>${esc(r.name)}</b><span>${esc(r.current||'Not agreed')}${r.actor==='w'?' · '+esc(w.short):r.actor==='f'?' · '+esc(f.short):''}</span></li>`).join('')}</ol><p class="desk-finish"><b>Finish:</b> ${esc(route)}</p>${details.length?`<p class="desk-notes">${details.map(esc).join(' · ')}</p>`:''}${v.structureBrief?.discussion?`<p>${esc(v.structureBrief.discussion)}</p>`:''}</div></aside>`};
+}
+function crowdBroadcast(v,w,f){
+ const entries=v.log.filter(e=>e.swing),max=Math.max(1,...entries.map(e=>Math.abs(e.swing))),m=v.meter;
+ return `<section class="well crowd-broadcast" aria-label="Crowd scoreboard"><div class="broadcast-meter"><div>${face('wrestler',w.id,w.name)}<b>${esc(w.short)}</b></div><div class="crowd-axis" role="img" aria-label="${esc(v.meterWord)}"><i class="${m>=0?'towards':'away'}" style="width:${Math.abs(m)}%"></i></div><div><b>${esc(f.short)}</b>${face('wrestler',f.id,f.name)}</div></div><strong class="crowd-word">${esc(v.meterWord)}</strong><div class="crowd-trace" aria-label="Recorded crowd swings towards your wrestler">${entries.map(e=>`<div class="crowd-event" title="${esc(e.speaker||'Crowd')}: ${e.swing>0?'+':''}${e.swing}"><div class="trace-plot"><i class="${e.swing>0?'positive':'negative'}" style="height:${Math.abs(e.swing)/max*48}%"></i></div><small>${esc(e.speaker||'Crowd')} ${e.swing>0?'+':''}${e.swing}</small></div>`).join('')||'<span class="dim">No crowd swings yet</span>'}</div></section>`;
 }
 function matchupBar(c,w,f,middle,wNote,fNote){
  return `<div class="match-night-matchup"><div class="mu you">${face('wrestler',w.id,w.name,'portrait x2')}<div><b>${esc(w.short)}</b>${ownedChamps(w.id)}${wNote||''}</div></div><div class="mid">${middle}</div><div class="mu them"><div><b>${esc(f.short)}</b>${fNote||''}</div>${face('wrestler',f.id,f.name,'portrait x2')}</div></div>`;
@@ -1455,8 +1546,9 @@ function backstageBrief(c,P,v){
   <div class="${plan?.kind==='warning'?'brief-warning':''}"><small>Finish</small><b>${esc(readiness)}</b></div>
  </section>`;
 }
-function showMeeting(loadedBanks){
+function showMeeting(loadedBanks,previousPosition){
  const c=current();if(!c)return endNight();
+ const choicePosition=previousPosition===undefined?(night.stage==='meeting'?decisionScroll('s-meeting'):null):previousPosition;
  const w=G.W(c.wid),f=G.F(c.rid),p=G.P(c.pid),P=night.plan,S0=S();
  if(!P.room||P.room.cid!==c.id||P.room.v!==3){
   const dialogue=window.OfficePlanningDialogue;
@@ -1467,9 +1559,12 @@ function showMeeting(loadedBanks){
    P.room=null;
    const token=dialogue.beginLoad(n,P,cid);if(!token)return;
    persistNight();
-   $('#tv').innerHTML=strip(c,'backstage')+'<div class="stage screen s-back"><p role="status">Preparing the backstage conversation…</p></div>';
+   // Keep the current panel visible while changing an existing structure.
+   // The room is null during the guarded load, so its old choices cannot act.
+   if(choicePosition)$('#tv .s-meeting')?.setAttribute('aria-busy','true');
+   else $('#tv').innerHTML=strip(c,'backstage')+'<div class="stage screen s-back"><p role="status">Preparing the backstage conversation…</p></div>';
    Promise.resolve(dialogue.loadPair(w,f)).catch(()=>[]).then(banks=>{
-    if(dialogue.completeLoad(n,token,()=>night===n&&current()?.id===cid))showMeeting(banks);
+    if(dialogue.completeLoad(n,token,()=>night===n&&current()?.id===cid))showMeeting(banks,choicePosition);
    });return;
   }
   const opts={recent:S0.roomRecent||[],threads:OfficeRoom.liveThreads(S0.roomThreads,c.eventAbs??G.abs()),heat:G.feud(w.id,f.id)?.heat||0,rehearsed:G.rehearsed(w)};
@@ -1493,7 +1588,7 @@ function showMeeting(loadedBanks){
  const st=P.room,v=OfficeRoom.view(st);
  if(v.stage==='done'&&!P.confirmed){
   P.sheet=st.sheet;P.confirmed=true;P.game=st.sheet.game;P.talk=st.sheet.talk;if(st.sheet.leash)P.leash=st.sheet.leash;
-  S0.roomRecent=[...(S0.roomRecent||[]),...st.queue].slice(-6);G.save();
+  P.roomRecentBefore=(S0.roomRecent||[]).slice();S0.roomRecent=[...P.roomRecentBefore,...st.queue].slice(-6);G.save();
  }
  const finishLine={win_clean:`${w.short} wins clean`,win_dirty:`${w.short} wins dirty`,lose_protected:`${w.short} loses, protected`,lose_clean:`${w.short} loses clean`,win_dq:`${w.short} wins by DQ`,lose_dq:`${w.short} is disqualified`}[c.finish];
  const moodCls=x=>x.value>=62?'good':x.value>=50?'':'bad';
@@ -1526,62 +1621,57 @@ function showMeeting(loadedBanks){
    ${professionalNote?'<p class="structure-conversation"><b>Previous working experience:</b> '+esc(professionalNote)+'</p>':''}
    ${v.structureBrief.discussion?'<p class="structure-conversation"><b>Backstage agreement:</b> '+esc(v.structureBrief.discussion)+'</p>':''}
   </section>`:'';
- const routePicker=v.board?`<section class="finish-choice" role="group" aria-label="Choose the finish">
-  <div class="rorder-heading"><b>1. How does it end?</b><span>The contracted winner does not change.</span></div>
-  ${v.finishes?.length?`<div class="finish-options">${v.finishes.map(f=>`<button class="decision-option finish-option${f.selected?' on':''}" data-room="${esc(f.id)}" aria-pressed="${f.selected}"><b>${esc(f.label)}</b><small>${esc(f.hint)}</small>${tagChips(f.tags)}</button>`).join('')}</div>`:
-   '<p class="dim">The backstage negotiation has locked the finish. You can still revise the called spots.</p>'}
-  ${finishReadout}</section>`:'';
- // The called spots are real selections from the graph, not decorative script lines.
- const board=v.board?`<div class="decide2 runorder"><h3 class="section-h">${esc(v.title)} <small>${v.step} of ${v.total}</small></h3><p class="lede">${esc(v.ask)}</p>
-  ${routePicker}
-  <div class="rorder-heading"><b>${st.structurePlanning?"2. Plan the dramatic objectives":"2. Call the spots"}</b><span>${st.structurePlanning?"Agree an optional real move for each objective or leave it to the wrestlers.":"Dennis adjusts his suggestions when the finish changes. Your choices stay put."}</span></div>
-  <div class="rorder">${v.board.map(r=>`<div class="rorder-row" role="group" aria-label="${esc(r.name)}"><div class="rorder-slot"><b>${esc(r.name)}</b><small>${esc(r.ask)}</small></div><div class="rorder-picks">${r.cards.map(c=>`<button class="decision-option rorder-pick${c.selected?' on':''}" data-room="${esc(c.id)}" aria-pressed="${c.selected}"><b>${esc(c.label.charAt(0).toUpperCase()+c.label.slice(1))}</b><span>${esc(c.who)}’s idea</span>${tagChips(c.tags)}</button>`).join('')}</div></div>`).join('')}</div>
-  <div class="rorder-foot"><p class="rorder-verdict ${verdictBad?'bad':'good'}"><b>${esc(OfficeRoom.AGENT)}:</b> ${esc(v.story.verdict)}</p><button class="btn go" data-room="board_ok">Agree the finish and running order</button></div></div>`:'';
+ const metric=v.finishPlan?.preparation;
+ const shortRequirement=x=>({limb_finish:"Focused damage 4+"+(x.target?" on "+f.short+"’s "+x.target:""),submission_defeat:"Focused damage to our wrestler 4+",injury_gives:"Focused damage to our wrestler 3+",reversal_finisher:"3 reversals by "+w.short,finisher_reversed:"3 reversals by "+f.short}[x.route]||x.requirement||"Nothing extra");
+ const preparation=metric?`<div class="finish-preparation" role="status"><div class="prep-boxes" aria-hidden="true">${Array.from({length:metric.required},(_,i)=>`<i class="${i<metric.planned?"filled":""}"></i>`).join("")}</div><div><b>${metric.planned} of ${metric.required} ${esc(metric.unit)} planned.</b> ${metric.planned>=metric.required?"The called spots could support the finish if performed successfully.":"Choose supporting spots or earn the remainder in the ring."} ${metric.unit==="focused damage"?metric.estimated?"Best compatible target"+(metric.target?": "+esc(metric.target):"")+". Actual target is determined in the ring.":"Focused target: "+esc(metric.target)+". Damage must land on that target.":""}</div></div>${v.finishPlan.kind==="warning"?finishReadout:""}`:finishReadout;
+ const routePicker=v.board?`<section class="finish-choice" aria-label="Choose the finish"><div class="rorder-heading"><b>1 How does it end?</b><span>${esc(finishLine)} either way</span></div>${v.finishes?.length?`<table class="grid finish-table"><thead><tr><th scope="col">Finish</th><th scope="col">Needs in the ring</th></tr></thead><tbody>${v.finishes.map(f=>`<tr class="${f.selected?"chosen":""}"><td><button class="row-pick" data-room="${esc(f.id)}" aria-pressed="${f.selected}">${f.selected?"●":"○"} &nbsp; ${esc(f.label)}</button></td><td>${esc(shortRequirement(f))}${f.tags.filter(t=>/objects|Hard to set up/.test(t)).map(t=>`<small class="finish-objection">${esc(t)}</small>`).join("")}</td></tr>`).join("")}</tbody></table>`:"<p class=\"dim\">The backstage negotiation has locked the finish. You can still revise the called spots.</p>"}${preparation}</section>`:"";
+ const board=v.board?`<div class="decide2 runorder finish-spots">${routePicker}<div class="rorder-heading"><b>${st.structurePlanning?"2 Dramatic objectives":"2 Called spots"}</b></div><table class="grid spots-table${metric?" has-metric":""}"><thead><tr><th scope="col">Spot</th><th scope="col">Leads</th><th scope="col">Called move</th>${metric?`<th scope="col">${esc(metric.unit)}</th>`:""}</tr></thead><tbody>${v.board.map((r,i)=>`<tr><td>${i+1} ${esc(r.name)}</td><td>${r.actor==="w"?esc(w.short):r.actor==="f"?esc(f.short):"Either"}</td><td><button class="spot-select" data-spot-toggle="${i}" aria-expanded="false" aria-controls="spot-options-${i}">${esc(r.current||"Leave open")} ▾</button></td>${metric?`<td>${r.contribution?`<b class="good">+${r.contribution}</b>`:"0"}</td>`:""}</tr><tr class="spot-expanded" id="spot-options-${i}" hidden><td colspan="${metric?4:3}"><div class="spot-options">${r.cards.map(card=>`<button class="btn ${card.selected?"on":""}" data-room="${esc(card.id)}" aria-pressed="${card.selected}">${esc(card.id.endsWith("_open")?"Leave open":card.label+" · "+card.who)}${card.contribution?" · +"+card.contribution+" "+esc(metric?.unit||"setup"):""}${card.risk?" · High risk":""}${card.impossible?" · Will not work":""}${(card.tags||[]).filter(t=>!/suggestion|risk|not work|finish setup|support the finish|No named move/i.test(t)).map(t=>" · "+esc(t)).join("")}</button>`).join("")}</div></td></tr>`).join("")}<tr class="finish-fixed"><td>${v.board.length+1} The finish</td><td>${esc(c.finish.startsWith("win")?w.short:f.short)}</td><td>Set by the finish above</td>${metric?"<td>–</td>":""}</tr></tbody></table><p class="rorder-verdict ${verdictBad?"bad":"good"}"><b>${esc(OfficeRoom.AGENT)}:</b> ${esc(v.story.verdict)}</p></div>`:"";
  const review=v.review?`<div class="decide2 runorder finish-review">
-   <h3 class="section-h">Review the match <small>${v.step} of ${v.total}</small></h3>
+   <h3 class="section-h">Review the match</h3>
    <p class="lede">The conversations are over. Check what they changed before the wrestlers go out.</p>
    <section class="finish-choice"><div class="rorder-heading"><b>Agreed finish</b><span>${esc(v.finishPlan?.label||'Not chosen')}</span></div>
     ${finishReadout}</section>
-   ${structurePanel}
-   <div class="rorder-heading"><b>${st.structurePlanning?"The dramatic objectives":"The called spots"}</b><span>In order, subject to what actually happens in the ring.</span></div>
-   <div class="rorder review-spots">${v.review.map(r=>`<div class="rorder-row">
-    <div class="rorder-slot"><b>${esc(r.name)}</b>${st.structurePlanning?'<small>'+esc(r.actor==='w'?w.short:r.actor==='f'?f.short:'Either wrestler')+' · '+Math.round(r.window[0]*100)+'–'+Math.round(r.window[1]*100)+'% of match</small>':''}</div>
-    <p class="review-spot"><b>${esc(r.current||'Called in the ring')}</b>${v.finishPlan?.supported?.includes(r.name.toLowerCase())?'<span class="review-fit">May help build the finish</span>':''}</p>
-   </div>`).join('')}</div>
+   ${professionalNote?'<p class="structure-conversation"><b>Previous working experience:</b> '+esc(professionalNote)+'</p>':''}
    <p class="rorder-verdict ${verdictBad?'bad':'good'}"><b>${esc(OfficeRoom.AGENT)}:</b> ${esc(v.story.verdict)}</p>
    <div class="review-actions"><button class="btn" data-room="review_edit">${st.structurePlanning?'Revise the objectives':'Revise the called spots'}</button>
-    <button class="btn go" data-room="review_ok">Approve this layout</button></div>
+    <button class="btn go" data-room="review_ok">Sign this layout</button></div>
   </div>`:'';
- const decide=board||review||(v.stage==='done'?`<div class="decide2"><h3 class="section-h">Signed</h3><p class="lede">What is in the match layout is what they will try to do. Whether they manage it is another matter.</p>${structurePanel}${arcPicker(c)}${rivalNote(c)}${cornerPicker(c,w,f)}${afterPicker(c,w,f)}</div>`:
-  `<div class="decide2"><h3 class="section-h">${esc(v.title)} <small>${v.step} of ${v.total}</small></h3><p class="lede">${esc(v.ask)}</p>${pickCards(v.options,'room')}</div>`);
+ const decide=board||review||(v.stage==='done'?`<div class="decide2"><h3 class="section-h">Signed</h3><p class="lede">What is in the match layout is what they will try to do. Whether they manage it is another matter.</p>${arcPicker(c)}${rivalNote(c)}${cornerPicker(c,w,f)}</div>`:
+  `<div class="decide2"><h3 class="section-h">${esc(v.title)}</h3><p class="lede">${esc(v.ask)}</p>${deskTable(v.options,'room',w,f,p,v.stage==='plan')}</div>`);
  const descriptions={traditional:'Start strong, take the pressure, fight back and reach the finish.',
   classic_american:'Guided opening, pressure, comeback and payoff.',
   kings_road:'Technical exchanges, escalation, callback and finish build.',
   chickenshit_heel:'Avoid, get exposed, use a shortcut, then survive.',
   dominant_ace:'Take control, absorb a challenge and reassert dominance.'};
  const selected=P.structureChoice?.id||'traditional';
- const variants=[{id:'traditional',label:'Traditional (current)'},...OfficeSheets.STRUCTURES.catalogue()];
+ const variants=[{id:'traditional',label:'Traditional'},...OfficeSheets.STRUCTURES.catalogue()];
  // Choose BEFORE the first backstage decision. The meeting is re-created
  // only while still at its initial plan stage, never after a signed decision.
- const chooser=v.stage==='plan'?'<details class="structure-chooser" aria-label="Advanced match structure"'+(P.structureChoice?' open':'')+'><summary>Advanced: shape the match <small>(optional)</small></summary><p class="dim">This sets the order of the story, not the wrestling style or the booked winner.</p>'+ 
-  '<div class="structure-options" role="group" aria-label="Choose match structure">'+variants.map(x=>'<button class="structure-option'+(x.id===selected?' on':'')+'" data-structure="'+esc(x.id)+'" aria-pressed="'+(x.id===selected)+'"><b>'+esc(x.label)+'</b><small>'+esc(descriptions[x.id])+'</small></button>').join('')+'</div>'+
+ const structurePicked=P.structureSelected===true||!!P.structureChoice||v.stage!=='plan';
+ const structureCards='<div class="structure-options" role="group" aria-label="Choose match structure">'+variants.map(x=>'<button class="structure-option'+(structurePicked&&x.id===selected?' on':'')+'" data-structure="'+esc(x.id)+'" aria-pressed="'+(structurePicked&&x.id===selected)+'"><b>'+esc(x.label)+'</b><small>'+esc(descriptions[x.id])+'</small>'+momentumShape(x.id)+'<span class="shape-axis">Opening <span>Finish</span></span></button>').join('')+'</div>';
+ const chooser=v.stage==='plan'?'<section class="structure-chooser'+(structurePicked?' structure-picked':'')+'" aria-label="Shape the match">'+
+  (structurePicked?'<details class="structure-change"><summary>Structure: <b>'+esc(variants.find(x=>x.id===selected)?.label||selected)+'</b> · Change</summary>'+structureCards+'</details>':'<h3 class="section-h">Shape the match</h3><p class="dim">Choose the match structure before discussing the plan.</p>'+structureCards)+
   (P.structureChoice?'<div class="structure-lead"><span>Dramatic lead (not the booked winner)</span><div role="group" aria-label="Which wrestler leads the structure?">'+[{id:'w',name:w.short},{id:'f',name:f.short}].map(x=>'<button class="btn'+(P.structureChoice.lead===x.id?' on':'')+'" data-structurelead="'+x.id+'" aria-pressed="'+(P.structureChoice.lead===x.id)+'">'+esc(x.name)+'</button>').join('')+'</div></div>':'')+
-  '<p class="dim structure-help">The promoter\'s booked result is unchanged. This guides the action, but cannot guarantee particular moves.</p></details>':'';
- // Put structure selection INSIDE the scrolling decision panel. An extra
- // flex child above the conversation could clip mobile plan buttons.
- const decisionWithStructure=chooser?decide.replace('<div class="decide2">','<div class="decide2">'+chooser):decide;
- const body=matchupBar(c,w,f,middle,wNote,fNote)+sceneLog(v.log,'roomTalk',w,f,p.id)+decisionWithStructure+agreed;
+  (!structurePicked?'<p class="dim structure-help">The promoter’s booked result stays fixed. The structure guides the action; specific moves depend on what happens in the ring.</p>':'')+'</section>':'';
+ const decisionWithStructure=chooser?'<div class="decide2">'+chooser+(structurePicked?decide.slice('<div class="decide2">'.length,-6):'<p class="lede" role="status">Pick a structure to start the backstage discussion.</p>')+'</div>':decide;
+ const sheet=matchDeskSheet(st,v,c,w,f,p,selected,structurePicked,finishLine);
+ const stats=x=>`<span class="match-attributes">${[['Mic',x.mic],['Psy',x.psych],['Safe',x.safe],['Ego',x.ego]].map(([label,val])=>`<span class="match-stat">${label} <b class="${val>=75?'good':val<50?'bad':'warn'}">${esc(val)}</b></span>`).join('<span class="match-stat-separator" aria-hidden="true"> · </span>')}</span>`;
+ const lastDennis=[...v.log].reverse().find(e=>e.side==='agent');
+ const conversation=v.board?'<details class="board-conversation"><summary><b>Dennis</b><span>'+esc(lastDennis?.text||'')+'</span><small>Show all ('+v.log.length+')</small></summary>'+deskTranscript(v.log,'roomTalk',w,f)+'</details>':deskTranscript(v.log,'roomTalk',w,f);
+ const body=sheet.rail+'<div class="match-desk">'+sheet.sheet+'<section class="match-desk-room"><h3 class="desk-title">Backstage with '+esc(OfficeRoom.AGENT)+'</h3>'+matchupBar(c,w,f,v.board?'':'<span>v</span>',stats(w)+wNote,stats(f)+fNote)+conversation+decisionWithStructure+'</section></div>';
  const signing=window.OfficeSigning?.eligible(c);
- const nextBtn=v.stage!=='done'?`<span class="dim">${esc(v.title)}</span>`:signing?'<button class="btn go" data-tv="signing">To the contract signing</button>':st.sheet.skipPromo?'<button class="btn go" data-tv="bell">Ring the bell</button>':'<button class="btn go" data-tv="promos">To the microphone</button>';
- $('#tv').innerHTML=strip(c,'backstage')+backstageBrief(c,P,v)+'<div class="stage screen s-back">'+win('Backstage with '+OfficeRoom.AGENT+', your road agent',body,{h:'h3',body:'tight'})+'</div>'+
-  '<div class="tv-foot"><span class="dim">'+esc(v.stage==='done'?(st.sheet.skipPromo?'No promo tonight. Straight to the ring.':'Match layout signed.'):'Every option says what it will cost you.')+'</span>'+nextBtn+'</div>';
- scrollTalk('roomTalk');
+ const nextBtn=v.board?`<button class="btn go" data-room="board_ok" ${st.structurePlanning&&v.finishPlan?.blocked?'disabled title="Resolve the highlighted planning warnings first"':''}>Agree finish and spots</button>`:v.stage!=='done'?`<span class="dim">${esc(v.title)}</span>`:signing?'<button class="btn go" data-tv="signing">To the contract signing</button>':st.sheet.skipPromo?'<button class="btn go" data-tv="bell">Ring the bell</button>':'<button class="btn go" data-tv="promos">To the microphone</button>';
+ $('#tv').innerHTML=strip(c,'backstage')+'<div class="stage screen s-back s-meeting sheet-redesign'+(v.board?' board-redesign':'')+'">'+win('Backstage with '+OfficeRoom.AGENT+', your road agent',body,{h:'h3',body:'tight'})+'</div>'+
+  '<div class="tv-foot"><span class="dim">'+esc(v.stage==='done'?(st.sheet.skipPromo?'No promo tonight. Straight to the ring.':'Match layout signed.'):v.board?'Spots you pick yourself stay put when the finish changes.':'Every option says what it will cost you.')+'</span>'+nextBtn+'</div>';
+ scrollTalk('roomTalk',!choicePosition);
+ restoreDecisionScroll('s-meeting',choicePosition);
  night.stage='meeting';persistNight();
 }
 
 function spokenMood(st,c){return (st.speaker?.short||st.w.short)+': '+c.player+' · '+st.f.short+': '+c.opponent;}
-function showPromos(loadedBanks){
+function showPromos(loadedBanks,previousPosition){
  const c=current();if(!c)return endNight();
+ const choicePosition=previousPosition===undefined?(night.stage==='promo'?decisionScroll('s-promo'):null):previousPosition;
  const w=G.W(c.wid),f=G.F(c.rid),p=G.P(c.pid);
  if(night.plan?.sheet?.skipPromo)return bell();
  // Before anything is said: what kind of segment is it? A duel saved before segments existed stays a duel.
@@ -1605,7 +1695,7 @@ function showPromos(loadedBanks){
   const bid=x=>window.OfficePromoIdentity?.bankId?.(x)||x?.id;
   const ids=newPromo?[bid(mouth||w),bid(f)]:[bid(night.promo.speaker||w),bid(f)];
   Promise.resolve(window.OfficePromoBanks?.load(ids)||[]).catch(()=>[]).then(banks=>{
-   if(loader.completeSceneLoad(n,token,()=>night===n&&current()?.id===cid))showPromos(banks);
+   if(loader.completeSceneLoad(n,token,()=>night===n&&current()?.id===cid))showPromos(banks,choicePosition);
   });return;
  }
  if(!newPromo&&needsBanks&&existing)existing.banks=loadedBanks||[];
@@ -1634,12 +1724,14 @@ function showPromos(loadedBanks){
  const conversation=v.conversation&&v.stage!=='done'&&v.conversation.subject?`<p class="dim claim"><b>Subject:</b> ${esc(v.conversation.subject)} · ${esc(spokenMood(st,v.conversation))}${v.conversation.latestPoint?`<span>Latest point: ${esc(v.conversation.latestPoint)}</span>`:''}</p>`:'';
  const reconciliation=v.stage==='done'?OfficeRoom.promoReconciliation(night.plan?.sheet,v.result,w,f,c.finish):null;
  const decide=v.stage==='done'?`<div class="decide2"><h3 class="section-h">The final word</h3><p class="lede"><b>${esc(v.result.reaction)}</b> ${esc(v.result.tactic?.stake||'')}</p>${reconciliation?`<p class="dim"><b>Dennis — ${esc(reconciliation.status)}:</b> ${esc(reconciliation.reason)}</p>`:''}</div>`:
-  `<div class="decide2"><h3 class="section-h">${esc(v.name)} ${v.conversation?'':`<small>${v.round+1} of ${v.total}</small>`}</h3><p class="lede">${esc(v.help)}</p>${read}${cue}${open}${conversation}${claim}${pickCards(v.options,'mic',true)}</div>`;
+  `<div class="decide2"><h3 class="section-h">${esc(v.name)} ${v.conversation?'':`<small>${v.round+1} of ${v.total}</small>`}</h3><p class="lede">${esc(v.help)}</p>${deskTable(v.options,'mic',w,f,p)}</div>`;
  const sp=st.speaker?G.W(st.speaker.id)||w:w;
- const body=matchupBar(c,w,f,meter)+(st.speaker?`<p class="dim mouth-note">${esc(st.speaker.short)} is doing the talking for ${esc(w.short)}.</p>`:'')+sceneLog(entries,'micTalk',sp,f,p.id)+decide;
- $('#tv').innerHTML=strip(c,'microphone time')+'<div class="stage screen s-back">'+win((v.conversation?.formatName||'The promo')+': '+w.short+' against '+f.short,body,{h:'h3',body:'tight'})+'</div>'+
+ const context=(st.speaker?`<p class="dim mouth-note">${esc(st.speaker.short)} is doing the talking for ${esc(w.short)}.</p>`:'')+read+cue+open+conversation+claim;
+ const body=crowdBroadcast(v,w,f)+'<div class="promo-conversation">'+deskTranscript(entries,'micTalk',sp,f)+(context?'<section class="promo-context paper" aria-label="Promo context" tabindex="0"><h3 class="desk-context-title">Dennis’s read</h3>'+context+'</section>':'')+'</div>'+decide;
+ $('#tv').innerHTML=strip(c,'microphone time')+'<div class="stage screen s-back s-promo broadcast-redesign">'+win((v.conversation?.formatName||'The promo')+': '+w.short+' against '+f.short,body,{h:'h3',body:'tight'})+'</div>'+
   `<div class="tv-foot"><span class="dim">${esc(v.stage==='done'?'It is said.':'Once it is out of your mouth, it stays said.')}</span>${v.stage==='done'?'<button class="btn go" data-tv="bell">Ring the bell</button>':`<span class="dim">${esc(v.name)}</span>`}</div>`;
- scrollTalk('micTalk');
+ scrollTalk('micTalk',!choicePosition);
+ restoreDecisionScroll('s-promo',choicePosition);
  persistNight();
 }
 // Where both wrestlers sit on this promoter's card pyramid, so the commentary can talk about it.
@@ -1670,15 +1762,15 @@ function bell(){
  if(window.OfficeRivalCorner)OfficeRivalCorner.attach(night.M,c);
  night.past=[];night.paused=false;commentaryView='all';
  const callBtns=Object.entries(Mx.CALLS).map(([k,o],i)=>`<button class="btn call" data-call="${k}" data-hint="${esc(o.hint)}"><kbd>${i+1}</kbd>${esc(o.name)}</button>`).join('');
- const livePlan=`<section class="ringside-plan" aria-label="Match instructions">
-   <h3 class="section-h">Agreed before the bell</h3>
+ const livePlan=`<details class="ringside-plan" aria-label="Match instructions" open>
+   <summary class="section-h">Agreed before the bell</summary>
    <dl><div><dt>Booked finish</dt><dd>${esc(D.FINISHES[c.finish]?.name||'Booked finish')}</dd></div>
    <div><dt>Game plan</dt><dd>${esc(D.PLANS[P.game]?.name||'Set backstage')}</dd></div>
    ${structureExecution?'<div><dt>Structure</dt><dd>'+esc(OfficeSheets.STRUCTURES.catalogue().find(s=>s.id===P.structureChoice.id)?.label||P.structureChoice.id)+' · '+esc(P.structureChoice.lead==='w'?w.short:f.short)+' leads</dd></div>':''}
    <div><dt>Running order</dt><dd>${Mx.structureReport(night.M)?'Four objectives tracked live':P.sheet?.signed?'Agreed beats tracked live':P.leash==='free'?'Called in the ring':'No signed running order'}</dd></div></dl>
    <p>Plans are instructions, not guaranteed results. Watch the match layout and calls as the bout unfolds.</p>
-  </section>`;
- const bench=`${livePlan}<div class="gauge"><label>Atmosphere <b id="lCrowd">0</b></label><div class="gbar" role="progressbar" aria-label="Atmosphere" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i id="lCrowdBar"></i></div></div><div class="gauge"><label>Game plan <b id="lSheet">–</b></label></div><div class="callsleft" style="margin-bottom:6px">Calls left <span id="lCalls">●●●</span></div><div class="calls">${callBtns}</div><div class="callhint well" id="lHint">Your calls go to the wrestler. They don’t always listen.</div><h3 class="section-h">Commentary speed</h3><div class="speed" role="group" aria-label="Commentary speed"><button class="btn" data-pause>Pause</button>${['slow','normal','fast','skip'].map(s=>`<button class="btn" data-speed="${s}" aria-pressed="${night.speed===s}">${{slow:'Slow',normal:'Normal',fast:'Fast',skip:'To the end'}[s]}</button>`).join('')}</div>`;
+  </details>`;
+ const bench=`<div class="ringside-status"><div class="gauge"><label>Atmosphere <b id="lCrowd">0</b></label><div class="gbar" role="progressbar" aria-label="Atmosphere" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i id="lCrowdBar"></i></div></div><div class="gauge"><label>Layout progress <b id="lSheet">–</b></label></div></div><div class="ringside-command"><div class="callsleft">Calls left <span id="lCalls">●●●</span></div><div class="calls">${callBtns}</div><div class="callhint well" id="lHint">Your calls go to the wrestler. They don’t always listen.</div></div><h3 class="section-h">Commentary speed</h3><div class="speed" role="group" aria-label="Commentary speed"><button class="btn" data-pause>Pause</button>${['slow','normal','fast','skip'].map(s=>`<button class="btn" data-speed="${s}" aria-pressed="${night.speed===s}">${{slow:'Slow',normal:'Normal',fast:'Fast',skip:'To the end'}[s]}</button>`).join('')}</div>${livePlan}`;
  $('#tv').innerHTML=`${strip(c)}<header class="score"><div class="side you">${face('wrestler',w.id,w.name,'portrait x2')}<h2>${esc(w.short)}</h2><div class="stam" id="sY" role="progressbar" aria-label="${esc(w.short)} stamina" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"><i></i></div></div><div class="mid"><div class="live-stars" id="lStars" aria-label="Live rating">–</div><div class="clock" id="lClock">00:00</div><div class="phase" id="lPhase">Entrances</div></div><div class="side them">${face('wrestler',f.id,f.name,'portrait x2')}<h2>${esc(f.short)}</h2><div class="stam" id="sT" role="progressbar" aria-label="${esc(f.short)} stamina" aria-valuemin="0" aria-valuemax="100" aria-valuenow="92"><i></i></div></div></header><div class="mom" role="meter" aria-label="Momentum: positive favours ${esc(w.short)}, negative favours ${esc(f.short)}" aria-valuemin="-100" aria-valuemax="100" aria-valuenow="0"><i id="lMom" style="width:50%"></i></div><div class="plan-strip" id="lPlan" hidden></div>
  <div class="stage screen s-live">${win('Live commentary',`<div class="feed well"><div class="sr" id="lAnnounce" role="status"></div><div class="now" id="lNow"><span class="t"></span><span class="tx"></span></div><div class="commentary-views" role="group" aria-label="Commentary history">
    <span>Commentary archive</span><button data-commentary-view="all" aria-pressed="true">All lines</button><button data-commentary-view="key" aria-pressed="false">Key moments</button>
@@ -1794,17 +1886,22 @@ function showDecision(){
 function decideNow(id){const M=night.M;Mx.resolve(M,id);persistNight();$('#decision').hidden=true;if(night.speed==='skip')night.speed='normal',document.querySelectorAll('[data-speed]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.speed===night.speed));updateLive();schedule(400)}
 function doCall(id){const M=night.M;if(!Mx.canCall(M,id))return;Mx.call(M,id);persistNight();updateLive();if(!night.paused)schedule(250);else{const l=Mx.next(M);if(l)showLine(l)}}
 function result(){
+ if(!night?.M||!current()||night.settling)return;
  clearTimeout(night.timer);const M=night.M,c=current(),w=G.W(c.wid),f=G.F(c.rid),p=G.P(c.pid);
  const fin={...M.final,log:M.log.map(({t,text,kind,big,who,actionId})=>({t,text,kind,big,who,...(actionId?{actionId}:{})}))};
- // A planned post-bell segment replaces spontaneous, contradictory improvisations.
- c.afterPlan=night.plan?.after||'none';
+ // The post-bell angle is chosen in the segment itself, after the result. A night saved by an
+ // older version may still carry one agreed in the meeting; that plan keeps first call on the scene.
+ let settled;
+ night.settling=true;
+ try{settled=G.atomicSettlement(()=>{
+ if(night.plan?.after)c.afterPlan=night.plan.after;
  const cons=G.applyResult(c,fin);
  if(window.OfficeRingside)cons.push(...OfficeRingside.settle(c,M));
  if(window.OfficeRivalCorner)cons.push(...OfficeRivalCorner.settle(c,M));
  const structureReport=Mx.structureReport(M),structurePlan=structureReport?M.sheet?.structurePlan?.objectives:null;
  const sheetReport=OfficeSheets.report(M),finalStrip=structureReport?structureStrip(M,{final:true}):OfficeSheets.strip(M,{final:true});
  if(sheetReport){
-  const h=S().history.find(x=>x.wid===w.id&&x.rid===f.id&&x.season===S().season&&x.week===S().week);
+  const h=S().history.find(x=>x.cid===c.id);
   if(h){h.sheet=sheetReport;if(structureReport){h.structure=JSON.parse(JSON.stringify(structureReport));
    if(fin.structureAssessment)h.structureAssessment=JSON.parse(JSON.stringify(fin.structureAssessment));}}
   if(structureReport){
@@ -1829,10 +1926,16 @@ function result(){
   for(const effect of h.consequences)if(!h.notes.includes(effect.text))h.notes.push(effect.text);
   G.save();
  }
- night.results.push({name:w.name,foe:f.name,stars:fin.stars,cid:c.id,wid:w.id,rid:f.id,pid:p.id,season:S().season,week:S().week,actualOutcome:fin.outcome,bookedFinish:c.finish,baseConsequences,consequences:baseConsequences.slice()});
- // No angle or microphone mutations occur while the result screen is merely open.
- night.after=null;
- night.afterReady=window.OfficeAfter?{c:{id:c.id,wid:c.wid,rid:c.rid,pid:c.pid,slot:c.slot,finish:c.finish},fin:{stars:fin.stars,crowd:fin.crowd,outcome:fin.outcome},plan:c.afterPlan}:null;
+ const matchResult={name:w.name,foe:f.name,stars:fin.stars,cid:c.id,wid:w.id,rid:f.id,pid:p.id,season:S().season,week:S().week,actualOutcome:fin.outcome,bookedFinish:c.finish,baseConsequences,consequences:baseConsequences.slice()};
+ // Select any autonomous event now. A routine result still has an optional segment.
+ let after=null;
+ const afterReady=window.OfficeAfter?{c:{id:c.id,wid:c.wid,rid:c.rid,pid:c.pid,slot:c.slot,finish:c.finish,...(c.programme?{programme:{id:c.programme.id,step:c.programme.step}}:{})},fin:OfficeAfter.capture(fin,S().history.find(h=>h.cid===c.id)),...(c.afterPlan?{plan:c.afterPlan}:{})}:null;
+ if(afterReady){const {c,fin,plan}=afterReady;after=OfficeAfter.prepareAutonomous(c,fin,plan);}
+ return {cons,structureReport,structurePlan,sheetReport,finalStrip,matchResult,after,afterReady};
+ });}catch(error){console.error('Match settlement rolled back',error);toast('Match settlement failed. No consequences were applied. Retry the result.');return;}finally{night.settling=false;}
+ const {cons,structureReport,structurePlan,sheetReport,finalStrip,matchResult,after,afterReady}=settled;
+ night.results.push(matchResult);night.after=null;night.after=after;night.afterReady=window.OfficeAfter?afterReady:null;
+ const requiredAfter=!!night.after?.required;
  const verdict=fin.stars>=4.5?'An all-timer.':fin.stars>=4?'People will talk about that one.':fin.stars>=3?'A good night’s work.':fin.stars>=2?'Solid enough.':fin.stars>=1?'Forgettable.':'A disaster.';
  const pct=structureReport?structureReport.objectives.filter(o=>['achieved','adapted'].includes(o.status)).length+'/'+structureReport.objectives.length+' objectives':sheetReport?(sheetReport.achieved+sheetReport.adapted)+'/'+sheetReport.total+' beats':fin.script===null?'Called live':Math.round(fin.script*100)+'%';
  const actualFinish={booked:'Booked finish delivered',dq:'Unplanned disqualification',nc:'No contest',double:'Finish broken'}[fin.outcome]||
@@ -1882,7 +1985,7 @@ function result(){
   ' · Ringside changes: '+sheetReport.calls.length+' · Renegotiated beats: '+sheetReport.revisions.length+'</p>'+(finalStrip?'<div class="plan-strip final">'+stripInner(finalStrip)+'</div>':'')+'<div class="well"><ol style="padding-left:1.3em">'+sheetReport.beats.map(b=>'<li style="margin:4px 0"><b>'+esc(b.title.charAt(0).toUpperCase()+b.title.slice(1))+'</b> · '+esc(b.status)+'<span class="dim" style="display:block">'+esc(b.actual?beatLabel(b.actual):b.reason)+'</span>'+((b.status==='adapted'||b.rebuiltAfter?.length)&&b.actual&&b.reason?'<span class="dim" style="display:block">'+esc(b.reason)+'</span>':'')+'</li>').join('')+'</ol></div>':'';
  const story=flowReport(fin,w,f);
  const facts=`<div class="facts three"><div><small>Crowd at the bell</small><b>${fin.crowd}</b></div><div><small>Loudest</small><b>${fin.crowdPeak}</b></div><div><small>Big spots landed</small><b>${fin.spotHits}/${fin.spots}</b></div><div><small>Near falls</small><b>${fin.nearfalls}</b></div><div><small>Followed the layout</small><b>${pct}</b></div><div><small>Calls heard</small><b>${fin.callsUsed.length-fin.ignored}/${fin.callsUsed.length}</b></div></div>`;
- $('#tv').innerHTML=`<div class="strip"><b>${esc(p.name)}: full time</b><span>${esc(w.name)} v ${esc(f.name)}</span><span class="r">Match ${night.i} of ${night.queue.length}</span></div><div class="stage screen s-result"><div class="final"><div class="bigstars">${starsText(fin.stars)||'DUD'}</div><div class="verdict">${esc(verdict)}</div>${matchSummary}</div>${story?win('How the match went',story,{h:'h3',cls:'mf-win',note:`Crowd ${fin.crowdStart} at the bell · loudest ${fin.crowdPeak} · ${fin.crowd} at the finish`}):''}${win('What changed',`<h3 class="section-h">Consequences</h3><ul class="cons">${cons.map(x=>`<li class="${x.tone>0?'up':x.tone<0?'down':''}">${esc(x.text)}</li>`).join('')}</ul><h3 class="section-h">Match statistics</h3>${facts}${!story&&fin.crowdTrace?.length>2?`<h3 class="section-h" style="margin-top:12px">The crowd</h3>${crowdChart(fin.crowdTrace,M.len,finalStrip)}`:''}${sheetHtml}`,{h:'h3'})}${win('Full commentary',`<details class="result-log"><summary>Read full commentary (${fin.log.length} entries)</summary><div class="well">${logList(fin.log)}</div></details>`,{h:'h3',cls:'quiet',body:'tight'})}</div><div class="tv-foot"><span class="dim">${more?`Next up: ${esc(G.W(S().card.find(x=>x.id===night.queue[night.i])?.wid)?.name||'')}`:'That’s the night.'}</span>${night.afterReady?`<span class="foot-btns"><button class="btn" data-tv="${more?'next':'done'}">${more?'Next match':'Finish show'}</button><button class="btn go" data-tv="after" title="Play the post-bell angle and microphone">After the bell</button></span>`:`<button class="btn go" data-tv="${more?'next':'done'}">${more?'Next match':'Back to the office'}</button>`}</div>`;
+ $('#tv').innerHTML=`<div class="strip"><b>${esc(p.name)}: full time</b><span>${esc(w.name)} v ${esc(f.name)}</span><span class="r">Match ${night.i} of ${night.queue.length}</span></div><div class="stage screen s-result"><div class="final"><div class="bigstars">${starsText(fin.stars)||'DUD'}</div><div class="verdict">${esc(verdict)}</div>${matchSummary}</div>${story?win('How the match went',story,{h:'h3',cls:'mf-win',note:`Crowd ${fin.crowdStart} at the bell · loudest ${fin.crowdPeak} · ${fin.crowd} at the finish`}):''}${win('What changed',`<h3 class="section-h">Consequences</h3><ul class="cons">${cons.map(x=>`<li class="${x.tone>0?'up':x.tone<0?'down':''}">${esc(x.text)}</li>`).join('')}</ul><h3 class="section-h">Match statistics</h3>${facts}${!story&&fin.crowdTrace?.length>2?`<h3 class="section-h" style="margin-top:12px">The crowd</h3>${crowdChart(fin.crowdTrace,M.len,finalStrip)}`:''}${sheetHtml}`,{h:'h3'})}${win('Full commentary',`<details class="result-log"><summary>Read full commentary (${fin.log.length} entries)</summary><div class="well">${logList(fin.log)}</div></details>`,{h:'h3',cls:'quiet',body:'tight'})}</div><div class="tv-foot"><span class="dim">${more?`Next up: ${esc(G.W(S().card.find(x=>x.id===night.queue[night.i])?.wid)?.name||'')}`:'That’s the night.'}</span>${requiredAfter?`<span class="foot-btns"><span class="dim">${esc(night.after.intervention?.line||'A wrestler has acted after the bell.')}</span><button class="btn go" data-tv="after">Respond after the bell</button></span>`:night.afterReady?`<span class="foot-btns"><button class="btn" data-tv="${more?'next':'done'}">${more?'Next match':'Finish show'}</button><button class="btn go" data-tv="after" title="Decide what happens after the bell, then take the microphone">After the bell</button></span>`:`<button class="btn go" data-tv="${more?'next':'done'}">${more?'Next match':'Back to the office'}</button>`}</div>`;
  night.M=null;night.plan=null;night.promo=null;night.stage='result';night.resultHTML=$('#tv').innerHTML;persistNight();
 }
 function syncAfterEvidence(){
@@ -1891,12 +1994,17 @@ function syncAfterEvidence(){
  if(r)r.consequences=[...(r.baseConsequences||r.consequences||[]),...(h?.after?.effects||[])];
 }
 function endNight(){
+ if(!night?.queue||night.settling||night.i<night.queue.length||S().after?.autonomous)return;
+ if((night.period??night.before?.abs??G.abs())!==G.abs())return;
+ const res=night?.results||[],before=night?.before||null,speed=night?.speed||'normal';
+ night.settling=true;
+ // Weekly finance, world updates and the recap form one career commit.
+ try{G.atomicSettlement(()=>{
+  G.endWeek();
+  if(res.length)G.msg(OfficeNightReport.build(before,S(),res.map(r=>({...r,label:starsText(r.stars)||'DUD'}))));
+ });}catch(error){console.error('Weekly settlement rolled back',error);toast('Week settlement failed. Nothing was charged. Retry Finish show.');return;}finally{night.settling=false;}
  clearTimeout(night?.timer);$('#tv').hidden=true;$('#tv').innerHTML='';document.body.style.overflow='';closeTVFocus();
- const res=night?.results||[],before=night?.before||null,speed=night?.speed||'normal';clearNight();night={speed};
- // Finish all weekly systems first; the report then reads their settled state.
- G.endWeek();
- if(res.length)G.msg(OfficeNightReport.build(before,S(),res.map(r=>({...r,label:starsText(r.stars)||'DUD'}))));
- G.save();
+ if(G.saveStatus().ok)clearNight();night={speed};
  if(S().over){render();return gameOver()}
  openMsg=null;past=[];ahead=[];route={s:'desk',id:null};render(true);toast(`Week ${S().week}. ${S().offers.length} ${plural(S().offers.length,'offer')} on the table.`);
 }
@@ -2010,7 +2118,7 @@ document.addEventListener('click',e=>{
  if(d.talkbook){const o=S().offers.find(o=>o.id===d.talkbook);const when=o?.eventAbs;if(d.revert){const res=G.talkMove(d.talkbook,d.wid,'revert');if(res.error)return toast(res.error)}const err=G.book(d.talkbook,d.wid);if(err)return toast(err);$('#modal').close();refreshList('offers');toast(when>G.abs()?`Future booking confirmed for ${weekLabel(when)}.`:`Contract signed for ${money(G.purse(o,G.W(d.wid)))}.`);return}
  if(d.replay){const x=S().history[+d.replay];dialog(`${x.name} v ${x.foe}`,`${x.promo?`<p><b>Microphone time — ${esc(x.promo.style)}</b></p>${x.promo.dialogue?.length?x.promo.dialogue.map(z=>`<p><b>${esc(z.speaker)}:</b> ${esc(z.line)}</p>`).join(''):`<p>${x.promo.speech.map(z=>'“'+esc(z)+'”').join(' ')}</p><p><b>${esc(x.promo.opponent)}:</b> “${esc(x.promo.reply)}”</p>`}${x.promo.promise?.kept===true?'<p><b>Promise kept in the match.</b></p>':x.promo.promise?.kept===false?'<p><b>Promise broken in the match.</b></p>':''}`:''}<p class="dim">${esc(x.promoter)}, season ${x.season} week ${x.week}. <span class="stars">${starsText(x.stars)||'DUD'}</span></p>${historyDetails(x)}${(x.notes||[]).map(n=>`<p>${esc(n)}</p>`).join('')}<div class="well">${logList(x.log||[])}</div>`);return}
  if(d.act==='export'){const blob=new Blob([JSON.stringify(S())],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=`the-office-s${S().season}w${S().week}.json`;a.click();return}
- if(d.act==='import'){const i=document.createElement('input');i.type='file';i.accept='.json,application/json';i.onchange=()=>{const f=i.files[0];if(!f)return;f.text().then(t=>{try{const x=JSON.parse(t);if(![20,21,22].includes(x.v))throw 0;G.S=x;if(!G.S)throw 0;G.save();startApp('desk');toast('Save loaded.')}catch(err){toast('That file isn’t a valid save from v2 to v2.3.')}})};i.click();return}
+ if(d.act==='import'){const i=document.createElement('input');i.type='file';i.accept='.json,application/json';i.onchange=()=>{const f=i.files[0];if(!f)return;f.text().then(t=>{try{const x=JSON.parse(t);if(!G.importCareer(x))throw 0;clearNight();night=null;G.save();startApp('desk');if(!resumeNight())toast('Save loaded.')}catch(err){toast('That file isn’t a valid save from v2 to v2.3.')}})};i.click();return}
  if(d.act==='profile'){identitySetup('edit');return}
  if(d.act==='newgame'){dialog('Start a new career?','<p>Your current career will be overwritten.</p>',[['Cancel','close'],['Start again','newgame','red']]);return}
  if(d.dlg==='identity-save'){
@@ -2030,10 +2138,11 @@ document.addEventListener('click',e=>{
  }
  if(d.dlg==='newgame'){$('#modal').close();newCareerApproved=true;identitySetup('new');return}
  if(d.dlg==='review-week-offers'){$('#modal').close();return go('offers')}
+ if(d.dlg==='confirm-start-night'){$('#modal').close();if(G.pending().length||!S().card.length)return proceed();return startNight();}
  if(d.dlg==='confirm-empty-week'){
   $('#modal').close();
   if(S().card.length||G.pending().length)return proceed();
-  G.endWeek();
+  try{G.atomicSettlement(()=>G.endWeek());}catch(error){console.error('Weekly settlement rolled back',error);toast('Week settlement failed. Nothing was charged. Please retry.');return;}
   if(S().over)return gameOver();
   openMsg=null;past=[];ahead=[];route={s:'desk',id:null};render(true);
   toast(`Week ${S().week}. ${S().offers.length} ${plural(S().offers.length,'offer')} on the table.`);
@@ -2049,28 +2158,66 @@ document.addEventListener('click',e=>{
   if(d.structure){
    const ids=OfficeSheets.STRUCTURES.catalogue().map(x=>x.id);
    if(d.structure!=='traditional'&&!ids.includes(d.structure))return;
-   P.structureChoice=d.structure==='traditional'?null:{id:d.structure,lead:P.structureChoice?.lead||'w'};
+   P.structureChoice=d.structure==='traditional'?null:{id:d.structure,lead:P.structureChoice?.lead||'w'};P.structureSelected=true;
   }else{
    if(!P.structureChoice||!['w','f'].includes(d.structurelead))return;
    P.structureChoice={...P.structureChoice,lead:d.structurelead};
   }
-  P.room=null;P.sheet=null;P.confirmed=false;
+  P.roomCheckpoints={};P.room=null;P.sheet=null;P.confirmed=false;
   return showMeeting();
  }
  if(d.sheetmode){if(!OfficeSheets.MODE[d.sheetmode])return;night.plan.method=d.sheetmode;night.plan.sheet=null;night.plan.confirmed=false;return showMeeting()}
+ if(d.spotToggle!==undefined){
+  const row=document.getElementById('spot-options-'+d.spotToggle);if(!row)return;
+  const open=row.hidden;
+  document.querySelectorAll('.spot-expanded').forEach(r=>r.hidden=true);
+  document.querySelectorAll('[data-spot-toggle]').forEach(b=>b.setAttribute('aria-expanded','false'));
+  row.hidden=!open;t.setAttribute('aria-expanded',String(open));return;
+ }
+ if(d.planback!==undefined){
+  const P=night?.plan,st=P?.room,i=Number(d.planback);
+  if(night?.stage!=='meeting'||!st||!Number.isInteger(i)||i<0||i>3)return;
+  if(i!==0&&!P.roomCheckpoints?.[i])return;
+  if(!window.confirm('Return to this planning stage? Decisions made after it will be discarded.'))return;
+  if(st.stage==='done'&&P.confirmed){
+   const recent=S().roomRecent||[],suffix=st.queue.slice(-6);
+   // Legacy signed saves lack a pre-sign snapshot. Remove only a matching recorded suffix.
+   if(Array.isArray(P.roomRecentBefore))S().roomRecent=P.roomRecentBefore.slice();
+   else if(suffix.length&&JSON.stringify(recent.slice(-suffix.length))===JSON.stringify(suffix))S().roomRecent=recent.slice(0,-suffix.length);
+   delete P.roomRecentBefore;G.save();
+  }
+  const wrestler=G.W(current().wid);P.game=D.STYLE_PLAN[wrestler.style];P.leash=wrestler.psych>=75&&wrestler.ego<75?'free':'script';P.talk='none';
+  delete P.arcChoice;delete P.corner;delete P.cornerWho;briefFinishSeen.plan=null;
+  if(i===0){P.structureSelected=false;P.structureChoice=null;P.room=null;P.roomCheckpoints={};}
+  else{P.room=JSON.parse(JSON.stringify(P.roomCheckpoints[i]));for(const k of Object.keys(P.roomCheckpoints))if(Number(k)>=i)delete P.roomCheckpoints[k];}
+  P.sheet=null;P.confirmed=false;return showMeeting(undefined,null);
+ }
  if(d.room){const st=night?.plan?.room;if(night?.stage!=='meeting'||!st||st.stage==='done')return;
-  if(!OfficeRoom.options(st).some(o=>o.id===d.room))return;OfficeRoom.act(st,d.room);return showMeeting()}
+  if(st.stage==='plan'&&night.plan.structureSelected!==true&&!night.plan.structureChoice)return toast('Choose a match structure first.');if(!OfficeRoom.options(st).some(o=>o.id===d.room))return;const stageIndex={plan:1,board:2,scene:3}[st.stage];if(stageIndex){const checkpoints=night.plan.roomCheckpoints||(night.plan.roomCheckpoints={});if(!checkpoints[stageIndex])checkpoints[stageIndex]=JSON.parse(JSON.stringify(st));}OfficeRoom.act(st,d.room);return showMeeting()}
  if(d.cornerwho){if(night?.stage!=='meeting'||!night.plan)return;night.plan.cornerWho=d.cornerwho;night.plan.corner=null;return showMeeting()}
  if(d.cornerjob){if(night?.stage!=='meeting'||!night.plan)return;const x=OfficeRingside.parse(d.cornerjob);if(!x)return;night.plan.cornerWho=x.id;night.plan.corner=night.plan.corner===d.cornerjob?null:d.cornerjob;return showMeeting()}
  if(d.arcchoice){if(night?.stage!=='meeting'||night.plan?.room?.stage!=='done')return;const v=window.OfficeProgrammeArcs?.options(current());if(!v?.choices.some(x=>x.id===d.arcchoice))return;night.plan.arcChoice=d.arcchoice;return showMeeting()}
- if(d.afterplan){if(night?.stage!=='meeting'||!night.plan||!OfficeAfter.PLANS[d.afterplan])return;night.plan.after=d.afterplan;return showMeeting()}
- if(d.aftermic){const st=night?.after;if(night?.stage!=='after'||!st||st.stage!=='mic')return;OfficeAfter.speak(st,d.aftermic);syncAfterEvidence();return showAfter()}
+ if(d.afterangle){if(e.detail>1)return;const st=night?.after;if(night?.stage!=='after'||!st||st.stage!=='angle')return;OfficeAfter.choose(st,d.afterangle);syncAfterEvidence();return showAfter()}
+ if(d.afterfollow){if(e.detail>1)return;const st=night?.after;if(night?.stage!=='after'||!st||st.stage!=='follow')return;OfficeAfter.continueAngle(st,d.afterfollow);syncAfterEvidence();return showAfter()}
+ if(d.aftermic){if(e.detail>1)return;const st=night?.after;if(night?.stage!=='after'||!st||st.stage!=='mic')return;OfficeAfter.speak(st,d.aftermic);syncAfterEvidence();return showAfter()}
  if(d.tv==='after'){
   if(!night||!['result','after'].includes(night.stage))return;
-  if(!night.after&&night.afterReady){
-   const {c,fin,plan}=night.afterReady;
-   night.after=OfficeAfter.begin(c,fin,plan);
-   syncAfterEvidence();
+  if(night.afterReady&&(!night.after||!night.after.dialogue)&&night.stage==='result'){
+   if(night.afterLoading)return;
+   const n=night,ready=n.afterReady,{c,fin,plan}=ready,token={};
+   n.afterLoading=token;
+   const button=t.closest('[data-tv="after"]');
+   if(button){button.disabled=true;button.textContent='Preparing dialogue…';}
+   Promise.resolve(window.OfficePlanningDialogue?.loadPair(G.W(c.wid),G.F(c.rid))||[]).catch(()=>[]).then(banks=>{
+    if(n.afterLoading!==token)return;
+    delete n.afterLoading;
+    if(night!==n||n.stage!=='result'||n.afterReady!==ready)return;
+    n.after??=OfficeAfter.begin(c,fin,plan);
+    OfficeAfter.attachDialogue(n.after,banks);
+    syncAfterEvidence();
+    if(n.after)showAfter();
+   });
+   return;
   }
   if(night.after)return showAfter();
   return;
@@ -2088,6 +2235,7 @@ document.addEventListener('click',e=>{
  if(d.tv==='meeting')return showMeeting();
  if(d.tv==='promos'){if(night?.stage==='meeting'&&night.plan?.room?.stage!=='done')return;return showPromos();}
  if(d.tv==='bell'){if(window.OfficeSigning?.eligible(current())&&night?.signing?.stage!=='done')return;if(night?.segment?.cid===current()?.id&&night.segment.type!=='duel'&&night.seg?.stage!=='done')return;if(!night?.plan?.sheet?.skipPromo&&!night?.signing&&night?.promo?.v>=4&&night.promo.stage!=='done')return;if(night?.stage==='meeting'&&night.plan?.room?.stage!=='done')return;return bell();}
+ if(['next','done'].includes(d.tv)&&night?.after?.required&&night.after.stage!=='done')return;
  if(d.tv==='next'){night.after=null;night.afterReady=null;night.signing=null;night.segment=null;night.seg=null;prep();return}
  if(d.tv==='done'){night.afterReady=null;return endNight();}
  if(d.call)return doCall(d.call);
@@ -2145,8 +2293,9 @@ function savedCareer(){
 }
 function posterFace(img,caption,w,saved){
  const el=$(img),cell=Pt.portraitCell({key:'wrestler:'+w.id,name:w.name},saved);
- el.style.backgroundImage=`url("${cell?.url||'assets/portraits/'+w.id+'.png'}")`;
- el.style.backgroundPosition=cell?.position||'center';
+ el.style.backgroundImage=`url("${cell?.fileUrl||'assets/portraits/'+w.id+'.png'}")`;
+ el.style.backgroundPosition='center';
+ el.style.backgroundSize=cell?'100% 100%':'cover';
  el.classList.toggle('age-portrait',!!cell);
  el.setAttribute('aria-label','Pixel-art portrait of '+w.name);
  $(caption).textContent=w.name;
