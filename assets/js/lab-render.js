@@ -2120,6 +2120,16 @@ function sellRecovery(anim,f,a,b,r,lag){
 const JOINT_LAG=[.08,.14,.22,.14,.22,0,.04,0,.04],JOINT_OVERSHOOT=[0,.05,.08,.05,.08,0,0,0,0];
 function jointEase(r,lag,over){const x=clamp((r-lag)/(1-lag));return ease(x)+over*Math.sin(Math.PI*x)*x*x;}
 function interpStaggered(a,b,r,scale){const p=ease(r);return{x:mix(a.x,b.x,p),y:mix(a.y,b.y,p),z:mix(a.z,b.z,p),rot:mix(a.rot,b.rot,p),face:p<.5?a.face:b.face,angles:a.angles.map((v,i)=>mix(v,b.angles[i],jointEase(r,JOINT_LAG[i]*scale,JOINT_OVERSHOOT[i]*scale)))}}
+// Free grounded live handovers use a continuous lag curve rather than
+// a stationary first fraction of the span followed by a catch-up. Keep
+// authored root motion, joint endpoints, facing and cue timing untouched.
+function blendHandoverPose(a,b,r,pose){
+ if(!standingPlant(a)||!standingPlant(b)||a.face!==b.face||r<=0||r>=1)return;
+ pose.angles=a.angles.map((v,i)=>{
+  const u=clamp(r-2*JOINT_LAG[i]*r*(1-r)*(1-r));
+  return mix(v,b.angles[i],ease(u));
+ });
+}
 // Contact constraints blend continuously between poses. The impact
 // itself is a discrete authored-key cue, independent of that blend.
 function contactAt(anim,a,b,p){
@@ -2151,6 +2161,11 @@ function at(anim,t){
  const lag=same&&a.contact&&a.contact!=='strike'?.35:1;
  const key=r>=1?b:a;
  const f={a:interpStaggered(a.a,b.a,r,lag),d:interpStaggered(a.d,b.d,r,lag),contact:q.contact,owner:q.owner||'a',strength,stage:key.stage,contactClip:q.contactClip||anim.desc.clip};
+ // Only the first free span of an actual handover is eligible; avoid
+ // protected grips, failed attempts, officiating and authored impacts.
+ if(anim.liveHandover&&i===1&&!anim.officiating&&!anim.to?.blockOf&&!a.contact&&!b.contact&&!anim.impacts?.some(c=>c.t>=a.t&&c.t<=b.t)){
+  blendHandoverPose(a.a,b.a,r,f.a);blendHandoverPose(a.d,b.d,r,f.d);
+ }
  // Finish the failed aerial rotation without rewinding an entire flip.
  if(/^(aerialFailure|diveFailure):/.test(anim.desc.clip)&&a.stage==='Target is clear'&&b.aerialImpact){
   const delta=((b.a.rot-a.a.rot+540)%360+360)%360-180;
@@ -2893,6 +2908,7 @@ function bridgePose(from,to,t){
  p.x=to.x;p.y=to.y;return skeleton(p);
 }
 function handoverStart(anim,previous,swap){
+ anim.liveHandover=true;
  const start=anim.seq[0];
  start.a=copy(swap?previous.d:previous.a);start.d=copy(swap?previous.a:previous.d);
  start.contact=previous.contact||'';start.strength=previous.strength??1;
