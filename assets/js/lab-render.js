@@ -2347,12 +2347,20 @@ function contactSolve(a,d,type,clip='',weight=1){
   p.arm[1]=V(old[0].x+8*Math.cos(first),old[0].y+8*Math.sin(first));
   p.arm[2]=V(p.arm[1].x+7*Math.cos(second),p.arm[1].y+7*Math.sin(second));
  }
- // For two-handed clinches, add the other hand only when it can reach
- // without moving either wrestler or forcing an arm across a body.
- if(weight>.85&&['upper-body','body-clinch','rear-waist'].includes(type)){
+ // The supporting hand of a clinch joins and releases progressively.
+ // Fade near reach limits as well as on grip strength; never snap the
+ // secondary arm at an arbitrary threshold or pull either root.
+ if(weight>.35&&['upper-body','body-clinch','rear-waist'].includes(type)){
   const free=a.arms.find(q=>q!==p.arm),target=V(p.target.x+(free[0].x<p.target.x?-4:4),p.target.y+2);
   const dist=Math.hypot(free[0].x-target.x,free[0].y-target.y);
-  if(dist>=2&&dist<=14)solveArm(free,target);
+  const influence=ease(clamp((weight-.35)/.65))*ease(clamp((dist-1)/2))*ease(clamp((15-dist)/3));
+  if(influence>0){
+   const before=Math.hypot(free[2].x-target.x,free[2].y-target.y),support=supportError(a),saved=free.slice();
+   const after=aimLimb(free,target,8,7,influence,Math.PI);
+   // The primary hand is untouched. Reject a secondary reach that
+   // worsens mat support or does not actually close the contact gap.
+   if(after>before+1e-7||supportError(a)>support+1e-7){free[1]=saved[1];free[2]=saved[2];}
+  }
  }
  return Math.hypot(p.arm[2].x-p.target.x,p.arm[2].y-p.target.y);
 }
