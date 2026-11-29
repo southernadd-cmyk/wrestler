@@ -477,6 +477,59 @@ function cameraStrength(clock){
  for(const p of cameraPulses){const t=(clock-p.at)/p.duration;amount=Math.max(amount,p.power*cameraEnvelope(t,0,.25,.5,1));}
  return amount;
 }
+// Reuse an occupied seat and its look. The audience actor is presentation
+// only and is never included in normal wrestling graph events.
+function audienceActor(role){
+ const key='crowd_'+role;
+ if(world[key])return world[key];
+ const used=new Set(Object.values(world).filter(a=>a.spectator).map(a=>a.seat));
+ const seats=[...audience.occupied].filter(i=>!used.has(i)).sort((i,j)=>{
+  const a=audience.seats[i],b=audience.seats[j],target=role==='heckler'?48:432;
+  return Math.abs(a.x-target)+Math.abs(a.y-190)-Math.abs(b.x-target)-Math.abs(b.y-190);
+ });
+ const seat=seats[0],s=audience.seats[seat],person=audience.people[seat],home=s?unproject(s.x,s.y):[role==='heckler'?145:825,380];
+ const a=makeActor(key);a.spectator=true;a.seat=seat;a.home=home;
+ a.look={...managerLook('f'),attire:{cut:'shirt'},base:['#535767','#705251','#495a63','#756e5b','#4e5450','#67617a','#59677a','#886b55','#385a57','#795f79','#87724c','#6e7781','#834d47','#586f67','#927b8d','#465372'][person?.shirt??0],skin:person?.portraitSkin||['#e0b997','#b98965','#8f654e','#6a4939','#4e332c','#c59a77','#a4775b','#efd1ae'][person?.skin??0],portraitHead:person?.head||null};
+ Object.assign(a,{x:home[0],y:home[1],tx:home[0],ty:home[1],fromX:home[0],fromY:home[1],incidentFace:role==='heckler'?1:-1});
+ world[key]=a;return a;
+}
+function crowdIncidentLine(l,now){
+ const q=l.crowdIncident;if(!q)return 0;
+ const a=audienceActor(q.role),key=a.side,left=q.role==='heckler',edge=left?250:720,inside=left?400:510,opponent=left?'w':'f';
+ a.leaving=false;
+ if(q.beat==='stand'){move(key,...a.home,'stand',400);return 700;}
+ if(q.beat==='stare'||q.beat==='work'||q.beat==='point'){
+  releaseRig(now);rigPrevious=null;
+  move(key,...a.home,q.beat==='point'?'point':'stand',400);
+  if(q.beat!=='point'){world.w.incidentFace=-1;move('w',310,310,q.beat==='work'?'point':'guard',650);}
+  return 1400;
+ }
+ if(q.beat==='enter'){
+  releaseRig(now);rigPrevious=null;
+  move(key,inside,310,'stand',1400,[[edge,380],[left?305:670,380]]);
+  move(opponent,left?427:550,310,'guard',650);return 1550;
+ }
+ if(q.beat==='bump'){
+  world.w.incidentFace=-1;move('w',424,310,'grapple',420);
+  move(key,390,310,'down',650);return 1100;
+ }
+ if(q.beat==='dropkick'||q.beat==='missed'||q.beat==='shove'){
+  a.incidentFace=1;
+  move(key,q.beat==='missed'?500:530,310,q.beat==='shove'?'grapple':'dropkick',600);
+  if(q.beat!=='missed')move('f',565,310,q.beat==='shove'?'sell':'down',650);
+  return 800;
+ }
+ if(q.beat==='land'){move(key,a.tx,a.ty,'down',350);return 650;}
+ if(q.beat==='recover'){move(key,a.tx,a.ty,'stand',550);return 800;}
+ if(q.beat==='exit'){
+  const wasInside=a.tx>=ring.l&&a.tx<=ring.r;
+  move(key,...a.home,'stand',wasInside?1200:450,wasInside?[[left?305:670,380],[edge,380]]:[]);
+  a.leaving=true;delete world.w.incidentFace;delete world.f.incidentFace;
+  if(mode==='live'){move('w',427,290,'guard',550);move('f',541,290,'guard',550);}
+  return wasInside?1300:650;
+ }
+ return 0;
+}
 function lineFrame(l){
  const t=l.t||stamp(M.t),cue=crowdCue(l),clock=paused?(rigPausedAt??performance.now()):performance.now();
  if(cue)crowdPulse={...cue,at:clock,span:cue.span/Number($('speed').value)};
@@ -484,6 +537,7 @@ function lineFrame(l){
  if(side){entered++;enterRing(side);phase('Entrances');crowdPulse={...(cue||{kind:'cheer',power:.49,span:1150}),at:clock,span:Math.min(2500,entranceMs())/Number($('speed').value)};const musicCue=entranceCues[side],title=sfx.themeTitle(side,musicCue);if(title&&sfx.enabled&&!skipEntrance)log(t,'Entrance audio · '+title,'event');}
  // Audio follows the same sampled crowd reaction as the sprites.
  if(mode==='entrance'&&l.kind==='bell'){$('skipEntrances').disabled=true;sfx.endEntrance();sfx.bell(false);mode='live';move('w',427,290,'guard');move('f',541,290,'guard');phase('Wrestling');}
+ const crowdDelay=(mode==='live'||mode==='result')?crowdIncidentLine(l,clock):0;
  const previousSignal=refSignal,cornerDelay=mode==='live'||mode==='entrance'?cornerLine(l):0,floorDelay=mode==='live'?floorLine(l,clock):0,officialDelay=mode==='live'?officiateLine(l,clock):0;
  if(mode==='live'){
   const speed=Number($('speed').value);
@@ -512,7 +566,7 @@ function lineFrame(l){
  log(t,(voices[l.who]?voices[l.who]+' · ':'')+l.text,l.kind==='rating'?'speech':'');
  if(mode==='result'||l.kind==='count'||l.kind==='bell'||mode==='entrance')setStatus(l.text,l.kind==='rating'?'Official rating':'Engine commentary');
  else $('detail').textContent=l.text;
- stats(t);return Math.max(officialDelay,cornerDelay,floorDelay);
+ stats(t);return Math.max(officialDelay,cornerDelay,floorDelay,crowdDelay);
 }
 function conditionSnapshot(M){
  const out={};for(const side of ['w','f']){const hurt=side==='w'?!!M.injury:!!M.foeHurt;out[side]={stamina:Number(side==='w'?M.wSt:M.fSt)||0,damage:Number(M.graph?.damage?.[side])||0,hurt,part:(hurt?(side==='w'?M.injuryPart:M.foeInjuryPart):null)||M.graph?.selling?.[side]?.part||M.graph?.targets?.[side]||''};}return out;
@@ -890,7 +944,7 @@ function backdrop(now,mood=null,env=null){
  // Venue-specific seating retains the reach/heat/feud/slot attendance formula.
  audience.seats.forEach(({x,y},i)=>{
   rect(x-6,y+3,12,11,'#171c26');
-  if(audience.occupied.has(i))crowdPerson(x,y,i,now,mood);
+  if(audience.occupied.has(i)&&!Object.values(world).some(a=>a.spectator&&a.visible&&a.seat===i))crowdPerson(x,y,i,now,mood);
   else{rect(x-5,y-2,10,8,v.seat);rect(x-4,y-3,8,2,shade(v.seat,23));rect(x-4,y+6,8,2,'#1b222c');}
  });
  // Safety barrier: rail, uprights, lower rail.
@@ -934,12 +988,12 @@ function frontRopes(){const v=venueProfile(M);for(let z=5;z<=21;z+=8){environmen
 function limb(x1,y1,x2,y2,color,width){line(x1,y1,x2,y2,'#24232a',width+2);line(x1,y1,x2,y2,color,width);line(x1,y1-1,x2,y2-1,shade(color,15),Math.max(1,width-2));}
 function presentationPose(a,now){
  const [x,y]=point(a.x,a.y),k=Math.max(0,Math.min(1,(now-a.start)/a.duration)),other=world[(a.teamSide||a.side)==='w'?'f':'w'];
- const walking=a.walk&&k<1&&gaitPose(a.pose),face=mode==='after'&&a.afterFace!=null?a.afterFace:walking?a.face:a.teamSide?(a.teamSide==='w'?1:-1):other.x>=a.x?1:-1;
+ const walking=a.walk&&k<1&&gaitPose(a.pose),face=mode==='after'&&a.afterFace!=null?a.afterFace:walking?a.face:a.incidentFace!=null?a.incidentFace:a.teamSide?(a.teamSide==='w'?1:-1):other.x>=a.x?1:-1;
  const total=a.screenDistance||0,travel=a.travel||0,phase=gaitPhase(a);
  const fade=walking?Math.min(1,travel/6,Math.max(0,total-travel)/6,(a.turnDistance??Infinity)/5):0;
  const weight=fade*fade*(3-2*fade);
  const hit=Math.sin(Math.PI*k);
- let sk=rig.presentationFrame(x,y,a.pose,face,0,a.pose==='top'?19:a.pose==='aerial'?Math.round(hit*14):0,{phase,weight,gesture:k},presentationStature(a));
+ let sk=rig.presentationFrame(x,y,a.pose,face,0,a.pose==='top'?19:a.pose==='aerial'||a.pose==='dropkick'?Math.round(hit*14):0,{phase,weight,gesture:k},presentationStature(a));
  if((mode==='live'||mode==='after'||mode==='result')&&visualCondition[a.side]&&['stand','guard','run'].includes(a.pose)){
   const r={...sk.r,angles:sk.r.angles.slice()};
   rig.fatiguePose(r,visualCondition[a.side],walking?.7:1,walking?phase:now*.006,walking);sk=rig.skeleton(r);
@@ -1017,6 +1071,7 @@ function actor(a,now){
  if(a.teamSide){drawCorner(a,now);return;}
  const frame=presentationPose(a,now);
  if(a.side==='ref'){rig.referee(frame);return;}
+ if(a.spectator){rig.manager(frame,a.look);if(a.side==='crowd_heckler'&&a.pose!=='down'){const h=frame.head;rect(h.x-5,h.y-8,10,5,'#687caa');rect(h.x-2,h.y-11,4,4,'#d7d5d0');}return;}
  rig.wrestler(frame,a.side,a.look,M?.[a.side]?.name||M?.[a.side]?.short||a.side,{talk:a.pose==='talk'||a.pose.startsWith('mic')});
 }
 function updateActor(a,now){
@@ -1080,7 +1135,7 @@ function draw(now){
  cornerRoutine(clock,graphResolved,mood);
  const official=graphResolved?officialView(clock,graphFrame,graphResolved):null;
  const floor=graphResolved?[graphResolved.a,graphResolved.d].some(s=>rig.arenaZone(s.r)==='floor'):[world.w,world.f].some(a=>a.visible&&(a.x<ring.l-8||a.x>ring.r+8||a.y>ring.b+4||a.y<ring.t));
- const wide=mode!=='live'||$('cameraView').value==='wide'||reducedMotion()||floor||!!cornerAction||!!speech;
+ const wide=mode!=='live'||$('cameraView').value==='wide'||reducedMotion()||floor||!!cornerAction||!!speech||Object.values(world).some(a=>a.spectator&&a.visible);
  let camera={zoom:1,x:0,y:0};
  if(!wide){
   const boxes=graphResolved?[broadcastBounds(graphResolved.a),broadcastBounds(graphResolved.d)]:[world.w,world.f].filter(a=>a.visible).map(a=>{const [x,y]=point(a.x,a.y);return {left:x-32,right:x+32,top:y-55,bottom:y+12};});
@@ -1110,20 +1165,20 @@ function draw(now){
  const arr=Object.values(world).sort((a,b)=>a.y-b.y);
  const behind=a=>a.y<ring.t,inside=a=>a.y>=ring.t&&a.y<=ring.b+4&&a.x>=ring.l-8&&a.x<=ring.r+8;
  if(!(mode==='live'&&rigAnim))for(const a of arr.filter(behind))actor(a,clock);
- else for(const a of arr.filter(a=>a.teamSide&&behind(a)))actor(a,clock);
+ else for(const a of arr.filter(a=>(a.teamSide||a.spectator)&&behind(a)))actor(a,clock);
  if(mode==='live'&&rigAnim){
  const frame=graphFrame,resolved=graphResolved,items=[{s:resolved.a,side:rigLead},{s:resolved.d,side:rigLead==='w'?'f':'w'}].sort((a,b)=>a.s.ground.y-b.s.ground.y);
  const ref=official,paint=q=>q.ref?drawOfficial(q.ref):rig.wrestler(q.s,q.side,world[q.side].look,M[q.side].name||M[q.side].short);
  items.push({ref,s:{ground:{x:ref.x,y:ref.y}}});items.sort((a,b)=>a.s.ground.y-b.s.ground.y);
  const inRing=q=>q.ref?!q.ref.outside:rig.arenaZone(q.s.r)==='ring';
- for(const q of items.filter(inRing))paint(q);rig.paintImpactFX(fx,'ring');frontRopes();for(const q of items.filter(q=>!inRing(q)))paint(q);rig.paintImpactFX(fx,'outside');for(const a of arr.filter(a=>a.teamSide&&!behind(a)))actor(a,clock);
+ for(const q of items.filter(inRing))paint(q);rig.paintImpactFX(fx,'ring');frontRopes();for(const q of items.filter(q=>!inRing(q)))paint(q);rig.paintImpactFX(fx,'outside');for(const a of arr.filter(a=>(a.teamSide||a.spectator)&&!behind(a)))actor(a,clock);
  }else{for(const a of arr.filter(inside))actor(a,clock);frontRopes();for(const a of arr.filter(a=>!behind(a)&&!inside(a)))actor(a,clock);}
  if(speech&&world[speech.side].visible&&!world[speech.side].leaving){const a=world[speech.side],p=point(a.x,a.y);const x=Math.max(78,Math.min(298,p[0]-52)),y=Math.max(50,p[1]-59);rect(x,y,104,14,'#14223c');rect(x,y,104,1,'#f1ce76');label(M[speech.side].short+' SPEAKS',x+52,y+10,'#f1ce76',8);}
  ctx.restore();
  betaPublish();
  // Only redraw while something is actually animating. The scheduled
  // engine event, controls or visibility change will wake a static frame.
- const moving=Object.values(world).some(a=>a.visible&&(!graphFrame||a.teamSide)&&(clock<a.start+a.duration||a.handoff));
+ const moving=Object.values(world).some(a=>a.visible&&(!graphFrame||a.teamSide||a.spectator)&&(clock<a.start+a.duration||a.handoff));
  const graphMoving=graphFrame&&clock<rigStart+rigDuration;
  const signalMoving=refSignal&&clock<refSignal.at+refSignal.span+(refSignal.escapeSpan||0);
  if(active&&!paused&&!waiting&&(moving||graphMoving||signalMoving||nearFlash||cameraPulses.length>0||mood.wave>0||(graphFrame&&refTrack?.moving)||sfx.crowdActive))requestDraw();

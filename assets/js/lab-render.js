@@ -3021,7 +3021,7 @@ function wrestler(s,side,look=null,name=null,options={}){
  if(options.talk){const hand=s.arms[1][2];rect(hand.x-1,hand.y-6,2,7,'#171b23');rect(hand.x-2,hand.y-7,4,3,'#c3c5c5');}
 }
 function presentationFrame(x,y,pose,face,step=0,z=0,gait=null,stature){
- const names={stand:'neutral',guard:'guard',grapple:'grab',strike:'punch',kick:'kick',lift:'lift',celebrate:'celebrate',talk:'neutral',aerial:'spread',top:'crouch',down:'flat',kneel:'kneel',run:'run'};
+ const names={stand:'neutral',guard:'guard',grapple:'grab',strike:'punch',kick:'kick',lift:'lift',celebrate:'celebrate',talk:'neutral',aerial:'spread',dropkick:'doublekick',sell:'sell',top:'crouch',down:'flat',kneel:'kneel',run:'run'};
  const r=R(x-240,y-146,z,names[pose]||'neutral',face);
  if(gait&&gait.weight>0){
   // One cycle per travelled stride, with alternating recovery knees and

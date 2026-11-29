@@ -573,7 +573,72 @@ function simulate(M){
  if(M.stage==='entrance')return entrances(M);
  if(M.stage==='finish')return finish(M);
  if(M.stage==='over'){M.done=true;return}
+ if(M.stage==='live'&&!M.crowdOpeningDone){M.crowdOpeningDone=true;if(crowdOpening(M))return;}
  tick(M);
+}
+// Signed backstage choices are staged incidents, not graph moves or
+// additional competitors. No new RNG draw or change to the booked winner.
+function crowdPlan(M){
+ const s=M.o.sheet,flags={...s?.flags},decisions=s?.decided||[];
+ // Older signed sheets already contain the player's choices.
+ const choice=id=>decisions.findLast(d=>d.situation===id)?.id;
+ if(!flags.crowdHeckler&&choice('heckler')==='use')flags.crowdHeckler=choice('heckler_back')==='stare'?'stare':'work';
+ if(!flags.crowdLocalLad){
+  const local=choice('local_lad'),move=choice('lad_move');
+  if(local==='ringside')flags.crowdLocalLad='ringside';
+  else if(local==='finish')flags.crowdLocalLad=move==='yes'?'dropkick':move==='shove'?'shove':'point';
+ }
+ return flags;
+}
+function crowdBeat(M,role,beat,text,at=M.t,big=false){
+ say(M,text,big?'crowd':'story',{at,big,pause:1,crowdIncident:{role,beat}});
+}
+function crowdReceipt(M,role,choice,actual=choice,at=M.t){(M.crowdIncidents??=[]).push({role,choice,actual,at});}
+function crowdOpening(M){
+ const {crowdHeckler:h,crowdLocalLad:l}=crowdPlan(M);
+ if(h==='work'||h==='bump'){
+  crowdBeat(M,'heckler','stand','The man in the bobble hat gets to his feet as '+M.w.short+' turns towards the front row.');
+  if(h==='bump'){
+   crowdBeat(M,'heckler','enter','The referee brings the cleared, rehearsed volunteer into the ring for the planned comedy spot.');
+   crowdBeat(M,'heckler','bump',M.w.short+' gives a theatrical shove. Bobble Hat takes his rehearsed bump!',M.t,true);
+   crowdBeat(M,'heckler','recover','He gets back to his feet. The referee checks he is all right.');
+  }else crowdBeat(M,'heckler','work',M.w.short+' gestures back at the heckler. The front row laughs.',M.t,true);
+  crowdBeat(M,'heckler','exit','The heckler returns to his seat. The wrestlers get back to business.');
+  crowdReceipt(M,'heckler',h);
+ }
+ if(l==='ringside'){
+  crowdBeat(M,'local_lad','stand','The promoter’s local lad is introduced at ringside, with his own chair.');
+  crowdBeat(M,'local_lad','exit','He sits down to watch, without getting involved.');
+  crowdReceipt(M,'local_lad',l);
+ }
+ return M.queue.length>0;
+}
+function crowdFinish(M,step){
+ const l=crowdPlan(M).crowdLocalLad;
+ if(!['dropkick','missed','shove','point'].includes(l)||M.outcome!=='booked')return;
+ // Clean or submission-only finishes cannot be credited to interference.
+ const actual=(['win_clean','lose_clean'].includes(M.o.finish)||M.o.stip==='submission')&&l!=='point'?'point':l;
+ const at=step().at;
+ if(actual==='point'){
+  crowdBeat(M,'local_lad','stand','The local lad gets to his feet at ringside.',at);
+  crowdBeat(M,'local_lad','point','He points at '+M.f.short+' from outside the ropes. The crowd recognises him.',step().at,true);
+ }else{
+  crowdBeat(M,'local_lad','enter','The promoter’s rehearsed local lad steps into the ring for the agreed spot.',at);
+  const text=actual==='dropkick'?'The local lad lands his rehearsed dropkick on '+M.f.short+'!':actual==='missed'?'The local lad misses his dropkick and lands on the mat. '+M.f.short+' steps clear.':'The local lad gives '+M.f.short+' the rehearsed shove.';
+  crowdBeat(M,'local_lad',actual,text,step().at,true);
+  if(actual==='dropkick'||actual==='missed')crowdBeat(M,'local_lad','land','The local lad lands on the canvas.',step().at);
+  crowdBeat(M,'local_lad','recover','The local lad gets up and the referee clears the ring.',step().at);
+ }
+ crowdBeat(M,'local_lad','exit','The local lad returns to ringside. The wrestlers take the contracted finish.',step().at);
+ crowdReceipt(M,'local_lad',l,actual,at);
+}
+function crowdAfter(M,step){
+ if(crowdPlan(M).crowdHeckler!=='stare')return;
+ const at=step().at;
+ crowdBeat(M,'heckler','stand','After the bell, Bobble Hat gets to his feet again.',at);
+ crowdBeat(M,'heckler','stare',M.w.short+' fixes him with a long stare. Bobble Hat finally falls silent.',step().at,true);
+ crowdBeat(M,'heckler','exit','He sits back down. No contact, just a look.',step().at);
+ crowdReceipt(M,'heckler','stare','stare',at);
 }
 function entrances(M){
  const fh=M.f.heat,wh=M.w.heat;
@@ -1488,11 +1553,13 @@ function finish(M){
     'story',{...step(3),who:'colour',textureId:'causal-finish-runway'});
    evidence.spoken=true;
   }
+  crowdFinish(M,step);
   route.run(M,w,f,step);
   const named=['finisher','reversal_finisher','top_rope','limb_finish','strike_knockout','outlasted','duck_finisher','finisher_reversed'].includes(route.id);
   M.finishReceipt={v:1,finisher:named?(D.FINISHES[o.finish]?.win?'w':'f'):null,route:route.id};
  }
  M.finishReceipt??={v:1,finisher:null,route:M.finishRoute||null};
+ crowdAfter(M,step);
  M.t=at;M.stage='over';
  // The bell can interrupt an accepted order. Do not turn an unperformed
  // request into a successful call or invent a move at the result.
@@ -1517,7 +1584,7 @@ function summary(M){
  return {stars:s,crowd:Math.round(M.crowd),crowdPeak:Math.round(M.crowdPeak),crowdStart:M.crowdStart,botches:M.botches,spots:M.spots,spotHits:M.spotHits,nearfalls:M.nearfalls,
   script:M.scriptChecks?M.scriptHits/M.scriptChecks:null,callsUsed:M.callsUsed.slice(),ignored:M.ignored,...(ringsideEvidence.length?{ringsideEvidence}:{}),injury:M.injury,injuryPart:M.injuryPart,
   outcome:M.outcome,finishRoute:M.finishRoute||null,crowdTrace:[...(M.crowdTrace||[]),[M.t,Math.round(M.crowd)]],flow:(M.flow||[]).slice(),marks:(M.marks||[]).slice(),starParts:starParts(M).map(([k,label,v])=>[k,label,Math.round(v*100)/100]),len:M.len,rehearsed:!!M.o.sheet?.rehearsed,roomNote:root.OfficeRoom?.verify(M)||null,roomBonus:M.o.sheet?.bonus||0,roomFx:M.o.sheet?.fx||null,roomThreads:M.o.sheet?.threads||null,roomThreadUsed:M.o.sheet?.threadUsed||null,roomRepStake:M.o.sheet?.repStake||0,refused:M.refused,shortened:M.shortened,timeDefied:!!M.timeDefied,stiff:M.stiff,foeHurt:M.foeHurt,foeInjuryPart:M.foeInjuryPart||null,workingHurt:M.workingHurt,
-  resent:M.resent,promo:M.o.promo||null,
+  resent:M.resent,promo:M.o.promo||null,...(M.crowdIncidents?.length?{crowdIncidents:M.crowdIncidents.map(x=>({...x}))}:{}),
   finishReceipt:M.finishReceipt?{...M.finishReceipt}:null,
   corners:{w:M.sheet?.corner?{job:M.sheet.corner.job,fired:!!M.sheet.corner.fired,ok:!!M.sheet.corner.ok,dq:!!M.sheet.corner.dq,hurtRef:!!M.sheet.corner.hurtRef,ejected:!!M.sheet.corner.ejected}:null,f:M.rivalCorner?{job:M.rivalCorner.job,fired:!!M.rivalCorner.fired,ok:!!M.rivalCorner.ok,ejected:!!M.rivalCorner.ejected}:null},
   promoSignals:{
