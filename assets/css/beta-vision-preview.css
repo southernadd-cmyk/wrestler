@@ -197,3 +197,15 @@
  .beta-preview .commentary-views>span{display:none}
  #tv.beta-preview #lNow{flex-shrink:0;max-height:calc(100% - 34px)}
 }
+
+@media (max-width:899px) and (orientation:portrait) and (max-height:620px){
+ .beta-fixture{display:none}
+ #tv.beta-preview .score{padding:2px 5px}
+ #tv.beta-preview .score .portrait{width:24px;height:30px}
+ #tv.beta-preview .score .clock{font-size:18px}
+ .beta-dock-head{justify-content:flex-end}
+ .beta-dock-head h3{display:none}
+ .beta-dock-head span{font-size:12px}
+ .beta-transport .speed .btn{min-height:34px}
+ .beta-mobile-tabs .btn{min-height:32px}
+}
