@@ -596,7 +596,7 @@ add('st_jab','jab','',700);add('st_chop','chestChop','',850);add('st_forearm','e
 add('snap_suplex','snap','front-facelock',1200);add('sx_vertical','vertical','front-facelock',1450);add('sx_delayed','delayed','front-facelock',1800);add('sx_german','german','rear-waist',1450);add('sx_german_release','germanRelease','rear-waist',1450);add('sx_belly_belly','belly','upper-body',1450);add('sx_fisherman','fisherman','front-facelock',1550);
 add('pw_body_slam','slam','upper-body',1350);add('pw_powerbomb pw_sitout','bomb','front-facelock',1550);add('pw_chokeslam','chokeslam','head',1350);add('pw_military_press','militaryPress','upper-body',1650);add('pw_gorilla_press','gorillaPress','upper-body',1900);add('nk_ddt','ddt','front-facelock',1450);add('nk_snap_ddt','snapDDT','front-facelock',1050);add('nk_piledriver nk_tombstone','piledriver','upper-body',1500);add('nk_cutter','cutter','head',1100);
 add('top_climb top_follow','climb','',1100);add('ar_frog','frog','',1400);add('ar_moonsault','moon','',1450);add('ar_450','flip450','',1500);add('ar_elbow_point','divingelbow','',1300);add('ar_senton','senton','',1300);add('sb_dropkick','dropkick','',1200);add('dv_suicide','dive','',1450);add('sp_superplex','vertical','front-facelock',1650);
-add('early_cover cover','cover','leg',1200);add('near_kickout','kickout','',950);add('pn_small_package','cradle','leg',1300);add('pn_backslide','backslide','arm',1300);add('sm_armbar sm_cross_armbreaker','armbar','arm',1400);add('sm_ankle_lock','ankle','leg',1350);add('sm_boston sm_single_crab','crab','leg',1400);add('sm_sleeper','sleeper','head',1250);add('sm_figure_four','figure4','leg',1500);add('submission_ropes rope_crawl','crawl','',1100);add('stand_reset','rise','',850);
+add('early_cover','earlyCover','leg',1200);add('cover','cover','leg',1200);add('near_kickout','kickout','',950);add('pn_small_package','cradle','leg',1300);add('pn_backslide','backslide','arm',1300);add('sm_armbar sm_cross_armbreaker','armbar','arm',1400);add('sm_ankle_lock','ankle','leg',1350);add('sm_boston sm_single_crab','crab','leg',1400);add('sm_sleeper','sleeper','head',1250);add('sm_figure_four','figure4','leg',1500);add('submission_ropes rope_crawl','crawl','',1100);add('stand_reset','rise','',850);
 add('outside_toss os_ropes_backdrop','throwout','upper-body',1300);add('roll_inside','rollin','',1050);add('corner_whip','whip','wrist',1200);add('corner_push','cornerpush','upper-body',1000);add('dramatic_sell','sell','',1000);add('catch_breath','breath','',1000);
 // Family composition is explicit and inspectable, not silently counted as
 // individual art. Special outcomes are distinct from completed attacks.
@@ -624,7 +624,7 @@ add('gd_standing_moonsault','standingMoon','',1250);
 add('st_uppercut','uppercut','',850);
 add('st_spinning_backfist','backfist','',950);add('st_discus','discusLariat','',1100);
 add('st_roundhouse','roundkick','',1000);add('st_spin_kick','spinKick','',1100);
-add('lc_hurricanrana lc_rana_pin','hurricanrana','leg',1500);
+add('lc_hurricanrana','hurricanrana','leg',1500);add('lc_rana_pin','ranaPin','leg',1500);
 add('pn_schoolboy','schoolboy','leg',1250);
 add('pn_sunset','sunset','leg',1400);
 add('sm_triangle','triangle','arm',1450);
@@ -1304,7 +1304,12 @@ function core(clip,grip){
  case'gutPunch':return[F(.24,R(-24,1,0,'crouch'),f.d,'','Drop the shoulder'),F(.50,R(-8,2,0,'punch',1,15),R(9,3,0,'crouch',-1),'strike','Punch to the gut'),F(.78,R(-19,0,0,'guard'),R(24,5,0,'ribGuard',-1),'','Double over')];
  case'discusLariat':return[F(.22,R(-22,0,0,'spread',-1),f.d,'','Turn away'),F(.40,R(-17,0,0,'spread',-1,-25),f.d,'','Spin with the arm out'),F(.58,R(-10,0,0,'lariatArm',1,15),R(9,3,0,'fall',-1,-30),'strike','Discus lariat'),F(.82,R(-18,0,0,'guard'),R(28,8,0,'flat',-1),'','Flattened')];
  case'roundkick':return[F(.24,R(-24,0,0,'guard',-1),f.d,'','Pivot'),F(.52,R(-10,0,0,'kick',1,22),R(10,3,0,'sell',-1),'strike','Sweep kick across'),F(.8,R(-21,0,0,'guard'),R(26,6,0,'sell',-1),'','Replant')];
- case'hurricanrana':return[F(.23,R(-39,0,0,'run'),f.d,'','Approach'),F(.47,R(2,1,30,'seated'),R(6,3,0,'guard',-1),'','Legs around head'),F(.65,R(2,3,13,'tuck',1,150),R(12,4,12,'fall',-1,100),'','Pull through flip'),F(.82,R(-8,6,0,'kneel'),flat,'','Mat landing')];
+ case'hurricanrana':return[F(.19,R(-40,0,0,'run'),f.d,'','Approach'),F(.39,R(2,1,30,'seated'),R(6,3,0,'guard',-1),'','Legs around head'),F(.58,R(2,3,13,'tuck',1,150),R(12,4,12,'fall',-1,100),'','Pull through flip'),F(.75,R(-10,6,0,'sideDown'),R(25,7,0,'flat',-1),'','Hurricanrana landing'),F(.89,R(-15,5,0,'halfKneel'),R(25,7,0,'flat',-1),'','Release and recover apart')];
+ case'ranaPin':{
+  const folded=R(13,7,0,'flat',-1);folded.angles[5]=-130;folded.angles[6]=52;folded.angles[7]=-125;folded.angles[8]=45;
+  const sit=R(1,5,0,'seated',1);sit.angles[1]=-62;sit.angles[2]=-32;sit.angles[3]=65;sit.angles[4]=24;
+  return [F(.17,R(-36,0,0,'run'),R(12,3,0,'guard',-1),'','Run into rana'),F(.35,R(3,1,29,'seated'),R(6,3,0,'guard',-1),'','Scissor head with legs'),F(.54,R(2,3,15,'tuck',1,160),R(12,4,13,'fall',-1,105),'','Flip through without letting go'),F(.73,sit,folded,'leg','Fold both legs into rana pin'),F(.90,sit,folded,'leg','Sit through with shoulders down')];
+ }
  case'schoolboy':return[F(.26,R(12,3,0,'crouch',-1),R(-4,1,0,'guard',-1),'','Slip behind knees'),F(.5,R(10,5,0,'kneel',-1),R(1,4,4,'tuck',-1),'leg','Pull backward'),F(.78,R(4,6,0,'pin',-1),R(-5,7,0,'tuck',-1),'leg','Shoulders down')];
  case'sunset':return[F(.24,R(-25,0,0,'run'),f.d,'','Approach'),F(.47,R(3,1,17,'tuck',1,150),R(7,2,0,'crouch',-1),'','Flip over waist'),F(.76,R(22,6,0,'seated',-1),R(9,7,0,'tuck',-1),'leg','Pull into pin')];
  case'triangle':return[F(.25,R(-4,4,0,'seated'),R(6,3,0,'kneel',-1),'arm','Secure arm'),F(.58,R(0,6,0,'flat'),R(7,5,0,'crouch',-1),'','Legs close around shoulder'),F(.84,R(0,6,0,'tuck'),R(8,5,0,'kneel',-1),'arm','Hold')];
@@ -1342,6 +1347,7 @@ function core(clip,grip){
  case'frog':case'moon':case'flip450':case'divingelbow':case'senton':case'dropkick':case'dive':{
  const outside=clip==='dive',x=outside?156:25,dy=outside?30:6,spin=clip==='moon'?-360:clip==='flip450'?450:clip==='senton'?180:0;
  return[F(.2,R(85,-38,22,'crouch',-1),R(x,dy,0,'flat',-1),'','Launch'),F(.45,R(58,-18,45,clip==='frog'?'spread':'tuck',-1,spin*.52),R(x,dy,0,'flat',-1),'','Flight'),F(.7,R(x,dy,12,clip==='dropkick'?'kick':clip==='divingelbow'?'elbow':'pin',-1,spin),'','Descent'),F(.84,R(x-8,dy,0,'kneel',-1),R(x+10,dy,0,'flat',-1),'body','Impact')].map(q=>({...q,d:q.d||flat}));}
+ case'earlyCover':return coverChoreo(R(-20,0,0,'guard'),flat,true).filter(q=>q.t<1);
  case'cover':case'cradle':case'backslide':case'bridge':return[F(.28,R(-10,3,0,'kneel'),flat,'leg','Cover setup'),F(.58,R(10,6,0,clip==='bridge'?'bridge':'pin'),R(18,7,0,clip==='cradle'?'tuck':'flat',-1),'leg','Hook leg'),F(.82,R(10,6,0,'pin'),flat,'leg','Hold shoulders')];
  case'kickout':return[F(.24,R(9,5,0,'pin'),R(16,7,0,'flat',-1),'leg','Cover'),F(.48,R(-4,4,7,'fall'),R(17,6,0,'bridge',-1),'','Shoulder up'),F(.76,R(-24,5,0,'kneel'),R(24,7,0,'seated',-1),'','Separate')];
  case'armbar':case'ankle':case'crab':case'figure4':case'sleeper':case'rest':return[F(.26,R(-10,3,0,'kneel'),flat,g,'Secure hold'),F(.58,R(clip==='ankle'||clip==='crab'?38:-4,5,0,clip==='crab'?'crouch':clip==='sleeper'?'kneel':'seated'),R(12,7,0,clip==='sleeper'?'seated':'flat',-1),clip==='ankle'||clip==='crab'||clip==='figure4'?'leg':clip==='sleeper'?'head':'arm','Apply pressure'),F(.84,R(clip==='ankle'?38:-5,5,0,'seated'),flat,g,'Hold')];
@@ -1390,6 +1396,21 @@ function pinFrames(pinner,victim,kind='hold',contact='leg'){
  F(.24,holdA,holdD,contact,'Cover held'),F(.48,holdA,holdD,contact,'Shoulders down'),
  F(.72,liftA,liftD,'','Shoulder up — kick-out'),F(1,outA,outD,'','Cover broken')];
  return [F(.52,holdA,holdD,contact,'Hook the leg'),F(1,holdA,holdD,contact,'Hold shoulders down')];
+}
+// A routine cover keeps the far leg hooked; an early cover is a hurried
+// lateral press with a shallow hook and a quick shoulder escape.
+function coverChoreo(pinner,victim,early){
+ const dir=pinner.x<=victim.x?1:-1,vx=victim.x,vy=victim.y,face=victim.face;
+ const base=R(vx,vy,0,'flat',face),held=copy(base),a=R(vx-dir*9,vy-2,0,'pin',dir);
+ if(early){
+  held.angles[5]=-52;held.angles[6]=65;
+  a.angles[0]=77;a.angles[1]=-38;a.angles[2]=-50;a.angles[5]=-72;a.angles[6]=90;
+  const l=R(vx-dir*14,vy-3,3,'fall',dir,-dir*20),d=copy(held);d.rot=-dir*23;d.angles[1]=-110;
+  const away=R(vx-dir*24,vy-3,0,'halfKneel',dir),free=copy(base);free.rot=-dir*12;
+  return [F(.18,R(vx-dir*19,vy-3,0,'halfKneel',dir),base,'','Rush alongside opponent'),F(.35,a,held,'leg','Quick lateral press and hook'),F(.52,a,held,'leg','Shoulders down'),F(.72,a,held,'leg','One count; opponent strains'),F(.82,l,d,'','Shoulder up before two'),F(1,away,free,'','Early cover broken')];
+ }
+ held.angles[5]=-75;held.angles[6]=75;
+ return [F(.22,R(vx-dir*21,vy-3,0,'kneel',dir),base,'','Kneel alongside opponent'),F(.47,R(vx-dir*12,vy-2,0,'lowStrike',dir),held,'leg','Reach across to hook far leg'),F(.69,a,held,'leg','Settle chest across shoulders'),F(1,a,held,'leg','Hold shoulders down for referee')];
 }
 function downPose(r){return r.z<=2&&Math.abs(r.angles[0])>=48&&Math.abs(r.rot)<60;}
 function matPose(r){return r.z<=2&&(downPose(r)||Math.abs(r.angles[5])>=55&&Math.abs(r.angles[7])>=40);}
@@ -2123,6 +2144,11 @@ function build(from,to,lead='w'){
  if(reversed){const tmp=end.a;end.a=end.d;end.d=tmp;}
  const pin=pinKind(to);
  if(pin){
+  if(to.id==='early_cover'||to.id==='cover'){
+   const victim=downPose(src.d)?src.d:R(21,7,0,'flat',-1),early=to.id==='early_cover';
+   return {from,to,lead,reversed,desc,seq:[F(0,src.a,src.d,G.GRIP_ENTRY[from?.id]||'','Previous state'),...coverChoreo(src.a,victim,early)],duration:early?1800:1450,
+    officiating:{kind:'pin',owner:'a',counts:early?1:0,begin:early?.46:.69,end:.72,escape:early}};
+  }
   // Keep the individual entry choreography (schoolboy, crucifix, etc.).
   // Its last meaningful cover becomes the held count before separation.
   const owner=reversed?'d':'a',hold=frames.at(-1),pa=reversed?hold.d:hold.a,pd=reversed?hold.a:hold.d;
@@ -2143,7 +2169,7 @@ function build(from,to,lead='w'){
    officiating:{kind:'pin',owner,counts:pin==='cover'?0:pin==='early'?1:2,begin:to.id==='near_kickout'?.18:.46,end:to.id==='near_kickout'?.48:.72,escape:pin!=='cover'}};
  }
  // Runtime block outcomes never display a landed version of the attempted move.
- const last=frames.at(-1),covered=/^(coverage|ropeCoverage|comboCoverage|defence):/.test(desc.clip)||['militaryPress','gorillaPress','ddt','snapDDT','neckbreaker','rollingNeckbreaker','headlock','frontFacelock','waist','goBehind','headlockTakeover','armdrag','hipthrow','chainHipToss'].includes(desc.clip);
+ const last=frames.at(-1),covered=/^(coverage|ropeCoverage|comboCoverage|defence):/.test(desc.clip)||['militaryPress','gorillaPress','ddt','snapDDT','neckbreaker','rollingNeckbreaker','headlock','frontFacelock','waist','goBehind','headlockTakeover','armdrag','hipthrow','chainHipToss','hurricanrana'].includes(desc.clip);
  if(covered){const keep=(r,fallback,down)=>down?(matPose(r)&&r.z<=2?copy(r):atPose(r,'flat')):r.z<=2?copy(r):fallback;
   const downA=reversed?to.down==='d':to.down==='a',downD=reversed?to.down==='a':to.down==='d';
   end.a=keep(last.a,end.a,downA);end.d=keep(last.d,end.d,downD);
@@ -3184,6 +3210,7 @@ function handoverStart(anim,previous,swap){
  start.contactClip=previous.contactClip;
  start.grip=start.strength>0&&previous.grip?.type===start.contact?previous.grip:null;
  gripSelections.delete(anim);
+ if(anim.officiating&&['early_cover','cover'].includes(anim.to?.id)&&downPose(start.d)){anim.seq=[start,...coverChoreo(start.a,start.d,anim.to.id==='early_cover')];}
  if(!anim.officiating&&anim.to){anim.duration=anim.desc.duration;anim.outsideEnd=false;anim.topEnd=false;groundChoreo(anim);outsideChoreo(anim);topChoreo(anim);}
  stretchHandover(anim);
 }
