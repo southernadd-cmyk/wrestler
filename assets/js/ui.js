@@ -1287,6 +1287,7 @@ function resumeNight(){
  night={...saved,paused:true};
  if(afterOpen){openTV();showAfter();resumeBetaVision();return true}
  if(resultOpen){openTV();$('#tv').innerHTML=saved.resultHTML;
+  if(night.afterReady||night.after)$('#tv').querySelectorAll('[data-tv="next"],[data-tv="done"]').forEach(b=>b.remove());
   // Old result snapshots may not yet have resolved the autonomous opening.
   const ready=night.afterReady;
   if(!night.after&&ready)night.after=OfficeAfter.prepareAutonomous(ready.c,ready.fin,ready.plan);
@@ -1887,7 +1888,7 @@ function openBetaVisionCareer(snapshot){
     reply('beta-career-after-state',{state:n.after,career:S(),choice:{stage:v.stage,id:d.id,from}});return;
    }
    if(d.type==='beta-career-advance'){
-    if(!s.committed||n.queue[n.i-1]!==cid||!(n.stage==='result'&&!n.after?.required||n.stage==='after'&&n.after?.stage==='done'))throw Error('Complete the current post-bell scene first');
+    if(!s.committed||n.queue[n.i-1]!==cid||!(n.stage==='after'&&n.after?.stage==='done'))throw Error('Complete the current post-bell scene first');
     s.release();advanceNight();return;
    }
    if(d.type==='beta-career-fallback'){s.release(true);return;}
@@ -2092,10 +2093,10 @@ function result(){
   G.save();
  }
  const matchResult={name:w.name,foe:f.name,stars:fin.stars,cid:c.id,wid:w.id,rid:f.id,pid:p.id,season:S().season,week:S().week,actualOutcome:fin.outcome,bookedFinish:c.finish,baseConsequences,consequences:baseConsequences.slice()};
- // Select any autonomous event now. A routine result still has an optional segment.
+ // Every match has a post-bell scene. Save its starting state in the same transaction as the result so a refresh cannot skip it.
  let after=null;
  const afterReady=window.OfficeAfter?{c:{id:c.id,wid:c.wid,rid:c.rid,pid:c.pid,slot:c.slot,finish:c.finish,...(c.programme?{programme:{id:c.programme.id,step:c.programme.step}}:{})},fin:OfficeAfter.capture(fin,S().history.find(h=>h.cid===c.id)),...(c.afterPlan?{plan:c.afterPlan}:{})}:null;
- if(afterReady){const {c,fin,plan}=afterReady;after=OfficeAfter.prepareAutonomous(c,fin,plan);}
+ if(afterReady){const {c,fin,plan}=afterReady;after=OfficeAfter.prepareAutonomous(c,fin,plan)||OfficeAfter.begin(c,fin,plan);if(!after)throw Error('Post-bell scene unavailable');G.S.after??={};G.S.after.resumeScene={period:G.abs(),state:JSON.parse(JSON.stringify(after))};}
  return {cons,structureReport,structurePlan,sheetReport,finalStrip,matchResult,after,afterReady};
  });}catch(error){console.error('Match settlement rolled back',error);toast('Match settlement failed. No consequences were applied. Retry the result.');return;}finally{night.settling=false;}
  const {cons,structureReport,structurePlan,sheetReport,finalStrip,matchResult,after,afterReady}=settled;
@@ -2150,7 +2151,7 @@ function result(){
   ' · Ringside changes: '+sheetReport.calls.length+' · Renegotiated beats: '+sheetReport.revisions.length+'</p>'+(finalStrip?'<div class="plan-strip final">'+stripInner(finalStrip)+'</div>':'')+'<div class="well"><ol style="padding-left:1.3em">'+sheetReport.beats.map(b=>'<li style="margin:4px 0"><b>'+esc(b.title.charAt(0).toUpperCase()+b.title.slice(1))+'</b> · '+esc(b.status)+'<span class="dim" style="display:block">'+esc(b.actual?beatLabel(b.actual):b.reason)+'</span>'+((b.status==='adapted'||b.rebuiltAfter?.length)&&b.actual&&b.reason?'<span class="dim" style="display:block">'+esc(b.reason)+'</span>':'')+'</li>').join('')+'</ol></div>':'';
  const story=flowReport(fin,w,f);
  const facts=`<div class="facts three"><div><small>Crowd at the bell</small><b>${fin.crowd}</b></div><div><small>Loudest</small><b>${fin.crowdPeak}</b></div><div><small>Big spots landed</small><b>${fin.spotHits}/${fin.spots}</b></div><div><small>Near falls</small><b>${fin.nearfalls}</b></div><div><small>Followed the layout</small><b>${pct}</b></div><div><small>Calls heard</small><b>${fin.callsUsed.length-fin.ignored}/${fin.callsUsed.length}</b></div></div>`;
- $('#tv').innerHTML=`<div class="strip"><b>${esc(p.name)}: full time</b><span>${esc(w.name)} v ${esc(f.name)}</span><span class="r">Match ${night.i} of ${night.queue.length}</span></div><div class="stage screen s-result"><div class="final"><div class="bigstars">${starsText(fin.stars)||'DUD'}</div><div class="verdict">${esc(verdict)}</div>${matchSummary}</div>${story?win('How the match went',story,{h:'h3',cls:'mf-win',note:`Crowd ${fin.crowdStart} at the bell · loudest ${fin.crowdPeak} · ${fin.crowd} at the finish`}):''}${win('What changed',`<h3 class="section-h">Consequences</h3><ul class="cons">${cons.map(x=>`<li class="${x.tone>0?'up':x.tone<0?'down':''}">${esc(x.text)}</li>`).join('')}</ul><h3 class="section-h">Match statistics</h3>${facts}${!story&&fin.crowdTrace?.length>2?`<h3 class="section-h" style="margin-top:12px">The crowd</h3>${crowdChart(fin.crowdTrace,M.len,finalStrip)}`:''}${sheetHtml}`,{h:'h3'})}${win('Full commentary',`<details class="result-log"><summary>Read full commentary (${fin.log.length} entries)</summary><div class="well">${logList(fin.log)}</div></details>`,{h:'h3',cls:'quiet',body:'tight'})}</div><div class="tv-foot"><span class="dim">${more?`Next up: ${esc(G.W(S().card.find(x=>x.id===night.queue[night.i])?.wid)?.name||'')}`:'That’s the night.'}</span>${requiredAfter?`<span class="foot-btns"><span class="dim">${esc(night.after.intervention?.line||'A wrestler has acted after the bell.')}</span><button class="btn go" data-tv="after">Respond after the bell</button></span>`:night.afterReady?`<span class="foot-btns"><button class="btn" data-tv="${more?'next':'done'}">${more?'Next match':'Finish show'}</button><button class="btn go" data-tv="after" title="Decide what happens after the bell, then take the microphone">After the bell</button></span>`:`<button class="btn go" data-tv="${more?'next':'done'}">${more?'Next match':'Back to the office'}</button>`}</div>`;
+ $('#tv').innerHTML=`<div class="strip"><b>${esc(p.name)}: full time</b><span>${esc(w.name)} v ${esc(f.name)}</span><span class="r">Match ${night.i} of ${night.queue.length}</span></div><div class="stage screen s-result"><div class="final"><div class="bigstars">${starsText(fin.stars)||'DUD'}</div><div class="verdict">${esc(verdict)}</div>${matchSummary}</div>${story?win('How the match went',story,{h:'h3',cls:'mf-win',note:`Crowd ${fin.crowdStart} at the bell · loudest ${fin.crowdPeak} · ${fin.crowd} at the finish`}):''}${win('What changed',`<h3 class="section-h">Consequences</h3><ul class="cons">${cons.map(x=>`<li class="${x.tone>0?'up':x.tone<0?'down':''}">${esc(x.text)}</li>`).join('')}</ul><h3 class="section-h">Match statistics</h3>${facts}${!story&&fin.crowdTrace?.length>2?`<h3 class="section-h" style="margin-top:12px">The crowd</h3>${crowdChart(fin.crowdTrace,M.len,finalStrip)}`:''}${sheetHtml}`,{h:'h3'})}${win('Full commentary',`<details class="result-log"><summary>Read full commentary (${fin.log.length} entries)</summary><div class="well">${logList(fin.log)}</div></details>`,{h:'h3',cls:'quiet',body:'tight'})}</div><div class="tv-foot"><span class="dim">${more?`Next up: ${esc(G.W(S().card.find(x=>x.id===night.queue[night.i])?.wid)?.name||'')}`:'That’s the night.'}</span>${requiredAfter?`<span class="foot-btns"><span class="dim">${esc(night.after.intervention?.line||'A wrestler has acted after the bell.')}</span><button class="btn go" data-tv="after">Respond after the bell</button></span>`:night.afterReady?`<span class="foot-btns"><button class="btn go" data-tv="after" title="Decide what happens after the bell, then take the microphone">After the bell</button></span>`:`<button class="btn go" data-tv="${more?'next':'done'}">${more?'Next match':'Back to the office'}</button>`}</div>`;
  night.M=null;night.plan=null;night.promo=null;night.stage='result';night.resultHTML=$('#tv').innerHTML;persistNight();
 }
 // The exact continuation and its effects are saved in one career write.
@@ -2167,15 +2168,16 @@ function syncAfterEvidence(){
  const r=night.results?.find(x=>x.cid===st.cid),h=S().history?.find(x=>x.cid===st.cid);
  if(r)r.consequences=[...(r.baseConsequences||r.consequences||[]),...(h?.after?.effects||[])];
 }
+function afterBlocksAdvance(n){return !!n&&((n.stage==='result'&&!!(n.afterReady||n.after))||(n.stage==='after'&&n.after?.stage!=='done'));}
 function advanceNight(){
- if(!night||night.after?.required&&night.after.stage!=='done')return;
+ if(!night||afterBlocksAdvance(night)||night.after?.required&&night.after.stage!=='done')return;
  if(night.i>=night.queue.length)return endNight();
  const last=night.queue[night.i-1];if(G.S.after?.resumeScene?.state?.cid===last){delete G.S.after.resumeScene;G.save();}
  night.beta=null;night.afterReady=null;
  night.after=null;night.signing=null;night.segment=null;night.seg=null;prep();
 }
 function endNight(){
- if(!night?.queue||night.settling||night.i<night.queue.length||S().after?.autonomous)return;
+ if(!night?.queue||night.settling||night.i<night.queue.length||S().after?.autonomous||afterBlocksAdvance(night))return;
  if((night.period??night.before?.abs??G.abs())!==G.abs())return;
  const res=night?.results||[],before=night?.before||null,speed=night?.speed||'normal';
  night.settling=true;
@@ -2418,7 +2420,7 @@ document.addEventListener('click',e=>{
  if(d.tv==='meeting')return showMeeting();
  if(d.tv==='promos'){if(night?.stage==='meeting'&&night.plan?.room?.stage!=='done')return;return showPromos();}
  if(d.tv==='bell'||d.tv==='betabell'){if(window.OfficeSigning?.eligible(current())&&night?.signing?.stage!=='done')return;if(night?.segment?.cid===current()?.id&&night.segment.type!=='duel'&&night.seg?.stage!=='done')return;if(!night?.plan?.sheet?.skipPromo&&!night?.signing&&night?.promo?.v>=4&&night.promo.stage!=='done')return;if(night?.stage==='meeting'&&night.plan?.room?.stage!=='done')return;return bell(d.tv==='betabell'||matchDisplay==='beta');}
- if(['next','done'].includes(d.tv)&&night?.after?.required&&night.after.stage!=='done')return;
+ if(['next','done'].includes(d.tv)&&(afterBlocksAdvance(night)||night?.after?.required&&night.after.stage!=='done'))return;
  if(d.tv==='next'||d.tv==='done')return advanceNight();
  if(d.call)return doCall(d.call);
  if(d.decide)return decideNow(d.decide);
