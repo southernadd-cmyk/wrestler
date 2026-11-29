@@ -489,6 +489,7 @@ function backdrop(now,mood=null,env=null){
  faceRect(203,219,262,319,'#131c2d');faceRect(204,219,258,311,'#625a50',4);
  let desk=point(232,260,5);rect(desk[0]-12,desk[1]-12,10,8,'#222b37');rect(desk[0]+2,desk[1]+4,10,8,'#252d36');label('COMMS',desk[0],desk[1]+20,'#e1cda6',7);
  faceRect(707,232,768,284,'#181c28');faceRect(708,233,768,278,'#514b45',3);const bell=point(738,253,4);rect(bell[0]-4,bell[1]-2,8,4,'#d0a85e');rect(bell[0]-2,bell[1]-5,4,4,'#ead399');
+ paintArenaAmbient(M);
  // Elevated platform and shaded apron.
  faceRect(266,141,704,438,'#141b27');
  const tl=point(280,151),tr=point(690,151),br=point(690,413),bl=point(280,413);
@@ -496,6 +497,7 @@ function backdrop(now,mood=null,env=null){
  poly([tr,br,[br[0],br[1]+15],[tr[0],tr[1]+13]],shade(p.skirt,-20));
  poly([bl,br,[br[0],br[1]+16],[bl[0],bl[1]+16]],p.skirt);
  faceRect(280,151,690,413,p.mat);faceRect(289,160,681,404,p.matHi);
+ paintMatLighting(M);
  // Fine fabric seams and a subtle ring centre mark.
  for(let y=177;y<402;y+=29){
   const a=point(294,y),b=point(677,y),m=environmentVisual?.mat;
@@ -3536,12 +3538,12 @@ function contourSegment(a,b,width,kind,tones,far=false,bulk=1){
  // A lit plane and a narrow shaded plane follow the bone, not the
  // screen axes. Keep them inside the contour even on thin forearms.
  const lit=far?tones.base:tones.light,dark=far?tones.deep:tones.shadow;
- const sign=nx<0?-1:1;
+ const weight=lightPlaneWeight(nx,ny);
  const band=(side,color,amount)=>{
   const q=[[.13,.46],[.34,.78],[.64,.63],[.87,.35]];
   poly([...q.map(([t,k])=>point(t,side*r*k)),...q.slice().reverse().map(([t,k])=>point(t,side*r*k*amount))].map(p=>[p.x,p.y]),color);
  };
- band(sign,dark,.36);band(-sign,lit,.40);
+ band(1,blendLightColour(dark,lit,weight),.38);band(-1,blendLightColour(lit,dark,weight),.38);
 }
 function skinLimb(pts,width,tones,far,bulk){
  contourSegment(pts[0],pts[1],width,'upper',tones,far,bulk);
@@ -3690,6 +3692,55 @@ function paintContactShadow(s,look=null){
 }
 // Restrained shadows from the overhead rig: only projected onto the mat,
 // beneath the ropes and every participant.
+// Static venue lighting in world coordinates, before actors and incident
+// overlays. Venue colours are intentionally low saturation.
+const arenaLightProfiles={
+ warehouse:{ambient:.28,edge:.18,key:.14,tint:'255,230,193',fill:'159,180,191'},
+ club:{ambient:.30,edge:.16,key:.12,tint:'236,222,255',fill:'175,168,210'},
+ ballroom:{ambient:.24,edge:.13,key:.15,tint:'255,239,209',fill:'179,190,206'},
+ arena:{ambient:.20,edge:.09,key:.19,tint:'241,249,255',fill:'196,218,234'}
+};
+function arenaLightProfile(match){
+ const base=arenaLightProfiles[venueProfile(match).kind]||arenaLightProfiles.ballroom;
+ const reach=clamp(Number(match?.p?.reach??57)/100);
+ return {...base,key:base.key*(.85+reach*.25),edge:base.edge*(1.12-reach*.20)};
+}
+// The centre spill keeps the aisle readable; the far seats and sides
+// recede. Applied before the platform so it never darkens the canvas.
+function paintArenaAmbient(match){
+ const p=arenaLightProfile(match);
+ ctx.save();ctx.translate(240,132);ctx.scale(1,.76);
+ const g=ctx.createRadialGradient(0,0,40,0,0,265);
+ g.addColorStop(0,'rgba(10,14,25,.015)');
+ g.addColorStop(.52,'rgba(10,14,25,'+(p.ambient*.42)+')');
+ g.addColorStop(1,'rgba(10,14,25,'+p.ambient+')');
+ ctx.fillStyle=g;ctx.fillRect(-240,-132/.76,W,H/.76);
+ ctx.restore();
+}
+// Elliptical overhead pool and cool fill. The gradient lives on the mat
+// plane, not the camera or viewport; ropes and wrestlers stay crisp.
+function paintMatLighting(match){
+ const p=arenaLightProfile(match);
+ ctx.save();ctx.beginPath();
+ [point(280,151),point(690,151),point(690,413),point(280,413)].forEach(([x,y],i)=>i?ctx.lineTo(x,y):ctx.moveTo(x,y));
+ ctx.closePath();ctx.clip();
+ ctx.translate(232,139);ctx.scale(1,.48);
+ const pool=ctx.createRadialGradient(0,0,8,0,0,174);
+ pool.addColorStop(0,'rgba('+p.tint+','+p.key+')');
+ pool.addColorStop(.46,'rgba('+p.tint+','+(p.key*.42)+')');
+ pool.addColorStop(.72,'rgba('+p.fill+',.035)');
+ pool.addColorStop(1,'rgba(17,23,36,'+p.edge+')');
+ ctx.fillStyle=pool;ctx.fillRect(-232,-139/.48,W,H/.48);
+ ctx.restore();
+}
+// Stable key direction: from above and camera-left. Blend the two
+// contour planes continuously so rotating limbs never flicker.
+function lightPlaneWeight(nx,ny){return clamp(.5+(-.55*nx-.83*ny)*.5);}
+function blendLightColour(a,b,t){
+ if(a===b)return a;
+ if(!/^#[0-9a-f]{6}$/i.test(a)||!/^#[0-9a-f]{6}$/i.test(b))return t<.5?a:b;
+ return '#'+[1,3,5].map(i=>Math.round(mix(parseInt(a.slice(i,i+2),16),parseInt(b.slice(i,i+2),16),t)).toString(16).padStart(2,'0')).join('');
+}
 function paintRingShadows(){
  ctx.save();
  ctx.beginPath();[point(280,151),point(690,151),point(690,413),point(280,413)].forEach(([x,y],i)=>i?ctx.lineTo(x,y):ctx.moveTo(x,y));ctx.closePath();ctx.clip();
@@ -3994,7 +4045,7 @@ function auditInBatches(){
  function batch(){try{const end=performance.now()+6;let result;do{result=job.next();if(result.done)return;}while(performance.now()<end);setTimeout(batch,0);}catch(e){fail(e);}}
  setTimeout(batch,0);
 }
-window.RingAnimationLab={descriptor,build,at,hitStopTime,hitStopActive,hitStopPlan,cuePlaybackTime,impactFX,paintImpactFX,audit,skeleton,contactSolve,resolveFrame,wrestler,manager,referee,contactShadowSpec,paintContactShadow,paintRingShadows,refereeSignalPose,makePortraitHead,paintPortraitHead,presentationFrame,bridgePose,handoverStart,pinKind,pinFrames,impactCues,fatiguePose,matPose,outsideChoreo,topChoreo,arenaZone,environmentFrame,R,neutral};
+window.RingAnimationLab={descriptor,build,at,hitStopTime,hitStopActive,hitStopPlan,cuePlaybackTime,impactFX,paintImpactFX,audit,skeleton,contactSolve,resolveFrame,wrestler,manager,referee,contactShadowSpec,paintContactShadow,paintRingShadows,paintArenaAmbient,paintMatLighting,refereeSignalPose,makePortraitHead,paintPortraitHead,presentationFrame,bridgePose,handoverStart,pinKind,pinFrames,impactCues,fatiguePose,matPose,outsideChoreo,topChoreo,arenaZone,environmentFrame,R,neutral};
 let drawRequest=null;
 function requestDraw(){if(!document.hidden&&drawRequest===null)drawRequest=requestAnimationFrame(draw);}
 function draw(now){
