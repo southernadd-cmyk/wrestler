@@ -1287,7 +1287,7 @@ function core(clip,grip){
  case'legdrop':return[F(.24,R(-32,1,0,'run'),flat,'','Step in'),F(.48,R(4,5,19,'seated'),flat,'','Extend leg'),F(.71,R(10,5,0,'seated'),flat,'','Leg across chest')];
  case'runningSenton':return[F(.15,R(-90,1,0,'ropeBrace'),flat,'','Rebound from ropes'),F(.34,R(-42,2,0,'run'),flat,'','Run at grounded opponent'),F(.52,R(8,5,21,'tuck',1,105),flat,'','Forward rotation above opponent'),F(.73,R(18,6,0,'flat',1,180),flat,'','Back-first senton impact'),F(.87,R(3,6,0,'sideDown'),flat,'','Roll off grounded opponent')];
  case'seatedSenton':return[F(.18,R(-49,0,0,'run'),R(13,3,0,'guard',-1),'','Approach standing opponent'),F(.40,R(-13,1,23,'tuck',1,100),R(13,3,0,'guard',-1),'','Flip forward in the air'),F(.60,R(8,3,15,'seated',1,0),R(13,3,5,'fall',-1,30),'','Seated collision'),F(.80,R(12,6,0,'seated'),R(21,7,0,'flat',-1),'','Seated senton landing'),F(.91,R(10,6,0,'halfKneel'),R(21,7,0,'flat',-1),'','Recover beside opponent')];
- case'stomp':case'kneeStomp':case'armStomp':case'ribStomp':return stompFrames(clip,flat,1);
+ case'stomp':case'kneeStomp':case'armStomp':case'ribStomp':return stompFrames(clip,flat,1).slice(0,-1);
  case'kneedrop':return[F(.25,R(-9,3,0,'guard'),flat,'','Set'),F(.49,R(7,4,14,'kneel'),flat,'','Drop knee'),F(.72,R(10,6,0,'kneel'),flat,'','Knee lands')];
  case'standingMoon':return[F(.23,R(15,0,0,'crouch',-1),flat,'','Plant feet'),F(.46,R(18,3,28,'tuck',-1,-160),flat,'','Backflip'),F(.69,R(20,6,7,'flat',-1,-360),flat,'','Chest-first descent'),F(.84,R(15,6,0,'pin'),flat,'','Landing')];
  case'uppercut':return[F(.22,R(-19,0,0,'crouch'),f.d,'','Dip'),F(.49,R(-8,0,0,'lift'),R(8,3,0,'sell',-1),'strike','Upward punch'),F(.78,R(-18,0,0,'guard'),R(27,5,0,'sell',-1),'','Recoil')];
