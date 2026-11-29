@@ -14,7 +14,7 @@ const D=root.OfficeData,G=root.OfficeGame,P=root.OfficeSheets,Promo=root.OfficeS
 // The signed-sheet hand-off must reconcile the vow against the booked
 // finish, attach the ringside plan, validate the resulting sheet, and pass
 // both that sheet and its validated execution choice to the engine.
-const bellStart=script.indexOf('\nfunction bell(){');
+const bellStart=script.search(/\nfunction bell\([^\n]*\)\{/);
 const bellEnd=script.indexOf('\nfunction ',bellStart+1);
 assert.ok(bellStart>=0&&bellEnd>bellStart,'bell renderer exists');
 const bell=script.slice(bellStart,bellEnd);
