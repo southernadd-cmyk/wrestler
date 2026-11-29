@@ -423,8 +423,25 @@ async function journey(browser,name,viewport){
    await page.locator('#tv [data-room="'+id+'"]').click();
   }
   assert.equal(discussed,true,name+': at least one performed backstage structure discussion');
-  assert.match(await page.locator('#tv .structure-review').innerText(),/Dramatic structure versus booked result/);
-  assert.match(await page.locator('#tv .structure-review').innerText(),/Backstage agreement/);
+  // The current review uses the persistent match sheet alongside the
+  // finish-review panel, not the retired structure-review section.
+  const review=page.locator('#tv .finish-review');
+  await review.waitFor();
+  assert.match(await review.innerText(),/Review the match/);
+  assert.match(await review.innerText(),/Agreed finish/);
+  const reviewed=await page.evaluate(()=>{
+   const st=window.OfficeUI.night.plan.room,v=window.OfficeRoom.view(st);
+   return {stage:st.stage,brief:v.structureBrief,decision:st.structureTalk?.decision};
+  });
+  assert.equal(reviewed.stage,'review');
+  assert.equal(reviewed.decision,'open');
+  assert.match(reviewed.brief.discussion,/no named move is promised/);
+  const sheet=page.locator('#tv .match-desk-sheet .sheet-body');
+  const sheetText=await sheet.textContent();
+  assert.match(sheetText,/Titan wins clean/);
+  assert.ok(sheetText.includes(reviewed.brief.label));
+  assert.ok(sheetText.includes(reviewed.brief.discussion),'negotiated agreement is retained on the match sheet');
+  assert.ok(sheetText.includes(reviewed.brief.route),'agreed finishing route is retained on the match sheet');
   await page.locator('#tv [data-room="review_ok"]').click();
   await page.locator('#tv [data-room="talk_none"]').click();
   const signedStructure=await page.evaluate(()=>{
