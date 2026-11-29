@@ -17,6 +17,8 @@
  // ---------------------------------------------------------------------------------------------
  // How each finish route reads as a public fact. The contract says who wins; the route says how.
  const ROUTE={
+  nd_chair:{how:'clean'},nd_table:{how:'clean'},nd_crossface:{how:'clean',submission:true},nd_chair_reverse:{how:'dirty',stolen:true},nd_low_blow:{how:'dirty'},nd_fake_injury:{how:'dirty',stolen:true},nd_chair_miss:{how:'protected',stolen:true},nd_missed_charge:{how:'protected',stolen:true},nd_showboat:{how:'protected',stolen:true},
+  fca_stage:{how:'clean'},fca_ringside:{how:'clean'},fca_crowd:{how:'clean'},fca_bar:{how:'clean'},fca_backstage:{how:'clean'},fca_ring:{how:'clean'},fca_merch:{how:'dirty',stolen:true},fca_crowd_rollup:{how:'dirty',stolen:true},fca_aisle_low:{how:'dirty'},fca_aisle_rollup:{how:'protected',stolen:true},fca_barricade_miss:{how:'protected',stolen:true},fca_bar_distraction:{how:'protected',stolen:true},
   sub_crossface:{how:'clean',submission:true},sub_armbar:{how:'clean',submission:true},sub_ankle_lock:{how:'clean',submission:true},sub_verbal_crab:{how:'clean',submission:true},sub_counter_armbar:{how:'clean',submission:true},sub_named:{how:'clean',submission:true},
   sub_illegal_leverage:{how:'dirty',submission:true,cheat:'illegal rope leverage'},sub_cheap_shot_armbar:{how:'dirty',submission:true,cheat:'an unseen low blow'},sub_cheap_shot_ankle:{how:'dirty',submission:true,cheat:'an unseen low blow'},
   sub_sleeper_stoppage:{how:'protected'},sub_injured_limb:{how:'protected',submission:true,worked:true},sub_referee_stoppage:{how:'protected',exhausted:true},sub_stolen_leverage:{how:'protected',submission:true,cheat:'illegal rope leverage'},
