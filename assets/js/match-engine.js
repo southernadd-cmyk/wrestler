@@ -1874,7 +1874,7 @@ function submissionAlternatives(key){
 function hardcoreAlternatives(stip,key){
  const side=key.startsWith('win')?'w':'f',own=side==='w',winner=(w,f)=>own?w:f;
  const fresh=x=>!(own?x.tiredW:x.tiredF);
- const ready=(x,M)=>fresh(x)&&M.story?.position==='standing';
+ const ready=(x,M)=>fresh(x)&&(M.story?.position==='standing'||stip==='anywhere'&&M.story?.position==='outside');
  const risky=(x,M)=>ready(x,M)&&!['around','rest'].includes(M.gearPlan?.knock);
  const pin=(id,when,kind,setup,opt={})=>({id,when,run(M,w,f,step){
   const A=winner(w,f),B=own?f:w;
@@ -1891,7 +1891,7 @@ function hardcoreAlternatives(stip,key){
   count3(M,step);
   say(M,A.name+' wins by pinfall'+(opt.location?' '+({stage:'on the entrance stage',crowd:'in the crowd',ringside:'at ringside',bar:'by the bar',backstage:'backstage',merch:'at the merchandise stall',aisle:'in the aisle',ring:'in the ring'}[opt.location]||''):'')+'.','bell',{...step(),big:true});
   M.finishReceipt={v:1,finisher:null,route:id};
-  if(M.graph?.outcome){M.graph.outcome.method='pinfall';if(opt.location)M.graph.outcome.finishLocation=opt.location;}
+  if(M.graph?.outcome){M.graph.outcome.method='pinfall';if(opt.location){M.graph.outcome.finishLocation=opt.location;Graph.resetPhysical(M,opt.location==='ring'?'ring':'floor');}}
  }});
  const sub=(id)=>({id,when:ready,run(M,w,f,step){
   const A=winner(w,f),B=own?f:w;
