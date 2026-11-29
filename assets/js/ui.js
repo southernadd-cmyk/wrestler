@@ -1896,7 +1896,7 @@ function openBetaVisionCareer(snapshot){
  }
  window.addEventListener('message',receive);
  tv.classList.add('office-beta-covered');tv.inert=true;tv.setAttribute('aria-hidden','true');
- frame.src='beta-vision-preview.html?career=1&play=1&embedded=1&v=21';
+ frame.src='beta-vision-preview.html?career=1&play=1&embedded=1&v=23';
  tv.after(mount);frame.addEventListener('error',fallback,{once:true});
  s.startupTimer=setTimeout(()=>{if(!s.ready)fallback();},30000);
  s.poll=setInterval(()=>{if(!valid())s.release();},500);
