@@ -57,7 +57,7 @@ function crowdPose(person,mood,now){
  if(engaged&&mood.heat>.45)return {pose:'watch',rise:0};
  return {pose:'sit',rise:0};
 }
-// One crowd mood drives both spectator sprites and recorded applause.
+// One crowd mood drives both spectator sprites and the crowd sound mix.
 function crowdMix(audience,mood,now){
  let clapping=0,cheering=0,booing=0;
  for(const i of audience.occupied){
@@ -69,11 +69,12 @@ function crowdMix(audience,mood,now){
  const clamp=v=>Math.max(0,Math.min(1,v)),size=clamp(audience.count/217),density=clamp((clapping+cheering)/217);
  // Fractional layer weights distinguish a handful of fans from a full
  // arena. Independent excerpt offsets and rates decorrelate the voices.
- // Heat controls the strength of a reaction, never a continuous noise bed.
+
  const envelope=clamp(mood.wave/.55),units=6*Math.pow(density,.8),gain=(.045+.023*mood.heat+.015*mood.wave)*envelope;
  const layers=Array.from({length:6},(_,i)=>gain*clamp(units-i));
- const ambient=mood.kind==='boo'?.065*Math.sqrt(booing/217)*envelope:0;
- return {layers,ambient,clapping,cheering,booing,density};
+ const boo=.32*Math.sqrt(booing/217)*envelope;
+ const ambient=.10*Math.sqrt(size);
+ return {layers,ambient,boo,clapping,cheering,booing,density};
 }
 function crowdCue(l){
  const t=String(l?.text||'');
@@ -83,10 +84,10 @@ function crowdCue(l){
  }
  if(/kick(?:s|ed)?[ -]?out|shoulder up|kicks? free|two and a half|crowd erupts|big pop|roof comes off/i.test(t))return {kind:'cheer',power:.9,span:1350};
  if(/smattering of jeers|scattered boos/i.test(t))return {kind:'boo',power:.24,span:950};
- if(/\bboos?\b|jeers|hostile crowd/i.test(t))return {kind:'boo',power:.83,span:1250};
+ if(/\b(?:boos?|booing|booed|jeers?|jeering)\b|hostile crowd/i.test(t))return {kind:'boo',power:.83,span:1250};
  if(/polite applause|small pop|smattering of applause|scattered claps/i.test(t))return {kind:'cheer',power:.24,span:950};
  if(/decent reaction|warm applause|crowd start clapping/i.test(t))return {kind:'cheer',power:.49,span:1150};
- if(/\bclaps?\b|applause|crowd (?:roars|explodes)/i.test(t)||l?.kind==='crowd'&&l.big)return {kind:'cheer',power:.75,span:1150};
+ if(/\b(?:claps?|cheers?|cheering)\b|applause|crowd (?:roars|explodes)/i.test(t)||l?.kind==='crowd'&&l.big)return {kind:'cheer',power:.75,span:1150};
  return null;
 }
 function venueArchitecture(M,p,draw){
