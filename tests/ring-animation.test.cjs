@@ -247,3 +247,13 @@ for(const kind of ['leveragePin','leverageHold','footBreak'])for(const face of [
  assert.equal(frames('st_chop_blk')[1].contact,'wrist','blocked chop is caught by the arm');
  assert.equal(frames('st_headbutt_rev')[2].contactClip,'headbutt','headbutt reversal answers with a headbutt');
 }
+// Suplex, power and neck defences open on the attempted move's own setup.
+{
+ const ACT=vm.runInContext('window.OfficeMatch.GRAPH.A',context);
+ for(const fam of ['sx','pw','nk']){
+  const seen=new Set();
+  for(const id of Object.keys(ACT).filter(id=>id.startsWith(fam+'_')&&/_(blk|rev)$/.test(id))){const f=rig.build(null,ACT[id]).seq[1];seen.add(JSON.stringify([f.a,f.d,f.contact]));};
+  assert.ok(seen.size>=10,fam+' defences vary by attempted move: '+seen.size);
+ }
+ assert.match(rig.build(null,ACT.sx_german_blk).seq[1].stage,/german suplex/,'stage names the attempted move');
+}

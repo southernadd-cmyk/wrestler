@@ -1043,7 +1043,20 @@ function strikeAttempt(id){
  if(/chop|palm|thrust|mongolian/.test(id))return {pose:'chop',contact:'wrist',limb:'arm',label:'chop'};
  return {pose:'punch',contact:'wrist',limb:'arm',label:'strike'};
 }
+// Suplex, power and neck defences open on the attempted move's own setup
+// (its authored grip frame) instead of one shared family grip.
 function defensiveFrames(n){
+ const frames=familyDefenceFrames(n),kind=defenceType(n);
+ if(!['suplex','neck','power','power-escape'].includes(kind))return frames;
+ const orig=A[n.blockOf||n.counterOf],desc=orig&&descriptor(orig);
+ let setup=null;try{setup=desc&&(core(desc.clip,desc.grip)||[]).find(f=>f.t<=.34);}catch(_){}
+ if(!setup)return frames;
+ const open={...frames[0],a:copy(setup.a),d:copy(setup.d),contact:setup.contact||desc.grip||frames[0].contact,stage:'Attempt '+(orig.name||'move').toLowerCase()};
+ // Keep the shared grip where the move's own setup would not hold contact.
+ if(open.contact&&resolveFrame(open,'defence:'+n.id).residual>2)return frames;
+ return [open,...frames.slice(1)];
+}
+function familyDefenceFrames(n){
  const kind=defenceType(n),block=!!n.blockOf,r=(x,p,face=1,y=0,z=0,rot=0)=>R(x,y,z,p,face,rot);
  const q=(t,a,d,c,stage,owner='d')=>({...F(t,a,d,c,stage),owner,contactClip:c==='strike'?(kind==='corner'?'kick':kind==='strike'?'forearm':kind==='ground'?'kick':n.id):undefined});
  const a=p=>r(-12,p),d=p=>r(10,p,-1),fall=r(-28,'flat',1,7);
