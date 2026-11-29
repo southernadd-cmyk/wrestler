@@ -1412,6 +1412,12 @@ function coverChoreo(pinner,victim,early){
  held.angles[5]=-75;held.angles[6]=75;
  return [F(.22,R(vx-dir*21,vy-3,0,'kneel',dir),base,'','Kneel alongside opponent'),F(.47,R(vx-dir*12,vy-2,0,'lowStrike',dir),held,'leg','Reach across to hook far leg'),F(.69,a,held,'leg','Settle chest across shoulders'),F(1,a,held,'leg','Hold shoulders down for referee')];
 }
+// A separate near-kickout event continues the actual held cover instead
+// of moving both wrestlers to a new generic cover before the count.
+function heldCoverKickout(pinner,victim){
+ const phases=pinFrames(pinner,victim,'escape');
+ return [...phases.slice(0,2).map(q=>({...q,a:copy(pinner),d:copy(victim)})),...phases.slice(2)];
+}
 function downPose(r){return r.z<=2&&Math.abs(r.angles[0])>=48&&Math.abs(r.rot)<60;}
 function matPose(r){return r.z<=2&&(downPose(r)||Math.abs(r.angles[5])>=55&&Math.abs(r.angles[7])>=40);}
 function atPose(r,pose,dx=0,dy=0,rot=0){return R(r.x+dx,r.y+dy,0,pose,r.face,rot);}
@@ -2144,6 +2150,11 @@ function build(from,to,lead='w'){
  if(reversed){const tmp=end.a;end.a=end.d;end.d=tmp;}
  const pin=pinKind(to);
  if(pin){
+  if(to.id==='near_kickout'&&from?.id==='cover'&&!reversed){
+   const held=coverChoreo(src.a,src.d,false).at(-1);
+   return {from,to,lead,reversed,desc,seq:[F(0,copy(held.a),copy(held.d),'leg','Previous cover held'),...heldCoverKickout(held.a,held.d)],duration:2250,
+    officiating:{kind:'pin',owner:'a',counts:2,begin:.18,end:.48,escape:true}};
+  }
   if(to.id==='early_cover'||to.id==='cover'){
    const victim=downPose(src.d)?src.d:R(21,7,0,'flat',-1),early=to.id==='early_cover';
    return {from,to,lead,reversed,desc,seq:[F(0,src.a,src.d,G.GRIP_ENTRY[from?.id]||'','Previous state'),...coverChoreo(src.a,victim,early)],duration:early?1800:1450,
@@ -3211,6 +3222,7 @@ function handoverStart(anim,previous,swap){
  start.grip=start.strength>0&&previous.grip?.type===start.contact?previous.grip:null;
  gripSelections.delete(anim);
  if(anim.officiating&&['early_cover','cover'].includes(anim.to?.id)&&downPose(start.d)){anim.seq=[start,...coverChoreo(start.a,start.d,anim.to.id==='early_cover')];}
+ if(anim.officiating&&anim.to?.id==='near_kickout'&&anim.from?.id==='cover'&&!anim.reversed&&start.contact==='leg'&&downPose(start.d)){anim.seq=[start,...heldCoverKickout(start.a,start.d)];}
  if(!anim.officiating&&anim.to){anim.duration=anim.desc.duration;anim.outsideEnd=false;anim.topEnd=false;groundChoreo(anim);outsideChoreo(anim);topChoreo(anim);}
  stretchHandover(anim);
 }
