@@ -1828,11 +1828,13 @@ function submissionAlternatives(key){
  const heel=(x,M,w,f)=>ready(x,M)&&['Brawl','Story'].includes(winner(w,f).style);
  const hold=(id,move,when=()=>true,opt={})=>({id,when,run(M,w,f,step){
   const A=winner(w,f),B=own?f:w;
-  const moveId=opt.named?(D.PROFILES[A.id]?.signature||[]).find(id=>Graph.A[id]?.family==='submission'&&!Graph.A[id].counterOf&&!Graph.A[id].blockOf)||move:move;
+  const target=own?M.graph?.targets?.f:M.graph?.targets?.w;
+  const targetHold={leg:'sm_ankle_lock',arm:'sm_armbar',neck:'sm_crossface',back:'sm_boston',ribs:'sm_boston'}[Graph.PART_OF[target]];
+  const moveId=opt.named?(D.PROFILES[A.id]?.signature||[]).find(id=>Graph.A[id]?.family==='submission'&&!Graph.A[id].counterOf&&!Graph.A[id].blockOf)||move:opt.targeted?(targetHold||move):move;
   const title=opt.named?the(A.finisher):'the '+(Graph.A[moveId]?.name||'crossface');
   if(opt.cheat){
    say(M,'The referee turns away to check the ropes.','play',{...step(),finishCue:{kind:'ref_distracted',side}});
-   if(opt.cheat==='strike')say(M,A.short+' catches '+B.short+' with an unseen cheap shot!','play',{...step(),big:true,finishCue:{kind:'hidden_low_blow',side}});
+   if(opt.cheat==='strike')say(M,A.short+' catches '+B.short+' with an unseen low blow!','play',{...step(),big:true,finishCue:{kind:'hidden_low_blow',side}});
    M.terminalDirty=side;
   }
   if(opt.counter)say(M,A.short+' has been countering the pressure all match; now they catch the opening!','story',{...step()});
@@ -1852,7 +1854,7 @@ function submissionAlternatives(key){
  ];
  if(key==='lose_protected')return [
   hold('sub_sleeper_stoppage','sm_sleeper',()=>true,{end:'passout'}),
-  hold('sub_injured_limb','sm_ankle_lock',(x,M)=>ready(x,M)&&damage(x)>=3),
+  hold('sub_injured_limb','sm_ankle_lock',(x,M)=>ready(x,M)&&damage(x)>=3,{targeted:true}),
   hold('sub_referee_stoppage','sm_crossface',(x,M)=>inRing(M)&&x.tiredW,{end:'passout'}),
   hold('sub_stolen_leverage','sm_crossface',ready,{cheat:'rope',rope:true})
  ];
