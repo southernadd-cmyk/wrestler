@@ -591,7 +591,7 @@ const defs=Object.create(null);
 function add(ids,clip,grip='',duration=1000){for(const id of ids.split(' '))defs[id]={clip,grip,duration,custom:true}}
 add('circle','circle','',1100);add('taunt crowd_pose','taunt','',1000);add('lockup','lock','upper-body',1050);add('headlock','headlock','head',1100);add('wristlock','wrist','wrist',950);add('arm_wringer','wringer','wrist',1100);add('hammerlock','hammer','wrist',1100);add('waistlock go_behind','waist','rear-waist',1100);add('front_facelock','headlock','front-facelock',950);
 add('headlock_escape wrist_escape waist_escape elbow_escape','escape','',1050);add('clean_break rope_break corner_break','break','',850);add('headlock_takeover arm_drag ch_deep_arm_drag ch_japanese_arm_drag','armdrag','wrist',1150);add('mat_takedown ch_single_leg','takedown','leg',1150);add('ch_double_leg','takedown','leg',1250);add('hip_toss ch_hip_toss_chain','hipthrow','upper-body',1200);
-add('rope_run rope_rebound shove_ropes','ropes','',1300);add('duck_rebound','duck','',1000);add('shoulder_tackle clothesline','lariat','',950);
+add('rope_run rope_rebound shove_ropes','ropes','',1300);add('duck_rebound','duck','',1000);add('shoulder_tackle','shoulderTackle','',1100);add('clothesline','lariat','',950);
 add('st_jab','jab','',700);add('st_chop','chestChop','',850);add('st_forearm','elbow','',900);add('stiff_forearm','stiffForearm','',950);add('st_elbow_smash','elbowSmash','',950);add('st_superkick','superkick','',1000);add('st_big_boot','bigBoot','',1000);add('st_kneelift','knee','',900);add('st_headbutt','headbuttStrike','',900);add('st_gut_punch','gutPunch','',850);
 add('snap_suplex','snap','front-facelock',1200);add('sx_vertical','vertical','front-facelock',1450);add('sx_delayed','delayed','front-facelock',1800);add('sx_german','german','rear-waist',1450);add('sx_german_release','germanRelease','rear-waist',1450);add('sx_belly_belly','belly','upper-body',1450);add('sx_fisherman','fisherman','front-facelock',1550);
 add('pw_body_slam','slam','upper-body',1350);add('pw_powerbomb pw_sitout','bomb','front-facelock',1550);add('pw_chokeslam','chokeslam','head',1350);add('pw_military_press pw_gorilla_press','press','upper-body',1500);add('nk_ddt nk_snap_ddt','ddt','front-facelock',1200);add('nk_piledriver nk_tombstone','piledriver','upper-body',1500);add('nk_cutter','cutter','head',1100);
@@ -601,10 +601,10 @@ add('outside_toss os_ropes_backdrop','throwout','upper-body',1300);add('roll_ins
 // Family composition is explicit and inspectable, not silently counted as
 // individual art. Special outcomes are distinct from completed attacks.
 add('rn_spear','spear','',1250);
-add('rn_crossbody rn_flying_shoulder','runningCrossbody','',1150);
-add('rn_dropkick st_standing_dropkick','standingDropkick','',1100);
+add('rn_crossbody','runningCrossbody','',1150); // Flying shoulder uses its own coverage sequence.
+add('st_standing_dropkick','standingDropkick','',1100);add('rn_dropkick','runningDropkick','',1350);
 add('rn_thesz','thesz','',1300);
-add('pw_spinebuster_running power_spinebuster','spinebuster','body-clinch',1500);
+add('power_spinebuster','spinebuster','body-clinch',1500);add('pw_spinebuster_running','spinningSpinebuster','body-clinch',1750);
 add('pw_backbreaker','backbreaker','upper-body',1450);
 add('pw_samoan_drop','samoan','upper-body',1550);
 add('pw_fallaway','fallaway','upper-body',1550);
@@ -617,7 +617,7 @@ add('nk_inverted_ddt','reverseDDT','head',1300);
 add('sx_brainbuster','brainbuster','front-facelock',1500);
 add('sx_deadlift_bridge','bridgingSuplex','rear-waist',1600);
 add('gd_leg_drop','legdrop','',1100);
-add('gd_running_senton rn_seated_senton','runningSenton','',1150);
+add('gd_running_senton','runningSenton','',1350);add('rn_seated_senton','seatedSenton','',1400);
 add('gd_stomp gd_knee_stomp gd_arm_stomp gd_rib_stomp','stomp','',900);
 add('gd_knee_drop','kneedrop','',1050);
 add('gd_standing_moonsault','standingMoon','',1250);
@@ -1267,9 +1267,12 @@ function core(clip,grip){
  switch(clip){
  case'spear':return[F(.22,R(-82,0,0,'run'),f.d,'','Sprint'),F(.50,R(-12,2,4,'pin',1),R(2,3,3,'fall',-1),'body','Shoulder drives into waist'),F(.76,R(6,6,0,'pin'),R(20,7,0,'flat',-1),'','Drive to mat')];
  case'runningCrossbody':return[F(.22,R(-76,0,0,'run'),f.d,'','Run-up'),F(.48,R(-10,2,19,'flat'),R(10,3,0,'guard',-1),'','Horizontal leap'),F(.67,R(9,5,6,'flat'),R(16,6,3,'fall',-1),'body','Body collision'),F(.84,R(9,6,0,'pin'),flat,'','Landing')];
- case'standingDropkick':return[F(.23,R(-38,0,0,'crouch'),f.d,'','Plant feet'),F(.48,R(-6,0,20,'doublekick',1,-70),R(12,3,0,'sell',-1),'strike','Both boots up'),F(.76,R(-13,6,0,'flat'),flat,'','Both land')];
+ case'shoulderTackle':return[F(.18,R(-72,0,0,'run'),R(19,3,0,'guard',-1),'','Accelerate off ropes'),F(.39,R(-28,0,0,'crouch'),R(13,3,0,'guard',-1),'','Lower shoulder and plant foot'),F(.56,R(-4,0,0,'headbutt',1,12),R(9,3,2,'fall',-1,-24),'strike','Shoulder-to-chest collision'),F(.79,R(22,0,0,'run'),R(35,7,0,'flat',-1),'','Drive through; shoulder tackle landing')];
+ case'runningDropkick':return[F(.16,R(-91,0,0,'ropeBrace'),R(18,3,0,'guard',-1),'','Push off ropes'),F(.36,R(-45,0,0,'run'),R(14,3,0,'guard',-1),'','Sprint toward opponent'),F(.49,R(-23,0,13,'tuck',1,-28),R(12,3,0,'guard',-1),'','Jump and chamber both legs'),F(.63,R(-8,0,21,'doublekick',1,-70),R(11,3,3,'fall',-1,-18),'strike','Running dropkick to chest'),F(.86,R(0,7,0,'sideDown',1),R(36,7,0,'flat',-1),'','Both land apart')];
+ case'standingDropkick':return[F(.23,R(-22,0,0,'crouch'),R(12,3,0,'guard',-1),'','Plant feet without a run-up'),F(.48,R(-6,0,20,'doublekick',1,-70),R(12,3,0,'sell',-1),'strike','Both boots up'),F(.76,R(-13,6,0,'flat'),flat,'','Both land')];
  case'thesz':return[F(.24,R(-62,0,0,'run'),f.d,'','Charge'),F(.48,R(0,0,19,'seated'),R(8,3,1,'fall',-1),'body','Leap onto opponent'),F(.76,R(15,7,0,'kneel'),flat,'','Mounted landing')];
  case'spinebuster':return[F(.23,R(-19,0,0,'crouch'),R(12,2,0,'run',-1),'','Catch the runner'),F(.48,R(-6,0,0,'lift'),R(4,1,26,'fall',-1),'body','Lift across waist'),F(.73,R(9,6,0,'kneel'),R(18,7,0,'flat',-1),'','Drive down')];
+ case'spinningSpinebuster':return[F(.17,R(-17,0,0,'crouch'),R(68,2,0,'run',-1),'','Brace for the rebound'),F(.35,R(-7,0,0,'grab'),R(4,2,7,'crouch',-1),'body-clinch','Catch the charging waist'),F(.52,R(-4,-3,0,'lift',1,-18),R(3,-1,26,'tuck',-1,-35),'body','Scoop and pivot'),F(.68,R(10,2,0,'carry',-1,35),R(17,3,18,'fall',1,100),'body','Turn through the spin'),F(.85,R(15,6,0,'kneel',-1),R(22,7,0,'flat',1),'','Spinning spinebuster landing')];
  case'backbreaker':return[gripFrame,F(.46,R(-7,0,0,'carry'),R(5,2,21,'flat',-1),'upper-body','Across chest'),F(.68,R(-5,5,0,'kneel'),R(9,4,9,'bridge',-1),'body','Back across knee'),F(.84,R(-10,5,0,'kneel'),flat,'','Release')];
  case'samoan':return[gripFrame,F(.44,R(-5,0,0,'crouch'),R(3,2,12,'tuck',-1),'upper-body','Load shoulders'),F(.61,R(-5,0,0,'carry'),R(-1,2,31,'flat',-1),'upper-body','Fireman carry'),F(.79,R(-9,6,0,'flat'),R(10,8,0,'flat',-1),'','Fall backward')];
  case'fallaway':return[gripFrame,F(.45,R(-6,0,0,'carry'),R(5,2,23,'flat',-1),'upper-body','Cradle across chest'),F(.65,R(-12,4,0,'bridge'),R(-25,2,24,'fall',-1,150),'','Throw overhead'),F(.83,R(-10,6,0,'flat'),R(-42,8,0,'flat',-1),'','Separate landing')];
@@ -1282,7 +1285,8 @@ function core(clip,grip){
  case'brainbuster':return[gripFrame,F(.36,R(-8,0,0,'crouch'),R(4,1,7,'tuck',-1),'front-facelock','Load'),F(.50,R(-8,0,0,'lift'),R(3,1,34,'inverted',-1),'front-facelock','Vertical lift'),F(.66,R(-7,0,0,'lift',1,4),R(2,1,36,'inverted',-1,4),'front-facelock','Hang upside down'),F(.80,R(-9,4,0,'seated'),R(6,6,4,'inverted',-1,8),'','Steep descent'),F(.89,R(-11,6,0,'seated'),flat,'','Release')];
  case'bridgingSuplex':return[F(.22,R(11,0,0,'waist',-1),R(-4,2,0,'guard',-1),'rear-waist','Rear waistlock'),F(.49,R(9,0,0,'lift',-1),R(-2,2,25,'inverted',-1),'rear-waist','Lift overhead'),F(.76,R(0,6,0,'bridge',-1),R(-22,7,0,'flat',-1),'rear-waist','Hold bridge')];
  case'legdrop':return[F(.24,R(-32,1,0,'run'),flat,'','Step in'),F(.48,R(4,5,19,'seated'),flat,'','Extend leg'),F(.71,R(10,5,0,'seated'),flat,'','Leg across chest')];
- case'runningSenton':return[F(.23,R(-65,1,0,'run'),flat,'','Run'),F(.49,R(0,5,17,'tuck',1,130),flat,'','Forward roll'),F(.73,R(14,6,0,'flat',1,180),flat,'','Back-first impact')];
+ case'runningSenton':return[F(.15,R(-90,1,0,'ropeBrace'),flat,'','Rebound from ropes'),F(.34,R(-42,2,0,'run'),flat,'','Run at grounded opponent'),F(.52,R(8,5,21,'tuck',1,105),flat,'','Forward rotation above opponent'),F(.73,R(18,6,0,'flat',1,180),flat,'','Back-first senton impact'),F(.87,R(3,6,0,'sideDown'),flat,'','Roll off grounded opponent')];
+ case'seatedSenton':return[F(.18,R(-49,0,0,'run'),R(13,3,0,'guard',-1),'','Approach standing opponent'),F(.40,R(-13,1,23,'tuck',1,100),R(13,3,0,'guard',-1),'','Flip forward in the air'),F(.60,R(8,3,15,'seated',1,0),R(13,3,5,'fall',-1,30),'','Seated collision'),F(.80,R(12,6,0,'seated'),R(21,7,0,'flat',-1),'','Seated senton landing'),F(.91,R(10,6,0,'halfKneel'),R(21,7,0,'flat',-1),'','Recover beside opponent')];
  case'stomp':return[F(.28,R(-4,3,0,'guard'),flat,'','Stand over opponent'),F(.48,R(2,3,0,'knee'),flat,'','Lift boot'),F(.63,R(9,4,0,'guard'),flat,'','Stomp'),F(.82,R(-6,3,0,'guard'),flat,'','Step back')];
  case'kneedrop':return[F(.25,R(-9,3,0,'guard'),flat,'','Set'),F(.49,R(7,4,14,'kneel'),flat,'','Drop knee'),F(.72,R(10,6,0,'kneel'),flat,'','Knee lands')];
  case'standingMoon':return[F(.23,R(15,0,0,'crouch',-1),flat,'','Plant feet'),F(.46,R(18,3,28,'tuck',-1,-160),flat,'','Backflip'),F(.69,R(20,6,7,'flat',-1,-360),flat,'','Chest-first descent'),F(.84,R(15,6,0,'pin'),flat,'','Landing')];
@@ -1312,7 +1316,7 @@ function core(clip,grip){
  case'break':case'escape':case'block':return[gripFrame,F(.48,R(-9,0,0,clip==='block'?'crouch':'sell'),R(7,3,0,clip==='block'?'grab':'elbow',-1),'wrist','Interrupt / escape'),F(.75,R(-29,-1,0,'sell'),R(24,5,0,'guard',-1),'','Release')];
  case'jab':return hit('punch');case'bodyshot':return hit('punch').map((f,i)=>i===1?{...f,a:R(-8,1,0,'punch'),d:R(9,3,0,'sell',-1)}:f);
  case'chop':return hit('chop');case'elbow':return hit('elbow');case'kick':return hit('kick');case'knee':return hit('knee');case'headbutt':return hit('headbutt');case'trade':return [...hit('punch').slice(0,2),{...F(.78,R(-12,0,0,'sell'),R(10,3,0,'punch',-1),'strike','Return strike'),owner:'d'}];
- case'lariat':return[F(.25,R(-76,0,0,'run'),f.d,'','Run-up'),F(.55,R(-7,0,0,'chop'),R(6,3,0,'fall',-1),'strike','Collision'),F(.8,R(12,1,0,'guard'),flat,'','Landing')];
+ case'lariat':return[F(.25,R(-76,0,0,'run'),f.d,'','Run-up'),F(.41,R(-27,0,0,'lariatArm',1,-15),R(12,3,0,'guard',-1),'','Extend arm across upper chest'),F(.55,R(-7,0,0,'lariatArm'),R(6,3,4,'fall',-1,-35),'strike','Clothesline collision'),F(.8,R(12,1,0,'guard'),flat,'','Landing')];
  case'armdrag':case'hipthrow':case'takedown':case'rana':return[gripFrame,F(.5,R(-8,1,0,clip==='rana'?'tuck':'crouch'),R(5,2,clip==='takedown'?5:15,'fall',-1,clip==='rana'?100:30),g,'Off balance'),F(.78,R(-13,5,0,'kneel'),flat,'','Mat landing')];
  case'snap':case'vertical':case'delayed':case'german':case'germanRelease':case'fisherman':return suplex(clip);
  case'belly':return throws(clip);
@@ -2480,8 +2484,8 @@ function contactPoints(a,d,type,clip='',grip=null){
   const target=/knee_stomp|low_blow_tease|leg_kick/.test(move)?d.legs[0][1]:/arm_stomp|arm_elbows/.test(move)?d.arms[0][1]:/eye|thumb|rake|throat|palm|open_slap|enzuigiri/.test(move)?d.head:/body_kick|side_kick/.test(move)?d.hip:low?d.hip:high?d.head:d.shoulder;
   // Only the new dedicated clips override the generic target rules.
   const named=clip.startsWith('coverage:')?move:'';
-  const specificTarget=move==='os_apron_knee'?V((d.hip.x+d.shoulder.x)/2,(d.hip.y+d.shoulder.y)/2):["probe_strike","cheap_shot"].includes(named)?d.head:["short_arm_lariat","corner_charge"].includes(named)?d.shoulder:["body_shot","rib_knee","gd_back_rake","gd_lower_back_knee"].includes(named)?d.hip: /^(st_knee_strike|gd_ground_pound|gd_fist_drop|__none__)$/.test(named)?d.head:/^(st_lariat_standing|rn_lariat)$/.test(named)?d.shoulder:target;
-  const limbs=knee?a.legs.map(l=>l[1]):headbutt?[a.head]:elbow?a.arms.map(l=>l[1]):foot?feet(a):a.arms.map(l=>l[2]);
+  const specificTarget=['shouldertackle','lariat','standingdropkick','runningdropkick'].includes(move)?d.shoulder:move==='os_apron_knee'?V((d.hip.x+d.shoulder.x)/2,(d.hip.y+d.shoulder.y)/2):["probe_strike","cheap_shot"].includes(named)?d.head:["short_arm_lariat","corner_charge"].includes(named)?d.shoulder:["body_shot","rib_knee","gd_back_rake","gd_lower_back_knee"].includes(named)?d.hip: /^(st_knee_strike|gd_ground_pound|gd_fist_drop|__none__)$/.test(named)?d.head:/^(st_lariat_standing|rn_lariat)$/.test(named)?d.shoulder:target;
+  const limbs=move==='shouldertackle'?[a.shoulder]:knee?a.legs.map(l=>l[1]):headbutt?[a.head]:elbow?a.arms.map(l=>l[1]):foot?feet(a):a.arms.map(l=>l[2]);
   const end=limbs.reduce((p,q)=>Math.hypot(p.x-specificTarget.x,p.y-specificTarget.y)<=Math.hypot(q.x-specificTarget.x,q.y-specificTarget.y)?p:q);
   return{target:specificTarget,end,strike:true};
  }
