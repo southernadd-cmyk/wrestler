@@ -169,6 +169,7 @@ function say(M,text,kind='play',opt={}){
  const line={t:$d.fmt(opt.at??M.t),text,kind,big:!!opt.big,pause:opt.pause||0,who};
  // Optional booth-only provenance for repetition auditing, not match events.
  if(opt.ropeContact)line.ropeContact=opt.ropeContact;
+ if(opt.finishCue)line.finishCue={...opt.finishCue};
  if(opt.crowdIncident)line.crowdIncident={...opt.crowdIncident};
  if(opt.lightingCue)line.lightingCue=opt.lightingCue;
  if(opt.ringCue)line.ringCue={...opt.ringCue};
