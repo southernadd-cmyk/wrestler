@@ -190,11 +190,13 @@ TT6A–TT6D are required release workstreams. TT2 establishes their shared event
 
 ## Current branch status
 
-TT1 implements persistent formation, naming, pause/resume, deliberate splits and reunions with retained history. Both participants must belong to the same stable and remain exclusive while paused. Releases and other ownership departures reconcile before saving. The existing singles career remains playable.
+Team formation, names, pauses, splits and reunions persist with history. Six rival stables form their own starting partnerships and review new pairings over time as roster capacity, availability and existing memberships permit.
 
-The branch has a dedicated test-build entry identity, career/match save namespaces and a separate static build script. Automated deployment targets only this branch on a separate preview service; it does not publish GitHub Pages.
+Dockside and Pulse Underground now run open tag divisions with separate pyramids, champions, reign histories and weekly off-screen circuit bookings. Tag bouts reserve all four participants, share the singles scheduling constraints and record individual fatigue/injury, team results and promotion business effects. Clean pin/submission finishes can transfer a tag title; DQ/count-out/no-contest retain it. Ownership departures vacate invalid titles. Other promotions remain singles-only for now.
 
-Tag bookings, four-person matches, chemistry/trust progression, starting AI teams, tag belts, team promos and tag after-bell scenes remain future stages. The preview labels this scope explicitly.
+Tag belt artwork has been generated in all four promotions' established styles; Dockside and Pulse use theirs immediately, while North Crown and Grand Union's designs are reserved for later divisions. Player teams appear on the ladders; their playable tag bookings, four-person graph/animation, team chemistry progression, promos and after-bell scenes remain further stages.
+
+All development remains on `tagteams`, published to its separate preview address and save namespace. Existing preview careers receive the world update on load, without moving player wrestlers or replacing their partnerships.
 
 ## Other systems that must participate
 

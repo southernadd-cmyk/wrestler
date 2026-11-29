@@ -267,7 +267,7 @@ const NAV=[
  ['Office',[['desk','Desk'],['inbox','Inbox'],['objectives','Objectives']]],
  ['Roster',[['squad','Your stable'],['tagteams','Tag teams'],['training','Training'],['scouting','Free agents'],['stables','Rival stables']]],
  ['Bookings',[['offers','Offers'],['fixtures','Fixtures']]],
- ['Territory',[['pyramid','Card ladder'],['sheets','Booking sheets'],['promoters','Promoters'],['rivalries','Rivalries'],['results','Results'],['ringfax','Ringfax']]],
+ ['Territory',[['pyramid','Card ladder'],['tagpyramid','Tag divisions'],['sheets','Booking sheets'],['promoters','Promoters'],['rivalries','Rivalries'],['results','Results'],['ringfax','Ringfax']]],
  ['Game',[['game','Settings & saves']]]
 ];
 const SECTION_OF={profile:'squad',record:'promoters'};
@@ -315,7 +315,8 @@ function renderChrome(){
 
 function renderRingfax(){paint('s-ringfax',OfficeRingfax.view(S()))}
 function renderTagTeams(){paint('s-full',win('Tag teams',window.OfficeTagTeamsUI.view(S(),face),{keep:'tagteams'}));}
-const SCREENS={tagteams:renderTagTeams,ringfax:renderRingfax,desk:renderDesk,inbox:renderInbox,objectives:renderObjectives,squad:renderSquad,profile:renderProfile,record:renderRecord,training:renderTraining,scouting:renderScouting,stables:renderStables,offers:renderOffers,fixtures:renderFixtures,pyramid:renderPyramid,sheets:renderSheets,promoters:renderPromoters,rivalries:renderRivalries,results:renderResults,game:renderGame};
+function renderTagPyramid(pid=route.id){const v=window.OfficeTagCircuitUI.pyramid(S(),pid,face);paint('s-split',win(v.name+' tag pyramid',v.left,{keep:'tagpyramid'})+win('Tag booking office',v.right,{h:'h3',keep:'tagbookings'}));}
+const SCREENS={tagpyramid:renderTagPyramid,tagteams:renderTagTeams,ringfax:renderRingfax,desk:renderDesk,inbox:renderInbox,objectives:renderObjectives,squad:renderSquad,profile:renderProfile,record:renderRecord,training:renderTraining,scouting:renderScouting,stables:renderStables,offers:renderOffers,fixtures:renderFixtures,pyramid:renderPyramid,sheets:renderSheets,promoters:renderPromoters,rivalries:renderRivalries,results:renderResults,game:renderGame};
 function render(reset=false){
  if(!S())return;
  const keep={};if(!reset)document.querySelectorAll('#view [data-keep]').forEach(el=>keep[el.dataset.keep]=el.scrollTop);
@@ -857,7 +858,7 @@ function renderStables(){
  const rows=team.wrestlers.map(w=>`<tr class="pick" data-go="stables" data-id="w:${w.id}" data-selected="${w.id===sel?.id}"><td><button class="row-pick" data-go="stables" data-id="w:${w.id}" aria-pressed="${w.id===sel?.id}" aria-label="Review ${esc(w.name)}"><span class="who">${face('wrestler',w.id,w.name)}<span><b>${esc(w.name)}</b>${champChips(w)}<small>${esc(w.tier)} · ${esc(w.style)}</small></span></span></button></td><td class="wrap">${esc(w.wants||'–')}</td><td><span class="${tone(w.mood)}">${esc(w.mood)}</span></td><td class="n">${left(w)}</td><td class="n">${money(w.fee)}</td></tr>`).join('');
  const cards=team.wrestlers.map(w=>`<button class="free-card" data-go="stables" data-id="w:${w.id}" aria-pressed="${w.id===sel?.id}"><span class="who">${face('wrestler',w.id,w.name)}<span><b>${esc(w.name)}</b><small>${esc(w.mood)} · ${esc(w.wants||'')}</small></span></span><span class="free-costs"><span><small>Contract</small>${left(w)}</span><span><small>Fee</small>${money(w.fee)}</span></span></button>`).join('');
  const grudge=team.grudge>=2?`<p class="bad" style="margin:4px 0 0">${esc(team.manager)} has not forgotten the last time you came knocking.</p>`:team.grudge===1?`<p class="dim" style="margin:4px 0 0">${esc(team.manager)} knows you have been asking around.</p>`:'';
- const list=`${tabs}<div class="row" style="flex-wrap:nowrap;gap:12px;margin:0 0 8px;align-items:flex-start">${face('manager',team.id,team.manager,'portrait')}<div><b>${esc(team.manager)}</b>, ${esc(team.name)}<p class="dim" style="margin:4px 0 0">${esc(team.blurb)}</p>${grudge}</div></div><div class="well free-table"><table class="grid"><thead><tr><th>Wrestler</th><th>Wants</th><th>Mood</th><th class="n">Contract</th><th class="n">Fee</th></tr></thead><tbody>${rows}</tbody></table></div><div class="phone-only"><div class="free-cards">${cards}</div></div>`;
+ const list=`${tabs}<div class="row" style="flex-wrap:nowrap;gap:12px;margin:0 0 8px;align-items:flex-start">${face('manager',team.id,team.manager,'portrait')}<div><b>${esc(team.manager)}</b>, ${esc(team.name)}<p class="dim" style="margin:4px 0 0">${esc(team.blurb)}</p>${grudge}${window.OfficeTagCircuitUI?.stableTeams(s,team.id)||''}</div></div><div class="well free-table"><table class="grid"><thead><tr><th>Wrestler</th><th>Wants</th><th>Mood</th><th class="n">Contract</th><th class="n">Fee</th></tr></thead><tbody>${rows}</tbody></table></div><div class="phone-only"><div class="free-cards">${cards}</div></div>`;
  let detail='<div class="empty">Select a wrestler.</div>';
  if(sel){
   const full=s.roster.length>=5,can=!full&&s.focus>=1&&s.cash>=sel.fee&&!sel.cooldown&&sel.mood!=='Settled';
@@ -977,10 +978,11 @@ function pyrFold(title,body){return `<details class="pyr-fold"${phoneLayout()?''
 function renderPyramid(){
  const s=S(),t=OfficeTerritory.ensure(),[pid,dv]=String(route.id||'').split(':');
  const p=D.PROMOS.find(x=>x.id===pid)||D.PROMOS[0],div=D.DIVISIONS[dv]?dv:'men';
+ if(dv==='tags')return renderTagPyramid(p.id);
  const ranked=OfficeTerritory.promotionRank(p.id,div),held=OfficeTerritory.title(p.id,div),belt=D.belt(p.id,div);
  const tab=(id,label,on)=>`<button class="btn sm ${on?'go':''}" data-go="pyramid" data-id="${id}" aria-pressed="${on}">${esc(label)}</button>`;
  const tabs=`<div class="row" role="group" aria-label="Promotion" style="margin-bottom:6px">${D.PROMOS.map(x=>tab(x.id+':'+div,x.name,x.id===p.id)).join('')}</div>
-  <div class="row" role="group" aria-label="Division" style="margin-bottom:10px">${D.DIVISION_ORDER.map(d=>tab(p.id+':'+d,D.DIVISIONS[d].name+' division',d===div)).join('')}</div>`;
+  <div class="row" role="group" aria-label="Division" style="margin-bottom:10px">${D.DIVISION_ORDER.map(d=>tab(p.id+':'+d,D.DIVISIONS[d].name+' division',d===div)).join('')}${window.OfficeTagCircuit?.enabled(p.id)?tab(p.id+':tags','Open tag division',false):''}</div>`;
  const champ=held?.holder?G.W(held.holder)||G.F(held.holder):null;
  const label=w=>`<span class="pent ${w.owned?'mine':''} ${w.champion?'champ':''}"><b>${recordLink('w',w.id,w.name)}${w.champion?' <span class="tag">Champion</span>':''}</b><small>${esc(w.owned?'Your stable':w.stable||'Independent')} · ${w.score} pts</small></span>`;
  const hero=`<div class="belt-hero well"><img class="belt-img" src="${esc(belt.img)}" alt="${esc(belt.name)} belt"><div><small class="dim">${esc(belt.name)}</small><b>${champ?recordLink('w',champ.id,champ.name):'Vacant'}</b>${champ?`<small>${G.W(champ.id)?'Your stable':esc(OfficeTerritory.stableFor(champ.id)?.name||'Independent')} · ${held.defences} ${plural(held.defences,'defence')}</small>`:''}</div></div>`;
@@ -1047,7 +1049,7 @@ function renderSheets(){
  const done=v.done.length?`<ul class="cons">${v.done.map(x=>`<li class="${x.status==='dropped'?'':'up'}"><b>${esc(x.typeName)}</b> · ${esc(x.text||'')} <span class="dim">${x.ended?weekLabel(x.ended):''}</span></li>`).join('')}</ul>`:'<p class="dim">No storyline has finished here yet.</p>';
  const M=window.OfficeManagers,pushing=M?.lobbyAt(p.id)||[];
  const lobby=pushing.length?`<ul class="cons">${pushing.map(l=>`<li><b>${esc(l.manager)}</b> (${esc(l.team)}) is pushing <b>${esc(l.name)}</b>${l.want?` · wants ${esc(l.want.toLowerCase())}`:''}</li>`).join('')}</ul>`:'<p class="dim">No manager is working this booker this week.</p>';
- paint('s-full',win('Booking sheets',`${tabs}${head}<div class="sheet-columns"><h3 class="section-h">Next circuit card · ${weekLabel(v.upcomingWeek)} (provisional)</h3>${upcoming}<h3 class="section-h">On the board</h3>${early}${live}${yourProgrammes(p)}<h3 class="section-h">Managers in the booker’s ear</h3>${lobby}<h3 class="section-h">How the last ones ended</h3>${done}<p class="dim" style="margin-top:8px">The card is a forecast, not a signed result. Bookers plan matches around their storylines and may change their minds before the bell.</p></div>`,{keep:'sheets',note:esc(p.name)}));
+ paint('s-full',win('Booking sheets',`${tabs}${head}<div class="sheet-columns"><h3 class="section-h">Next circuit card · ${weekLabel(v.upcomingWeek)} (provisional)</h3>${upcoming}${window.OfficeTagCircuitUI?.bookingSheet(s,p.id)||''}<h3 class="section-h">On the board</h3>${early}${live}${yourProgrammes(p)}<h3 class="section-h">Managers in the booker’s ear</h3>${lobby}<h3 class="section-h">How the last ones ended</h3>${done}<p class="dim" style="margin-top:8px">The card is a forecast, not a signed result. Bookers plan matches around their storylines and may change their minds before the bell.</p></div>`,{keep:'sheets',note:esc(p.name)}));
 }
 
 function rivalrySnapshot(f){

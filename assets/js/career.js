@@ -135,6 +135,7 @@ function fresh(identity){
  msg({from:'The office',subject:'Season 1 objectives',kind:'info',body:[`This season, ${S.identity.stable} is expected to:`,...goalList().map(g=>'• '+g.text)]});
  root.OfficeTerritory?.prepare(S,true);
  root.OfficeWorldV4?.activate(S);
+ root.OfficeTagCircuit?.prepare(S);
  makeOffers();save();return S;
 }
 function goalList(){const n=S.season;return [
@@ -161,6 +162,7 @@ function hydrate(x){
  root.OfficeTerritory?.prepare(x);
  root.OfficeWorldV4?.activate(x);
  root.OfficeTagTeams?.reconcile(x);
+ root.OfficeTagCircuit?.prepare(x);
  return x;
 }
 // Import is transactional with respect to the active career reference. Reject
@@ -238,6 +240,7 @@ function save(){
  if(settlementDepth)return true;
  try{
   root.OfficeTagTeams?.reconcile(S);
+  root.OfficeTagCircuit?.reconcile(S);
   localStorage.setItem(STORE,JSON.stringify(S));
   storageState={ok:true,lastSaved:Date.now()};
  }catch(e){

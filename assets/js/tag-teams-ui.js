@@ -19,11 +19,11 @@
     '<div class="tt-actions"><button type="button" class="btn" data-tt-action="'+(t.status==='paused'?'resume':'pause')+'" data-team="'+esc(t.id)+'">'+(t.status==='paused'?'Resume partnership':'Put on hold')+'</button><button type="button" class="btn red" data-tt-action="split" data-team="'+esc(t.id)+'">Split team</button></div>'+
     '<details><summary>Partnership history</summary><ul class="tt-history">'+t.history.slice().reverse().map(h=>'<li><span>'+period(h.at)+'</span> '+esc(h.text)+'</li>').join('')+'</ul></details></article>';
   };
-  return '<div class="tt-intro"><p>Build a partnership from any two unteamed wrestlers in your stable. Both keep their individual contracts and can still take singles bookings.</p><p class="tt-preview-note">TT1 preview: team formation, names, pauses and history. Tag matches, team training and relationship progression are still in development.</p></div>'+
+  return '<div class="tt-intro"><p>Build a partnership from any two unteamed wrestlers in your stable. Both keep their individual contracts and can still take singles bookings.</p><p class="tt-preview-note">Preview: rival tag bookings, promotion ladders and championships are running. Player-controlled tag matches and team training are still in development.</p></div>'+
    '<p id="tagteam-feedback" class="tt-feedback" role="status" aria-live="polite"></p><p id="tagteam-error" role="alert" hidden></p>'+
    '<div class="tt-layout"><section aria-labelledby="tt-your-teams"><h2 id="tt-your-teams">Your teams</h2><div class="tt-teams">'+(teams.length?teams.map(panel).join(''):'<p>No teams formed yet.</p>')+'</div></section>'+
    '<section class="tt-create" aria-labelledby="tt-form-title"><h2 id="tt-form-title">Form a team</h2>'+formation+'<p class="tt-read">Putting a team on hold keeps both members registered. Splitting frees them to choose new partners and preserves the old team’s history.</p></section></div>'+
-   (past.length?'<details class="tt-past"><summary>Past partnerships ('+past.length+')</summary>'+past.map(t=>'<article><h3>'+esc(t.name)+'</h3><p>'+t.members.map(id=>esc(person(s,id).name)).join(' &amp; ')+' · '+esc(t.reason)+'</p></article>').join('')+'</details>':'');
+   (past.length?'<details class="tt-past"><summary>Past partnerships ('+past.length+')</summary>'+past.map(t=>'<article><h3>'+esc(t.name)+'</h3><p>'+t.members.map(id=>esc(person(s,id).name)).join(' &amp; ')+' · '+esc(t.reason)+'</p></article>').join('')+'</details>':'')+(root.OfficeTagCircuitUI?.rivals(s,face)||'');
  }
  function complete(result,message){
   const error=document.getElementById('tagteam-error');

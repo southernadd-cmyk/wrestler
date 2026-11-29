@@ -198,16 +198,17 @@ function settledTitles(s,t){
  }}
  return out;
 }
-function circuitBill(s,t,week,busy=new Set((s.card||[]).map(c=>c.rid))){
+function circuitPlan(s,t,week,busy=new Set((s.card||[]).map(c=>c.rid))){
  const projected=root.OfficeWorldV4?.previewLifecycle(t===s.territory?s:{...s,territory:t},week)||s;
  if(projected!==s){s=projected;t=s.territory;}
  // Predict with the belts settled, exactly as evolve() books after checkTitles(); otherwise a vacant belt
  // makes the start screen's bill differ from the real one.
  if(t?.titles)t={...t,titles:settledTitles(s,t)};
  // With the booking office installed, the bookers plan the card (v0.3.15).
- if(root.OfficeBooking)return root.OfficeBooking.decide(s,t,week,busy).bill;
- return rotationBill(s,t,week,busy);
+ if(root.OfficeBooking)return root.OfficeBooking.decide(s,t,week,busy);
+ return {bill:rotationBill(s,t,week,busy),tags:[]};
 }
+function circuitBill(s,t,week,busy){return circuitPlan(s,t,week,busy).bill;}
 // The original rotation: whoever is next on the list, with champions defending every third week.
 function rotationBill(s,t,week,busy){
  busy=new Set(busy);const out=[];
@@ -282,8 +283,9 @@ function evolve(){const s=G.S,t=ensure();if(!s||!t)return;
  const standings=rank();t.previous=Object.fromEntries(standings.map((w,i)=>[w.id,i]));
  const reports=[];
  checkTitles(s,t,reports);
+ root.OfficeTagCircuit?.prepare(s,week,reports);
  // This week's circuit results as data, for modules that need more than the report lines.
- t.lastResults={week,matches:[]};
+ t.lastResults={week,matches:[],tagMatches:[]};
  // The bookers' plan for the week (v0.3.15): commit their storylines and announce anything new.
  const plan=root.OfficeBooking?.decide(s,t,week)||null;
  if(plan){t.booking=plan.state;reports.push(...plan.notes);}
@@ -307,6 +309,7 @@ function evolve(){const s=G.S,t=ensure();if(!s||!t)return;
   else if(onTheLine)reports.push(p.name+': '+winner.name+' retained the '+name+' against '+loser.name+'.');
   else reports.push(line||p.name+': '+winner.name+' defeated '+loser.name+'.');
  }
+ root.OfficeTagCircuit?.settle(s,week,plan?.tags||[],reports);
  if(s.worldV4?.version===4)root.OfficeWorldV4.evolve(s,t,week,reports);
  else if(week%5===0){
   const team=t.teams.filter(x=>x.roster.length<5).sort((a,b)=>a.roster.length-b.roster.length||b.rep-a.rep)[0];
@@ -386,5 +389,5 @@ function startBill(saved,rand=Math.random){
  const head=pick(show.filter(m=>m.title).length?show.filter(m=>m.title):show);
  return {head,under:show.filter(m=>m!==head&&m.pid===head.pid).concat(show.filter(m=>m!==head&&m.pid!==head.pid)).slice(0,2),saved:false};
 }
-root.OfficeTerritory={prepare,ensure,rank,promotionRank,opponents,stableFor,canPoach,poach,evolve,simulateCircuitMatch,title,titlesOf,titleMatch,titleValid,reconcileOrdinaryTitles,contracted,circuitBill,absWeek,startBill,newCareerWorld,settleRetiredTitles};
+root.OfficeTerritory={prepare,ensure,rank,promotionRank,opponents,stableFor,canPoach,poach,evolve,simulateCircuitMatch,title,titlesOf,titleMatch,titleValid,reconcileOrdinaryTitles,contracted,circuitBill,circuitPlan,absWeek,startBill,newCareerWorld,settleRetiredTitles};
 })(typeof window!=='undefined'?window:globalThis);

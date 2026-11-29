@@ -1,0 +1,60 @@
+'use strict';
+const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
+const {engine,check}=require('./_world.cjs');
+const boot=seed=>{const {root}=engine(seed);root.OfficeGame.fresh();root.OfficeGame.S.cash=100000;return root;};
+const json=x=>JSON.parse(JSON.stringify(x));
+const signature=matches=>JSON.stringify(matches.map(m=>[m.id,m.pid,m.a,m.b,m.winner,m.title,m.participants]).sort());
+{
+ const r=boot(43),G=r.OfficeGame,C=r.OfficeTagCircuit,T=r.OfficeTagTeams,s=G.S;
+ assert.equal(s.tagTeams.teams.length,6,'six starting rival partnerships');
+ const used=new Set();for(const t of s.tagTeams.teams){
+  for(const id of t.members){assert.equal(T.stableOf(s,id),t.owner);assert.ok(!used.has(id));used.add(id);}
+ }
+ assert.deepEqual(json(C.PROMOTIONS),['dock','pulse']);
+ for(const pid of C.PROMOTIONS){assert.ok(C.title(s,pid)?.holder);assert.equal(C.rank(s,pid).length,6);}
+ assert.equal(C.rank(s,'crown').length,0);
+ for(const p of r.OfficeData.PROMOS)assert.ok(fs.existsSync(path.join(__dirname,'..',C.belt(p.id).img)),'belt art exists for '+p.id);
+ s.cash=100000;assert.equal(G.sign('kit'),null);assert.equal(G.sign('sol'),null);
+ const own=T.create(s,'kit','sol','Our Pair').team;G.save();
+ assert.ok(C.rank(s,'dock').some(t=>t.id===own.id&&t.owned));
+ assert.ok(!C.forecast(s).some(m=>m.participants.includes('kit')||m.participants.includes('sol')),'circuit does not auto-book the player');
+ const before=JSON.stringify(s),preview=C.forecast(s);assert.equal(JSON.stringify(s),before,'forecast is pure');
+ const blocked=preview[0].participants[0],decision=r.OfficeBooking.decide(s,s.territory,G.abs()+1,new Set([blocked]));
+ assert.ok(!decision.tags.some(m=>m.participants.includes(blocked)),'explicit reservations include all tag participants');
+ G.endWeek();assert.equal(signature(preview),signature(G.S.territory.lastResults.tagMatches),'announced tag card matches the actual show');
+ const saved=JSON.stringify(G.S.tagCircuit);G.save();G.load();assert.equal(JSON.stringify(G.S.tagCircuit),saved,'load preserves standings, results and title history');
+ console.log('PASS starting teams, two divisions, player registration, reservations, pure forecast and save continuity');
+}
+for(const finish of ['pinfall','submission','dq','countout','nc']){
+ const r=boot(71),G=r.OfficeGame,C=r.OfficeTagCircuit,s=G.S,pid='dock',held=C.title(s,pid),a=s.tagTeams.teams.find(t=>t.id===held.holder),b=s.tagTeams.teams.find(t=>t.owner!==a.owner);
+ const m={id:'fixture-'+finish,week:G.abs(),pid,format:'tag',a:a.id,b:b.id,aName:a.name,bName:b.name,aMembers:a.members.slice(),bMembers:b.members.slice(),participants:[...a.members,...b.members],winner:finish==='nc'?null:b.id,finish,title:true,minutes:12};
+ s.territory.lastResults={week:G.abs(),matches:[],tagMatches:[]};
+ const cash=s.cash;C.settle(s,G.abs(),[m],[]);
+ assert.equal(C.title(s,pid).holder,['pinfall','submission'].includes(finish)?b.id:a.id,'title consequence follows '+finish);
+ assert.equal(Object.keys(s.tagCircuit.results[0].condition).length,4,'four individual condition updates');
+ assert.equal(s.cash,cash,'rival bouts do not pay the player');
+ const once=JSON.stringify(s);C.settle(s,G.abs(),[m],[]);assert.equal(JSON.stringify(s),once,'settles once');
+}
+console.log('PASS clean title changes, champion advantage and exactly-once four-worker settlement');
+{
+ const r=boot(9),G=r.OfficeGame,C=r.OfficeTagCircuit,s=G.S,t=s.tagTeams.teams.find(t=>t.id===C.title(s,'dock').holder);
+ assert.ok(r.OfficeWorldV4.releaseAI(s,t.members[0],G.abs()));G.save();
+ assert.equal(t.status,'split');assert.equal(C.title(s,'dock'),null);assert.equal(s.tagCircuit.titleLog[0].to,null);
+ assert.ok(!C.rank(s,'dock').some(x=>x.id===t.id),'departed partnership leaves current ladder');
+ console.log('PASS ownership departure archives the team and vacates the championship');
+}
+for(const seed of [17,43,91]){
+ const r=boot(seed),G=r.OfficeGame,C=r.OfficeTagCircuit;
+ let played=0;
+ for(let n=0;n<24;n++){
+  const before=JSON.stringify(G.S),forecast=C.forecast(G.S);assert.equal(JSON.stringify(G.S),before);
+  G.endWeek();const results=G.S.territory.lastResults,tagged=results.tagMatches;
+  assert.equal(signature(forecast),signature(tagged),'forecast remains exact across roster churn');
+  const seen=new Set();for(const m of [...results.matches,...tagged])for(const id of m.participants||[m.a,m.b]){assert.ok(!seen.has(id),'no singles/tag double booking: '+id);seen.add(id);}
+  assert.deepEqual(check(r,G.S,'tag circuit '+seed+' '+G.abs()),[]);
+  for(const pid of C.PROMOTIONS){const h=C.title(G.S,pid);if(h)assert.ok(C.rank(G.S,pid).some(t=>t.id===h.holder&&t.champion));}
+  played+=tagged.length;
+ }
+ assert.ok(played>=30,'viable tag field across more than a season');
+ console.log('PASS 24-week seed '+seed+': '+played+' tag bouts; no duplicate workers or invalid ownership');
+}

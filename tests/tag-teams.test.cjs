@@ -63,7 +63,7 @@ const fixture=()=>({season:1,week:1,cash:2250,roster:[
  const exported=JSON.parse(JSON.stringify(G.S));assert.equal(G.importCareer(exported),true);
  assert.equal(P.teamOf(G.S,'sol').id,id,'portable career import retains membership');
  G.release('sol');assert.equal(P.get(G.S,id).status,'split','real release reconciles before saving');
- assert.equal(JSON.parse(values.get('the-office-tagteams-v22')).tagTeams.teams[0].status,'split');
+ assert.equal(JSON.parse(values.get('the-office-tagteams-v22')).tagTeams.teams.find(t=>t.id===id).status,'split');
  assert.equal(values.get('the-office-v22'),main,'preview creation, load, import, release never write normal career');
  G.wipe();assert.equal(values.has('the-office-tagteams-v22'),false);assert.equal(values.get('the-office-v22'),main);
  console.log('PASS real career persistence, import, release and isolation from a live save on the same origin');
@@ -74,6 +74,6 @@ const fixture=()=>({season:1,week:1,cash:2250,roster:[
  const s=fixture();T.create(s,'a','b','<script>');const html=uiRoot.OfficeTagTeamsUI.view(s);
  assert.ok(html.includes('data-tt-form="create"'));assert.ok(html.includes('data-tt-form="rename"'));
  assert.ok(html.includes('data-tt-action="pause"'));assert.ok(!html.includes('<script>'));
- assert.ok(html.includes('TT1 preview'));assert.ok(html.includes('tagteam-error'));
+ assert.ok(html.includes('Preview:'));assert.ok(html.includes('tagteam-error'));
  console.log('PASS team screen exposes real operations, escapes content and states current preview scope');
 }

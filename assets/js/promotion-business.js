@@ -17,11 +17,11 @@
  // A weekly promotion show has ticket receipts, broadcast/sponsor receipts, a real
  // production bill and wrestler costs. A cold crowd should hurt; low "buzz" alone
  // must not send a national TV promotion into an inevitable multi-season death spiral.
- function finance(p,f,matches=0,paid=0,changed=0){
+ function finance(p,f,matches=0,paid=0,changed=0,tagBouts=0){
   const perHead=12+p.reach*.72,gate=Math.round(f.crowd*perHead);
   const sponsors=Math.round(p.reach*(p.tv?17:6)+f.buzz*(p.tv?7:4));
   const production=Math.round(base(p)*perHead*.9+p.reach*(p.tv?12:5));
-  const talent=Math.round(matches*(35+p.reach*1.25));
+  const talent=Math.round((matches+tagBouts)*(35+p.reach*1.25));
   const marquee=Math.round((paid+changed)*p.reach*1.5);
   const savings=f.desperate?Math.round(production*.16):0;
   const costs=production+talent+marquee-savings;
@@ -41,7 +41,7 @@
  function week(s,t,wk,reports){
   const b=state(t);if(!b||b.lastWeek===wk)return;
   b.lastWeek=wk;
-  const res=t.lastResults?.week===wk?t.lastResults.matches:[];
+  const res=t.lastResults?.week===wk?[...t.lastResults.matches,...(t.lastResults.tagMatches||[])]:[];
   const live=t.booking?.promos||{};
   // Big nights this week: a storyline's last match.
   const payoffs=Object.fromEntries(D.PROMOS.map(p=>[p.id,(live[p.id]?.done||[]).filter(x=>x.ended===wk&&x.status!=='dropped')]));
@@ -63,12 +63,12 @@
    // Two big nights the same week split the towns; the one with more buzz keeps more of its crowd.
    const clash=headToHead.includes(p.id)&&headToHead.length>1;
    const won=clash&&headToHead.every(id=>id===p.id||b[id].buzz<=f.buzz);
-   targets[p.id]={raw:base(p)+(quality-2.75)*12+(heat-50)*.1+(champHeat-55)*.1+paid*6+changed*4-(clash?(won?1:6):0)-(f.desperate?3:0),paid,changed,clash,won,quality,noise:circuitNoise,matches:stars.length};
+   targets[p.id]={raw:base(p)+(quality-2.75)*12+(heat-50)*.1+(champHeat-55)*.1+paid*6+changed*4-(clash?(won?1:6):0)-(f.desperate?3:0),paid,changed,clash,won,quality,noise:circuitNoise,matches:stars.length,tagBouts:res.filter(m=>m.pid===p.id&&m.format==='tag').length};
   }
   // The towns are shared: when the circuit as a whole is hot, each promotion's share of it shrinks.
   const excess=D.PROMOS.reduce((n,p)=>n+targets[p.id].raw-base(p),0)/D.PROMOS.length;
   for(const p of D.PROMOS){
-   const f=b[p.id],before=f.crowd,{raw,paid,changed,clash,won,quality,matches}=targets[p.id];
+   const f=b[p.id],before=f.crowd,{raw,paid,changed,clash,won,quality,matches,tagBouts}=targets[p.id];
    // Each promotion has its own level; a booking style is not a reason to sink for ever.
    const target=base(p)+(raw-excess*.7-base(p))*.6;
    f.crowd=Math.round(clamp(f.crowd+(target-f.crowd)*.3+targets[p.id].noise*.8,5,100));
@@ -78,7 +78,7 @@
    f.buzz=r1(clamp(f.buzz*.7+news*.3));
    // Results this week pay the show bill once. Keep the breakdown with the result,
    // not as an invented generic adjustment to an arbitrary cash baseline.
-   const statement=finance(p,f,matches,paid,changed);
+   const statement=finance(p,f,matches,paid,changed,tagBouts);
    f.lastFinance={week:wk,...statement};
    f.money=Math.round(f.money+statement.net);
    f.momentum=r1(f.momentum*.7+(f.crowd-before)*.3*3);
