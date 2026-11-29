@@ -1097,7 +1097,7 @@ function renderGame(){
   <p>A simulation extension reported a problem. Export your career before continuing and include these details in a bug report.</p>
   <ul class="cons">${diagnostics.map(e=>`<li><b>${esc(e.source)}</b> · S${e.season} W${e.week}${e.count>1?' (repeated '+e.count+' times)':''}<small class="feud-last">${esc(e.message)}</small></li>`).join('')}</ul></section>`:'';
  paint('s-split even',
-  win('Save and load',`<p class="lede">Your career saves automatically in this browser after every action. Export a save file to move it to another device or browser.</p><p class="${saved.ok===false?'bad':'dim'}" role="status">${esc(status)}</p><div class="row"><button class="btn" data-act="export">Export save</button><button class="btn" data-act="import">Import save</button></div>${diagnostic}<h3 class="section-h" style="margin-top:20px">Match display</h3><label class="field" for="match-display">Match interface <select id="match-display" data-match-display><option value="beta" ${matchDisplay==='beta'?'selected':''}>BETA-VISION (default)</option><option value="original" ${matchDisplay==='original'?'selected':''}>Original commentary screen</option></select></label><p class="dim">Applies to future matches on this browser. Your career, match engine and saved results are unchanged. If BETA-VISION cannot open, the original screen remains available.</p><h3 class="section-h" style="margin-top:20px">Start over</h3><p class="dim">Overwrites the current career.</p><button class="btn red" data-act="newgame">Start a new career</button>`)+
+  win('Save and load',`<p class="lede">Your career saves automatically in this browser after every action. Export a save file to move it to another device or browser.</p><p class="${saved.ok===false?'bad':'dim'}" role="status">${esc(status)}</p><div class="row"><button class="btn" data-act="export">Export save</button><button class="btn" data-act="import">Import save</button></div>${diagnostic}<h3 class="section-h" style="margin-top:20px">Match display</h3><label class="field" for="match-display">Match interface <select id="match-display" data-match-display><option value="beta" ${matchDisplay==='beta'?'selected':''}>BETA-VISION (default)</option><option value="original" ${matchDisplay==='original'?'selected':''}>Original commentary screen</option></select></label><p class="dim">Applies to future matches on this browser. Your career, match engine and saved results are unchanged. The original commentary screen is available as a fallback.</p><h3 class="section-h" style="margin-top:20px">Start over</h3><p class="dim">Overwrites the current career.</p><button class="btn red" data-act="newgame">Start a new career</button>`)+
   win('Manager profile',identityCard()+`<h3 class="section-h" style="margin-top:14px">How a week works</h3><ol style="margin:0;padding-left:1.3em;display:grid;gap:8px"><li>Read the inbox. Some messages need a decision before you can continue.</li><li>Set training for each wrestler. Rest anyone who is tired.</li><li>Book wrestlers onto offers. Promoters set the finish; negotiate the fee, billing or a protected loss using a management meeting.</li><li>Press Continue. Choose the match plan and your wrestler’s promo approach, hear both wrestlers speak, then work the match with up to three calls from ringside.</li><li>Wages and costs are paid, and the next week’s offers arrive.</li></ol><p class="dim" style="margin-top:12px">At ringside, Space pauses and keys 1 to 6 make calls.</p>`,{h:'h3'})
  );
 }
@@ -1277,7 +1277,7 @@ function persistNight(){
 function clearNight(){try{localStorage.removeItem(NIGHT_STORE)}catch(e){}}
 let tvPreviousFocus=null;
 function openTV(){tvPreviousFocus=document.activeElement;clearToast();$('#tv').hidden=false;$('#app').inert=true;$('#tv').setAttribute('tabindex','-1');$('#tv').focus();document.body.style.overflow='hidden'}
-function closeTVFocus(){$('#app').inert=false;$('#tv').removeAttribute('tabindex');if(tvPreviousFocus?.isConnected)tvPreviousFocus.focus();tvPreviousFocus=null}
+function closeTVFocus(){betaCareerSession?.release();$('#app').inert=false;$('#tv').removeAttribute('tabindex');if(tvPreviousFocus?.isConnected)tvPreviousFocus.focus();tvPreviousFocus=null}
 function resumeNight(){
  let saved=null;try{saved=JSON.parse(localStorage.getItem(NIGHT_STORE)||'null')}catch(e){}
  saved=G.recoverNight(saved);
@@ -1285,24 +1285,24 @@ function resumeNight(){
  const afterOpen=saved?.stage==='after'&&!!saved.after;
  const resultOpen=saved.stage==='result'&&!!saved.resultHTML;
  night={...saved,paused:true};
- if(afterOpen){openTV();showAfter();offerBetaResume();return true}
+ if(afterOpen){openTV();showAfter();resumeBetaVision();return true}
  if(resultOpen){openTV();$('#tv').innerHTML=saved.resultHTML;
   // Old result snapshots may not yet have resolved the autonomous opening.
   const ready=night.afterReady;
   if(!night.after&&ready)night.after=OfficeAfter.prepareAutonomous(ready.c,ready.fin,ready.plan);
-  if(night.after?.required&&night.after.stage!=='done'){showAfter();offerBetaResume();return true;}
-  offerBetaResume();return true}
+  if(night.after?.required&&night.after.stage!=='done'){showAfter();resumeBetaVision();return true;}
+  resumeBetaVision();return true}
  if(night.stage==='recovered-result'||night.i>=night.queue.length){openTV();$('#tv').innerHTML='<div class="strip"><b>Show recovered</b></div><div class="stage"><p>The completed matches are already recorded in your career. No match will be paid or played twice.</p></div><div class="tv-foot"><button class="btn go" data-tv="done">Finish show</button></div>';return true;}
  openTV();
  if(saved.stage==='live'&&saved.M){
   night.M=Mx.restore(saved.M);night.past=saved.past||[];night.paused=true;
-  paintLive();restoreLivePresentation();offerBetaResume();
+  paintLive();restoreLivePresentation();resumeBetaVision();
  }else if(saved.stage==='after'&&saved.after)showAfter();else if(saved.stage==='signing')showSigning();else if(saved.stage==='segment')showSegment();else if(saved.stage==='segpick')showPromos();else if(saved.stage==='promo'||saved.stage==='mouth')showPromos();else if(saved.stage==='meeting')showMeeting();else prep();
  persistNight();return true;
 }
 const SPEED={slow:{line:2600,pause:1100},normal:{line:1500,pause:750},fast:{line:520,pause:260},skip:{line:0,pause:0}};
 function startNight(){
- if(S().after?.autonomous&&resumeNight())return;
+ if((S().after?.autonomous||S().after?.resumeScene?.period===G.abs())&&resumeNight())return;
  night={period:G.abs(),queue:S().card.slice().sort((a,b)=>D.SLOTS[a.slot].rank-D.SLOTS[b.slot].rank).map(c=>c.id),i:0,speed:night?.speed||'normal',results:[],before:OfficeNightReport.capture(S())};
  openTV();night.stage='prep';prep();persistNight();
 }
@@ -1804,17 +1804,16 @@ function betaSnapshotForNight(){
  const checkpoint=committed?b.finalCheckpoint:n.M&&betaCheckpoint(n.M);
  if(!checkpoint||!b.contract)return null;
  return {version:1,contract:b.contract,options:checkpoint.o,career:S(),checkpoint,
-  resume:!committed&&((checkpoint.log?.length||0)>0||checkpoint.t>0),
+  resume:!committed&&((checkpoint.log?.length||0)>(checkpoint.queue?.length||0)||checkpoint.t>0),
+  matchNumber:committed?n.i:n.i+1,matchTotal:n.queue.length,
   committed,afterState:n.stage==='after'?n.after:null,requiredAfter:!!n.after?.required,
   consequences:committed?n.results.find(x=>x.cid===b.cid)?.consequences||[]:[],
   more:committed?n.i<n.queue.length:n.i+1<n.queue.length};
 }
-function offerBetaResume(){
- const n=night;if(betaCareerSession||!n?.beta||!betaSnapshotForNight()||n.stage==='after'&&n.after?.stage==='done'||$('#betaResume'))return;
- const b=document.createElement('button');b.id='betaResume';b.className='btn go';b.textContent='Resume BETA-VISION';
- b.onclick=()=>{const snapshot=betaSnapshotForNight();if(snapshot)openBetaVisionCareer(snapshot);};
- const target=$('#tv .tv-foot')||$('#tv .strip');target?.append(b);
- 
+function resumeBetaVision(){
+ if(betaCareerSession)return true;
+ const snapshot=betaSnapshotForNight();
+ return !!snapshot&&openBetaVisionCareer(snapshot);
 }
 function restoreLivePresentation(){
  const m=night.M;if(!m)return;
@@ -1824,32 +1823,37 @@ function restoreLivePresentation(){
  const last=delivered.at(-1);if(last)showLine(last,true);
  if(m.decision&&!m.queue.length)showDecision();
 }
-function betaLock(s){
- if(betaCareerSession!==s)return;
- $('#tv').innerHTML='<div class="strip"><b>BETA-VISION · career match</b></div><div class="stage"><p role="status">'+(s.committed?'Match recorded. Complete the post-bell scene in BetaVision.':'The live match is running in BetaVision. Your career is waiting for its result.')+'</p><p>Accepted match commands are saved in the office. Closing BetaVision returns you to the latest checkpoint or post-bell decision.</p><button class="btn" id="betaReturn">Return to the office match screen</button></div>';
- $('#betaReturn').onclick=()=>{s.popup.close();s.release();};
-}
+// The renderer is mounted beside the original TV, not inside its replaceable
+// markup. Result and post-bell settlement may repaint the hidden fallback TV
+// without destroying the live broadcast. The address bar never changes.
 function openBetaVisionCareer(snapshot){
  if(!snapshot||betaCareerSession)return false;
- const popup=window.open('beta-vision-preview.html?career=1&play=1','_blank');
- if(!popup){toast('Allow pop-ups to use BETA-VISION, or play the original match.');return false;}
- const n=night,cid=snapshot.contract.id,period=G.abs();
- const s={popup,n,cid,period,token:null,committed:!!snapshot.committed,ready:false,busy:false,journal:[],invalid:false};
+ const tv=$('#tv'),n=night,cid=snapshot.contract.id,period=G.abs();
+ const mount=document.createElement('div');mount.id='officeBetaMatch';mount.setAttribute('role','region');mount.setAttribute('aria-label','Live match');
+ const loading=document.createElement('div');loading.className='office-beta-loading';loading.setAttribute('role','status');loading.textContent='Preparing the ring footage…';
+ const frame=document.createElement('iframe');frame.id='officeBetaFrame';frame.title='Live match — BETA-VISION';frame.allow='autoplay';frame.tabIndex=0;
+ mount.append(frame,loading);
+ const s={mount,frame,n,cid,period,token:null,committed:!!snapshot.committed,ready:false,busy:false,journal:[],invalid:false};
  betaCareerSession=s;n.paused=true;clearTimeout(n.timer);persistNight();
- const reply=(type,data={})=>{if(!popup.closed)popup.postMessage({type,token:s.token,...data},location.origin);};
- const valid=()=>betaCareerSession===s&&night===n&&G.abs()===period;
- s.release=()=>{
+ const reply=(type,data={})=>{if(frame.isConnected)frame.contentWindow?.postMessage({type,token:s.token,...data},location.origin);};
+ const valid=()=>betaCareerSession===s&&night===n&&G.abs()===period&&mount.isConnected;
+ s.release=(fallback=false)=>{
   if(betaCareerSession!==s)return;
-  clearInterval(s.poll);window.removeEventListener('message',receive);betaCareerSession=null;
+  clearTimeout(s.startupTimer);clearInterval(s.poll);window.removeEventListener('message',receive);betaCareerSession=null;
+  mount.remove();tv.inert=false;tv.removeAttribute('aria-hidden');tv.classList.remove('office-beta-covered');
   if(night!==n)return;
-  if(s.committed){if(n.stage==='after'&&n.after)showAfter();else if(n.resultHTML)$('#tv').innerHTML=n.resultHTML;}
-  else{n.paused=true;paintLive();restoreLivePresentation();persistNight();}
-  offerBetaResume();
+  if(!fallback)return;
+  // Exceptional fallback only; never reopen the failed renderer automatically.
+  n.beta=null;
+  if(s.committed){if(n.stage==='after'&&n.after)showAfter();else if(n.resultHTML)tv.innerHTML=n.resultHTML;}
+  else if(n.stage==='live'&&n.M){n.paused=true;paintLive();restoreLivePresentation();}
+  persistNight();tv.focus({preventScroll:true});
  };
+ function fallback(){if(betaCareerSession!==s)return;s.release(true);toast('BETA-VISION unavailable. Your match is safe; continue with commentary.');}
  async function receive(e){
-  if(e.origin!==location.origin||e.source!==popup||!valid())return;
+  if(e.origin!==location.origin||e.source!==frame.contentWindow||!valid())return;
   const d=e.data;
-  if(d?.type==='beta-career-ready'&&!s.busy){const latest=betaSnapshotForNight();if(!latest)return;s.token=crypto.randomUUID?.()||String(Math.random())+Date.now();s.journal=[];s.ready=true;s.invalid=false;if(!s.committed){n.M=Mx.restore(JSON.parse(JSON.stringify(latest.checkpoint)));persistNight();}reply('beta-career-fixture',{snapshot:{...latest,token:s.token}});return;}
+  if(d?.type==='beta-career-ready'&&!s.busy){const latest=betaSnapshotForNight();if(!latest)return;s.token=crypto.randomUUID?.()||String(Math.random())+Date.now();s.journal=[];s.ready=true;s.invalid=false;clearTimeout(s.startupTimer);loading.hidden=true;frame.focus({preventScroll:true});if(!s.committed){n.M=Mx.restore(JSON.parse(JSON.stringify(latest.checkpoint)));persistNight();}reply('beta-career-fixture',{snapshot:{...latest,token:s.token}});return;}
   if(!s.ready||d?.token!==s.token||s.busy)return;
   try{
    if(d.type==='beta-career-progress'){
@@ -1862,7 +1866,7 @@ function openBetaVisionCareer(snapshot){
     if(s.invalid)throw Error('Match checkpoint invalid; reopen the match');
     betaProgress(s,d.journal);verifyBetaReceipt(n.M,d.receipt);persistNight();result();
     if(n.stage!=='result'||!S().history.some(h=>h.cid===cid))throw Error('Career settlement failed');
-    s.committed=true;betaLock(s);reply('beta-career-settled',{consequences:n.results.at(-1)?.consequences||[],more:n.i<n.queue.length,requiredAfter:!!n.after?.required,saved:persistNight()});return;
+    s.committed=true;reply('beta-career-settled',{consequences:n.results.at(-1)?.consequences||[],more:n.i<n.queue.length,requiredAfter:!!n.after?.required,saved:persistNight()});return;
    }
    if(d.type==='beta-career-after'){
     if(!s.committed||n.stage!=='result'||!n.afterReady)throw Error('No settled match ready');
@@ -1870,7 +1874,7 @@ function openBetaVisionCareer(snapshot){
     const banks=await Promise.resolve(window.OfficePlanningDialogue?.loadPair(G.W(c.wid),G.F(c.rid))||[]).catch(()=>[]);
     if(!valid())return;
     n.after=commitAfterScene(n.after,()=>{const st=n.after?JSON.parse(JSON.stringify(n.after)):OfficeAfter.begin(c,fin,plan);if(!st)throw Error('Post-bell scene unavailable');OfficeAfter.attachDialogue(st,banks);return st;});
-    syncAfterEvidence();showAfter();betaLock(s);
+    syncAfterEvidence();showAfter();
     reply('beta-career-after-state',{state:n.after,career:S()});return;
    }
    if(d.type==='beta-career-after-choice'){
@@ -1879,24 +1883,23 @@ function openBetaVisionCareer(snapshot){
     if(d.stage!==v.stage||d.logLength!==st.log.length||!v.options.some(o=>o.id===d.id))throw Error('Decision no longer available');
     const from=st.log.length;
     n.after=resolveAfterScene(st,v.stage,d.id);
-    syncAfterEvidence();showAfter();betaLock(s);
+    syncAfterEvidence();showAfter();
     reply('beta-career-after-state',{state:n.after,career:S(),choice:{stage:v.stage,id:d.id,from}});return;
    }
    if(d.type==='beta-career-advance'){
     if(!s.committed||n.queue[n.i-1]!==cid||!(n.stage==='result'&&!n.after?.required||n.stage==='after'&&n.after?.stage==='done'))throw Error('Complete the current post-bell scene first');
-    popup.close();s.release();advanceNight();return;
+    s.release();advanceNight();return;
    }
-   if(d.type==='beta-career-fallback'){popup.close();s.release();return;}
-   if(d.type==='beta-career-return'){
-    if(!s.committed&&!s.invalid&&Array.isArray(d.journal))betaProgress(s,d.journal);
-    if(!persistNight()){reply('beta-career-failure',{message:'Browser storage unavailable. Match remains open; try saving again or return via the office tab.'});return;}
-    popup.close();s.release();
-   }
-  }catch(err){console.warn('BETA-VISION handoff',err);reply('beta-career-failure',{message:'Career handoff stopped: '+String(err.message||err)+'. Return to the office match screen.'});}finally{s.busy=false;}
+   if(d.type==='beta-career-fallback'){s.release(true);return;}
+  }catch(err){console.warn('BETA-VISION handoff',err);reply('beta-career-failure',{message:'Career handoff stopped: '+String(err.message||err)+'. Continue using the commentary screen.'});}finally{s.busy=false;}
  }
  window.addEventListener('message',receive);
- s.poll=setInterval(()=>{if(popup.closed||!valid())s.release();},500);
- betaLock(s);return true;
+ tv.classList.add('office-beta-covered');tv.inert=true;tv.setAttribute('aria-hidden','true');
+ frame.src='beta-vision-preview.html?career=1&play=1&embedded=1&v=21';
+ tv.after(mount);frame.addEventListener('error',fallback,{once:true});
+ s.startupTimer=setTimeout(()=>{if(!s.ready)fallback();},30000);
+ s.poll=setInterval(()=>{if(!valid())s.release();},500);
+ return true;
 }
 function bell(betaPlay=matchDisplay==='beta'){
  const c=current(),w=G.W(c.wid),f=G.F(c.rid),p=G.P(c.pid),P=night.plan;
@@ -1917,7 +1920,8 @@ function bell(betaPlay=matchDisplay==='beta'){
  if(window.OfficeRivalCorner)OfficeRivalCorner.attach(night.M,c);
  night.beta=betaPlay?{cid:c.id,contract:JSON.parse(JSON.stringify(c))}:null;
  night.past=[];night.paused=false;commentaryView='all';night.stage='live';
- paintLive();updateLive();persistNight();if(betaPlay){if(openBetaVisionCareer(betaSnapshotForNight()))return;night.beta=null;persistNight();}schedule(300);
+ if(betaPlay){night.paused=true;persistNight();if(openBetaVisionCareer(betaSnapshotForNight()))return;night.beta=null;night.paused=false;}
+ paintLive();updateLive();persistNight();schedule(300);
 }
 function paintLive(){
  const c=current(),w=G.W(c.wid),f=G.F(c.rid),P=night.plan||{},structureExecution=night.M.o.structureExecution;
@@ -2042,7 +2046,6 @@ function showDecision(){
  const d=night.M.decision,box=$('#decision');if(!d||!box)return;
  box.innerHTML=`<div class="win" role="alertdialog" aria-labelledby="dTitle"><header class="tbar"><h3>Decision at ${esc(Mx.fmt(night.M.t))}</h3></header><div class="wbody"><h2 id="dTitle">${esc(d.title)}</h2><p>${esc(d.body)}</p><div class="opts">${d.options.map(o=>`<button class="choice" data-decide="${o.id}"><b>${esc(o.label)}</b><span>${esc(o.hint)}</span></button>`).join('')}</div></div></div>`;
  box.hidden=false;box.querySelector('button')?.focus();
- if(night.beta&&!betaCareerSession){const b=document.createElement('button');b.className='btn';b.textContent='Resume BETA-VISION';b.onclick=()=>{const snapshot=betaSnapshotForNight();if(snapshot)openBetaVisionCareer(snapshot);};box.querySelector('.wbody')?.append(b);}
 }
 function decideNow(id){const M=night.M;Mx.resolve(M,id);persistNight();$('#decision').hidden=true;if(night.speed==='skip')night.speed='normal',document.querySelectorAll('[data-speed]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.speed===night.speed));updateLive();schedule(400)}
 function doCall(id){const M=night.M;if(!Mx.canCall(M,id))return;Mx.call(M,id);persistNight();updateLive();if(!night.paused)schedule(250);else{const l=Mx.next(M);if(l)showLine(l)}}
