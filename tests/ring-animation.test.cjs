@@ -264,14 +264,15 @@ for(const kind of ['leveragePin','leverageHold','footBreak'])for(const face of [
  assert.ok(seen.size>=20,'submission reversals vary by hold: '+seen.size);
  assert.match(rig.build(null,ACT.sm_sharpshooter_rev).seq[1].stage,/^Caught in sharpshooter/i);
 }
-// Corner, running and lucha defences open on the attempted move's own run-up.
+// Corner, running, lucha, ground, chain, pin and comeback defences open on the attempted move's own setup.
 {
  const ACT=vm.runInContext('window.OfficeMatch.GRAPH.A',context);
- for(const [fam,min] of [['cn',8],['rn',10],['lc',7]]){
+ for(const [fam,min] of [['cn',8],['rn',10],['lc',7],['gd',14],['ch',10],['pn',8],['fr',10]]){
   const seen=new Set();
   for(const id of Object.keys(ACT).filter(id=>id.startsWith(fam+'_')&&/_(blk|rev)$/.test(id))){const f=rig.build(null,ACT[id]).seq[1];seen.add(JSON.stringify([f.a,f.d,f.contact]));}
   assert.ok(seen.size>=min,fam+' defences vary by attempted move: '+seen.size);
  }
  assert.match(rig.build(null,ACT.rn_spear_rev).seq[1].stage,/^Attempt spear/);
  assert.match(rig.build(null,ACT.lc_tornillo_blk).seq[1].stage,/^Attempt tornillo/);
+ assert.match(rig.build(null,ACT.pn_schoolboy_rev).seq[1].stage,/^Attempt schoolboy/);
 }
