@@ -1404,9 +1404,87 @@ function luchaDefenceFrames(n){
  const land=R(cx-dir*27,cy+6,0,'flat',dir),kneel=R(cx-dir*8,cy+3,0,'kneel',-dir);
  return [...opening,q(.40,flight,checkD,'','Intercept '+name,'d'),q(.53,caught,carry,'body',label,'d'),q(.65,lift,load,'body','Defender prepares counter slam','d'),q(.80,land,kneel,'','Counter slam landing','d'),q(.91,land,R(cx-dir*5,cy,0,'guard',-dir),'','Defender in control','d')];
 }
+// Failed pin attempts retain their own entry, leverage change and escape.
+function pinReversalFrames(n){
+ const r=([x,p,face=1,y=5,z=0,rot=0])=>R(x,y,z,p,face,rot);
+ const entries={
+  pn_small_package:[
+   [[-21,"headlock",1,8],[5,"crouch",-1,-4],"leg","Reach for small package"],
+   [[-6,"tuck"],[4,"seated",-1],"","Defender widens base and sits"],
+   [[-11,"flat",1,-4],[4,"kneel",-1,8],"leg","Defender folds attacker back briefly"],
+   [[-17,"sideDown"],[12,"halfKneel",-1],"","Unhook legs and separate"]
+  ],
+  pn_schoolboy:[
+   [[12,"crouch",-1,3],[-4,"guard",-1,0],"","Slip behind knees"],
+   [[8,"kneel",-1],[-5,"crouch",-1],"","Defender drops hips and braces"],
+   [[3,"sideDown",-1],[-8,"seated",1],"","Turn over trapped leg"],
+   [[18,"plantHand",-1],[-16,"halfKneel",1],"","Step clear of schoolboy"]
+  ],
+  pn_inside_cradle:[
+   [[6,"headlock",1,10],[-12,"crouch",-1,-6],"leg","Reach inside for head and near leg"],
+   [[-6,"tuck",1,7],[5,"plantHand",-1,3],"","Defender posts free hand"],
+   [[-5,"sideDown",1,6,0,25],[6,"tuck",-1,5,0,-35],"","Roll across posted shoulder"],
+   [[-19,"kneel"],[14,"bootPlant",-1],"","Slip head free"]
+  ],
+  pn_crucifix:[
+   [[-24,"grab",1,0],[15,"guard",-1,-1],"arm","Hook arm for crucifix"],
+   [[-1,"spread",1,4,9,80],[5,"crouch",-1,3],"","Defender bends under arm trap"],
+   [[-7,"tuck",1,6,0,115],[6,"halfKneel",-1],"","Shake attacker off shoulder"],
+   [[-21,"sideDown"],[15,"guard",-1,0],"","Withdraw trapped arm"]
+  ],
+  pn_sunset:[
+   [[-25,"run",1,0],[7,"guard",-1,0],"","Approach for sunset flip"],
+   [[3,"tuck",1,1,17,150],[7,"crouch",-1,2],"","Flip over waist"],
+   [[18,"seated",-1,6],[8,"crouch",-1,3],"","Defender stays on feet against pull"],
+   [[25,"sideDown",-1],[-9,"guard",1,0],"","Defender steps over and out"]
+  ],
+  pn_victory_roll:[
+   [[-15,"run",1,0],[8,"guard",1,2],"","Approach from behind"],
+   [[2,"seated",1,2,25],[7,"crouch",1,3],"","Defender leans forward under shoulder ride"],
+   [[14,"tuck",1,5,6,110],[0,"plantHand",1,5],"","Roll over without securing legs"],
+   [[24,"kneel",-1],[-12,"halfKneel",1],"","Defender rolls to opposite side"]
+  ],
+  pn_backslide:[
+   [[-19,"grab",-1,0],[16,"grab",1,0],"arm","Interlock arms back to back"],
+   [[-5,"crouch",-1,3],[5,"bootPlant",1,2],"","Defender plants feet against pull"],
+   [[-9,"kneel",-1],[10,"wrist",1,2],"","Unwind one arm and pivot"],
+   [[-18,"halfKneel",1],[17,"guard",-1,0],"","Break remaining arm hook"]
+  ],
+  pn_oconnor:[
+   [[-24,"waist",1,6],[0,"guard",1,-6],"rear-waist","Catch waist from behind"],
+   [[-9,"bridge",1,5],[4,"crouch",1,4],"","Defender lowers centre of gravity"],
+   [[-14,"flat",1,7],[9,"bootPlant",1,3],"","Step through waist grip"],
+   [[-23,"plantHand"],[18,"guard",-1,0],"","Turn to face attacker"]
+  ],
+  pn_jackknife:[
+   [[-10,"kneel"],[8,"flat",-1,7],"","Approach feet for jackknife"],
+   [[13,"crouch",-1,-1],[-4,"tuck",-1,7],"leg","Attempt to fold both legs"],
+   [[15,"fall",-1,5,2,-20],[2,"sideDown",-1,6],"","Defender extends legs and turns onto hip"],
+   [[27,"halfKneel",-1],[-13,"plantHand",1],"","Roll clear before shoulders are trapped"]
+  ],
+  pn_magistral:[
+   [[-10,"wrist",1,4],[-2,"kneel",-1,2],"wrist","Thread arm for La Magistral"],
+   [[1,"tuck",1,5,0,130],[8,"plantHand",-1],"","Defender posts rather than rolling over"],
+   [[5,"seated",-1,7],[10,"halfKneel",-1],"","Pull elbow out of trap"],
+   [[-17,"kneel"],[21,"guard",-1,0],"","Unwind cradle"]
+  ],
+  pn_bridge_rollup:[
+   [[-16,"waist",1,12],[6,"crouch",1,-2],"rear-waist","Secure rear hold for bridging rollup"],
+   [[-5,"bridge",1,5],[3,"tuck",1,5,4,85],"","Defender turns sideways out of arch"],
+   [[-9,"sideDown",1,7],[10,"plantHand",1,5],"","Bridge collapses as waist grip opens"],
+   [[-22,"halfKneel"],[18,"guard",-1,0],"","Defender rises from side"]
+  ]
+ };
+ const entry=entries[n.counterOf];if(!entry)throw Error('Unknown pin reversal '+n.counterOf);
+ const seq=entry.map(([a,d,c,stage],i)=>({...F([.16,.37,.58,.76][i],r(a),r(d),c,i===0?'Attempt '+(A[n.counterOf].name||'pin').toLowerCase()+' — '+stage:stage),owner:i===0?'a':'d'}));
+ const last=seq.at(-1),dir=last.a.x<last.d.x?1:-1;
+ seq.push({...F(.86,r([dir*-24,'halfKneel',dir,3]),r([dir*22,'guard',-dir,0]),'','Defender back on feet'),owner:'d'});
+ seq.push({...F(.94,r([dir*-27,'guard',dir,0]),r([dir*24,'guard',-dir,0]),'','Both standing without a count'),owner:'d'});
+ return seq;
+}
 function defensiveFrames(n){
  const frames=familyDefenceFrames(n),kind=defenceType(n);
- if(kind==='suplex'||kind==='power'||kind==='neck'||kind==='submission'||kind==='running'||kind==='corner'||kind==='corner-escape'||kind==='chain-escape'||kind==='sprawl'||kind==='ground'||kind==='lucha')return frames;
+ if(kind==='suplex'||kind==='power'||kind==='neck'||kind==='submission'||kind==='running'||kind==='corner'||kind==='corner-escape'||kind==='chain-escape'||kind==='sprawl'||kind==='ground'||kind==='lucha'||kind==='pin-reversal')return frames;
  // Submission/rest reversals start inside the attempted hold, locked.
  const held=['submission','rest'].includes(kind)&&n.counterOf;
  if(!held&&!['suplex','neck','power','power-escape','corner','corner-escape','running','lucha','ground','chain-escape','pin-reversal','comeback-cutoff','heel-reversal','sprawl'].includes(kind))return frames;
@@ -1432,7 +1510,7 @@ function familyDefenceFrames(n){
  }
  if(kind==='chain-escape')return chainDefenceFrames(n);
  if(kind==='comeback-cutoff')return [q(.18,r(-15,'celebrate'),r(13,'guard',-1),'','Attacker fires up','a'),q(.39,a('run'),d('guard'),'','Begin comeback','a'),{...q(.58,r(-6,'sell',1,1),r(8,'knee',-1,2),'strike','Defender knee to gut'),contactClip:'bodyshot-knee'},q(.78,r(-15,'sideDown',1,6),r(14,'guard',-1),'','Comeback cut off'),q(.90,fall,guardD,'','Attacker stays down')];
- if(kind==='pin-reversal')return [q(.18,r(-8,'kneel',1,3),r(5,'sideDown',-1,5),'leg','Attempt roll-up','a'),q(.38,r(-3,'tuck',1,4),r(6,'seated',-1,5),'','Defender sits down on attempt'),q(.59,r(-8,'flat',1,6),r(0,'pin',-1,4),'leg','Almost reverse into cover'),q(.76,r(-23,'sideDown',1,7),r(16,'kneel',-1,5),'','Both roll apart'),q(.90,r(-24,'halfKneel',1,4),r(23,'guard',-1),'','Recover without a count')];
+ if(kind==='pin-reversal')return pinReversalFrames(n);
  if(kind==='power-escape'){
   if(/bearhug/.test(line))return [q(.18,a('waist'),d('grab'),'body-clinch','Bearhug attempt','a'),q(.39,a('sell'),d('grab'),'head','Clap both ears'),q(.62,r(-7,'fall',1,4),r(5,'headlock',-1,3),'head','Defender headlock takeover'),q(.83,fall,r(2,'kneel',-1,5),'ground-head','Headlock on mat')];
   if(/dropkick/.test(line))return [q(.18,r(-47,'run'),d('guard'),'','Lariat rebound','a'),q(.37,r(-5,'chop'),r(10,'crouch',-1),'','Duck lariat'),{...q(.60,r(-8,'sell'),r(8,'doublekick',-1,2,13),'strike','Counter dropkick'),contactClip:'dropkick'},q(.84,fall,r(16,'sideDown',-1,6),'','Both land')];
