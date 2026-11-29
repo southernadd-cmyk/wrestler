@@ -1528,9 +1528,136 @@ function restDefenceFrames(n){
   q(.55,clearA,clearD,'',release,'d'),q(.73,riseA,riseD,'','Defender pushes to feet','d'),
   q(.90,endA,endD,'','Both free; defender in control','d')];
 }
+// Individual heel interruptions preserve the tactic's position and direction.
+// The defender owns the retaliation; the attempted foul never lands.
+function heelReversalFrames(n){
+ const id=n.counterOf,name=A[id].name.toLowerCase();
+ const r=([x,p,face=1,y=0,z=0,rot=0])=>R(x,y,z,p,face,rot);
+ const q=(t,a,d,c,stage,owner='d',clip)=>({...F(t,a,d,c,stage),owner,...(clip?{contactClip:clip}:{})});
+ if(id==='hl_stall'){
+  const ar=(x,y,p,face=1,z=0)=>arenaRoot(x,y,p,face,z);
+  return [q(.15,ar(745,335,'neutral',-1),ar(660,335,'guard',1),'','Stalling on floor','a'),
+   q(.32,ar(745,335,'spread',-1),ar(716,335,'run',1),'','Defender follows to floor'),
+   q(.49,ar(735,335,'sell',-1),ar(749,335,'grab',-1),'','Turn staller towards ring'),
+   q(.67,ar(690,335,'tuck',-1,3),ar(715,335,'grab',-1),'','Throw through bottom rope'),
+   q(.82,ar(630,335,'halfKneel',-1),ar(675,335,'tuck',-1),'','Defender slides back inside'),
+   q(.94,ar(590,335,'guard',1),ar(650,335,'guard',-1),'','Both inside; defender in control')];
+ }
+ const e={
+  hl_hair_pull:[
+   [[-10,'grab'],[6,'crouch',-1],'head','Hair grip'],
+   [[-9,'wrist'],[7,'wrist',-1],'wrist','Defender catches pulling wrist'],
+   [[-11,'sell'],[8,'grab',-1],'','Peel hand away'],
+   [[-8,'sell'],[7,'punch',-1],'punch','Fire back'],
+   [[-27,'sell'],[24,'guard',-1],'','Grip broken']],
+  hl_ref_argue:[
+   [[-22,'spread',-1,-5],[20,'halfKneel',-1,3],'','Argue with official'],
+   [[-18,'celebrate',-1,-7],[-2,'grab',-1,-4],'','Defender approaches from behind'],
+   [[-10,'sell',1,-5],[7,'wrist',-1,-4],'','Spin attacker round'],
+   [[-8,'sell',1,-4],[7,'punch',-1,-4],'punch','Right hand after turn'],
+   [[-24,'sell',1,-6],[17,'guard',-1,-4],'','Argument interrupted']],
+  hl_thumb:[
+   [[-12,'guard'],[10,'guard',-1],'','Conceal thumb'],
+   [[-7,'punch'],[8,'wrist',-1],'wrist','Intercept thumb before eye'],
+   [[-10,'grab'],[11,'guard',-1],'','Knock hand aside'],
+   [[-7,'sell'],[8,'punch',-1],'punch','Answer with punch'],
+   [[-24,'sell'],[25,'guard',-1],'','Eye jab avoided']],
+  hl_low_blow_tease:[
+   [[-14,'spread'],[13,'guard',-1],'','Distract before knee kick'],
+   [[-9,'thighKick'],[7,'crouch',-1],'leg','Catch kicking leg'],
+   [[-12,'halfKneel',-1,3,0,18],[10,'grab',-1,3],'','Turn attacker off balance'],
+   [[-7,'sell',1,3],[8,'elbow',-1,3],'forearm','Return forearm'],
+   [[-29,'sell',1,6],[21,'guard',-1,3],'','Kick intercepted']],
+  hl_rope_leverage:[
+   [[100,'ropeBrace',1,2],[81,'crouch',-1,4],'','Illegal rope leverage'],
+   [[98,'sell',1,2],[81,'halfKneel',-1,4],'','Referee orders hand off ropes'],
+   [[88,'grab',-1,2],[70,'grab',1,4],'','Defender turns into opening'],
+   [[80,'sell',-1,3],[65,'punch',1,3],'punch','Take advantage'],
+   [[94,'sell',-1,5],[62,'guard',1,3],'','Rope grip released']],
+  hl_mock:[
+   [[-24,'celebrate',1,-8],[24,'guard',-1,0],'','Mock signature pose'],
+   [[-18,'spread',1,-8],[6,'run',-1,-5],'','Defender closes on showboater'],
+   [[-9,'celebrate',1,-5],[9,'elbow',-1,-5],'','Catch mid-pose'],
+   [[-8,'sell',1,-5],[7,'elbow',-1,-5],'forearm','Forearm interrupts mockery'],
+   [[-29,'sell',1,-7],[22,'guard',-1,-5],'','Showboater recoils']],
+  hl_choke_shirt:[
+   [[-12,'wrist'],[9,'guard',-1],'','Unwrap wrist tape'],
+   [[-9,'headlock'],[5,'grab',-1],'head','Referee calls for release'],
+   [[-17,'spread'],[6,'guard',-1],'','Choke released; defender steps forward'],
+   [[-8,'sell'],[7,'elbow',-1],'forearm','Defender comes back swinging'],
+   [[-32,'sell'],[19,'guard',-1],'','Tape choke interrupted']],
+  hl_bite:[
+   [[-10,'grab'],[8,'guard',-1],'head','Reach for forehead'],
+   [[-7,'headbutt'],[6,'grab',-1],'upper-body','Defender pushes face away'],
+   [[-14,'sell'],[10,'headbutt',-1],'','Draw head back'],
+   [[-5,'sell'],[6,'headbutt',-1],'headbutt','Defender returns headbutt'],
+   [[-23,'sell',1,-4],[23,'guard',-1,2],'','Bite stopped']],
+  hl_rake:[
+   [[-10,'grab'],[8,'guard',-1],'','Reach across eyes'],
+   [[-8,'chop'],[7,'ropeBrace',-1],'wrist','Raise arm to shield face'],
+   [[-13,'wrist',1,4],[10,'elbow',-1,4],'','Brush raking hand aside'],
+   [[-7,'sell',1,4],[8,'elbow',-1,4],'forearm','Forearm in reply'],
+   [[-25,'sell',1,8],[22,'guard',-1,4],'','Eyes protected']],
+  hl_fake_injury:[
+   [[-22,'halfKneel'],[18,'guard',-1],'','Clutch knee'],
+   [[-16,'kneel'],[12,'guard',-1],'','Defender stays out of trap'],
+   [[-10,'crouch'],[10,'guard',-1],'','Attacker springs up'],
+   [[-8,'sell'],[7,'kick',-1],'kick','Catch rising attacker with kick'],
+   [[-31,'sell',1,2],[22,'guard',-1],'','Fake injury exposed']],
+  hl_beg:[
+   [[72,'kneel',-1,-26],[39,'guard',1,-14],'','Plead for mercy in corner'],
+   [[65,'halfKneel',-1,-23],[45,'grab',1,-19],'','Defender takes wrist'],
+   [[48,'sell',-1,-15],[34,'wrist',1,-15],'','Pull attacker from corner'],
+   [[39,'sell',-1,-10],[24,'punch',1,-10],'punch','Let fly away from corner'],
+   [[58,'sell',-1,-5],[15,'guard',1,-10],'','Begging ignored']],
+  hl_distraction_apron:[
+   [[105,'ropeBrace',1,4],[68,'guard',1,5],'','Gesture towards apron'],
+   [[102,'celebrate',1,4],[83,'run',1,5],'','Referee ignores distraction'],
+   [[92,'spread',1,4],[77,'elbow',1,4],'','Approach while attacker looks away'],
+   [[85,'sell',1,4],[64,'elbow',1,0],'forearm','Catch distracted attacker'],
+   [[93,'sell',-1,7],[58,'guard',1,4],'','Both inside ropes']],
+  hl_strut:[
+   [[-24,'neutral',1,-9],[25,'guard',-1,2],'','Turn to crowd'],
+   [[6,'celebrate',1,-15],[-15,'run',1,-13],'','Defender follows strut'],
+   [[24,'spread',1,-9],[8,'elbow',1,-9],'','Close behind showboater'],
+   [[22,'sell',1,-9],[1,'elbow',1,-11],'forearm','Forearm to back of head'],
+   [[42,'sell',-1,-5],[-3,'guard',1,-9],'','Strut interrupted']]
+ }[id];if(!e)throw Error('Unknown heel reversal '+id);
+ return e.map(([a,d,c,label],i)=>q([.16,.36,.50,.67,.91][i],r(a),r(d),i===3?'strike':c,
+  i===0&&!['hl_rope_leverage','hl_distraction_apron'].includes(id)?'Attempt '+name+' — '+label:label,i===0?'a':'d',i===3?c:undefined));
+}
+// Each interrupted comeback has its own wind-up, interception and fall.
+// Keep the actual counter knee and avoid showing a successful initial attack.
+function comebackCutoffFrames(n){
+ const id=n.counterOf,name=A[id].name.toLowerCase();
+ const r=([x,p,face=1,y=0,z=0,rot=0])=>R(x,y,z,p,face,rot);
+ const q=(t,a,d,c,label,owner='d',clip)=>({...F(t,r(a),r(d),c,label),owner,...(clip?{contactClip:clip}:{})});
+ const e={
+  fr_no_sell:[[-11,'guard'],[10,'elbow',-1],[-8,'celebrate'],[8,'guard',-1],0,0,1,'crouch','flat','Stand firm against forearms','Defender changes level'],
+  fr_punch_flurry:[[-19,'guard'],[9,'guard',-1],[-9,'punch'],[8,'wrist',-1],0,2,1,'halfKneel','sideDown','Load comeback fist','Check fist before it lands'],
+  fr_ten_punches:[[78,'grab',1,-26],[92,'guard',-1,-32],[76,'halfKneel',1,-24],[90,'grab',-1,-26],73,-24,1,'kneel','flat','Start climbing corner','Defender cuts off climb'],
+  fr_shake_ropes:[[-75,'run',-1,0],[18,'guard',-1,3],[-98,'ropeBrace',-1,2],[-72,'run',-1,3],-75,2,-1,'ropeBrace','sideDown','Reach for ropes','Defender closes from behind'],
+  fr_second_wind:[[-21,'halfKneel',1,5],[24,'guard',-1,3],[-12,'crouch',1,3],[10,'grab',-1,3],0,3,1,'plantHand','prone','Struggle up from knee','Cut off rise'],
+  fr_crowd_clap:[[-28,'neutral',1,-7],[26,'guard',-1,0],[-15,'overhead',1,-7],[6,'run',-1,-6],-3,-6,1,'kneel','sideDown','Turn to crowd','Close while hands are overhead'],
+  fr_atomic_drop:[[-9,'waist',1,0],[6,'guard',1,2],[-8,'lift',1,2],[7,'wrist',-1,2],0,2,1,'crouch','flat','Reach for rear lift','Defender turns before being lifted'],
+  fr_back_body_drop:[[-12,'crouch'],[32,'run',-1,2],[-9,'lift'],[8,'guard',-1,2],0,0,1,'plantHand','prone','Duck incoming charge','Defender pulls up instead of being thrown'],
+  fr_flying_forearm:[[-65,'run'],[20,'guard',-1,3],[-18,'elbow',1,2,6],[8,'guard',-1,2],0,2,1,'tuck','sideDown','Run up for flying forearm','Intercept leap on descent'],
+  fr_inverted_atomic:[[-10,'grab'],[7,'guard',-1,2],[-8,'lift',1,-3],[8,'grab',-1,-3],0,-3,1,'halfKneel','flat','Reach for front lift','Defender braces before lift'],
+  fr_hulk_kick:[[-70,'run'],[20,'guard',-1,3],[-11,'kick',1,3,2],[10,'crouch',-1,3],0,3,1,'halfKneel','sideDown','Run in for boot','Defender steps inside kicking range'],
+  fr_mounted_comeback:[[-11,'kneel',1,5],[10,'flat',-1,7],[-5,'grab',1,5],[9,'halfKneel',-1,7],0,6,1,'tuck','flat','Move in to mount','Defender rises before mount'],
+  fr_fight_on_knees:[[-11,'kneel',1,5],[11,'kneel',-1,6],[-8,'elbow',1,4],[9,'halfKneel',-1,5],0,5,1,'kneel','prone','Square up on knees','Defender plants foot first']
+ }[id];if(!e)throw Error('Unknown comeback counter '+id);
+ const [a0,d0,a1,d1,x,y,dir,recoil,fall,start,interrupt]=e;
+ const attacker=(dx,p,dy=0,z=0,rot=0)=>[x+dir*dx,p,dir,y+dy,z,rot],defender=(dx,p,dy=0)=>[x+dir*dx,p,-dir,y+dy];
+ return [q(.16,a0,d0,'','Attempt '+name+' — '+start,'a'),
+  q(.37,a1,d1,'',interrupt),
+  q(.58,attacker(-6,'sell',0),defender(8,'knee',1),'strike','Defender knee to gut','d','bodyshot-knee'),
+  q(.73,attacker(-15,recoil,3,0,dir*9),defender(14,'guard',2),'','Comeback cut off'),
+  q(.91,attacker(-28,fall,6),defender(27,'guard',2),'','Attacker stays down')];
+}
 function defensiveFrames(n){
  const frames=familyDefenceFrames(n),kind=defenceType(n);
- if(kind==='suplex'||kind==='power'||kind==='neck'||kind==='submission'||kind==='running'||kind==='corner'||kind==='corner-escape'||kind==='chain-escape'||kind==='sprawl'||kind==='ground'||kind==='lucha'||kind==='pin-reversal'||kind==='rest')return frames;
+ if(kind==='suplex'||kind==='power'||kind==='neck'||kind==='submission'||kind==='running'||kind==='corner'||kind==='corner-escape'||kind==='chain-escape'||kind==='sprawl'||kind==='ground'||kind==='lucha'||kind==='pin-reversal'||kind==='rest'||kind==='heel-reversal'||kind==='comeback-cutoff')return frames;
  // Submission/rest reversals start inside the attempted hold, locked.
  const held=['submission','rest'].includes(kind)&&n.counterOf;
  if(!held&&!['suplex','neck','power','power-escape','corner','corner-escape','running','lucha','ground','chain-escape','pin-reversal','comeback-cutoff','heel-reversal','sprawl'].includes(kind))return frames;
@@ -1555,7 +1682,7 @@ function familyDefenceFrames(n){
   return [q(.19,r(-5,'grab',1),r(4,'sell',1),'upper-body','Octopus stretch','a'),q(.42,r(-8,'grab',1,0,8),r(5,'lift',1),'arm','Peel attacker off'),q(.60,r(-12,'tuck',1,3,3,35),r(8,'grab',-1),'','Unhook the raised leg'),q(.72,r(-22,'sell',1,3),r(10,'grab',-1),'','Break stretch'),q(.90,guardA,guardD,'','Both free')];
  }
  if(kind==='chain-escape')return chainDefenceFrames(n);
- if(kind==='comeback-cutoff')return [q(.18,r(-15,'celebrate'),r(13,'guard',-1),'','Attacker fires up','a'),q(.39,a('run'),d('guard'),'','Begin comeback','a'),{...q(.58,r(-6,'sell',1,1),r(8,'knee',-1,2),'strike','Defender knee to gut'),contactClip:'bodyshot-knee'},q(.78,r(-15,'sideDown',1,6),r(14,'guard',-1),'','Comeback cut off'),q(.90,fall,guardD,'','Attacker stays down')];
+ if(kind==='comeback-cutoff')return comebackCutoffFrames(n);
  if(kind==='pin-reversal')return pinReversalFrames(n);
  if(kind==='power-escape'){
   if(/bearhug/.test(line))return [q(.18,a('waist'),d('grab'),'body-clinch','Bearhug attempt','a'),q(.39,a('sell'),d('grab'),'head','Clap both ears'),q(.62,r(-7,'fall',1,4),r(5,'headlock',-1,3),'head','Defender headlock takeover'),q(.83,fall,r(2,'kneel',-1,5),'ground-head','Headlock on mat')];
@@ -1566,15 +1693,7 @@ function familyDefenceFrames(n){
   if(/backflip/.test(line))return [q(.18,r(65,'tuck',1,-27,20),r(90,'guard',-1,-32),'','Backflip attempt','a'),q(.43,r(79,'flat',1,-28,22),r(86,'carry',-1,-28),'body','Catch in midair'),q(.68,r(58,'flat',1,-8),r(79,'kneel',-1,-11),'','Drop attacker'),q(.88,r(52,'halfKneel',1,-7),r(76,'guard',-1,-15),'','Defender free of corner')];
   return cornerDefenceFrames(n);
  }
- if(kind==='heel-reversal'){
-  if(/follows .*floor/.test(line)){
-   const ar=(x,y,p,z=0,face=1)=>arenaRoot(x,y,p,face,z);
-   return [q(.18,ar(745,335,'neutral',0,-1),ar(660,335,'guard',0,1),'','Stalling on floor','a'),q(.39,ar(740,335,'sell',0,-1),ar(724,335,'grab',0,1),'','Follow to ringside'),q(.63,ar(690,335,'tuck',3,-1),ar(718,335,'grab',0,-1),'upper-body','Throw through ropes'),q(.85,ar(610,335,'halfKneel',0,-1),ar(655,335,'guard',0,-1),'','Return inside')];
-  }
-  const kick=/kick as/.test(line),headbutt=/headbutt/.test(line),forearm=/forearm|swinging/.test(line),pose=kick?'kick':headbutt?'headbutt':forearm?'elbow':'punch',strike=kick?'kick':headbutt?'headbutt':forearm?'forearm':'punch';
-  const setup=/arguing|mid-pose|begging/.test(line)?'celebrate':/fake|spring up/.test(line)?'halfKneel':'grab';
-  return [q(.18,a(setup),d('guard'),'','Illegal tactic attempt','a'),q(.40,a('sell'),d('wrist'),'wrist','Defender breaks tactic'),{...q(.62,r(-8,'sell'),d(pose),'strike','Defender answers'),contactClip:strike},q(.85,r(-24,'sell'),guardD,'','Defender takes control')];
- }
+ if(kind==='heel-reversal')return heelReversalFrames(n);
  if(kind==='submission')return submissionDefenceFrames(n);
  if(kind==='rest')return restDefenceFrames(n);
  if(kind==='suplex')return suplexDefenceFrames(n);
