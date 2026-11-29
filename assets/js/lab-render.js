@@ -1331,9 +1331,47 @@ function chainDefenceFrames(n){
  const endA=R(cx,cy,0,'guard',face),endD=R(cx-face*18,cy+2,0,'waist',face);
  return [...opening,q(.34,a1,d1,'','Interrupt '+name,'d'),q(.48,base,evade,'',label,'d'),q(.68,circleA,circleD,'','Circle behind attacker','d'),q(.88,endA,endD,'rear-waist','Take back control','d')];
 }
+// A grounded defender rolls away from the specific impact lane or kicks
+// the attacker away. Keep the attempted strike out of the contact cues.
+function groundDefenceFrames(n,source=null){
+ const id=n.counterOf||n.blockOf,orig=A[id],desc=descriptor(orig),keys=core(desc.clip,desc.grip)||[];
+ const first=keys[0],next=keys[1];if(!first||!next)throw Error('Missing ground setup '+id);
+ const name=(orig.name||'ground move').toLowerCase(),kick=/kicks? .*away/.test(n.lines?.[0]||'');
+ const stomp=/stomp/.test(id),flip=/moonsault/.test(id),senton=/senton/.test(id),air=keys.some(f=>f.a.z>8);
+ const knee=/knee/.test(id),leg=/leg_drop|dragon_screw/.test(id),head=/headbutt|elbow_neck|choke/.test(id),arm=/arm/.test(id);
+ const q=(t,a,d,c,stage,owner='a',clip)=>({...F(t,a,d,c,stage),owner,...(clip?{contactClip:clip}:{})});
+ let a0=copy(first.a),d0=copy(first.d);
+ const dx=source?source.d.x-d0.x:0,dy=source?source.d.y-d0.y:0;
+ const shift=p=>{const r=copy(p);r.x=clamp(r.x+dx,-103,103);r.y=clamp(r.y+dy,-59,41);return r;};
+ a0=shift(a0);d0=shift(d0);
+ const dir=a0.x<=d0.x?1:-1,side=d0.y>8?-1:1;
+ const approach=shift(next.a),prepD=copy(d0);
+ const opening=[q(.16,a0,d0,first.contact||'','Attempt '+name)];
+ if(kick){
+  const turn=copy(prepD);turn.z=0;turn.angles=turn.angles.map((v,i)=>mix(v,P.sideDown[i],.5));turn.face=-dir;
+  const attacker=copy(approach);attacker.z=0;attacker.rot=0;
+  const fend=R(d0.x,d0.y,0,'sideDown',-dir);fend.angles[5]=-65;fend.angles[6]=45;fend.angles[7]=80;fend.angles[8]=-12;
+  const hitA=R(d0.x-dir*17,d0.y,0,'sell',dir);
+  const backA=R(clamp(d0.x-dir*32,-102,102),d0.y+side*4,0,'sell',dir);
+  const upD=R(d0.x,d0.y+side*8,0,'plantHand',-dir);
+  return [...opening,q(.31,attacker,turn,'',leg?'Pull trapped ankle free':arm?'Free trapped wrist':head?'Release rope pressure and turn':knee?'Turn away from back pressure':'Turn under attacker','d'),q(.46,hitA,fend,'strike','Grounded defender kicks attacker away','d','kick'),q(.65,backA,upD,'','Plant hand after kick','d'),q(.78,backA,atPose(upD,'halfKneel'),'','Rise through one knee','d'),q(.91,atPose(backA,'guard'),atPose(upD,'guard'),'','Both standing','d')];
+ }
+ const rollD=copy(d0);rollD.z=0;rollD.rot=0;rollD.x=clamp(d0.x+dir*(stomp?14:10),-103,103);rollD.y=clamp(d0.y+side*15,-59,41);
+ rollD.angles=rollD.angles.map((v,i)=>mix(v,P.sideDown[i],.55));
+ const clearD=atPose(rollD,'sideDown',dir*5,side*8);clearD.x=clamp(clearD.x,-103,103);clearD.y=clamp(clearD.y,-59,41);
+ const contactIndex=keys.findIndex(f=>f.contact==='strike'||f.contact==='body'||/landing|lands|across chest|impact/i.test(f.stage));
+ const missed=shift(keys[contactIndex<1?Math.min(2,keys.length-1):contactIndex].a);
+ const wind=keys.slice(1,contactIndex>1?contactIndex:2);
+ const prep=wind.map((f,i)=>q(.28+.12*i/Math.max(1,wind.length),shift(f.a),copy(rollD),'','Roll clear of '+name,'d'));
+ const down=copy(missed);down.z=0;
+ const recover=atPose(down,stomp?'bootPlant':flip?'halfKneel':senton?'seated':air||leg?'seated':knee?'kneel':head?'plantHand':'halfKneel');
+ const riseA=atPose(recover,'halfKneel',-dir*8,0),riseD=atPose(clearD,'plantHand');
+ const endA=atPose(riseA,'guard'),endD=atPose(riseD,'guard');endA.face=dir;endD.face=-dir;
+ return [...opening,...prep,q(.49,down,clearD,'','Missed '+name,'d'),q(.65,recover,riseD,'',stomp?'Replant missed boot':flip?'Land from empty backflip':senton?'Recover from missed senton':'Recover from empty canvas','d'),q(.79,riseA,atPose(riseD,'halfKneel'),'','Rise separately','d'),q(.92,endA,endD,'','Both standing','d')];
+}
 function defensiveFrames(n){
  const frames=familyDefenceFrames(n),kind=defenceType(n);
- if(kind==='suplex'||kind==='power'||kind==='neck'||kind==='submission'||kind==='running'||kind==='corner'||kind==='corner-escape'||kind==='chain-escape'||kind==='sprawl')return frames;
+ if(kind==='suplex'||kind==='power'||kind==='neck'||kind==='submission'||kind==='running'||kind==='corner'||kind==='corner-escape'||kind==='chain-escape'||kind==='sprawl'||kind==='ground')return frames;
  // Submission/rest reversals start inside the attempted hold, locked.
  const held=['submission','rest'].includes(kind)&&n.counterOf;
  if(!held&&!['suplex','neck','power','power-escape','corner','corner-escape','running','lucha','ground','chain-escape','pin-reversal','comeback-cutoff','heel-reversal','sprawl'].includes(kind))return frames;
@@ -1392,8 +1430,7 @@ function familyDefenceFrames(n){
  if(kind==='suplex')return suplexDefenceFrames(n);
  if(kind==='neck')return neckDefenceFrames(n);
  if(kind==='strike')return strikeDefenceFrames(n);
- if(kind==='ground'&&/kicks? .*away/.test(n.lines?.[0]||''))return [q(.18,r(-10,'kneel',1,3),r(8,'flat',-1,6),'','Attacker closes on grounded opponent','a'),q(.43,r(-8,'sell',1,3),r(8,'kick',-1,6),'strike','Grounded defender kicks attacker away'),q(.67,r(-26,'sell'),r(13,'plantHand',-1,6),'','Defender plants hand'),q(.85,guardA,guardD,'','Defender rises')];
- if(kind==='ground')return [q(.18,r(-10,'crouch',1,3),r(8,'flat',-1,6),'','Ground strike attempt','a'),q(.4,r(-1,'lowStrike',1,4,8),r(25,'sideDown',-1,8),'','Roll clear'),q(.65,r(1,'kneel',1,6),r(25,'plantHand',-1,8),'','Strike misses canvas'),q(.86,r(-13,'guard'),r(31,'guard',-1),'','Defender back up')];
+ if(kind==='ground')return groundDefenceFrames(n);
  if(kind==='lucha')return block?[q(.2,r(-8,'tuck',1,1,12),d('guard'),'','Attempt acrobatic entry','a'),q(.48,r(-2,'spread',1,2,5),d('guard'),'','Defender stays upright'),q(.84,guardA,guardD,'','Land without contact')]:[q(.2,r(-4,'tuck',1,1,22),d('grab'),'','Attempt aerial entry','a'),q(.47,r(5,'flat',1,1,25),d('carry'),'body','Defender catches attacker'),q(.76,r(23,'flat',1,7),r(9,'kneel',-1,5),'','Counter slam landing'),q(.87,r(23,'flat',1,7),guardD,'','Defender in control')];
  if(kind==='sprawl')return chainDefenceFrames(n);
  if(kind==='power')return powerDefenceFrames(n);
@@ -1776,6 +1813,10 @@ function groundChoreo(anim){
  const n=anim.to;if(!n)return anim;
  const start=anim.seq[0],old=anim.groundSource||anim.seq.slice(1);anim.groundSource=old;
  const authored=old.map(q=>({...q,a:copy(q.a),d:copy(q.d)})),first=start.a,second=start.d;
+ if(anim.liveHandover&&defenceType(n)==='ground'&&arenaZone(first)==='ring'&&arenaZone(second)==='ring'){
+  const phases=groundDefenceFrames(n,start),last=phases.at(-1);
+  anim.seq=[start,...phases,{...last,t:1,a:copy(last.a),d:copy(last.d)}];anim.groundEnd=true;return anim;
+ }
  if(anim.liveHandover&&defenceType(n)==='submission'&&arenaZone(first)==='ring'&&arenaZone(second)==='ring'){
   const phases=submissionDefenceFrames(n,start),last=phases.at(-1);
   anim.seq=[start,...phases,{...last,t:1,a:copy(last.a),d:copy(last.d)}];anim.groundEnd=true;return anim;
@@ -2541,6 +2582,7 @@ function interp(a,b,t){return{x:mix(a.x,b.x,t),y:mix(a.y,b.y,t),z:mix(a.z,b.z,t)
 function impactCues(anim,n,e={}){
  if(anim.topEnd||/^(diveFailure|ringsideFailure):/.test(anim.desc.clip))return anim.seq.filter(q=>q.aerialImpact).map(q=>({...q.aerialImpact,t:q.t,owner:q.owner||'a'}));
  if(!n||n.blockOf||anim.officiating||n.family==='submission'||n.family==='rest'||n.family==='pin'||['aerialResolution','grappleResolution','strikeResolution','contactResolution'].some(k=>e[k]&&e[k]!=='landed'))return [];
+ if(n.counterOf&&A[n.counterOf]?.family==='ground'&&/rolls clear/.test(n.lines?.[0]||''))return [];
  const out=[],seq=anim.seq,heavy=/suplex|power|aerial|dive|neck|slam|bomb|piledriver|spinebuster|superplex/.test((n.family||'')+' '+n.id),ground=/ground|stomp|senton|splash|drop/.test((n.family||'')+' '+n.id);
  for(let i=1;i<seq.length-1;i++){
   const q=seq[i],p=seq[i-1],owner=q.owner||'a',victim=owner==='d'?'a':'d',r=q[victim],before=p[victim];
