@@ -124,3 +124,22 @@ for(let i=0;i<1500;i++){
 }
 assert.ok(a.done&&b.done,'both continued matches finish');
 console.log('PASS: '+count+' match flows, finish ordering, timestamps, targeting, control and deterministic resume');
+
+// Verify the signed choice reaches the actual match and typed commentary.
+for(const [flags,role,expected,beat] of [
+ [{crowdHeckler:'stare'},'heckler','stare','stare'],
+ [{crowdHeckler:'bump'},'heckler','bump','bump'],
+ [{crowdLocalLad:'shove'},'local_lad','point','point']
+]){
+ const o=options(4,'story','win_clean','mid');
+ // The legacy signed-sheet metadata is enough to carry these incidents;
+ // no synthetic graph nodes or changes to the contracted finish.
+ o.sheet={flags};
+ const m=drain(M.create(o));
+ assert.ok(m.final.crowdIncidents.some(e=>e.role===role&&e.actual===expected));
+ assert.equal(m.log.filter(l=>l.crowdIncident?.role===role&&l.crowdIncident.beat===beat).length,1);
+ assert.ok(m.log.some(l=>l.crowdIncident?.role===role&&l.crowdIncident.beat==='exit'));
+ assert.equal(m.o.finish,'win_clean');
+ if(expected==='stare')assert.ok(m.log.findIndex(l=>l.crowdIncident?.beat==='stare')>m.log.findLastIndex(l=>l.kind==='bell'));
+}
+console.log('PASS crowd participation: typed incident, agreed choice and legal finish adaptation');

@@ -882,7 +882,7 @@
    open(st){log(st,'agent',st.promoter.voice+' wants a local lad at ringside. He trains at the leisure centre on Thursdays. He is very keen.');},
    title:'The promoter’s local lad',ask:'What does he get to do?',
    options(st){
-    const a={trust:2},b={trust:3,crowd:2,moodF:-3},c={trust:-3,moodW:1,moodF:1};
+    const a={trust:2,flags:{crowdLocalLad:'ringside'}},b={trust:3,crowd:2,moodF:-3,flags:{crowdLocalLad:'point'}},c={trust:-3,moodW:1,moodF:1};
     return [
      {id:'ringside',label:'“He can sit at ringside.”',hint:'Harmless. Mostly.',fx:a,tags:tagsOf(st,a),run(st){log(st,'agent','He’s brought his own chair. And a cool box.');}},
      {id:'finish',label:'“Put him in the finish.”',hint:'The town loves it. '+st.f.short+' has to take a shot from him.',fx:b,tags:[...tagsOf(st,b),'He will want more'],run(st){log(st,'f',say(st,'grumble',st.f,'lad'));chain(st,'lad_move');}},
@@ -891,18 +891,18 @@
    open(st){log(st,'agent','The local lad has been practising. He wants to do a dropkick. He has never done a dropkick.');},
    title:'The local lad wants a dropkick',ask:'Does he get it?',
    options(st){
-    const b={crowd:1},c={trust:-1};
+    const b={crowd:1,flags:{crowdLocalLad:'shove'}},c={trust:-1,flags:{crowdLocalLad:'point'}};
     return [
      {id:'yes',label:'“Go on, then.”',hint:'Thirty seconds of chaos.',tags:['Gamble','Crowd ▲ or '+st.f.short+' ▼'],
-      run(st){if(rng(st.seed,'lad')<.45){apply(st,{crowd:5});log(st,'agent','He did it. Mostly with his shin. The place came unglued.');}
-       else{apply(st,{crowd:-2,moodF:-4});log(st,'agent','He landed on '+st.f.short+'. Not in a wrestling way.');}}},
+      run(st){if(rng(st.seed,'lad')<.45){apply(st,{crowd:5,flags:{crowdLocalLad:'dropkick'}});log(st,'agent','His rehearsal went well. We’ll put the dropkick in the layout.');}
+       else{apply(st,{crowd:-2,moodF:-4,flags:{crowdLocalLad:'missed'}});log(st,'agent','His rehearsal was a mess. We’ll work the miss into the spot.');}}},
      {id:'shove',label:'“He can give {F} a shove.”',hint:'Safe. Small. A shove.',fx:b,tags:tagsOf(st,b),run(st){log(st,'agent','A shove. He’s practising it on the curtain.');}},
      {id:'point',label:'“He points. That’s all.”',hint:'The promoter wanted more than a point.',fx:c,tags:tagsOf(st,c),run(st){log(st,'agent','He’ll point. He’s not happy about it. He’s pointing at me now.');}}];}},
   {id:'heckler',kind:'match',weight:2,when:()=>true,
    open(st){log(st,'agent','The man in the bobble hat is in again. Front row, by the bar. He has views on everyone, and he shares them.');},
    title:'The heckler is back',ask:'What do you do with him?',
    options(st){
-    const a={crowd:3,moodW:2},b={trust:-1,crowd:-1},c={moodW:-1};
+    const a={crowd:3,moodW:2,flags:{crowdHeckler:'work'}},b={trust:-1,crowd:-1},c={moodW:-1};
     return [
      {id:'use',label:'“Let {W} work him into the match.”',hint:'Cheap heat, real laughs. He may get ideas.',fx:a,tags:tagsOf(st,a),run(st){log(st,'w',say(st,'pleased',st.w,'heckler'));chain(st,'heckler_back');}},
      {id:'move',label:'“Get him moved.”',hint:'The promoter has to find him another seat.',fx:b,tags:tagsOf(st,b),run(st){log(st,'agent','He’s been moved two rows back. He’s louder now. Acoustics.');}},
@@ -911,10 +911,11 @@
    open(st){log(st,'agent','Bobble Hat has taken it personally. He’s asking if he can get in the ring “for a go”.');},
    title:'The heckler wants a go',ask:'Well?',
    options(st){
-    const a={crowd:-1},b={crowd:2,moodW:1},c={trust:-2};
+    const a={crowd:-1},b={crowd:2,moodW:1,flags:{crowdHeckler:'stare'}},c={trust:-2};
     return [
      {id:'no',label:'“Absolutely not.”',hint:'He sulks. Loudly.',fx:a,tags:tagsOf(st,a),run(st){log(st,'agent','He’s sulking. Into a pint. Somebody else’s pint.');}},
-     {id:'stare',label:'“{W} stares him down after the bell.”',hint:'A look, not a fight.',fx:b,tags:tagsOf(st,b),run(st){log(st,'agent','The stare worked. He’s sat down. He’s also bought a '+st.w.short+' T-shirt.');}},
+     {id:'stare',label:'“{W} stares him down after the bell.”',hint:'A look, not a fight.',fx:b,tags:tagsOf(st,b),run(st){log(st,'agent','A stare-down after the match. No contact.');}},
+     {id:'bump',label:'“Give him a rehearsed bump.”',hint:'A staged comedy spot, only with a willing adult volunteer cleared by the road agent.',fx:{crowd:2,flags:{crowdHeckler:'bump'}},tags:['Planned crowd spot'],run(st){log(st,'agent','He’s agreed to a rehearsed fall after the opening bell. No real fight.');}},
      {id:'security',label:'“That’s security’s problem.”',hint:'The promoter is the security.',fx:c,tags:tagsOf(st,c),run(st){log(st,'agent',st.promoter.voice+' has had to stand next to him all night. That will be mentioned.');}}];}},
   {id:'same_gear',kind:'flavour',weight:1.5,when:()=>true,
    open(st){log(st,'agent','They’ve both turned up in the same colour. Same shade. The back row won’t know who’s winning.');},
