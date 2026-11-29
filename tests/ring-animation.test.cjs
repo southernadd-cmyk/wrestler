@@ -142,6 +142,16 @@ const pullback=cameraTools.broadcastCamera(spread,0,tracking,16,480,272,ahead);
 assert.ok(pullback.zoom<tracking.zoom);fits(pullback,spread);
 const approach=cameraTools.broadcastCamera(boxes,0,{zoom:1,x:0,y:0},16,480,272,ahead);
 assert.ok(approach.zoom>1&&approach.zoom<tracking.zoom);fits(approach,boxes);
+// The live presentation path must leave manager stature to the
+// existing painter, while seconds retain wrestler skeleton proportions.
+for(const stature of [.93,1.08]){
+ const look={physique:{stature}};
+ const manager=rig.presentationFrame(240,146,'stand',1,0,0,null,cameraTools.presentationStature({manager:true,look}));
+ const second=rig.presentationFrame(240,146,'stand',1,0,0,null,cameraTools.presentationStature({manager:false,look}));
+ boneCheck(manager,1);boneCheck(second,stature);
+ assert.equal(manager.r.stature,undefined);
+ assert.equal(second.r.stature,stature);
+}
 const result=rig.audit();
 assert.equal(result.invalid,0,'non-finite authored or solved poses');
 assert.equal(result.missing.length,0,'unmapped nodes');
