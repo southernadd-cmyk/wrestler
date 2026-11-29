@@ -1085,8 +1085,44 @@ function strikeDefenceFrames(n){
  const returnA=R(-8,1,0,'sell',1),returnD=R(7,2,0,'elbow',-1);
  return [...prep,intercepted,q(.58,airborne?recover:turn,turnD,'','Turn attacker off line'),q(.72,returnA,returnD,'strike','Defender returns forearm','d','forearm'),q(.89,R(-29,3,0,'sell'),outD,'','Attacker recoils; defender in control')];
 }
+// Preserve the move-specific grip and interrupted loading motion, not
+// the successful throw. The narrated counter comes from the defender.
+function suplexDefenceFrames(n){
+ const id=n.blockOf||n.counterOf,orig=A[id],desc=descriptor(orig),keys=core(desc.clip,desc.grip)||[];
+ const lift=keys.find(f=>f.d.z>=12),first=keys[0];
+ if(!first||!lift)throw Error('Missing suplex setup '+id);
+ const setup=keys.find(f=>f.t<=.4&&f!==first&&f.d.z<=5&&f.contact&&f.t<lift.t)||first;
+ const grip=setup.contact||desc.grip||'upper-body',dir=setup.a.face||1;
+ const rear=setup.a.face===setup.d.face,sideGrip=['sx_side','sx_tbone','sx_saito','sx_belly_back'].includes(id);
+ const under=/underhook|butterfly|tiger|dragon|nelson/.test(id),leg=/fisherman|cradle|exploder|tbone/.test(id);
+ const delayed=id==='sx_delayed',release=id==='sx_german_release',rolling=id==='sx_rolling_german';
+ const name=(orig.name||'suplex').toLowerCase();
+ const q=(t,a,d,c,stage,owner='a')=>({...F(t,a,d,c,stage),owner});
+ const a0=copy(setup.a),d0=copy(setup.d);
+ const loadA=copy(lift.a),loadD=copy(lift.d);
+ const partial=n.blockOf?(delayed?6:release?7:rolling?4:3):(delayed?15:release?13:leg?9:12);
+ loadA.z=0;loadA.rot*=.25;loadD.z=partial;loadD.rot*=.27;
+ loadD.angles=loadD.angles.map((v,i)=>mix(d0.angles[i],v,n.blockOf?.28:.53));
+ const catchGrip=lift.contact||grip;
+ const settleD=R(rolling?d0.x:loadD.x,loadD.y,0,under?'grab':leg?'halfKneel':'crouch',d0.face);
+ const settleA=R(rolling?a0.x:loadA.x,loadA.y,0,under?'grab':'crouch',dir);
+ const stages=[q(.18,a0,d0,grip,'Attempt '+name),q(delayed?.43:.36,loadA,loadD,catchGrip,delayed?'Resist delayed lift':release?'Check explosive lift':rolling?'Stop first waist lift':leg?'Resist hooked-leg lift':under?'Resist trapped-arm lift':'Check initial lift')];
+ if(n.blockOf){
+  const d=copy(settleD),a=copy(settleA);
+  d.angles[5]=-38;d.angles[6]=55;d.angles[7]=-25;d.angles[8]=38;
+  return [...stages,q(.56,a,d,grip,leg?'Free hooked leg and plant feet':under?'Lower weight against arm lock':'Hook leg and lower weight'),q(.84,R(a0.x-dir*5,a0.y,0,'grab',a0.face),R(d0.x+dir*5,d0.y,0,'guard',d0.face),grip,'Reset grip without throw')];
+ }
+ const face=rear?d0.face:dir,center=clamp((a0.x+d0.x)/2,-25,25);
+ const actorX=center-face*10,victimX=center+face*6;
+ const freeA=R(center,2,0,under?'grab':'sell',face),freeD=R(actorX,sideGrip?9:-5,0,leg?'halfKneel':'run',face);
+ const holdA=R(victimX,2,0,'guard',face),holdD=R(actorX,1,0,'waist',face);
+ const upA=R(victimX-face*6,3,24,'inverted',face,face*65),upD=R(actorX+face*2,2,0,'bridge',face);
+ const downA=R(actorX-face*27,7,0,'flat',face),downD=R(actorX-face*6,5,0,'bridge',face);
+ return [...stages,q(.51,freeA,freeD,'',rear?'Switch behind rear grip':leg?'Free leg and slip down behind':under?'Unthread arms and slip behind':'Slip down the back','d'),q(.63,holdA,holdD,'rear-waist','Defender locks waist','d'),q(.76,upA,upD,'rear-waist','Defender counter suplex lift','d'),q(.88,downA,downD,'','Counter suplex landing','d')];
+}
 function defensiveFrames(n){
  const frames=familyDefenceFrames(n),kind=defenceType(n);
+ if(kind==='suplex')return frames;
  // Submission/rest reversals start inside the attempted hold, locked.
  const held=['submission','rest'].includes(kind)&&n.counterOf;
  if(!held&&!['suplex','neck','power','power-escape','corner','corner-escape','running','lucha','ground','chain-escape','pin-reversal','comeback-cutoff','heel-reversal','sprawl'].includes(kind))return frames;
@@ -1145,7 +1181,7 @@ function familyDefenceFrames(n){
   }
   return [q(.18,r(-10,'kneel',1,4),r(7,'sideDown',-1,6),'','Defender starts escape'),q(.42,r(-10,'seated',1,5),r(8,'crawlPull',-1,6),'','Roll through pressure'),q(.65,r(-12,'sell',1,3),r(13,'halfKneel',-1,4),'','Break grip and rise'),q(.86,guardA,guardD,'','Back on feet')];
  }
- if(kind==='suplex')return block?[q(.2,a('grab'),d('grab'),'upper-body','Attempt suplex grip','a'),q(.48,a('crouch'),d('halfKneel'),'upper-body','Hook leg and lower weight','a'),q(.82,a('grab'),d('guard'),'upper-body','Reset grip','a')]:[q(.18,a('lift'),r(4,'tuck',-1,1,8),'upper-body','Attempted lift','a'),q(.38,a('sell'),r(-21,'guard',1,3),'','Slip down behind'),q(.58,r(-10,'inverted',1,2,25,50),r(-20,'bridge',1,2),'rear-waist','Counter suplex'),q(.83,fall,r(-7,'bridge',1,5),'','Counter suplex landing')];
+ if(kind==='suplex')return suplexDefenceFrames(n);
  if(kind==='neck')return block?[q(.2,a('headlock'),d('crouch'),'head','Attempted head grip','a'),q(.5,a('sell'),d('grab'),'','Push head grip away'),q(.84,guardA,guardD,'','Separate')]:[q(.2,a('headlock'),d('crouch'),'head','Attempted neck move','a'),q(.42,a('run'),d('crouch'),'','Push free and duck'),q(.62,r(5,'inverted',1,2,28,100),r(10,'lift',-1,2),'upper-body','Counter back body drop'),q(.83,r(33,'flat',1,7),guardD,'','Backdrop landing')];
  if(kind==='strike')return strikeDefenceFrames(n);
  if(kind==='ground'&&/kicks? .*away/.test(n.lines?.[0]||''))return [q(.18,r(-10,'kneel',1,3),r(8,'flat',-1,6),'','Attacker closes on grounded opponent','a'),q(.43,r(-8,'sell',1,3),r(8,'kick',-1,6),'strike','Grounded defender kicks attacker away'),q(.67,r(-26,'sell'),r(13,'plantHand',-1,6),'','Defender plants hand'),q(.85,guardA,guardD,'','Defender rises')];
