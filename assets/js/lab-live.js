@@ -1407,6 +1407,7 @@ function backdrop(now,mood=null,env=null){
  if(pan){ellipse(bell[0],bell[1],6,3,'#9da7ad');rect(bell[0]-5,bell[1]-4,10,4,'#b7c2c6');ellipse(bell[0],bell[1]-4,5,2,'#303840');line(bell[0]+5,bell[1]-2,bell[0]+(ringVisual.panBroken?11:12),bell[1]+(ringVisual.panBroken?5:-2),'#88613f',2);}
  else if(ringVisual.bell!=='shout'){rect(bell[0]-4,bell[1]-2,8,4,'#d0a85e');rect(bell[0]-2,bell[1]-5,4,4,'#ead399');}
  if(bellSignal&&now-bellSignal.at<950){const msg=ringVisual.bell==='shout'?'DING!':ringVisual.bell==='broken_pan'?(bellSignal.final?'STOP!':'CLANG!'):pan?'CLANG!':'DING!';label(msg,bell[0],bell[1]-14,'#f1ce76',8);}
+ rig.paintArenaAmbient(M);
  // Elevated platform and shaded apron.
  faceRect(266,141,704,438,'#141b27');
  const tl=point(280,151),tr=point(690,151),br=point(690,413),bl=point(280,413);
@@ -1414,6 +1415,7 @@ function backdrop(now,mood=null,env=null){
  poly([tr,br,[br[0],br[1]+15],[tr[0],tr[1]+13]],shade(p.skirt,-20));
  poly([bl,br,[br[0],br[1]+16],[bl[0],bl[1]+16]],p.skirt);
  faceRect(280,151,690,413,p.mat);faceRect(289,160,681,404,p.matHi);
+ rig.paintMatLighting(M);
  if(['avoid','holds','collapse'].includes(ringVisual.corner)){const q=point(675,167);ellipse(q[0],q[1],13,5,shade(p.matHi,-31));if(ringVisual.corner==='collapse'){poly([[q[0]-12,q[1]-4],[q[0]+9,q[1]-1],[q[0]+4,q[1]+8],[q[0]-6,q[1]+4]],'#292c32');line(q[0]-8,q[1]-3,q[0]+6,q[1]+4,'#a39d92',2);}else if(ringVisual.corner==='avoid'){const c=point(704,158);rect(c[0]-6,c[1]-2,12,3,'#3a3430');poly([[c[0],c[1]-14],[c[0]-5,c[1]],[c[0]+5,c[1]]],'#eb8b34');rect(c[0]-3,c[1]-6,6,2,'#f1deac');}}
  // Fine fabric seams and a subtle ring centre mark.
  for(let y=177;y<402;y+=29){
