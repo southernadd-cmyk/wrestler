@@ -584,11 +584,16 @@ async function responsiveAudit(browser,name,viewport){
   if(viewport.width<=720){
    const grid=await page.evaluate(()=>{
     const p=document.querySelector('#view .management-filters'),r=p.getBoundingClientRect();
-    const q=p.querySelector('label:first-child').getBoundingClientRect();
-    return {toolbar:r.width,query:q.width,queryLeft:q.left,toolbarLeft:r.left};
+    const bounds=selector=>{const b=p.querySelector(selector).getBoundingClientRect();return {left:b.left,right:b.right,top:b.top,bottom:b.bottom,width:b.width,height:b.height};};
+    const query=bounds('[data-scout-query]'),style=bounds('[data-scout-style]'),budget=bounds('[data-scout-budget]'),clear=bounds('[data-clear-scout]');
+    return {toolbar:r.width,query:query.width,queryLeft:query.left,toolbarLeft:r.left,controls:[query,style,budget,clear],
+     separate:query.bottom<=Math.min(style.top,budget.top)+1&&style.right<=budget.left+1&&Math.abs(style.top-budget.top)<=2&&clear.top>=Math.max(style.bottom,budget.bottom)-1,
+     contained:[query,style,budget,clear].every(b=>b.left>=r.left-1&&b.right<=r.right+1&&b.height>=44)};
    });
    assert.ok(grid.query>=grid.toolbar-32,
      name+': mobile search should occupy a full, readable row '+JSON.stringify(grid));
+   assert.ok(grid.separate&&grid.contained,
+     name+': mobile scouting controls must not overlap or be undersized '+JSON.stringify(grid));
    await page.evaluate(()=>window.OfficeUI.go('inbox'));
    const tabs=await page.locator('#view .office-filter-tabs button').evaluateAll(btns=>btns.map(el=>el.getBoundingClientRect().top));
    assert.ok(tabs.length===4&&Math.abs(tabs[0]-tabs[1])<2&&tabs[2]>tabs[0]+20&&Math.abs(tabs[2]-tabs[3])<2,
