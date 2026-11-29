@@ -2068,6 +2068,15 @@ function fatiguePose(r,condition,weight,phase=0,walking=false){
  if(region==='arm'&&hurt){const index=side?3:1;r.angles[index]*=1-.35*hurt*w;r.angles[index+1]*=1-.25*hurt*w;}
  if(hurt)clutchPose(r,q,hurt*w*(walking?.4:.88));
 }
+// Finite, damped two-phase spring response. Compression is followed by
+// a much smaller counter-recoil; both join at zero velocity. Sampling
+// absolute cue age keeps scrubbing, pause and playback speed deterministic.
+function landingSpring(age,life,delay=0){
+ if(age<=delay||age>=life||life<=delay)return 0;
+ const p=(age-delay)/(life-delay);
+ if(p<.55)return 1.35*Math.exp(-1.3*p)*Math.sin(Math.PI*p/.55)**2;
+ return -.18*Math.sin(Math.PI*(p-.55)/.45)**2;
+}
 function applyReaction(anim,f,t){
  // A locked grip, pin or airborne pose is never changed by selling.
  if(f.contact||anim.officiating)return f;
@@ -2082,8 +2091,13 @@ function applyReaction(anim,f,t){
   if(age<0||age>life)continue;
   const r=f[c.victim],envelope=Math.sin(Math.PI*clamp(age/life))*c.power*edge*(1+extra*.35);
   if(c.kind==='landing'&&r.z<2&&Math.abs(r.angles[0])>=48){
-   r.angles[5]+=18*envelope;r.angles[6]+=29*envelope;r.angles[7]-=13*envelope;r.angles[8]-=23*envelope;
-   r.angles[1]-=13*envelope;r.angles[3]+=13*envelope;
+   // Legs compress first; shoulders and elbows trail the landing.
+   // The small signed rebound conveys weight without lifting the root
+   // off the support surface or changing the authored collision cue.
+   const gain=c.power*edge*(1+extra*.35),legs=landingSpring(age,life)*gain,arms=landingSpring(age,life,35)*gain;
+   r.angles[5]+=18*legs;r.angles[6]+=29*legs;r.angles[7]-=13*legs;r.angles[8]-=23*legs;
+   r.angles[1]-=13*arms;r.angles[3]+=13*arms;
+   r.angles[2]+=7*arms;r.angles[4]-=7*arms;
   }else if(c.kind==='strike'&&r.z<2&&Math.abs(r.angles[0])<75){
    r.angles[0]+=13*envelope;r.angles[1]-=15*envelope;r.angles[3]+=15*envelope;
    if(q&&extra>0&&Math.abs(r.rot)<25&&Math.abs(r.angles[0])<37){

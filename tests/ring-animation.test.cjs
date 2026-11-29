@@ -76,6 +76,31 @@ assert.equal(locomotion.sampleWalkPath(straight,.5).travel,10);
 const prior=locomotion.gaitPhase({pose:'stand',travel:12,gaitOffset:.2});
 const continued=locomotion.gaitPhase({pose:'run',travel:0,gaitOffset:prior/(2*Math.PI)});
 assert.ok(Math.abs(prior-continued)<1e-9,'walk/run phase carry');
+// A heavy landing compresses then recoils, without any change to its
+// root, clearance, cue time or endpoints. Sampling is deterministic.
+const landed=rig.R(20,0,0,'flat',-1),standing=rig.R(-20,0,0,'guard',1);
+function landingClip(cues=true,contact='',z=0){
+ const victim={...landed,z,angles:[...landed.angles]};
+ return {desc:{clip:'slam'},duration:1000,seq:[0,.25,1].map(t=>({t,a:standing,d:victim,contact})),
+ impacts:cues?[{t:.25,owner:'a',victim:'d',kind:'landing',power:.94}]:[]};
+}
+const landing=landingClip(),quiet=landingClip(false);
+const landingDelta=(t,i)=>rig.at(landing,t).d.angles[i]-rig.at(quiet,t).d.angles[i];
+assert.ok(landingDelta(.34,6)>5,'legs compress after landing');
+assert.ok(landingDelta(.54,6)<-1,'smaller counter-recoil before settling');
+assert.ok(Math.abs(landingDelta(.54,6))<landingDelta(.34,6)*.4);
+assert.equal(landingDelta(.25,6),0,'impact key not shifted by spring');
+assert.equal(landingDelta(.27,1),0,'shoulders lag the compression');
+assert.ok(landingDelta(.37,1)<-1,'shoulders follow through');
+for(const t of [0,.25,.34,.54,.63,1]){
+ const p=rig.at(landing,t).d,q=rig.at(quiet,t).d;
+ for(const k of ['x','y','z','rot','face'])assert.equal(p[k],q[k],'landing roots fixed');
+}
+for(const t of [0,.25,.64,1])assert.deepEqual(rig.at(landing,t).d,rig.at(quiet,t).d,'spring starts and ends at rest');
+const heldLanding=landingClip(true,'body'),heldQuiet=landingClip(false,'body');
+assert.deepEqual(rig.at(heldLanding,.34).d,rig.at(heldQuiet,.34).d,'locked grip protected');
+assert.deepEqual(rig.at(landingClip(true,'',8),.34).d,rig.at(landingClip(false,'',8),.34).d,'airborne pose protected');
+const savedLanding=rig.at(landing,.34);rig.at(landing,.54);assert.deepEqual(rig.at(landing,.34),savedLanding,'deterministic seek');
 const result=rig.audit();
 assert.equal(result.invalid,0,'non-finite authored or solved poses');
 assert.equal(result.missing.length,0,'unmapped nodes');
