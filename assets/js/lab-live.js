@@ -511,7 +511,31 @@ function officialClip(side,kind,now,countDuration=0){
  rigAnim=next;rigLead=side;setRigStatures(next,side);rigStart=now;rigDuration=next.duration/Number($('speed').value);rigHeld=rig.at(next,1);
  if(paused)rigPausedAt=now;
 }
+// A booked finish reuses the actual move's entrance and holding pose, not
+// its ordinary near-fall escape. The separate count lines own the count.
+function bookedFinishClip(cue,now){
+ const side=cue.side,ids={small_package:'pn_small_package',backslide:'pn_backslide',crucifix_pin:'pn_crucifix',crossface_submission:'sm_crossface'};
+ if(!ids[cue.kind]||!['w','f'].includes(side))return 0;
+ const n=E.GRAPH.A[ids[cue.kind]],built=n&&rig.build(null,n,side);
+ if(!built)return 0;
+ const submission=cue.kind==='crossface_submission';
+ const hold=built.seq.find(f=>f.stage===(submission?'Maintain hold':'Cover held'))||built.seq.at(-1);
+ const end=hold.t;
+ if(!(end>0))return 0;
+ const seq=built.seq.filter(f=>f.t<=end).map(f=>({...f,t:f.t/end}));
+ const next={desc:built.desc,seq,duration:Math.max(800,built.duration*end)};
+ const previous=rigAnim?rigFrameAt(now):{a:capturePresentation(side,now),d:capturePresentation(otherSide(side),now),contact:'',strength:0,owner:'a'};
+ rig.handoverStart(next,previous,!!rigAnim&&rigLead!==side);
+ rigAnim=next;rigLead=side;setRigStatures(next,side);rigStart=now;rigDuration=next.duration/Number($('speed').value);rigHeld=rig.at(next,1);
+ if(paused)rigPausedAt=now;
+ officialPin=submission?null:{side,count:0};refSignal=null;
+ phase(submission?'Submission':'Pin attempt');
+ return next.duration+100;
+}
 function officiateLine(l,now){
+ if(l.finishCue&&l.finishCue.kind!=='submission_end'){
+  const delay=bookedFinishClip(l.finishCue,now);if(delay)return delay;
+ }
  const info=pinLine(l.text),n=l.actionId&&E.GRAPH.A[l.actionId];
  // The authored graph clip already depicts its own count and kick-out.
  if(n&&rig.pinKind(n))return 0;
