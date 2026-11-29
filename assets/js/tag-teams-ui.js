@@ -14,12 +14,13 @@
    const members=t.members.map(id=>person(s,id));
    return '<article class="tt-team"><div class="tt-team-head"><h3>'+esc(t.name)+'</h3><span>'+ (t.status==='paused'?'On hold':'Together')+'</span></div>'+
     '<div class="tt-partners">'+members.map(w=>'<div>'+face('wrestler',w.id,w.name,'portrait')+'<span><b>'+esc(w.name)+'</b><small>'+esc(w.style||'')+(w.injury?' · Injured':'')+'</small></span></div>').join('')+'</div>'+
-    '<p class="tt-read">Formed '+period(t.formedAt)+'. Teamwork untested. No tag matches recorded.</p>'+
+    '<p class="tt-read">Formed '+period(t.formedAt)+'. '+(t.record.matches?t.record.matches+' tag matches · '+t.record.wins+' W / '+(t.record.losses||0)+' L / '+(t.record.draws||0)+' D.':'Teamwork untested. No tag matches recorded.')+'</p>'+
+    (root.OfficeTagMatchUI?.bookingPanel(s,t.id)||'')+
     '<form data-tt-form="rename" data-team="'+esc(t.id)+'" class="tt-rename"><label>Team name<input name="teamName" value="'+esc(t.name)+'" maxlength="42" required></label><button class="btn" type="submit">Rename</button></form>'+
     '<div class="tt-actions"><button type="button" class="btn" data-tt-action="'+(t.status==='paused'?'resume':'pause')+'" data-team="'+esc(t.id)+'">'+(t.status==='paused'?'Resume partnership':'Put on hold')+'</button><button type="button" class="btn red" data-tt-action="split" data-team="'+esc(t.id)+'">Split team</button></div>'+
     '<details><summary>Partnership history</summary><ul class="tt-history">'+t.history.slice().reverse().map(h=>'<li><span>'+period(h.at)+'</span> '+esc(h.text)+'</li>').join('')+'</ul></details></article>';
   };
-  return '<div class="tt-intro"><p>Build a partnership from any two unteamed wrestlers in your stable. Both keep their individual contracts and can still take singles bookings.</p><p class="tt-preview-note">Preview: rival tag bookings, promotion ladders and championships are running. Player-controlled tag matches and team training are still in development.</p></div>'+
+  return '<div class="tt-intro"><p>Build a partnership from any two unteamed wrestlers in your stable. Both keep their individual contracts and can still take singles bookings.</p><p class="tt-preview-note">Preview: rival tag bookings, promotion ladders and championships are running. Accept a tag booking for next week, then play it from this screen or Continue. Team chemistry, tandem moves and team training are still in development.</p></div>'+
    '<p id="tagteam-feedback" class="tt-feedback" role="status" aria-live="polite"></p><p id="tagteam-error" role="alert" hidden></p>'+
    '<div class="tt-layout"><section aria-labelledby="tt-your-teams"><h2 id="tt-your-teams">Your teams</h2><div class="tt-teams">'+(teams.length?teams.map(panel).join(''):'<p>No teams formed yet.</p>')+'</div></section>'+
    '<section class="tt-create" aria-labelledby="tt-form-title"><h2 id="tt-form-title">Form a team</h2>'+formation+'<p class="tt-read">Putting a team on hold keeps both members registered. Splitting frees them to choose new partners and preserves the old team’s history.</p></section></div>'+

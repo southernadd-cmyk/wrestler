@@ -36,7 +36,7 @@
   const history=(s.tagCircuit?.titleLog||[]).filter(h=>h.pid===pid).slice(0,8);
   const lineage='<details class="tt-title-history"><summary>Championship history</summary><ul class="cons">'+history.map(h=>'<li>'+period(h.week)+' · '+(h.to?'<b>'+esc(h.name)+'</b><small>'+esc(members(s,h.members))+'</small>':'Vacant')+' · '+esc(h.how)+'</li>').join('')+'</ul></details>';
   const future='<details class="tt-belt-designs"><summary>Tag championship belt designs</summary><div class="tt-belt-gallery">'+D.PROMOS.map(p=>'<figure><img loading="lazy" src="'+C.belt(p.id).img+'" alt="'+esc(C.belt(p.id).name)+' belt"><figcaption>'+esc(p.name)+(C.enabled(p.id)?' · Active division':' · Not running tags yet')+'</figcaption></figure>').join('')+'</div></details>';
-  return {name:p.name,left:tabs+hero+'<div class="well tiers">'+tiers+'</div><p class="tt-read">Each promotion keeps its own tag standings. Results here move a team through the pyramid; singles rankings stay separate. Your team’s tag debut is not yet available in this preview.</p>',right:bookingSheet(s,pid)+'<h3 class="section-h">Recent tag results</h3>'+resultList+lineage+future};
+  return {name:p.name,left:tabs+hero+'<div class="well tiers">'+tiers+'</div><p class="tt-read">Each promotion keeps its own tag standings. Results here move a team through the pyramid; singles rankings stay separate. Accept player tag bookings from the Tag teams screen.</p>',right:bookingSheet(s,pid)+'<h3 class="section-h">Recent tag results</h3>'+resultList+lineage+future};
  }
  root.OfficeTagCircuitUI={rivals,pyramid,bookingSheet,stableTeams};
 })(typeof window!=='undefined'?window:globalThis);

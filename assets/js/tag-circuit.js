@@ -96,6 +96,7 @@
   }
   for(const claim of t.agents?.claimed||[])if(claim.at===week){ids.add(claim.a);ids.add(claim.b);}
   for(const id of root.OfficeProgrammes?.claims(s,t,week)?.cast||[])ids.add(id);
+  for(const id of root.OfficeTagBookings?.reserved(s,week)||[])ids.add(id);
   return ids;
  }
  function plan(s,t,week,busy){
@@ -126,6 +127,26 @@
   return out;
  }
  function forecast(s,week=abs(s)+1){return root.OfficeTerritory.circuitPlan(s,s.territory,week).tags||[];}
+ function record(s,m,details){
+  const c=state(s),week=m.week,a=team(s,m.a),b=team(s,m.b),stars=details.stars;
+   const held=title(s,m.pid),titleMatch=m.title&&held&&[m.a,m.b].includes(held.holder);
+   let titleChanged=false;
+   if(titleMatch){
+    held.defences++;held.lastDefended=week;
+    if(m.winner&&['pinfall','submission'].includes(m.finish)&&m.winner!==held.holder){changeTitle(s,m.pid,m.winner,week,'match');titleChanged=true;}
+   }
+   for(const t of [a,b]){
+    const r=c.promotions[m.pid].standings[t.id],win=m.winner===t.id,draw=m.winner===null;
+    r.matches++;r.wins+=win?1:0;r.losses+=!win&&!draw?1:0;r.draws+=draw?1:0;r.lastAt=week;
+    r.score=clamp(r.score+(draw?0:win?5:-2)+Math.max(0,stars-3));
+    t.record.matches++;t.record.wins+=win?1:0;t.record.losses=(t.record.losses||0)+(!win&&!draw?1:0);t.record.draws=(t.record.draws||0)+(draw?1:0);
+    const agency=s.territory.teams.find(x=>x.id===t.owner);if(agency&&!draw){if(win)agency.wins++;else agency.losses++;}
+   }
+   const result={...m,...details,title:!!titleMatch,titleChanged};
+   c.results.unshift(result);c.results=c.results.slice(0,48);c.settled.push(m.id);c.settled=c.settled.slice(-512);
+   if(s.territory.lastResults?.week===week){s.territory.lastResults.tagMatches??=[];s.territory.lastResults.tagMatches.push(result);}
+  return result;
+ }
  function settle(s,week,matches,reports){
   if(week!==abs(s))return;
   const c=state(s),occupied=new Set([...(s.territory.lastResults?.matches||[]),...(s.territory.lastResults?.tagMatches||[])].flatMap(m=>m.participants||[m.a,m.b]));
@@ -148,33 +169,19 @@
     if(injury)Object.assign(patch,{injury,injurySince:week,wear:{...(w.wear||{}),body:(w.wear?.body||0)+1},niggle:0,nigglePart:null,relapse:null});
     G.updatePersonnel(s,id,patch);condition[id]={stamina,fatigueGain,fatigue:patch.fatigue,injury};occupied.add(id);
    }
-   const held=title(s,m.pid),titleMatch=m.title&&held&&[m.a,m.b].includes(held.holder);
-   let titleChanged=false;
-   if(titleMatch){
-    held.defences++;held.lastDefended=week;
-    if(m.winner&&['pinfall','submission'].includes(m.finish)&&m.winner!==held.holder){changeTitle(s,m.pid,m.winner,week,'match');titleChanged=true;}
-   }
-   for(const t of [a,b]){
-    const r=c.promotions[m.pid].standings[t.id],win=m.winner===t.id,draw=m.winner===null;
-    r.matches++;r.wins+=win?1:0;r.losses+=!win&&!draw?1:0;r.draws+=draw?1:0;r.lastAt=week;
-    r.score=clamp(r.score+(draw?0:win?5:-2)+Math.max(0,stars-3));
-    t.record.matches++;t.record.wins+=win?1:0;t.record.losses=(t.record.losses||0)+(!win&&!draw?1:0);t.record.draws=(t.record.draws||0)+(draw?1:0);
-    const agency=s.territory.teams.find(x=>x.id===t.owner);if(agency&&!draw){if(win)agency.wins++;else agency.losses++;}
-   }
-   const result={...m,stars,condition,title:!!titleMatch,titleChanged};
-   c.results.unshift(result);c.results=c.results.slice(0,48);c.settled.push(m.id);c.settled=c.settled.slice(-512);
-   s.territory.lastResults.tagMatches.push(result);
+   const result=record(s,m,{stars,condition}),titleChanged=result.titleChanged,titleMatch=result.title;
    const name=D.PROMOS.find(p=>p.id===m.pid).name,winner=m.winner===a.id?a:b,loser=m.winner===a.id?b:a;
    reports.push(name+': '+(m.winner?winner.name+' defeated '+loser.name+' by '+m.finish:a.name+' v '+b.name+' ended without a decision')+(titleChanged?' to win the '+belt(m.pid).name:titleMatch?' in a tag title defence':' in the tag division')+'.');
   }
  }
- root.OfficeTagCircuit={PROMOTIONS,enabled:pid=>PROMOTIONS.includes(pid),prepare,reconcile,rank,belt,title,forecast,plan,settle,worker};
+ root.OfficeTagCircuit={PROMOTIONS,enabled:pid=>PROMOTIONS.includes(pid),prepare,reconcile,rank,belt,title,forecast,plan,settle,record,worker};
  const decide=B.decide;
  B.decide=function(s,t,week,busy){
   const copy=JSON.parse(JSON.stringify({...s,territory:t}));
   prepare(copy,week);
   const tags=plan(copy,copy.territory,week,busy),taken=new Set(busy||(s.card||[]).map(c=>c.rid));
   for(const c of [...(s.card||[]),...(s.futureBookings||[])])if(c.eventAbs===week)for(const id of [c.wid,c.rid])if(id)taken.add(id);
+  for(const id of root.OfficeTagBookings?.reserved(s,week)||[])taken.add(id);
   for(const m of tags)for(const id of m.participants)taken.add(id);
   const result=decide.call(this,copy,copy.territory,week,taken);
   return {...result,tags};

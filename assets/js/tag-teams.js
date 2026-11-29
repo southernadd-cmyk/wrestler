@@ -87,6 +87,7 @@
  }
  function pause(s,id,owner='player'){
   const t=owned(s,id,owner);if(!t)return {error:'This team is no longer available.'};
+  const error=root.OfficeTagBookings?.mutationError(s,id);if(error)return {error};
   if(t.status!=='paused'){t.status='paused';note(s,t,'paused','The partnership was put on hold. Both members remain registered.');}
   return {team:t};
  }
@@ -97,6 +98,7 @@
  }
  function split(s,id,owner='player'){
   const t=owned(s,id,owner);if(!t)return {error:'This team is no longer available.'};
+  const error=root.OfficeTagBookings?.mutationError(s,id);if(error)return {error};
   archive(s,t,'The manager ended the partnership.');return {team:t};
  }
  root.OfficeTagTeams={version:1,state,reconcile,teamOf,list,get,create,rename,pause,resume,split,stableOf};

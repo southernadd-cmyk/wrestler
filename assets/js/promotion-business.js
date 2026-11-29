@@ -52,8 +52,9 @@
   for(const p of D.PROMOS){
    const f=b[p.id];
    // Your matches at this promotion count too: they were on the same show.
+   const playerTags=(s.tagCircuit?.results||[]).filter(h=>h.player&&h.pid===p.id&&h.week===wk-1);
    const mine=(s.history||[]).filter(h=>h.pid===p.id&&(h.season-1)*16+h.week===wk-1).map(h=>h.stars||0);
-   const stars=[...res.filter(m=>m.pid===p.id).map(m=>m.stars||2.5),...mine];
+   const stars=[...res.filter(m=>m.pid===p.id).map(m=>m.stars||2.5),...mine,...playerTags.map(h=>h.stars||0)];
    const quality=stars.length?stars.reduce((x,y)=>x+y,0)/stars.length:2.25;
    const heat=(live[p.id]?.live||[]).reduce((x,y)=>Math.max(x,y.heat||0),0);
    const champs=D.DIVISION_ORDER.map(d=>t.titles?.[p.id]?.[d]?.holder).filter(Boolean).map(id=>(s.roster.find(w=>w.id===id)||G.personnel(s,id))?.heat||50);
@@ -63,7 +64,7 @@
    // Two big nights the same week split the towns; the one with more buzz keeps more of its crowd.
    const clash=headToHead.includes(p.id)&&headToHead.length>1;
    const won=clash&&headToHead.every(id=>id===p.id||b[id].buzz<=f.buzz);
-   targets[p.id]={raw:base(p)+(quality-2.75)*12+(heat-50)*.1+(champHeat-55)*.1+paid*6+changed*4-(clash?(won?1:6):0)-(f.desperate?3:0),paid,changed,clash,won,quality,noise:circuitNoise,matches:stars.length,tagBouts:res.filter(m=>m.pid===p.id&&m.format==='tag').length};
+   targets[p.id]={raw:base(p)+(quality-2.75)*12+(heat-50)*.1+(champHeat-55)*.1+paid*6+changed*4-(clash?(won?1:6):0)-(f.desperate?3:0),paid,changed,clash,won,quality,noise:circuitNoise,matches:stars.length,tagBouts:res.filter(m=>m.pid===p.id&&m.format==='tag').length+playerTags.length};
   }
   // The towns are shared: when the circuit as a whole is hot, each promotion's share of it shrinks.
   const excess=D.PROMOS.reduce((n,p)=>n+targets[p.id].raw-base(p),0)/D.PROMOS.length;

@@ -270,7 +270,7 @@ const NAV=[
  ['Territory',[['pyramid','Card ladder'],['tagpyramid','Tag divisions'],['sheets','Booking sheets'],['promoters','Promoters'],['rivalries','Rivalries'],['results','Results'],['ringfax','Ringfax']]],
  ['Game',[['game','Settings & saves']]]
 ];
-const SECTION_OF={profile:'squad',record:'promoters'};
+const SECTION_OF={profile:'squad',record:'promoters',tagmatch:'tagteams',tagpyramid:'pyramid'};
 const PHONE_WIDTH=720;
 const phoneLayout=()=>innerWidth<=PHONE_WIDTH;
 const PHONE_LABELS={desk:'Desk',squad:'Your stable',pyramid:'Card ladder',game:'Settings & saves'};
@@ -296,7 +296,7 @@ function histMove(dir){
 }
 
 function renderChrome(){
- const s=S(),need=G.pending().length,cards=s.card.length,unread=s.inbox.filter(m=>!m.read).length;
+ const s=S(),need=G.pending().length,cards=s.card.length+(window.OfficeTagBookings?.pending(s).length||0),unread=s.inbox.filter(m=>!m.read).length;
  const headerIdentity=$('#headerIdentity'),identityKey=JSON.stringify(G.normaliseIdentity(s.identity));
  if(headerIdentity.dataset.identity!==identityKey){headerIdentity.innerHTML=identityCard(true);headerIdentity.dataset.identity=identityKey;}
  $('#readouts').innerHTML=`<div class="ro"><small>Season ${s.season}</small><b>Week ${s.week} of 16</b></div><div class="ro"><small>Bank</small><b class="${s.cash<0?'neg':''}">${money(s.cash)}</b></div><div class="ro"><small>Reputation</small><b>${s.rep}</b></div><div class="ro"><small>Meetings left</small><b>${s.focus} of 2</b></div>`;
@@ -316,7 +316,8 @@ function renderChrome(){
 function renderRingfax(){paint('s-ringfax',OfficeRingfax.view(S()))}
 function renderTagTeams(){paint('s-full',win('Tag teams',window.OfficeTagTeamsUI.view(S(),face),{keep:'tagteams'}));}
 function renderTagPyramid(pid=route.id){const v=window.OfficeTagCircuitUI.pyramid(S(),pid,face);paint('s-split',win(v.name+' tag pyramid',v.left,{keep:'tagpyramid'})+win('Tag booking office',v.right,{h:'h3',keep:'tagbookings'}));}
-const SCREENS={tagpyramid:renderTagPyramid,tagteams:renderTagTeams,ringfax:renderRingfax,desk:renderDesk,inbox:renderInbox,objectives:renderObjectives,squad:renderSquad,profile:renderProfile,record:renderRecord,training:renderTraining,scouting:renderScouting,stables:renderStables,offers:renderOffers,fixtures:renderFixtures,pyramid:renderPyramid,sheets:renderSheets,promoters:renderPromoters,rivalries:renderRivalries,results:renderResults,game:renderGame};
+function renderTagMatch(){window.OfficeTagMatchUI.mount(route.id);}
+const SCREENS={tagmatch:renderTagMatch,tagpyramid:renderTagPyramid,tagteams:renderTagTeams,ringfax:renderRingfax,desk:renderDesk,inbox:renderInbox,objectives:renderObjectives,squad:renderSquad,profile:renderProfile,record:renderRecord,training:renderTraining,scouting:renderScouting,stables:renderStables,offers:renderOffers,fixtures:renderFixtures,pyramid:renderPyramid,sheets:renderSheets,promoters:renderPromoters,rivalries:renderRivalries,results:renderResults,game:renderGame};
 function render(reset=false){
  if(!S())return;
  const keep={};if(!reset)document.querySelectorAll('#view [data-keep]').forEach(el=>keep[el.dataset.keep]=el.scrollTop);
@@ -325,6 +326,7 @@ function render(reset=false){
  const focusValue=focusAttr?focused.getAttribute(focusAttr):null;
  const rfFocus=!reset&&route.s==='ringfax'&&focused?.closest?.('#view')?{id:focused.id||null,action:focused.dataset.rfAction||null,value:focused.dataset.rfValue||null}:null;
  if(!SCREENS[route.s])route={s:'desk',id:null};
+ window.OfficeTagMatchUI?.dispose();
  SCREENS[route.s]();renderChrome();
  document.querySelectorAll('#view [data-keep]').forEach(el=>{if(keep[el.dataset.keep])el.scrollTop=keep[el.dataset.keep]});
  if(focusAttr){[...document.querySelectorAll('#view ['+focusAttr+']')].find(el=>el.getAttribute(focusAttr)===focusValue&&el.getClientRects().length)?.focus({preventScroll:true})}
@@ -376,6 +378,8 @@ function renderDesk(){
   {heading:pending+' '+plural(pending,'decision')+' awaiting reply',why:'Reply before you can advance the week.',go:'inbox',cta:'Review decisions'}:
   !s.roster.length?
   {heading:'Build '+G.normaliseIdentity(s.identity).stable,why:'Sign your first wrestler before accepting bookings.',go:'scouting',cta:'Find talent'}:
+  window.OfficeTagBookings?.pending(s).length?
+  {heading:'Your tag match is ready',why:'Both partners are booked. Continue takes you to the tag broadcast.',go:'tagteams',cta:'Review tag match'}:
   week.today.length?
   {heading:week.today.length+' bookable '+plural(week.today.length,'offer')+' this week',why:week.unbooked.length+' available '+plural(week.unbooked.length,'wrestler')+' could earn a purse. Review before the show.',go:'offers',cta:'Review offers'}:
   week.deadline.length?
@@ -969,7 +973,7 @@ function renderFixtures(){
  const future=fut.length?`<div class="well"><table class="grid"><thead><tr><th>When</th><th>Match</th><th>Promoter</th><th class="n">Purse</th><th></th></tr></thead><tbody>${fut.map(c=>`<tr><td>${weekLabel(c.eventAbs)}</td><td>${recordLink('w',c.wid,G.W(c.wid)?.name||'Departed wrestler')} v ${recordLink('w',c.rid,G.F(c.rid)?.name||'Opponent')}<br><span class="dim">${esc(D.SLOTS[c.slot].name)} · ${esc(D.FINISHES[c.finish]?.name||'Finish not recorded')}</span>${boutStakes(c)}</td><td>${esc(G.P(c.pid)?.name||'')}</td><td class="n">${money(c.purse)}</td><td class="n"><button class="btn link" data-unbook="${c.id}">${c.programme?'Withdraw programme':'Cancel'}</button></td></tr>`).join('')}</tbody></table></div><p class="dim" style="margin-top:8px">Purses are paid after the match. Ordinary cancellations cost 6 trust. Withdrawing from a programme cancels every remaining date and costs 15 trust. A booked wrestler can’t attend camp that week.</p>`
   :'<div class="empty">No future dates signed.</div>';
  const cards=contracts=>contracts.map(c=>`<article class="phone-card"><div class="phone-card-line"><b>${recordLink('p',c.pid,G.P(c.pid)?.name||'Promotion')}</b><small>${c.eventAbs===G.abs()?'This week':weekLabel(c.eventAbs)}</small></div><div>${recordLink('w',c.wid,G.W(c.wid)?.name||'Departed wrestler')} v ${recordLink('w',c.rid,G.F(c.rid)?.name||'Opponent')}</div><small>${esc(D.SLOTS[c.slot].name)} · ${esc(D.FINISHES[c.finish].name)}</small>${boutStakes(c)}<div class="phone-card-line"><b>${money(c.purse)}</b><button class="btn sm" data-unbook="${c.id}">${c.programme?'Withdraw programme':'Pull booking'}</button></div></article>`).join('');
- paint('s-split even',win('This week’s card',phoneList(card,cards(s.card.slice().sort((a,b)=>D.SLOTS[a.slot].rank-D.SLOTS[b.slot].rank))),{keep:'card',note:`Week ${s.week}`})+win('Future dates',phoneList(future,cards(fut)),{h:'h3',keep:'future'}));
+ paint('s-split even',win('This week’s card',phoneList(card,cards(s.card.slice().sort((a,b)=>D.SLOTS[a.slot].rank-D.SLOTS[b.slot].rank))),{keep:'card',note:`Week ${s.week}`})+win('Future dates',(window.OfficeTagMatchUI?.fixtures(s)||'')+phoneList(future,cards(fut)),{h:'h3',keep:'future'}));
 }
 
 /* ======================= TERRITORY ======================= */
@@ -1250,6 +1254,8 @@ function proceed(){
  if(s.after?.autonomous&&resumeNight())return;
  OfficeTerritory.reconcileOrdinaryTitles();
  if(G.pending().length){inboxFilter='action';openMsg=G.pending()[0].id;go('inbox',phoneLayout()?openMsg:null);toast('Reply to the messages marked in red first.');return}
+ const tags=window.OfficeTagBookings?.pending(s)||[];
+ if(tags.length){go('tagmatch',tags[0].id);return;}
  if(s.card.length){
   const week=G.officeBrief();
   if(week.today.length||week.deadline.length){

@@ -1,0 +1,128 @@
+/* Player tag contracts live beside singles contracts. Every availability check
+   reserves all four people; results/checkpoints use the same career save. */
+(function(root){'use strict';
+ const G=root.OfficeGame,D=root.OfficeData,C=root.OfficeTagCircuit,T=root.OfficeTagTeams,E=root.OfficeTagMatch;
+ const abs=s=>(s.season-1)*16+s.week;
+ const copy=x=>JSON.parse(JSON.stringify(x));
+ const clamp=(n,a=0,b=100)=>Math.max(a,Math.min(b,n));
+ const team=(s,id)=>s.tagTeams?.teams.find(t=>t.id===id);
+ const hash=x=>{let n=2166136261;for(const c of String(x))n=Math.imul(n^c.charCodeAt(0),16777619);return n>>>0;};
+ function state(s){
+  s.tagBookings??={version:1,nextId:1,fixtures:[],active:null};
+  const b=s.tagBookings;
+  if(b.version!==1||!Array.isArray(b.fixtures))throw Error('Unsupported tag booking save.');
+  return b;
+ }
+ const pending=(s,when=abs(s))=>(s.tagBookings?.fixtures||[]).filter(c=>c.status==='signed'&&c.week===when);
+ function reserved(s,when){
+  return [...pending(s,when).flatMap(c=>c.participants),...(s.tagCircuit?.results||[]).filter(r=>r.player&&r.week===when).flatMap(r=>r.participants)];
+ }
+ function busy(s,when,exclude=null){
+  const ids=new Set();
+  for(const c of [...s.card,...s.futureBookings])if(c.eventAbs===when)for(const id of [c.wid,c.rid])ids.add(id);
+  for(const c of pending(s,when))if(c.id!==exclude)for(const id of c.participants)ids.add(id);
+  for(const h of s.history||[])if((h.season-1)*16+h.week===when){ids.add(h.wid);ids.add(h.rid);}
+  for(const h of s.tagCircuit?.results||[])if(h.week===when)for(const id of h.participants)ids.add(id);
+  // Honour existing announced singles programmes before accepting a tag date.
+  for(const p of Object.values(s.territory.booking?.promos||{}))for(const story of p.live||[])for(const beat of story.beats||[])
+   if(!beat.done&&beat.at===when)for(const id of [story.a,story.b,beat.opp])if(id)ids.add(id);
+  for(const c of s.territory.agents?.claimed||[])if(c.at===when){ids.add(c.a);ids.add(c.b);}
+  for(const id of root.OfficeProgrammes?.claims(s,s.territory,when)?.cast||[])ids.add(id);
+  return ids;
+ }
+ function ready(s,t,when,taken){
+  return t?.status==='active'&&t.members.every(id=>T.stableOf(s,id)===t.owner&&G.opponentReady(s,id,when)&&(!(C.worker(s,id)?.injury)||C.worker(s,id).injury<=when-abs(s))&&!taken.has(id)&&
+   !(s.roster.find(w=>w.id===id)?.program?.type==='camp'&&when<abs(s)+s.roster.find(w=>w.id===id).program.left));
+ }
+ function offers(s,id){
+  const own=team(s,id);if(own?.owner!=='player'||own.status!=='active')return [];
+  const when=abs(s)+1,taken=busy(s,when),out=[];
+  if(!ready(s,own,when,taken))return out;
+  for(const pid of C.PROMOTIONS){
+   const p=s.promoters.find(p=>p.id===pid);if(p.blacklist>0)continue;
+   const rows=C.rank(s,pid),row=rows.find(r=>r.id===id);if(!row)continue;
+   const rivals=rows.filter(r=>!r.owned&&ready(s,team(s,r.id),when,taken));
+   rivals.sort((a,b)=>Math.abs(a.score-row.score)-Math.abs(b.score-row.score)||a.id.localeCompare(b.id));
+   const titleReady=row.position<=3&&own.record.matches>=3;
+   const rival=titleReady?rivals.find(r=>r.champion)||rivals[0]:rivals.find(r=>!r.champion)||rivals[0];if(!rival)continue;
+   const held=C.title(s,pid),title=!!held&&(held.holder===id||rival.champion&&titleReady);
+   const roll=hash([s.careerSeed,'tag-offer',when,pid,id,rival.id].join('|'));
+   const win=row.score>=rival.score||roll%100>=48;
+   const purse=Math.round((150+p.reach*3+Math.min(220,own.record.matches*20)+(title?180:0))/10)*10;
+   out.push({key:[when,pid,id,rival.id].join(':'),pid,week:when,a:id,b:rival.id,aName:own.name,bName:rival.name,
+    aMembers:own.members.slice(),bMembers:rival.members.slice(),participants:[...own.members,...rival.members],
+    winner:win?id:rival.id,finish:win?'win_clean':'lose_clean',title,minutes:title?14:10,slot:title?'main':row.slot,purse,seed:roll});
+  }
+  return out;
+ }
+ function book(s,key){
+  let offer;
+  for(const t of s.tagTeams?.teams||[])if(t.owner==='player')offer??=offers(s,t.id).find(o=>o.key===key);
+  if(!offer)return {error:'This tag date is no longer available. Check all four wrestlers’ commitments.'};
+  const b=state(s),c={...offer,id:'player-tag-'+b.nextId++,status:'signed',format:'tag'};
+  b.fixtures.push(c);G.save();return {booking:c};
+ }
+ function cancel(s,id){
+  const b=state(s),c=b.fixtures.find(c=>c.id===id&&c.status==='signed');
+  if(!c)return {error:'That tag booking is no longer active.'};
+  if(b.active?.cid===id)return {error:'The match has started. Resume it to complete the booking.'};
+  c.status='cancelled';c.reason='Withdrawn by the manager';
+  const p=s.promoters.find(p=>p.id===c.pid);p.trust=clamp(p.trust-6);G.save();return {booking:c};
+ }
+ function reconcile(s){
+  if(!s?.tagBookings)return;
+  const b=state(s);
+  for(const c of b.fixtures.filter(c=>c.status==='signed')){
+   const a=team(s,c.a),z=team(s,c.b);
+   const partnership=a&&z&&a.owner==='player'&&z.owner!=='player'&&a.status==='active'&&z.status==='active'&&c.aMembers.every(id=>T.stableOf(s,id)==='player')&&c.bMembers.every(id=>T.stableOf(s,id)===z.owner);
+   if(b.active?.cid===c.id&&partnership)continue;
+   if(c.week<abs(s)||!a||!z||a.owner!=='player'||z.owner==='player'||
+      a.members.join('|')!==c.aMembers.join('|')||z.members.join('|')!==c.bMembers.join('|')||
+      !ready(s,a,c.week,busy(s,c.week,c.id))||!ready(s,z,c.week,busy(s,c.week,c.id))){
+    c.status='cancelled';c.reason='A participant or partnership became unavailable';
+    if(b.active?.cid===c.id)b.active=null;
+   }
+  }
+  b.fixtures=b.fixtures.filter(c=>c.status==='signed'||c.week>=abs(s)-16);
+ }
+ function start(s,id){
+  reconcile(s);const b=state(s),c=b.fixtures.find(c=>c.id===id&&c.status==='signed'&&c.week===abs(s));
+  if(!c)throw Error('That tag booking is not due or its wrestlers are unavailable.');
+  if(b.active){if(b.active.cid!==id)throw Error('Complete the other tag match first.');b.active.engine=E.restore(b.active.engine);return b.active.engine;}
+  const teams=[['a','aMembers'],['b','bMembers']].map(([key,members])=>({id:c[key],name:c[key+'Name'],members:c[members].map(id=>copy(C.worker(s,id)))}));
+  const engine=E.create({cid:c.id,seed:c.seed,p:copy(s.promoters.find(p=>p.id===c.pid)),teams,finish:c.finish,minutes:c.minutes,slot:c.slot,
+   identity:copy(s.identity),plan:{game:'story',leash:'script',talk:'none'}});
+  b.active={cid:id,engine};G.save();return engine;
+ }
+ function settle(s,id){
+  const b=state(s),c=b.fixtures.find(c=>c.id===id);
+  if(c?.status==='complete')return {result:s.tagCircuit.results.find(r=>r.id===id),already:true};
+  const e=b.active?.cid===id?b.active.engine:null,r=e?.final;
+  if(!c||c.status!=='signed'||c.week!==abs(s)||!e?.done||!r||r.cid!==id||e.cid!==id||
+     e.M.o.seed!==c.seed||e.M.o.finish!==c.finish||
+     [...e.sides.w.members,...e.sides.f.members].join('|')!==c.participants.join('|')||
+     new Set(Object.keys(r.condition)).size!==4||c.participants.some(id=>!r.condition[id]||!Number.isFinite(r.condition[id].stamina))||
+     r.scorer&&![r.legalAtBell.w,r.legalAtBell.f].includes(r.scorer))throw Error('The complete four-wrestler result is not available.');
+  // This function runs inside the career's atomic settlement in the UI.
+  const condition={};
+  for(const id of c.participants){
+   const w=C.worker(s,id),q=r.condition[id],won=r.winner===(c.aMembers.includes(id)?c.a:c.b);
+   const fatigueGain=G.matchFatigue(w,{minutes:(q.activeSeconds+q.restSeconds*.18)/60,plan:r.plan,evidence:{stamina:{w:q.stamina}}});
+   const patch={fatigue:clamp((w.fatigue||0)+fatigueGain),matches:(w.matches||0)+1,wins:(w.wins||0)+(won?1:0),
+    starSum:(w.starSum||0)+r.stars,best:Math.max(w.best||0,r.stars),morale:clamp(w.morale+(won?4:-2)),heat:clamp(w.heat+(won?3:1))};
+   if(q.injury)Object.assign(patch,{injury:Math.max(w.injury||0,q.injury),injurySince:abs(s),niggle:0,nigglePart:null,relapse:null,
+    wear:{...(w.wear||{}),[q.injuryPart||'body']:(w.wear?.[q.injuryPart||'body']||0)+1}});
+   G.updatePersonnel(s,id,patch);condition[id]={...q,fatigueGain,fatigue:patch.fatigue};
+  }
+  const pay=r.outcome==='double'?0:Math.round(c.purse*(r.purseMul??1));s.cash+=pay;
+  const p=s.promoters.find(p=>p.id===c.pid);p.matches++;p.best=Math.max(p.best,r.stars);
+  p.trust=clamp(p.trust+(r.outcome==='double'?-35:Math.round((r.stars-2.5)*3)+2));
+  s.rep=clamp(s.rep+Math.round((r.stars-1.75)*1.1));if(r.stars>=4)s.goals.four=true;
+  const result=C.record(s,{...c,winner:r.winner,finish:r.finish,minutes:r.minutes,player:true},
+   {stars:r.stars,crowd:r.crowd,condition,purse:pay,route:r.route,scorer:r.scorer,loser:r.loser,legalAtBell:r.legalAtBell,log:copy(e.log),events:copy(e.events)});
+  for(const tid of [c.a,c.b]){const t=team(s,tid);t.history.push({at:abs(s),kind:'match',text:c.aName+' v '+c.bName+': '+(r.winner?(r.winner===tid?'won':'lost')+' by '+r.finish:'no contest')+'.'});}
+  c.status='complete';b.active=null;G.save();return {result};
+ }
+ const mutationError=(s,id)=>(s.tagBookings?.fixtures||[]).some(c=>c.status==='signed'&&[c.a,c.b].includes(id))?'Cancel or complete this team’s signed tag booking first.':null;
+ root.OfficeTagBookings={state,pending,reserved,offers,book,cancel,reconcile,start,settle,mutationError};
+})(typeof window!=='undefined'?window:globalThis);

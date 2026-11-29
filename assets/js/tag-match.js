@@ -1,0 +1,155 @@
+/* Four persistent wrestlers around the production singles action graph.
+   Only the legal pair enters that graph. A tag is an explicit corner approach
+   and witnessed contact; health belongs to a wrestler, never to a team slot. */
+(function(root){'use strict';
+ const E=root.OfficeMatch,Graph=E.GRAPH;
+ const clone=x=>x==null?x:JSON.parse(JSON.stringify(x));
+ const clamp=(n,a=0,b=100)=>Math.max(a,Math.min(b,n));
+ const other=s=>s==='w'?'f':'w';
+ const PERSONAL_GRAPH=['damage','targets','selling','pacedRest','pacedBrawl','pacedOutlast','signatures'];
+ const legal=(T,side)=>T.people[T.legal[side]];
+ const partner=(T,side)=>T.people[T.sides[side].members.find(id=>id!==T.legal[side])];
+ function create(o){
+  if(!o?.teams||o.teams.length!==2||o.teams.some(t=>t.members?.length!==2)||
+     new Set(o.teams.flatMap(t=>t.members.map(w=>w.id))).size!==4)throw Error('A tag match needs four different wrestlers.');
+  const [a,b]=o.teams;
+  const M=E.create({...o,w:clone(a.members[0]),f:clone(b.members[0]),
+   plan:{game:'story',leash:'script',talk:'none',...(o.plan||{})}});
+  const T={version:1,cid:o.cid||null,M,people:{},sides:{w:{id:a.id,name:a.name,members:a.members.map(w=>w.id)},f:{id:b.id,name:b.name,members:b.members.map(w=>w.id)}},
+   legal:{w:a.members[0].id,f:b.members[0].id},requests:{w:null,f:null},approach:null,auto:{w:true,f:true},serial:0,events:[],log:[],done:false,final:null,lastFrame:null};
+  for(const [side,team] of [['w',a],['f',b]])for(const w of team.members){
+   T.people[w.id]={worker:clone(w),side,stamina:clamp(100-(w.fatigue||0)*.7),ceiling:clamp(100-(w.fatigue||0)*.7),
+    injury:0,injuryPart:null,workingHurt:false,graph:{damage:0,targets:side==='w'?M.graph.targets.w:M.graph.targets.f},
+    activeSeconds:0,restSeconds:0,tagsIn:0,tagsOut:0,enteredAt:0,location:w.id===T.legal[side]?'ring':'apron'};
+  }
+  bind(T,'w');bind(T,'f');saveRng(T);return T;
+ }
+ function saveRng(T){T.M.rState=T.M.r.getState();}
+ function remember(T,side){
+  const M=T.M,p=legal(T,side),g=M.graph;
+  p.worker=clone(M[side]);p.stamina=M[side+'St'];
+  p.injury=side==='w'?M.injury:(M.foeHurt?Math.max(1,p.injury):p.injury);
+  p.injuryPart=side==='w'?M.injuryPart:M.foeInjuryPart;
+  if(side==='w')p.workingHurt=!!M.workingHurt;
+  for(const key of PERSONAL_GRAPH)if(g[key]?.[side]!==undefined)p.graph[key]=clone(g[key][side]);
+ }
+ function bind(T,side){
+  const M=T.M,p=legal(T,side);M[side]=p.worker;M[side+'St']=p.stamina;
+  if(side==='w'){M.injury=p.injury;M.injuryPart=p.injuryPart;M.workingHurt=p.workingHurt;}
+  else{M.foeHurt=!!p.injury;M.foeInjuryPart=p.injuryPart;}
+  for(const key of PERSONAL_GRAPH){
+   M.graph[key]??={};
+   if(p.graph[key]!==undefined)M.graph[key][side]=clone(p.graph[key]);else delete M.graph[key][side];
+  }
+ }
+ function rest(T,dt){
+  if(!(dt>0))return;
+  for(const side of ['w','f']){
+   legal(T,side).activeSeconds+=dt;
+   const p=partner(T,side);p.restSeconds+=dt;
+   // Breathing recovers on the apron; damage, injuries and wear do not.
+   p.stamina=Math.min(p.ceiling,p.stamina+dt*.055*(p.injury ? .45 : 1));
+  }
+ }
+ function receipt(T,id,extra={}){
+  const e={seq:++T.serial,id,t:T.M.t,participants:{...T.legal},...extra};
+  T.events.push(e);return e;
+ }
+ function frame(T,kind,lines,events=[]){
+  const f={kind,at:T.M.t,legal:{...T.legal},lines:lines.map(l=>typeof l==='string'?{t:E.fmt(T.M.t),text:l,kind:'story'}:l),events};
+  T.log.push(...f.lines);T.log=T.log.slice(-300);T.lastFrame=f;saveRng(T);return f;
+ }
+ function pendingMove(M){return ['pendingAerial','pendingGrapple','pendingStrike','pendingContact'].some(k=>M.graph[k]);}
+ function canApproach(T,side){
+  const M=T.M,p=M.story,g=M.graph;
+  return !T.done&&M.stage==='live'&&!M.decision&&M.t<M.len-35&&!pendingMove(M)&&
+   p.position==='standing'&&!p.down&&(p.control===side||p.control==='neutral')&&
+   (!g.physical||g.physical.area==='ring')&&!g.physical?.grip;
+ }
+ function requestTag(T,side='w'){
+  if(!['w','f'].includes(side)||T.done||T.M.stage!=='live'||T.M.decision)return false;
+  if(T.requests[side]||T.approach?.side===side)return false;
+  T.requests[side]={from:T.legal[side],to:partner(T,side).worker.id,at:T.M.t,lastDenied:T.M.t};
+  saveRng(T);return true;
+ }
+ function autoTags(T){
+  for(const side of ['w','f']){
+   const p=legal(T,side),q=partner(T,side);
+   if(T.auto[side]&&!T.requests[side]&&T.M.t-p.enteredAt>=65&&
+      (p.stamina<55||T.M.t-p.enteredAt>=105||p.injury)&&q.stamina>p.stamina-8)requestTag(T,side);
+  }
+ }
+ function tagStep(T){
+  const M=T.M;
+  if(T.approach){
+   const a=T.approach,side=a.side,p=legal(T,side),q=partner(T,side);
+   if(a.from!==p.worker.id||a.to!==q.worker.id||p.location!=='corner')throw Error('The legal tag position was lost.');
+   rest(T,4);M.t+=4;remember(T,'w');remember(T,'f');
+   p.tagsOut++;p.location='apron';q.tagsIn++;q.enteredAt=M.t;q.location='ring';
+   const before={...T.legal};T.legal[side]=q.worker.id;bind(T,side);
+   Graph.resetPhysical(M);M.graph.node=null;M.graph.consecutive=0;M.graph.lastTags=[];
+   // A hold, run-up or signature chain cannot cross two different people.
+   M.story.position='standing';M.story.down=null;M.story.control='neutral';
+   T.requests[side]=null;T.approach=null;
+   const e=receipt(T,'tag_contact',{side,from:p.worker.id,to:q.worker.id,before,after:{...T.legal},corner:side,refereeSaw:true});
+   return frame(T,'tag_contact',[p.worker.short+' reaches the corner. Contact! '+q.worker.short+' is legal; '+p.worker.short+' steps onto the apron.'],[e]);
+  }
+  for(const side of ['w','f'])if(T.requests[side]&&canApproach(T,side)){
+   const p=legal(T,side),q=partner(T,side);
+   rest(T,5);M.t+=5;p.stamina=Math.max(0,p.stamina-.5);M[side+'St']=p.stamina;p.location='corner';
+   T.approach={side,from:p.worker.id,to:q.worker.id};
+   const e=receipt(T,'tag_approach',{...T.approach,corner:side});
+   return frame(T,'tag_approach',[p.worker.short+' creates some space and heads for '+q.worker.short+' in the tag corner.'],[e]);
+  }
+  return null;
+ }
+ function finalise(T){
+  const M=T.M,r=M.final;
+  const win=M.graph?.outcome?.winner;
+  const side=M.outcome==='nc'?null:M.outcome==='dq'?'f':M.outcome==='double'?'w':(['w','f'].includes(win)?win:(root.OfficeData.FINISHES[M.o.finish]?.win?'w':'f'));
+  T.final={version:1,cid:T.cid,stars:r.stars,crowd:r.crowd,minutes:M.t/60,plan:M.planId,botches:r.botches,
+   outcome:M.outcome,winner:side?T.sides[side].id:null,winnerSide:side,
+   finish:M.outcome==='nc'?'nc':M.outcome==='dq'?'dq':/countout|count_out/.test(M.finishRoute||'')?'countout':(/submission|limb_finish/.test(M.finishRoute||'')||((side==='w'?M.w:M.f)?.sub&&M.finishReceipt?.finisher===side))?'submission':'pinfall',
+   route:M.finishRoute,legalAtBell:{...T.legal},scorer:side?T.legal[side]:null,loser:side?T.legal[other(side)]:null,
+   condition:Object.fromEntries(Object.entries(T.people).map(([id,p])=>[id,{stamina:Math.round(p.stamina),damage:p.graph.damage||0,injury:p.injury,injuryPart:p.injuryPart,activeSeconds:p.activeSeconds,restSeconds:p.restSeconds,tagsIn:p.tagsIn,tagsOut:p.tagsOut}])),
+   callsUsed:clone(M.callsUsed),events:clone(T.events),log:clone(T.log),purseMul:M.adj.purseMul};
+  T.done=true;M.done=true;T.requests={w:null,f:null};
+ }
+ function next(T){
+  if(T.done)return null;
+  if(T.M.decision)return frame(T,'decision',[]);
+  autoTags(T);
+  const tagged=tagStep(T);if(tagged)return tagged;
+  const M=T.M,entrance=M.stage==='entrance',at=M.t,seen=new Set(M.graph.events);
+  const first=E.next(M),lines=[...(first?[first]:[]),...M.queue.splice(0)];
+  const dt=Math.max(0,M.t-at);rest(T,dt);remember(T,'w');remember(T,'f');
+  const events=M.graph.events.filter(e=>!seen.has(e)).map(e=>{e.participants={...T.legal};return receipt(T,e.id,{...clone(e),graph:true});});
+  if(entrance)return frame(T,'entrance',[
+   T.sides.f.name+': '+T.sides.f.members.map(id=>T.people[id].worker.name).join(' and ')+'.',
+   T.sides.w.name+': '+T.sides.w.members.map(id=>T.people[id].worker.name).join(' and ')+'.',
+   'Two in the ring, two on the apron. The referee checks both corners. Ding ding!'
+  ],events);
+  for(const side of ['w','f']){const req=T.requests[side];if(req&&M.t-req.lastDenied>=30){
+   req.lastDenied=M.t;lines.push({t:E.fmt(M.t),kind:'story',text:legal(T,side).worker.short+' is still looking for the tag. The corner is being cut off.'});
+   events.push(receipt(T,'tag_denied',{side,from:req.from,to:req.to}));
+  }}
+  if(M.final){
+   finalise(T);
+   lines.push({t:E.fmt(M.t),kind:'bell',big:true,text:T.final.winner?T.sides[T.final.winnerSide].name+' win. Both partners share the result.':'The tag match ends in a no contest.'});
+  }
+  return frame(T,T.done?'finish':M.decision?'decision':'wrestling',lines,events);
+ }
+ function resolve(T,id){
+  const d=T.M.decision;if(!d?.options.some(o=>o.id===id))return false;
+  E.resolve(T.M,id);remember(T,'w');remember(T,'f');saveRng(T);return true;
+ }
+ function call(T,id){
+  if(!['slow','pickup','home','crowd'].includes(id)||T.done||T.M.decision)return false;
+  const ok=E.call(T.M,id);remember(T,'w');remember(T,'f');saveRng(T);return ok;
+ }
+ function restore(T){
+  if(T?.version!==1||!T.M||new Set(Object.values(T.sides||{}).flatMap(s=>s.members||[])).size!==4)throw Error('Unsupported tag-match checkpoint.');
+  E.restore(T.M);bind(T,'w');bind(T,'f');return T;
+ }
+ root.OfficeTagMatch={create,next,requestTag,canApproach,resolve,call,restore,legal,partner};
+})(typeof window!=='undefined'?window:globalThis);

@@ -241,6 +241,7 @@ function save(){
  try{
   root.OfficeTagTeams?.reconcile(S);
   root.OfficeTagCircuit?.reconcile(S);
+  root.OfficeTagBookings?.reconcile(S);
   localStorage.setItem(STORE,JSON.stringify(S));
   storageState={ok:true,lastSaved:Date.now()};
  }catch(e){
@@ -288,12 +289,14 @@ function personnel(s,id){
 const P=id=>S.promoters.find(p=>p.id===id);
 const feudKey=(wid,rid)=>wid+':'+rid;
 const feud=(wid,rid)=>S.feuds[feudKey(wid,rid)];
-function booked(wid){return S.card.some(c=>c.wid===wid)}
-function bookedAt(wid,when){return when===abs()?booked(wid):S.futureBookings.some(c=>c.wid===wid&&c.eventAbs===when)}
+function booked(wid){return S.card.some(c=>c.wid===wid)||(root.OfficeTagBookings?.reserved(S,abs())||[]).includes(wid)}
+function bookedAt(wid,when){return (when===abs()?booked(wid):S.futureBookings.some(c=>c.wid===wid&&c.eventAbs===when))||(root.OfficeTagBookings?.reserved(S,when)||[]).includes(wid)}
 function inCamp(w,when=abs()){return !!(w?.program?.type==='camp' && when>=abs() && when<abs()+w.program.left)}
 function availableAt(w,when=abs()){return !!(w && when>=abs() && (!w.injury||w.injury<=(when-abs())) && !bookedAt(w.id,when) && !inCamp(w,when))}
 // One opponent cannot be contracted twice on the same night, including as another player's opponent.
 function bookingConflict(wid,rid,when){
+ const tag=(root.OfficeTagBookings?.reserved(S,when)||[]).find(id=>id===wid||id===rid);
+ if(tag)return (W(tag)?.short||F(tag)?.short||tag)+' is committed to a tag match on this date.';
  const clash=[...S.card,...S.futureBookings].find(c=>c.eventAbs===when&&[wid,rid].some(id=>id===c.wid||id===c.rid));
  if(!clash)return null;
  const label='S'+(Math.floor((when-1)/16)+1)+' W'+((when-1)%16+1);
@@ -455,7 +458,7 @@ function sessionTip(w){
    No mutations or RNG draws here; only endWeek rolls injury risk. */
 function trainingWeekPlan(w,context=null){
  if(!w)return null;
- const worked=context?.worked??S.history.some(h=>h.wid===w.id&&h.season===S.season&&h.week===S.week);
+ const worked=context?.worked??(S.history.some(h=>h.wid===w.id&&h.season===S.season&&h.week===S.week)||(S.tagCircuit?.results||[]).some(h=>h.player&&h.week===abs()&&h.participants.includes(w.id)));
  const cost=trainingCost(w);
  if(w.injury||w.training==='rest'){
   return {kind:'rest',cost,worked,fatigue:clamp(w.fatigue-(worked?6:24)),detail:w.injury?'Injured: no skill training until recovered.':'Resting reduces fatigue.'};
@@ -1121,6 +1124,8 @@ function snapshot(w){
  w.trend=[...(w.trend||[]).filter(x=>x.a!==abs()),{a:abs(),ring:w.ring,mic:w.mic,psych:w.psych,safe:w.safe,heat:w.heat,morale:w.morale}].slice(-40);
 }
 function endWeek(){
+ root.OfficeTagBookings?.reconcile(S);
+ if(root.OfficeTagBookings?.pending(S).length)throw Error('Complete or cancel the signed tag matches before advancing the week.');
  const trainingBefore=S.business.training;
  const lines=[];const pay=wages(),oh=overhead(),cw=coachWage();
  const review={a:abs(),coachCost:cw,entries:[]};S.cash-=pay+oh+cw;lines.push(`Wages ${money(pay)}, overheads ${money(oh)}${cw?`, coach ${money(cw)}`:''}.`);if(S.rep>30){S.rep--;}
@@ -1264,10 +1269,10 @@ function officeBrief(){
   if(o.eventAbs===now||o.programme?.beats?.some(b=>b.at===now))today.push(row);
   else if(o.expiresAbs===now)deadline.push(row);
  }
- const income=S.card.filter(c=>c.eventAbs===now).reduce((n,c)=>n+c.purse,0),cost=wages()+overhead()+trainingBill();
+ const income=S.card.filter(c=>c.eventAbs===now).reduce((n,c)=>n+c.purse,0)+(root.OfficeTagBookings?.pending(S)||[]).reduce((n,c)=>n+c.purse,0),cost=wages()+overhead()+trainingBill();
  return {today,deadline,unbooked:[...new Set(today.flatMap(o=>o.wids))],income,cost,after:S.cash+income-cost};
 }
-function projected(){return S.card.reduce((t,c)=>t+c.purse,0)-wages()-overhead()-trainingBill()}
+function projected(){return S.card.reduce((t,c)=>t+c.purse,0)+(root.OfficeTagBookings?.pending(S)||[]).reduce((n,c)=>n+c.purse,0)-wages()-overhead()-trainingBill()}
 
 // Match settlement stages are declared in their historical inner-to-outer
 // order. Registration no longer makes the chain depend on script order.
