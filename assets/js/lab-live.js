@@ -308,6 +308,7 @@ function snapshot(e){
  $('control').textContent=s==='w'?M.w.short:s==='f'?M.f.short:'Neutral';
 }
 function fitEndpoint(anim,e,lead){const end=anim.seq.at(-1);for(const [key,side] of [['a',lead],['d',lead==='w'?'f':'w']]){const zone=e.physical?.locations?.[side],p=end[key];if((anim.topEnd||anim.coverageEnd)&&(zone==='top'&&p.z>=9||zone==='ring'&&rig.arenaZone(p)==='ring')){/* retain rope and landing locations */}else if(anim.outsideEnd&&rig.arenaZone(p)===zone){/* retain authored surface endpoint */}else if(zone==='floor'){p.x=side===lead?153:184;p.y=e.physical?.area==='ramp'?-65:30;p.z=0;}else if(zone==='apron'){p.x=side===lead?116:137;p.y=26;p.z=0;}else if(zone==='top'){p.x=side===lead?82:94;p.y=-39;p.z=20;}else if(zone==='ring'&&p.x>108){p.x=side===lead?-22:22;p.y=4;p.z=0;}if(e.down===side&&zone!=='top'&&!anim.officiating){if((!anim.groundEnd&&!anim.topEnd&&!anim.coverageEnd)||(!rig.matPose(p)&&!(anim.to.family==='submission'&&p.z>2&&end.contact))){p.angles=rig.R(0,0,0,'flat').angles;p.z=0;}}}if(e.physical&&'grip' in e.physical&&!anim.officiating)end.contact=e.physical.grip||'';}
+function setRigStatures(anim,lead){anim.statures={a:world[lead]?.look?.physique?.stature,d:world[otherSide(lead)]?.look?.physique?.stature};}
 function rigFrameAt(now){
  return rig.at(rigAnim,rig.hitStopTime(rigAnim,rigProgress(now)));
 }
@@ -356,7 +357,7 @@ function eventFrame(e){
    else{rig.handoverStart(next,{a:capturePresentation(lead,now),d:capturePresentation(lead==='w'?'f':'w',now),contact:'',strength:0},false);}
    rig.outsideChoreo(next,e,lead);rig.topChoreo(next,e,lead);
    rigAnim=next;rigStart=now;rigPausedAt=paused?now:null;rigDuration=rigAnim.duration/Number($('speed').value);rigLead=lead;
-   fitEndpoint(rigAnim,e,lead);rigAnim.impacts=rig.impactCues(rigAnim,n,e);rigAnim.crowdBig=!!e.scriptedBig;rigAnim.condition={a:visualCondition[lead],d:visualCondition[otherSide(lead)]};rigHeld=rig.at(rigAnim,1);
+   fitEndpoint(rigAnim,e,lead);setRigStatures(rigAnim,lead);rigAnim.impacts=rig.impactCues(rigAnim,n,e);rigAnim.crowdBig=!!e.scriptedBig;rigAnim.condition={a:visualCondition[lead],d:visualCondition[otherSide(lead)]};rigHeld=rig.at(rigAnim,1);
   }else releaseRig(now);
   rigPrevious=n;
  }else{releaseRig(now);rigPrevious=null;}
@@ -390,7 +391,7 @@ function officialClip(side,kind,now,countDuration=0){
  const seq=[{t:0,a:pr,d:vr,contact:'',stage:'Current position'},...tail];
  const next={desc:{clip:'officialPin'},seq,duration};
  rig.handoverStart(next,previous,swap);
- rigAnim=next;rigLead=side;rigStart=now;rigDuration=next.duration/Number($('speed').value);rigHeld=rig.at(next,1);
+ rigAnim=next;rigLead=side;setRigStatures(next,side);rigStart=now;rigDuration=next.duration/Number($('speed').value);rigHeld=rig.at(next,1);
  if(paused)rigPausedAt=now;
 }
 function officiateLine(l,now){
@@ -399,7 +400,7 @@ function officiateLine(l,now){
  if(n&&rig.pinKind(n))return 0;
  const explicit=l.kind==='count',final=info.counts.includes(3);
  if(info.tap&&explicit){
-  if(!rigAnim){const side=pinSide(l,true),nowA=capturePresentation(side,now),nowD=capturePresentation(otherSide(side),now),dir=nowA.x<=nowD.x?1:-1;const a=rig.R(nowD.x-dir*12,nowD.y-2,0,'kneel',dir),d=rig.R(nowD.x,nowD.y,0,'flat',-dir);rigAnim={desc:{clip:'submissionCheck'},seq:[{t:0,a:nowA,d:nowD,contact:'',stage:'Current position'},{t:1,a,d,contact:'ground-head',stage:'Submission'}],duration:350};rigLead=side;rigStart=now;rigDuration=350/Number($('speed').value);}
+  if(!rigAnim){const side=pinSide(l,true),nowA=capturePresentation(side,now),nowD=capturePresentation(otherSide(side),now),dir=nowA.x<=nowD.x?1:-1;const a=rig.R(nowD.x-dir*12,nowD.y-2,0,'kneel',dir),d=rig.R(nowD.x,nowD.y,0,'flat',-dir);rigAnim={desc:{clip:'submissionCheck'},seq:[{t:0,a:nowA,d:nowD,contact:'',stage:'Current position'},{t:1,a,d,contact:'ground-head',stage:'Submission'}],duration:350};rigLead=side;setRigStatures(rigAnim,side);rigStart=now;rigDuration=350/Number($('speed').value);}
   officialPin=null;refSignal={kind:'tap',at:now,span:650/Number($('speed').value)};
   phase('Submission');return 700;
  }
@@ -440,7 +441,7 @@ function floorLine(l,now){
  if(!/both wrestlers scramble back|scramble back through the ropes|beat the referee.s count back|choose to go back through the ropes|choose to take the fight back inside|return through the ropes by choice|climb back into the ring|rolls .+ back under the bottom rope|slides .+ under the bottom rope|choose to bring the fight back inside/i.test(t))return 0;
  const n=E.GRAPH.A.roll_inside,next=rig.build(rigPrevious,n,rigLead);
  rig.handoverStart(next,f,false);rig.outsideChoreo(next,{physical:{locations:{w:'ring',f:'ring'},area:'ring',grip:null}},rigLead);
- rigAnim=next;rigStart=now;rigDuration=next.duration/Number($('speed').value);rigHeld=rig.at(next,1);rigPrevious=n;
+ rigAnim=next;setRigStatures(next,rigLead);rigStart=now;rigDuration=next.duration/Number($('speed').value);rigHeld=rig.at(next,1);rigPrevious=n;
  if(paused)rigPausedAt=now;
  return next.duration;
 }
@@ -921,7 +922,7 @@ function presentationPose(a,now){
  const fade=walking?Math.min(1,travel/6,Math.max(0,total-travel)/6,(a.turnDistance??Infinity)/5):0;
  const weight=fade*fade*(3-2*fade);
  const hit=Math.sin(Math.PI*k);
- let sk=rig.presentationFrame(x,y,a.pose,face,0,a.pose==='top'?19:a.pose==='aerial'?Math.round(hit*14):0,{phase,weight,gesture:k});
+ let sk=rig.presentationFrame(x,y,a.pose,face,0,a.pose==='top'?19:a.pose==='aerial'?Math.round(hit*14):0,{phase,weight,gesture:k},a.look?.physique?.stature);
  if((mode==='live'||mode==='after'||mode==='result')&&visualCondition[a.side]&&['stand','guard','run'].includes(a.pose)){
   const r={...sk.r,angles:sk.r.angles.slice()};
   rig.fatiguePose(r,visualCondition[a.side],walking?.7:1,walking?phase:now*.006,walking);sk=rig.skeleton(r);

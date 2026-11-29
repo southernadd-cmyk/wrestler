@@ -361,7 +361,11 @@ function wrestlerPhysique(worker,profile,covered=false){
  const proportions={power:[1.18,.93,1.12,1.08],stocky:[1.08,1.14,1.1,1.12],lean:[.91,.86,.88,.92],athletic:[1.04,.95,1,1]}[type];
  // Painted widths in logical canvas pixels. Preserve a readable taper
  // even in the smallest class and prevent huge limbs obscuring contacts.
- return {type,kg,shoulder:bounded(13*mass*proportions[0],9,20),waist:bounded(10*mass*proportions[1],7,17),
+ // Height is presentation data only. Where no measured height exists,
+ // use a restrained build estimate, not a fabricated roster statistic.
+ const height=Number(profile?.heightCm??worker?.heightCm??worker?.profile?.heightCm);
+ const stature=bounded(Number.isFinite(height)&&height>=140&&height<=230?height/180:1+(mass-1)*.18+(type==='stocky'?-.025:type==='lean'?.015:0),.90,1.12);
+ return {type,kg,stature,shoulder:bounded(13*mass*proportions[0],9,20),waist:bounded(10*mass*proportions[1],7,17),
   hip:bounded((covered?11:10.5)*mass*proportions[1],8,17),arm:bounded(4*mass*proportions[2],3,6.1),
   leg:bounded(5*mass*proportions[3],3.6,7.5),neck:bounded(4.5*mass*(type==='power'?1.12:1),3.5,6.3),
   headWidth:bounded(16*(.91+mass*.09),15,17),headHeight:bounded(18*(type==='lean'?.95:type==='stocky'?1.02:1),17,19)};
@@ -2044,7 +2048,7 @@ function clutchPose(r,profile,weight){
  const toward=(p,q,t)=>V(mix(p.x,q.x,t),mix(p.y,q.y,t));
  const target=region==='head'?toward(sk.head,sk.shoulder,.3):region==='arm'?toward(sk.arms[side][0],sk.arms[side][1],.3):region==='leg'?toward(sk.legs[side][0],sk.legs[side][1],.55):region==='back'?toward(sk.hip,sk.shoulder,.2):toward(sk.hip,sk.shoulder,.55);
  const prev=Math.hypot(arm[2].x-target.x,arm[2].y-target.y);
- aimLimb(arm,target,8,7,clamp(weight),Math.PI*.7);
+ aimLimb(arm,target,...limbLengths(arm),clamp(weight),Math.PI*.7);
  if(Math.hypot(arm[2].x-target.x,arm[2].y-target.y)>=prev)return;
  const local=(p,q)=>{const dx=q.x-p.x,dy=q.y-p.y,c=Math.cos(r.rot*deg),s=Math.sin(r.rot*deg);return Math.atan2((dx*c+dy*s)*r.face,-dx*s+dy*c)/deg;};
  const shoulder=local(arm[0],arm[1]),elbow=relativeAngle(local(arm[1],arm[2]),shoulder);
@@ -2187,7 +2191,11 @@ function at(anim,t){
  }
  // Plant only a foot grounded at nearly the same point in both keys.
  sellRecovery(anim,f,a,b,r,lag);
- f.plants=plantedTargets(a,b,p);
+ // Attach identity-specific proportions before reaction/IK and plant
+ // targets. Never mutate the shared authored keyframes.
+ if(anim.statures){f.a=sizedPose(f.a,anim.statures.a);f.d=sizedPose(f.d,anim.statures.d);}
+ const sizedKey=k=>anim.statures?{...k,a:sizedPose(k.a,anim.statures.a),d:sizedPose(k.d,anim.statures.d)}:k;
+ f.plants=plantedTargets(sizedKey(a),sizedKey(b),p);
  return applyReaction(anim,weightAction(anim,f,a,b,r),t);
 }
 // Hit-stop: freeze the pose briefly on each strong impact. The clip's total
@@ -2229,9 +2237,13 @@ function hitStopActive(anim,u){
 const deg=Math.PI/180;
 const V=(x,y)=>({x,y});const addV=(a,b)=>V(a.x+b.x,a.y+b.y);
 const seg=(angle,len,up=false)=>V(Math.sin(angle*deg)*len,Math.cos(angle*deg)*len*(up?-1:1));
+function poseStature(r){return Number.isFinite(r?.stature)?clamp(r.stature,.90,1.12):1;}
+function sizedPose(r,stature){return Number.isFinite(stature)?{...r,stature:poseStature({stature})}:r;}
+function limbLengths(l){return [Math.hypot(l[1].x-l[0].x,l[1].y-l[0].y),Math.hypot(l[2].x-l[1].x,l[2].y-l[1].y)];}
 function skeleton(r){
+ const size=poseStature(r);
  const [torso,ls,le,rs,re,lh,lk,rh,rk]=r.angles;const o=V(240+r.x,146+r.y-Math.max(0,r.z));
- const trans=p=>{let x=p.x*r.face,y=p.y;const t=r.rot*deg;return V(o.x+x*Math.cos(t)-y*Math.sin(t),o.y+x*Math.sin(t)+y*Math.cos(t))};
+ const trans=p=>{let x=p.x*r.face*size,y=p.y*size;const t=r.rot*deg;return V(o.x+x*Math.cos(t)-y*Math.sin(t),o.y+x*Math.sin(t)+y*Math.cos(t))};
  const hip=V(0,0),shoulder=seg(torso,13,true),head=addV(shoulder,seg(torso,8,true));
  const arm=(sign,s,e)=>{const start=addV(shoulder,V(sign*5,0)),elbow=addV(start,seg(s,8)),hand=addV(elbow,seg(s+e,7));return [start,elbow,hand].map(trans)};
  const leg=(sign,h,k)=>{const start=V(sign*3,0),knee=addV(start,seg(h,8)),foot=addV(knee,seg(h+k,8));return [start,knee,foot].map(trans)};
@@ -2249,9 +2261,10 @@ function supportBottom(s){
 }
 function nearestHand(s,target){return s.arms.reduce((a,b)=>Math.hypot(a[0].x-target.x,a[0].y-target.y)<Math.hypot(b[0].x-target.x,b[0].y-target.y)?a:b)}
 function solveArm(arm,target){
- const a=arm[0],dx=target.x-a.x,dy=target.y-a.y,raw=Math.hypot(dx,dy),fallback=Math.hypot(arm[1].x-a.x,arm[1].y-a.y)||1,d=clamp(raw,1,15),
+ const [l1,l2]=limbLengths(arm);
+ const a=arm[0],dx=target.x-a.x,dy=target.y-a.y,raw=Math.hypot(dx,dy),fallback=l1||1,d=clamp(raw,Math.max(.001,Math.abs(l1-l2)),l1+l2),
   ux=raw>1e-6?dx/raw:(arm[1].x-a.x)/fallback,uy=raw>1e-6?dy/raw:(arm[1].y-a.y)/fallback,
-  along=(64-49+d*d)/(2*d),height=Math.sqrt(Math.max(0,64-along*along));
+  along=(l1*l1-l2*l2+d*d)/(2*d),height=Math.sqrt(Math.max(0,l1*l1-along*along));
  const end=V(a.x+ux*d,a.y+uy*d),bend=(arm[1].x-a.x)*(-uy)+(arm[1].y-a.y)*ux>=0?1:-1;
  arm[1]=V(a.x+ux*along-uy*height*bend,a.y+uy*along+ux*height*bend);arm[2]=end;return Math.hypot(end.x-target.x,end.y-target.y);
 }
@@ -2293,7 +2306,7 @@ function strikeAim(a,d,clip,weight){
  if(!limb||weight<=.4||old<=1)return old;
  if(leg&&a.r.z<.5&&Math.abs(limb[2].y+3-a.ground.y)<.65&&Math.abs(p.target.y+3-a.ground.y)>1.5)return old;
  const prev=limb.slice(),support=supportError(a);
- aimLimb(limb,p.target,8,arm?7:8,weight*clamp((old-1)/3)*clamp((weight-.4)/.6),Math.PI*.38);
+ aimLimb(limb,p.target,...limbLengths(limb),weight*clamp((old-1)/3)*clamp((weight-.4)/.6),Math.PI*.38);
  const err=Math.hypot(limb[2].x-p.target.x,limb[2].y-p.target.y);
  if(err>=old-.02||supportError(a)>support+1e-7){limb[1]=prev[1];limb[2]=prev[2];return old;}
  return err;
@@ -2314,7 +2327,7 @@ function plantFeet(a,d,f,clip,residual){
    if(s===victim&&f.contact&&/leg/.test(f.contact))continue;
    const before=Math.hypot(l[2].x-target.x,l[2].y-target.y);if(before<.15||before>6)continue;
    const prev=l.slice(),support=supportError(s),previousContact=renderedContact(actor,victim,f.contact,clip);
-   const err=aimLimb(l,target,8,8,1,Math.PI*.22);
+   const err=aimLimb(l,target,...limbLengths(l),1,Math.PI*.22);
    const next=renderedContact(actor,victim,f.contact,clip);
    if(err>before-.05||supportError(s)>support+1e-7||(residual!==null&&next>Math.min(residual,previousContact)+1e-7)){l[1]=prev[1];l[2]=prev[2];}
    else if(residual!==null)residual=next;
@@ -2351,15 +2364,15 @@ function feet(a){return a.legs.map(l=>l[2])}
 function contactSolve(a,d,type,clip='',weight=1){
  if(!type)return null;const p=contactPoints(a,d,type,clip);
  if(p.strike)return Math.hypot(p.end.x-p.target.x,p.end.y-p.target.y);
- const old=p.arm.map(q=>({...q}));solveArm(p.arm,p.target);
+ const old=p.arm.map(q=>({...q})),[l1,l2]=limbLengths(old);solveArm(p.arm,p.target);
  // Release and acquire grips progressively, preserving the two bone
  // lengths by blending the actual joint angles instead of joint positions.
  if(weight<1){
   const angle=(a,b)=>Math.atan2(b.y-a.y,b.x-a.x);
   const blend=(a,b)=>a+Math.atan2(Math.sin(b-a),Math.cos(b-a))*weight;
   const first=blend(angle(old[0],old[1]),angle(p.arm[0],p.arm[1])),second=blend(angle(old[1],old[2]),angle(p.arm[1],p.arm[2]));
-  p.arm[1]=V(old[0].x+8*Math.cos(first),old[0].y+8*Math.sin(first));
-  p.arm[2]=V(p.arm[1].x+7*Math.cos(second),p.arm[1].y+7*Math.sin(second));
+  p.arm[1]=V(old[0].x+l1*Math.cos(first),old[0].y+l1*Math.sin(first));
+  p.arm[2]=V(p.arm[1].x+l2*Math.cos(second),p.arm[1].y+l2*Math.sin(second));
  }
  // The supporting hand of a clinch joins and releases progressively.
  // Fade near reach limits as well as on grip strength; never snap the
@@ -2367,10 +2380,10 @@ function contactSolve(a,d,type,clip='',weight=1){
  if(weight>.35&&['upper-body','body-clinch','rear-waist'].includes(type)){
   const free=a.arms.find(q=>q!==p.arm),target=V(p.target.x+(free[0].x<p.target.x?-4:4),p.target.y+2);
   const dist=Math.hypot(free[0].x-target.x,free[0].y-target.y);
-  const influence=ease(clamp((weight-.35)/.65))*ease(clamp((dist-1)/2))*ease(clamp((15-dist)/3));
+  const size=poseStature(a.r),influence=ease(clamp((weight-.35)/.65))*ease(clamp((dist/size-1)/2))*ease(clamp((15-dist/size)/3));
   if(influence>0){
    const before=Math.hypot(free[2].x-target.x,free[2].y-target.y),support=supportError(a),saved=free.slice();
-   const after=aimLimb(free,target,8,7,influence,Math.PI);
+   const after=aimLimb(free,target,...limbLengths(free),influence,Math.PI);
    // The primary hand is untouched. Reject a secondary reach that
    // worsens mat support or does not actually close the contact gap.
    if(after>before+1e-7||supportError(a)>support+1e-7){free[1]=saved[1];free[2]=saved[2];}
@@ -2409,7 +2422,7 @@ function resolveFrame(f,clip=''){
  };
  if(!f.contact){separate(12);plantFeet(a,d,f,clip,null);return{a,d,raw:null,residual:null,shift:Math.max(Math.hypot(ar.x-f.a.x,ar.y-f.a.y),Math.hypot(dr.x-f.d.x,dr.y-f.d.y))};}
  const p=contactPoints(actor(),victim(),f.contact,clip),dx=p.target.x-p.end.x,dy=p.target.y-p.end.y,len=Math.hypot(dx,dy);
- const need=Math.max(0,len-(p.strike?1:14.5));
+ const need=Math.max(0,len-(p.strike?1:14.5*poseStature(actor().r)));
  const cap=p.strike?12:15;
  const x=clamp(dx/(len||1)*need,-cap*2,cap*2)*weight,y=clamp(dy/(len||1)*need,-12,12)*weight;
  // More balanced root adjustment than pulling one performer the entire
@@ -2425,7 +2438,7 @@ function resolveFrame(f,clip=''){
   let best={ar:copy(ar),dr:copy(dr),a,d,residual};
   const baseU=copy(u),baseV=copy(v),grounded=matPose(ov),maxU=grounded?21:18,maxV=grounded?10:18;
   const initial=contactPoints(skeleton(baseU),skeleton(baseV),f.contact,clip),dx=initial.target.x-initial.end.x,dy=initial.target.y-initial.end.y,dist=Math.hypot(dx,dy)||1;
-  const need=Math.max(0,dist-(initial.strike?1:14.5));
+  const need=Math.max(0,dist-(initial.strike?1:14.5*poseStature(baseU)));
   // Try alternative load distributions, including a deeper stance.
   // The original solution is always retained if none is better.
   for(const share of grounded?[.85,.65,1]:[.5,.75,.25]){
@@ -2888,7 +2901,7 @@ function wrestler(s,side,look=null,name=null,options={}){
  }
  if(options.talk){const hand=s.arms[1][2];rect(hand.x-1,hand.y-6,2,7,'#171b23');rect(hand.x-2,hand.y-7,4,3,'#c3c5c5');}
 }
-function presentationFrame(x,y,pose,face,step=0,z=0,gait=null){
+function presentationFrame(x,y,pose,face,step=0,z=0,gait=null,stature){
  const names={stand:'neutral',guard:'guard',grapple:'grab',strike:'punch',kick:'kick',lift:'lift',celebrate:'celebrate',talk:'neutral',aerial:'spread',top:'crouch',down:'flat',kneel:'kneel',run:'run'};
  const r=R(x-240,y-146,z,names[pose]||'neutral',face);
  if(gait&&gait.weight>0){
@@ -2922,12 +2935,12 @@ function presentationFrame(x,y,pose,face,step=0,z=0,gait=null){
    if(pose==='micChallenge')arm(1,-91,-5);
    break;
  }
- return skeleton(r);
+ return skeleton(sizedPose(r,stature));
 }
 function bridgePose(from,to,t){
  const p=interp(from,to,ease(clamp(t)));
  // Position belongs to the current path, not the previous pose.
- p.x=to.x;p.y=to.y;return skeleton(p);
+ p.x=to.x;p.y=to.y;return skeleton(sizedPose(p,to.stature));
 }
 function handoverStart(anim,previous,swap){
  anim.liveHandover=true;
