@@ -1482,9 +1482,55 @@ function pinReversalFrames(n){
  seq.push({...F(.94,r([dir*-27,'guard',dir,0]),r([dir*24,'guard',-dir,0]),'','Both standing without a count'),owner:'d'});
  return seq;
 }
+// Rest holds keep the original grip, but each has a different attempted
+// escape and a different reapplication of pressure if the attempt fails.
+function restDefenceFrames(n){
+ const id=n.blockOf||n.counterOf,orig=A[id],desc=descriptor(orig),held=core(desc.clip,desc.grip).at(-1);
+ const grip=held.contact||desc.grip||'ground-back',name=(orig.name||'hold').toLowerCase();
+ // [escape pose, supporting pose, direction, roll, struggle, release]
+ const profiles={
+  rs_side_headlock:['halfKneel','seated',1,18,'Turn chin into elbow and post free hand','Slide head under the arm'],
+  rs_armbar_rest:['tuck','seated',1,-28,'Bend elbow and turn trapped shoulder','Pull elbow across hips'],
+  rs_body_scissors:['seated','bridge',-1,34,'Plant heel and turn hips between legs','Unthread waist from scissors'],
+  rs_nerve_hold:['wrist','kneel',1,12,'Raise shoulder and peel fingers','Push hand off neck'],
+  rs_front_chancery:['plantHand','headlock',-1,-24,'Post both knees and duck chin','Slip backwards under forearm'],
+  rs_leg_lace:['tuck','bridge',1,42,'Rotate ankles and draw knees together','Uncross legs and roll away'],
+  rs_seated_chinlock:['halfKneel','kneel',1,9,'Drive up against knee in back','Duck chin and prise forearm away'],
+  rs_hammerlock_mat:['prone','kneel',-1,-32,'Roll toward trapped shoulder','Bring wrist around the hip'],
+  rs_reverse_chinlock:['sideDown','seated',-1,29,'Turn sideways against rearward pull','Slide head out of reverse grip'],
+  rs_mat_stretch:['sideDown','seated',1,-17,'Draw extended arm towards chest','Roll inward to shorten lever'],
+  rs_wrist_mat:['plantHand','kneel',-1,21,'Turn palm inward and raise elbow','Pull wrist underneath body']
+ };
+ const p=profiles[id];if(!p)throw Error('Unknown rest hold '+id);
+ const [pose,support,dir,rot,struggle,release]=p;
+ const q=(t,a,d,c,stage,owner='a')=>({...F(t,a,d,c,stage),owner});
+ const a=copy(held.a),d=copy(held.d);
+ const shift=(r,x,y)=>{const z=copy(r);z.x+=x;z.y+=y;return z;};
+ const blend=(r,target,k)=>{const z=copy(r);z.angles=z.angles.map((v,i)=>mix(v,P[target][i],k));return z;};
+ if(n.blockOf){
+  // The grip stays engaged. Only small joint changes are possible
+  // before the original hold is reapplied; never replace it with a crawl.
+  const reach=blend(d,pose,.18),brace=blend(a,support,.12);
+  const pulledA=shift(a,-dir*8,dir*2),pulledD=shift(d,-dir*8,dir*2);
+  return [q(.20,a,d,grip,'Maintain original hold: '+name),q(.43,brace,reach,grip,struggle),
+   q(.67,pulledA,pulledD,grip,'Attacker blocks escape and reapplies '+name),
+   q(.85,copy(pulledA),copy(pulledD),grip,'Hold remains locked')];
+ }
+ const side=a.x<=d.x?1:-1;
+ const turnA=blend(a,support,.4),turnD=blend(d,pose,.72);
+ turnD.rot=rot;turnD.x+=side*5;turnD.y+=dir*4;
+ const clearA=atPose(shift(a,-side*9,-dir*3),support);
+ const clearD=atPose(shift(d,side*15,dir*5),pose);clearD.rot=rot*.35;
+ const riseA=atPose(shift(clearA,-side*5,0),'halfKneel');
+ const riseD=atPose(shift(clearD,side*7,0),'halfKneel');
+ const endA=atPose(riseA,'guard'),endD=atPose(riseD,'guard');endA.face=side;endD.face=-side;
+ return [q(.18,a,d,grip,'Caught in '+name),q(.37,turnA,turnD,'',struggle,'d'),
+  q(.55,clearA,clearD,'',release,'d'),q(.73,riseA,riseD,'','Defender pushes to feet','d'),
+  q(.90,endA,endD,'','Both free; defender in control','d')];
+}
 function defensiveFrames(n){
  const frames=familyDefenceFrames(n),kind=defenceType(n);
- if(kind==='suplex'||kind==='power'||kind==='neck'||kind==='submission'||kind==='running'||kind==='corner'||kind==='corner-escape'||kind==='chain-escape'||kind==='sprawl'||kind==='ground'||kind==='lucha'||kind==='pin-reversal')return frames;
+ if(kind==='suplex'||kind==='power'||kind==='neck'||kind==='submission'||kind==='running'||kind==='corner'||kind==='corner-escape'||kind==='chain-escape'||kind==='sprawl'||kind==='ground'||kind==='lucha'||kind==='pin-reversal'||kind==='rest')return frames;
  // Submission/rest reversals start inside the attempted hold, locked.
  const held=['submission','rest'].includes(kind)&&n.counterOf;
  if(!held&&!['suplex','neck','power','power-escape','corner','corner-escape','running','lucha','ground','chain-escape','pin-reversal','comeback-cutoff','heel-reversal','sprawl'].includes(kind))return frames;
@@ -1505,8 +1551,8 @@ function familyDefenceFrames(n){
  const guardA=r(-28,'guard'),guardD=r(28,'guard',-1);
  const line=n.lines?.[0]||'';
  if(kind==='standing-hold'){
-  if(/hip-tosses/.test(line))return [q(.17,r(-10,'waist',1),r(4,'crouch',1),'body','Abdominal stretch','a'),q(.40,r(-4,'grab',1),r(5,'lift',-1),'arm','Defender turns hips'),q(.64,r(1,'tuck',1,2,20,110),r(6,'crouch',-1,2),'arm','Hip toss out of stretch'),q(.79,r(-24,'flat',1,7),r(8,'guard',-1),'','Attacker lands'),q(.90,r(-22,'halfKneel',1,5),guardD,'','Release stretch')];
-  return [q(.19,r(-5,'grab',1),r(4,'sell',1),'upper-body','Octopus stretch','a'),q(.42,r(-8,'grab',1,0,8),r(5,'lift',1),'arm','Peel attacker off'),q(.67,r(-22,'sell',1,3),r(10,'grab',-1),'','Break stretch'),q(.86,guardA,guardD,'','Both free')];
+  if(/hip-tosses/.test(line))return [q(.17,r(-10,'waist',1),r(4,'crouch',1),'body','Abdominal stretch','a'),q(.40,r(-4,'grab',1),r(5,'lift',-1),'arm','Defender turns hips'),q(.64,r(1,'tuck',1,2,20,110),r(6,'crouch',-1,2),'arm','Hip toss out of stretch'),q(.79,r(-24,'flat',1,7),r(8,'guard',-1),'','Attacker lands'),q(.86,r(-23,'plantHand',1,7),r(18,'guard',-1),'','Defender steps clear of hip toss'),q(.94,r(-22,'guard',1,0),guardD,'','Release stretch')];
+  return [q(.19,r(-5,'grab',1),r(4,'sell',1),'upper-body','Octopus stretch','a'),q(.42,r(-8,'grab',1,0,8),r(5,'lift',1),'arm','Peel attacker off'),q(.60,r(-12,'tuck',1,3,3,35),r(8,'grab',-1),'','Unhook the raised leg'),q(.72,r(-22,'sell',1,3),r(10,'grab',-1),'','Break stretch'),q(.90,guardA,guardD,'','Both free')];
  }
  if(kind==='chain-escape')return chainDefenceFrames(n);
  if(kind==='comeback-cutoff')return [q(.18,r(-15,'celebrate'),r(13,'guard',-1),'','Attacker fires up','a'),q(.39,a('run'),d('guard'),'','Begin comeback','a'),{...q(.58,r(-6,'sell',1,1),r(8,'knee',-1,2),'strike','Defender knee to gut'),contactClip:'bodyshot-knee'},q(.78,r(-15,'sideDown',1,6),r(14,'guard',-1),'','Comeback cut off'),q(.90,fall,guardD,'','Attacker stays down')];
@@ -1530,16 +1576,7 @@ function familyDefenceFrames(n){
   return [q(.18,a(setup),d('guard'),'','Illegal tactic attempt','a'),q(.40,a('sell'),d('wrist'),'wrist','Defender breaks tactic'),{...q(.62,r(-8,'sell'),d(pose),'strike','Defender answers'),contactClip:strike},q(.85,r(-24,'sell'),guardD,'','Defender takes control')];
  }
  if(kind==='submission')return submissionDefenceFrames(n);
- if(kind==='rest'){
-  if(block){
-   const original=A[n.blockOf],desc=descriptor(original),hold=core(desc.clip,desc.grip).at(-1),grip=hold.contact||desc.grip||'ground-back';
-   if(n.id==='sm_rear_naked_blk')hold.d.angles=P.seated.slice();
-   const reach=copy(hold.d);reach.angles=n.id==='sm_short_arm_scissors_blk'?contactPolish2.scissors.slice():P.crawlReach.slice();
-   const ha=copy(hold.a),hd=copy(hold.d);ha.x-=12;hd.x-=12;
-   return [q(.20,copy(hold.a),copy(hold.d),grip,'Maintain original hold','a'),q(.43,copy(hold.a),reach,grip,kind==='rest'?'Defender tries to rise':'Defender reaches for rope','a'),q(.67,ha,hd,grip,'Drag opponent back down','a'),q(.85,copy(ha),copy(hd),grip,'Hold remains locked','a')];
-  }
-  return [q(.18,r(-10,'kneel',1,4),r(7,'sideDown',-1,6),'','Defender starts escape'),q(.42,r(-10,'seated',1,5),r(8,'crawlPull',-1,6),'','Roll through pressure'),q(.65,r(-12,'sell',1,3),r(13,'halfKneel',-1,4),'','Break grip and rise'),q(.86,guardA,guardD,'','Back on feet')];
- }
+ if(kind==='rest')return restDefenceFrames(n);
  if(kind==='suplex')return suplexDefenceFrames(n);
  if(kind==='neck')return neckDefenceFrames(n);
  if(kind==='strike')return strikeDefenceFrames(n);
