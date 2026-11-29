@@ -2293,6 +2293,37 @@ function outsideLocations(n){
  if(['os_apron_knee','os_apron_ddt','os_apron_slam'].includes(id))return {a:'apron',d:'apron',area:'apron'};
  return {a:'floor',d:'floor',area:/ramp/.test(id)?'ramp':'floor'};
 }
+// A flat wrestler is much wider than their root. Fit the entire landing
+// silhouette in the side aisle, rather than treating a floor root as proof
+// of clearance. Check projected apron/rail edges at each joint's depth.
+function throwLanding(side,depth,face,stature=1){
+ const preferred=clamp(depth+35,365,410);
+ let best=null;
+ for(const y of [preferred,375,390,405,420])for(const o of [267,277,287,297,307])for(const angle of [60,72,84]){
+  const r=arenaRoot(485+side*o,y,'flat',face,0,angle*side);
+  // Allow for a large wrestler, including the head and attire outlines.
+  const s=skeleton({...r,stature:Math.max(1.12,stature)}),pts=[
+   [s.head,8],[s.shoulder,8],[s.hip,7],...s.arms.flat().map(p=>[p,4]),...s.legs.flat().map(p=>[p,5])
+  ];
+  let clearance=Infinity;
+  for(const [p,pad] of pts){
+   const d=(p.y-11)/.45,apron=proj(side===1?704:266,d)[0],rail=proj(side===1?798:181,d)[0];
+   let gap=Math.min(side*(p.x-apron)-pad,side*(rail-p.x)-pad,p.y-proj(485,141)[1]-pad,proj(485,480)[1]-p.y-pad);
+   // Keep clear of the desk/timekeeper and the left-hand ring steps.
+   const obstacles=side===1?[[707,232,768,284]]:[[203,219,262,319],[248,390,279,428]];
+   for(const [x1,y1,x2,y2] of obstacles){
+    const corners=[proj(x1,y1),proj(x2,y1),proj(x1,y2),proj(x2,y2)];
+    const l=Math.min(...corners.map(q=>q[0]))-pad,rr=Math.max(...corners.map(q=>q[0]))+pad;
+    const top=proj(x1,y1)[1]-pad-4,bottom=proj(x2,y2)[1]+pad;
+    if(p.x>=l&&p.x<=rr&&p.y>=top&&p.y<=bottom)gap=Math.min(gap,-Math.min(p.x-l,rr-p.x,p.y-top,bottom-p.y));
+   }
+   clearance=Math.min(clearance,gap);
+  }
+  const score=Math.min(clearance,8)*5-Math.abs(y-preferred)*.035-Math.abs(angle-72)*.025;
+  if(!best||score>best.score)best={r,score,y,o};
+ }
+ return best;
+}
 function outsideChoreo(anim,event=null,lead=anim.lead){
  const n=anim.to;if(!n||anim.officiating)return anim;
  const start=anim.seq[0],fromA=arenaZone(start.a),fromD=arenaZone(start.d),isOutside=n.zone==='outside'||n.id==='roll_inside'||n.id==='os_count_tease';
@@ -2418,12 +2449,13 @@ function outsideChoreo(anim,event=null,lead=anim.lead){
   const av=prep(aa,'crouch'),dv=prep(dd,'grab');
   seq=[Ff(.22,av,dv,'','Attempt checked'),Ff(.52,prep(aa,rev?'sell':'guard'),prep(dd,rev?'elbow':'guard'),'','Block / reversal',actor),Ff(.78,prep(finishA,rev?'sell':'guard'),prep(finishD,rev?'guard':'sell'),'','Separate without landed attempt',actor)];
  }else if(id==='outside_toss'||id==='os_ropes_backdrop'){
-  const y=depth,back=id==='os_ropes_backdrop';
+  const y=depth,back=id==='os_ropes_backdrop',landing=throwLanding(side,y,back?side:-side,anim.statures?.d);
+  const floor=landing.r,airDepth=mix(y,landing.y,.56),airOffset=mix(247,landing.o,.45);
   if(back){
    const runner=(o,p,z=0,rot=0)=>at(o,y,p,side,z,rot);
-   seq=[Ff(.15,A(172,y,'guard'),runner(84,'run'),'','Wait beside ropes for charging opponent'),Ff(.32,A(177,y,'crouch'),runner(152,'run'),'','Duck beneath charge'),Ff(.47,A(183,y,'lift'),runner(190,'tuck',22,110),'body','Back body drop over shoulders'),Ff(.61,A(179,y,'lift'),runner(213,'inverted',34,180),'','Rotate above top rope'),Ff(.73,A(174,y,'guard'),runner(247,'fall',23,100),'','Arc out to floor'),Ff(.86,A(163,y,'guard'),runner(282,'flat'),'','Backdrop floor landing')];dur=1950;
+   seq=[Ff(.15,A(172,y,'guard'),runner(84,'run'),'','Wait beside ropes for charging opponent'),Ff(.32,A(177,y,'crouch'),runner(152,'run'),'','Duck beneath charge'),Ff(.47,A(183,y,'lift'),runner(190,'tuck',22,110),'body','Back body drop over shoulders'),Ff(.61,A(179,y,'lift'),runner(213,'inverted',34,180),'','Rotate above top rope'),Ff(.73,A(174,y,'guard'),at(airOffset,airDepth,'fall',side,23,100*side),'','Arc clear of apron'),Ff(.86,A(163,y,'guard'),floor,'','Backdrop floor landing')];dur=1950;
   }else{
-   seq=[Ff(.18,A(151,y,'grab'),D(184,y,'guard'),'upper-body','Drive opponent towards ropes'),Ff(.37,A(176,y,'grab'),D(195,y,'crouch',3),'upper-body','Load opponent against top strand'),Ff(.53,A(184,y,'lift'),D(211,y,'tuck',24,25),'upper-body','Heave over top rope'),Ff(.70,A(188,y,'spread'),D(247,y,'fall',21,65),'','Let go beyond ropes'),Ff(.84,A(170,y,'guard'),D(273,y,'flat'),'','Landing on ringside floor')];dur=1850;
+   seq=[Ff(.18,A(151,y,'grab'),D(184,y,'guard'),'upper-body','Drive opponent towards ropes'),Ff(.37,A(176,y,'grab'),D(195,y,'crouch',3),'upper-body','Load opponent against top strand'),Ff(.53,A(184,y,'lift'),D(211,y,'tuck',24,25),'upper-body','Heave over top rope'),Ff(.70,A(188,y,'spread'),at(airOffset,airDepth,'fall',-side,21,65*side),'','Let go clear of apron'),Ff(.84,A(170,y,'guard'),floor,'','Landing on ringside floor')];dur=1850;
   }
   Object.assign(finishA,seq.at(-1).a);Object.assign(finishD,seq.at(-1).d);
  }else if(id==='floor_regroup'){
@@ -2516,7 +2548,11 @@ function outsideChoreo(anim,event=null,lead=anim.lead){
   const q=last[key],zone=loc[key];
   if(arenaZone(q)===zone&&!(counter&&ringsideFailureSpecs[moveId]))Object.assign(target,copy(q));
   else if(arenaZone(target)!==zone)Object.assign(target,rigAt(zone,key==='a'?0:1));
-  if((event?.down===sideKey||(!event&&n.down===(rev?(key==='a'?'d':'a'):key)))&&!(diveFailureSpecs[moveId]&&rev&&matPose(target)))Object.assign(target,endPose(target,'flat'));
+  if((event?.down===sideKey||(!event&&n.down===(rev?(key==='a'?'d':'a'):key)))&&!(diveFailureSpecs[moveId]&&rev&&matPose(target))){
+   // Preserve the fitted diagonal floor silhouette through the destination
+   // keyframe; resetting rotation here would put the body back on the apron.
+   if(!((id==='outside_toss'||id==='os_ropes_backdrop')&&key==='d'&&matPose(target)))Object.assign(target,endPose(target,'flat'));
+  }
  }
  seq.push(Ff(1,finishA,finishD,phys?.grip||'','Actual destination',rev?'d':'a'));
  anim.seq=[start,...seq];anim.duration=dur;anim.outsideEnd=true;return anim;
@@ -3047,6 +3083,58 @@ function gripFor(anim,index){
  const grip={type,arm:actor.arms.indexOf(p.arm),targetArm,targetLeg};
  cache.keys.set(start,grip);return grip;
 }
+// Distance-driven gait shared by presentation routes and free graph motion.
+function gaitAngles(r,phase,weight,running=false,travelDirection=1,depthRatio=0,guarded=false){
+ const swing=travelDirection*Math.sin(phase),amp=(running?48:31)*(1-.30*depthRatio);
+ const leftRecovery=Math.max(0,Math.cos(phase)),rightRecovery=Math.max(0,-Math.cos(phase));
+ const arm=running?31:19,base=guarded?34:running?24:12,bend=guarded?57:running?49:16;
+ const targets={0:(running?19:5)*travelDirection+Math.sin(phase*2)*(running?2.5:1.5),
+  1:-base+arm*swing,2:-bend-(running?13:7)*leftRecovery,
+  3:base-arm*swing,4:bend+(running?13:7)*rightRecovery,
+  5:-amp*swing,6:(running?12:5)+leftRecovery*(running?67:40),
+  7:amp*swing,8:-(running?12:5)-rightRecovery*(running?67:40)};
+ for(const [i,a] of Object.entries(targets))r.angles[i]=mix(r.angles[i],a,weight);
+}
+// Add steps only to free upright travelling spans, never to contact,
+// impacts, deliberate aerial motion or authored selling.
+function graphLocomotion(anim,f,a,b,r,p){
+ if(anim.officiating||anim.to?.blockOf||a.contact||b.contact||r<=0||r>=1)return;
+ if(anim.impacts?.some(c=>c.t>=a.t&&c.t<=b.t))return;
+ const stage=(a.stage+' '+b.stage).toLowerCase();
+ if(/impact|landing|throw|slam|lift|hoist|dive|aerial|tumble|fall|recoil|sell|stagger|roll|climb|apron|top rope|count|cover|submission/.test(stage))return;
+ for(const side of ['a','d']){
+  const u=a[side],v=b[side],pose=f[side];
+  if(!standingPlant(u)||!standingPlant(v)||u.face!==v.face)continue;
+  const dx=v.x-u.x,dy=v.y-u.y,distance=Math.hypot(dx,dy);
+  if(distance<9)continue;
+  const span=(b.t-a.t)*anim.duration;
+  const running=/run|charge|sprint|rebound/.test(stage)||distance/Math.max(span,1)>.115;
+  const phase=(distance*p/(running?28:19))*Math.PI*2;
+  const ramp=Math.min(1,distance*p/5,distance*(1-p)/5);
+  const direction=Math.abs(dx)>Math.abs(dy)*.35&&dx*u.face<0?-1:1;
+  gaitAngles(pose,phase,ramp*ramp*(3-2*ramp)*.88,running,direction,Math.abs(dy)/distance,true);
+ }
+}
+// Translate safe open-ring clips as a pair, preserving their contact
+// geometry and real handover. Held exchanges inherit the previous
+// location, while free exchanges gradually travel across the canvas.
+function stageRingExchange(anim,index=0){
+ const n=anim.to,start=anim.seq[0];
+ if(!n||anim.officiating||anim.outsideEnd||anim.topEnd||anim.groundEnd||n.zone!=='standing'||!start)return;
+ if(/rope|corner|turnbuckle|apron|springboard|outside|floor|dive|aerial|top_|crowd|taunt|stall/.test(n.id+' '+anim.desc.clip))return;
+ if(!standingPlant(start.a)||!standingPlant(start.d))return;
+ const keys=anim.seq.slice(1),all=keys.flatMap(q=>[q.a,q.d]);
+ if(!all.length||all.some(q=>arenaZone(q)!=='ring'||Math.abs(q.x)>76||q.y< -43||q.y>30||q.z>6))return;
+ const first=keys[0],cx=(start.a.x+start.d.x)/2,cy=(start.a.y+start.d.y)/2;
+ const bx=(first.a.x+first.d.x)/2,by=(first.a.y+first.d.y)/2;
+ const free=!start.contact&&!first.contact;
+ const targetX=Math.sin(index*.57)*29,targetY=Math.sin(index*.41+1.2)*27;
+ const dx=clamp(cx-bx+(free?clamp(targetX-cx,-12,12):0),-85-Math.min(...all.map(q=>q.x)),85-Math.max(...all.map(q=>q.x)));
+ const dy=clamp(cy-by+(free?clamp(targetY-cy,-13,13):0),-46-Math.min(...all.map(q=>q.y)),31-Math.max(...all.map(q=>q.y)));
+ if(Math.abs(dx)+Math.abs(dy)<.5)return;
+ anim.seq=[start,...keys.map(q=>({...q,a:{...copy(q.a),x:q.a.x+dx,y:q.a.y+dy},d:{...copy(q.d),x:q.d.x+dx,y:q.d.y+dy}}))];
+ gripSelections.delete(anim);
+}
 function at(anim,t){
  let i=1;while(i<anim.seq.length-1&&t>anim.seq[i].t)i++;
  const a=anim.seq[i-1],b=anim.seq[i],r=clamp((t-a.t)/(b.t-a.t)),p=ease(r),{q,strength,same}=contactAt(anim,a,b,p);
@@ -3069,6 +3157,7 @@ function at(anim,t){
  }
  // Plant only a foot grounded at nearly the same point in both keys.
  sellRecovery(anim,f,a,b,r,lag);
+ graphLocomotion(anim,f,a,b,r,p);
  // Attach identity-specific proportions before reaction/IK and plant
  // targets. Never mutate the shared authored keyframes.
  if(anim.statures){f.a=sizedPose(f.a,anim.statures.a);f.d=sizedPose(f.d,anim.statures.d);}
@@ -3506,6 +3595,68 @@ function makePortraitHead(pixels){
  for(let i=0;i<pixels.length;i++){const p=pixels[i];if(p<0)continue;const j=i*4;out.data[j]=p>>16;out.data[j+1]=(p>>8)&255;out.data[j+2]=p&255;out.data[j+3]=255;}
  g.putImageData(out,0,0);return c;
 }
+// Front portrait pixels cannot simply be mirrored to show a rear head.
+// Keep the known hairstyle/mask and sample a crown swatch once, at load,
+// for people whose portrait provides the only reliable hair colour.
+function portraitRearProfile(pixels,look){
+ if(!Array.isArray(pixels)||![36*40,20*22].includes(pixels.length))return null;
+ const w=pixels.length===36*40?36:20,h=pixels.length/w,skin=look?.skin;
+ if(!/^#[0-9a-f]{6}$/i.test(skin||''))return null;
+ const rgb=[1,3,5].map(i=>parseInt(skin.slice(i,i+2),16)),bins=new Map();
+ let total=0,skinLike=0;
+ for(let y=Math.floor(h*.05);y<Math.ceil(h*.30);y++)for(let x=Math.floor(w*.30);x<Math.ceil(w*.70);x++){
+  const p=pixels[y*w+x];if(p<0||!Number.isInteger(p))continue;
+  const c=[p>>16&255,p>>8&255,p&255],distance=Math.hypot(...c.map((v,i)=>v-rgb[i]));
+  total++;if(distance<48){skinLike++;continue;}
+  const brightness=(c[0]+c[1]+c[2])/3;
+  if(brightness<14||brightness>235)continue;
+  const k=c.map(v=>Math.floor(v/32)).join(','),q=bins.get(k)||{n:0,sum:[0,0,0]};
+  q.n++;c.forEach((v,i)=>q.sum[i]+=v);bins.set(k,q);
+ }
+ const best=[...bins.values()].sort((a,b)=>b.n-a.n)[0];
+ if(total&&skinLike/total>.78&&!look?.id)return {style:'bald'};
+ if(!best||best.n<Math.max(5,total*.16))return null;
+ return {hair:'#'+best.sum.map(v=>Math.round(v/best.n).toString(16).padStart(2,'0')).join('')};
+}
+// Presentation-only direction: use the actual resolved floor depth, not
+// the left/right mirror flag. Flat grounded bumps retain their authored
+// face-up appearance rather than turning the victim's face into hair.
+function actionHeadView(s,target,previous='front'){
+ if(!target)return 'front';
+ if(s.r.z<=2&&matPose(s.r))return 'front';
+ const dx=target.x-s.ground.x,dy=s.ground.y-target.y;
+ const threshold=Math.max(3,Math.min(10,Math.abs(dx)*.18));
+ if(dy>threshold)return 'back';
+ if(dy< -threshold||Math.abs(dy)<threshold*.45)return 'front';
+ return previous;
+}
+function paintRearHead(s,look=null,side='w',manager=false){
+ const skin=look?.skin||(manager?'#c59a77':side==='w'?'#c99976':'#b47c5c');
+ const tones=skinLighting(skin),hair=look?.rearProfile?.hair||look?.hair||(side==='w'?'#443026':'#27242a');
+ const style=look?.rearProfile?.style||look?.hairStyle||'crop',mask=look?.mask,gear=look?.base||(side==='w'?'#b99447':'#4f769e'),edge='#24222a';
+ const theta=Math.atan2(s.head.x-s.shoulder.x,-(s.head.y-s.shoulder.y)),p=look?.physique;
+ ctx.save();ctx.translate(Math.round(s.head.x),Math.round(s.head.y));ctx.rotate(theta);ctx.scale(s.r.face*(p?.headWidth||16)/16,(p?.headHeight||18)/18);
+ // Long styles extend down over the neck, behind the ears.
+ if(['long','waves','braids','ponytail'].includes(style)){
+  if(style==='ponytail'){ellipse(0,6,2.5,5,hair);line(0,2,0,5,shade(hair,-20),1.5);}
+  else{ellipse(0,2,6,8.5,edge);ellipse(0,2,5.4,8,hair);}
+ }
+ ellipse(0,0,6,7.1,edge);ellipse(0,.6,5.1,6.1,tones.base);
+ ellipse(-5,0,1.15,1.8,tones.shadow);ellipse(5,0,1.15,1.8,tones.mid);
+ if(mask){
+  ellipse(0,-.7,5.3,5.9,gear);line(0,-6,0,4,shade(gear,-28),.8);
+  line(-2,1,2,1,look?.trim||shade(gear,28),.7);line(-2,3,2,3,look?.trim||shade(gear,28),.7);
+ }else if(style!=='bald'){
+  const buzz=style==='buzz',curl=['afro','curly'].includes(style);
+  ellipse(0,-1.7,curl?6:5.3,curl?6:5.1,hair);
+  poly([[-5,-2],[5,-2],[4,2],[2,3],[-2,3],[-4,2]],hair);
+  if(buzz){line(-3,-3,3,-3,shade(hair,22),.7);}
+  else{line(-3,-4,2,-5,shade(hair,25),.75);line(-2,-1,3,-2,shade(hair,13),.7);}
+  if(['mohawk','topknot','spikes'].includes(style)){rect(-1.5,-9,3,5,hair);if(style==='topknot')ellipse(0,-8,3,2.4,hair);}
+  if(style==='braids')for(const x of [-3,0,3])line(x,-2,x,8,shade(hair,-24),.8);
+ }else ellipse(-1,-2,3.4,3.5,tones.mid);
+ line(-2,5,2,5,tones.shadow,.65);ctx.restore();
+}
 function paintPortraitHead(s,look){
  if(!look?.portraitHead)return false;
  const theta=Math.atan2(s.head.x-s.shoulder.x,-(s.head.y-s.shoulder.y));
@@ -3556,6 +3707,10 @@ function torsoAnatomy(s,p,tones,covered,cut,gear){
  const patch=(pts,color)=>poly(pts.map(([t,x])=>{const q=point(t,x);return [q.x,q.y]}),color);
  const w=p.waist*.5,ch=p.shoulder*.5,sign=nx<0?-1:1;
  const naked=!covered&&cut!=='singlet'&&cut!=='twoPiece';
+ if(s.r.actorView==='back'&&naked){
+  for(const d of [-1,1])patch([[.88,d*ch*.17],[.91,d*ch*.76],[.60,d*ch*.57],[.42,d*w*.23]],d===sign?tones.shadow:tones.mid);
+  patch([[.89,-.55],[.89,.55],[.37,.35],[.37,-.35]],tones.shadow);return;
+ }
  // Side planes lend volume to the ribcage under skin or close-fitting gear.
  if(cut==='singlet'){
   patch([[.43,sign*w*.78],[.68,sign*ch*.82],[.93,sign*ch*.84],[.93,sign*ch*.50],[.64,sign*w*.37]],shade(gear,-16));
@@ -3857,7 +4012,11 @@ function manager(s,look,options={}){
  patch([[.08,w*.88],[.94,ch*.91],[.94,ch*.53],[.30,w*.59]],jacket.shadow);
  patch([[.15,-w*.79],[.92,-ch*.88],[.92,-ch*.58],[.35,-w*.49]],jacket.light);
  const closed=cut==='mandarin'||cut==='shirt'||cut==='leather'||cut==='plaid';
- if(cut==='roll'){
+ if(s.r.actorView==='back'){
+  clothMark(f,.93,-ch*.38,.93,ch*.38,jacket.deep,.9);
+  clothMark(f,.12,0,.86,0,jacket.shadow,.7);
+  for(const d of [-1,1])clothMark(f,.79,d*w*.31,.94,d*ch*.82,jacket.light,.65);
+ }else if(cut==='roll'){
   patch([[.94,-ch*.46],[.94,ch*.46],[.61,w*.30],[.61,-w*.30]],trim);
   clothMark(f,.85,-ch*.36,.85,ch*.36,shade(trim,-24),.75);
   clothMark(f,.73,-w*.27,.73,w*.27,shade(trim,22),.65);
@@ -3877,11 +4036,12 @@ function manager(s,look,options={}){
   for(const t of [.16,.31,.46,.61])clothMark(f,t,-w*.65,t,w*.65,shade(base,-28),.65);
   for(const d of [-1,1])clothMark(f,.12,d*w*.45,.69,d*ch*.44,shade(base,28),.65);
  }
- if(cut!=='leather')for(const t of [.22,.37]){const q=f(t,.4);ellipse(q.x,q.y,.55,.55,jacket.deep);}
- if(look.attire?.accessory==='chain'||look.attire?.accessory==='gold')clothMark(f,.92,-ch*.30,.79,0,'#c9a563',.85);
+ if(s.r.actorView!=='back'&&cut!=='leather')for(const t of [.22,.37]){const q=f(t,.4);ellipse(q.x,q.y,.55,.55,jacket.deep);}
+ if(s.r.actorView!=='back'&&(look.attire?.accessory==='chain'||look.attire?.accessory==='gold'))clothMark(f,.92,-ch*.30,.79,0,'#c9a563',.85);
  leg(s.legs[1],false);arm(s.arms[1],false);
  contourSegment(s.shoulder,s.head,4.5,'lower',skin,false,1);
- if(!paintPortraitHead(s,look)){
+ if(s.r.actorView==='back')paintRearHead(s,look,'w',true);
+ else if(!paintPortraitHead(s,look)){
   const angle=Math.atan2(s.head.x-s.shoulder.x,-(s.head.y-s.shoulder.y));
   ctx.save();ctx.translate(s.head.x,s.head.y);ctx.rotate(angle);ctx.scale(s.r.face,1);
   ellipse(0,0,6.1,7.2,'#2d292d');ellipse(0,.5,5.1,6.2,skin.base);
@@ -3985,7 +4145,7 @@ function wrestler(s,side,look=null,name=null,options={}){
  torsoAnatomy(s,p,tones,covered,cut,gear);
  wrestlingCloth(s,p,gear,trim,cut,covered,details);
  const pattern=look?.attire?.pattern;
- if(pattern&&pattern!=='seam'){
+ if(pattern&&pattern!=='seam'&&s.r.actorView!=='back'){
   const a=full?between(s.hip,s.shoulder,.65):between(s.hip,s.shoulder,.20),dx=s.shoulder.x-s.hip.x,dy=s.shoulder.y-s.hip.y,len=Math.hypot(dx,dy)||1,nx=-dy/len,ny=dx/len,span=(full?shoulderWidth:waistWidth)*.32;
   if(pattern==='motif')ellipse(a.x,a.y,1.4,1.4,trim);
   else if(pattern==='stripe')torso(V(a.x-nx*span,a.y-ny*span),V(a.x+nx*span,a.y+ny*span),trim,1);
@@ -3995,7 +4155,8 @@ function wrestler(s,side,look=null,name=null,options={}){
  contourSegment(s.shoulder,s.head,p.neck,'lower',tones,false,1);
  // Draw face, hair and mask in the head's local coordinate system, so
  // these features rotate with the wrestler rather than the camera.
- if(!paintPortraitHead(s,look)){
+ if(s.r.actorView==='back')paintRearHead(s,look,side);
+ else if(!paintPortraitHead(s,look)){
  const theta=Math.atan2(s.head.x-s.shoulder.x,-(s.head.y-s.shoulder.y));
  ctx.save();ctx.translate(Math.round(s.head.x),Math.round(s.head.y));ctx.rotate(theta);ctx.scale(s.r.face,1);
  const style=look?.hairStyle||'crop';
@@ -4021,10 +4182,7 @@ function presentationFrame(x,y,pose,face,step=0,z=0,gait=null,stature){
  if(gait&&gait.weight>0){
   // One cycle per travelled stride, with alternating recovery knees and
   // arm swing. Fade into the actual stance at either end of the path.
-  const phase=gait.phase,amp=pose==='run'?42:29,swing=Math.sin(phase),lift=Math.cos(phase);
-  const targets={1:-17-24*swing,3:17-24*swing,5:-amp*swing,6:Math.max(0,lift)*45,7:amp*swing,8:-Math.max(0,-lift)*45};
-  for(const [i,a] of Object.entries(targets))r.angles[i]=mix(r.angles[i],a,gait.weight);
-  r.angles[0]=mix(r.angles[0],pose==='run'?18:5,gait.weight);
+  gaitAngles(r,gait.phase,gait.weight,pose==='run',gait.direction??1,gait.depthRatio??0,pose==='guard');
  }else if(step){r.angles[5]=step*9;r.angles[6]=Math.max(0,-step)*9;r.angles[7]=-step*9;r.angles[8]=-Math.max(0,step)*9;r.angles[1]=-17-step*7;r.angles[3]=17-step*7;}
  // Distinct post-match gestures use the same skeleton and sprite painter.
  const gesture=Math.max(0,Math.min(1,gait?.gesture??1)),wave=Math.sin(gesture*Math.PI*4);
@@ -4117,11 +4275,7 @@ function auditInBatches(){
  function batch(){try{const end=performance.now()+6;let result;do{result=job.next();if(result.done)return;}while(performance.now()<end);setTimeout(batch,0);}catch(e){fail(e);}}
  setTimeout(batch,0);
 }
-window.RingAnimationLab={descriptor,build,at,hitStopTime,hitStopActive,hitStopPlan,cuePlaybackTime,impactFX,paintImpactFX,audit,skeleton,contactSolve,resolveFrame,wrestler,manager,referee,contactShadowSpec,paintContactShadow,paintRingShadows,paintArenaAmbient,paintMatLighting,paintCRT,setCRT,crtOn,refereeSignalPose,makePortraitHead,paintPortraitHead,presentationFrame,bridgePose,handoverStart,pinKind,pinFrames,impactCues,fatiguePose,matPose,outsideChoreo,topChoreo,arenaZone,environmentFrame,R,neutral};
-// Shared scene painter for the four-person tag broadcast, kept out of the export
-// list above so renderer additions on main never conflict with it. Existing lab
-// playback keeps its own scene and animation loop.
-Object.assign(window.RingAnimationLab,{scene(match){M=match;audience=seating(M);},backdrop,frontRopes});
+window.RingAnimationLab={descriptor,build,at,hitStopTime,hitStopActive,hitStopPlan,cuePlaybackTime,impactFX,paintImpactFX,audit,skeleton,contactSolve,resolveFrame,wrestler,manager,referee,contactShadowSpec,paintContactShadow,paintRingShadows,paintArenaAmbient,paintMatLighting,paintCRT,setCRT,crtOn,refereeSignalPose,makePortraitHead,paintPortraitHead,portraitRearProfile,actionHeadView,stageRingExchange,presentationFrame,bridgePose,handoverStart,pinKind,pinFrames,impactCues,fatiguePose,matPose,outsideChoreo,topChoreo,arenaZone,environmentFrame,R,neutral};
 let drawRequest=null;
 function requestDraw(){if(!document.hidden&&drawRequest===null)drawRequest=requestAnimationFrame(draw);}
 function draw(now){
@@ -4130,6 +4284,7 @@ function draw(now){
  const poseProgress=anim?hitStopTime(anim,progress):progress;
  const f=anim?at(anim,poseProgress):neutral(),resolved=resolveFrame(f,anim?.desc.clip),{a,d,residual:err}=resolved;backdrop(now,null,softenEnvironment(environmentFrame(anim,f,resolved,poseProgress)));
  const fx=impactFX(anim,progress,!!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);paintImpactFX(fx,'mat');
+ a.r={...a.r,actorView:actionHeadView(a,d.ground)};d.r={...d.r,actorView:actionHeadView(d,a.ground)};
  const lead=anim?.lead||'w';const arr=[{s:a,side:lead},{s:d,side:other(lead)}].sort((a,b)=>a.s.ground.y-b.s.ground.y);
  const inside=q=>arenaZone(q.s.r)==='ring';
  for(const q of arr)paintContactShadow(q.s);
@@ -4138,6 +4293,9 @@ function draw(now){
  if(anim){$('stage').textContent=f.stage;$('elapsed').textContent=(anim.duration*progress/1000).toFixed(2)+' s';$('scrub').value=String(Math.round(progress*1000));$('contact').textContent=f.contact?'Contact target: '+f.contact+' · '+(f.contact==='strike'?'nearest limb distance ':'reach residual ')+err.toFixed(1)+' px (raw '+resolved.raw.toFixed(1)+')'+(err>2?' — review':''):'No active contact constraint';}
  if(playing)requestDraw();
 }
+// Shared scene painter for the four-person tag broadcast. Kept well away from the
+// export list so renderer additions on main never conflict with it.
+Object.assign(window.RingAnimationLab,{scene(match){M=match;audience=seating(M);},backdrop,frontRopes});
 if(auditOnly)return window.RingAnimationLab;
 setCRT(new URLSearchParams(window.location.search).get('crt')!=='0');
 if(live){window.OfficeRingLabLive(window.RingAnimationLab,fail);return;}
