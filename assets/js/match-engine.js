@@ -368,6 +368,59 @@ function gearPlan(o){
  const brown={};for(const side of ['w','f'])if(lines.some(l=>l.startsWith(o[side].short+' comes out in the brown trunks')))brown[side]=true;
  return {gear:gear||null,contrast:flags.gearContrast||choice('same_gear')||null,knock:knock||null,part:flags.knockPart||(knock?'lower back':null),brown};
 }
+// Derive the visual prop from the signed, already-resolved entrance story.
+ // Legacy sheets use their recorded narration; no second random roll.
+ function entrancePropPlan(o){
+  const result={},flag=o.sheet?.flags?.entranceStunt;
+  const rules=[
+   ['jury',/bingo jury|women from the bingo/],['clock',/clocking-in machine/],
+   ['cards',/cue cards/],['clay_belt',/pottery class/],['bar_cart',/tiny bar|wheels the bar/],
+   ['bell',/rings the brass bell/],['stone',/huge round stone|carries the stone/],
+   ['masks',/little lucha masks|throws all thirty masks/],['mic',/takes the microphone/],
+   ['pawns',/eight pawns/],['spanner',/with a spanner|tightens the last turnbuckle/],
+   ['trainees',/five trainees|four trainees bump|blows the whistle/],['letter',/brown envelope/],
+   ['dog',/Hammer|night watchman’s (?:dog|Alsatian)/],['umbrella',/under (?:a black|the) umbrella/],
+   ['stopwatch',/steward times it|timekeeper.*splits|timekeeper calls forty-two/],
+   ['pallet',/pallet truck/],['hymn',/parish hymn board/],['pony',/Shetland pony/],
+   ['phone',/ringing phone/],['flint',/strikes flint|strikes the flint/],
+   ['static',/Van de Graaff generator/],['invoice',/itemised invoice/],['padlock',/pick(?:s)? a padlock|pick the padlock/],
+   ['bag',/kit bag|front doors from the car park/],['script',/tears a script|tear the script/],
+   ['pencil',/carpet-tube pencil/],['tellies',/wall of twelve (?:rescued|old) tellies/],
+   ['steps',/four trainees (?:carrying|with) the ring steps/],['compass',/compass bearing/],
+   ['lamp',/standard lamp/],['double',/double in (?:matching )?silver lapels/],
+   ['notice',/“Seized” notice/],['deck',/cut the deck|offers the deck/],
+   ['cushion',/velvet cushion/],['children',/bowing children|Saturday class’s guard/],
+   ['globe',/papier-mâché globe/],['whistle',/guard’s whistle|Last Train is delayed/],
+   ['foam',/adds the catalyst/],['hi_vis',/in hi-vis/],['boxes',/wall of (?:stacked cardboard )?boxes/],
+   ['choir',/community choir|Legion choir|three men from the Legion/],['witness',/witness from the bowls club/],
+   ['deckchair',/strapped into a deckchair/],['clapper',/clapperboard/],['scales',/bathroom scales/],
+   ['coat',/pinstripe coat|turn the coat inside out/],['skip_rope',/skips (?:rope|down the aisle)/],
+   ['scorecards',/scorecards read|front row holds up nine/],['clipboard',/clipboard/],
+   ['fairy',/fairy-light jacket|jacket of cyan fairy lights/],['timer',/sand timer/],['contract',/clause fourteen/],
+   ['gavel',/“All rise”/],['hod',/old hod|walks out with the hod/],['notebook',/little black notebook/],
+   ['stop_go',/stop-go board/],['flipchart',/flipchart/],['bugle',/Legion bugler/],
+   ['carpet',/red carpet/],['crier',/town crier/],['chair',/folding chair/],
+   ['ice',/bucket of ice/],['bmx',/nephew’s BMX/],['badger',/leisure centre badger/],
+   ['conga',/leads a conga|starts a conga/],['flask',/tartan flask/],['pigeon',/racing pigeon/],
+   ['standard',/Legion standard/],['measure',/builder’s tape|measures the ring/],
+   ['inspection',/stands for inspection/],['intro_card',/introduced from a typed card|hands over a typed introduction/],
+   ['banner',/niece’s homemade banner|burst through the banner/],['flapjacks',/flapjacks/],
+   ['handbell',/behind a (?:tolling|ringing) handbell/],['ladder',/preaches from a stepladder|climbs a stepladder/],
+   ['shirts',/lad flogs T-shirts|lad flogging T-shirts/],['litter',/on a litter/],
+   ['chain',/holding a length of chain|with a chain/],['scooter',/mobility scooter/],
+   ['diagram',/laminated diagram|attempts to show a slideshow/],['stickers',/hands out.*stickers/],
+   ['watering',/blesses the front row with a watering can/]
+  ];
+  const classify=(line,side,ok)=>{
+   const r=rules.find(([,re])=>re.test(line));if(!r)return;
+   const kind=r[0],failed=ok===false;
+   const persist=kind==='dog'?/sits at ringside/.test(line):kind==='pigeon'?/lighting rig/.test(line):['stone','flipchart','timer','cushion'].includes(kind)||kind==='notice'&&!failed||kind==='badger'&&/stuck/.test(line);
+   result[side]={kind,ok:ok??null,persist:!!persist};
+  };
+  if(flag?.line&&['w','f'].includes(flag.side))classify(flag.line,flag.side,flag.ok);
+  for(const line of o.sheet?.entrance||[]){const side=['w','f'].find(s=>line.startsWith(o[s].short+' '));if(side&&!result[side])classify(line,side,null);}
+  return result;
+ }
 function create(o){
  const gear=gearPlan(o);
  const r=mulberry(o.seed||Date.now());
@@ -399,6 +452,7 @@ function create(o){
  M.lightingPlan=lightingPlan(o);
  M.ringPlan=ringPlan(o);
  M.gearPlan=gear;
+ M.entranceProps=entrancePropPlan(o);
  M.story=Psy.make(M);
  if(gear.knock==='sell')M.story.target=gear.part==='left hamstring'?'left knee':gear.part;
  if(gear.knock==='around'||gear.knock==='rest')M.riskMul*=.7;

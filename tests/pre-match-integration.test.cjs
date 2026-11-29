@@ -429,3 +429,25 @@ console.log('PASS pre-match integration: '+bouts+' matched generated-sheet bouts
  const planned=create(selling,12171);
  assert.equal(planned.graph.targets.w,'left knee');
 }
+
+// Entrance objects follow the already-resolved story and do not modify match RNG.
+{
+ const baseline=signed('story',8,'win_clean','entrance-props-baseline'),normal=play(create(baseline,12171));
+ for(const [side,kind,ok,persist,line] of [
+  ['w','dog',true,true,worker.short+' walks out with a huge, calm dog called Hammer, who sits at ringside and stares at the opponent all match without blinking.'],
+  ['w','dog',false,false,worker.short+' walks out with Hammer the dog. Hammer finds the raffle table.'],
+  ['f','clay_belt',false,false,opponent.short+' is walked out by the pottery class. The clay belt snaps in half on the ring steps.'],
+  ['w','badger',false,true,worker.short+' comes out as the leisure centre badger and tries to whip the head off. It is stuck.'],
+  ['w','timer',true,true,worker.short+' sets a big sand timer on the apron.']
+ ]){
+  const data=JSON.parse(JSON.stringify(baseline));data.sheet.flags={...data.sheet.flags,entranceStunt:{side,ok,line}};data.sheet.entrance=[line];
+  const m=play(create(data,12171));
+  assert.equal(m.entranceProps[side].kind,kind);
+  assert.equal(m.entranceProps[side].ok,ok);
+  assert.equal(m.entranceProps[side].persist,persist);
+  assert.deepEqual(m.graph.events,normal.graph.events);
+  assert.equal(m.final.finishRoute,normal.final.finishRoute);
+ }
+ const legacy=JSON.parse(JSON.stringify(baseline));legacy.sheet.entrance=[worker.short+' walks out holding a length of chain and does nothing with it.'];
+ assert.equal(create(legacy).entranceProps.w.kind,'chain');
+}
