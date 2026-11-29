@@ -79,6 +79,7 @@ async function commentaryHeightAudit(page,name,viewport){
 
 async function journey(browser,name,viewport){
  const context=await browser.newContext({viewport});
+ await context.addInitScript(()=>{localStorage.setItem('office-match-display','original');});
  const page=await context.newPage(),errors=[];
  page.on('pageerror',e=>errors.push(e.message));
  try{
@@ -432,6 +433,8 @@ async function journey(browser,name,viewport){
   assert.equal(signedStructure.structure,'kings_road');
   assert.equal(signedStructure.valid,'editorial');
   assert.equal(signedStructure.finish,signedStructure.booked);
+  // This journey checks the retained original match display and its report.
+  // Select it before the career is opened (see context init above).
   // Exercise the real UI hand-off, not property ordering in a source string.
   for(let i=0;i<20;i++){
    if(await page.locator('#tv [data-pause]').count())break;
