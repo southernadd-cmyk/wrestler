@@ -1045,6 +1045,46 @@ function strikeAttempt(id){
 }
 // Suplex, power, neck, corner and running defences open on the attempted
 // move's own setup (its authored grip frame) instead of one shared family pose.
+// Use the actual attack's wind-up and striking limb, but stop short of
+// the landed impact. Blocks have no strike cue; reversals return the
+// forearm promised by the graph narration after the interception.
+function strikeDefenceFrames(n){
+ const id=n.blockOf||n.counterOf,orig=A[id],desc=descriptor(orig),attempt=core(desc.clip,desc.grip)||[];
+ const impact=attempt.findIndex(q=>q.contact==='strike');
+ if(impact<1)throw Error('No authored strike approach '+id);
+ const hit=attempt[impact],wind=attempt.slice(0,impact);
+ // The catalogue's rolling koppu is a rolling chop, not a kick.
+ const spec=id==='st_rolling_koppu'?{limb:'arm',label:'rolling chop'}:strikeAttempt(id),leg=spec.limb==='leg',head=spec.limb==='head';
+ const spin=/spinning|discus|rolling_koppu|spin_kick|roundhouse|enzuigiri/.test(id);
+ const airborne=/standing_dropkick|enzuigiri|knee_strike/.test(id);
+ const low=/leg_kick|gut_punch|body_kick|kneelift|side_kick/.test(id);
+ const double=/mongolian|double_chop/.test(id),overhead=/axe_kick|elbow_smash/.test(id);
+ const chop=/chop|palm|slap|backhand|throat_thrust|rolling_koppu/.test(id);
+ const q=(t,a,d,c,stage,owner='d',clip)=>({...F(t,a,d,c,stage),owner,...(clip?{contactClip:clip}:{})});
+ const guard=R(10,2,0,'guard',-1),outA=R(-28,0,0,'guard',1),outD=R(27,2,0,'guard',-1);
+ const prep=wind.map((f,i)=>q(.10+.20*(i+1)/wind.length,copy(f.a),copy(guard),f.contact==='wrist'?'wrist':'','Attempt: '+f.stage,'a'));
+ const incoming=copy(hit.a);incoming.x=Math.min(-8,incoming.x-3);
+ // A raised forearm or a low check intercepts without depicting a landed strike.
+ const blockPose=leg?(low?'crouch':'grab'):head?'grab':double?'ropeBrace':overhead?'grab':chop?'wrist':'guard';
+ const catchD=R(8,2,0,blockPose,-1);
+ if(leg){catchD.angles[1]=low?-55:-110;catchD.angles[2]=low?65:28;catchD.angles[3]=low?70:105;catchD.angles[4]=low?-45:-35;}
+ else if(double){catchD.angles[1]=-110;catchD.angles[2]=30;catchD.angles[3]=110;catchD.angles[4]=-30;}
+ else if(overhead||head){catchD.angles[1]=-145;catchD.angles[2]=45;}
+ else {catchD.angles[1]=chop?-95:-65;catchD.angles[2]=chop?20:55;}
+ const grip=leg?'leg':head?'head':'wrist';
+ const name=orig.name||spec.label;
+ const intercepted=q(.46,incoming,catchD,grip,(n.blockOf?'Intercept and block ':'Catch ')+name);
+ const recover=R(spin?-22:-18,spin?6:2,0,airborne?'halfKneel':low?'crouch':'guard',1,spin?25:0);
+ if(n.blockOf){
+  // Replant the kicking foot, finish the checked turn, or withdraw the arm.
+  const label=airborne?'Land without connecting':spin?'Finish checked rotation':leg?'Lower checked leg':head?'Pull head clear':'Withdraw intercepted arm';
+  return [...prep,intercepted,q(.69,recover,R(17,2,0,'guard',-1),'',label),q(.88,outA,outD,'','Both reset after block')];
+ }
+ const turn=R(-7,spin?5:1,0,low?'crouch':'sell',-1,spin?25:0);
+ const turnD=R(9,2,0,'wrist',-1);
+ const returnA=R(-8,1,0,'sell',1),returnD=R(7,2,0,'elbow',-1);
+ return [...prep,intercepted,q(.58,airborne?recover:turn,turnD,'','Turn attacker off line'),q(.72,returnA,returnD,'strike','Defender returns forearm','d','forearm'),q(.89,R(-29,3,0,'sell'),outD,'','Attacker recoils; defender in control')];
+}
 function defensiveFrames(n){
  const frames=familyDefenceFrames(n),kind=defenceType(n);
  // Submission/rest reversals start inside the attempted hold, locked.
@@ -1107,14 +1147,7 @@ function familyDefenceFrames(n){
  }
  if(kind==='suplex')return block?[q(.2,a('grab'),d('grab'),'upper-body','Attempt suplex grip','a'),q(.48,a('crouch'),d('halfKneel'),'upper-body','Hook leg and lower weight','a'),q(.82,a('grab'),d('guard'),'upper-body','Reset grip','a')]:[q(.18,a('lift'),r(4,'tuck',-1,1,8),'upper-body','Attempted lift','a'),q(.38,a('sell'),r(-21,'guard',1,3),'','Slip down behind'),q(.58,r(-10,'inverted',1,2,25,50),r(-20,'bridge',1,2),'rear-waist','Counter suplex'),q(.83,fall,r(-7,'bridge',1,5),'','Counter suplex landing')];
  if(kind==='neck')return block?[q(.2,a('headlock'),d('crouch'),'head','Attempted head grip','a'),q(.5,a('sell'),d('grab'),'','Push head grip away'),q(.84,guardA,guardD,'','Separate')]:[q(.2,a('headlock'),d('crouch'),'head','Attempted neck move','a'),q(.42,a('run'),d('crouch'),'','Push free and duck'),q(.62,r(5,'inverted',1,2,28,100),r(10,'lift',-1,2),'upper-body','Counter back body drop'),q(.83,r(33,'flat',1,7),guardD,'','Backdrop landing')];
- if(kind==='strike'){
-  // Show the strike that was actually attempted: a caught kick reads as a
-  // leg catch, a headbutt as a head grab, everything else as an arm.
-  const s=strikeAttempt(n.blockOf||n.counterOf),noun=s.limb==='leg'?'leg':s.limb==='head'?'head':'arm';
-  const back=s.limb==='head'?'headbutt':'elbow',backClip=s.limb==='head'?'headbutt':'forearm';
-  return block?[q(.20,a(s.pose),d('guard'),'','Incoming '+s.label,'a'),q(.48,a(s.pose),d('grab'),s.contact,'Intercept striking '+noun),q(.82,guardA,guardD,'',s.label[0].toUpperCase()+s.label.slice(1)+' blocked')]
-   :[q(.2,a(s.pose),d('grab'),s.contact,'Catch incoming '+noun),q(.42,r(-6,'sell',-1),d('wrist'),s.contact,'Turn attacker around'),{...q(.65,r(-9,'sell',1),d(back),'strike','Return '+backClip),contactClip:backClip},q(.85,r(-29,'sell'),guardD,'','Attacker recoils')];
- }
+ if(kind==='strike')return strikeDefenceFrames(n);
  if(kind==='ground'&&/kicks? .*away/.test(n.lines?.[0]||''))return [q(.18,r(-10,'kneel',1,3),r(8,'flat',-1,6),'','Attacker closes on grounded opponent','a'),q(.43,r(-8,'sell',1,3),r(8,'kick',-1,6),'strike','Grounded defender kicks attacker away'),q(.67,r(-26,'sell'),r(13,'plantHand',-1,6),'','Defender plants hand'),q(.85,guardA,guardD,'','Defender rises')];
  if(kind==='ground')return [q(.18,r(-10,'crouch',1,3),r(8,'flat',-1,6),'','Ground strike attempt','a'),q(.4,r(-1,'lowStrike',1,4,8),r(25,'sideDown',-1,8),'','Roll clear'),q(.65,r(1,'kneel',1,6),r(25,'plantHand',-1,8),'','Strike misses canvas'),q(.86,r(-13,'guard'),r(31,'guard',-1),'','Defender back up')];
  if(kind==='lucha')return block?[q(.2,r(-8,'tuck',1,1,12),d('guard'),'','Attempt acrobatic entry','a'),q(.48,r(-2,'spread',1,2,5),d('guard'),'','Defender stays upright'),q(.84,guardA,guardD,'','Land without contact')]:[q(.2,r(-4,'tuck',1,1,22),d('grab'),'','Attempt aerial entry','a'),q(.47,r(5,'flat',1,1,25),d('carry'),'body','Defender catches attacker'),q(.76,r(23,'flat',1,7),r(9,'kneel',-1,5),'','Counter slam landing'),q(.87,r(23,'flat',1,7),guardD,'','Defender in control')];
