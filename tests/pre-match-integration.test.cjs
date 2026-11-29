@@ -393,3 +393,19 @@ console.log('PASS pre-match integration: '+bouts+' matched generated-sheet bouts
  assert.equal(m.final.finishRoute,normal.final.finishRoute);
  assert.deepEqual(m.graph.events,normal.graph.events);
 }
+
+// Audience choices are staged at the intended moment and never change the
+// graph tape or booked winner. Old saves do not reroll Nan's gamble.
+{
+ const baseline=signed('story',8,'win_clean','audience-baseline'),normal=play(create(baseline,12171));
+ for(const [family,beat] of [['wave','family_wave'],['focus','show_sign'],['nan_tap','nan_tap'],['nan_heckle','nan_heckle']]){
+  const data=JSON.parse(JSON.stringify(baseline));data.sheet.flags={...data.sheet.flags,crowdFamily:family,crowdFilming:'stop',crowdHeckler:'ignore'};
+  const m=play(create(data,12171)),bell=m.log.findIndex(l=>l.kind==='bell');
+  const find=(role,b)=>m.log.findIndex(l=>l.crowdIncident?.role===role&&l.crowdIncident?.beat===b);
+  assert.ok(find('nan',beat)>=0&&find('nan',beat)<bell);
+  assert.ok(find('filmer','phone_off')<bell&&find('filmer','phone_second')>bell);
+  assert.ok(find('heckler','heckle_only')>bell);
+  assert.deepEqual(m.graph.events,normal.graph.events);
+  assert.equal(m.final.finishRoute,normal.final.finishRoute);
+ }
+}
