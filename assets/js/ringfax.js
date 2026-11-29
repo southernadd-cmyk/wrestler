@@ -666,6 +666,25 @@
     for(const e of desk.events){const rows=[];paragraphs(rows,e.text);if(extra.length+rows.length+1<=17)extra.push(item(''),...rows);}
     newsPages.push(extra);
    }
+   // The tag scene, only when this build runs a tag division and something happened.
+   const tagNews=(s.tagCircuit?.titleLog||[]).filter(x=>x?.week===absolute&&x.how==='match'&&x.to&&x.pid);
+   const tagBouts=(territory.lastResults?.week===absolute?territory.lastResults.tagMatches||[]:[])
+    .filter(m=>m?.winner&&m.a&&m.b&&Number.isFinite(m.stars)).slice().sort((x,y)=>y.stars-x.stars||String(x.id).localeCompare(String(y.id)));
+   if(tagNews.length||tagBouts.length){
+    const teamName=id=>s.tagTeams?.teams?.find(t=>t.id===id)?.name||'A tag team';
+    const tagPage=[item('TAG TEAM SCENE','yellow'),item('')];
+    if(tagNews.length){
+     tagPage.push(item(' NEW TAG CHAMPIONS','cyan'));
+     for(const x of tagNews.slice(0,2))paragraphs(tagPage,(x.name||teamName(x.to))+' now hold the '+promotionName(x.pid)+' tag team titles.','white');
+     tagPage.push(item(''));
+    }
+    if(tagBouts.length){
+     const m=tagBouts[0],loser=m.winner===m.a?m.b:m.a;
+     tagPage.push(item(' TAG MATCH OF THE WEEK','cyan'));
+     paragraphs(tagPage,teamName(m.winner)+' beat '+teamName(loser)+' ('+m.stars.toFixed(2)+' stars).');
+    }
+    newsPages.push(tagPage);
+   }
    add(102,'CIRCUIT NEWS',newsPages.flat(),newsPages.length>1?newsPages:null);
   }
   // The Offers screen owns contracts. Ringfax covers opinion, not transactions.

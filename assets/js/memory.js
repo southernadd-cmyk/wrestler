@@ -220,24 +220,32 @@
   if(!c||!fin||!G.S)return result;
   const m=state();if(m.processed[c.id])return result;
   m.processed[c.id]=true;
-  const w=worker(c.wid),f=G.F(c.rid),p=G.P(c.pid);
-  if(!w||!f||!p){G.save();return result}
-  const chosen=incident(c,fin,w,f);
+  const f=G.F(c.rid),p=G.P(c.pid);
+  // Every member of your team remembers the night from their own view of it. Only
+  // the wrestler legal at the bell received the ringside calls and the finish.
+  const tag=G.isTag?.(c);
+  const people=tag?c.sides.w.members.map(id=>[worker(id),id===c.wid?{...fin,...(fin.members?.[id]||{})}:
+   {...fin,...(fin.members?.[id]||{}),resent:false,refused:false,ignored:0,script:null}]):[[worker(c.wid),fin]];
+  if(!people[0][0]||!f||!p){G.save();return result}
+  for(const [w,own] of people){
+  if(!w)continue;
+  const chosen=incident(c,own,w,f);
   if(chosen){
    const entry=remember(w.id,chosen.kind,chosen.text,f.id,chosen.shift,chosen.rivalShift,c.id);
    if(entry){
     const notice='Memory: '+entry.text;
     result.push({text:notice,tone:Math.sign(chosen.shift)});
-    const h=G.S.history.find(x=>x.wid===w.id&&x.rid===f.id&&x.season===G.S.season&&x.week===G.S.week);
+    const h=tag?G.S.history.find(x=>x.cid===c.id):G.S.history.find(x=>x.wid===w.id&&x.rid===f.id&&x.season===G.S.season&&x.week===G.S.week);
     if(h){h.notes??=[];h.notes.push(notice)}
     const recent=G.S.inbox.some(x=>x.dtype==='office_debrief'&&x.week===G.S.week&&x.season===G.S.season)
       ||(chosen.kind!=='hurt'&&chosen.kind!=='rebellion'&&Number.isFinite(m.lastConversation[w.id])&&week()-m.lastConversation[w.id]<3);
     if(chosen.prompt&&!recent){
-     const msg=conversation(c,fin,w,f,p,entry);
+     const msg=conversation(c,own,w,f,p,entry);
      G.S.inbox.unshift(msg);G.S.inbox=G.S.inbox.slice(0,60);m.lastConversation[w.id]=week();
      result.push({text:w.short+' wants to speak with you. A post-match decision is waiting in the inbox.',tone:0});
     }
    }
+  }
   }
   G.save();return result;
  });

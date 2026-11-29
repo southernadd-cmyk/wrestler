@@ -13,7 +13,7 @@ let openMsg=null,pick={},selOffer=null,selFree=null,night=null,toastT=0;
 let inboxFilter='all',stableFilter='all',stableQuery='',scoutQuery='',scoutStyle='all',scoutBudget='all',shortlist=[],scoutFiltersOpen=false;
 let identityMode='new',identityPortrait=0,newCareerApproved=false;
 let commentaryView='all'; // local view only: never changes match or commentary generation
-const MATCH_DISPLAY_KEY='office-match-display';
+const MATCH_DISPLAY_KEY=window.OfficePreviewNamespace==='tagteams'?'office-tagteams-match-display':'office-match-display';
 function readMatchDisplay(){try{return localStorage.getItem(MATCH_DISPLAY_KEY)==='original'?'original':'beta';}catch(e){return 'beta';}}
 let matchDisplay=readMatchDisplay();
 function setMatchDisplay(value){if(!['beta','original'].includes(value))return false;matchDisplay=value;try{localStorage.setItem(MATCH_DISPLAY_KEY,value);return true;}catch(e){return false;}}
@@ -100,7 +100,7 @@ function booksChart(){
 // Every match the stable worked this season, by week and wrestler.
 function seasonChart(){
  const s=S(),h=(s.seasonResults||s.history).filter(x=>x.season===s.season);if(!h.length)return chartEmpty('Ratings for this season appear here as the stable works.');
- const by={};for(const m of h.slice().sort((a,b)=>a.week-b.week))(by[m.wid]??={name:m.name||G.W(m.wid)?.name||m.wid,pts:[]}).pts.push([m.week,m.stars,`W${m.week} ${m.name||G.W(m.wid)?.name||m.wid} v ${m.foe||'opponent'}: ${starsText(m.stars)||'DUD'}`]);
+ const by={};for(const m of h.slice().sort((a,b)=>a.week-b.week))(by[m.format==='tag'?'tag:'+m.teamId:m.wid]??={name:m.name||G.W(m.wid)?.name||m.wid,pts:[]}).pts.push([m.week,m.stars,`W${m.week} ${m.name||G.W(m.wid)?.name||m.wid} v ${m.foe||'opponent'}: ${starsText(m.stars)||'DUD'}`]);
  const lines=Object.values(by).map((l,i)=>({pts:l.pts,col:CH_COLS[i%CH_COLS.length],label:l.name.split(' ').slice(-1)[0],dots:true}));
  const avg=h.reduce((t,m)=>t+m.stars,0)/h.length;
  return chart({h:120,x:[.5,16.5],y:[0,5],lines,yTicks:[[0,'0'],[1,'1'],[2,'2'],[3,'3'],[4,'4'],[5,'5★']],xTicks:[1,4,8,12,16].map(k=>[k,'W'+k]),
@@ -265,12 +265,12 @@ function th(key,k,label,cls=''){
 /* ---------- navigation ---------- */
 const NAV=[
  ['Office',[['desk','Desk'],['inbox','Inbox'],['objectives','Objectives']]],
- ['Roster',[['squad','Your stable'],['training','Training'],['scouting','Free agents'],['stables','Rival stables']]],
+ ['Roster',[['squad','Your stable'],['tagteams','Tag teams'],['training','Training'],['scouting','Free agents'],['stables','Rival stables']]],
  ['Bookings',[['offers','Offers'],['fixtures','Fixtures']]],
- ['Territory',[['pyramid','Card ladder'],['sheets','Booking sheets'],['promoters','Promoters'],['rivalries','Rivalries'],['results','Results'],['ringfax','Ringfax']]],
+ ['Territory',[['pyramid','Card ladder'],['tagpyramid','Tag divisions'],['sheets','Booking sheets'],['promoters','Promoters'],['rivalries','Rivalries'],['results','Results'],['ringfax','Ringfax']]],
  ['Game',[['game','Settings & saves']]]
-];
-const SECTION_OF={profile:'squad',record:'promoters'};
+].map(([group,items])=>[group,window.OfficeTagTeams?items:items.filter(([id])=>id!=='tagteams'&&id!=='tagpyramid')]);
+const SECTION_OF={profile:'squad',record:'promoters',tagmatch:'tagteams',tagpyramid:'pyramid'};
 const PHONE_WIDTH=720;
 const phoneLayout=()=>innerWidth<=PHONE_WIDTH;
 const PHONE_LABELS={desk:'Desk',squad:'Your stable',pyramid:'Card ladder',game:'Settings & saves'};
@@ -295,8 +295,9 @@ function histMove(dir){
  if(!from.length)return;to.push(route);route=from.pop();render(true);
 }
 
+const careerMatchCount=s=>s.history.length+(window.OfficeTagBookings?.results(s)||[]).filter(r=>!s.history.some(h=>h.cid===r.id)).length;
 function renderChrome(){
- const s=S(),need=G.pending().length,cards=s.card.length,unread=s.inbox.filter(m=>!m.read).length;
+ const s=S(),need=G.pending().length,cards=s.card.length+(window.OfficeTagBookings?.pending(s).length||0),unread=s.inbox.filter(m=>!m.read).length;
  const headerIdentity=$('#headerIdentity'),identityKey=JSON.stringify(G.normaliseIdentity(s.identity));
  if(headerIdentity.dataset.identity!==identityKey){headerIdentity.innerHTML=identityCard(true);headerIdentity.dataset.identity=identityKey;}
  $('#readouts').innerHTML=`<div class="ro"><small>Season ${s.season}</small><b>Week ${s.week} of 16</b></div><div class="ro"><small>Bank</small><b class="${s.cash<0?'neg':''}">${money(s.cash)}</b></div><div class="ro"><small>Reputation</small><b>${s.rep}</b></div><div class="ro"><small>Meetings left</small><b>${s.focus} of 2</b></div>`;
@@ -310,11 +311,14 @@ function renderChrome(){
  $('#nav [aria-current]')?.scrollIntoView({block:'nearest',inline:'nearest'});
  $('[data-hist="back"]').disabled=!past.length;$('[data-hist="fwd"]').disabled=!ahead.length;
  const lead=G.pending()[0]||s.inbox.find(m=>!m.read)||s.inbox[0];
- $('#tick').innerHTML=lead?`<b>${G.pending().length?'Action':'News'}</b><button data-tickmsg="${lead.id}">${esc(lead.subject)}. ${esc(lead.from)}.</button><span class="keys">${s.history.length} ${plural(s.history.length,'match','matches')} worked this career</span>`:'';
+ $('#tick').innerHTML=lead?`<b>${G.pending().length?'Action':'News'}</b><button data-tickmsg="${lead.id}">${esc(lead.subject)}. ${esc(lead.from)}.</button><span class="keys">${careerMatchCount(s)} ${plural(careerMatchCount(s),'match','matches')} worked this career</span>`:'';
 }
 
 function renderRingfax(){paint('s-ringfax',OfficeRingfax.view(S()))}
-const SCREENS={ringfax:renderRingfax,desk:renderDesk,inbox:renderInbox,objectives:renderObjectives,squad:renderSquad,profile:renderProfile,record:renderRecord,training:renderTraining,scouting:renderScouting,stables:renderStables,offers:renderOffers,fixtures:renderFixtures,pyramid:renderPyramid,sheets:renderSheets,promoters:renderPromoters,rivalries:renderRivalries,results:renderResults,game:renderGame};
+function renderTagTeams(){paint('s-full',win('Tag teams',window.OfficeTagTeamsUI.view(S(),face),{keep:'tagteams'}));}
+function renderTagPyramid(pid=route.id){const v=window.OfficeTagCircuitUI.pyramid(S(),pid,face);paint('s-split',win(v.name+' tag pyramid',v.left,{keep:'tagpyramid'})+win('Tag booking office',v.right,{h:'h3',keep:'tagbookings'}));}
+function renderTagMatch(){window.OfficeTagMatchUI.mount(route.id);}
+const SCREENS={tagmatch:renderTagMatch,tagpyramid:renderTagPyramid,tagteams:renderTagTeams,ringfax:renderRingfax,desk:renderDesk,inbox:renderInbox,objectives:renderObjectives,squad:renderSquad,profile:renderProfile,record:renderRecord,training:renderTraining,scouting:renderScouting,stables:renderStables,offers:renderOffers,fixtures:renderFixtures,pyramid:renderPyramid,sheets:renderSheets,promoters:renderPromoters,rivalries:renderRivalries,results:renderResults,game:renderGame};
 function render(reset=false){
  if(!S())return;
  const keep={};if(!reset)document.querySelectorAll('#view [data-keep]').forEach(el=>keep[el.dataset.keep]=el.scrollTop);
@@ -323,6 +327,7 @@ function render(reset=false){
  const focusValue=focusAttr?focused.getAttribute(focusAttr):null;
  const rfFocus=!reset&&route.s==='ringfax'&&focused?.closest?.('#view')?{id:focused.id||null,action:focused.dataset.rfAction||null,value:focused.dataset.rfValue||null}:null;
  if(!SCREENS[route.s])route={s:'desk',id:null};
+ window.OfficeTagMatchUI?.dispose();
  SCREENS[route.s]();renderChrome();
  document.querySelectorAll('#view [data-keep]').forEach(el=>{if(keep[el.dataset.keep])el.scrollTop=keep[el.dataset.keep]});
  if(focusAttr){[...document.querySelectorAll('#view ['+focusAttr+']')].find(el=>el.getAttribute(focusAttr)===focusValue&&el.getClientRects().length)?.focus({preventScroll:true})}
@@ -374,6 +379,8 @@ function renderDesk(){
   {heading:pending+' '+plural(pending,'decision')+' awaiting reply',why:'Reply before you can advance the week.',go:'inbox',cta:'Review decisions'}:
   !s.roster.length?
   {heading:'Build '+G.normaliseIdentity(s.identity).stable,why:'Sign your first wrestler before accepting bookings.',go:'scouting',cta:'Find talent'}:
+  window.OfficeTagBookings?.pending(s).length?
+  {heading:'Your tag match is ready',why:'Both partners are booked. Continue takes you to the tag broadcast.',go:'tagteams',cta:'Review tag match'}:
   week.today.length?
   {heading:week.today.length+' bookable '+plural(week.today.length,'offer')+' this week',why:week.unbooked.length+' available '+plural(week.unbooked.length,'wrestler')+' could earn a purse. Review before the show.',go:'offers',cta:'Review offers'}:
   week.deadline.length?
@@ -445,7 +452,7 @@ function renderObjectives(){
  if(s.season===1&&s.week<=4)side=win('Sponsor trial',trialBlock(),{note:'Weeks 1 to 4'});
  else if(s.season===1){
   side=win('Regional circuit checkpoints',`<p class="lede">Bonuses for genuine results between weeks 5 and 16.</p><div class="well"><table class="grid"><thead><tr><th>Week</th><th>Target</th><th>Progress</th><th class="n">Bonus</th></tr></thead><tbody>${Object.keys(G.CIRCUIT_TARGETS).map(week=>{const r=G.circuitStatus(Number(week));const done=s.circuitReviews.find(x=>x.week===r.week);return `<tr><td>${r.week}</td><td class="wrap"><b>${esc(r.title)}</b><br><span class="dim">${r.required} matches, one at ${r.quality}★${r.feature?', a featured slot':''}</span></td><td>${done?done.met?'<span class="good">✓ Earned</span>':'<span class="bad">✗ Missed</span>':`${r.played}/${r.required} played${r.qualityMet?'':', quality needed'}${r.feature&&!r.hasFeature?', feature needed':''}`}</td><td class="n">${money(r.reward)}</td></tr>`}).join('')}</tbody></table></div>`,{body:'',keep:'circ'});
- }else side=win('Your career',`<p>Season ${s.season}. ${s.history.length} matches worked, reputation ${s.rep}.</p>`,{});
+ }else side=win('Your career',`<p>Season ${s.season}. ${careerMatchCount(s)} matches worked, reputation ${s.rep}.</p>`,{});
  paint('s-split even',win(`Season ${s.season} objectives`,`<p class="lede">Checked at the end of week 16. Each one met is worth £200 on top of sponsorship.</p><div class="well">${goals}</div>`)+side);
 }
 
@@ -856,7 +863,7 @@ function renderStables(){
  const rows=team.wrestlers.map(w=>`<tr class="pick" data-go="stables" data-id="w:${w.id}" data-selected="${w.id===sel?.id}"><td><button class="row-pick" data-go="stables" data-id="w:${w.id}" aria-pressed="${w.id===sel?.id}" aria-label="Review ${esc(w.name)}"><span class="who">${face('wrestler',w.id,w.name)}<span><b>${esc(w.name)}</b>${champChips(w)}<small>${esc(w.tier)} · ${esc(w.style)}</small></span></span></button></td><td class="wrap">${esc(w.wants||'–')}</td><td><span class="${tone(w.mood)}">${esc(w.mood)}</span></td><td class="n">${left(w)}</td><td class="n">${money(w.fee)}</td></tr>`).join('');
  const cards=team.wrestlers.map(w=>`<button class="free-card" data-go="stables" data-id="w:${w.id}" aria-pressed="${w.id===sel?.id}"><span class="who">${face('wrestler',w.id,w.name)}<span><b>${esc(w.name)}</b><small>${esc(w.mood)} · ${esc(w.wants||'')}</small></span></span><span class="free-costs"><span><small>Contract</small>${left(w)}</span><span><small>Fee</small>${money(w.fee)}</span></span></button>`).join('');
  const grudge=team.grudge>=2?`<p class="bad" style="margin:4px 0 0">${esc(team.manager)} has not forgotten the last time you came knocking.</p>`:team.grudge===1?`<p class="dim" style="margin:4px 0 0">${esc(team.manager)} knows you have been asking around.</p>`:'';
- const list=`${tabs}<div class="row" style="flex-wrap:nowrap;gap:12px;margin:0 0 8px;align-items:flex-start">${face('manager',team.id,team.manager,'portrait')}<div><b>${esc(team.manager)}</b>, ${esc(team.name)}<p class="dim" style="margin:4px 0 0">${esc(team.blurb)}</p>${grudge}</div></div><div class="well free-table"><table class="grid"><thead><tr><th>Wrestler</th><th>Wants</th><th>Mood</th><th class="n">Contract</th><th class="n">Fee</th></tr></thead><tbody>${rows}</tbody></table></div><div class="phone-only"><div class="free-cards">${cards}</div></div>`;
+ const list=`${tabs}<div class="row" style="flex-wrap:nowrap;gap:12px;margin:0 0 8px;align-items:flex-start">${face('manager',team.id,team.manager,'portrait')}<div><b>${esc(team.manager)}</b>, ${esc(team.name)}<p class="dim" style="margin:4px 0 0">${esc(team.blurb)}</p>${grudge}${window.OfficeTagCircuitUI?.stableTeams(s,team.id)||''}</div></div><div class="well free-table"><table class="grid"><thead><tr><th>Wrestler</th><th>Wants</th><th>Mood</th><th class="n">Contract</th><th class="n">Fee</th></tr></thead><tbody>${rows}</tbody></table></div><div class="phone-only"><div class="free-cards">${cards}</div></div>`;
  let detail='<div class="empty">Select a wrestler.</div>';
  if(sel){
   const full=s.roster.length>=5,can=!full&&s.focus>=1&&s.cash>=sel.fee&&!sel.cooldown&&sel.mood!=='Settled';
@@ -962,12 +969,12 @@ function renderOffers(){
 function renderFixtures(){
  const s=S();
  const card=s.card.length?`<div class="well"><table class="grid"><thead><tr><th>Match</th><th>Promoter</th><th>Slot</th><th>Finish</th><th class="n">Purse</th><th></th></tr></thead><tbody>${s.card.slice().sort((a,b)=>D.SLOTS[a.slot].rank-D.SLOTS[b.slot].rank).map(c=>{const w=G.W(c.wid),f=G.F(c.rid),p=G.P(c.pid);return `<tr><td><span class="who">${face('wrestler',w.id,w.name)}<span><b>${recordLink('w',w.id,w.name)} v ${recordLink('w',f.id,f.name)}</b><small>${c.minutes} minutes${c.tag?`, ${esc(c.tag)}`:''}</small>${boutStakes(c)}</span></span></td><td>${recordLink('p',p.id,p.name)}</td><td>${esc(D.SLOTS[c.slot].name)}</td><td>${finishTag(c.finish)}</td><td class="n"><b>${money(c.purse)}</b></td><td class="n"><button class="btn link" data-unbook="${c.id}">${c.programme?'Withdraw from programme':'Pull out'}</button></td></tr>`}).join('')}</tbody></table></div><p class="dim" style="margin-top:8px">Ordinary cancellations cost 6 trust. Withdrawing from a programme cancels every remaining date and costs 15 trust. Continue takes you to ringside.</p>`
-  :`<div class="empty">Nothing booked this week.<br><button class="btn sm" data-go="offers">Offers</button></div>`;
+  :`<div class="empty">${window.OfficeTagBookings?.pending(s).length?'No singles matches booked this week.':'Nothing booked this week.'}<br><button class="btn sm" data-go="offers">Offers</button></div>`;
  const fut=s.futureBookings.slice().sort((a,b)=>a.eventAbs-b.eventAbs);
  const future=fut.length?`<div class="well"><table class="grid"><thead><tr><th>When</th><th>Match</th><th>Promoter</th><th class="n">Purse</th><th></th></tr></thead><tbody>${fut.map(c=>`<tr><td>${weekLabel(c.eventAbs)}</td><td>${recordLink('w',c.wid,G.W(c.wid)?.name||'Departed wrestler')} v ${recordLink('w',c.rid,G.F(c.rid)?.name||'Opponent')}<br><span class="dim">${esc(D.SLOTS[c.slot].name)} · ${esc(D.FINISHES[c.finish]?.name||'Finish not recorded')}</span>${boutStakes(c)}</td><td>${esc(G.P(c.pid)?.name||'')}</td><td class="n">${money(c.purse)}</td><td class="n"><button class="btn link" data-unbook="${c.id}">${c.programme?'Withdraw programme':'Cancel'}</button></td></tr>`).join('')}</tbody></table></div><p class="dim" style="margin-top:8px">Purses are paid after the match. Ordinary cancellations cost 6 trust. Withdrawing from a programme cancels every remaining date and costs 15 trust. A booked wrestler can’t attend camp that week.</p>`
-  :'<div class="empty">No future dates signed.</div>';
+  :'<div class="empty">'+((s.tagBookings?.fixtures||[]).some(c=>c.status==='signed'&&c.week>G.abs())?'No future singles dates signed.':'No future dates signed.')+'</div>';
  const cards=contracts=>contracts.map(c=>`<article class="phone-card"><div class="phone-card-line"><b>${recordLink('p',c.pid,G.P(c.pid)?.name||'Promotion')}</b><small>${c.eventAbs===G.abs()?'This week':weekLabel(c.eventAbs)}</small></div><div>${recordLink('w',c.wid,G.W(c.wid)?.name||'Departed wrestler')} v ${recordLink('w',c.rid,G.F(c.rid)?.name||'Opponent')}</div><small>${esc(D.SLOTS[c.slot].name)} · ${esc(D.FINISHES[c.finish].name)}</small>${boutStakes(c)}<div class="phone-card-line"><b>${money(c.purse)}</b><button class="btn sm" data-unbook="${c.id}">${c.programme?'Withdraw programme':'Pull booking'}</button></div></article>`).join('');
- paint('s-split even',win('This week’s card',phoneList(card,cards(s.card.slice().sort((a,b)=>D.SLOTS[a.slot].rank-D.SLOTS[b.slot].rank))),{keep:'card',note:`Week ${s.week}`})+win('Future dates',phoneList(future,cards(fut)),{h:'h3',keep:'future'}));
+ paint('s-split even',win('This week’s card',(window.OfficeTagMatchUI?.fixtures(s)||'')+phoneList(card,cards(s.card.slice().sort((a,b)=>D.SLOTS[a.slot].rank-D.SLOTS[b.slot].rank))),{keep:'card',note:`Week ${s.week}`})+win('Future dates',(window.OfficeTagMatchUI?.fixtures(s,true)||'')+phoneList(future,cards(fut)),{h:'h3',keep:'future'}));
 }
 
 /* ======================= TERRITORY ======================= */
@@ -976,10 +983,11 @@ function pyrFold(title,body){return `<details class="pyr-fold"${phoneLayout()?''
 function renderPyramid(){
  const s=S(),t=OfficeTerritory.ensure(),[pid,dv]=String(route.id||'').split(':');
  const p=D.PROMOS.find(x=>x.id===pid)||D.PROMOS[0],div=D.DIVISIONS[dv]?dv:'men';
+ if(dv==='tags')return renderTagPyramid(p.id);
  const ranked=OfficeTerritory.promotionRank(p.id,div),held=OfficeTerritory.title(p.id,div),belt=D.belt(p.id,div);
  const tab=(id,label,on)=>`<button class="btn sm ${on?'go':''}" data-go="pyramid" data-id="${id}" aria-pressed="${on}">${esc(label)}</button>`;
  const tabs=`<div class="row" role="group" aria-label="Promotion" style="margin-bottom:6px">${D.PROMOS.map(x=>tab(x.id+':'+div,x.name,x.id===p.id)).join('')}</div>
-  <div class="row" role="group" aria-label="Division" style="margin-bottom:10px">${D.DIVISION_ORDER.map(d=>tab(p.id+':'+d,D.DIVISIONS[d].name+' division',d===div)).join('')}</div>`;
+  <div class="row" role="group" aria-label="Division" style="margin-bottom:10px">${D.DIVISION_ORDER.map(d=>tab(p.id+':'+d,D.DIVISIONS[d].name+' division',d===div)).join('')}${window.OfficeTagCircuit?.enabled(p.id)?tab(p.id+':tags','Open tag division',false):''}</div>`;
  const champ=held?.holder?G.W(held.holder)||G.F(held.holder):null;
  const label=w=>`<span class="pent ${w.owned?'mine':''} ${w.champion?'champ':''}"><b>${recordLink('w',w.id,w.name)}${w.champion?' <span class="tag">Champion</span>':''}</b><small>${esc(w.owned?'Your stable':w.stable||'Independent')} · ${w.score} pts</small></span>`;
  const hero=`<div class="belt-hero well"><img class="belt-img" src="${esc(belt.img)}" alt="${esc(belt.name)} belt"><div><small class="dim">${esc(belt.name)}</small><b>${champ?recordLink('w',champ.id,champ.name):'Vacant'}</b>${champ?`<small>${G.W(champ.id)?'Your stable':esc(OfficeTerritory.stableFor(champ.id)?.name||'Independent')} · ${held.defences} ${plural(held.defences,'defence')}</small>`:''}</div></div>`;
@@ -1046,7 +1054,7 @@ function renderSheets(){
  const done=v.done.length?`<ul class="cons">${v.done.map(x=>`<li class="${x.status==='dropped'?'':'up'}"><b>${esc(x.typeName)}</b> · ${esc(x.text||'')} <span class="dim">${x.ended?weekLabel(x.ended):''}</span></li>`).join('')}</ul>`:'<p class="dim">No storyline has finished here yet.</p>';
  const M=window.OfficeManagers,pushing=M?.lobbyAt(p.id)||[];
  const lobby=pushing.length?`<ul class="cons">${pushing.map(l=>`<li><b>${esc(l.manager)}</b> (${esc(l.team)}) is pushing <b>${esc(l.name)}</b>${l.want?` · wants ${esc(l.want.toLowerCase())}`:''}</li>`).join('')}</ul>`:'<p class="dim">No manager is working this booker this week.</p>';
- paint('s-full',win('Booking sheets',`${tabs}${head}<div class="sheet-columns"><h3 class="section-h">Next circuit card · ${weekLabel(v.upcomingWeek)} (provisional)</h3>${upcoming}<h3 class="section-h">On the board</h3>${early}${live}${yourProgrammes(p)}<h3 class="section-h">Managers in the booker’s ear</h3>${lobby}<h3 class="section-h">How the last ones ended</h3>${done}<p class="dim" style="margin-top:8px">The card is a forecast, not a signed result. Bookers plan matches around their storylines and may change their minds before the bell.</p></div>`,{keep:'sheets',note:esc(p.name)}));
+ paint('s-full',win('Booking sheets',`${tabs}${head}<div class="sheet-columns"><h3 class="section-h">Next circuit card · ${weekLabel(v.upcomingWeek)} (provisional)</h3>${upcoming}${window.OfficeTagCircuitUI?.bookingSheet(s,p.id)||''}<h3 class="section-h">On the board</h3>${early}${live}${yourProgrammes(p)}<h3 class="section-h">Managers in the booker’s ear</h3>${lobby}<h3 class="section-h">How the last ones ended</h3>${done}<p class="dim" style="margin-top:8px">The card is a forecast, not a signed result. Bookers plan matches around their storylines and may change their minds before the bell.</p></div>`,{keep:'sheets',note:esc(p.name)}));
 }
 
 function rivalrySnapshot(f){
@@ -1088,7 +1096,7 @@ function renderResults(){
  const s=S();
  const cards=s.history.map((x,i)=>`<article class="phone-card"><span class="phone-card-line"><small>S${x.season} W${x.week} · ${esc(x.promoter)}</small><b>${starsText(x.stars)||'DUD'}</b></span><span>${recordLink('w',x.wid,x.name)} v ${recordLink('w',x.rid,x.foe)}</span><small>${x.outcome==='dq'?'Unplanned disqualification · ':x.outcome==='nc'?'No contest · ':x.outcome==='double'?'Finish broken · ':''}Crowd ${x.crowd} · Purse ${money(x.purse)}</small><div class="record-actions"><button class="btn sm" data-replay="${i}">Read match report</button></div></article>`).join('');
  const table=s.history.length?`<div class="well"><table class="grid"><thead><tr><th>When</th><th>Match</th><th>Promoter</th><th>Finish</th><th class="n">Rating</th><th class="n">Crowd</th><th class="n">Paid</th></tr></thead><tbody>${s.history.map((x,i)=>`<tr class="pick" data-replay="${i}"><td><button class="btn link" data-replay="${i}" aria-label="Read ${esc(x.name)} versus ${esc(x.foe)}, season ${x.season} week ${x.week}">S${x.season} W${x.week}</button></td><td><b>${recordLink('w',x.wid,x.name)} v ${recordLink('w',x.rid,x.foe)}</b>${boutStakes(x)}</td><td>${esc(x.promoter)}</td><td>${recordedFinishTag(x)}</td><td class="n"><span class="stars">${starsText(x.stars)||'DUD'}</span></td><td class="n">${x.crowd}</td><td class="n">${money(x.purse)}</td></tr>`).join('')}</tbody></table></div><p class="dim" style="margin-top:8px">Select a match to read the commentary.</p>`:'<div class="empty">No matches yet.</div>';
- paint('s-full',win('Results',`<h3 class="section-h">Season ${s.season} so far</h3>${seasonChart()}${phoneList(table,cards)}`,{keep:'res',note:`${s.history.length} ${plural(s.history.length,'match','matches')}`}));
+ paint('s-full',win('Results',`<h3 class="section-h">Season ${s.season} so far</h3>${seasonChart()}${window.OfficeTagMatchUI?.results(s)||''}${s.history.length?phoneList(table,cards):(window.OfficeTagBookings?.played(s)?'':phoneList(table,cards))}`,{keep:'res',note:`${careerMatchCount(s)} ${plural(careerMatchCount(s),'match','matches')}`}));
 }
 function renderGame(){
  const saved=G.saveStatus(),status=saved.ok===false?'Save FAILED — recent changes are not stored. Export your career immediately.':saved.ok===true?'Last saved successfully in this session at '+new Date(saved.lastSaved).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'})+'.':'No save confirmation this session.';
@@ -1247,6 +1255,8 @@ function proceed(){
  if(s.after?.autonomous&&resumeNight())return;
  OfficeTerritory.reconcileOrdinaryTitles();
  if(G.pending().length){inboxFilter='action';openMsg=G.pending()[0].id;go('inbox',phoneLayout()?openMsg:null);toast('Reply to the messages marked in red first.');return}
+ const tags=window.OfficeTagBookings?.pending(s)||[];
+ if(tags.length){go('tagmatch',tags[0].id);return;}
  if(s.card.length){
   const week=G.officeBrief();
   if(week.today.length||week.deadline.length){
@@ -1258,6 +1268,13 @@ function proceed(){
  // An empty week costs real money and an opportunity. Show the consequences before advancing.
  const cost=G.wages()+G.overhead()+G.trainingBill();
  const week=G.officeBrief(),outstanding=week.today.length+week.deadline.length;
+ // A tag match already played this week is a booking: say so rather than "no matches".
+ const tagWeek=window.OfficeTagBookings?.week(s,G.abs());
+ if(tagWeek?.results.length){
+  const played=tagWeek.results.map(r=>esc(r.name+' v '+r.foe)).join(', ');
+  dialog('Finish the week?',`<p>This week’s tag ${plural(tagWeek.results.length,'match','matches')} (${played}) ${tagWeek.results.length>1?'have':'has'} been played and the purse is already in the bank. No other matches are booked.</p><p>Wages, overheads and training will cost an estimated <b>${money(cost)}</b>: your bank is projected to move from <b>${money(s.cash)}</b> to <b>${money(s.cash-cost)}</b>.</p><p>${outstanding?outstanding+' bookable '+plural(outstanding,'offer')+' will be lost or expire. ':''}The night report will cover the tag ${plural(tagWeek.results.length,'match','matches')}.</p>`,[['Review offers','review-week-offers'],['Finish the week','confirm-empty-week','red']]);
+  return;
+ }
  dialog('Advance without a booking?',`<p>No matches are booked this week. You will earn <b>£0 in match purses</b> and pay an estimated <b>${money(cost)}</b> in wages, overheads and training.</p><p>Your bank is projected to move from <b>${money(s.cash)}</b> to <b>${money(s.cash-cost)}</b>.</p><p>${outstanding?outstanding+' bookable '+plural(outstanding,'offer')+' will be lost or expire. ':''}Advancing uses up this week of the season and any active sponsor trial.</p>`,[['Review offers','review-week-offers'],['Advance anyway','confirm-empty-week','red']]);
  return;
  toast(`Week ${s.week}. ${s.offers.length} ${plural(s.offers.length,'offer')} on the table.`);
@@ -1267,7 +1284,7 @@ function gameOver(){
 }
 
 /* ======================= MATCH NIGHT ======================= */
-const NIGHT_STORE='the-office-v23-match'; // same key: preserve existing mid-match saves
+const NIGHT_STORE=window.OfficePreviewNamespace==='tagteams'?'the-office-tagteams-v23-match':'the-office-v23-match';
 function persistNight(){
  if(!night?.queue||G.saveStatus().ok===false)return false;
  try{const m=night.M?{...night.M,rState:night.M.r?.getState?.()}:null;
@@ -2180,7 +2197,9 @@ function advanceNight(){
 function endNight(){
  if(!night?.queue||night.settling||night.i<night.queue.length||S().after?.autonomous||afterBlocksAdvance(night))return;
  if((night.period??night.before?.abs??G.abs())!==G.abs())return;
- const res=night?.results||[],before=night?.before||null,speed=night?.speed||'normal';
+ // This week's tag matches were played on their own screen; report them with the show.
+ const tagWeek=window.OfficeTagBookings?.week(S(),G.abs());
+ const res=[...(tagWeek?.results||[]),...(night?.results||[])],before=tagWeek?.before||night?.before||null,speed=night?.speed||'normal';
  night.settling=true;
  // Weekly finance, world updates and the recap form one career commit.
  try{G.atomicSettlement(()=>{
@@ -2327,7 +2346,8 @@ document.addEventListener('click',e=>{
  if(d.dlg==='confirm-empty-week'){
   $('#modal').close();
   if(S().card.length||G.pending().length)return proceed();
-  try{G.atomicSettlement(()=>G.endWeek());}catch(error){console.error('Weekly settlement rolled back',error);toast('Week settlement failed. Nothing was charged. Please retry.');return;}
+  const tagWeek=window.OfficeTagBookings?.week(S(),G.abs());
+  try{G.atomicSettlement(()=>{G.endWeek();if(tagWeek?.results.length)G.msg(OfficeNightReport.build(tagWeek.before,S(),tagWeek.results.map(r=>({...r,label:starsText(r.stars)||'DUD'}))));});}catch(error){console.error('Weekly settlement rolled back',error);toast('Week settlement failed. Nothing was charged. Please retry.');return;}
   if(S().over)return gameOver();
   openMsg=null;past=[];ahead=[];route={s:'desk',id:null};render(true);
   toast(`Week ${S().week}. ${S().offers.length} ${plural(S().offers.length,'offer')} on the table.`);
@@ -2474,7 +2494,7 @@ document.addEventListener('keydown',e=>{
    and the circuit's next show. Without one: a match from the first circuit show a new career will
    book (week 2), worked out from the same world a new career builds. Built on a copy, never saved. */
 function savedCareer(){
- for(const k of ['the-office-v22','the-office-v21']){try{const raw=localStorage.getItem(k);if(raw)return JSON.parse(raw)}catch(e){}}
+ for(const k of (window.OfficePreviewNamespace==='tagteams'?['the-office-tagteams-v22']:['the-office-v22','the-office-v21'])){try{const raw=localStorage.getItem(k);if(raw)return JSON.parse(raw)}catch(e){}}
  return null;
 }
 function posterFace(img,caption,w,saved){
@@ -2536,7 +2556,7 @@ function summary(saved,top){
 }
 
 /* ---------- boot ---------- */
-window.OfficeUI={get night(){return night},go};
+window.OfficeUI={get night(){return night},go,refreshChrome:renderChrome};
 window.addEventListener('office-save-status',showSaveStatus);
 window.addEventListener('DOMContentLoaded',()=>{
  posterBill();showSaveStatus();

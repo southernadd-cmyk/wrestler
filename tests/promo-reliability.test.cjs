@@ -1,7 +1,7 @@
 'use strict';
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),os=require('node:os'),vm=require('node:vm');
 const {spawnSync}=require('node:child_process');
-const {core,engineFiles,promoBanks}=require('./_source.cjs');
+const {core,engineFiles,allFiles,promoBanks}=require('./_source.cjs');
 const {build,check}=require('../scripts/build-promo-banks.cjs');
 const base=path.resolve(__dirname,'..'),built=check();
 const manifestPath=path.join(base,'assets/js/promo-bank-manifest.js');
@@ -16,7 +16,7 @@ try{
 }finally{fs.readFileSync=read;}
 const html=read(path.join(base,'index.html'),'utf8');
 const scripts=[...html.matchAll(/<script src="assets\/js\/([^"]+)" defer><\/script>/g)].map(m=>m[1].split("?")[0]);
-assert.deepEqual(scripts,[...engineFiles,'ui.js'],'headless source order must match production');
+assert.deepEqual(scripts,allFiles,'headless source order must match production');
 const workflow=read(path.join(base,'.github/workflows/tests.yml'),'utf8').replace(/\r\n/g,'\n');
 if(process.platform!=='win32'){
  const code=workflow.split('      - name: Select only relevant checks')[1].split('        run: |\n')[1].split('      - uses: actions/setup-node')[0].split('\n').map(l=>l.replace(/^          /,'')).join('\n');

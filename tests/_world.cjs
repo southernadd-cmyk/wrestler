@@ -7,11 +7,11 @@ const vm=require('node:vm');
 const {script}=require('./_source.cjs');
 const cut=script.indexOf('/* THE OFFICE — interface v3');
 
-function engine(seed,sourceTransform=null){
+function engine(seed,sourceTransform=null,{features=null}={}){
  let r=seed>>>0||1;const random=()=>{r=(Math.imul(r,1664525)+1013904223)>>>0;return r/4294967296;};
  const math=Object.create(Math);math.random=random;
  const FixedDate=class extends Date{static now(){return 1700000000000+seed*977;}};
- const store=new Map(),root={addEventListener(){}};
+ const store=new Map(),root={addEventListener(){},...(features?{OfficeFeatures:{...features}}:{})};
  vm.runInNewContext(sourceTransform?sourceTransform(script.slice(0,cut)):script.slice(0,cut),{window:root,localStorage:{getItem:k=>store.get(k)||null,setItem:(k,v)=>store.set(k,String(v)),removeItem:k=>store.delete(k)},Date:FixedDate,Math:math,JSON,console});
  return {root,random};
 }

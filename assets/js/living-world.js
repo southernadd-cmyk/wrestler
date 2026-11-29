@@ -245,7 +245,8 @@ function developPersonnel(s,week,{preview=false}={}){
  world.lastDevelopmentWeek=week;
  const worked=new Set();
  if(s.territory?.lastResults?.week===week)for(const m of s.territory.lastResults.matches){worked.add(m.a);worked.add(m.b);}
- for(const h of s.history||[])if((h.season-1)*16+h.week===week)worked.add(h.rid);
+ if(s.territory?.lastResults?.week===week)for(const m of s.territory.lastResults.tagMatches||[])for(const id of m.participants)worked.add(id);
+ for(const h of s.history||[])if((h.season-1)*16+h.week===week)for(const id of h.members?.f||[h.rid])worked.add(id);
  const gains=[];
  for(const [id,c] of Object.entries(world.contracts)){
   if(!['market','ai','independent'].includes(c.owner))continue;

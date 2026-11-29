@@ -3,9 +3,10 @@
 const D=root.OfficeData;
 // A separate entry point opts into an isolated career namespace. The desktop keys remain unchanged.
 const switchEdition=root.OfficeCareerEdition==='switch';
-const STORE=switchEdition?'the-office-switch-v22':'the-office-v22';
-const PRIOR_STORE=switchEdition?STORE:'the-office-v21';
-const LEGACY_STORE=switchEdition?STORE:'the-office-v2';
+const preview=root.OfficePreviewNamespace==='tagteams';
+const STORE=preview?(switchEdition?'the-office-tagteams-switch-v22':'the-office-tagteams-v22'):(switchEdition?'the-office-switch-v22':'the-office-v22');
+const PRIOR_STORE=preview||switchEdition?STORE:'the-office-v21';
+const LEGACY_STORE=preview||switchEdition?STORE:'the-office-v2';
 const clamp=(v,a=0,b=100)=>Math.max(a,Math.min(b,v));
 const r10=n=>Math.round(n/10)*10;
 const money=n=>(n<0?'−':'')+'£'+Math.abs(Math.round(n)).toLocaleString('en-GB');
@@ -134,6 +135,7 @@ function fresh(identity){
  msg({from:'The office',subject:'Season 1 objectives',kind:'info',body:[`This season, ${S.identity.stable} is expected to:`,...goalList().map(g=>'• '+g.text)]});
  root.OfficeTerritory?.prepare(S,true);
  root.OfficeWorldV4?.activate(S);
+ root.OfficeTagCircuit?.prepare(S);
  makeOffers();save();return S;
 }
 function goalList(){const n=S.season;return [
@@ -159,6 +161,8 @@ function hydrate(x){
  for(const w of x.roster){w.age??=D.findWrestler?.(w.id)?.age??30;w.training??='ring';w.intensity??='light';w.progress??={};w.flags??={};w.promise??=null;w.startSkills??={ring:w.ring,mic:w.mic,psych:w.psych,safe:w.safe};w.program??=null;w.prep??={};w.prepHistory??=[];w.trend??=[];w.session??=null;w.learned??=[];w.learning??=null;w.micWork??={};w.rehearsedAt??=null;w.wear??={};w.niggle??=0;w.nigglePart??=null;w.relapse??=null;if(w.injury && !Number.isInteger(w.injurySince))w.injurySince=(x.season-1)*16+x.week-1;}
  root.OfficeTerritory?.prepare(x);
  root.OfficeWorldV4?.activate(x);
+ root.OfficeTagTeams?.reconcile(x);
+ root.OfficeTagCircuit?.restore(x);
  return x;
 }
 // Import is transactional with respect to the active career reference. Reject
@@ -235,6 +239,9 @@ function atomicSettlement(work){
 function save(){
  if(settlementDepth)return true;
  try{
+  root.OfficeTagTeams?.reconcile(S);
+  root.OfficeTagCircuit?.reconcile(S);
+  root.OfficeTagBookings?.reconcile(S);
   localStorage.setItem(STORE,JSON.stringify(S));
   storageState={ok:true,lastSaved:Date.now()};
  }catch(e){
@@ -282,12 +289,20 @@ function personnel(s,id){
 const P=id=>S.promoters.find(p=>p.id===id);
 const feudKey=(wid,rid)=>wid+':'+rid;
 const feud=(wid,rid)=>S.feuds[feudKey(wid,rid)];
-function booked(wid){return S.card.some(c=>c.wid===wid)}
-function bookedAt(wid,when){return when===abs()?booked(wid):S.futureBookings.some(c=>c.wid===wid&&c.eventAbs===when)}
+// A contract's format and people. Singles contracts have one member per side; a tag
+// contract carries sides.{w,f}.{teamId,name,members} and keeps wid/rid as each side's
+// featured member, so modules that only know wid/rid still read a real wrestler.
+const isTag=c=>c?.format==='tag'&&!!c.sides;
+const participantsOf=c=>isTag(c)?[...c.sides.w.members,...c.sides.f.members]:[c?.wid,c?.rid].filter(Boolean);
+const sideMembers=(c,side)=>isTag(c)?c.sides[side].members.slice():[side==='w'?c?.wid:c?.rid].filter(Boolean);
+function booked(wid){return S.card.some(c=>c.wid===wid)||(root.OfficeTagBookings?.reserved(S,abs())||[]).includes(wid)}
+function bookedAt(wid,when){return (when===abs()?booked(wid):S.futureBookings.some(c=>c.wid===wid&&c.eventAbs===when))||(root.OfficeTagBookings?.reserved(S,when)||[]).includes(wid)}
 function inCamp(w,when=abs()){return !!(w?.program?.type==='camp' && when>=abs() && when<abs()+w.program.left)}
 function availableAt(w,when=abs()){return !!(w && when>=abs() && (!w.injury||w.injury<=(when-abs())) && !bookedAt(w.id,when) && !inCamp(w,when))}
 // One opponent cannot be contracted twice on the same night, including as another player's opponent.
 function bookingConflict(wid,rid,when){
+ const tag=(root.OfficeTagBookings?.reserved(S,when)||[]).find(id=>id===wid||id===rid);
+ if(tag)return (W(tag)?.short||F(tag)?.short||tag)+' is committed to a tag match on this date.';
  const clash=[...S.card,...S.futureBookings].find(c=>c.eventAbs===when&&[wid,rid].some(id=>id===c.wid||id===c.rid));
  if(!clash)return null;
  const label='S'+(Math.floor((when-1)/16)+1)+' W'+((when-1)%16+1);
@@ -449,7 +464,7 @@ function sessionTip(w){
    No mutations or RNG draws here; only endWeek rolls injury risk. */
 function trainingWeekPlan(w,context=null){
  if(!w)return null;
- const worked=context?.worked??S.history.some(h=>h.wid===w.id&&h.season===S.season&&h.week===S.week);
+ const worked=context?.worked??(S.history.some(h=>h.wid===w.id&&h.season===S.season&&h.week===S.week)||(S.tagCircuit?.results||[]).some(h=>h.player&&h.week===abs()&&h.participants.includes(w.id)));
  const cost=trainingCost(w);
  if(w.injury||w.training==='rest'){
   return {kind:'rest',cost,worked,fatigue:clamp(w.fatigue-(worked?6:24)),detail:w.injury?'Injured: no skill training until recovered.':'Resting reduces fatigue.'};
@@ -557,7 +572,7 @@ function cancelProgram(id){const w=W(id);if(!w?.program)return 'No active develo
 function trainingCost(w){return w.injury||w.training==='rest'?0:w.training==='promo'?40:w.program?.type==='camp'?185:INTENSITY[w.intensity||'light'].cost;}
 function trainingBill(){return S.roster.reduce((t,w)=>t+trainingCost(w),coachWage());}
 function monthStatus(){
- const h=S.history.filter(h=>h.season===1&&h.week<=4),okMatch=h.some(x=>x.stars>=3),cash=S.cash>=750,rep=S.rep>=30;
+ const h=playerResults().filter(h=>h.season===1&&h.week<=4),okMatch=h.some(x=>x.stars>=3),cash=S.cash>=750,rep=S.rep>=30;
  const developed=S.roster.some(w=>['ring','mic','psych','safe'].some(k=>w[k]-(w.startSkills?.[k]??w[k])>=2));
  return {okMatch,cash,rep,developed,passed:okMatch&&[cash,rep,developed].filter(Boolean).length>=2};
 }
@@ -766,9 +781,19 @@ function unbook(cid){const c=[...S.card,...S.futureBookings].find(x=>x.id===cid)
  // reputation
  const rep=Math.round((fin.stars-1.75)*1.1*(.6+p.reach/100))+(double?4:0)+fin.adj.rep;
  S.rep=clamp(S.rep+rep);if(rep)add(`Reputation ${rep>0?'+':''}${rep}.`,Math.sign(rep));
+ // A tag contract settles through these same rules. Once-per-match effects (purse,
+ // reputation, promoter trust, feud, history) happen once. Each wrestler's own effects
+ // run for every member, from that member's own condition in the match (fin.members).
+ const tag=isTag(c);
+ const mine=tag?c.sides.w.members.map(id=>W(id)).filter(Boolean):[w];
+ const foes=tag?c.sides.f.members.map(id=>F(id)).filter(Boolean):[f];
+ const own=x=>tag?{...fin,...(fin.members?.[x.id]||{})}:fin;
+ const wName=tag?c.sides.w.name:w.short,fName=tag?c.sides.f.name:f.short;
  // heat
- let dh=(double?16:FN.heat)+(fin.crowd-55)/8+(fin.stars-2.5)*2+fin.adj.heat;dh=nc?0:Math.round(dh<0?dh*(.4+w.heat/100):dh*(1.25-w.heat/100));
- w.heat=clamp(w.heat+dh);if(dh)add(`${w.short}’s heat ${dh>0?'+':''}${dh}${!FN.win&&!double&&c.finish==='lose_clean'?' (a clean loss costs)':''}.`,Math.sign(dh));
+ for(const x of mine){
+ let dh=(double?16:FN.heat)+(fin.crowd-55)/8+(fin.stars-2.5)*2+fin.adj.heat;dh=nc?0:Math.round(dh<0?dh*(.4+x.heat/100):dh*(1.25-x.heat/100));
+ x.heat=clamp(x.heat+dh);if(dh)add(`${x.short}’s heat ${dh>0?'+':''}${dh}${!FN.win&&!double&&c.finish==='lose_clean'?' (a clean loss costs)':''}.`,Math.sign(dh));
+ }
  // booker trust
  let dt=0;
  if(double){dt=-45;p.blacklist=6;for(const o of S.promoters)if(o!==p&&o.personality!=='showman'){o.trust=clamp(o.trust-8)}
@@ -780,58 +805,70 @@ function unbook(cid){const c=[...S.card,...S.futureBookings].find(x=>x.id===cid)
  p.trust=clamp(p.trust+(double?0:dt)+(double?-45:0));if(!double&&dt)add(`${p.name} trust ${dt>0?'+':''}${dt}.`,Math.sign(dt));
  p.matches++;p.best=Math.max(p.best,fin.stars);
  // morale and loyalty
- let dm=(won?4:c.finish==='lose_protected'?(w.ego>=70?-2:-1):(w.ego>=70?-6:-3))+(fin.stars>=3.5?3:0)+(fin.resent?-5:0)+fin.adj.morale+(double?8:0);
- w.morale=clamp(w.morale+dm);if(fin.resent)add(`${w.short} resented being kept to the match layout.`,-1);
- if(double){w.loyal=clamp(w.loyal+10);add(`${w.short} will never forget you backed them.`,1)}
- if(fin.refused)add(`${w.short} refused to break the finish. Pros don’t.`,0);
- // body
- const tired=matchFatigue(w,fin);
- w.fatigue=clamp(w.fatigue+tired);
- const opponent=settleOpponentCondition(f,fin,c);
- if(opponent&&(fin.foeHurt===true||fin.evidence?.injured?.f)){
-  const part=fin.foeInjuryPart||(typeof fin.evidence?.injured?.f==='string'?fin.evidence.injured.f:null);
-  add(`${f.short} was injured${part?' ('+part+')':''}: unavailable for ${opponent.injury} week${opponent.injury===1?'':'s'}.`,0);
+ for(const x of mine){const xf=own(x);
+ let dm=(won?4:c.finish==='lose_protected'?(x.ego>=70?-2:-1):(x.ego>=70?-6:-3))+(fin.stars>=3.5?3:0)+(xf.resent?-5:0)+fin.adj.morale+(double?8:0);
+ x.morale=clamp(x.morale+dm);if(xf.resent)add(`${x.short} resented being kept to the match layout.`,-1);
+ if(double){x.loyal=clamp(x.loyal+10);add(`${x.short} will never forget you backed them.`,1)}
+ if(xf.refused)add(`${x.short} refused to break the finish. Pros don’t.`,0);
  }
- if(fin.injury){
-  const part=fin.injuryPart||'body',base=fin.injury+(fin.workingHurt?1:0);
-  w.wear??={};const prior=w.wear[part]||0;w.wear[part]=prior+1;
+ // body
+ for(const x of mine){
+ const tired=matchFatigue(x,own(x));
+ x.fatigue=clamp(x.fatigue+tired);
+ }
+ for(const o of foes){const of=tag?{...fin,...(fin.members?.[o.id]||{})}:fin;
+ const opponent=settleOpponentCondition(o,of,c);
+ if(opponent&&(of.foeHurt===true||of.evidence?.injured?.f)){
+  const part=of.foeInjuryPart||(typeof of.evidence?.injured?.f==='string'?of.evidence.injured.f:null);
+  add(`${o.short} was injured${part?' ('+part+')':''}: unavailable for ${opponent.injury} week${opponent.injury===1?'':'s'}.`,0);
+ }
+ }
+ for(const x of mine){const xf=own(x);
+ if(xf.injury){
+  const part=xf.injuryPart||'body',base=xf.injury+(xf.workingHurt?1:0);
+  x.wear??={};const prior=x.wear[part]||0;x.wear[part]=prior+1;
   // A repeat injury to the same body part lasts longer, up to two extra weeks.
   const full=base+Math.min(2,prior),quick=Math.max(1,full-1);
-  w.injury=Math.max(w.injury||0,full);w.injurySince=abs();w.niggle=0;w.nigglePart=null;w.relapse=null;
-  add(`${w.short} is injured (${part}): out ${full} week${full>1?'s':''}, pending your decision.`,-1);
-  msg({from:w.name,subject:`${w.short}’s ${part}`,kind:'decision',dtype:'injury',args:[w.id],part,full,quick,
-   body:[`${w.name} has a ${part} injury. Full rest takes ${full} week${full>1?'s':''}. Get them back early and the injury may flare again.`],
+  x.injury=Math.max(x.injury||0,full);x.injurySince=abs();x.niggle=0;x.nigglePart=null;x.relapse=null;
+  add(`${x.short} is injured (${part}): out ${full} week${full>1?'s':''}, pending your decision.`,-1);
+  msg({from:x.name,subject:`${x.short}’s ${part}`,kind:'decision',dtype:'injury',args:[x.id],part,full,quick,
+   body:[`${x.name} has a ${part} injury. Full rest takes ${full} week${full>1?'s':''}. Get them back early and the injury may flare again.`],
    options:[
     {id:'rest',label:'Full rest',hint:`Out ${full} week${full>1?'s':''}. No setback risk.`},
     {id:'quick',label:'Quick return',hint:`Back in ${quick} week${quick>1?'s':''}, but a ${Math.round(INJURY_SETBACK*100)}% chance of a setback on return.`},
     {id:'work',label:'Work through it',hint:`Available now. Matches tire them more for about ${full} week${full>1?'s':''}, and the knock may flare (${Math.round(INJURY_FLARE*100)}% a match).`}]});
- }else if(w.niggle>0&&rand()<INJURY_FLARE){
-  const part=w.nigglePart||'body';w.wear??={};w.wear[part]=(w.wear[part]||0)+1;
-  w.injury=2;w.injurySince=abs();w.niggle=0;w.nigglePart=null;
-  add(`${w.short}’s ${part} flares up from working hurt. Out 2 weeks.`,-1);
+ }else if(x.niggle>0&&rand()<INJURY_FLARE){
+  const part=x.nigglePart||'body';x.wear??={};x.wear[part]=(x.wear[part]||0)+1;
+  x.injury=2;x.injurySince=abs();x.niggle=0;x.nigglePart=null;
+  add(`${x.short}’s ${part} flares up from working hurt. Out 2 weeks.`,-1);
+ }
  }
  if(fin.preparation?.note){add(fin.preparation.note,1);}
- if(w.prep){for(const key in w.prep)w.prep[key]=Math.max(0,w.prep[key]-2);}
- w.flags={};
- w.matches++;if(won)w.wins++;w.starSum+=fin.stars;w.best=Math.max(w.best,fin.stars);
- // rivalry
- const k=feudKey(w.id,f.id);const fd=S.feuds[k]||(S.feuds[k]={wid:w.id,rid:f.id,heat:0,matches:0,closed:false,since:abs()});
- if(c.blowoff){fd.closed=true;fd.matches++;const bonus=won?5:3;S.rep=clamp(S.rep+bonus);add(`The ${w.short}–${f.short} feud is over. A proper ending: reputation +${bonus}.`,1)}
+ for(const x of mine){
+ if(x.prep){for(const key in x.prep)x.prep[key]=Math.max(0,x.prep[key]-2);}
+ x.flags={};
+ x.matches++;if(won)x.wins++;x.starSum+=fin.stars;x.best=Math.max(x.best,fin.stars);
+ }
+ // rivalry: a tag feud is between the two teams, never a pair of wrestlers.
+ const k=tag?feudKey(c.sides.w.teamId,c.sides.f.teamId):feudKey(w.id,f.id);const fd=S.feuds[k]||(S.feuds[k]=tag?{wid:c.sides.w.teamId,rid:c.sides.f.teamId,format:'tag',heat:0,matches:0,closed:false,since:abs()}:{wid:w.id,rid:f.id,heat:0,matches:0,closed:false,since:abs()});
+ if(c.blowoff){fd.closed=true;fd.matches++;const bonus=won?5:3;S.rep=clamp(S.rep+bonus);add(`The ${wName}–${fName} feud is over. A proper ending: reputation +${bonus}.`,1)}
  else{const fh=Math.round(5+fin.stars*4+(fin.crowd-50)/6);fd.heat=clamp(fd.heat+fh);fd.matches++;fd.last=abs();
-  if(fd.heat>=70&&fd.matches>=2)add(`The ${w.short}–${f.short} rivalry is red hot. Expect a blow-off offer.`,1);
-  else if(fd.heat>=40)add(`A rivalry is building with ${f.short} (heat ${fd.heat}). Rematch offers likely.`,1);
-  else add(`Rivalry with ${f.short}: heat ${fd.heat}. Another good match and the promoters will want a rematch.`,0);}
+  if(fd.heat>=70&&fd.matches>=2)add(`The ${wName}–${fName} rivalry is red hot. Expect a blow-off offer.`,1);
+  else if(fd.heat>=40)add(`A rivalry is building with ${fName} (heat ${fd.heat}). Rematch offers likely.`,1);
+  else add(`Rivalry with ${fName}: heat ${fd.heat}. Another good match and the promoters will want a rematch.`,0);}
  if(fin.stars>=4)S.goals.four=true;
  if(c.id){S.resultIds??=[];S.resultIds.push(c.id);if(S.resultIds.length>2048)S.resultIds=S.resultIds.slice(-2048);}
  // Keep a compact season ratings ledger when detailed commentary rolls off after 40 matches.
+ const tagFields=tag?{format:'tag',teamIds:[c.sides.w.teamId,c.sides.f.teamId],members:{w:c.sides.w.members.slice(),f:c.sides.f.members.slice()},participants:participantsOf(c)}:null;
  S.seasonResults??=[];
  if(!S.seasonResults.some(x=>x.cid&&x.cid===c.id)){
-  S.seasonResults.push({cid:c.id,season:S.season,week:S.week,wid:w.id,name:w.name,foe:f.name,stars:fin.stars});
+  S.seasonResults.push({cid:c.id,season:S.season,week:S.week,wid:w.id,name:tag?wName:w.name,foe:tag?fName:f.name,stars:fin.stars,...tagFields});
   S.seasonResults=S.seasonResults.slice(-120);
   if(c.programme)S.goals.programmeChapters=(S.goals.programmeChapters||0)+1;
  }
  const result=root.OfficeOutcome.interpret(c,fin);
- S.history.unshift({cid:c.id,week:S.week,season:S.season,wid:w.id,name:w.name,rid:f.id,foe:f.name,pid:p.id,promoter:p.name,slot:c.slot,finish:c.finish,bookedFinish:result.bookedFinish,contractHonoured:result.contractHonoured,outcome:result.actualOutcome,title:c.title?{...c.title}:null,stip:c.stip||null,programme:c.programme?{...c.programme}:null,stars:fin.stars,crowd:fin.crowd,purse:pay,tag:c.tag,notes:out.map(o=>o.text),log:(fin.log||[]).slice(-90)});
+ S.history.unshift({cid:c.id,week:S.week,season:S.season,wid:w.id,name:tag?wName:w.name,rid:f.id,foe:tag?fName:f.name,pid:p.id,promoter:p.name,slot:c.slot,finish:c.finish,bookedFinish:result.bookedFinish,contractHonoured:result.contractHonoured,outcome:result.actualOutcome,title:c.title?{...c.title}:null,stip:c.stip||null,programme:c.programme?{...c.programme}:null,stars:fin.stars,crowd:fin.crowd,purse:pay,tag:c.tag,notes:out.map(o=>o.text),log:(fin.log||[]).slice(-90),
+  ...(tag?{...tagFields,scorer:fin.scorer||null,loser:fin.loser||null,route:fin.finishRoute||null}:{})});
  S.history=S.history.slice(0,40);
  S.card=S.card.filter(x=>x.id!==c.id);
  save();return out;
@@ -1113,8 +1150,11 @@ const CIRCUIT_TARGETS={
  12:{title:'Television Audition',reward:400,required:4,quality:3.5,feature:true},
  16:{title:'Season Finale',reward:650,required:6,quality:4,feature:true}
 };
+// Tag results settle into S.history like singles. Results from before that change are
+// read from the tag ledger once, never alongside their own history entry.
+function playerResults(){const seen=new Set(S.history.map(h=>h.cid));return [...S.history,...(root.OfficeTagBookings?.results(S)||[]).filter(h=>!seen.has(h.id)).map(h=>({...h,season:Math.floor((h.week-1)/16)+1,week:(h.week-1)%16+1}))];}
 function circuitStatus(week=8){const t=CIRCUIT_TARGETS[week];if(!t)return null;
- const hist=S.history.filter(h=>h.season===1&&h.week>=5&&h.week<=week),qualityMet=hist.some(h=>h.stars>=t.quality),feature=hist.some(h=>D.SLOTS[h.slot]?.rank>=D.SLOTS.feature.rank);
+ const hist=playerResults().filter(h=>h.season===1&&h.week>=5&&h.week<=week),qualityMet=hist.some(h=>h.stars>=t.quality),feature=hist.some(h=>D.SLOTS[h.slot]?.rank>=D.SLOTS.feature.rank);
  return {...t,week,played:hist.length,qualityMet,hasFeature:feature,met:hist.length>=t.required&&qualityMet&&(!t.feature||feature)};
 }
 function reviewCircuit(){if(S.season!==1||!CIRCUIT_TARGETS[S.week]||S.circuitReviews.some(r=>r.week===S.week))return;
@@ -1130,6 +1170,8 @@ function snapshot(w){
  w.trend=[...(w.trend||[]).filter(x=>x.a!==abs()),{a:abs(),ring:w.ring,mic:w.mic,psych:w.psych,safe:w.safe,heat:w.heat,morale:w.morale}].slice(-40);
 }
 function endWeek(){
+ root.OfficeTagBookings?.reconcile(S);
+ if(root.OfficeTagBookings?.pending(S).length)throw Error('Complete or cancel the signed tag matches before advancing the week.');
  const trainingBefore=S.business.training;
  const lines=[];const pay=wages(),oh=overhead(),cw=coachWage();
  const review={a:abs(),coachCost:cw,entries:[]};S.cash-=pay+oh+cw;lines.push(`Wages ${money(pay)}, overheads ${money(oh)}${cw?`, coach ${money(cw)}`:''}.`);if(S.rep>30){S.rep--;}
@@ -1170,7 +1212,7 @@ function endWeek(){
  for(const p of S.promoters){if(p.blacklist>0)p.blacklist--;p.trust=clamp(p.trust+(p.trust<45?1:p.trust>65?-1:0))}
  if(S.season===1&&S.week===4&&!S.monthReview){
   const st=monthStatus();S.monthReview={...st,season:1,week:4};
-  const grant=st.passed?450:0;S.cash+=grant;S.monthReview.best=Math.max(0,...S.history.filter(h=>h.season===1&&h.week<=4).map(h=>h.stars));S.monthReview.business={...S.business};
+  const grant=st.passed?450:0;S.cash+=grant;S.monthReview.best=Math.max(0,...playerResults().filter(h=>h.season===1&&h.week<=4).map(h=>h.stars));S.monthReview.business={...S.business};
   msg({from:'Your backer',subject:st.passed?'The first month — investment approved':'The first month — no investment',kind:'info',body:[
    `Three-star match: ${st.okMatch?'YES':'NO'}. Cash of at least £750: ${st.cash?'YES':'NO'}. Reputation 30: ${st.rep?'YES':'NO'}. One wrestler develops by two skill points: ${st.developed?'YES':'NO'}.`,
    st.passed?'You made the grade. £450 has been transferred to the stable.':`You didn't deliver the combination I asked for. No bonus this month. The campaign continues.`,
@@ -1273,10 +1315,10 @@ function officeBrief(){
   if(o.eventAbs===now||o.programme?.beats?.some(b=>b.at===now))today.push(row);
   else if(o.expiresAbs===now)deadline.push(row);
  }
- const income=S.card.filter(c=>c.eventAbs===now).reduce((n,c)=>n+c.purse,0),cost=wages()+overhead()+trainingBill();
+ const income=S.card.filter(c=>c.eventAbs===now).reduce((n,c)=>n+c.purse,0)+(root.OfficeTagBookings?.pending(S)||[]).reduce((n,c)=>n+c.purse,0),cost=wages()+overhead()+trainingBill();
  return {today,deadline,unbooked:[...new Set(today.flatMap(o=>o.wids))],income,cost,after:S.cash+income-cost};
 }
-function projected(){return S.card.reduce((t,c)=>t+c.purse,0)-wages()-overhead()-trainingBill()}
+function projected(){return S.card.reduce((t,c)=>t+c.purse,0)+(root.OfficeTagBookings?.pending(S)||[]).reduce((n,c)=>n+c.purse,0)-wages()-overhead()-trainingBill()}
 
 // Match settlement stages are declared in their historical inner-to-outer
 // order. Registration no longer makes the chain depend on script order.
@@ -1311,5 +1353,5 @@ function applyRegisteredResult(c,fin){
  if(missing.length)throw new Error('Incomplete match settlement pipeline: '+missing.join(', '));
  return resultPipeline.apply(this,arguments);
 }
-root.OfficeGame={get S(){return S},set S(x){S=hydrate(x)},msg,fresh,normaliseIdentity,suggestIdentity,IDENTITY_ARCHIVE,setIdentity,load,save,saveStatus,atomicSettlement,reportError,systemErrors,resultRecorded,importCareer,recoverNight,hasSave,wipe,sign,signingForecast,release,setTraining,setIntensity,setSession,sessionOptions,sessionTip,trainingForecast,trainingAdvice,trainingReview,rehearsed,micLevel,MIC_STYLES,SESSION_CAP,startProgram,cancelProgram,COACHES,hireCoach,fireCoach,coachWage,checkIn,INTENSITY,trainingCost,trainingBill,monthStatus,circuitStatus,CIRCUIT_TARGETS,meeting,talkMove,makeOffers,purse,book,unbook,applyResult:applyRegisteredResult,registerResultStage,resultStageOrder,answer,pending,endWeek,goalList,W,F,P,feud,leave,available,availableAt,bookingConflict,reconcileOwnership,inCamp,booked,bookedAt,wages,OVERHEAD,money,projected,overhead,abs,eligible,clamp,ageRoster,retireChance,scoutBand,scoutWatch,personalRecord,personnel,updatePersonnel,matchFatigue,trainingWeekPlan,ageWorker,opponentReady,offerCandidates,officeBrief};
+root.OfficeGame={get S(){return S},set S(x){S=hydrate(x)},isTag,participantsOf,sideMembers,msg,fresh,normaliseIdentity,suggestIdentity,IDENTITY_ARCHIVE,setIdentity,load,save,saveStatus,atomicSettlement,reportError,systemErrors,resultRecorded,importCareer,recoverNight,hasSave,wipe,sign,signingForecast,release,setTraining,setIntensity,setSession,sessionOptions,sessionTip,trainingForecast,trainingAdvice,trainingReview,rehearsed,micLevel,MIC_STYLES,SESSION_CAP,startProgram,cancelProgram,COACHES,hireCoach,fireCoach,coachWage,checkIn,INTENSITY,trainingCost,trainingBill,monthStatus,circuitStatus,CIRCUIT_TARGETS,meeting,talkMove,makeOffers,purse,book,unbook,applyResult:applyRegisteredResult,registerResultStage,resultStageOrder,answer,pending,endWeek,goalList,W,F,P,feud,leave,available,availableAt,bookingConflict,reconcileOwnership,inCamp,booked,bookedAt,wages,OVERHEAD,money,projected,overhead,abs,eligible,clamp,ageRoster,retireChance,scoutBand,scoutWatch,personalRecord,personnel,updatePersonnel,matchFatigue,trainingWeekPlan,ageWorker,opponentReady,offerCandidates,officeBrief};
 })(typeof window!=='undefined'?window:globalThis);

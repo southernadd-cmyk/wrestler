@@ -4387,6 +4387,9 @@ function draw(now){
  if(anim){$('stage').textContent=f.stage;$('elapsed').textContent=(anim.duration*progress/1000).toFixed(2)+' s';$('scrub').value=String(Math.round(progress*1000));$('contact').textContent=f.contact?'Contact target: '+f.contact+' · '+(f.contact==='strike'?'nearest limb distance ':'reach residual ')+err.toFixed(1)+' px (raw '+resolved.raw.toFixed(1)+')'+(err>2?' — review':''):'No active contact constraint';}
  if(playing)requestDraw();
 }
+// Shared scene painter for the four-person tag broadcast. Kept well away from the
+// export list so renderer additions on main never conflict with it.
+Object.assign(window.RingAnimationLab,{scene(match){M=match;audience=seating(M);},backdrop,frontRopes});
 if(auditOnly)return window.RingAnimationLab;
 setCRT(new URLSearchParams(window.location.search).get('crt')!=='0');
 if(live){window.OfficeRingLabLive(window.RingAnimationLab,fail);return;}
