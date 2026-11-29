@@ -3167,7 +3167,45 @@ function stageRingExchange(anim,index=0){
 }
 // A botch is not a landed graph action. Its visual-only clip starts from
 // the actual held pose and finishes at the engine's reset surface.
+// The balcony stunt is a separate presentation sequence, not a graph
+// move. Each narrated phase carries the same venue geometry and poses.
+function balconyClip(previous,side,phase,scene=null){
+ const start=F(0,copy(previous.a),copy(previous.d),'','Previous position');
+ const a=start.a,d=start.d,aw=arenaWorld(a),dw=arenaWorld(d);
+ const flank=scene?.flank||(arenaZone(d)==='floor'?Math.sign(dw.x-485):arenaZone(a)==='floor'?Math.sign(aw.x-485):Math.sign((aw.x+dw.x)/2-485))||1;
+ const site={flank,depth:322,height:48};
+ const at=(o,y,p,z=0,rot=0,face=-flank)=>arenaRoot(485+flank*o,y,p,face,z,rot);
+ const deck=at(340,322,'guard',48),base=at(365,303,'guard',0,0,flank);
+ const target=at(260,350,'guard',0,0,flank);
+ const clear=at(250,376,'guard',0,0,flank);
+ let seq=[],duration=1850,impacts=[];
+ if(phase==='approach'){
+  const route=(r,k,i)=>{
+   const w=arenaWorld(r),zone=arenaZone(r),y=clamp(w.y,175,400),dir=flank;
+   const o=k==='a'?365:260,dy=k==='a'?303:350;
+   if(i===0)return zone==='ring'?at(174,y,'guard',0,0,dir):copy(r);
+   if(i===1)return zone==='ring'?at(205,y,'tuck',1,0,dir):copy(r);
+   if(i===2)return zone==='ring'?at(242,y,'halfKneel',0,0,dir):copy(r);
+   if(i===3){const opposite=Math.sign(w.x-485)!==flank&&zone==='floor';return opposite?arenaRoot(w.x,455,'run',dir):at(250,dy,'guard',0,0,dir);}
+   if(i===4){const opposite=Math.sign(w.x-485)!==flank&&zone==='floor';return opposite?at(250,455,'run',0,0,dir):at(o,dy,'guard',0,0,dir);}
+   return k==='a'?base:target;
+  };
+  seq=[.12,.24,.36,.57,.78,1].map((t,i)=>({...F(t,route(a,'a',i),route(d,'d',i),'',i<3?'Leave the ring towards the aisle':'Move towards the balcony'),travel:i>=3}));
+  duration=3100;
+ }else if(phase==='climb'){
+  seq=[F(.18,base,target,'','Reach the balcony access'),F(.37,at(365,303,'climbPull',15,0,flank),target,'','Climb to the gallery'),F(.58,at(365,303,'climbStep',32,0,flank),target,'','Climb to the gallery'),F(.75,at(358,316,'halfKneel',48),target,'','Step onto the balcony'),F(.90,deck,target,'','Reach the balcony rail'),F(1,deck,target,'','Balance on the balcony')];
+  duration=2500;
+ }else{
+  const failed=phase!=='landed',landing=at(failed?305:265,failed?350:354,'flat',0,flank*62);
+  const victim=failed?clear:at(265,354,'flat',0,-flank*55,flank);
+  const after=failed?landing:at(285,365,'halfKneel');
+  seq=[F(.15,deck,target,'','Balance at balcony rail'),F(.32,at(329,322,'ropeCrouch',52),target,'','Commit to balcony jump'),F(.49,at(315,335,'spread',59,-flank*15),failed?clear:target,'','Leave balcony above aisle'),F(.65,at(failed?308:286,345,'fall',30,flank*38),failed?clear:target,'',failed?'Fall short of opponent':'Descend towards opponent'),F(.80,landing,victim,'',failed?'Botched balcony landing':'Balcony dive impact'),F(1,after,victim,'',failed?'Attacker stays down; opponent clear':'Recover on the floor')];
+  impacts=[{t:.80,kind:'landing',victim:failed?'a':'d',owner:failed?'d':'a',power:.90}];duration=2200;
+ }
+ return {from:null,to:{id:'visual_balcony',zone:'outside',family:'balcony'},lead:side,desc:{clip:'balcony:'+phase},seq:[start,...seq],duration,impacts,balcony:{...site,phase}};
+}
 function botchClip(previous,id,side,outside){
+ if(id==='balcony')return balconyClip(previous,side,'botched');
  const n=G.A[id],start=F(0,copy(previous.a),copy(previous.d),'','Previous position');
  const a=start.a,d=start.d,aw=arenaWorld(a),dw=arenaWorld(d);
  const sign=aw.x<485?-1:1,dir=a.face||1;
@@ -4331,7 +4369,7 @@ function auditInBatches(){
  function batch(){try{const end=performance.now()+6;let result;do{result=job.next();if(result.done)return;}while(performance.now()<end);setTimeout(batch,0);}catch(e){fail(e);}}
  setTimeout(batch,0);
 }
-window.RingAnimationLab={descriptor,build,at,hitStopTime,hitStopActive,hitStopPlan,cuePlaybackTime,impactFX,paintImpactFX,audit,skeleton,contactSolve,resolveFrame,wrestler,manager,referee,contactShadowSpec,paintContactShadow,paintRingShadows,paintArenaAmbient,paintMatLighting,paintCRT,setCRT,crtOn,refereeSignalPose,makePortraitHead,paintPortraitHead,portraitRearProfile,actionHeadView,stageRingExchange,botchClip,presentationFrame,bridgePose,handoverStart,pinKind,pinFrames,impactCues,fatiguePose,matPose,outsideChoreo,topChoreo,arenaZone,environmentFrame,R,neutral};
+window.RingAnimationLab={descriptor,build,at,hitStopTime,hitStopActive,hitStopPlan,cuePlaybackTime,impactFX,paintImpactFX,audit,skeleton,contactSolve,resolveFrame,wrestler,manager,referee,contactShadowSpec,paintContactShadow,paintRingShadows,paintArenaAmbient,paintMatLighting,paintCRT,setCRT,crtOn,refereeSignalPose,makePortraitHead,paintPortraitHead,portraitRearProfile,actionHeadView,stageRingExchange,botchClip,balconyClip,presentationFrame,bridgePose,handoverStart,pinKind,pinFrames,impactCues,fatiguePose,matPose,outsideChoreo,topChoreo,arenaZone,environmentFrame,R,neutral};
 let drawRequest=null;
 function requestDraw(){if(!document.hidden&&drawRequest===null)drawRequest=requestAnimationFrame(draw);}
 function draw(now){
