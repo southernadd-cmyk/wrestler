@@ -79,7 +79,7 @@
  #view .free-filters .management-filters label:has([data-scout-budget]){grid-column:2;grid-row:2}
  #view .free-filters .management-filters .filter-results{grid-row:3;grid-column:1}
  #view .free-filters .management-filters .btn{grid-row:3;grid-column:2}
- #view .free-filters .management-filters :is(input,select,.btn){min-height:44px}
+ #view .free-filters .management-filters :is(input,select,.btn){box-sizing:border-box;min-width:0;max-width:100%;min-height:44px}
  /* Title-bar shortcuts stay on the bar instead of wrapping to a second row. */
  #view .tbar:has(>.btn){flex-wrap:nowrap}
  #view .tbar>h2{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
