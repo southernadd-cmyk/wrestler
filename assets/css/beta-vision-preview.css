@@ -71,3 +71,12 @@
  .beta-preview .score .mid{min-width:130px}.beta-atmosphere{min-width:80px}.beta-atmosphere b{font-size:21px}.beta-atmosphere span{font-size:12px}
 }
 @media(max-width:500px){.beta-preview .score .mid{min-width:82px;display:grid;grid-template-columns:1fr;gap:2px}.beta-atmosphere{grid-row:auto;min-width:0}.beta-atmosphere span{font-size:11px}.beta-atmosphere b{font-size:17px}.beta-atmosphere .gbar{height:5px}.beta-preview .score .clock,.beta-preview .score .phase{display:inline}.beta-dock .call kbd{display:none}}
+
+/* BV1: the existing Ringside panel temporarily becomes the decision desk. */
+.beta-live-decision .section-h{margin:0 0 5px;color:var(--blood);font-size:20px}
+.beta-live-decision p{margin:0 0 8px;font-size:15px;line-height:1.25}
+.beta-live-decision .picks{display:grid;grid-template-columns:1fr;gap:4px}
+.beta-live-decision .decision-option{padding:6px 8px;font-size:15px;gap:2px;min-width:0;text-align:left}
+.beta-live-decision .decision-option>span{font-size:13px;line-height:1.2}
+@media(min-width:900px){#tv.beta-preview.is-decision .beta-desk{grid-template-rows:minmax(130px,1fr) minmax(240px,2fr)}}
+@media(max-width:899px){.beta-live-decision{scroll-margin-bottom:120px}}
