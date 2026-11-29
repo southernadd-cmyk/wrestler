@@ -1803,6 +1803,7 @@ function offerBetaResume(){
  const b=document.createElement('button');b.id='betaResume';b.className='btn go';b.textContent='Resume BETA-VISION';
  b.onclick=()=>{const snapshot=betaSnapshotForNight();if(snapshot)openBetaVisionCareer(snapshot);};
  const target=$('#tv .tv-foot')||$('#tv .strip');target?.append(b);
+ 
 }
 function restoreLivePresentation(){
  const m=night.M;if(!m)return;
@@ -1821,7 +1822,7 @@ function openBetaVisionCareer(snapshot){
  if(!snapshot||betaCareerSession)return false;
  const popup=window.open('beta-vision-preview.html?career=1&play=1','_blank');
  if(!popup){toast('Allow pop-ups to use BETA-VISION, or play the original match.');return false;}
- const n=night,cid=snapshot.contract.id,period=G.abs(),initialHTML=$('#tv').innerHTML;
+ const n=night,cid=snapshot.contract.id,period=G.abs();
  const s={popup,n,cid,period,token:null,committed:!!snapshot.committed,ready:false,busy:false,journal:[],invalid:false};
  betaCareerSession=s;n.paused=true;clearTimeout(n.timer);persistNight();
  const reply=(type,data={})=>{if(!popup.closed)popup.postMessage({type,token:s.token,...data},location.origin);};
@@ -1837,7 +1838,7 @@ function openBetaVisionCareer(snapshot){
  async function receive(e){
   if(e.origin!==location.origin||e.source!==popup||!valid())return;
   const d=e.data;
-  if(d?.type==='beta-career-ready'&&!s.busy){const latest=betaSnapshotForNight();if(!latest)return;s.token=crypto.randomUUID?.()||String(Math.random())+Date.now();s.journal=[];s.ready=true;s.invalid=false;reply('beta-career-fixture',{snapshot:{...latest,token:s.token}});return;}
+  if(d?.type==='beta-career-ready'&&!s.busy){const latest=betaSnapshotForNight();if(!latest)return;s.token=crypto.randomUUID?.()||String(Math.random())+Date.now();s.journal=[];s.ready=true;s.invalid=false;if(!s.committed){n.M=Mx.restore(JSON.parse(JSON.stringify(latest.checkpoint)));persistNight();}reply('beta-career-fixture',{snapshot:{...latest,token:s.token}});return;}
   if(!s.ready||d?.token!==s.token||s.busy)return;
   try{
    if(d.type==='beta-career-progress'){
@@ -2030,6 +2031,7 @@ function showDecision(){
  const d=night.M.decision,box=$('#decision');if(!d||!box)return;
  box.innerHTML=`<div class="win" role="alertdialog" aria-labelledby="dTitle"><header class="tbar"><h3>Decision at ${esc(Mx.fmt(night.M.t))}</h3></header><div class="wbody"><h2 id="dTitle">${esc(d.title)}</h2><p>${esc(d.body)}</p><div class="opts">${d.options.map(o=>`<button class="choice" data-decide="${o.id}"><b>${esc(o.label)}</b><span>${esc(o.hint)}</span></button>`).join('')}</div></div></div>`;
  box.hidden=false;box.querySelector('button')?.focus();
+ if(night.beta&&!betaCareerSession){const b=document.createElement('button');b.className='btn';b.textContent='Resume BETA-VISION';b.onclick=()=>{const snapshot=betaSnapshotForNight();if(snapshot)openBetaVisionCareer(snapshot);};box.querySelector('.wbody')?.append(b);}
 }
 function decideNow(id){const M=night.M;Mx.resolve(M,id);persistNight();$('#decision').hidden=true;if(night.speed==='skip')night.speed='normal',document.querySelectorAll('[data-speed]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.speed===night.speed));updateLive();schedule(400)}
 function doCall(id){const M=night.M;if(!Mx.canCall(M,id))return;Mx.call(M,id);persistNight();updateLive();if(!night.paused)schedule(250);else{const l=Mx.next(M);if(l)showLine(l)}}
