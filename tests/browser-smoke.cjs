@@ -373,7 +373,7 @@ async function journey(browser,name,viewport){
   await brief.waitFor();
   if(viewport.width<=900){const details=brief.locator('.sheet-mobile');if(await details.isVisible()&&!(await details.evaluate(el=>el.open)))await details.locator('summary').click();}
   assert.match(await brief.innerText(),/Booked by North Crown \(locked\)/);
-  assert.match(await brief.innerText(),/Rex.*wins clean/i);
+  assert.match(await brief.innerText(),/Titan wins clean/i);
   assert.match(await brief.innerText(),/Finish:/);
   assert.equal(await page.locator('#tv .desk-rail [aria-current="step"]').innerText(),'1 Structure');
   // Structure selection is now the first visible stage, not a hidden disclosure.
