@@ -335,10 +335,22 @@ async function journey(browser,name,viewport){
     doneGeom.sceneBottom<=doneGeom.consTop+2,
     name+': completed panes must stack at full width '+JSON.stringify(doneGeom));
   }
-  const consHeight=await consequences.evaluate(el=>({height:el.getBoundingClientRect().height,
-    visible:el.clientHeight,content:el.scrollHeight,heading:el.querySelector('.section-h').getBoundingClientRect().height}));
-  assert.ok(consHeight.height>=150&&consHeight.visible>consHeight.heading+65,
-    name+': consequences too short to read '+JSON.stringify(consHeight));
+  const consHeight=await consequences.evaluate(el=>{
+    const panel=el.getBoundingClientRect(),heading=el.querySelector('.section-h').getBoundingClientRect();
+    const rows=[...el.querySelectorAll('.cons li')].map(li=>{const r=li.getBoundingClientRect();return {top:r.top,bottom:r.bottom,left:r.left,right:r.right,height:r.height};});
+    return {height:panel.height,visible:el.clientHeight,content:el.scrollHeight,heading:heading.height,
+      overflow:getComputedStyle(el).overflowY,horizontal:el.scrollWidth-el.clientWidth,
+      rowsFit:rows.length>0&&rows.every(r=>r.height>0&&r.top>=heading.bottom-1&&r.bottom<=panel.bottom+1&&r.left>=panel.left-1&&r.right<=panel.right+1)};
+  });
+  if(viewport.width>=901&&viewport.height>=600){
+   assert.ok(consHeight.height>=150&&consHeight.visible>consHeight.heading+65,
+     name+': desktop consequences too short to read '+JSON.stringify(consHeight));
+  }else{
+   // Stacked screens scroll as a whole; a short list should use its natural height.
+   // Every entry must fit inside the panel rather than needing a fixed blank minimum.
+   assert.ok(consHeight.content<=consHeight.visible+1&&consHeight.rowsFit&&consHeight.horizontal<=2,
+     name+': mobile consequences clipped or overflowing '+JSON.stringify(consHeight));
+  }
   assert.equal(await consequences.locator('.section-h').innerText(),'Consequences');
   assert.ok(await consequences.locator('.cons li').count()>0,
     name+': actual post-bell effects sit together with their heading');
