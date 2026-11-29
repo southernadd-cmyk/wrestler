@@ -3111,6 +3111,20 @@ function handoverStart(anim,previous,swap){
  start.grip=start.strength>0&&previous.grip?.type===start.contact?previous.grip:null;
  gripSelections.delete(anim);
  if(!anim.officiating&&anim.to){anim.duration=anim.desc.duration;anim.outsideEnd=false;anim.topEnd=false;groundChoreo(anim);outsideChoreo(anim);topChoreo(anim);}
+ stretchHandover(anim);
+}
+// A long opening span (from the ropes, floor or corner) gets time to cover the
+// distance instead of gliding across the ring at the clip's authored speed.
+// Later keys keep their absolute timing; they just start later.
+const HANDOVER_SPEED=.35,HANDOVER_MAX=950;
+function stretchHandover(anim){
+ const s0=anim.seq[0],s1=anim.seq[1],D=anim.duration;if(!s1||!(D>0))return;
+ const dist=Math.max(...['a','d'].map(k=>Math.hypot(s0[k].x-s1[k].x,s0[k].y-s1[k].y,(s0[k].z||0)-(s1[k].z||0))));
+ const span=(s1.t-s0.t)*D,need=Math.min(dist/HANDOVER_SPEED,HANDOVER_MAX);if(need<=span)return;
+ const extra=need-span,N=D+extra,remap=t=>t<=s0.t?t:(t*D+extra)/N;
+ anim.seq=anim.seq.map((f,i)=>i?{...f,t:remap(f.t)}:f);
+ if(anim.officiating)anim.officiating={...anim.officiating,begin:remap(anim.officiating.begin),end:remap(anim.officiating.end)};
+ anim.duration=N;anim.handoverStretch=Math.round(extra);
 }
 let anim=null,progress=0,playing=false,last=0;
 function fillSelect(el,values,preferred){el.replaceChildren();for(const n of values){const o=document.createElement('option');o.value=n.id;o.textContent=title(n)+' · '+n.id;el.append(o)}if(values.some(n=>n.id===preferred))el.value=preferred}

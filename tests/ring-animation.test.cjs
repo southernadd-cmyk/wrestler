@@ -290,3 +290,15 @@ for(const kind of ['leveragePin','leverageHold','footBreak'])for(const face of [
  assert.match(rig.build(null,ACT.dv_plancha_rev).seq[2].stage,/^Plant for plancha/);
  assert.match(rig.build(null,ACT.os_steps_rev).seq[2].stage,/^Prepare whip into the ring steps/);
 }
+// A live handover from far away (ropes, floor) gets time to cover the
+// distance rather than gliding into the next move's first key.
+{
+ const ACT=vm.runInContext('window.OfficeMatch.GRAPH.A',context);
+ for(const [from,to] of [['rp_skin_cat','clothesline'],['floor_brawl','os_steps_rev']]){
+  const prev=JSON.parse(JSON.stringify(rig.build(null,ACT[from]).seq.at(-1))),b=rig.build(ACT[from],ACT[to]),base=b.duration;
+  rig.handoverStart(b,prev,!!ACT[from].reverse);
+  const s0=b.seq[0],s1=b.seq[1],dist=Math.max(...['a','d'].map(k=>Math.hypot(s0[k].x-s1[k].x,s0[k].y-s1[k].y)));
+  assert.ok(b.duration>base,from+' -> '+to+' handover stretched');
+  assert.ok(dist/((s1.t-s0.t)*b.duration)<=.36,from+' -> '+to+' opening span speed '+dist);
+ }
+}
