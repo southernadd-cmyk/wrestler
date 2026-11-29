@@ -494,3 +494,13 @@ console.log('PASS pre-match integration: '+bouts+' matched generated-sheet bouts
   assert.equal(verdict.promoCue.kept,root.OfficeOutcome.promiseVerdict({finish:vow.c.finish},match.final,type));
  }
 }
+
+// Legacy choices record permission, not the result of the old seeded rehearsal.
+{
+ const data=signed('story',8,'win_dirty','legacy-local-lad');
+ data.sheet.flags={};data.sheet.decided=[{situation:'local_lad',id:'finish'},{situation:'lad_move',id:'yes'}];
+ const m=play(create(data,12171));
+ if(m.outcome==='booked')assert.equal(m.crowdIncidents.find(q=>q.role==='local_lad').actual,'point');
+ const checkpoint=JSON.parse(JSON.stringify(create(data,12171)));delete checkpoint.promoContract;delete checkpoint.gearPlan;delete checkpoint.ringPlan;delete checkpoint.entranceProps;delete checkpoint.entranceScripts;delete checkpoint.lightingPlan;
+ const restored=E.restore(checkpoint);assert.ok(restored.promoContract&&restored.gearPlan&&restored.ringPlan&&restored.entranceProps&&restored.entranceScripts&&restored.lightingPlan);
+}

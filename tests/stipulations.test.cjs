@@ -99,6 +99,9 @@ function offer(o={}){const s=G.S,x={id:'so-'+(n++),pid:'dock',rid:'silas',slot:'
   if(stip==='falls'){assert.equal(M.stipScore.w+M.stipScore.f,3,'the deciding pin counts as the third fall');assert.equal(M.stipScore[finish.startsWith('win')?'w':'f'],2,'the winner has two falls');assert.match(text,/Final falls: [12]–[12]/);}
   else{
    assert.equal(M.final.finishRoute,X.FINISH[stip][finish][0],'the rivalry reads a route with the same meaning');
+   assert.equal(M.final.finishReceipt.route,M.final.finishRoute,'receipt uses performed stipulation route');
+   const named=stip==='submission'?['win_clean','lose_clean','lose_protected'].includes(finish)&&!!winner.sub:['win_clean','lose_clean'].includes(finish);
+   assert.equal(M.final.finishReceipt.finisher,named?(finish.startsWith('win')?'w':'f'):null,'only the actually performed named finisher is credited');
    assert.ok(end.includes(winner.short)||end.includes(winner.name),'the booked winner wins: '+end);
    if(stip==='submission'){
     const live=M.log.filter(l=>l.kind!=='story'||l.text!==X.STIPS.submission.announce).filter(l=>l.kind!=='bell');
