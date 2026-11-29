@@ -1,8 +1,8 @@
 <p align="center">
-  <img src="docs/readme/masthead.svg" alt="THE OFFICE — a vintage British wrestling newsletter, issue v0.7" width="100%">
+  <img src="docs/readme/masthead.svg" alt="THE OFFICE — a vintage British wrestling newsletter, issue v0.8" width="100%">
 </p>
 
-<p align="center"><strong>ISSUE v0.7</strong> &nbsp; • &nbsp; 27 NOVEMBER 2026 &nbsp; • &nbsp; THE WORDS BEFORE THE BELL</p>
+<p align="center"><strong>ISSUE v0.8</strong> &nbsp; • &nbsp; 29 NOVEMBER 2026 &nbsp; • &nbsp; LIVE FROM RINGSIDE</p>
 
 <p align="center"><strong>THE MATCHES ARE SCRIPTED. THE PEOPLE AREN'T.</strong></p>
 
@@ -20,6 +20,37 @@
 </p>
 
 <p align="center"><img src="docs/readme/three-stars.svg" alt="" width="100%"></p>
+<p align="center"><img src="docs/readme/02-production.svg" alt="THE MAIN EVENT — NEW FROM THE OFFICE" width="100%"></p>
+
+## THE MAIN EVENT
+
+*The latest issue · v0.8 · 29 November 2026*
+
+### LIVE FROM RINGSIDE
+
+*From the television desk: put the kettle on and turn the sound up. Match night has come to the screen.*
+
+**Introducing BETA-VISION.** The regular edition now shows the bout on its own retro television, with animated wrestlers, live commentary, crowd atmosphere, the signed layout timeline and ringside instructions alongside it. Ring the bell in the usual way: no separate replay tab or test screen. The original commentary display remains selectable under **Game → Settings & saves → Match display**. [Match-night integration](https://github.com/southernadd-cmyk/wrestler/pull/691)
+
+**The wrestling you see is the wrestling that happened.** The ring view follows the same production match graph, signed dramatic structure, fatigue, counters, conditions, referee decisions and ringside interference that determine your career result. Named holds, throws, strikes, aerial moves and failed attempts have distinct choreography; anticipation, contact, recoil, selling and grounded footwork make the exchanges easier to read. Broadcast cameras follow the action, including the apron and ringside. [Animation coverage](https://github.com/southernadd-cmyk/wrestler/pull/656) · [Contact polish](https://github.com/southernadd-cmyk/wrestler/pull/658)
+
+**Faces in the ring and in the seats.** Wrestlers' ring appearances draw on their actual portraits, age variants, physiques and individual attire; managers and the referee have their own presentation. Venues differ, attendance varies with the show and unused talent portraits help populate the crowd. Reactions follow the match rather than a permanently cheering audience. [Ring likeness](https://github.com/southernadd-cmyk/wrestler/pull/665) · [Crowd portraits](https://github.com/southernadd-cmyk/wrestler/pull/679)
+
+**Turn the sound up.** The roster has 200 locally hosted entrance clips. Music follows the actual entrant, including backstage incidents and the winner's exit; recorded crowd reactions and ring bells accompany the action. At the start of a match, choose **Start with sound** to grant browser audio permission, or play without sound. Entrances can be skipped and playback speed can be changed. Browser audio restrictions or unavailable recordings can still affect playback. [Entrance music](https://github.com/southernadd-cmyk/wrestler/pull/614) · [Audio activation](https://github.com/southernadd-cmyk/wrestler/pull/693)
+
+### THE MANAGER AT RINGSIDE
+
+**You're still in charge of the decisions, not the wrestling.** Call a change of pace, a big spot, the crowd or the finish. When a wrestler gets stiff, suffers an injury, runs short of television time or faces a crowd demanding a different winner, the relevant decision appears on the live screen. The wrestlers' actual responses and the outcome are recorded in your career. [Live decisions](https://github.com/southernadd-cmyk/wrestler/pull/680)
+
+**Read the report before the microphone goes live.** The full-time screen has Overview, Performance, Match plan and Commentary tabs, comparing the booked finish, actual result, rating, crowd, condition, accepted calls and the agreed layout. Then everyone goes through **After the bell**: make the angle and microphone decisions before progressing to the next booking or finishing the show. [Match report](https://github.com/southernadd-cmyk/wrestler/pull/687) · [After the bell](https://github.com/southernadd-cmyk/wrestler/pull/692)
+
+**No second payday for the same match.** Match commands and post-bell decisions are checkpointed against the real career. Settlement checks the result and match evidence; the same match cannot be paid twice. Refreshing a newly settled match resumes the outstanding scene. The embedded broadcast is designed to keep television and commentary together on mobile. [Career recovery](https://github.com/southernadd-cmyk/wrestler/pull/689) · [Mobile layout](https://github.com/southernadd-cmyk/wrestler/pull/683)
+
+### FROM THE ACCESSIBILITY DESK
+
+**A separate way into the territory.** The [Switch Edition](https://southernadd-cmyk.github.io/wrestler/switch/) is a playable accessibility edition for switch scanning and spoken interaction, with its own interface and saves. It uses the shared career and match engines, with reduced navigation effort, spoken ratings and selectable match commentary lengths. BETA-VISION is the regular edition's presentation; the Switch Edition retains its accessible match interface. Actual switch-user playtesting remains important. [Switch Edition notes](switch/README.md)
+
+<p align="center"><img src="docs/readme/three-stars.svg" alt="" width="100%"></p>
 <p align="center"><img src="docs/readme/04-first-week.svg" alt="FIRST WEEK GUIDE — HOW TO PLAY" width="100%"></p>
 
 ## HOW TO PLAY
@@ -33,10 +64,10 @@
 1. **Sign a wrestler.** Start a **New career** and open **Roster → Free agents**. You've got **£2,250** and room for **five contracts**. Look beyond ring skill: wages, personality, microphone work and condition all matter.
 2. **Find a booking.** Open **Bookings → Offers**. Check the opponent, money, billing and proposed finish. Negotiate if you've got a case; pushing too hard can cost you.
 3. **Run the office.** Read the inbox, choose a training focus, check fatigue and use your management meetings wisely. The other managers aren't sitting idle.
-4. **Work the show.** Press **Continue** when you're ready. Dennis, your road agent, helps you agree a match layout and any backstage decisions. Choose a pre-match promo segment, then follow the bout in live text commentary. You can call instructions from ringside.
-5. **Collect the consequences.** Read the report, decide what happens after the bell and check the next offers. A good match can build a rivalry; a broken promise can come back weeks later.
+4. **Work the show.** Press **Continue** when you're ready. Dennis, your road agent, helps you agree a match layout and any backstage decisions. Choose a pre-match promo segment, then ring the bell. Select **Start with sound** (or play without sound) and watch the animated bout on BETA-VISION, with live commentary and ringside calls. Entrances are skippable.
+5. **Collect the consequences.** Read the full-time report, complete **After the bell**, then finish the show or move to the next match. Check the next offers when you return to the office. A good match can build a rivalry; a broken promise can come back weeks later.
 
-The career is **16 weeks per season** and autosaves in your browser. **Game → Export save** makes a portable copy; **Import save** restores one. Play on desktop or mobile. There's no account to create or software to install.
+The career is **16 weeks per season** and autosaves in your browser. **Game → Settings & saves → Export save** makes a portable copy; **Import save** restores one. Play on desktop or mobile. There's no account to create or software to install.
 
 <p align="center"><img src="docs/readme/three-stars.svg" alt="" width="100%"></p>
 <p align="center"><img src="docs/readme/03-territory.svg" alt="TERRITORY REPORT — THE WRESTLING CIRCUIT" width="100%"></p>
@@ -67,7 +98,7 @@ Promos are playable scenes, not a single charisma roll. Choose a face-to-face ar
 
 The live match uses a **graph-based wrestling engine**, with authored moves, legal transitions, ring position, fatigue, counters and real physical consequences. The clock and the plan shape the contest, but they can't conjure a legal move from nowhere. A two-count needs a credible knockdown. A comeback needs a real change of control. A tired wrestler may simply have nothing left for the spectacular finish you wanted.
 
-The text commentary reports the action as it unfolds. You can call for more pace, a breather, a crowd reaction, a big moment or the finish — but the wrestler has to listen, and the opportunity has to exist. Afterwards, the report compares the sheet you signed with what **actually happened**.
+BETA-VISION presents the actual match as an animated retro television broadcast, with live text commentary, the layout timeline and crowd atmosphere. The ring presentation is driven by the match engine, not a separate scripted replay. You can call for more pace, a breather, a crowd reaction, a big moment or the finish — but the wrestler has to listen, and the opportunity has to exist. Afterwards, the report compares the sheet you signed with what **actually happened**.
 
 ### A CIRCUIT THAT REMEMBERS
 
@@ -196,39 +227,6 @@ The 80-wrestler circuit includes technical specialists, brawlers, flyers, vetera
 *All portraits are the game's character artwork. The wrestlers, promotions and rivalries are fictional.*
 
 <p align="center"><img src="docs/readme/three-stars.svg" alt="" width="100%"></p>
-<p align="center"><img src="docs/readme/02-production.svg" alt="THE MAIN EVENT — NEW FROM THE OFFICE" width="100%"></p>
-
-## THE MAIN EVENT
-
-*The latest issue · v0.7 · 27 November 2026*
-
-### THE WORDS BEFORE THE BELL
-
-*From the dressing room: the microphone is no longer just a warm-up for the wrestling.*
-
-**Five ways to make a point.** Before the match, choose the familiar face-to-face duel, a solo promo, a pre-taped vignette, a backstage ambush or an interview grilling. Work the crowd on your own, build a television piece around setting and tone, risk the booker's trust by jumping an opponent, or answer awkward questions about form, injury and reputation. An ambush can even affect the opponent's starting stamina. Contract signings remain their own occasion. [New promo segments](https://github.com/southernadd-cmyk/wrestler/pull/491)
-
-**Eighty voices, not eighty versions of the same speech.** The original roster now has individual dialogue banks covering arguments, reactions, technical claims, acknowledgements and replies. The duel responds to what was actually said. Academy wrestlers draw on a shared personality-sensitive writing system that can supply future intakes, while solo promos and interviews also use appropriate character-bank lines. [Roster dialogue](https://github.com/southernadd-cmyk/wrestler/pull/411) · [Academy dialogue](https://github.com/southernadd-cmyk/wrestler/pull/417)
-
-**Nobody is entirely predictable.** A shared fuzzy-logic psychology engine gives personality, relationships and circumstances a say in how wrestlers behave. It influences emotional reactions, interruptions, dialogue choices and follow-ups, using authored writing rather than a live chatbot. [Psychology](https://github.com/southernadd-cmyk/wrestler/pull/420) · [Promo pacing](https://github.com/southernadd-cmyk/wrestler/pull/426)
-
-### FROM THE AGENTS' ROOM
-
-**The signed sheet is an agreement, not a wish list.** Dennis now brokers more substantial discussions using the shared psychology system. Wrestlers can object, counter a proposal, negotiate conditional exchanges of legal moves and agree alternative openings. Fatigue, caution, ambition and willingness to cooperate affect the discussion. Public technical claims and promises can inform the private meeting and the match itself. [Bargaining](https://github.com/southernadd-cmyk/wrestler/pull/447) · [Conditional exchanges](https://github.com/southernadd-cmyk/wrestler/pull/451) · [Promises](https://github.com/southernadd-cmyk/wrestler/pull/457)
-
-**The ring has the last word.** Agreed exchanges need physically possible openings and legal follow-through. Wrestlers can adapt an opening, recover or be interrupted; the debrief distinguishes exact delivery from an alternative or an undelivered sequence. Professional pair memory carries witnessed cooperation and delivery into future encounters. Ringside requests receive a bounded opportunity without indefinitely blocking other agreed work. [Pair memory](https://github.com/southernadd-cmyk/wrestler/pull/459) · [Adaptation](https://github.com/southernadd-cmyk/wrestler/pull/466) · [Ringside arbitration](https://github.com/southernadd-cmyk/wrestler/pull/479)
-
-**Leave something for the finish.** Routine stamina expenditure has been reduced to a quarter of its former rate, using the same routine debit for both wrestlers. Autonomous scripted high spots also run at a quarter of their former scheduling rate, without applying that reduction to managerial requests or ordinary graph moves. Stiff-exchange injury risk now takes both wrestlers' attributes and condition into account. [Stamina](https://github.com/southernadd-cmyk/wrestler/pull/484) · [High spots](https://github.com/southernadd-cmyk/wrestler/pull/488) · [Injury risk](https://github.com/southernadd-cmyk/wrestler/pull/489)
-
-**After the bell means after the bell.** Decide what happens next once the actual result is known, rather than signing away that decision in the planning meeting. The angle leads into the microphone segment; older saves retain their previously agreed plans. [After the bell](https://github.com/southernadd-cmyk/wrestler/pull/492)
-
-### AROUND THE TERRITORY
-
-**Your name on the office door.** Name your manager and stable, choose a portrait and see your identity reflected across the game. Training forecasts and settlement have been brought into line, wrestler condition persists across contracts, and the territory's ageing, recovery, retirement and academy intake make the longer career matter. Financial runway is clearer before you sign a contract.
-
-**From the technical desk.** The match-planning work has been exercised in seeded multi-season career simulations, including the integrated production engine. The Fuzzy Logic Lab offers a separate workbench for examining the psychology model alongside Graph Lab. These are development tools, not required reading before your first booking. [Fuzzy Logic Lab](https://github.com/southernadd-cmyk/wrestler/pull/460) · [Integrated career audit](https://github.com/southernadd-cmyk/wrestler/pull/490)
-
-<p align="center"><img src="docs/readme/three-stars.svg" alt="" width="100%"></p>
 <p align="center"><img src="docs/readme/07-archive.svg" alt="BACK ISSUES — THE OFFICE NEWSLETTER ARCHIVE" width="100%"></p>
 
 ## BACK ISSUES
@@ -237,7 +235,8 @@ The 80-wrestler circuit includes technical specialists, brawlers, flyers, vetera
 
 | Edition | Main story |
 | --- | --- |
-| **v0.7** · 27 Nov 2026 | **The Words Before the Bell** — expanded promo formats, individual dialogue, shared psychology and deeper match planning. [Main Event](#the-main-event). |
+| **v0.8** · 29 Nov 2026 | **Live from Ringside** — BETA-VISION, animated matches, entrance music, live incidents and compulsory post-bell decisions. [Main Event](#the-main-event). |
+| **v0.7** · 27 Nov 2026 | **The Words Before the Bell** — expanded promo formats, individual dialogue, shared psychology and deeper match planning. [Release guide](docs/v0.7-release.md). |
 | **v0.65** · 23 Nov 2026 | **The Territory Talks Back** — match structures, better ringside decisions, career depth and Ringfax. [Release guide](docs/v0.65-release.md). |
 | **v0.6.0** · 21 Nov 2026 | **Earn the Finish** — five distinct match plans, legitimate near falls and earned long-match recovery. [Release guide](docs/v0.6-release.md). |
 | **v0.5.0** · 20 Nov 2026 | **Every Hold Has a History** — richer grappling, technical identities and legal transitions. [Release guide](docs/v0.5-release.md). |
@@ -253,6 +252,6 @@ The game plays directly in the browser, without a build step or runtime service.
 
 The Office is applying for `theoffice.repos.one`. This address will work after the OpenRepos claim is approved and GitHub Pages is configured.
 
-Careers save in this browser. Before you switch addresses, open **Game → Save and load → Export save** on the current site. On the new address, use **Import save** to continue the career. Browser saves do not move between addresses automatically.
+Careers save in this browser. Before you switch addresses, open **Game → Settings & saves → Export save** on the current site. On the new address, use **Import save** to continue the career. Browser saves do not move between addresses automatically.
 
 [![OpenRepos](https://img.shields.io/endpoint?url=https://openrepos.org/status/theoffice.repos.one.json&style=flat-square)](https://southernadd-cmyk.github.io/wrestler/)
