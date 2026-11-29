@@ -88,6 +88,12 @@ async function coldWarm(browser,viewport){
   assert.equal(await page.locator('.crowd-broadcast').count(),1);
   assert.equal(await page.locator('.desk-table .grid [data-mic]').count(),await mic(page).count());
   assert.equal(await page.locator('#micTalk .dialogue-history').count(),0);
+  const layout=await page.evaluate(()=>{
+   const stage=document.querySelector('.broadcast-redesign'),box=e=>{const r=e.getBoundingClientRect();return {top:r.top,bottom:r.bottom,left:r.left,right:r.right,height:r.height}};
+   return {score:box(stage.querySelector('.crowd-broadcast')),conversation:box(stage.querySelector('.promo-conversation')),choices:box(stage.querySelector('.decide2')),view:innerWidth};
+  });
+  assert.ok(layout.score.bottom<=layout.conversation.top+1&&layout.conversation.bottom<=layout.choices.top+1,'broadcast panels must not overlap '+JSON.stringify(layout));
+  assert.ok([layout.score,layout.conversation,layout.choices].every(r=>r.left>=-2&&r.right<=layout.view+2&&r.height>0),'promo panels fit the viewport '+JSON.stringify(layout));
   if(viewport.width>=901){
    const geometry=await page.evaluate(()=>{
     const stage=document.querySelector('.s-promo'),decision=stage.querySelector('.decide2'),win=stage.querySelector('.win');
@@ -205,7 +211,9 @@ async function compactPlanning(browser,viewport){
   await page.locator('#tv [data-structure="traditional"]').click();
   const choice=page.locator('#tv [data-room]').first();await choice.waitFor();
   assert.equal(await page.locator('.match-desk-sheet').count(),1);
-  assert.equal(await page.locator('.desk-rail span').count(),5);
+  assert.equal(await page.locator('.desk-rail > :is(span,button)').count(),5);
+  assert.equal(await page.locator('.desk-rail button[data-planback="0"]').count(),1);
+  assert.match(await page.locator('.desk-rail [aria-current="step"]').innerText(),/Approach/);
   assert.equal(await page.locator('#roomTalk .dialogue-history').count(),0);
   assert.equal(await page.locator('#tv .structure-change').getAttribute('open'),null,'selected structure is collapsed');
   if(viewport.width>=901){
@@ -228,7 +236,11 @@ async function compactPlanning(browser,viewport){
   assert.equal(await page.locator('#tv [data-room="board_ok"]').count(),1);
   // Short laptop and phone use different scroll containers from the full desktop.
   await page.setViewportSize({width:viewport.width>=901?1024:390,height:480});
-  await clickPreservingScroll(page,page.locator('#tv .rorder-pick[aria-pressed="false"]').last(),'s-meeting','planning '+viewport.width);
+  const toggle=page.locator('#tv [data-spot-toggle]').last();
+  const optionsId=await toggle.getAttribute('aria-controls');
+  await toggle.click();
+  assert.equal(await toggle.getAttribute('aria-expanded'),'true');
+  await clickPreservingScroll(page,page.locator('#'+optionsId+' [data-room][aria-pressed="false"]').last(),'s-meeting','planning '+viewport.width);
   await page.locator('#tv .runorder').waitFor();
   assert.equal(await page.evaluate(()=>window.OfficeGame.S.card[0].finish),'win_clean');
   console.log('PASS compact planning '+viewport.width+'px: structure options, board width and booked finish');
