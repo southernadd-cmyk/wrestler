@@ -1891,6 +1891,7 @@ function draw(now){
  if(speech&&world[speech.side].visible&&!world[speech.side].leaving){const a=world[speech.side],p=point(a.x,a.y);const x=Math.max(78,Math.min(298,p[0]-52)),y=Math.max(50,p[1]-59);rect(x,y,104,14,'#14223c');rect(x,y,104,1,'#f1ce76');label(M[speech.side].short+' SPEAKS',x+52,y+10,'#f1ce76',8);}
  ctx.restore();
  paintArenaLighting(clock,camera,shake);
+ rig.paintCRT();
  if(stipVisual.score){rect(174,4,132,15,'#14223c');label('FALLS  '+stipVisual.score.w+' – '+stipVisual.score.f,240,15,'#f1ce76',9);}
  betaPublish();
  // Only redraw while something is actually animating. The scheduled
