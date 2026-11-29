@@ -1043,13 +1043,13 @@ function strikeAttempt(id){
  if(/chop|palm|thrust|mongolian/.test(id))return {pose:'chop',contact:'wrist',limb:'arm',label:'chop'};
  return {pose:'punch',contact:'wrist',limb:'arm',label:'strike'};
 }
-// Suplex, power and neck defences open on the attempted move's own setup
-// (its authored grip frame) instead of one shared family grip.
+// Suplex, power, neck, corner and running defences open on the attempted
+// move's own setup (its authored grip frame) instead of one shared family pose.
 function defensiveFrames(n){
  const frames=familyDefenceFrames(n),kind=defenceType(n);
  // Submission/rest reversals start inside the attempted hold, locked.
  const held=['submission','rest'].includes(kind)&&n.counterOf;
- if(!held&&!['suplex','neck','power','power-escape'].includes(kind))return frames;
+ if(!held&&!['suplex','neck','power','power-escape','corner','corner-escape','running'].includes(kind))return frames;
  const orig=A[n.blockOf||n.counterOf],desc=orig&&descriptor(orig);
  let setup=null;try{const fr=desc&&core(desc.clip,desc.grip)||[];setup=held?fr.at(-1):fr.find(f=>f.t<=.34);}catch(_){}
  if(!setup)return frames;
