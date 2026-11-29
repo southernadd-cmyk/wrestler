@@ -290,7 +290,7 @@
    const S0=STIPS[c?.stip];
    if(S0&&!seen&&!c.stipDone){
     c.stipDone=true;const w=G.W(c.wid),h=G.S.history[0];
-    if(h&&h.wid===c.wid&&h.rid===c.rid)h.stip=c.stip;
+    if(h&&h.wid===c.wid&&h.rid===c.rid){h.stip=c.stip;if(fin.fallScore){h.fallScore={...fin.fallScore};h.fallLedger=(fin.fallLedger||[]).map(e=>({...e,score:{...e.score}}));}}
     if(w){w.fatigue=clamp(w.fatigue+S0.tired);out.push({text:`${S0.name}: ${w.short} fatigue +${S0.tired}.`,tone:-1});}
     const fd=G.feud(c.wid,c.rid);if(fd&&!fd.closed&&fin?.outcome!=='nc'){fd.heat=clamp(fd.heat+5);out.push({text:`The ${S0.name.toLowerCase()} match turned the feud up: heat ${fd.heat}.`,tone:1});}
     G.save();
