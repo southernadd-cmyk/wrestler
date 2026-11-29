@@ -430,8 +430,27 @@ async function journey(browser,name,viewport){
    await page.locator('#tv [data-room="'+id+'"]').click();
   }
   assert.equal(discussed,true,name+': at least one performed backstage structure discussion');
-  assert.match(await page.locator('#tv .structure-review').innerText(),/Dramatic structure versus booked result/);
-  assert.match(await page.locator('#tv .structure-review').innerText(),/Backstage agreement/);
+  // The compact planning desk now carries the review in the persistent
+  // match sheet and finish-review pane, rather than the old structure-review block.
+  assert.equal(await page.evaluate(()=>window.OfficeUI.night.plan.room.stage),'review');
+  const reviewed=await page.evaluate(()=>{
+   const r=window.OfficeUI.night.plan.room,v=window.OfficeRoom.view(r);
+   return {brief:v.structureBrief,decision:r.structureTalk?.decision,finish:window.OfficeGame.S.card[0].finish};
+  });
+  assert.equal(reviewed.decision,'open');
+  assert.equal(reviewed.finish,'win_clean');
+  assert.ok(reviewed.brief.discussion,'backstage agreement is recorded');
+  const reviewPane=page.locator('#tv .finish-review');
+  await reviewPane.waitFor();
+  assert.match(await reviewPane.innerText(),/Review the match/);
+  assert.match(await reviewPane.innerText(),/Agreed finish/);
+  const reviewSheet=page.locator('#tv .match-desk-sheet');
+  const sheetDetails=reviewSheet.locator('.sheet-mobile');
+  if(await sheetDetails.isVisible()&&!(await sheetDetails.evaluate(el=>el.open)))await sheetDetails.locator('summary').click();
+  assert.match(await reviewSheet.innerText(),/Titan wins clean/i);
+  assert.ok((await reviewSheet.innerText()).includes(reviewed.brief.label),'review shows the agreed structure');
+  assert.ok((await reviewSheet.innerText()).includes(reviewed.brief.discussion),'review shows the negotiated backstage agreement');
+  assert.equal(await reviewSheet.locator('.desk-objectives li').count(),4);
   await page.locator('#tv [data-room="review_ok"]').click();
   await page.locator('#tv [data-room="talk_none"]').click();
   const signedStructure=await page.evaluate(()=>{
@@ -473,8 +492,12 @@ async function journey(browser,name,viewport){
    if(!M.done||!M.final)throw new Error('Structured bout did not finish');
   });
   await page.locator('#tv [data-pause]').click();
-  await page.locator('#tv .structure-result-list li').first().waitFor();
-  assert.equal(await page.locator('#tv .structure-result-list li').count(),4);
+  // Optional sequence receipts have their own list. The final list is the
+  // four dramatic objectives, independent of how many sequences were agreed.
+  const objectives=page.locator('#tv .structure-result-list').last().locator('li');
+  await objectives.first().waitFor();
+  assert.equal(await objectives.count(),4);
+  for(const row of await objectives.allTextContents())assert.match(row,/Called:.*Performed:/);
   const recorded=await page.evaluate(()=>window.OfficeGame.S.history.find(h=>h.cid==='browser-phase3-1')?.structure);
   assert.equal(recorded?.id,'kings_road',name+': actual UI settlement persists performed structure');
   assert.equal(recorded.objectives.length,4);
