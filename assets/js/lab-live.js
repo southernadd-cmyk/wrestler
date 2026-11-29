@@ -55,7 +55,7 @@ if(typeof window.addEventListener==='function')window.addEventListener('message'
  if(world[p.side]===p.actor&&p.actor.look.portraitPath===p.path){
   const look=p.actor.look,head=rig.makePortraitHead(e.data.head);
   if(/^#[0-9a-f]{6}$/i.test(e.data.skin||'')){look.skin=e.data.skin;look.skinSource='displayed portrait';}
-  if(head){look.portraitHead=head;look.headSource='displayed portrait';look.rearProfile=rig.portraitRearProfile(e.data.head,look);}
+  if(head){look.portraitHead=head;look.headSource='displayed portrait';look.rearProfile=rig.portraitRearProfile(e.data.head,look,e.data.hair);}
   applyPortraitCloth(look,e.data.cloth);
   if(p.img)p.img.title=head?'Ring head sampled from this exact portrait':look.skinSource==='displayed portrait'?'Portrait skin colour; fallback head':'Portrait sample unavailable; using appearance palette';
   requestDraw();
