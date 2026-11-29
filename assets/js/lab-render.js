@@ -1369,9 +1369,44 @@ function groundDefenceFrames(n,source=null){
  const endA=atPose(riseA,'guard'),endD=atPose(riseD,'guard');endA.face=dir;endD.face=-dir;
  return [...opening,...prep,q(.49,down,clearD,'','Missed '+name,'d'),q(.65,recover,riseD,'',stomp?'Replant missed boot':flip?'Land from empty backflip':senton?'Recover from missed senton':'Recover from empty canvas','d'),q(.79,riseA,atPose(riseD,'halfKneel'),'','Rise separately','d'),q(.92,endA,endD,'','Both standing','d')];
 }
+// Preserve the acrobatic entry and interrupted rotation without playing
+// the landed attack or the rana's pin-count sequence.
+function luchaDefenceFrames(n){
+ const id=n.counterOf||n.blockOf,orig=A[id],desc=descriptor(orig);
+ const name=(orig.name||'lucha move').toLowerCase();
+ const rana=/rana/.test(id),pin=id==='lc_rana_pin',scissors=/headscissors/.test(id),wheel=id==='lc_wheelbarrow',cart=id==='lc_arm_drag_wheel',kick=id==='lc_head_kick',hands=id==='lc_handspring',rope=id==='lc_rope_walk',flip=id==='lc_dropkick_flip';
+ // These rope moves have their real approach authored in topChoreo,
+ // rather than in the underlying finalCore fallback.
+ const keys=hands||rope?build(null,orig).seq.slice(1,-1):core(desc.clip,desc.grip)||[];
+ const first=keys[0];if(!first||keys.length<2)throw Error('Missing lucha setup '+id);
+ const dir=first.a.face||1,q=(t,a,d,c,stage,owner='a')=>({...F(t,a,d,c,stage),owner});
+ const target=copy(first.d),a0=copy(first.a);
+ const stop=keys.findIndex(f=>hands?/spring backwards/i.test(f.stage):rope?/launch/i.test(f.stage):flip?/dropkick on return/i.test(f.stage):/scissor|around head|swing around|cartwheel|corkscrew|hook waist|high kick/i.test(f.stage));
+ const index=stop>0?stop:1,entry=keys[index],mid=copy(entry.a);
+ const cx=clamp(target.x,-65,65),cy=clamp(target.y,-35,25);
+ const guard=R(cx,cy,0,'guard',-dir);
+ const prep=keys.slice(1,index).map((f,i)=>q(.14+.22*(i+1)/index,copy(f.a),copy(guard),'',f.stage,'a'));
+ const opening=[q(.12,a0,target,first.contact||'','Attempt '+name),...prep];
+ const checkD=R(cx,cy,0,rana||scissors||wheel?'grab':'guard',target.face);
+ if(n.blockOf){
+  const abort=copy(mid);abort.x=clamp(cx-dir*(kick?13:wheel?14:pin?12:18),-105,105);abort.y=cy-8;
+  if(pin){abort.angles=P.tuck.slice();abort.rot=dir*50;}
+  const touch=R(clamp(cx-dir*(flip?33:rope?25:pin?16:21),-105,105),cy-10,0,kick?'bootPlant':cart||pin?'plantHand':hands?'halfKneel':rana||wheel?'crouch':'halfKneel',dir);
+  const endA=R(touch.x-dir*8,cy-8,0,'guard',dir),endD=R(cx+dir*9,cy+5,0,'guard',-dir);
+  return [...opening,q(.46,abort,checkD,'',pin?'Abort folding pin entry':rana?'Release scissor entry':wheel?'Unhook waist before throw':cart?'Abort arm-drag rotation':kick?'Withdraw high kick':rope?'Land short from rope walk':'Abort '+name,'d'),q(.67,touch,guard,'','Land without contact','d'),q(.88,endA,endD,'','Face each other again','d')];
+ }
+ const flight=copy(mid);flight.x=cx-dir*13;flight.y=cy;flight.z=Math.max(kick?3:8,Math.min(30,flight.z));
+ if(pin){flight.angles=P.tuck.slice();flight.rot=dir*45;}
+ const caught=copy(flight);caught.x=cx-dir*6;caught.z=kick?10:Math.min(24,Math.max(16,flight.z));caught.rot*=.65;
+ const carry=R(cx,cy,0,'carry',-dir);
+ const label=kick?'Catch raised leg and scoop':pin?'Catch compact rana pin entry':rana?'Catch scissor entry':wheel?'Catch wheelbarrow at waist':cart?'Catch cartwheel rotation':rope?'Catch rope-walk leap':hands?'Catch handspring rebound':'Catch airborne rotation';
+ const lift=R(cx-dir*8,cy,24,'flat',dir,dir*20),load=R(cx,cy,0,'carry',-dir);
+ const land=R(cx-dir*27,cy+6,0,'flat',dir),kneel=R(cx-dir*8,cy+3,0,'kneel',-dir);
+ return [...opening,q(.40,flight,checkD,'','Intercept '+name,'d'),q(.53,caught,carry,'body',label,'d'),q(.65,lift,load,'body','Defender prepares counter slam','d'),q(.80,land,kneel,'','Counter slam landing','d'),q(.91,land,R(cx-dir*5,cy,0,'guard',-dir),'','Defender in control','d')];
+}
 function defensiveFrames(n){
  const frames=familyDefenceFrames(n),kind=defenceType(n);
- if(kind==='suplex'||kind==='power'||kind==='neck'||kind==='submission'||kind==='running'||kind==='corner'||kind==='corner-escape'||kind==='chain-escape'||kind==='sprawl'||kind==='ground')return frames;
+ if(kind==='suplex'||kind==='power'||kind==='neck'||kind==='submission'||kind==='running'||kind==='corner'||kind==='corner-escape'||kind==='chain-escape'||kind==='sprawl'||kind==='ground'||kind==='lucha')return frames;
  // Submission/rest reversals start inside the attempted hold, locked.
  const held=['submission','rest'].includes(kind)&&n.counterOf;
  if(!held&&!['suplex','neck','power','power-escape','corner','corner-escape','running','lucha','ground','chain-escape','pin-reversal','comeback-cutoff','heel-reversal','sprawl'].includes(kind))return frames;
@@ -1431,7 +1466,7 @@ function familyDefenceFrames(n){
  if(kind==='neck')return neckDefenceFrames(n);
  if(kind==='strike')return strikeDefenceFrames(n);
  if(kind==='ground')return groundDefenceFrames(n);
- if(kind==='lucha')return block?[q(.2,r(-8,'tuck',1,1,12),d('guard'),'','Attempt acrobatic entry','a'),q(.48,r(-2,'spread',1,2,5),d('guard'),'','Defender stays upright'),q(.84,guardA,guardD,'','Land without contact')]:[q(.2,r(-4,'tuck',1,1,22),d('grab'),'','Attempt aerial entry','a'),q(.47,r(5,'flat',1,1,25),d('carry'),'body','Defender catches attacker'),q(.76,r(23,'flat',1,7),r(9,'kneel',-1,5),'','Counter slam landing'),q(.87,r(23,'flat',1,7),guardD,'','Defender in control')];
+ if(kind==='lucha')return luchaDefenceFrames(n);
  if(kind==='sprawl')return chainDefenceFrames(n);
  if(kind==='power')return powerDefenceFrames(n);
  if(kind==='corner')return cornerDefenceFrames(n);
