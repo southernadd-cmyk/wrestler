@@ -516,7 +516,7 @@ function officialClip(side,kind,now,countDuration=0){
 function bookedFinishClip(cue,now){
  const side=cue.side,ids={small_package:'pn_small_package',schoolboy:'pn_schoolboy',backslide:'pn_backslide',crucifix_pin:'pn_crucifix',crossface_submission:'sm_crossface'};
  if(!['w','f'].includes(side))return 0;
- if(cue.kind==='ref_distracted'){move('ref',620,175,'stand',600);return 700;}
+ if(cue.kind==='ref_distracted'){refSignal={kind:'finish_distracted',side,at:now,span:12000/Number($('speed').value)};return 700;}
  if(cue.kind==='rope_leverage'){officialClip(side,'leveragePin',now);officialPin={side,count:0};refSignal=null;phase('Pin attempt');return 800;}
  if(cue.kind==='sub_rope_hold'){officialClip(side,'leverageHold',now);officialPin=null;refSignal=null;phase('Submission');return 1000;}
  if(cue.kind==='sub_hold'){
@@ -537,6 +537,7 @@ function bookedFinishClip(cue,now){
   phase(cue.kind==='dq_warning'?'Referee warning':'Disqualification');return duration+100;
  }
  const K=cue.kind;
+ const distraction=refSignal?.kind==='finish_distracted'?refSignal:null;
  if(['dq_repeat_punch','dq_repeat_punch_setup','dq_corner_break','dq_corner_break_setup','dq_eye_rake','dq_visible_low_blow','dq_rope_choke','dq_rope_choke_setup'].includes(K)){
   const previous=rigAnim?rigFrameAt(now):{a:capturePresentation(side,now),d:capturePresentation(otherSide(side),now),contact:'',strength:0,owner:'a'};
   const swap=!!rigAnim&&rigLead!==side,R=rig.R;
@@ -602,7 +603,7 @@ function bookedFinishClip(cue,now){
   }
   const next={desc:{clip:'terminalPreparation'},seq,duration:K==='missed_charge'?1500:1100};
   rig.handoverStart(next,previous,swap);rigAnim=next;rigLead=side;setRigStatures(next,side);rigStart=now;rigDuration=next.duration/Number($('speed').value);rigHeld=rig.at(next,1);
-  if(paused)rigPausedAt=now;officialPin=null;refSignal=null;phase('The finish');return next.duration+100;
+  if(paused)rigPausedAt=now;officialPin=null;refSignal=distraction;phase('The finish');return next.duration+100;
  }
  if(!ids[cue.kind]||!['w','f'].includes(side))return 0;
  const n=E.GRAPH.A[ids[cue.kind]],built=n&&rig.build(null,n,side);
@@ -612,7 +613,7 @@ function bookedFinishClip(cue,now){
  const end=hold.t;
  if(!(end>0))return 0;
  const seq=built.seq.filter(f=>f.t<=end).map(f=>({...f,t:f.t/end}));
- const next={desc:built.desc,seq,duration:Math.max(800,built.duration*end)};
+ const next={desc:built.desc,seq,duration:Math.max(800,built.duration*end),terminalSubmission:submission};
  const previous=rigAnim?rigFrameAt(now):{a:capturePresentation(side,now),d:capturePresentation(otherSide(side),now),contact:'',strength:0,owner:'a'};
  rig.handoverStart(next,previous,!!rigAnim&&rigLead!==side);
  rigAnim=next;rigLead=side;setRigStatures(next,side);rigStart=now;rigDuration=next.duration/Number($('speed').value);rigHeld=rig.at(next,1);
@@ -641,7 +642,7 @@ function officiateLine(l,now){
  }
  if(info.tap&&explicit){
   if(!rigAnim){const side=pinSide(l,true),nowA=capturePresentation(side,now),nowD=capturePresentation(otherSide(side),now),dir=nowA.x<=nowD.x?1:-1;const a=rig.R(nowD.x-dir*12,nowD.y-2,0,'kneel',dir),d=rig.R(nowD.x,nowD.y,0,'flat',-dir);rigAnim={desc:{clip:'submissionCheck'},seq:[{t:0,a:nowA,d:nowD,contact:'',stage:'Current position'},{t:1,a,d,contact:'ground-head',stage:'Submission'}],duration:350};rigLead=side;setRigStatures(rigAnim,side);rigStart=now;rigDuration=350/Number($('speed').value);}
-  officialPin=null;refSignal={kind:'tap',at:now,span:650/Number($('speed').value)};
+  officialPin=null;refSignal={kind:'tap',side:l.finishCue?.side||rigLead,at:now,span:650/Number($('speed').value)};
   phase('Submission');return 700;
  }
  if(explicit&&(info.cover||info.counts.length)){
@@ -1503,11 +1504,12 @@ function officialView(now,frame,resolved){
   else if(refSignal.kind==='countEscape'){kind='watch';count=0;}
   else if(t>=0&&t<=1&&refSignal.kind!=='count'){kind=refSignal.kind;if(['dq_warning','dq_verdict','submission_stop','submission_verbal'].includes(kind))side=refSignal.side;count=kind==='floorCount'?refSignal.count:kind==='dq_warning'&&refSignal.countTo?Math.min(refSignal.countTo,1+Math.floor(t*refSignal.countTo)):kind==='escape'?officialPin?.count||0:0;}
  }
- if(kind==='tap'){const v=M.graph?.outcome?.winner;if(v==='w'||v==='f')side=v;}
+ if(kind==='tap'){const v=refSignal?.side||M.graph?.outcome?.winner;if(v==='w'||v==='f')side=v;}
  const a=side===rigLead?resolved.a:resolved.d,d=side===rigLead?resolved.d:resolved.a;
  const check=['pin','submission','tap','escape','break'].includes(kind);
  const outside=(check||!!stipVisual.scene)&&rig.arenaZone(d.r)==='floor'&&M?.o?.stip==='anywhere';
  let target=refereeTarget(a,d,check,outside);
+ if(kind==='finish_distracted'){const [x,y]=point(620,175);target={x,y};kind='watch';count=0;}
  if(kind==='floorCount'){const f=rig.arenaZone(d.r)==='floor'?d:a;const x=f.ground.x<240?124:356;target={x,y:Math.max(100,Math.min(181,f.ground.y-8))};}
  if(cornerAction?.kind==='distract'&&now-cornerAction.at<cornerAction.span){const c=cornerActors[cornerAction.key];if(c?.visible){const p=point(c.x,c.y);target={x:Math.max(117,Math.min(363,p[0])),y:Math.max(94,Math.min(184,p[1]))};kind='watch';count=0;}}
  if(cornerAction?.kind==='refbump'&&now-cornerAction.at<cornerAction.span&&!cornerAction.replace){kind='down';count=0;}
@@ -1516,7 +1518,7 @@ function officialView(now,frame,resolved){
  refTrack.x+=(target.x-refTrack.x)*step;refTrack.y+=(target.y-refTrack.y)*step;refTrack.last=now;refTrack.moving=dist>.5;
  const pos=unproject(refTrack.x,refTrack.y);Object.assign(world.ref,{x:pos[0],y:pos[1],pose:check?'kneel':'stand'});
  const distracted=cornerAction?.kind==='distract'&&now-cornerAction.at<cornerAction.span?cornerActors[cornerAction.key]:null;
- return {x:refTrack.x,y:refTrack.y,face:(distracted?.visible?point(distracted.x,distracted.y)[0]:kind==='dq_warning'?a.shoulder.x:d.shoulder.x)>=refTrack.x?1:-1,kind,count,slap,check:kind==='watch'?false:check,outside};
+ return {x:refTrack.x,y:refTrack.y,face:(refSignal?.kind==='finish_distracted'?point(720,175)[0]:distracted?.visible?point(distracted.x,distracted.y)[0]:kind==='dq_warning'?a.shoulder.x:d.shoulder.x)>=refTrack.x?1:-1,kind,count,slap,check:kind==='watch'?false:check,outside};
 }
 function refWhistle(frame){if(!['brief','trust','three','confused','steer'].includes(ringVisual.ref))return;const h=frame.head;line(h.x-2,h.y+5,h.x+2,h.y+10,'#292e35');rect(h.x+1,h.y+9,3,2,'#d9e1e3');}
 function drawOfficial(v){
