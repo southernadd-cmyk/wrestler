@@ -592,7 +592,7 @@ function add(ids,clip,grip='',duration=1000){for(const id of ids.split(' '))defs
 add('circle','circle','',1100);add('taunt crowd_pose','taunt','',1000);add('lockup','lock','upper-body',1050);add('headlock','headlock','head',1100);add('wristlock','wrist','wrist',950);add('arm_wringer','wringer','wrist',1100);add('hammerlock','hammer','wrist',1100);add('waistlock go_behind','waist','rear-waist',1100);add('front_facelock','headlock','front-facelock',950);
 add('headlock_escape wrist_escape waist_escape elbow_escape','escape','',1050);add('clean_break rope_break corner_break','break','',850);add('headlock_takeover arm_drag ch_deep_arm_drag ch_japanese_arm_drag','armdrag','wrist',1150);add('mat_takedown ch_single_leg','takedown','leg',1150);add('ch_double_leg','takedown','leg',1250);add('hip_toss ch_hip_toss_chain','hipthrow','upper-body',1200);
 add('rope_run rope_rebound shove_ropes','ropes','',1300);add('duck_rebound','duck','',1000);add('shoulder_tackle clothesline','lariat','',950);
-add('st_jab','jab','',700);add('st_chop','chop','',850);add('st_forearm st_elbow_smash stiff_forearm','elbow','',900);add('st_superkick st_big_boot','kick','',950);add('st_kneelift','knee','',900);add('st_headbutt','headbutt','',850);add('st_gut_punch','bodyshot','',850);
+add('st_jab','jab','',700);add('st_chop','chestChop','',850);add('st_forearm','elbow','',900);add('stiff_forearm','stiffForearm','',950);add('st_elbow_smash','elbowSmash','',950);add('st_superkick','superkick','',1000);add('st_big_boot','bigBoot','',1000);add('st_kneelift','knee','',900);add('st_headbutt','headbuttStrike','',900);add('st_gut_punch','gutPunch','',850);
 add('snap_suplex','snap','front-facelock',1200);add('sx_vertical','vertical','front-facelock',1450);add('sx_delayed','delayed','front-facelock',1800);add('sx_german','german','rear-waist',1450);add('sx_german_release','germanRelease','rear-waist',1450);add('sx_belly_belly','belly','upper-body',1450);add('sx_fisherman','fisherman','front-facelock',1550);
 add('pw_body_slam','slam','upper-body',1350);add('pw_powerbomb pw_sitout','bomb','front-facelock',1550);add('pw_chokeslam','chokeslam','head',1350);add('pw_military_press pw_gorilla_press','press','upper-body',1500);add('nk_ddt nk_snap_ddt','ddt','front-facelock',1200);add('nk_piledriver nk_tombstone','piledriver','upper-body',1500);add('nk_cutter','cutter','head',1100);
 add('top_climb top_follow','climb','',1100);add('ar_frog','frog','',1400);add('ar_moonsault','moon','',1450);add('ar_450','flip450','',1500);add('ar_elbow_point','divingelbow','',1300);add('ar_senton','senton','',1300);add('sb_dropkick','dropkick','',1200);add('dv_suicide','dive','',1450);add('sp_superplex','vertical','front-facelock',1650);
@@ -623,7 +623,7 @@ add('gd_knee_drop','kneedrop','',1050);
 add('gd_standing_moonsault','standingMoon','',1250);
 add('st_uppercut','uppercut','',850);
 add('st_spinning_backfist st_discus','backfist','',950);
-add('st_roundhouse st_spin_kick','roundkick','',1000);
+add('st_roundhouse','roundkick','',1000);add('st_spin_kick','spinKick','',1100);
 add('lc_hurricanrana lc_rana_pin','hurricanrana','leg',1500);
 add('pn_schoolboy','schoolboy','leg',1250);
 add('pn_sunset','sunset','leg',1400);
@@ -895,7 +895,7 @@ const misc={
  st_rolling_koppu:[[-19,0,0,'crouch',1,0,12,2,0,'guard',-1,0,'','Turn shoulder'],[-7,0,0,'chop',-1,0,8,2,0,'sell',-1,0,'strike','Rolling chop'],[-23,3,0,'guard',1,0,24,2,0,'sell',-1,0,'','Turn back']],
  st_backhand:[[-15,0,0,'guard',-1,0,11,2,0,'guard',-1,0,'','Turn backhand'],[-10,0,0,'chop',-1,0,7,2,0,'sell',-1,0,'strike','Backhand across chest'],[-18,1,0,'guard',1,0,23,2,0,'sell',-1,0,'','Reset']],
  st_open_slap:[[-14,0,0,'spread',1,0,10,2,0,'guard',-1,0,'','Open palm'],[-10,0,0,'chop',1,0,5,2,0,'sell',-1,0,'strike','Slap to face'],[-17,0,0,'guard',1,0,19,2,0,'sell',-1,0,'','Face recoil']],
- st_double_chop:[[-12,0,0,'overhead',1,0,12,2,0,'guard',-1,0,'','Both hands raised'],[-8,0,0,'grab',1,0,7,2,0,'crouch',-1,0,'strike','Double shoulder chop'],[-16,0,0,'neutral',1,0,20,2,0,'sell',-1,0,'','Release']],
+ st_double_chop:[[-14,0,0,'spread',1,-10,12,2,0,'guard',-1,0,'','Arms swung wide'],[-8,0,0,'grab',1,8,9,3,0,'sell',-1,-15,'strike','Double chop to the chest'],[-16,0,0,'neutral',1,0,24,4,0,'ribGuard',-1,0,'','Chest stings']],
  st_eye_rake:[[-12,0,0,'grab',1,0,8,2,0,'guard',-1,0,'head','Reach across face'],[-8,0,0,'wrist',1,0,7,2,0,'sell',-1,0,'strike','Rake eyes'],[-21,0,0,'neutral',1,0,22,2,0,'crouch',-1,0,'','Opponent covers eyes']],
  // Heel tactics should not all look like the same illegal punch.
  false_handshake:[[-15,0,0,'wrist',1,0,16,2,0,'guard',-1,0,'','Offer hand'],[-12,0,0,'wrist',1,0,12,2,0,'wrist',-1,0,'wrist','Tentative handshake'],[-20,0,0,'guard',1,0,20,2,0,'guard',-1,0,'','Pull back suspiciously']],
@@ -1288,6 +1288,15 @@ function core(clip,grip){
  case'standingMoon':return[F(.23,R(15,0,0,'crouch',-1),flat,'','Plant feet'),F(.46,R(18,3,28,'tuck',-1,-160),flat,'','Backflip'),F(.69,R(20,6,7,'flat',-1,-360),flat,'','Chest-first descent'),F(.84,R(15,6,0,'pin'),flat,'','Landing')];
  case'uppercut':return[F(.22,R(-19,0,0,'crouch'),f.d,'','Dip'),F(.49,R(-8,0,0,'lift'),R(8,3,0,'sell',-1),'strike','Upward punch'),F(.78,R(-18,0,0,'guard'),R(27,5,0,'sell',-1),'','Recoil')];
  case'backfist':return[F(.25,R(-21,0,0,'chop',-1,-45),f.d,'','Turn away'),F(.54,R(-9,0,0,'chop',1,35),R(8,3,0,'sell',-1),'strike','Spinning backfist'),F(.79,R(-17,0,0,'guard'),R(26,6,0,'sell',-1),'','Recover')];
+ // Standing strikes with their own wind-up, contact and reaction.
+ case'chestChop':return[F(.24,R(-24,0,0,'chop',1,-25),f.d,'','Draw the hand back'),F(.50,R(-10,0,0,'chop',1,10),R(9,3,0,'sell',-1,-12),'strike','Chop across the chest'),F(.78,R(-19,0,0,'guard'),R(26,6,0,'ribGuard',-1),'','Clutch the chest')];
+ case'stiffForearm':return[F(.26,R(-25,0,0,'elbow',1,-20),f.d,'','Pull the forearm back'),F(.50,R(-10,0,0,'elbow',1,12),R(9,3,0,'fall',-1,-25),'strike','Stiff forearm'),F(.76,R(-18,0,0,'guard'),R(28,6,0,'halfKneel',-1),'','Stagger to a knee')];
+ case'elbowSmash':return[F(.24,R(-20,0,0,'overhead'),f.d,'','Raise the elbow'),F(.50,R(-9,1,0,'elbow',1,25),R(8,3,0,'crouch',-1),'strike','Smash down'),F(.78,R(-18,0,0,'guard'),R(22,6,0,'kneel',-1),'','Buckle')];
+ case'superkick':return[F(.24,R(-24,0,0,'knee',1,-8),f.d,'','Chamber the leg'),F(.50,R(-14,0,0,'kick',1,-15),R(10,3,0,'fall',-1,-35),'strike','Superkick to the jaw'),F(.80,R(-20,0,0,'guard'),R(30,8,0,'flat',-1),'','Out cold')];
+ case'bigBoot':return[F(.22,R(-32,0,0,'run'),f.d,'','Step in'),F(.48,R(-12,0,0,'kick'),R(10,3,0,'sell',-1,-20),'strike','Big boot'),F(.78,R(-18,0,0,'guard'),R(28,7,0,'seated',-1),'','Knocked down')];
+ case'spinKick':return[F(.22,R(-24,0,0,'guard',-1),f.d,'','Turn the back'),F(.36,R(-18,0,0,'tuck',-1,-20),f.d,'','Spin through'),F(.56,R(-10,0,0,'sideKick',1,0),R(10,3,0,'sell',-1,-15),'strike','Spinning heel kick'),F(.82,R(-21,0,0,'guard'),R(27,7,0,'sideDown',-1),'','Drop')];
+ case'headbuttStrike':return[F(.24,R(-22,0,0,'guard',1,-22),f.d,'','Lean back'),F(.50,R(-10,0,0,'headbutt',1,20),R(8,3,0,'sell',-1,-20),'strike','Headbutt'),F(.78,R(-18,0,0,'sell'),R(25,6,0,'halfKneel',-1),'','Both rattled')];
+ case'gutPunch':return[F(.24,R(-24,1,0,'crouch'),f.d,'','Drop the shoulder'),F(.50,R(-8,2,0,'punch',1,15),R(9,3,0,'crouch',-1),'strike','Punch to the gut'),F(.78,R(-19,0,0,'guard'),R(24,5,0,'ribGuard',-1),'','Double over')];
  case'roundkick':return[F(.24,R(-24,0,0,'guard',-1),f.d,'','Pivot'),F(.52,R(-10,0,0,'kick',1,22),R(10,3,0,'sell',-1),'strike','Sweep kick across'),F(.8,R(-21,0,0,'guard'),R(26,6,0,'sell',-1),'','Replant')];
  case'hurricanrana':return[F(.23,R(-39,0,0,'run'),f.d,'','Approach'),F(.47,R(2,1,30,'seated'),R(6,3,0,'guard',-1),'','Legs around head'),F(.65,R(2,3,13,'tuck',1,150),R(12,4,12,'fall',-1,100),'','Pull through flip'),F(.82,R(-8,6,0,'kneel'),flat,'','Mat landing')];
  case'schoolboy':return[F(.26,R(12,3,0,'crouch',-1),R(-4,1,0,'guard',-1),'','Slip behind knees'),F(.5,R(10,5,0,'kneel',-1),R(1,4,4,'tuck',-1),'leg','Pull backward'),F(.78,R(4,6,0,'pin',-1),R(-5,7,0,'tuck',-1),'leg','Shoulders down')];
