@@ -1292,9 +1292,48 @@ function cornerDefenceFrames(n){
  const free=R(84,first.d.y+5,0,'grab',-1);
  return [...setup,q(.34,pressure,braced,'','Interrupt '+name,'d'),q(.48,shoved,free,'',tree?'Unhook and push attacker away':mounted?'Push attacker down from ropes':hold?'Break grip and shove clear':'Shove attacker away','d'),q(.68,R(40,first.a.y+17,0,'sell',1),R(59,first.d.y+15,0,'run',-1),'','Fight out of corner','d'),q(.88,R(18,0,0,'guard',1),R(47,-5,0,'guard',-1),'','Back in open ring','d')];
 }
+// Retain the attempted chain grip and its particular weight transfer.
+// The return technique still follows the catalogue, not an invented finish.
+function chainDefenceFrames(n){
+ const id=n.counterOf||n.blockOf,orig=A[id],desc=descriptor(orig),keys=core(desc.clip,desc.grip)||[];
+ const first=keys[0],next=keys[1];if(!first||!next)throw Error('Missing chain setup '+id);
+ const name=(orig.name||'chain move').toLowerCase(),line=n.lines?.[0]||'';
+ const drag=/arm drag/.test(line),single=id==='ch_single_leg',double=id==='ch_double_leg',carry=id==='ch_fireman',bridge=id==='knuckle_lock',toe=id==='ch_drop_toehold';
+ const q=(t,a,d,c,stage,owner='a')=>({...F(t,a,d,c,stage),owner});
+ const a0=copy(first.a),d0=copy(first.d),dir=a0.face||1;
+ const a1=copy(next.a),d1=copy(next.d);
+ a1.z=Math.min(5,a1.z*.35);d1.z=Math.min(6,d1.z*.35);a1.rot*=.35;d1.rot*=.35;
+ a1.angles=a1.angles.map((v,i)=>mix(a0.angles[i],v,.65));
+ d1.angles=d1.angles.map((v,i)=>mix(d0.angles[i],v,.45));
+ const cx=clamp((a1.x+d1.x)/2,-35,35),cy=clamp((a1.y+d1.y)/2,-25,20);
+ const opening=[q(.17,a0,d0,first.contact||'','Attempt '+name)];
+ if(drag){
+  // Release the attempted grip while the defender changes level, turns
+  // through the wrist, or catches the exposed arm.
+  const wrist=/wristlock|arm_drag|hip_toss/.test(id),head=/facelock|headlock|cravate|snapmare/.test(id),screw=id==='ch_dragon_screw';
+  const step=R(cx+dir*12,cy+(head?5:-4),0,head?'crouch':screw?'halfKneel':'wrist',-dir);
+  const reach=copy(a1);reach.z=0;reach.angles=reach.angles.map((v,i)=>mix(v,P.grab[i],.45));
+  const aCatch=R(cx-dir*9,cy,0,'grab',dir),dCatch=R(cx+dir*9,cy,0,'wrist',-dir);
+  const throwA=R(cx+dir*3,cy+3,14,'tuck',dir,dir*95),throwD=R(cx+dir*8,cy+4,0,'kneel',-dir);
+  const landA=R(cx+dir*27,cy+7,0,'flat',dir),landD=R(cx+dir*6,cy+5,0,'kneel',dir);
+  return [...opening,q(.32,a1,d1,'',head?'Slip head free':screw?'Plant freed leg':wrist?'Turn through arm control':'Intercept position change','d'),q(.43,reach,step,'','Reach for exposed arm','d'),q(.54,aCatch,dCatch,'wrist','Defender catches wrist','d'),q(.66,throwA,throwD,'wrist','Counter arm drag','d'),q(.79,landA,landD,'','Arm drag landing','d'),q(.92,R(cx+dir*28,cy+7,0,'halfKneel',-dir),R(cx+dir*4,cy+4,0,'guard',dir),'','Recover facing','d')];
+ }
+ // Sprawl, bridge or hop over the attempted leg trap before circling
+ // behind; the final rear waist control is intentionally shared.
+ const face=dir,base=R(cx-face*7,cy+3,0,carry?'crouch':'kneel',face);
+ const evade=copy(d1);
+ if(single||double){evade.angles=P.prone.slice();evade.angles[5]=single?-48:-82;evade.angles[7]=double?-88:-65;evade.z=0;}
+ else if(carry){evade.angles=P.crouch.slice();evade.z=0;}
+ else if(bridge){evade.angles=P.bridge.slice();evade.z=0;}
+ else {evade.angles=P.tuck.slice();evade.z=toe?11:15;}
+ const label=single?'Kick trapped leg back and sprawl':double?'Sprawl both legs back':carry?'Drop weight off shoulders':bridge?'Bridge out of linked hands':toe?'Step over ankle trap':'Hop over sweeping leg';
+ const circleA=R(cx-face*4,cy+2,0,'halfKneel',face),circleD=R(cx-face*24,cy-5,0,'run',face);
+ const endA=R(cx,cy,0,'guard',face),endD=R(cx-face*18,cy+2,0,'waist',face);
+ return [...opening,q(.34,a1,d1,'','Interrupt '+name,'d'),q(.48,base,evade,'',label,'d'),q(.68,circleA,circleD,'','Circle behind attacker','d'),q(.88,endA,endD,'rear-waist','Take back control','d')];
+}
 function defensiveFrames(n){
  const frames=familyDefenceFrames(n),kind=defenceType(n);
- if(kind==='suplex'||kind==='power'||kind==='neck'||kind==='submission'||kind==='running'||kind==='corner'||kind==='corner-escape')return frames;
+ if(kind==='suplex'||kind==='power'||kind==='neck'||kind==='submission'||kind==='running'||kind==='corner'||kind==='corner-escape'||kind==='chain-escape'||kind==='sprawl')return frames;
  // Submission/rest reversals start inside the attempted hold, locked.
  const held=['submission','rest'].includes(kind)&&n.counterOf;
  if(!held&&!['suplex','neck','power','power-escape','corner','corner-escape','running','lucha','ground','chain-escape','pin-reversal','comeback-cutoff','heel-reversal','sprawl'].includes(kind))return frames;
@@ -1318,11 +1357,7 @@ function familyDefenceFrames(n){
   if(/hip-tosses/.test(line))return [q(.17,r(-10,'waist',1),r(4,'crouch',1),'body','Abdominal stretch','a'),q(.40,r(-4,'grab',1),r(5,'lift',-1),'arm','Defender turns hips'),q(.64,r(1,'tuck',1,2,20,110),r(6,'crouch',-1,2),'arm','Hip toss out of stretch'),q(.79,r(-24,'flat',1,7),r(8,'guard',-1),'','Attacker lands'),q(.90,r(-22,'halfKneel',1,5),guardD,'','Release stretch')];
   return [q(.19,r(-5,'grab',1),r(4,'sell',1),'upper-body','Octopus stretch','a'),q(.42,r(-8,'grab',1,0,8),r(5,'lift',1),'arm','Peel attacker off'),q(.67,r(-22,'sell',1,3),r(10,'grab',-1),'','Break stretch'),q(.86,guardA,guardD,'','Both free')];
  }
- if(kind==='chain-escape'){
-  if(/arm drag/.test(line))return [q(.18,a('wrist'),d('grab'),'wrist','Attempt arm control','a'),q(.39,a('grab'),d('wrist'),'wrist','Defender catches arm'),q(.60,r(3,'fall',1,3,12,75),r(8,'kneel',-1,4),'wrist','Counter arm drag'),q(.77,r(26,'flat',1,7),r(-6,'kneel',-1,5),'','Arm drag landing'),q(.90,r(25,'halfKneel',-1,4),r(-10,'guard',1),'','Recover facing')];
-  if(/bridges/.test(line))return [q(.20,a('headlock'),d('crouch'),'head','Hold pressure','a'),q(.43,r(-10,'sell'),r(6,'bridge',-1,4),'','Bridge free'),q(.66,r(-7,'crouch'),r(-21,'crouch',1,-4),'','Circle behind'),q(.85,a('guard'),r(-26,'waist',1,2),'rear-waist','Take back control')];
-  return [q(.18,r(-13,'crouch',1,2),d('guard'),'','Attempt low trip','a'),q(.41,r(-9,'kneel',1,4),r(6,'tuck',-1,2,12),'','Step over trapped legs'),q(.64,r(-7,'halfKneel',1,3),r(-22,'run',1,-4),'','Spin around back'),q(.86,a('guard'),r(-26,'waist',1,2),'rear-waist','Rear waist control')];
- }
+ if(kind==='chain-escape')return chainDefenceFrames(n);
  if(kind==='comeback-cutoff')return [q(.18,r(-15,'celebrate'),r(13,'guard',-1),'','Attacker fires up','a'),q(.39,a('run'),d('guard'),'','Begin comeback','a'),{...q(.58,r(-6,'sell',1,1),r(8,'knee',-1,2),'strike','Defender knee to gut'),contactClip:'bodyshot-knee'},q(.78,r(-15,'sideDown',1,6),r(14,'guard',-1),'','Comeback cut off'),q(.90,fall,guardD,'','Attacker stays down')];
  if(kind==='pin-reversal')return [q(.18,r(-8,'kneel',1,3),r(5,'sideDown',-1,5),'leg','Attempt roll-up','a'),q(.38,r(-3,'tuck',1,4),r(6,'seated',-1,5),'','Defender sits down on attempt'),q(.59,r(-8,'flat',1,6),r(0,'pin',-1,4),'leg','Almost reverse into cover'),q(.76,r(-23,'sideDown',1,7),r(16,'kneel',-1,5),'','Both roll apart'),q(.90,r(-24,'halfKneel',1,4),r(23,'guard',-1),'','Recover without a count')];
  if(kind==='power-escape'){
@@ -1360,7 +1395,7 @@ function familyDefenceFrames(n){
  if(kind==='ground'&&/kicks? .*away/.test(n.lines?.[0]||''))return [q(.18,r(-10,'kneel',1,3),r(8,'flat',-1,6),'','Attacker closes on grounded opponent','a'),q(.43,r(-8,'sell',1,3),r(8,'kick',-1,6),'strike','Grounded defender kicks attacker away'),q(.67,r(-26,'sell'),r(13,'plantHand',-1,6),'','Defender plants hand'),q(.85,guardA,guardD,'','Defender rises')];
  if(kind==='ground')return [q(.18,r(-10,'crouch',1,3),r(8,'flat',-1,6),'','Ground strike attempt','a'),q(.4,r(-1,'lowStrike',1,4,8),r(25,'sideDown',-1,8),'','Roll clear'),q(.65,r(1,'kneel',1,6),r(25,'plantHand',-1,8),'','Strike misses canvas'),q(.86,r(-13,'guard'),r(31,'guard',-1),'','Defender back up')];
  if(kind==='lucha')return block?[q(.2,r(-8,'tuck',1,1,12),d('guard'),'','Attempt acrobatic entry','a'),q(.48,r(-2,'spread',1,2,5),d('guard'),'','Defender stays upright'),q(.84,guardA,guardD,'','Land without contact')]:[q(.2,r(-4,'tuck',1,1,22),d('grab'),'','Attempt aerial entry','a'),q(.47,r(5,'flat',1,1,25),d('carry'),'body','Defender catches attacker'),q(.76,r(23,'flat',1,7),r(9,'kneel',-1,5),'','Counter slam landing'),q(.87,r(23,'flat',1,7),guardD,'','Defender in control')];
- if(kind==='sprawl')return [q(.2,a('crouch'),d('guard'),'','Takedown attempt','a'),q(.46,r(-9,'kneel',1,5),r(7,'prone',-1,5),'upper-body','Sprawl and drop weight'),q(.67,r(-8,'halfKneel',1,4),r(-20,'crouch',1,0),'','Spin behind'),q(.85,a('guard'),r(-25,'waist',1,2),'rear-waist','Take back control')];
+ if(kind==='sprawl')return chainDefenceFrames(n);
  if(kind==='power')return powerDefenceFrames(n);
  if(kind==='corner')return cornerDefenceFrames(n);
  if(kind==='running')return runningDefenceFrames(n);
