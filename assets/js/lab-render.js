@@ -2445,6 +2445,34 @@ function limitRoot(r,original,dx,dy){
  }
  r.x=candidate.x;r.y=candidate.y;
 }
+// A short final correction for an engaged, anatomically locked grip.
+// Work from the actual hand error after IK, not shoulder-to-target
+// distance. Keep the previous solution unless all constraints improve.
+function refineGrip(f,clip,a,d,residual){
+ const best={a,d,residual},weight=f.strength??1;
+ if(!f.grip||f.contact==='strike'||weight<=.85||residual<=2)return best;
+ const reverse=f.owner==='d',actor=reverse?d:a,victim=reverse?a:d;
+ const ou=reverse?f.d:f.a,ov=reverse?f.a:f.d;
+ const p=contactPoints(actor,victim,f.contact,clip,f.grip);
+ const dx=p.target.x-p.arm[2].x,dy=p.target.y-p.arm[2].y,dist=Math.hypot(dx,dy);
+ if(dist<=2)return best;
+ const step=Math.min(4,dist)*ease(clamp((weight-.85)/.15))/dist;
+ const grounded=matPose(ov),maxU=grounded?21:18,maxV=grounded?10:18;
+ const supports=[supportError(a),supportError(d)];
+ const plants=(aa,dd)=>['a','d'].flatMap(side=>(f.plants?.[side]||[]).map((q,i)=>q?Math.hypot((side==='a'?aa:dd).legs[i][2].x-q.x,(side==='a'?aa:dd).legs[i][2].y-q.y):0));
+ const before=plants(a,d);
+ for(const share of grounded?[1,.85]:[1,.5,0]){
+  const u=copy(actor.r),v=copy(victim.r);
+  limitRoot(u,ou,clamp(u.x-ou.x+dx*step*share,-maxU,maxU),clamp(u.y-ou.y+dy*step*share,-13,13));
+  limitRoot(v,ov,clamp(v.x-ov.x-dx*step*(1-share),-maxV,maxV),clamp(v.y-ov.y-dy*step*(1-share),grounded?-7:-13,grounded?7:13));
+  const aa=skeleton(reverse?v:u),dd=skeleton(reverse?u:v);
+  if(uprightPair(aa,dd)&&bodyGap(aa,dd)<10-.01)continue;
+  const err=contactSolve(reverse?dd:aa,reverse?aa:dd,f.contact,clip,weight,f.grip);
+  if(err>=best.residual-.02||supportError(aa)>supports[0]+1e-7||supportError(dd)>supports[1]+1e-7||plants(aa,dd).some((v,i)=>v>before[i]+1e-7))continue;
+  best.a=aa;best.d=dd;best.residual=err;
+ }
+ return best;
+}
 function resolveFrame(f,clip=''){
  clip=f.contactClip||clip;
  let ar=copy(f.a),dr=copy(f.d),a=skeleton(ar),d=skeleton(dr);
@@ -2516,6 +2544,8 @@ function resolveFrame(f,clip=''){
   }
   a=best.a;d=best.d;residual=best.residual;ar=a.r;dr=d.r;
  }
+ const refined=refineGrip(f,clip,a,d,residual);
+ a=refined.a;d=refined.d;residual=refined.residual;ar=a.r;dr=d.r;
  residual=plantFeet(a,d,f,clip,residual);
  return{a,d,raw,residual,shift:Math.max(Math.hypot(ar.x-f.a.x,ar.y-f.a.y),Math.hypot(dr.x-f.d.x,dr.y-f.d.y))};
 }
@@ -3013,10 +3043,11 @@ $('play').onclick=()=>{if(anim){progress=0;playing=true;last=0;$('pause').textCo
 }
 function* auditSteps(){
  let custom=0,shared=0,edges=0,covered=0,invalid=0,contactSamples=0,contactReview=0,rawReview=0,contactEdges=0,maxShift=0,missing=[];
- for(const n of nodes){const d=descriptor(n),clip=build(null,n);if(clip){if(d.custom)custom++;else shared++;}else missing.push(n.id);for(const [id] of n.next){edges++;const b=build(n,A[id]);if(!b)continue;covered++;let edgeReview=false;for(const t of [0,.25,.5,.75,1]){const f=at(b,t);if([f.a,f.d].some(r=>![r.x,r.y,r.z,r.rot,...r.angles].every(Number.isFinite)))invalid++;const resolved=resolveFrame(f,b.desc.clip);if([resolved.a,resolved.d].some(sk=>![sk.hip,sk.shoulder,sk.head,...sk.arms.flat(),...sk.legs.flat()].every(p=>Number.isFinite(p.x)&&Number.isFinite(p.y))))invalid++;if(f.contact){contactSamples++;if(resolved.raw>2)rawReview++;maxShift=Math.max(maxShift,resolved.shift);if(resolved.residual>2){contactReview++;edgeReview=true;}}}if(edgeReview)contactEdges++;}yield;}
+ const contactBreakdown={};
+ for(const n of nodes){const d=descriptor(n),clip=build(null,n);if(clip){if(d.custom)custom++;else shared++;}else missing.push(n.id);for(const [id] of n.next){edges++;const b=build(n,A[id]);if(!b)continue;covered++;let edgeReview=false;for(const t of [0,.25,.5,.75,1]){const f=at(b,t);if([f.a,f.d].some(r=>![r.x,r.y,r.z,r.rot,...r.angles].every(Number.isFinite)))invalid++;const resolved=resolveFrame(f,b.desc.clip);if([resolved.a,resolved.d].some(sk=>![sk.hip,sk.shoulder,sk.head,...sk.arms.flat(),...sk.legs.flat()].every(p=>Number.isFinite(p.x)&&Number.isFinite(p.y))))invalid++;if(f.contact){contactSamples++;const category=(f.contact==='strike'?'strike':'grip')+((f.strength??1)>.85?'Engaged':'Transition'),group=contactBreakdown[category]||(contactBreakdown[category]={samples:0,review:0});group.samples++;if(resolved.residual>2)group.review++;if(resolved.raw>2)rawReview++;maxShift=Math.max(maxShift,resolved.shift);if(resolved.residual>2){contactReview++;edgeReview=true;}}}if(edgeReview)contactEdges++;}yield;}
  if(!auditOnly){$('nodeCount').textContent=nodes.length;$('edgeCount').textContent=edges;$('customCount').textContent=custom;$('sharedCount').textContent=shared;$('coveredCount').textContent=covered;$('missingCount').textContent=edges-covered;
  $('coverageText').textContent=custom+' custom-node mappings, '+shared+' shared-node mappings. '+covered+' of '+edges+' authored edges compose a clip. '+invalid+' non-finite sampled poses. '+contactReview+' of '+contactSamples+' sampled contact poses exceed 2 px after bounded correction (before correction: '+rawReview+'; '+contactEdges+' edges need review). '+(missing.length?'Unmapped nodes: '+missing.join(', '):'No unmapped graph nodes.')+' Visual quality is not assessed by this check.';}
- return{nodes:nodes.length,edges,custom,shared,covered,invalid,contactSamples,contactReview,rawReview,contactEdges,maxShift,missing};
+ return{nodes:nodes.length,edges,custom,shared,covered,invalid,contactSamples,contactReview,rawReview,contactEdges,maxShift,missing,contactBreakdown};
 }
 // Keep the synchronous diagnostic API available for explicit automated
 // checks, but don't block the inspector on 32,000+ samples during startup.
