@@ -72,6 +72,10 @@
  #view .management-filters .btn{grid-row:2;grid-column:2;white-space:nowrap}
  #view .management-filters :is(input,select){width:100%;min-width:0;min-height:40px}
  #view .management-filters .btn{min-height:36px;justify-self:end}
+ /* Scouting has a third filter; give it its own cell rather than
+    placing affordability on top of the style selector. */
+ #view .free-filters .management-filters label:has([data-scout-budget]){grid-row:2;grid-column:1}
+ #view .free-filters .management-filters .filter-results{grid-row:3;grid-column:1/-1}
  /* Title-bar shortcuts stay on the bar instead of wrapping to a second row. */
  #view .tbar:has(>.btn){flex-wrap:nowrap}
  #view .tbar>h2{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

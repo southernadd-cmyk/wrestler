@@ -557,12 +557,22 @@ async function responsiveAudit(browser,name,viewport){
     name+': new market style cannot filter available wrestlers');
   if(viewport.width<=720){
    const grid=await page.evaluate(()=>{
-    const p=document.querySelector('#view .management-filters'),r=p.getBoundingClientRect();
-    const q=p.querySelector('label:first-child').getBoundingClientRect();
-    return {toolbar:r.width,query:q.width,queryLeft:q.left,toolbarLeft:r.left};
+    const p=document.querySelector('#view .management-filters');
+    const box=e=>{const r=e.getBoundingClientRect();return {left:r.left,right:r.right,top:r.top,bottom:r.bottom,width:r.width,height:r.height}};
+    return {toolbar:box(p),controls:[...p.querySelectorAll('input,select,button')].map(box)};
    });
-   assert.ok(grid.query>=grid.toolbar-32,
-     name+': mobile search should occupy a full, readable row '+JSON.stringify(grid));
+   const {toolbar,controls}=grid;
+   assert.equal(controls.length,4,name+': all mobile scouting filters and reset are present');
+   assert.ok(controls.every(r=>r.width>=100&&r.height>=36&&r.left>=toolbar.left&&r.right<=toolbar.right&&r.top>=toolbar.top&&r.bottom<=toolbar.bottom),
+     name+': mobile filter controls must be readable and contained '+JSON.stringify(grid));
+   for(let i=0;i<controls.length;i++)for(let j=i+1;j<controls.length;j++){
+    const a=controls[i],b=controls[j];
+    assert.ok(!(a.left<b.right-1&&a.right>b.left+1&&a.top<b.bottom-1&&a.bottom>b.top+1),
+      name+': mobile filter controls overlap '+JSON.stringify(grid));
+   }
+   await page.locator('#view [data-scout-budget]').selectOption('reserve');
+   assert.equal(await page.locator('#view [data-scout-budget]').inputValue(),'reserve');
+   assert.equal(await page.locator('#view [data-scout-style]').inputValue(),style);
    await page.evaluate(()=>window.OfficeUI.go('inbox'));
    const tabs=await page.locator('#view .office-filter-tabs button').evaluateAll(btns=>btns.map(el=>el.getBoundingClientRect().top));
    assert.ok(tabs.length===4&&Math.abs(tabs[0]-tabs[1])<2&&tabs[2]>tabs[0]+20&&Math.abs(tabs[2]-tabs[3])<2,
@@ -808,19 +818,22 @@ async function laptopLayoutAudit(browser,name,viewport){
 
 (async()=>{
  const browser=await chromium.launch({headless:true,args:['--no-sandbox']});
+ const failures=[];
+ const audit=async(fn,name,viewport)=>{try{await fn(browser,name,viewport);}catch(e){failures.push(name);console.error('FAIL '+name,e);}};
  try{
-  await laptopLayoutAudit(browser,'laptop-1366',{width:1366,height:768});
-  await laptopLayoutAudit(browser,'laptop-1024',{width:1024,height:768});
-  await laptopLayoutAudit(browser,'desktop-wide',{width:1920,height:1080});
-  await laptopLayoutAudit(browser,'phone',{width:390,height:844});
-  if(process.env.OFFICE_LAYOUT_ONLY==='1')return;
-  await journey(browser,'desktop',{width:1280,height:720});
-  await journey(browser,'phone',{width:390,height:844});
-  await responsiveAudit(browser,'laptop',{width:1024,height:768});
-  await responsiveAudit(browser,'tablet',{width:768,height:820});
-  await responsiveAudit(browser,'small-phone',{width:360,height:740});
-  await responsiveAudit(browser,'desktop-wide',{width:1440,height:900});
-  await negotiationPrototypeAudit(browser,'booking-desktop',{width:1280,height:720});
-  await negotiationPrototypeAudit(browser,'booking-phone',{width:390,height:844});
+  await audit(laptopLayoutAudit,'laptop-1366',{width:1366,height:768});
+  await audit(laptopLayoutAudit,'laptop-1024',{width:1024,height:768});
+  await audit(laptopLayoutAudit,'desktop-wide',{width:1920,height:1080});
+  await audit(laptopLayoutAudit,'phone',{width:390,height:844});
+  if(process.env.OFFICE_LAYOUT_ONLY==='1'){if(failures.length)throw Error('Failed browser journeys: '+failures.join(', '));return;}
+  await audit(journey,'desktop',{width:1280,height:720});
+  await audit(journey,'phone',{width:390,height:844});
+  await audit(responsiveAudit,'laptop',{width:1024,height:768});
+  await audit(responsiveAudit,'tablet',{width:768,height:820});
+  await audit(responsiveAudit,'small-phone',{width:360,height:740});
+  await audit(responsiveAudit,'desktop-wide',{width:1440,height:900});
+  await audit(negotiationPrototypeAudit,'booking-desktop',{width:1280,height:720});
+  await audit(negotiationPrototypeAudit,'booking-phone',{width:390,height:844});
+  if(failures.length)throw Error('Failed browser journeys: '+failures.join(', '));
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1;});

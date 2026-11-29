@@ -204,11 +204,16 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          failed=()
           for suite in tests/*.test.cjs; do
             echo "::group::$suite"
-            node "$suite"
+            if ! node "$suite"; then failed+=("$suite"); fi
             echo "::endgroup::"
           done
+          if (( ${#failed[@]} )); then
+            printf 'Failed test file: %s\n' "${failed[@]}"
+            exit 1
+          fi
 
   browser:
     name: Browser journeys (Chromium)
@@ -252,8 +257,11 @@ jobs:
             OFFICE_LAYOUT_ONLY=1 node tests/browser-smoke.cjs
             exit 0
           fi
-          node tests/browser-smoke.cjs
-          node tests/graph-lab-browser.cjs
-          node tests/fuzzy-lab-browser.cjs
-          node tests/ringfax-browser.cjs
-          node tests/promo-browser.cjs
+          failed=()
+          for suite in tests/browser-smoke.cjs tests/graph-lab-browser.cjs tests/fuzzy-lab-browser.cjs tests/ringfax-browser.cjs tests/promo-browser.cjs; do
+            if ! node "$suite"; then failed+=("$suite"); fi
+          done
+          if (( ${#failed[@]} )); then
+            printf 'Failed browser test file: %s\n' "${failed[@]}"
+            exit 1
+          fi
