@@ -67,8 +67,10 @@
   try{
    const img=new Image();img.src=path;await img.decode();if(session!==s)return;
    const sample=root.OfficeRingPortraitSample.samplePortrait(img,path);
-   if(sample.head)a.look.portraitHead=s.rig.makePortraitHead(sample.head);
+   // Same order as BETA-VISION live: complexion, then head, then the rear head and
+   // hair derived from the displayed portrait.
    if(sample.skin)a.look.skin=sample.skin;
+   if(sample.head){a.look.portraitHead=s.rig.makePortraitHead(sample.head);a.look.rearProfile=s.rig.portraitRearProfile?.(sample.head,a.look,sample.hair)??a.look.rearProfile;}
    root.OfficeRingLabShared.applyPortraitCloth(a.look,sample.cloth);
    drawOnce();
   }catch(_){}

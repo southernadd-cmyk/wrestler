@@ -135,11 +135,76 @@ function portraitCloth(data,skin){
  const trim=clusters.find(q=>q.n>=14&&q.w>=main.w*.15&&dist(q.c,main.c)>65);
  return {base:hex(main.c),trim:trim?hex(trim.c):null};
 }
+// Extract hair directly from the same 72x90 age portrait as the face.
+
+// Compare each crown pixel with the local background and complexion.
+
+// Prefer a coherent foreground cluster over border or isolated pixels.
+
+function samplePortraitHair(data,skin){
+
+ if(!/^#[0-9a-f]{6}$/i.test(skin||''))return null;
+
+ const complexion=[1,3,5].map(i=>parseInt(skin.slice(i,i+2),16));
+
+ const pixel=(x,y)=>Array.from(data.subarray((y*72+x)*4,(y*72+x)*4+4));
+
+ const dist=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2]);
+
+ const bins=new Map();let foreground=0,skinCount=0;
+
+ for(let y=4;y<31;y++)for(let x=23;x<49;x++){
+
+  const c=pixel(x,y);if(c[3]<220)continue;
+
+  const edges=[pixel(1,y),pixel(70,y),pixel(4,y),pixel(67,y)];
+
+  if(edges.some(e=>e[3]>=220&&dist(c,e)<30))continue;
+
+  const skinLike=dist(c,complexion)<44||[.60,.75,.90,1.12].some(k=>dist(c,complexion.map(v=>Math.min(255,v*k)))<24);
+
+  foreground++;if(skinLike){skinCount++;continue;}
+
+  const l=(c[0]+c[1]+c[2])/3;
+
+  if(l<8||l>248)continue;
+
+  const key=c.slice(0,3).map(v=>Math.floor(v/24)).join(',');
+
+  const b=bins.get(key)||{n:0,w:0,sum:[0,0,0],rows:new Set(),cols:new Set()};
+
+  const weight=(x>=28&&x<44?1.4:1)*(y<23?1.3:1);
+
+  b.n++;b.w+=weight;b.rows.add(y);b.cols.add(x);for(let i=0;i<3;i++)b.sum[i]+=c[i]*weight;bins.set(key,b);
+
+ }
+
+ if(foreground>=90&&skinCount/foreground>.86)return {style:'bald'};
+
+ const ranked=[...bins.values()].sort((a,b)=>b.w-a.w),best=ranked[0];
+
+ if(!best||best.n<24||best.rows.size<5||best.cols.size<6)return null;
+
+ const center=best.sum.map(v=>v/best.w),cluster=ranked.filter(b=>dist(center,b.sum.map(v=>v/b.w))<44);
+
+ const weight=cluster.reduce((n,b)=>n+b.w,0),count=cluster.reduce((n,b)=>n+b.n,0);
+
+ if(count<Math.max(35,foreground*.17))return null;
+
+ const rgb=center.map((v,i)=>Math.round(cluster.reduce((n,b)=>n+b.sum[i],0)/weight));
+
+ const hair='#'+rgb.map(v=>v.toString(16).padStart(2,'0')).join('');
+
+ const confidence=count>=Math.max(95,foreground*.38)&&best.rows.size>=9&&best.cols.size>=10?'high':'medium';
+
+ return {hair,confidence};
+
+}
 function samplePortrait(img,path){
  const c=document.createElement('canvas');c.width=72;c.height=90;const g=c.getContext('2d',{willReadFrequently:true});g.imageSmoothingEnabled=false;g.drawImage(img,0,0,72,90);
  const data=g.getImageData(0,0,72,90).data;
  const skin=sampleSkinPixels(data,path);
- return {skin,head:portraitHeadPixels(data,path),cloth:portraitCloth(data,skin)};
+ return {skin,head:portraitHeadPixels(data,path),cloth:portraitCloth(data,skin),hair:samplePortraitHair(data,skin)};
 }
-root.OfficeRingPortraitSample={samplePortrait,sampleSkinPixels,portraitHeadPixels,portraitCloth};
+root.OfficeRingPortraitSample={samplePortrait,sampleSkinPixels,portraitHeadPixels,portraitCloth,samplePortraitHair};
 })(typeof window!=='undefined'?window:globalThis);

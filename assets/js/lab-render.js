@@ -436,8 +436,8 @@ function wrestlerLook(worker,side,state=null,engine=window.OfficeMatch,preview='
  let look=null;try{look=portraits?.getLook(model);}catch(_){}
  const get=(key,fallback)=>portraits?.OPTIONS?.[key]?.find(([id])=>id===look?.[key])?.[1]||fallback;
  let profile=worker.profile||window.OfficeData?.PROFILES?.[worker.id];try{if(!profile)profile=engine?.scout(worker,worker,'story',0)?.you;}catch(_){}
- const {portrait,band}=ringAge(model,state,preview),covered=(worker.division||window.OfficeData?.divisionOf?.(worker.id))==='women',attire=ringAttire(worker,look,covered),physique=agePhysique(wrestlerPhysique(worker,profile,covered),band);
- return {id:worker.id,physique,attire,trim:attire.trim,base:attire.base||get('gearColor',side==='w'?'#b89955':'#82505c'),skin:get('complexion','#c99273'),hair:ageFallbackHair(get('hairColor','#3c2b29'),band),hairStyle:look?.hair||'crop',beard:look?.beard,mask:look?.headwear==='mask',presentation:look?.presentation,covered,build:Math.max(.78,Math.min(1.42,Math.sqrt(physique.kg/85))),face:look?.face,gearStyle:look?.gear,headwear:look?.headwear,accessory:look?.accessory,scars:look?.scars,portraitPath:portrait?.fileUrl||null,ageBand:band,skinSource:'appearance palette'};
+ const {portrait,band}=ringAge(model,state,preview),authoredHair=!!worker.appearance?.hairColor||!!portraits?.curatedLooks?.[worker.id]||['mara','rex','lyra','brick'].includes(worker.id),covered=(worker.division||window.OfficeData?.divisionOf?.(worker.id))==='women',attire=ringAttire(worker,look,covered),physique=agePhysique(wrestlerPhysique(worker,profile,covered),band);
+ return {id:worker.id,physique,attire,trim:attire.trim,base:attire.base||get('gearColor',side==='w'?'#b89955':'#82505c'),skin:get('complexion','#c99273'),hair:ageFallbackHair(authoredHair||!portrait?get('hairColor','#3c2b29'):worker.id==='red'?'#ac5a33':'#40332d',band),hairStyle:authoredHair||!portrait?look?.hair||'crop':'crop',authoredHair,authoredMask:!!worker.appearance?.headwear||!!portraits?.curatedLooks?.[worker.id]||['mara','rex','lyra','brick'].includes(worker.id),beard:look?.beard,mask:(authoredHair||!portrait||!!worker.appearance?.headwear)&&look?.headwear==='mask',presentation:look?.presentation,covered,build:Math.max(.78,Math.min(1.42,Math.sqrt(physique.kg/85))),face:look?.face,gearStyle:look?.gear,headwear:look?.headwear,accessory:look?.accessory,scars:look?.scars,portraitPath:portrait?.fileUrl||null,ageBand:band,skinSource:'appearance palette'};
 }
 // The manager's portrait identity is the same key used by the roster UI.
 function managerLook(side,identity={},teamId=null,state=null,preview='actual'){
@@ -3598,25 +3598,23 @@ function makePortraitHead(pixels){
 // Front portrait pixels cannot simply be mirrored to show a rear head.
 // Keep the known hairstyle/mask and sample a crown swatch once, at load,
 // for people whose portrait provides the only reliable hair colour.
-function portraitRearProfile(pixels,look){
- if(!Array.isArray(pixels)||![36*40,20*22].includes(pixels.length))return null;
- const w=pixels.length===36*40?36:20,h=pixels.length/w,skin=look?.skin;
- if(!/^#[0-9a-f]{6}$/i.test(skin||''))return null;
- const rgb=[1,3,5].map(i=>parseInt(skin.slice(i,i+2),16)),bins=new Map();
- let total=0,skinLike=0;
- for(let y=Math.floor(h*.05);y<Math.ceil(h*.30);y++)for(let x=Math.floor(w*.30);x<Math.ceil(w*.70);x++){
-  const p=pixels[y*w+x];if(p<0||!Number.isInteger(p))continue;
-  const c=[p>>16&255,p>>8&255,p&255],distance=Math.hypot(...c.map((v,i)=>v-rgb[i]));
-  total++;if(distance<48){skinLike++;continue;}
-  const brightness=(c[0]+c[1]+c[2])/3;
-  if(brightness<14||brightness>235)continue;
-  const k=c.map(v=>Math.floor(v/32)).join(','),q=bins.get(k)||{n:0,sum:[0,0,0]};
-  q.n++;c.forEach((v,i)=>q.sum[i]+=v);bins.set(k,q);
+function portraitRearProfile(pixels,look,profile=null){
+ // A real foreground swatch from the original canvas takes precedence
+ // over the old cropped-head histogram. Never use arbitrary generated
+ // colours for portrait-backed characters without authored hair.
+ const known=look?.authoredHair===true,valid=profile&&/^#[0-9a-f]{6}$/i.test(profile.hair||'');
+ if(look?.hairStyle==='bald'&&known)return {style:'bald'};
+ if(profile?.style==='bald'&&!known)return {style:'bald'};
+ if(!valid)return null;
+ const c=[1,3,5].map(i=>parseInt(profile.hair.slice(i,i+2),16));
+ const vivid=Math.max(...c)-Math.min(...c)>38&&(c[2]>c[0]+15||c[1]>c[0]+18);
+ if(vivid){
+  // Only trust unusual dye colours if the portrait shows a coherent
+  // hair region rather than a few coloured background pixels.
+  if(profile.confidence!=='high')return null;
+  if(look?.id==='red'&&!known)return null;
  }
- const best=[...bins.values()].sort((a,b)=>b.n-a.n)[0];
- if(total&&skinLike/total>.78&&!look?.id)return {style:'bald'};
- if(!best||best.n<Math.max(5,total*.16))return null;
- return {hair:'#'+best.sum.map(v=>Math.round(v/best.n).toString(16).padStart(2,'0')).join('')};
+ return {hair:profile.hair};
 }
 // Presentation-only direction: use the actual resolved floor depth, not
 // the left/right mirror flag. Flat grounded bumps retain their authored
