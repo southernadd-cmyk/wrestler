@@ -26,11 +26,13 @@ function run(r,T,resume=false){
  T.M.story.position='standing';T.M.story.down=null;T.M.story.control='w';
  T.M.graph.pendingAerial=null;T.M.graph.pendingGrapple=null;T.M.graph.pendingStrike=null;T.M.graph.pendingContact=null;r.OfficeMatch.GRAPH.resetPhysical(T.M);
  const incoming=E.partner(T,'w'),outgoing=E.legal(T,'w');
- outgoing.graph.damage=7;T.M.graph.damage.w=7;outgoing.injury=2;T.M.injury=2;T.M.injuryPart='ribs';
+ outgoing.graph.damage=7;T.M.graph.damage.w=7;outgoing.injury=2;T.M.injury=2;T.M.injuryPart='ribs';T.M.offScript='showboat';
  const approach=E.next(T);assert.equal(approach.kind,'tag_approach');assert.equal(T.legal.w,old,'approach alone is not a legal tag');
  const energy=incoming.stamina,contact=E.next(T);assert.equal(contact.kind,'tag_contact');
  assert.equal(T.legal.w,incoming.worker.id);assert.ok(contact.events[0].refereeSaw);assert.equal(outgoing.location,'apron');
+ assert.equal(T.M.offScript,null,'fresh partner does not inherit an off-script behaviour');assert.equal(outgoing.cooperation.offScript,'showboat');
  assert.equal(outgoing.graph.damage,7);assert.equal(outgoing.injury,2);assert.equal(T.M.graph.damage.w,0,'incoming wrestler does not inherit partner damage');
+ assert.equal(T.M.graph.events.length,0,'pair-specific move setups end at the tag');assert.ok(T.events.some(e=>e.graph),'complete four-person tape is retained');
  assert.ok(incoming.stamina>=energy,'resting partner recovers breathing');
  assert.equal(new Set(Object.keys(T.people)).size,4);
  console.log('PASS four persistent identities, blocked tags, witnessed corner contact and individual damage/injury');
@@ -68,6 +70,8 @@ console.log('PASS six full bouts: seeded save/resume, legal action provenance, f
  const out=G.atomicSettlement(()=>B.settle(G.S,c.id));assert.equal(G.S.cash,cash+out.result.purse);
  for(const id of c.participants){assert.equal(r.OfficeTagCircuit.worker(G.S,id).matches,stats[id]+1);assert.ok(out.result.condition[id]);}
  assert.equal(G.trainingWeekPlan(G.W('kit')).worked,true);assert.equal(G.trainingWeekPlan(G.W('sol')).worked,true);
+ assert.equal(B.results(G.S).length,1);assert.equal(B.played(G.S),1);assert.equal(G.S.seasonResults.filter(h=>h.format==='tag').length,1,'one team performance in the season rating ledger');
+ assert.equal(G.monthStatus().okMatch,out.result.stars>=3,'sponsor recognises tag performances');
  assert.equal(G.S.tagTeams.teams.find(x=>x.id===t.id).record.matches,1);
  const once=JSON.stringify(G.S);G.atomicSettlement(()=>B.settle(G.S,c.id));assert.equal(JSON.stringify(G.S),once,'repeated settlement pays and records once');
  assert.deepEqual(check(r,G.S,'tag career'),[]);G.endWeek();

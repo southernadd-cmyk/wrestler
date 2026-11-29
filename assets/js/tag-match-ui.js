@@ -25,6 +25,7 @@
  }
  function mount(id){
   dispose();let T;
+  if(G.pending().length&&!G.S.tagBookings?.active){$('view').innerHTML='<div class="screen s-full"><section class="win"><h2>Before match night</h2><p>Reply to the outstanding inbox decisions before starting your tag match.</p><button class="btn go" data-go="inbox">Review inbox</button></section></div>';return;}
   try{T=B.start(G.S,id);}catch(error){$('view').innerHTML='<div class="screen s-full"><section class="win"><h2>Tag booking unavailable</h2><p>'+esc(error.message)+'</p><button class="btn" data-go="tagteams">Back to tag teams</button></section></div>';return;}
   const c=G.S.tagBookings.fixtures.find(c=>c.id===id);
   $('view').innerHTML='<div class="screen s-full tag-broadcast"><section class="win"><h2 class="tbar">'+esc(T.M.p.name)+' · '+esc(c.aName)+' v '+esc(c.bName)+'</h2>'+
@@ -33,7 +34,7 @@
    '<div class="tag-transport"><button class="btn" id="tag-pause" disabled>Pause</button><label>Speed <select id="tag-speed"><option value="1">1×</option><option value="2">2×</option><option value="4">4×</option></select></label><button class="btn" id="tag-skip" disabled>Skip entrances</button><button class="btn" id="tag-end" disabled>To the end</button><button class="btn" id="tag-sound" aria-pressed="false">Sound: off</button></div>'+
    '<div class="tag-start" id="tag-start"><p>'+ (T.M.t?'Resume the saved match.':'Standard tag rules. Only the legal pair can score the fall.')+'</p><button class="btn go" data-tag-start="sound">'+(T.M.t?'Resume':'Start')+' with sound</button><button class="btn" data-tag-start="silent">Play silently</button></div><div class="tag-caption" id="tag-caption" aria-live="polite"></div></div>'+
    '<aside class="tag-comms"><div class="tag-roster" id="tag-roster"></div><section id="tag-decision" role="region" aria-live="polite"></section><div id="tag-result" hidden></div><details class="tag-commentary" open><summary>Commentary</summary><ol id="tag-log"></ol></details></aside></div>'+
-   '<p class="tt-read tag-note">Playable tag preview: legal tags, apron recovery and four individual condition records. Tandem moves, partner saves, team promos and post-match scenes are still to come. <span id="tag-save" role="status">Progress saved</span><span id="sfxState" hidden></span></p><button class="btn" data-go="tagteams">Back to tag teams (match saved)</button></section></div>';
+   '<p class="tt-read tag-note">Playable tag preview: legal tags, apron recovery and four individual condition records. Tandem moves, partner saves, team promos and post-match scenes are still to come. <span id="tag-save" role="status">Progress saved</span><span id="sfxState" role="status"></span></p><button class="btn" data-go="tagteams">Back to tag teams (match saved)</button></section></div>';
   const rig=root.OfficeRingLabRender(false,e=>{throw e;},true);rig.scene(T.M);
   session={id,T,rig,canvas:$('arena'),ctx:$('arena').getContext('2d'),actors:{},displayLegal:{...T.legal},queue:[],clip:null,previous:null,
    started:false,paused:true,speed:1,seek:false,raf:0,timer:0,last:0,elapsed:0,settled:false,audio:root.OfficeRingLabAudio(()=>T.M)};
@@ -130,8 +131,9 @@
  function complete(){
   const s=session;if(!s||s.settled)return;
   try{const settled=G.atomicSettlement(()=>B.settle(G.S,s.id));s.settled=true;s.paused=true;s.clip=null;s.audio.bell(true);if(s.T.final.winnerSide)s.audio.victory(s.T.final.winnerSide);
-   const r=settled.result;$('tag-result').hidden=false;$('tag-result').innerHTML='<h3>Full time · '+r.stars+' stars</h3><p>'+esc(r.winner?(r.winner===r.a?r.aName:r.bName)+' win by '+r.finish:'No contest')+(r.titleChanged?' · New tag champions':'')+'.</p><p>Team purse paid: <b>'+money(r.purse)+'</b></p><p>All four condition records and both team records are saved.</p><button class="btn go" data-go="tagteams">Return to tag teams</button><button class="btn" data-go="tagpyramid" data-id="'+r.pid+'">View tag pyramid</button>';
-   $('tag-phase').textContent='Full time';$('tag-decision').replaceChildren();controls();drawOnce();
+   const r=settled.result;$('tag-result').hidden=false;$('tag-result').innerHTML='<h3>Full time · '+r.stars+' stars</h3><p>'+esc(r.winner?(r.winner===r.a?r.aName:r.bName)+' win by '+r.finish:'No contest')+(r.titleChanged?' · New tag champions':'')+'.</p><p>Team purse paid: <b>'+money(r.purse)+'</b></p><p>All four condition records and both team records are updated.</p><button class="btn go" data-go="tagteams">Return to tag teams</button><button class="btn" data-go="tagpyramid" data-id="'+r.pid+'">View tag pyramid</button>';
+   $('tag-save').textContent=G.saveStatus().ok?'Result saved':'Save failed — export your career before closing this page.';
+   $('tag-phase').textContent='Full time';$('tag-decision').replaceChildren();root.OfficeUI.refreshChrome();controls();drawOnce();
   }catch(error){s.paused=true;$('tag-decision').innerHTML='<p role="alert">'+esc(error.message)+' The result has not been paid. Return to the tag screen and resume to retry.</p>';controls();}
  }
  function pose(s,id,xy,name='stand',face=null,step=0){const a=s.actors[id];return s.rig.presentationFrame(...xy,name,face??(a.side==='w'?1:-1),step,0,null,a.look.physique?.stature);}
@@ -169,7 +171,8 @@
      // Meet both extended hands at the same contact point. No springy
      // distance correction is carried into the incoming wrestler's path.
      const a=poses[out],b=poses[inc],ah=a.arms[1][2],bh=b.arms[1][2],dx=(bh.x-ah.x)/2,dy=(bh.y-ah.y)/2;
-     a.r.x+=dx;a.r.y+=dy;b.r.x-=dx;b.r.y-=dy;poses[out]=r.skeleton(a.r);poses[inc]=r.skeleton(b.r);
+     const reach=Math.max(0,Math.min(1,(t-.16)/.12,(.58-t)/.1));
+     a.r.x+=dx*reach;a.r.y+=dy*reach;b.r.x-=dx*reach;b.r.y-=dy*reach;poses[out]=r.skeleton(a.r);poses[inc]=r.skeleton(b.r);
     }
    }
   }
@@ -199,11 +202,15 @@
   if(s.clip&&s.elapsed>=s.clip.duration){s.clip=null;s.last=0;}
   wake();
  }
- function fixtures(s){
-  const rows=(s.tagBookings?.fixtures||[]).filter(c=>c.status==='signed');
+ function fixtures(s,future=false){
+  const now=(s.season-1)*16+s.week,rows=(s.tagBookings?.fixtures||[]).filter(c=>c.status==='signed'&&(future?c.week>now:c.week===now));
   return rows.length?'<section class="tt-dates"><h3>Signed tag matches</h3>'+rows.map(c=>'<article class="tt-date"><b>'+esc(c.aName)+' v '+esc(c.bName)+'</b><span>'+period(c.week)+' · '+esc(D.PROMOS.find(p=>p.id===c.pid).name)+' · '+money(c.purse)+' for the team</span><button class="btn" data-go="tagteams">Review tag booking</button></article>').join('')+'</section>':'';
  }
- root.OfficeTagMatchUI={mount,dispose,bookingPanel,fixtures};
+ function results(s){
+  const rows=B.results(s);if(!rows.length)return '';
+  return '<section class="tt-tag-results"><h3 class="section-h">Tag results</h3>'+rows.map(r=>'<details class="tt-date"><summary><b>'+esc(r.aName)+' v '+esc(r.bName)+'</b> · '+period(r.week)+' · '+r.stars+' stars</summary><p>'+esc(r.winner?(r.winner===r.a?r.aName:r.bName)+' won by '+r.finish:'No contest')+' · '+esc(D.PROMOS.find(p=>p.id===r.pid).name)+' · Team purse '+money(r.purse)+(r.titleChanged?' · New tag champions':'')+'</p><ul>'+r.participants.map(id=>{const p=r.condition[id],w=root.OfficeTagCircuit.worker(s,id);return '<li>'+esc(w?.name||id)+': '+Math.round(p.activeSeconds/60)+' minutes legal · Stamina '+p.stamina+' · Fatigue +'+p.fatigueGain+(p.injury?' · Injured':'')+'</li>';}).join('')+'</ul><ol class="tt-tag-report">'+(r.log||[]).map(l=>'<li><b>'+esc(l.t)+'</b> '+esc(l.text)+'</li>').join('')+'</ol></details>').join('')+'</section>';
+ }
+ root.OfficeTagMatchUI={mount,dispose,bookingPanel,fixtures,results};
  if(typeof document==='undefined')return;
  document.addEventListener('click',e=>{
   const b=e.target.closest('[data-tag-book],[data-tag-cancel]');if(!b)return;

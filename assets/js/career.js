@@ -566,7 +566,7 @@ function cancelProgram(id){const w=W(id);if(!w?.program)return 'No active develo
 function trainingCost(w){return w.injury||w.training==='rest'?0:w.training==='promo'?40:w.program?.type==='camp'?185:INTENSITY[w.intensity||'light'].cost;}
 function trainingBill(){return S.roster.reduce((t,w)=>t+trainingCost(w),coachWage());}
 function monthStatus(){
- const h=S.history.filter(h=>h.season===1&&h.week<=4),okMatch=h.some(x=>x.stars>=3),cash=S.cash>=750,rep=S.rep>=30;
+ const h=playerResults().filter(h=>h.season===1&&h.week<=4),okMatch=h.some(x=>x.stars>=3),cash=S.cash>=750,rep=S.rep>=30;
  const developed=S.roster.some(w=>['ring','mic','psych','safe'].some(k=>w[k]-(w.startSkills?.[k]??w[k])>=2));
  return {okMatch,cash,rep,developed,passed:okMatch&&[cash,rep,developed].filter(Boolean).length>=2};
 }
@@ -1107,8 +1107,9 @@ const CIRCUIT_TARGETS={
  12:{title:'Television Audition',reward:400,required:4,quality:3.5,feature:true},
  16:{title:'Season Finale',reward:650,required:6,quality:4,feature:true}
 };
+function playerResults(){return [...S.history,...(root.OfficeTagBookings?.results(S)||[]).map(h=>({...h,season:Math.floor((h.week-1)/16)+1,week:(h.week-1)%16+1}))];}
 function circuitStatus(week=8){const t=CIRCUIT_TARGETS[week];if(!t)return null;
- const hist=S.history.filter(h=>h.season===1&&h.week>=5&&h.week<=week),qualityMet=hist.some(h=>h.stars>=t.quality),feature=hist.some(h=>D.SLOTS[h.slot]?.rank>=D.SLOTS.feature.rank);
+ const hist=playerResults().filter(h=>h.season===1&&h.week>=5&&h.week<=week),qualityMet=hist.some(h=>h.stars>=t.quality),feature=hist.some(h=>D.SLOTS[h.slot]?.rank>=D.SLOTS.feature.rank);
  return {...t,week,played:hist.length,qualityMet,hasFeature:feature,met:hist.length>=t.required&&qualityMet&&(!t.feature||feature)};
 }
 function reviewCircuit(){if(S.season!==1||!CIRCUIT_TARGETS[S.week]||S.circuitReviews.some(r=>r.week===S.week))return;
@@ -1166,7 +1167,7 @@ function endWeek(){
  for(const p of S.promoters){if(p.blacklist>0)p.blacklist--;p.trust=clamp(p.trust+(p.trust<45?1:p.trust>65?-1:0))}
  if(S.season===1&&S.week===4&&!S.monthReview){
   const st=monthStatus();S.monthReview={...st,season:1,week:4};
-  const grant=st.passed?450:0;S.cash+=grant;S.monthReview.best=Math.max(0,...S.history.filter(h=>h.season===1&&h.week<=4).map(h=>h.stars));S.monthReview.business={...S.business};
+  const grant=st.passed?450:0;S.cash+=grant;S.monthReview.best=Math.max(0,...playerResults().filter(h=>h.season===1&&h.week<=4).map(h=>h.stars));S.monthReview.business={...S.business};
   msg({from:'Your backer',subject:st.passed?'The first month — investment approved':'The first month — no investment',kind:'info',body:[
    `Three-star match: ${st.okMatch?'YES':'NO'}. Cash of at least £750: ${st.cash?'YES':'NO'}. Reputation 30: ${st.rep?'YES':'NO'}. One wrestler develops by two skill points: ${st.developed?'YES':'NO'}.`,
    st.passed?'You made the grade. £450 has been transferred to the stable.':`You didn't deliver the combination I asked for. No bonus this month. The campaign continues.`,

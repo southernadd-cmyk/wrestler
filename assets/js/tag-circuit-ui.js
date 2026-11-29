@@ -19,7 +19,8 @@
  }
  function bookingSheet(s,pid){
   if(!C.enabled(pid))return '';
-  const matches=C.forecast(s).filter(m=>m.pid===pid);
+  const week=(s.season-1)*16+s.week+1;
+  const matches=[...(s.tagBookings?.fixtures||[]).filter(c=>c.status==='signed'&&c.week===week&&c.pid===pid),...C.forecast(s).filter(m=>m.pid===pid)];
   return '<section class="tt-booking-sheet"><h3 class="section-h">Tag card · '+period((s.season-1)*16+s.week+1)+'</h3>'+
    (matches.length?'<ul class="cons">'+matches.map(m=>'<li><b>'+esc(m.aName)+'</b> v <b>'+esc(m.bName)+'</b><small>'+esc(members(s,m.aMembers))+' v '+esc(members(s,m.bMembers))+'</small><small>'+m.minutes+' minutes'+(m.title?' · Tag Team Championship':' · Open tag division')+'</small></li>').join('')+'</ul>':'<p>No tag bout is booked: the available teams have injuries, singles commitments or existing programme dates.</p>')+'</section>';
  }

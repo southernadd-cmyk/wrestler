@@ -11,7 +11,18 @@
   s.tagBookings??={version:1,nextId:1,fixtures:[],active:null};
   const b=s.tagBookings;
   if(b.version!==1||!Array.isArray(b.fixtures))throw Error('Unsupported tag booking save.');
+  b.results??=(s.tagCircuit?.results||[]).filter(r=>r.player).map(compact).slice(0,40);
+  for(const r of b.results)ledger(s,r);
   return b;
+ }
+ const results=s=>s.tagBookings?.results||(s.tagCircuit?.results||[]).filter(r=>r.player);
+ const played=s=>(s.tagTeams?.teams||[]).filter(t=>t.owner==='player').reduce((n,t)=>n+(t.record.matches||0),0);
+ function compact(r){const {events,...rest}=copy(r);rest.log=(rest.log||[]).slice(-90);return rest;}
+ function ledger(s,r){
+  s.seasonResults??=[];
+  if(!s.seasonResults.some(h=>h.cid===r.id))s.seasonResults.push({cid:r.id,format:'tag',teamId:r.a,participants:r.participants.slice(),
+   season:Math.floor((r.week-1)/16)+1,week:(r.week-1)%16+1,name:r.aName,foe:r.bName,stars:r.stars,slot:r.slot});
+  s.seasonResults.sort((a,b)=>a.season-b.season||a.week-b.week);s.seasonResults=s.seasonResults.slice(-120);
  }
  const pending=(s,when=abs(s))=>(s.tagBookings?.fixtures||[]).filter(c=>c.status==='signed'&&c.week===when);
  function reserved(s,when){
@@ -119,10 +130,11 @@
   p.trust=clamp(p.trust+(r.outcome==='double'?-35:Math.round((r.stars-2.5)*3)+2));
   s.rep=clamp(s.rep+Math.round((r.stars-1.75)*1.1));if(r.stars>=4)s.goals.four=true;
   const result=C.record(s,{...c,winner:r.winner,finish:r.finish,minutes:r.minutes,player:true},
-   {stars:r.stars,crowd:r.crowd,condition,purse:pay,route:r.route,scorer:r.scorer,loser:r.loser,legalAtBell:r.legalAtBell,log:copy(e.log),events:copy(e.events)});
+   {status:'complete',stars:r.stars,crowd:r.crowd,condition,purse:pay,route:r.route,scorer:r.scorer,loser:r.loser,legalAtBell:r.legalAtBell,log:copy(e.log),events:copy(e.events)});
+  b.results.unshift(compact(result));b.results=b.results.slice(0,40);ledger(s,result);
   for(const tid of [c.a,c.b]){const t=team(s,tid);t.history.push({at:abs(s),kind:'match',text:c.aName+' v '+c.bName+': '+(r.winner?(r.winner===tid?'won':'lost')+' by '+r.finish:'no contest')+'.'});}
   c.status='complete';b.active=null;G.save();return {result};
  }
  const mutationError=(s,id)=>(s.tagBookings?.fixtures||[]).some(c=>c.status==='signed'&&[c.a,c.b].includes(id))?'Cancel or complete this team’s signed tag booking first.':null;
- root.OfficeTagBookings={state,pending,reserved,offers,book,cancel,reconcile,start,settle,mutationError};
+ root.OfficeTagBookings={state,pending,reserved,offers,book,cancel,reconcile,start,settle,mutationError,results,played};
 })(typeof window!=='undefined'?window:globalThis);

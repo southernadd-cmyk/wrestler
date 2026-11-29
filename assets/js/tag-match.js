@@ -10,7 +10,7 @@
  const legal=(T,side)=>T.people[T.legal[side]];
  const partner=(T,side)=>T.people[T.sides[side].members.find(id=>id!==T.legal[side])];
  function create(o){
-  if(!o?.teams||o.teams.length!==2||o.teams.some(t=>t.members?.length!==2)||
+  if(!o?.teams||o.teams.length!==2||o.teams[0].id===o.teams[1].id||o.teams.some(t=>!t.id||t.members?.length!==2)||
      new Set(o.teams.flatMap(t=>t.members.map(w=>w.id))).size!==4)throw Error('A tag match needs four different wrestlers.');
   const [a,b]=o.teams;
   const M=E.create({...o,w:clone(a.members[0]),f:clone(b.members[0]),
@@ -22,7 +22,15 @@
     injury:0,injuryPart:null,workingHurt:false,graph:{damage:0,targets:side==='w'?M.graph.targets.w:M.graph.targets.f},
     activeSeconds:0,restSeconds:0,tagsIn:0,tagsOut:0,enteredAt:0,location:w.id===T.legal[side]?'ring':'apron'};
   }
-  bind(T,'w');bind(T,'f');saveRng(T);return T;
+  pairProfiles(T);bind(T,'w');bind(T,'f');saveRng(T);return T;
+ }
+ function pairProfiles(T){
+  T.pairFits??={};
+  for(const wid of T.sides.w.members)for(const fid of T.sides.f.members){
+   const probe=E.create({...T.M.o,w:clone(T.people[wid].worker),f:clone(T.people[fid].worker)});
+   T.pairFits[wid+'|'+fid]=probe.fit;
+   T.people[wid].cooperation??={comply:probe.comply,listen:probe.listen,resent:probe.resent,offScript:null};
+  }
  }
  function saveRng(T){T.M.rState=T.M.r.getState();}
  function remember(T,side){
@@ -31,12 +39,14 @@
   p.injury=side==='w'?M.injury:(M.foeHurt?Math.max(1,p.injury):p.injury);
   p.injuryPart=side==='w'?M.injuryPart:M.foeInjuryPart;
   if(side==='w')p.workingHurt=!!M.workingHurt;
+  if(side==='w')p.cooperation={comply:M.comply,listen:M.listen,resent:M.resent,offScript:M.offScript};
   for(const key of PERSONAL_GRAPH)if(g[key]?.[side]!==undefined)p.graph[key]=clone(g[key][side]);
  }
  function bind(T,side){
   const M=T.M,p=legal(T,side);M[side]=p.worker;M[side+'St']=p.stamina;
-  if(side==='w'){M.injury=p.injury;M.injuryPart=p.injuryPart;M.workingHurt=p.workingHurt;}
+  if(side==='w'){M.injury=p.injury;M.injuryPart=p.injuryPart;M.workingHurt=p.workingHurt;Object.assign(M,p.cooperation);}
   else{M.foeHurt=!!p.injury;M.foeInjuryPart=p.injuryPart;}
+  M.fit=T.pairFits[T.legal.w+'|'+T.legal.f];
   for(const key of PERSONAL_GRAPH){
    M.graph[key]??={};
    if(p.graph[key]!==undefined)M.graph[key][side]=clone(p.graph[key]);else delete M.graph[key][side];
@@ -88,6 +98,10 @@
    p.tagsOut++;p.location='apron';q.tagsIn++;q.enteredAt=M.t;q.location='ring';
    const before={...T.legal};T.legal[side]=q.worker.id;bind(T,side);
    Graph.resetPhysical(M);M.graph.node=null;M.graph.consecutive=0;M.graph.lastTags=[];
+   // Pair-specific setups and finishing evidence cannot be inherited by a
+   // different legal wrestler. The complete, identity-stamped tape remains
+   // in T.events; personal damage and selling remain in T.people.
+   M.graph.events=[];M.story.focusHits=0;
    // A hold, run-up or signature chain cannot cross two different people.
    M.story.position='standing';M.story.down=null;M.story.control='neutral';
    T.requests[side]=null;T.approach=null;
@@ -118,6 +132,7 @@
  function next(T){
   if(T.done)return null;
   if(T.M.decision)return frame(T,'decision',[]);
+  if(T.M.queue.length)return frame(T,'ringside',T.M.queue.splice(0));
   autoTags(T);
   const tagged=tagStep(T);if(tagged)return tagged;
   const M=T.M,entrance=M.stage==='entrance',at=M.t,seen=new Set(M.graph.events);
@@ -130,7 +145,7 @@
    'Two in the ring, two on the apron. The referee checks both corners. Ding ding!'
   ],events);
   for(const side of ['w','f']){const req=T.requests[side];if(req&&M.t-req.lastDenied>=30){
-   req.lastDenied=M.t;lines.push({t:E.fmt(M.t),kind:'story',text:legal(T,side).worker.short+' is still looking for the tag. The corner is being cut off.'});
+   req.lastDenied=M.t;lines.push({t:E.fmt(M.t),kind:'story',text:legal(T,side).worker.short+' is still looking for a route back to the tag corner.'});
    events.push(receipt(T,'tag_denied',{side,from:req.from,to:req.to}));
   }}
   if(M.final){
@@ -149,7 +164,9 @@
  }
  function restore(T){
   if(T?.version!==1||!T.M||new Set(Object.values(T.sides||{}).flatMap(s=>s.members||[])).size!==4)throw Error('Unsupported tag-match checkpoint.');
-  E.restore(T.M);bind(T,'w');bind(T,'f');return T;
+  E.restore(T.M);
+  if(!T.pairFits){remember(T,'w');pairProfiles(T);}
+  bind(T,'w');bind(T,'f');return T;
  }
  root.OfficeTagMatch={create,next,requestTag,canApproach,resolve,call,restore,legal,partner};
 })(typeof window!=='undefined'?window:globalThis);

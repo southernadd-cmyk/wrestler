@@ -14,7 +14,7 @@
    const members=t.members.map(id=>person(s,id));
    return '<article class="tt-team"><div class="tt-team-head"><h3>'+esc(t.name)+'</h3><span>'+ (t.status==='paused'?'On hold':'Together')+'</span></div>'+
     '<div class="tt-partners">'+members.map(w=>'<div>'+face('wrestler',w.id,w.name,'portrait')+'<span><b>'+esc(w.name)+'</b><small>'+esc(w.style||'')+(w.injury?' · Injured':'')+'</small></span></div>').join('')+'</div>'+
-    '<p class="tt-read">Formed '+period(t.formedAt)+'. '+(t.record.matches?t.record.matches+' tag matches · '+t.record.wins+' W / '+(t.record.losses||0)+' L / '+(t.record.draws||0)+' D.':'Teamwork untested. No tag matches recorded.')+'</p>'+
+    '<p class="tt-read">Formed '+period(t.formedAt)+'. '+(t.record.matches?t.record.matches+' tag '+(t.record.matches===1?'match':'matches')+' · '+t.record.wins+' W / '+(t.record.losses||0)+' L / '+(t.record.draws||0)+' D.':'Teamwork untested. No tag matches recorded.')+'</p>'+
     (root.OfficeTagMatchUI?.bookingPanel(s,t.id)||'')+
     '<form data-tt-form="rename" data-team="'+esc(t.id)+'" class="tt-rename"><label>Team name<input name="teamName" value="'+esc(t.name)+'" maxlength="42" required></label><button class="btn" type="submit">Rename</button></form>'+
     '<div class="tt-actions"><button type="button" class="btn" data-tt-action="'+(t.status==='paused'?'resume':'pause')+'" data-team="'+esc(t.id)+'">'+(t.status==='paused'?'Resume partnership':'Put on hold')+'</button><button type="button" class="btn red" data-tt-action="split" data-team="'+esc(t.id)+'">Split team</button></div>'+
