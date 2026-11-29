@@ -106,7 +106,7 @@
   const teams=[['a','aMembers'],['b','bMembers']].map(([key,members])=>({id:c[key],name:c[key+'Name'],members:c[members].map(id=>copy(C.worker(s,id)))}));
   const engine=E.create({cid:c.id,seed:c.seed,p:copy(s.promoters.find(p=>p.id===c.pid)),teams,finish:c.finish,minutes:c.minutes,slot:c.slot,
    identity:copy(s.identity),plan:{game:'story',leash:'script',talk:'none'}});
-  b.active={cid:id,engine};G.save();return engine;
+  b.active={cid:id,engine};weekOf(s,b);G.save();return engine;
  }
  function settle(s,id){
   const b=state(s),c=b.fixtures.find(c=>c.id===id);
@@ -128,8 +128,28 @@
    {status:'complete',stars:r.stars,crowd:r.crowd,condition,purse:h?.purse??0,route:r.route,scorer:r.scorer,loser:r.loser,legalAtBell:r.legalAtBell,log:copy(e.log),events:copy(e.events)});
   b.results.unshift(compact(result));b.results=b.results.slice(0,40);
   for(const tid of [c.a,c.b]){const t=team(s,tid);t.history.push({at:abs(s),kind:'match',text:c.aName+' v '+c.bName+': '+(r.winner?(r.winner===tid?'won':'lost')+' by '+r.finish:'no contest')+'.'});}
+  const hist=s.history.find(x=>x.cid===c.id);
+  // A championship result is told the same way as a singles one: in the match report and the inbox.
+  const belt=C.belt(c.pid);
+  if(c.title&&belt){
+   const won=r.winner===c.a,ours=won?c.aName:c.bName,theirs=won?c.bName:c.aName;
+   const line=result.titleChanged?ours+' won the '+belt.name+'.':result.title?(C.title(s,c.pid)?.holder===c.a?c.aName:c.bName)+' kept the '+belt.name+'.':null;
+   if(line){out.push({text:line,tone:result.titleChanged?(won?1:-1):0});if(hist)hist.notes=[...(hist.notes||[]),line];}
+   if(hist)hist.title={pid:c.pid,div:'tags',changed:!!result.titleChanged};
+   if(result.titleChanged)G.msg({from:'The Office',subject:'New '+belt.short+' holders',kind:'info',body:[ours+' beat '+theirs+' for the '+belt.name+'.',
+    won?'The belts come home with your team. Expect promoters to want them defended.':'Your team leaves without the belts.']});
+  }
+  weekOf(s,b).results.push({name:c.aName,foe:c.bName,stars:r.stars,cid:c.id,wid:hist?.wid||null,rid:hist?.rid||null,pid:c.pid,
+   season:s.season,week:s.week,actualOutcome:r.outcome,bookedFinish:c.finish,format:'tag',consequences:(out||[]).map(o=>o.text)});
   c.status='complete';b.active=null;G.save();return {result,consequences:out};
  }
+ // The week's tag matches join the same night report as singles. The snapshot is
+ // taken before the first tag match, so bank and reputation changes include it.
+ function weekOf(s,b=state(s)){
+  if(b.week?.abs!==abs(s))b.week={abs:abs(s),before:root.OfficeNightReport?.capture(s)||null,results:[]};
+  return b.week;
+ }
+ const week=(s,when=abs(s))=>s.tagBookings?.week?.abs===when?s.tagBookings.week:null;
  // A signed tag fixture as a career contract. wid/rid are the two wrestlers legal at
  // the bell, so modules that only understand one wrestler per side read real people.
  function contractOf(c,r){
@@ -154,5 +174,5 @@
    log:copy(e.log),scorer:r.scorer,loser:r.loser,finishRoute:r.route,members};
  }
  const mutationError=(s,id)=>(s.tagBookings?.fixtures||[]).some(c=>c.status==='signed'&&[c.a,c.b].includes(id))?'Cancel or complete this team’s signed tag booking first.':null;
- root.OfficeTagBookings={state,pending,reserved,offers,book,cancel,reconcile,start,settle,mutationError,results,played};
+ root.OfficeTagBookings={state,pending,reserved,offers,book,cancel,reconcile,start,settle,mutationError,results,played,week};
 })(typeof window!=='undefined'?window:globalThis);

@@ -393,5 +393,5 @@ function startBill(saved,rand=Math.random){
  const head=pick(show.filter(m=>m.title).length?show.filter(m=>m.title):show);
  return {head,under:show.filter(m=>m!==head&&m.pid===head.pid).concat(show.filter(m=>m!==head&&m.pid!==head.pid)).slice(0,2),saved:false};
 }
-root.OfficeTerritory={prepare,ensure,rank,promotionRank,opponents,stableFor,canPoach,poach,evolve,simulateCircuitMatch,title,titlesOf,titleMatch,titleValid,reconcileOrdinaryTitles,contracted,circuitBill,circuitPlan,absWeek,startBill,newCareerWorld,settleRetiredTitles};
+root.OfficeTerritory={settleCircuitCondition,prepare,ensure,rank,promotionRank,opponents,stableFor,canPoach,poach,evolve,simulateCircuitMatch,title,titlesOf,titleMatch,titleValid,reconcileOrdinaryTitles,contracted,circuitBill,circuitPlan,absWeek,startBill,newCareerWorld,settleRetiredTitles};
 })(typeof window!=='undefined'?window:globalThis);

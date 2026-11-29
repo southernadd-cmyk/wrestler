@@ -171,17 +171,25 @@
    }
    const quality=m.participants.reduce((n,id)=>{const w=worker(s,id);return n+w.ring*.55+w.psych*.45-(w.fatigue||0)*.3;},0)/4;
    const stars=clamp(Math.round((2.6+(quality-65)/50+(roll(s,week,m.id+'-quality')-.5)*.7)*4)/4,.5,5);
-   const condition={};
+   const condition={},sideOf=id=>m.aMembers.includes(id)?'a':'b',safe=w=>Number.isFinite(w?.safe)?w.safe:60;
    for(const id of m.participants){
     const w=worker(s,id),stamina=Math.round(clamp(100-(w.fatigue||0)*.7-m.minutes*1.6-(roll(s,week,m.id+id)-.5)*10));
     const fatigueGain=G.matchFatigue(w,{minutes:m.minutes,plan:'story',evidence:{stamina:{w:stamina}}},'w');
-    const injury=roll(s,week,m.id+'-injury-'+id)<.003+Math.max(0,60-w.safe)*.0001?1:0;
-    const patch={fatigue:clamp((w.fatigue||0)+fatigueGain)};
-    if(injury)Object.assign(patch,{injury,injurySince:week,wear:{...(w.wear||{}),body:(w.wear?.body||0)+1},niggle:0,nigglePart:null,relapse:null});
-    G.updatePersonnel(s,id,patch);condition[id]={stamina,fatigueGain,fatigue:patch.fatigue,injury};occupied.add(id);
+    // The same rare-injury estimate and length as a singles circuit bout, measured
+    // against the less safe of the two opponents.
+    const opponents=(sideOf(id)==='a'?m.bMembers:m.aMembers).map(x=>worker(s,x));
+    const risk=clamp(.002+Math.max(0,65-Math.min(...opponents.map(safe)))*.00012+Math.max(0,55-safe(w))*.0001+
+     Math.max(0,25-stamina)*.00014+Math.max(0,m.minutes-12)*.00025+(w.niggle?.003:0),.002,.025);
+    const injury=roll(s,week,m.id+'-injury-'+id)<risk?1+Math.min(2,w.wear?.body||0):0;
+    condition[id]={stamina,fatigueGain,fatigue:clamp((w.fatigue||0)+fatigueGain),injury};occupied.add(id);
    }
+   // Each wrestler's record, fatigue and injury through the singles circuit settlement.
+   for(const id of m.participants)root.OfficeTerritory.settleCircuitCondition(s,week,{stars,condition:{[id]:condition[id]}},m.winner===m[sideOf(id)]?id:null);
    const result=record(s,m,{stars,condition}),titleChanged=result.titleChanged,titleMatch=result.title;
    const name=D.PROMOS.find(p=>p.id===m.pid).name,winner=m.winner===a.id?a:b,loser=m.winner===a.id?b:a;
+   for(const id of m.participants)if(condition[id].injury)reports.push(name+': '+(worker(s,id)?.name||id)+' picked up an injury in a tag bout. Expected absence: '+condition[id].injury+' week(s).');
+   // A stable's standing moves with its team's result, as it does with a singles result.
+   if(m.winner)for(const t of [a,b]){const agency=s.territory.teams.find(x=>x.id===t.owner);if(agency)agency.rep=G.clamp(agency.rep+(m.winner===t.id?2:-1),10,95);}
    reports.push(name+': '+(m.winner?winner.name+' defeated '+loser.name+' by '+m.finish:a.name+' v '+b.name+' ended without a decision')+(titleChanged?' to win the '+belt(m.pid).name:titleMatch?' in a tag title defence':' in the tag division')+'.');
   }
  }

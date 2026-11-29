@@ -72,3 +72,33 @@ for(const seed of [43,17,91]){
  G.endWeek();
 }
 console.log('PASS tag results settle through the shared pipeline: purse, reputation, trust, heat, morale, fatigue, injuries, feud, history, memory, ambitions, relationships and rivalry, once each, across reload');
+{
+ // The rest of Phase B: the night report, AI tag bouts through the singles circuit
+ // settlement, Ringfax and rival managers.
+ const {r,G,B,c}=playTag(43),s=G.S;
+ G.atomicSettlement(()=>B.settle(s,c.id));
+ const wk=B.week(s);
+ assert.ok(wk&&wk.before&&wk.results.length===1,'the week keeps a pre-match snapshot and one report row');
+ const report=r.OfficeNightReport.build(wk.before,s,wk.results.map(x=>({...x,label:x.stars+'★'})));
+ const text=JSON.stringify(report);
+ assert.ok(text.includes(c.aName+' v '+c.bName),'the night report lists the tag match');
+ assert.ok(/Match purses received/.test(text),'the report counts the tag purse with the week');
+
+ const watch=new Map();
+ for(let i=0;i<6;i++){
+  const before=Object.fromEntries(Object.keys(G.S.worldV4?.personnel||{}).map(id=>[id,json(r.OfficeTagCircuit.worker(G.S,id)||{})]));
+  G.endWeek();
+  for(const m of G.S.territory.lastResults?.tagMatches||[])if(!m.player)for(const id of m.participants){
+   const was=before[id]||{},now=r.OfficeTagCircuit.worker(G.S,id);
+   if(G.S.roster.some(w=>w.id===id))continue;
+   assert.equal(now.matches,(was.matches||0)+1,'AI tag bout records a match for '+id);
+   assert.equal(now.starSum,(was.starSum||0)+m.stars,'AI tag bout adds its rating for '+id);
+   watch.set(m.id,m);
+  }
+  const pages=r.OfficeRingfax.build(G.S),news=JSON.stringify(pages[102]);
+  if((G.S.territory.lastResults?.tagMatches||[]).some(m=>m.winner))assert.ok(news.includes('TAG TEAM SCENE'),'Ringfax covers the tag scene');
+ }
+ assert.ok(watch.size>0,'the AI circuit ran tag bouts');
+ assert.deepEqual(check(r,G.S,'tag circuit parity'),[]);
+ console.log('PASS night report, AI tag records through the singles circuit settlement, and Ringfax tag coverage ('+watch.size+' AI tag bouts)');
+}

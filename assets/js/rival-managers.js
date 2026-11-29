@@ -125,6 +125,11 @@
    if(m.stars>=3)nudge(a,m.pid,team,.5);
    if(m.story&&m.winner===id&&lobbyWeight(t,m.pid,id))nudge(a,m.pid,team,1);
   }
+  // A good tag bout counts for the agency that supplied the team, once per match.
+  for(const m of t.lastResults?.week===week?t.lastResults.tagMatches||[]:[]){
+   const agencies=new Set((m.participants||[]).map(teamOf).filter(Boolean));
+   if(m.stars>=3)for(const team of agencies)nudge(a,m.pid,team,.5);
+  }
   // Bookers' opinions fade back towards neutral when nothing feeds them.
   for(const pid in a.rel)for(const team in a.rel[pid])a.rel[pid][team]=Math.round((a.rel[pid][team]+(50-a.rel[pid][team])*.03)*10)/10;
 

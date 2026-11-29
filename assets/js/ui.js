@@ -1268,6 +1268,13 @@ function proceed(){
  // An empty week costs real money and an opportunity. Show the consequences before advancing.
  const cost=G.wages()+G.overhead()+G.trainingBill();
  const week=G.officeBrief(),outstanding=week.today.length+week.deadline.length;
+ // A tag match already played this week is a booking: say so rather than "no matches".
+ const tagWeek=window.OfficeTagBookings?.week(s,G.abs());
+ if(tagWeek?.results.length){
+  const played=tagWeek.results.map(r=>esc(r.name+' v '+r.foe)).join(', ');
+  dialog('Finish the week?',`<p>This week’s tag ${plural(tagWeek.results.length,'match','matches')} (${played}) ${tagWeek.results.length>1?'have':'has'} been played and the purse is already in the bank. No other matches are booked.</p><p>Wages, overheads and training will cost an estimated <b>${money(cost)}</b>: your bank is projected to move from <b>${money(s.cash)}</b> to <b>${money(s.cash-cost)}</b>.</p><p>${outstanding?outstanding+' bookable '+plural(outstanding,'offer')+' will be lost or expire. ':''}The night report will cover the tag ${plural(tagWeek.results.length,'match','matches')}.</p>`,[['Review offers','review-week-offers'],['Finish the week','confirm-empty-week','red']]);
+  return;
+ }
  dialog('Advance without a booking?',`<p>No matches are booked this week. You will earn <b>£0 in match purses</b> and pay an estimated <b>${money(cost)}</b> in wages, overheads and training.</p><p>Your bank is projected to move from <b>${money(s.cash)}</b> to <b>${money(s.cash-cost)}</b>.</p><p>${outstanding?outstanding+' bookable '+plural(outstanding,'offer')+' will be lost or expire. ':''}Advancing uses up this week of the season and any active sponsor trial.</p>`,[['Review offers','review-week-offers'],['Advance anyway','confirm-empty-week','red']]);
  return;
  toast(`Week ${s.week}. ${s.offers.length} ${plural(s.offers.length,'offer')} on the table.`);
@@ -2190,7 +2197,9 @@ function advanceNight(){
 function endNight(){
  if(!night?.queue||night.settling||night.i<night.queue.length||S().after?.autonomous||afterBlocksAdvance(night))return;
  if((night.period??night.before?.abs??G.abs())!==G.abs())return;
- const res=night?.results||[],before=night?.before||null,speed=night?.speed||'normal';
+ // This week's tag matches were played on their own screen; report them with the show.
+ const tagWeek=window.OfficeTagBookings?.week(S(),G.abs());
+ const res=[...(tagWeek?.results||[]),...(night?.results||[])],before=tagWeek?.before||night?.before||null,speed=night?.speed||'normal';
  night.settling=true;
  // Weekly finance, world updates and the recap form one career commit.
  try{G.atomicSettlement(()=>{
@@ -2337,7 +2346,8 @@ document.addEventListener('click',e=>{
  if(d.dlg==='confirm-empty-week'){
   $('#modal').close();
   if(S().card.length||G.pending().length)return proceed();
-  try{G.atomicSettlement(()=>G.endWeek());}catch(error){console.error('Weekly settlement rolled back',error);toast('Week settlement failed. Nothing was charged. Please retry.');return;}
+  const tagWeek=window.OfficeTagBookings?.week(S(),G.abs());
+  try{G.atomicSettlement(()=>{G.endWeek();if(tagWeek?.results.length)G.msg(OfficeNightReport.build(tagWeek.before,S(),tagWeek.results.map(r=>({...r,label:starsText(r.stars)||'DUD'}))));});}catch(error){console.error('Weekly settlement rolled back',error);toast('Week settlement failed. Nothing was charged. Please retry.');return;}
   if(S().over)return gameOver();
   openMsg=null;past=[];ahead=[];route={s:'desk',id:null};render(true);
   toast(`Week ${S().week}. ${S().offers.length} ${plural(S().offers.length,'offer')} on the table.`);
