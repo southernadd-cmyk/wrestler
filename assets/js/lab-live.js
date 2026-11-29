@@ -520,8 +520,9 @@ function bookedFinishClip(cue,now){
  if(cue.kind==='rope_leverage'){officialClip(side,'leveragePin',now);officialPin={side,count:0};refSignal=null;phase('Pin attempt');return 800;}
  // Booked DQs are explicit referee decisions, never a pin count.
  if(cue.kind==='dq_warning'||cue.kind==='dq_verdict'){
-  officialPin=null;refSignal={kind:cue.kind,side,at:now,span:1000/Number($('speed').value)};
-  phase(cue.kind==='dq_warning'?'Referee warning':'Disqualification');return 1100;
+  const countTo=cue.kind==='dq_warning'&&cue.countTo===5?5:0,duration=countTo?2500:1000;
+  officialPin=null;refSignal={kind:cue.kind,side,countTo,at:now,span:duration/Number($('speed').value)};
+  phase(cue.kind==='dq_warning'?'Referee warning':'Disqualification');return duration+100;
  }
  const K=cue.kind;
  if(['dq_repeat_punch','dq_repeat_punch_setup','dq_corner_break','dq_corner_break_setup','dq_eye_rake','dq_visible_low_blow','dq_rope_choke','dq_rope_choke_setup'].includes(K)){
@@ -1454,7 +1455,7 @@ function officialView(now,frame,resolved){
    count=refSignal.counts[Math.floor(q)];slap=q%1;
   }else if(refSignal.kind==='countEscape'&&now-refSignal.at<=refSignal.span+refSignal.escapeSpan){kind='escape';count=refSignal.counts.at(-1);}
   else if(refSignal.kind==='countEscape'){kind='watch';count=0;}
-  else if(t>=0&&t<=1&&refSignal.kind!=='count'){kind=refSignal.kind;if(['dq_warning','dq_verdict'].includes(kind))side=refSignal.side;count=kind==='floorCount'?refSignal.count:kind==='escape'?officialPin?.count||0:0;}
+  else if(t>=0&&t<=1&&refSignal.kind!=='count'){kind=refSignal.kind;if(['dq_warning','dq_verdict'].includes(kind))side=refSignal.side;count=kind==='floorCount'?refSignal.count:kind==='dq_warning'&&refSignal.countTo?Math.min(refSignal.countTo,1+Math.floor(t*refSignal.countTo)):kind==='escape'?officialPin?.count||0:0;}
  }
  if(kind==='tap'){const v=M.graph?.outcome?.winner;if(v==='w'||v==='f')side=v;}
  const a=side===rigLead?resolved.a:resolved.d,d=side===rigLead?resolved.d:resolved.a;
@@ -1475,7 +1476,7 @@ function refWhistle(frame){if(!['brief','trust','three','confused','steer'].incl
 function drawOfficial(v){
  const frame=rig.refereeSignalPose(v);rig.referee(frame);refWhistle(frame);
  const {x,y,kind,count}=v;
- if((kind==='pin'||kind==='floorCount')&&count){rect(x-10,y-43,20,11,'#14223c');label(String(count),x,y-35,'#f1ce76',9);}
+ if((kind==='pin'||kind==='floorCount'||kind==='dq_warning')&&count){rect(x-10,y-43,20,11,'#14223c');label(String(count),x,y-35,'#f1ce76',9);}
 }
 function drawCorner(a,now){
  const sk=presentationPose(a,now);
