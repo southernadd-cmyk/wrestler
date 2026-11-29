@@ -1044,28 +1044,34 @@ for(const e of EXTRA_EVENTS){
 }
 function leave(w,fee){if(!w||!W(w.id))return;w=W(w.id);reconcileOwnership(w.id,{outgoing:true,reason:'The wrestler left your stable'});S.cash+=fee;S.roster=S.roster.filter(x=>x.id!==w.id);returnToMarket(w);}
 function makeDilemmas(){
- let made=0;const recent=S.recentTypes;
+ let made=0,varietyMade=false;const recent=S.recentTypes;
  const ok=t=>!recent[t]||abs()-recent[t]>=4;
  const roster=S.roster.slice().sort(()=>rand()-.5);
- // The original generator decides WHEN a situation occurs. On some of those
- // existing slots, draw a different scene without creating another decision.
  const pool=['poster','late','travel','interview','kit','footage','charity','second','apprentice',...EXTRA_EVENTS.map(e=>e.id)];
+ const variety=(salt)=>{
+  const candidates=[];
+  for(const next of pool){
+   const d=DILEMMAS[next];if(!ok(next)||pending().some(m=>m.dtype===next))continue;
+   const people=(d.promoter?S.promoters:roster).filter(person=>d.when(person)&&
+    !pending().some(m=>m.args?.includes(person.id)));
+   if(people.length)candidates.push({type:next,people});
+  }
+  if(!candidates.length)return null;
+  // Prefer unseen or longest-unseen eligible scenes instead of repeatedly
+  // drawing the same small subset from a large catalogue.
+  const oldest=Math.min(...candidates.map(c=>recent[c.type]||0));
+  const fresh=candidates.filter(c=>(recent[c.type]||0)===oldest);
+  const base=identityHash(S.careerSeed+'|'+abs()+'|'+salt+'|pool');
+  const candidate=fresh[base%fresh.length],person=candidate.people[(base>>>8)%candidate.people.length];
+  return {type:candidate.type,args:[person.id],make:()=>DILEMMAS[candidate.type].make(person)};
+ };
  const tryMake=(type,args,make)=>{
   let chosen={type,args,make};
-  // Only discretionary spectacle/relationship slots may become variety events.
-  // Morale, safety, wage demands and promoter requests retain their original trigger and consequence.
-  if(['dive','clash'].includes(type)&&identityHash(S.careerSeed+'|'+abs()+'|'+type+'|'+args.join(':'))%100<75){
-   const candidates=[];
-   for(const next of pool){const d=DILEMMAS[next];if(!ok(next))continue;
-    const people=d.promoter?S.promoters.filter(p=>d.when(p)):
-     roster.filter(w=>d.when(w)&&!S.inbox.some(m=>m.kind==='decision'&&!m.answer&&m.args?.[0]===w.id));
-    if(people.length)candidates.push({type:next,people});
-   }
-   if(candidates.length){const base=identityHash(S.careerSeed+'|'+abs()+'|'+type+'|'+args.join(':')+'|pool');
-    const candidate=candidates[base%candidates.length],person=candidate.people[(base>>>8)%candidate.people.length];
-    chosen={type:candidate.type,args:[person.id],make:()=>DILEMMAS[candidate.type].make(person)};
-    recent[chosen.type]=abs();
-   }
+  // Preserve urgent safety, morale, wage and promoter decisions. Only
+  // discretionary spectacle/relationship slots can change into other scenes.
+  if(!varietyMade&&['dive','clash'].includes(type)&&identityHash(S.careerSeed+'|'+abs()+'|'+type+'|'+args.join(':'))%100<75){
+   const alternative=variety(type+'|'+args.join(':'));
+   if(alternative){chosen=alternative;varietyMade=true;recent[chosen.type]=abs();}
   }
   msg({...chosen.make(),kind:'decision',dtype:chosen.type,args:chosen.args});recent[type]=abs();made++;
  };
@@ -1076,6 +1082,15 @@ function makeDilemmas(){
  }
  if(made<2&&ok('clash')&&roster.length>=2&&rand()<.25){const [a,b]=roster;if(DILEMMAS.clash.when(a,b))tryMake('clash',[a.id,b.id],()=>DILEMMAS.clash.make(a,b))}
  if(made<2&&ok('favour')&&S.roster.length&&rand()<.3){const p=one(S.promoters.filter(x=>DILEMMAS.favour.when(x)));if(p)tryMake('favour',[p.id],()=>DILEMMAS.favour.make(p))}
+ // Busy stables shouldn't depend entirely on an occasional balcony pitch or
+ // personality clash for variety. Fill at most one otherwise-unused slot,
+ // no more than once every two weeks, without crowding out urgent decisions.
+ const lastVariety=Math.max(0,...pool.map(t=>recent[t]||0));
+ if(made<2&&!varietyMade&&roster.length>=2&&roster.some(w=>w.matches>=2)&&
+    (!lastVariety||abs()-lastVariety>=2)&&!pending().some(m=>pool.includes(m.dtype))){
+  const alternative=variety('quiet-week');
+  if(alternative)tryMake(alternative.type,alternative.args,alternative.make);
+ }
 }
 function answer(mid,opt){
  const m=S.inbox.find(x=>x.id===mid);if(!m||m.answer)return null;

@@ -1596,6 +1596,41 @@ function referee(M,side){
  M.dqCall={why:'cheap',side:'w',at:M.t};
 }
 const count3=(M,step)=>{say(M,'ONE!','count',{...step(),big:true,pause:1});say(M,'TWO!','count',{...step(),big:true,pause:2});say(M,'THREE!','count',{...step(),big:true});};
+// MF2: additional clean terminal methods are explicit signed alternatives.
+// Do not alter the legacy seeded fallback distribution for unsigned or old sheets.
+function cleanAlternatives(side){
+ const win=side==='w',winner=(w,f)=>win?w:f;
+ const inRing=M=>['w','f'].every(k=>M.graph?.physical?.locations?.[k]==='ring');
+ const upright=M=>inRing(M)&&M.story?.position==='standing';
+ const fresh=x=>win?!x.tiredW:!x.tiredF;
+ const reversals=x=>win?x.wRev:x.fRev;
+ const agile=(w,f)=>(D.PROFILES[winner(w,f).id]?.kg||85)<110;
+ const technical=(w,f)=>winner(w,f).style==='Technical';
+ const pin=(id,when,line,end)=>({id,plannedOnly:true,when,run(M,w,f,step){
+  const A=winner(w,f),B=win?f:w;
+  say(M,line(A,B),'play',{...step(),big:true,pause:1,finishCue:{kind:id,side}});
+  count3(M,step);
+  say(M,end(A,B),'bell',{...step(),big:true});
+ }});
+ return [
+  pin('small_package',(x,M)=>upright(M)&&fresh(x),
+   (A,B)=>A.short+' catches '+B.short+' coming forward and folds them into a small package!',
+   A=>A.name+' wins with a clean small package.'),
+  pin('backslide',(x,M)=>upright(M)&&fresh(x)&&reversals(x)>=1,
+   (A,B)=>A.short+' slips behind '+B.short+', hooks both arms and pulls them into a backslide!',
+   A=>A.name+' wins with the backslide.'),
+  pin('crucifix_pin',(x,M,w,f)=>upright(M)&&fresh(x)&&agile(w,f),
+   (A,B)=>A.short+' traps '+B.short+'’s arms, rolls through and holds both shoulders down in a crucifix!',
+   A=>A.name+' wins with a clean crucifix pin.'),
+  {id:'crossface_submission',plannedOnly:true,when:(x,M,w,f)=>inRing(M)&&fresh(x)&&technical(w,f),
+   run(M,w,f,step){
+    const A=winner(w,f),B=win?f:w;
+    say(M,A.short+' takes '+B.short+' down, traps the arm and locks in a crossface!','play',{...step(),big:true,pause:2,finishCue:{kind:'crossface_submission',side}});
+    say(M,B.short+' TAPS!','count',{...step(),big:true,finishCue:{kind:'submission_end',side}});
+    say(M,A.name+' wins by submission.','bell',{...step(),big:true});
+   }}
+ ];
+}
 const FINISH_ROUTES={
  win_clean:[
   {id:'finisher',when:()=>true,run(M,w,f,step){
@@ -1716,18 +1751,224 @@ FINISH_ROUTES.lose_dq=[
   say(M,'The bell goes at once.','bell',{...step(),pause:1});
   say(M,`${w.name} is disqualified. ${f.short} wins.`,'bell',{...step(),big:true});}}
 ];
-// Eighteen contracted routes plus the no-contest and the off-script double-cross make twenty; v0.3.22 adds
-// six booked disqualification routes, twenty-six in all.
+// MF3: planned terminal sequences. Each cue represents an actual narrated
+// action, not an invented extra graph move. Keep old unsigned distributions.
+function contestedAlternatives(side){
+ const own=side==='w',actor=(w,f)=>own?w:f;
+ const ready=(x,M)=>!(own?x.tiredW:x.tiredF)&&M.story?.position==='standing'&&['w','f'].every(k=>M.graph?.physical?.locations?.[k]==='ring');
+ const cheeky=(x,M,w,f)=>ready(x,M)&&['Story','Brawl'].includes(actor(w,f).style);
+ const route=(id,kind,when,setup,ending,{dirty=false,pin='schoolboy'}={})=>({
+  id,plannedOnly:true,when,run(M,w,f,step){
+   const A=actor(w,f),B=own?f:w;
+   if(dirty)say(M,'The referee turns away to check the ropes.','play',{...step(),finishCue:{kind:'ref_distracted',side}});
+   say(M,setup(A,B),'play',{...step(),big:true,pause:1,finishCue:{kind,side}});
+   if(dirty)M.terminalDirty=side;
+   say(M,pin==='leverage'?(A.short+' hooks both feet on the ropes while covering '+B.short+'!'):(A.short+' hooks '+B.short+' into a '+(pin==='small_package'?'small package':'schoolboy')+'!'),'play',{...step(),pause:1,finishCue:{kind:pin==='leverage'?'rope_leverage':pin,side}});
+   count3(M,step);
+   say(M,ending(A,B),'bell',{...step(),big:true});
+  }
+ });
+ return own?[
+  route('hidden_low_blow_w','hidden_low_blow',cheeky,(A,B)=>A.short+' catches '+B.short+' with a low blow behind the referee’s back!',A=>A.name+' steals it after the low blow.',{dirty:true}),
+  route('fake_injury_w','fake_injury',cheeky,(A,B)=>A.short+' clutches their knee; '+B.short+' checks on them and takes a concealed cheap shot!',A=>A.name+' fooled everyone and steals the pin.',{dirty:true,pin:'small_package'}),
+  route('hidden_choke_w','hidden_choke',cheeky,(A,B)=>A.short+' briefly chokes '+B.short+' while the referee is looking away!',A=>A.name+' gets away with it.',{dirty:true})
+ ]:[
+  route('hidden_low_blow_f','hidden_low_blow',cheeky,(A,B)=>A.short+' catches '+B.short+' with a low blow behind the referee’s back!',(A,B)=>B.name+' was robbed by the unseen low blow.',{dirty:true}),
+  route('rope_leverage_f','rope_trap',ready,(A,B)=>A.short+' draws '+B.short+' towards the ropes and catches them off balance!',(A,B)=>B.name+' loses to illegal leverage the referee never saw.',{dirty:true,pin:'leverage'}),
+  route('missed_charge_f','missed_charge',ready,(A,B)=>B.short+' charges into the corner, but '+A.short+' steps aside at the last second!',(A,B)=>B.name+' was one missed charge away from victory.'),
+  route('showboat_f','showboat',ready,(A,B)=>B.short+' turns to celebrate too early; '+A.short+' slips behind them!',(A,B)=>B.name+' pays for taking their eye off the match.',{pin:'small_package'})
+ ];
+}
+// MF4: booked disqualifications. The offender is the contracted loser;
+// the referee's warning and verdict are separate from pin/tap officiating.
+function dqAlternatives(side){
+ const own=side==='w',offender=(w,f)=>own?w:f;
+ const ready=(x,M)=>!['nodq','anywhere','submission'].includes(M.stip||M.o?.stip)&&M.story?.position==='standing'&&['w','f'].every(k=>M.graph?.physical?.locations?.[k]==='ring');
+ const hot=(x,M)=>ready(x,M)&&x.heat>=25;
+ const heel=(x,M,w,f)=>ready(x,M)&&['Story','Brawl'].includes(offender(w,f).style);
+ const method=(id,kind,when,first,violation,warning=true)=>({
+  id:id+'_'+side,plannedOnly:true,when,run(M,w,f,step){
+   const A=offender(w,f),B=own?f:w;
+   if(first)say(M,first(A,B),'play',{...step(),big:true,pause:1,finishCue:{kind:kind+'_setup',side}});
+   if(warning){const countTo=kind==='dq_corner_break'||kind==='dq_rope_choke'?5:0;
+    say(M,countTo?'The referee orders '+A.short+' to release: one, two, three, four, five!':'The referee orders '+A.short+' to stop. One final warning.','play',{...step(),pause:1,finishCue:{kind:'dq_warning',side,countTo}});
+   }
+   say(M,violation(A,B),'play',{...step(),big:true,pause:1,finishCue:{kind,side}});
+   M.terminalDirty=side;
+   say(M,'The referee waves the match off and signals for the bell!','play',{...step(),big:true,pause:1,finishCue:{kind:'dq_verdict',side}});
+   say(M,A.name+' is disqualified. '+B.name+' wins by disqualification.','bell',{...step(),big:true});
+  }
+ });
+ const both=[
+  method('dq_repeat_punch','dq_repeat_punch',hot,(A,B)=>A.short+' catches '+B.short+' with a closed fist.',(A,B)=>A.short+' ignores the warning and keeps throwing closed-fist punches at '+B.short+'!'),
+  method('dq_corner_break','dq_corner_break',hot,(A,B)=>A.short+' traps '+B.short+' in the corner and keeps attacking.',(A,B)=>A.short+' refuses the mandatory corner break, attacking even after the count of five!'),
+  method('dq_eye_rake','dq_eye_rake',heel,null,(A,B)=>A.short+' rakes '+B.short+' across the eyes in full view of the referee!',false)
+ ];
+ return [...both,...(own?[
+  method('dq_low_blow','dq_visible_low_blow',heel,null,(A,B)=>A.short+' deliberately goes low in full view of the referee!',false)
+ ]:[
+  method('dq_choke','dq_rope_choke',hot,(A,B)=>A.short+' drapes '+B.short+' across the ropes and chokes them.',(A,B)=>A.short+' will not release the illegal choke at five!')
+ ])];
+}
+FINISH_ROUTES.win_clean.push(...cleanAlternatives('w'));
+FINISH_ROUTES.lose_clean.push(...cleanAlternatives('f'));
+FINISH_ROUTES.win_dirty.push(...contestedAlternatives('w'));
+FINISH_ROUTES.lose_protected.push(...contestedAlternatives('f'));
+FINISH_ROUTES.win_dq.push(...dqAlternatives('f'));
+FINISH_ROUTES.lose_dq.push(...dqAlternatives('w'));
+// Contracted route count includes both sides; two additional unbooked outcomes.
 const FINISH_ROUTE_COUNT=Object.values(FINISH_ROUTES).reduce((n,l)=>n+l.length,0)+2;
+// MF5: stipulation-specific catalogues live beside the ordinary catalogue.
+// The planner and engine select from the same result-specific list.
+function submissionAlternatives(key){
+ const side=key.startsWith('win')?'w':'f',own=side==='w',winner=(w,f)=>own?w:f;
+ const fresh=x=>!(own?x.tiredW:x.tiredF),damage=x=>own?x.dmgF:x.dmgW,reversals=x=>own?x.wRev:x.fRev;
+ const inRing=M=>['w','f'].every(k=>M.graph?.physical?.locations?.[k]==='ring');
+ const ready=(x,M)=>inRing(M)&&fresh(x);
+ const heel=(x,M,w,f)=>ready(x,M)&&['Brawl','Story'].includes(winner(w,f).style);
+ const hold=(id,move,when=()=>true,opt={})=>({id,when,run(M,w,f,step){
+  const A=winner(w,f),B=own?f:w;
+  const target=own?M.graph?.targets?.f:M.graph?.targets?.w;
+  const targetHold={leg:'sm_ankle_lock',arm:'sm_armbar',neck:'sm_crossface',back:'sm_boston',ribs:'sm_boston'}[Graph.PART_OF[target]];
+  const moveId=opt.named?(D.PROFILES[A.id]?.signature||[]).find(id=>Graph.A[id]?.family==='submission'&&!Graph.A[id].counterOf&&!Graph.A[id].blockOf)||move:opt.targeted?(targetHold||move):move;
+  const title=opt.named?the(A.finisher):'the '+(Graph.A[moveId]?.name||'crossface');
+  if(opt.cheat){
+   say(M,'The referee turns away to check the ropes.','play',{...step(),finishCue:{kind:'ref_distracted',side}});
+   if(opt.cheat==='strike')say(M,A.short+' catches '+B.short+' with an unseen low blow!','play',{...step(),big:true,finishCue:{kind:'hidden_low_blow',side}});
+   M.terminalDirty=side;
+  }
+  if(opt.counter)say(M,A.short+' has been countering the pressure all match; now they catch the opening!','story',{...step()});
+  const action=say(M,opt.rope?A.short+' locks in a hold and uses the ropes for illegal leverage!':A.short+' locks in '+title+' on '+B.short+'!','play',{...step(),big:true,pause:2,finishCue:{kind:opt.rope?'sub_rope_hold':'sub_hold',side,moveId}});
+  if(action)action.stipCue={kind:'submission_selected',side,finish:true,moveId};
+  const passout=opt.end==='passout',verbal=opt.end==='verbal';
+  const result=passout?B.short+' refuses to submit. The referee checks their response and stops the match!':verbal?B.short+' shouts that they give up! The referee calls for the bell.':B.short+' TAPS!';
+  const l=say(M,result,'count',{...step(),big:true,pause:1,finishCue:{kind:'sub_result',side,passout,verbal}});
+  if(l)l.stipCue={kind:'submission_end',side,passout,verbal};
+  say(M,A.name+(passout?' wins by referee stoppage.':' wins by submission.'),'bell',{...step(),big:true});
+  M.finishReceipt={v:1,finisher:opt.named?side:null,route:id};
+  if(M.graph?.outcome)M.graph.outcome.method=passout?'submission hold — referee stoppage':verbal?'verbal submission':'submission';
+ }});
+ if(key==='win_dirty')return [
+  hold('sub_illegal_leverage','sm_crossface',()=>true,{cheat:'rope',rope:true}),
+  hold('sub_cheap_shot_armbar','sm_armbar',heel,{cheat:'strike'}),
+  hold('sub_cheap_shot_ankle','sm_ankle_lock',heel,{cheat:'strike',end:'verbal'})
+ ];
+ if(key==='lose_protected')return [
+  hold('sub_sleeper_stoppage','sm_sleeper',()=>true,{end:'passout'}),
+  hold('sub_injured_limb','sm_ankle_lock',(x,M)=>ready(x,M)&&damage(x)>=3,{targeted:true}),
+  hold('sub_referee_stoppage','sm_crossface',(x,M)=>inRing(M)&&x.tiredW,{end:'passout'}),
+  hold('sub_stolen_leverage','sm_crossface',ready,{cheat:'rope',rope:true})
+ ];
+ return [
+  hold('sub_crossface','sm_crossface'),
+  hold('sub_armbar','sm_armbar',ready),
+  hold('sub_ankle_lock','sm_ankle_lock',ready),
+  hold('sub_verbal_crab','sm_boston',ready,{end:'verbal'}),
+  hold('sub_counter_armbar','sm_armbar',(x,M)=>ready(x,M)&&reversals(x)>=1,{counter:true}),
+  hold('sub_named','sm_crossface',(x,M,w,f)=>inRing(M)&&!!winner(w,f).sub,{named:true})
+ ];
+}
+// MF6: the selected no-DQ or anywhere route owns its terminal tape.
+// Weapons are legal under these stipulations; "dirty" describes the story,
+// not a referee violation. Actual cheap tactics still carry their own evidence.
+function hardcoreAlternatives(stip,key){
+ const side=key.startsWith('win')?'w':'f',own=side==='w',winner=(w,f)=>own?w:f;
+ const fresh=x=>!(own?x.tiredW:x.tiredF);
+ const ready=(x,M)=>fresh(x)&&(M.story?.position==='standing'||stip==='anywhere'&&M.story?.position==='outside');
+ const risky=(x,M)=>ready(x,M)&&!['around','rest'].includes(M.gearPlan?.knock);
+ const pin=(id,when,kind,setup,opt={})=>({id,when,run(M,w,f,step){
+  const A=winner(w,f),B=own?f:w;
+  const action=say(M,setup(A,B),'play',{...step(),big:true,pause:1,...(opt.cue?{finishCue:{kind:opt.cue,side}}:{})});
+  if(action)action.stipCue=opt.cue?{kind:'hardcore_selected',side,finish:true}:{kind,side,finish:true,...(opt.location?{location:opt.location,action:opt.action}:{})};
+  if(opt.dirty)M.terminalDirty=side;
+  if(opt.cue&&opt.cue!=='small_package'&&opt.cue!=='schoolboy'){
+   say(M,A.short+' catches '+B.short+' in a small package!','play',{...step(),big:true,finishCue:{kind:'small_package',side}});
+  }
+  if(!opt.cue){
+   const cover=say(M,A.short+' holds both shoulders down.','play',{...step(),pause:1});
+   if(cover)cover.stipCue={kind:'hardcore_cover',side};
+  }
+  count3(M,step);
+  say(M,A.name+' wins by pinfall'+(opt.location?' '+({stage:'on the entrance stage',crowd:'in the crowd',ringside:'at ringside',bar:'by the bar',backstage:'backstage',merch:'at the merchandise stall',aisle:'in the aisle',ring:'in the ring'}[opt.location]||''):'')+'.','bell',{...step(),big:true});
+  M.finishReceipt={v:1,finisher:null,route:id};
+  if(M.graph?.outcome){M.graph.outcome.method='pinfall';if(opt.location){M.graph.outcome.finishLocation=opt.location;Graph.resetPhysical(M,opt.location==='ring'?'ring':'floor');}}
+ }});
+ const sub=(id)=>({id,when:ready,run(M,w,f,step){
+  const A=winner(w,f),B=own?f:w;
+  const action=say(M,A.short+' traps '+B.short+' in a crossface!','play',{...step(),big:true,pause:2,finishCue:{kind:'sub_hold',side,moveId:'sm_crossface'}});
+  if(action)action.stipCue={kind:'hardcore_selected',side,finish:true};
+  const tap=say(M,B.short+' TAPS!','count',{...step(),big:true});if(tap)tap.stipCue={kind:'submission_end',side};
+  say(M,A.name+' wins by submission.','bell',{...step(),big:true});
+  M.finishReceipt={v:1,finisher:null,route:id};if(M.graph?.outcome)M.graph.outcome.method='submission';
+ }});
+ if(stip==='nodq'){
+  const chair=pin('nd_chair',()=>true,'chair_finish',(A,B)=>A.short+' drives '+B.short+' down onto a chair in the ring!');
+  const table=pin('nd_table',()=>true,'table_finish',(A,B)=>A.short+' slams '+B.short+' through a table!');
+  if(key==='win_clean')return [chair,pin('nd_table',risky,'table_finish',(A,B)=>A.short+' slams '+B.short+' through a table!'),sub('nd_crossface')];
+  if(key==='lose_clean')return [table,pin('nd_chair',risky,'chair_finish',(A,B)=>A.short+' drives '+B.short+' down onto a chair in the ring!'),sub('nd_crossface')];
+  if(key==='win_dirty')return [
+   pin('nd_chair_reverse',()=>true,'chair_reverse',(A,B)=>B.short+' raises a chair, but '+A.short+' takes it away and strikes back!'),
+   pin('nd_low_blow',ready,null,(A,B)=>A.short+' goes low. The referee cannot disqualify them!',{cue:'hidden_low_blow',dirty:true}),
+   pin('nd_fake_injury',ready,null,(A,B)=>A.short+' feigns an injury, then catches '+B.short+' with a surprise cheap shot!',{cue:'fake_injury',dirty:true})
+  ];
+  return [
+   pin('nd_chair_miss',()=>true,'chair_miss',(A,B)=>B.short+' swings the chair, misses, and '+A.short+' catches them in a roll-up!'),
+   pin('nd_missed_charge',ready,null,(A,B)=>B.short+' misses a corner charge and crashes into the buckles!',{cue:'missed_charge'}),
+   pin('nd_showboat',ready,null,(A,B)=>B.short+' celebrates too soon and '+A.short+' sneaks up behind them!',{cue:'showboat'})
+  ];
+ }
+ const floor=(id,location,action,when,setup,opt={})=>pin(id,when,'anywhere_terminal',setup,{location,action,...opt});
+ if(key==='win_clean')return [
+  floor('fca_stage','stage','slam',()=>true,(A,B)=>A.short+' brings '+B.short+' down hard on the entrance stage!'),
+  floor('fca_ringside','ringside','slam',ready,(A,B)=>A.short+' slams '+B.short+' onto the ringside floor!'),
+  floor('fca_crowd','crowd','strike',ready,(A,B)=>A.short+' catches '+B.short+' with a decisive strike among the fans!')
+ ];
+ if(key==='lose_clean')return [
+  floor('fca_bar','bar','slam',()=>true,(A,B)=>A.short+' slams '+B.short+' onto the floor by the bar!'),
+  floor('fca_backstage','backstage','strike',ready,(A,B)=>A.short+' catches '+B.short+' with a decisive blow in the entrance passage!'),
+  floor('fca_ring','ring','cradle',ready,(A,B)=>A.short+' catches '+B.short+' with a cradle in the ring!')
+ ];
+ if(key==='win_dirty')return [
+  floor('fca_merch','merch','rollup',()=>true,(A,B)=>A.short+' shoves '+B.short+' into the merchandise stall and rolls them up!'),
+  floor('fca_crowd_rollup','crowd','rollup',ready,(A,B)=>A.short+' takes advantage of the chaos among the fans and rolls '+B.short+' up!'),
+  floor('fca_aisle_low','aisle','low',ready,(A,B)=>A.short+' goes low in the aisle and folds '+B.short+' into a cover!',{dirty:true})
+ ];
+ return [
+  floor('fca_aisle_rollup','aisle','rollup',()=>true,(A,B)=>B.short+' argues with a fan in the aisle; '+A.short+' rolls them up!'),
+  floor('fca_barricade_miss','ringside','miss',ready,(A,B)=>B.short+' misses a charge and crashes into the barricade; '+A.short+' takes the opening!'),
+  floor('fca_bar_distraction','bar','rollup',ready,(A,B)=>B.short+' turns towards the commotion at the bar; '+A.short+' catches them from behind!')
+ ];
+}
+const STIP_KEYS=['win_clean','win_dirty','lose_protected','lose_clean'];
+const STIP_FINISH_ROUTES={
+ submission:Object.fromEntries(STIP_KEYS.map(key=>[key,submissionAlternatives(key)])),
+ nodq:Object.fromEntries(STIP_KEYS.map(key=>[key,hardcoreAlternatives('nodq',key)])),
+ anywhere:Object.fromEntries(STIP_KEYS.map(key=>[key,hardcoreAlternatives('anywhere',key)]))
+};
+function finishRoutesFor(finish,stip){
+ return STIP_FINISH_ROUTES[stip]?.[finish]||FINISH_ROUTES[finish]||FINISH_ROUTES.win_clean;
+}
+function totalFinishRouteCount(){
+ return FINISH_ROUTE_COUNT+Object.values(STIP_FINISH_ROUTES).reduce((n,byResult)=>n+Object.values(byResult).reduce((m,l)=>m+l.length,0),0);
+}
 function pickFinishRoute(M){
- const list=FINISH_ROUTES[M.o.finish]||FINISH_ROUTES.win_clean,x=finishContext(M);
+ const stip=M.stip||M.o.stip,list=finishRoutesFor(M.o.finish,stip),x=finishContext(M);
+ const specific=STIP_FINISH_ROUTES[stip]?.[M.o.finish]===list;
  const cautious=['around','rest'].includes(M.gearPlan?.knock),legal=r=>!(cautious&&r.id==='top_rope')&&r.when(x,M,M.w,M.f);
  const agreed=M.o.sheet?.finishRoute&&list.find(r=>r.id===M.o.sheet.finishRoute);
  // The agreed route is preferred only if its real in-ring preconditions hold.
  // Otherwise choose another legal route to the SAME contracted result.
  if(agreed&&legal(agreed)){M.r();return agreed;}
  if(agreed)M.finishRouteFallbackFrom=agreed.id;
- const ok=list.filter(legal);
+ if(specific){
+  // Old stipulation sheets named ordinary finishes which used to be overridden.
+  // Preserve the booked winner and choose only a method from the applicable catalogue.
+  M.r();
+  if(M.o.sheet?.finishRoute&&!agreed)M.finishRouteFallbackFrom=M.o.sheet.finishRoute;
+  const named=!agreed&&list.find(r=>r.id==='sub_named'&&legal(r));
+  return named||list.find(legal)||list[0];
+ }
+ const ok=list.filter(r=>!r.plannedOnly&&legal(r));
  // Specific routes earn more weight than the default, so the match so far shapes the ending.
  const weights=ok.map((r,i)=>i===0&&ok.length>1?.6:1.2);
  let n=M.r()*weights.reduce((a,b)=>a+b,0);
@@ -1750,22 +1991,30 @@ function finish(M){
  }else if(promise==='clean'){
   say(M,['win_clean','lose_clean'].includes(o.finish)?'Both wrestlers promised a straight contest. The official is watching closely.':'A clean fight was promised on the microphone. That promise is now being tested.','story',{...step()});
  }
- if(Psy.get(M).position==='outside'){say(M,noCountout(M)?`${w.short} and ${f.short} bring the finish back inside by choice.`:`${w.short} and ${f.short} scramble back inside before the referee reaches ten.`,'play',{...step()});Psy.get(M).position='standing';}
+ if(Psy.get(M).position==='outside'&&o.stip!=='anywhere'){say(M,noCountout(M)?`${w.short} and ${f.short} bring the finish back inside by choice.`:`${w.short} and ${f.short} scramble back inside before the referee reaches ten.`,'play',{...step()});Psy.get(M).position='standing';}
  if(Psy.get(M).position==='mat'){say(M,'They fight back to their feet. Both know the next exchange can end it.','play',{...step()});Psy.get(M).position='standing';}
  Graph.resetPhysical(M);
  if(M.outcome==='nc'){
   say(M,'The referee waves it off. The doctor is in the ring.','bad',{...step(),big:true});
   say(M,'No contest.','bell',{...step(),big:true});
  }else if(M.outcome==='double'){
-  if(f.sub){say(M,`${f.short} locks in ${the(f.finisher)}!`,'play',{...step(),big:true,pause:1});say(M,`${w.short} should be tapping now…`,'play',{...step(),pause:2});
+  if(o.stip==='falls')root.OfficeStips?.prepareFinalFalls(M,'w',step);
+  if(f.sub||o.stip==='submission'){say(M,`${f.short} locks in ${f.sub?the(f.finisher):'a crossface'}!`,'play',{...step(),big:true,pause:1});say(M,`${w.short} should be tapping now…`,'play',{...step(),pause:2});
    say(M,`${w.short} BREAKS THE HOLD! Nobody saw that coming!`,'crowd',{...step(),big:true,pause:1});}
   else{say(M,`${f.short} hits ${the(f.finisher)}! Cover!`,'play',{...step(),big:true,pause:1});
    say(M,'ONE!','count',{...step(),big:true,pause:1});say(M,'TWO!','count',{...step(),big:true,pause:2});
    say(M,`${w.short} KICKS OUT! Nobody saw that coming!`,'crowd',{...step(),big:true,pause:1});}
   say(M,`${f.short} looks at the referee. The referee looks at the curtain.`,'agent',{...step(6),pause:1,who:'pbp'});
   say(M,`That was not the plan. ${M.p.name} will want a word.`,'agent',{...step(0)});
-  decisive(M,w,f,step,`${w.name} has pulled off the upset!`);
-  M.finishReceipt={v:1,finisher:'w',route:null};
+  if(o.stip==='submission'){
+   const route=STIP_FINISH_ROUTES.submission.win_clean.find(r=>r.id===(w.sub?'sub_named':'sub_crossface'));
+   M.finishRoute=route.id;if(M.graph?.outcome)M.graph.outcome.route=route.id;
+   route.run(M,w,f,step);
+  }else{
+   decisive(M,w,f,step,`${w.name} has pulled off the upset!`);
+   M.finishReceipt={v:1,finisher:'w',route:null};
+  }
+  if(o.stip==='falls')root.OfficeStips?.recordFinalFall(M,'w','off_script_finisher',step);
   say(M,`Chaos at ${M.p.venue}.`,'crowd',{...step(),big:true});
  }else if(M.outcome==='dq'){
   const k=M.dqCall||{why:'cheap'};M.finishRoute='dq_'+(k.why==='runin'?'runin':'cheap');
@@ -1805,7 +2054,18 @@ function finish(M){
    evidence.spoken=true;
   }
   crowdFinish(M,step);
+  const terminalStart=M.log.length;
   route.run(M,w,f,step);
+  // Terminal choreography is separate from the physical action graph: retain
+  // the actual emitted terminal tape, never fabricate landed graph events.
+  const terminal=M.log.slice(terminalStart).filter(l=>l.finishCue||l.stipCue?.finish);
+  if(terminal.length&&M.graph?.outcome){
+   const side=M.graph.outcome.winner;
+   M.graph.outcome.terminalCues=terminal.map(l=>({t:l.t,...(l.finishCue?{cue:{...l.finishCue}}:{}),...(l.stipCue?{stipCue:{...l.stipCue}}:{})}));
+   if(route.id==='crossface_submission')M.graph.outcome.method='submission';
+   else if(route.plannedOnly)M.graph.outcome.method=o.finish.endsWith('_dq')?'disqualification':'pinfall';
+   M.graph.outcome.terminalSide=side;
+  }
   const named=['finisher','reversal_finisher','top_rope','limb_finish','strike_knockout','outlasted','duck_finisher','finisher_reversed'].includes(route.id);
   M.finishReceipt??={v:1,finisher:named?(D.FINISHES[o.finish]?.win?'w':'f'):null,route:M.finishRoute||route.id};
   if(M.sheet)M.sheet.performedFinishRoute=M.finishRoute||route.id;
@@ -1849,12 +2109,13 @@ function summary(M){
   outcome:M.outcome,finishRoute:M.finishRoute||null,crowdTrace:[...(M.crowdTrace||[]),[M.t,Math.round(M.crowd)]],flow:(M.flow||[]).slice(),marks:(M.marks||[]).slice(),starParts:starParts(M).map(([k,label,v])=>[k,label,Math.round(v*100)/100]),len:M.len,rehearsed:!!M.o.sheet?.rehearsed,roomNote:root.OfficeRoom?.verify(M)||null,roomBonus:M.o.sheet?.bonus||0,roomFx:M.o.sheet?.fx||null,roomThreads:M.o.sheet?.threads||null,roomThreadUsed:M.o.sheet?.threadUsed||null,roomRepStake:M.o.sheet?.repStake||0,refused:M.refused,shortened:M.shortened,timeDefied:!!M.timeDefied,stiff:M.stiff,foeHurt:M.foeHurt,foeInjuryPart:M.foeInjuryPart||null,workingHurt:M.workingHurt,
   resent:M.resent,promo:M.o.promo||null,...(M.crowdIncidents?.length?{crowdIncidents:M.crowdIncidents.map(x=>({...x}))}:{}),
   finishReceipt:M.finishReceipt?{...M.finishReceipt}:null,
+  ...(M.stip==='falls'?{fallPlan:M.fallPlan||null,fallScore:{...M.stipScore},fallLedger:(M.fallLedger||[]).map(e=>({...e,score:{...e.score}}))}:{}),
   corners:{w:M.sheet?.corner?{job:M.sheet.corner.job,fired:!!M.sheet.corner.fired,ok:!!M.sheet.corner.ok,dq:!!M.sheet.corner.dq,hurtRef:!!M.sheet.corner.hurtRef,ejected:!!M.sheet.corner.ejected}:null,f:M.rivalCorner?{job:M.rivalCorner.job,fired:!!M.rivalCorner.fired,ok:!!M.rivalCorner.ok,ejected:!!M.rivalCorner.ejected}:null},
   promoSignals:{
    workerCounter:!!M.graph?.promoCounterPaid,
    workerFinisherSetup:!!M.graph?.events?.some(e=>e.id==='finish_tease'&&e.preControl==='w'),
-   workerDirty:!!M.graph?.events?.some(e=>e.id==='cheap_shot'&&e.preControl==='w'),
-   opponentDirty:!!M.graph?.events?.some(e=>e.id==='cheap_shot'&&e.preControl==='f')
+   workerDirty:M.terminalDirty==='w'||!!M.graph?.events?.some(e=>e.id==='cheap_shot'&&e.preControl==='w'),
+   opponentDirty:M.terminalDirty==='f'||!!M.graph?.events?.some(e=>e.id==='cheap_shot'&&e.preControl==='f')
   },
   evidence:evidenceOf(M),nearfallDrama:Graph.nearfallDrama(M),roomNegotiation:M.o.sheet?.negotiation||null,
   ...(root.OfficeSheets?.DIRECTOR?.active(M)?{structure:root.OfficeSheets.DIRECTOR.report(M),structureAssessment:structureAssessment(M),
@@ -1879,6 +2140,7 @@ function evidenceOf(M){
   }
   if(e.id==='cheap_shot'&&(e.preControl==='w'||e.preControl==='f'))out.dirty[e.preControl]=true;
  }
+ if(['w','f'].includes(M.terminalDirty))out.dirty[M.terminalDirty]=true;
  const s=M.sheet?.signed?M.sheet:null;
  if(s)out.beats=s.nodes.map(b=>({id:b.id,status:b.status,expected:b.actions?.[0]||null,actual:b.actual||null,negotiated:!!b.negotiated}));
  return out;
@@ -1887,7 +2149,7 @@ function starText(s){const whole=Math.floor(s),frac=s-whole;return '★'.repeat(
 function liveStars(M){return stars(M,false)}
 function phaseName(M){return M.stage==='entrance'?'Entrances':M.stage==='live'?M.phase?.name||'Feeling out':M.stage==='finish'?'The finish':'Full time'}
 
-root.OfficeMatch={create,next,lift,call,canCall,bigSpotPriority,bigSpotDeadline,bigSpotWeight,livePsychology,liveObedienceDelta,resolve,CALLS,FINISH_ROUTES,FINISH_ROUTE_COUNT,liveStars,starText,fmt,phaseName,PHASES,_stars:stars,_starParts:starParts,_construction:constructionOf,_earnedPlanQuality:earnedPlanQuality,GRAPH:Graph,scout:Graph.scout,structureReport:M=>root.OfficeSheets?.DIRECTOR?.report(M)||null,structureAssessment,note:(M,line,who)=>say(M,line,'story',who?{who}:{}),restore(M){M.r=mulberry(M.rState??M.o.seed);
+root.OfficeMatch={create,next,lift,call,canCall,bigSpotPriority,bigSpotDeadline,bigSpotWeight,livePsychology,liveObedienceDelta,resolve,CALLS,FINISH_ROUTES,FINISH_ROUTE_COUNT,STIP_FINISH_ROUTES,finishRoutesFor,totalFinishRouteCount,liveStars,starText,fmt,phaseName,PHASES,_stars:stars,_starParts:starParts,_construction:constructionOf,_earnedPlanQuality:earnedPlanQuality,GRAPH:Graph,scout:Graph.scout,structureReport:M=>root.OfficeSheets?.DIRECTOR?.report(M)||null,structureAssessment,note:(M,line,who)=>say(M,line,'story',who?{who}:{}),restore(M){M.r=mulberry(M.rState??M.o.seed);
  M.gearPlan??=gearPlan(M.o);M.ringPlan??=ringPlan(M.o);M.lightingPlan??=lightingPlan(M.o);
  M.entranceProps??=entrancePropPlan(M.o);M.entranceScripts??=entranceScriptPlan(M.o,M.entranceProps);M.promoContract??=promoContractPlan(M.o);
  // Reconnect the outstanding layout call to its ledger entry after JSON restoration.

@@ -511,7 +511,121 @@ function officialClip(side,kind,now,countDuration=0){
  rigAnim=next;rigLead=side;setRigStatures(next,side);rigStart=now;rigDuration=next.duration/Number($('speed').value);rigHeld=rig.at(next,1);
  if(paused)rigPausedAt=now;
 }
+// A booked finish reuses the actual move's entrance and holding pose, not
+// its ordinary near-fall escape. The separate count lines own the count.
+function bookedFinishClip(cue,now){
+ const side=cue.side,ids={small_package:'pn_small_package',schoolboy:'pn_schoolboy',backslide:'pn_backslide',crucifix_pin:'pn_crucifix',crossface_submission:'sm_crossface'};
+ if(!['w','f'].includes(side))return 0;
+ if(cue.kind==='ref_distracted'){refSignal={kind:'finish_distracted',side,at:now,span:12000/Number($('speed').value)};return 700;}
+ if(cue.kind==='rope_leverage'){officialClip(side,'leveragePin',now);officialPin={side,count:0};refSignal=null;phase('Pin attempt');return 800;}
+ if(cue.kind==='sub_rope_hold'){officialClip(side,'leverageHold',now);officialPin=null;refSignal=null;phase('Submission');return 1000;}
+ if(cue.kind==='sub_hold'){
+  const n=E.GRAPH.A[cue.moveId],built=n?.family==='submission'&&rig.build(null,n,side);
+  if(!built)return 0;
+  const hold=built.seq.slice(1).filter(f=>f.contact&&f.t<1).at(-1);
+  if(!hold||!(hold.t>0))return 0;
+  const seq=built.seq.filter(f=>f.t<=hold.t).map(f=>({...f,t:f.t/hold.t}));
+  const next={desc:built.desc,seq,duration:Math.max(1200,built.duration*hold.t),terminalSubmission:true};
+  const previous=rigAnim?rigFrameAt(now):{a:capturePresentation(side,now),d:capturePresentation(otherSide(side),now),contact:'',strength:0,owner:'a'};
+  rig.handoverStart(next,previous,!!rigAnim&&rigLead!==side);rigAnim=next;rigLead=side;setRigStatures(next,side);rigStart=now;rigDuration=next.duration/Number($('speed').value);rigHeld=rig.at(next,1);
+  if(paused)rigPausedAt=now;officialPin=null;refSignal=null;phase('Submission');return next.duration+100;
+ }
+ // Booked DQs are explicit referee decisions, never a pin count.
+ if(cue.kind==='dq_warning'||cue.kind==='dq_verdict'){
+  const countTo=cue.kind==='dq_warning'&&cue.countTo===5?5:0,duration=countTo?2500:1000;
+  officialPin=null;refSignal={kind:cue.kind,side,countTo,at:now,span:duration/Number($('speed').value)};
+  phase(cue.kind==='dq_warning'?'Referee warning':'Disqualification');return duration+100;
+ }
+ const K=cue.kind;
+ const distraction=refSignal?.kind==='finish_distracted'?refSignal:null;
+ if(['dq_repeat_punch','dq_repeat_punch_setup','dq_corner_break','dq_corner_break_setup','dq_eye_rake','dq_visible_low_blow','dq_rope_choke','dq_rope_choke_setup'].includes(K)){
+  const previous=rigAnim?rigFrameAt(now):{a:capturePresentation(side,now),d:capturePresentation(otherSide(side),now),contact:'',strength:0,owner:'a'};
+  const swap=!!rigAnim&&rigLead!==side,R=rig.R;
+  const seq=[{t:0,a:swap?previous.d:previous.a,d:swap?previous.a:previous.d,contact:'',stage:'Current position'}];
+  const A=(x,p,y=3)=>R(x,y,0,p,1),B=(x,p,y=5)=>R(x,y,0,p,-1);
+  const add=(t,a,d,stage,contact='')=>seq.push({t,a,d,stage,contact});
+  const setup=K.endsWith('_setup');
+  if(K.startsWith('dq_repeat_punch')){
+   add(.28,A(-18,'guard'),B(17,'guard'),'Square up');
+   add(.55,A(-8,'punch'),B(9,'sell'),'Closed-fist punch','strike');
+   if(!setup){add(.73,A(-18,'guard'),B(13,'crouch'),'Ignore warning');add(.89,A(-8,'punch'),B(9,'sell'),'Repeat illegal punch','strike');}
+   add(1,A(-16,'guard'),B(17,'sell'),'Opponent reels');
+  }else if(K.startsWith('dq_corner_break')){
+   add(.35,A(65,'grab',-28),B(91,'guard',-29),'Trap opponent in corner');
+   add(.65,A(76,'punch',-28),B(91,'sell',-29),'Corner attack','strike');
+   add(1,A(73,'grab',-28),B(91,'crouch',-29),setup?'Keep opponent cornered':'Refuse to break');
+  }else if(K.startsWith('dq_rope_choke')){
+   add(.4,A(65,'grab',-32),B(85,'crouch',-37),'Force opponent onto ropes');
+   add(.75,A(73,'grab',-32),B(85,'sell',-37),'Illegal rope choke','head');
+   add(1,A(73,'grab',-32),B(85,'sell',-37),setup?'Hold against ropes':'Refuse to release','head');
+  }else if(K==='dq_eye_rake'){
+   add(.3,A(-18,'grab'),B(14,'guard'),'Reach in');
+   add(.58,A(-8,'punch'),B(8,'sell'),'Eye rake','head');
+   add(1,A(-16,'guard'),B(18,'crouch'),'Opponent recoils');
+  }else{
+   add(.35,A(-16,'crouch'),B(15,'guard'),'Approach');
+   add(.65,A(-7,'punch'),B(9,'crouch'),'Visible low blow');
+   add(1,A(-15,'guard'),B(15,'sell'),'Opponent doubles over');
+  }
+  const next={desc:{clip:'terminalDQ'},seq,duration:setup?1100:1500};
+  rig.handoverStart(next,previous,swap);rigAnim=next;rigLead=side;setRigStatures(next,side);rigStart=now;rigDuration=next.duration/Number($('speed').value);rigHeld=rig.at(next,1);
+  if(paused)rigPausedAt=now;officialPin=null;refSignal=null;phase('The finish');return next.duration+100;
+ }
+ // Terminal preparation is deliberately separate from the subsequent held cover.
+ if(['hidden_low_blow','fake_injury','hidden_choke','rope_trap','missed_charge','showboat'].includes(K)){
+  const previous=rigAnim?rigFrameAt(now):{a:capturePresentation(side,now),d:capturePresentation(otherSide(side),now),contact:'',strength:0,owner:'a'};
+  const swap=!!rigAnim&&rigLead!==side,R=rig.R;
+  const seq=[{t:0,a:swap?previous.d:previous.a,d:swap?previous.a:previous.d,contact:'',stage:'Current position'}];
+  const add=(t,a,d,stage,contact='')=>seq.push({t,a,d,stage,contact});
+  const A=(x,p,face=1,y=3)=>R(x,y,0,p,face),B=(x,p,face=-1,y=5)=>R(x,y,0,p,face);
+  if(K==='hidden_low_blow'){
+   add(.35,A(-16,'crouch'),B(15,'guard'),'Concealed approach');
+   add(.65,A(-7,'punch'),B(9,'crouch'),'Low blow');
+   add(1,A(-15,'guard'),B(15,'sell'),'Opponent doubles over');
+  }else if(K==='fake_injury'){
+   add(.30,A(-22,'halfKneel'),B(18,'guard'),'Clutch knee');
+   add(.60,A(-17,'kneel'),B(4,'crouch'),'Opponent checks injury');
+   add(1,A(-9,'punch'),B(8,'sell'),'Surprise cheap shot','strike');
+  }else if(K==='hidden_choke'){
+   add(.35,A(-18,'grab'),B(12,'guard'),'Close in');
+   add(.72,A(-8,'grab'),B(8,'sell'),'Illegal choke','head');
+   add(1,A(-16,'guard'),B(14,'crouch'),'Release before official returns');
+  }else if(K==='rope_trap'){
+   add(.5,A(-12,'grab',1,-30),B(12,'guard',-1,-30),'Draw opponent towards ropes');
+   add(1,A(-8,'crouch',1,-38),B(8,'sell',-1,-38),'Catch off balance');
+  }else if(K==='missed_charge'){
+   add(.35,A(77,'guard',-1,-29),B(10,'run',1,-29),'Opponent charges');
+   add(.65,A(56,'guard',-1,-8),B(91,'fall',1,-29),'Missed charge into buckles');
+   add(1,A(61,'guard',1,-12),B(85,'sell',-1,-26),'Opponent staggers back');
+  }else{
+   add(.35,A(-27,'guard'),B(10,'spread',1),'Premature celebration');
+   add(1,A(2,'grab'),B(18,'guard',1),'Slip behind opponent');
+  }
+  const next={desc:{clip:'terminalPreparation'},seq,duration:K==='missed_charge'?1500:1100};
+  rig.handoverStart(next,previous,swap);rigAnim=next;rigLead=side;setRigStatures(next,side);rigStart=now;rigDuration=next.duration/Number($('speed').value);rigHeld=rig.at(next,1);
+  if(paused)rigPausedAt=now;officialPin=null;refSignal=distraction;phase('The finish');return next.duration+100;
+ }
+ if(!ids[cue.kind]||!['w','f'].includes(side))return 0;
+ const n=E.GRAPH.A[ids[cue.kind]],built=n&&rig.build(null,n,side);
+ if(!built)return 0;
+ const submission=cue.kind==='crossface_submission';
+ const hold=built.seq.find(f=>f.stage===(submission?'Maintain hold':'Cover held'))||built.seq.at(-1);
+ const end=hold.t;
+ if(!(end>0))return 0;
+ const seq=built.seq.filter(f=>f.t<=end).map(f=>({...f,t:f.t/end}));
+ const next={desc:built.desc,seq,duration:Math.max(800,built.duration*end),terminalSubmission:submission};
+ const previous=rigAnim?rigFrameAt(now):{a:capturePresentation(side,now),d:capturePresentation(otherSide(side),now),contact:'',strength:0,owner:'a'};
+ rig.handoverStart(next,previous,!!rigAnim&&rigLead!==side);
+ rigAnim=next;rigLead=side;setRigStatures(next,side);rigStart=now;rigDuration=next.duration/Number($('speed').value);rigHeld=rig.at(next,1);
+ if(paused)rigPausedAt=now;
+ officialPin=submission?null:{side,count:0};refSignal=null;
+ phase(submission?'Submission':'Pin attempt');
+ return next.duration+100;
+}
 function officiateLine(l,now){
+ if(l.finishCue&&l.finishCue.kind!=='submission_end'){
+  const delay=bookedFinishClip(l.finishCue,now);if(delay)return delay;
+ }
  const info=pinLine(l.text),n=l.actionId&&E.GRAPH.A[l.actionId];
  // The authored graph clip already depicts its own count and kick-out.
  if(n&&rig.pinKind(n))return 0;
@@ -528,7 +642,7 @@ function officiateLine(l,now){
  }
  if(info.tap&&explicit){
   if(!rigAnim){const side=pinSide(l,true),nowA=capturePresentation(side,now),nowD=capturePresentation(otherSide(side),now),dir=nowA.x<=nowD.x?1:-1;const a=rig.R(nowD.x-dir*12,nowD.y-2,0,'kneel',dir),d=rig.R(nowD.x,nowD.y,0,'flat',-dir);rigAnim={desc:{clip:'submissionCheck'},seq:[{t:0,a:nowA,d:nowD,contact:'',stage:'Current position'},{t:1,a,d,contact:'ground-head',stage:'Submission'}],duration:350};rigLead=side;setRigStatures(rigAnim,side);rigStart=now;rigDuration=350/Number($('speed').value);}
-  officialPin=null;refSignal={kind:'tap',at:now,span:650/Number($('speed').value)};
+  officialPin=null;refSignal={kind:'tap',side:l.finishCue?.side||rigLead,at:now,span:650/Number($('speed').value)};
   phase('Submission');return 700;
  }
  if(explicit&&(info.cover||info.counts.length)){
@@ -696,11 +810,20 @@ function promoPresentation(l,clock){
 }
 // Presentation-only authored beats for the four existing stipulations.
 function stipulationLine(l,clock){
- const q=l.stipCue;if(!q)return null;
+ const q=l.stipCue;if(!q||['submission_selected','hardcore_selected'].includes(q.kind))return null;
  if(q.kind==='rules'){if(q.stip==='falls')stipVisual.score={w:0,f:0};return 0;}
  if(q.kind==='final_score'){stipVisual.score={...q.score};return 0;}
  if(mode!=='live')return 0;
  const side=q.side,other=otherSide(side);
+ if(q.kind==='hardcore_cover'){
+  if(!officialPin||officialPin.side!==side){officialClip(side,'hold',clock);officialPin={side,count:0};}
+  refSignal=null;phase('Pin attempt');return 650;
+ }
+ if(q.kind==='fall_move'){
+  const submission=['crossface','armbar'].includes(q.method);
+  const cue=submission?{kind:'sub_hold',side,moveId:q.method==='armbar'?'sm_armbar':'sm_crossface'}:{kind:q.method,side};
+  return bookedFinishClip(cue,clock)||null;
+ }
  if(q.kind==='fall_count'){
   if(!rigAnim)officialClip(side,'hold',clock);
   officialPin={side,count:3,finished:true};
@@ -708,8 +831,8 @@ function stipulationLine(l,clock){
   phase('Fall count');return 1390;
  }
  if(q.kind==='submission_end'){
-  officialPin=null;refSignal={kind:q.passout?'submission':'tap',at:clock,span:950/Number($('speed').value)};
-  phase(q.passout?'Referee stoppage':'Submission');return 1050;
+  officialPin=null;refSignal={kind:q.passout?'submission_stop':q.verbal?'submission_verbal':'tap',side,at:clock,span:950/Number($('speed').value)};
+  phase(q.passout?'Referee stoppage':q.verbal?'Verbal submission':'Submission');return 1050;
  }
  const prior=rigAnim?rigFrameAt(clock):{a:capturePresentation(side,clock),d:capturePresentation(other,clock),contact:'',strength:0};
  const swap=!!rigAnim&&rigLead!==side,pa=swap?prior.d:prior.a,pd=swap?prior.a:prior.d;
@@ -720,7 +843,7 @@ function stipulationLine(l,clock){
  const add=(t,a,d,stage,contact='')=>seq.push(F(t,a,d,stage,contact));
  let duration=2200,officiating=null,scene=null;
  const settle=(x,y,pose='guard',victim='guard')=>[R(x-40,y,pose,1),R(x+40,y,victim,-1)];
- const floor=['crowd_cover','bar_cover','stage_finish','merch_finish','aisle_finish','bar_finish'].includes(k);
+ const floor=['crowd_cover','bar_cover','stage_finish','merch_finish','aisle_finish','bar_finish'].includes(k)||(k==='anywhere_terminal'&&q.location!=='ring');
  if(k==='fall_score'){
   stipVisual.score={...q.score};add(1,...settle(485,284),'Separate for next fall');duration=950;officialPin=null;refSignal=null;
  }else if(k==='fall_cradle'){
@@ -735,6 +858,31 @@ function stipulationLine(l,clock){
   else add(1,R(474,y,'headlock'),R(495,y,'prone',-1),'Submission held','ground-head');
   duration=1800;officialPin=null;
   if(k==='submission_break')refSignal={kind:'break',at:clock+duration*.7/Number($('speed').value),span:600/Number($('speed').value)};
+ }else if(k==='anywhere_terminal'){
+  const locations={stage:[485,88],crowd:[115,340],ringside:[755,360],bar:[855,285],backstage:[485,42],merch:[840,388],aisle:[232,352],ring:[485,284]};
+  const [x,y]=locations[q.location]||locations.ring,dir=x<485?-1:1;
+  const a=(offset,pose,z=0)=>R(x-dir*offset,y,pose,dir,z),d=(offset,pose,z=0)=>R(x+dir*offset,y,pose,-dir,z);
+  if(q.location!=='ring'){
+   const edge=x<485?250:720,walkY=['stage','backstage'].includes(q.location)?115:370;
+   add(.22,R(edge,walkY,'run',dir),R(edge+dir*40,walkY,'sell',-dir),'Move towards '+q.location);
+  }
+  add(.40,a(52,'grab'),d(18,'guard'),'Reach '+q.location);
+  if(q.action==='slam'){
+   add(.62,a(20,'lift'),d(12,'spread',18),'Lift opponent');
+   add(.81,a(24,'kneel'),d(14,'flat'),'Slam onto the surface');
+  }else if(q.action==='strike'||q.action==='low'){
+   add(.63,a(12,q.action==='low'?'crouch':'punch'),d(12,'sell'),q.action==='low'?'Low blow':'Decisive strike',q.action==='strike'?'strike':'');
+   add(.82,a(26,'kneel'),d(14,'flat'),'Opponent falls');
+  }else if(q.action==='miss'){
+   add(.61,a(48,'guard'),d(25,'run'),'Opponent charges');
+   add(.78,a(35,'guard'),d(48,'fall'),'Missed charge into barricade');
+  }else{
+   add(.60,a(16,'grab'),d(12,'crouch'),q.action==='cradle'?'Catch the cradle':'Catch opponent off guard','upper-body');
+   add(.80,a(12,'pin'),d(14,'tuck'),'Fold into cover','leg');
+  }
+  add(1,a(12,'pin'),d(q.action==='miss'?30:14,'flat'),'Shoulders held down','leg');
+  duration=2800;officialPin={side,count:0};
+  scene=q.location==='ring'?null:{kind:q.location==='merch'?'merch_finish':q.location==='bar'?'bar_finish':'anywhere_'+q.location,side,x,y};
  }else if(floor){
   const loc={crowd_cover:[115,340],bar_cover:[855,285],stage_finish:[485,88],merch_finish:[840,388],aisle_finish:[232,352],bar_finish:[855,285]}[k],x=loc[0],y=loc[1],dir=x<485?-1:1;
   const a=(offset,pose,z=0)=>R(x-dir*offset,y,pose,dir,z),d=(offset,pose,z=0)=>R(x+dir*offset,y,pose,-dir,z);
@@ -784,7 +932,7 @@ function stipulationLine(l,clock){
   scene={kind:k,side,x,y};
   if(table&&!stipVisual.debris.some(b=>b.x===x&&b.y===y))stipVisual.debris.push({x,y});
  }else return null;
- officialPin=k==='fall_cradle'?{side,count:0}:null;
+ officialPin=k==='fall_cradle'||k==='anywhere_terminal'||k==='chair_miss'&&q.finish?{side,count:0}:null;
  if(k!=='submission_break')refSignal=null;
  const next={desc:{clip:'stipulation'},seq,duration,...(officiating?{officiating}:{})};
  if(k==='submission_leverage')next.ropeContact='leverageHold';
@@ -1344,7 +1492,7 @@ function officialView(now,frame,resolved){
   }else if(o.escape&&p>o.end){kind='escape';count=o.counts;}
  }else if(['clean_break','rope_break','submission_ropes'].includes(rigAnim?.to?.id)&&rigAnim.seq.some(q=>/Referee (?:signals|orders)/.test(q.stage)&&p>=q.t-.08&&p<=q.t+.22)){kind='break';}
  else if(officialPin&&!officialPin.pending){kind='pin';side=officialPin.side;count=officialPin.count||0;}
- else if(rigAnim?.ropeContact==='leverageHold'){kind='submission';side=rigLead;}
+ else if(rigAnim?.ropeContact==='leverageHold'||rigAnim?.terminalSubmission){kind='submission';side=rigLead;}
  else if(rigAnim?.desc?.clip==='stipulation'&&rigAnim.seq.some(f=>f.stage==='Submission applied')&&rigProgress(now)<1){kind='submission';side=rigLead;}
  else if(lastEvent&&E.GRAPH.A[lastEvent.id]?.family==='submission'&&!E.GRAPH.A[lastEvent.id]?.blockOf){kind='submission';side=lastEvent.control==='f'?'f':'w';}
  if(refSignal){
@@ -1354,13 +1502,14 @@ function officialView(now,frame,resolved){
    count=refSignal.counts[Math.floor(q)];slap=q%1;
   }else if(refSignal.kind==='countEscape'&&now-refSignal.at<=refSignal.span+refSignal.escapeSpan){kind='escape';count=refSignal.counts.at(-1);}
   else if(refSignal.kind==='countEscape'){kind='watch';count=0;}
-  else if(t>=0&&t<=1&&refSignal.kind!=='count'){kind=refSignal.kind;count=kind==='floorCount'?refSignal.count:kind==='escape'?officialPin?.count||0:0;}
+  else if(t>=0&&t<=1&&refSignal.kind!=='count'){kind=refSignal.kind;if(['dq_warning','dq_verdict','submission_stop','submission_verbal'].includes(kind))side=refSignal.side;count=kind==='floorCount'?refSignal.count:kind==='dq_warning'&&refSignal.countTo?Math.min(refSignal.countTo,1+Math.floor(t*refSignal.countTo)):kind==='escape'?officialPin?.count||0:0;}
  }
- if(kind==='tap'){const v=M.graph?.outcome?.winner;if(v==='w'||v==='f')side=v;}
+ if(kind==='tap'){const v=refSignal?.side||M.graph?.outcome?.winner;if(v==='w'||v==='f')side=v;}
  const a=side===rigLead?resolved.a:resolved.d,d=side===rigLead?resolved.d:resolved.a;
  const check=['pin','submission','tap','escape','break'].includes(kind);
  const outside=(check||!!stipVisual.scene)&&rig.arenaZone(d.r)==='floor'&&M?.o?.stip==='anywhere';
  let target=refereeTarget(a,d,check,outside);
+ if(kind==='finish_distracted'){const [x,y]=point(620,175);target={x,y};kind='watch';count=0;}
  if(kind==='floorCount'){const f=rig.arenaZone(d.r)==='floor'?d:a;const x=f.ground.x<240?124:356;target={x,y:Math.max(100,Math.min(181,f.ground.y-8))};}
  if(cornerAction?.kind==='distract'&&now-cornerAction.at<cornerAction.span){const c=cornerActors[cornerAction.key];if(c?.visible){const p=point(c.x,c.y);target={x:Math.max(117,Math.min(363,p[0])),y:Math.max(94,Math.min(184,p[1]))};kind='watch';count=0;}}
  if(cornerAction?.kind==='refbump'&&now-cornerAction.at<cornerAction.span&&!cornerAction.replace){kind='down';count=0;}
@@ -1369,13 +1518,13 @@ function officialView(now,frame,resolved){
  refTrack.x+=(target.x-refTrack.x)*step;refTrack.y+=(target.y-refTrack.y)*step;refTrack.last=now;refTrack.moving=dist>.5;
  const pos=unproject(refTrack.x,refTrack.y);Object.assign(world.ref,{x:pos[0],y:pos[1],pose:check?'kneel':'stand'});
  const distracted=cornerAction?.kind==='distract'&&now-cornerAction.at<cornerAction.span?cornerActors[cornerAction.key]:null;
- return {x:refTrack.x,y:refTrack.y,face:(distracted?.visible?point(distracted.x,distracted.y)[0]:d.shoulder.x)>=refTrack.x?1:-1,kind,count,slap,check:kind==='watch'?false:check,outside};
+ return {x:refTrack.x,y:refTrack.y,face:(refSignal?.kind==='finish_distracted'?point(720,175)[0]:distracted?.visible?point(distracted.x,distracted.y)[0]:kind==='dq_warning'?a.shoulder.x:d.shoulder.x)>=refTrack.x?1:-1,kind,count,slap,check:kind==='watch'?false:check,outside};
 }
 function refWhistle(frame){if(!['brief','trust','three','confused','steer'].includes(ringVisual.ref))return;const h=frame.head;line(h.x-2,h.y+5,h.x+2,h.y+10,'#292e35');rect(h.x+1,h.y+9,3,2,'#d9e1e3');}
 function drawOfficial(v){
  const frame=rig.refereeSignalPose(v);rig.referee(frame);refWhistle(frame);
  const {x,y,kind,count}=v;
- if((kind==='pin'||kind==='floorCount')&&count){rect(x-10,y-43,20,11,'#14223c');label(String(count),x,y-35,'#f1ce76',9);}
+ if((kind==='pin'||kind==='floorCount'||kind==='dq_warning')&&count){rect(x-10,y-43,20,11,'#14223c');label(String(count),x,y-35,'#f1ce76',9);}
 }
 function drawCorner(a,now){
  const sk=presentationPose(a,now);

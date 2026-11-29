@@ -237,15 +237,15 @@ const ownRate=sigUse.own/sigUse.ownEvents,otherRate=sigUse.other/sigUse.otherEve
 assert.ok(ownRate>4*otherRate,'wrestlers use their own signatures far more than their opponent’s ('+(ownRate*100).toFixed(1)+'% v '+(otherRate*100).toFixed(1)+'%)');
 assert.ok(sigCalls.size>N*.5,'commentary recognises signatures in most matches');
 
-// Finish routes: twenty-six in all (v0.3.22 adds six booked disqualifications), every contracted route
-// reached, and the match so far picks it.
-assert.equal(M.FINISH_ROUTE_COUNT,26,'twenty-six finish routes');
+// Legacy unsigned distribution is preserved; planned-only finish alternatives are
+// tested with signed selections in the focused finish test.
+assert.equal(M.FINISH_ROUTE_COUNT,49,'49 finish routes including twenty-three planned alternatives');
 for(let i=0;i<240;i++){
  const o={...options(i),finish:i%2?'win_dq':'lose_dq',feudHeat:i%4*20},x=work(M.create(o));
  if(x.outcome==='booked'){assert.equal(x.graph.outcome.id,o.finish);routes.add(o.finish+'.'+x.final.finishRoute);assert.match(x.log.map(l=>l.text).join(' '),/disqualified|disqualification/);}
 }
 assert.ok(dqCalled<N*.03,'the referee throws out only a few ordinary matches: '+dqCalled+'/'+N);
-const allRoutes=Object.entries(M.FINISH_ROUTES).flatMap(([k,l])=>l.map(r=>k+'.'+r.id));
+const allRoutes=Object.entries(M.FINISH_ROUTES).flatMap(([k,l])=>l.filter(r=>!r.plannedOnly).map(r=>k+'.'+r.id));
 const unrouted=allRoutes.filter(r=>!routes.has(r));
 assert.equal(unrouted.length,0,'finish routes never used: '+unrouted.join(', '));
 
