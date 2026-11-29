@@ -1476,7 +1476,7 @@ function pinReversalFrames(n){
   ]
  };
  const entry=entries[n.counterOf];if(!entry)throw Error('Unknown pin reversal '+n.counterOf);
- const seq=entry.map(([a,d,c,stage],i)=>({...F([.16,.37,.58,.76][i],r(a),r(d),c,stage),owner:i===0?'a':'d'}));
+ const seq=entry.map(([a,d,c,stage],i)=>({...F([.16,.37,.58,.76][i],r(a),r(d),c,i===0?'Attempt '+(A[n.counterOf].name||'pin').toLowerCase()+' — '+stage:stage),owner:i===0?'a':'d'}));
  const last=seq.at(-1),dir=last.a.x<last.d.x?1:-1;
  seq.push({...F(.86,r([dir*-24,'halfKneel',dir,3]),r([dir*22,'guard',-dir,0]),'','Defender back on feet'),owner:'d'});
  seq.push({...F(.94,r([dir*-27,'guard',dir,0]),r([dir*24,'guard',-dir,0]),'','Both standing without a count'),owner:'d'});
