@@ -130,6 +130,23 @@ window.OfficeRingLabAudio=function createSfx(getMatch){
  }
  function report(){if(!enabled){$('sfxState').textContent='Off';return;}const blocked=ac&&ac.state!=='running';$('sfxState').textContent=blocked?'Blocked — retry':themeError?'On · music unavailable':clipError?'On · crowd unavailable':clipBlocked?'On · crowd blocked':'On';$('sfxState').title=blocked||clipBlocked?'Click the SFX switch off and on to enable browser audio':themeError?'Entrance recording failed to play; match continues without it':clipError?'A recorded crowd clip failed to load; bell remains available':'';}
  function enable(v){enabled=!!v;if(enabled){try{if(!setup()){enabled=false;report();return false}clipBlocked=false;prepareClips();Promise.resolve(ac.resume()).then(()=>{sync();report()}).catch(()=>report());}catch(_){enabled=false;report();return false}}sync();report();return enabled;}
+ // Called synchronously from a real click inside the audio-owning frame.
+ // Resume the bell context and grant playback to the existing recording elements
+ // before the first entrance; keep them silent until the match actually starts.
+ function unlock(){
+  if(!enable(true)||!ac)return Promise.resolve(false);
+  const items=[ambient,...applause.map(v=>v.audio),...Array.from(entranceClips.values(),v=>v.audio)].filter(Boolean);
+  const saved=items.map(audio=>({audio,volume:audio.volume,time:audio.currentTime}));
+  let denied=false,finished=false,timer;
+  const resume=Promise.resolve(ac.resume()).catch(()=>{denied=true;});
+  const starts=saved.map(({audio})=>{audio.volume=0;try{return Promise.resolve(audio.play()).catch(e=>{if(e?.name==='NotAllowedError')denied=true;});}catch(e){if(e?.name==='NotAllowedError')denied=true;return Promise.resolve();}});
+  return new Promise(resolve=>{
+   const finish=()=>{if(finished)return;finished=true;clearTimeout(timer);for(const {audio,volume,time} of saved){audio.pause();audio.volume=volume;try{audio.currentTime=time}catch(_){}}
+    const ready=ac.state==='running'&&!denied;clipBlocked=!ready;report();resolve(ready);
+   };
+   timer=setTimeout(finish,1800);Promise.allSettled([resume,...starts]).then(finish);
+  });
+ }
  function bell(final=false){if(!enabled||!running||!ac)return;const start=ac.currentTime+.012;
   // Inharmonic metal modes, short strike and natural decay. Start: one
   // strike; finish: three strikes, always at actual engine bell events.
@@ -137,6 +154,6 @@ window.OfficeRingLabAudio=function createSfx(getMatch){
    const t=start+hit*.24,o=ac.createOscillator(),g=ac.createGain();o.type='sine';o.frequency.value=freq;g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(amp,t+.006);g.gain.exponentialRampToValueAtTime(.0001,t+decay);o.connect(g);g.connect(master);voices.add(o);o.onended=()=>{voices.delete(o);o.disconnect();g.disconnect()};o.start(t);o.stop(t+decay+.015);
   }
  }
- return{enable,bell,mixCrowd,reset,prepareThemes,entrance,victory,departed,stopTheme,endEntrance,themeTitle,run(v){running=!!v;sync()},get enabled(){return enabled},get crowdActive(){return !!(ambient&&ambient.volume>.001||applause.some(v=>v.volume>.001||v.pending));}};
+ return{enable,unlock,bell,mixCrowd,reset,prepareThemes,entrance,victory,departed,stopTheme,endEntrance,themeTitle,run(v){running=!!v;sync()},get enabled(){return enabled},get crowdActive(){return !!(ambient&&ambient.volume>.001||applause.some(v=>v.volume>.001||v.pending));}};
 };
 })();

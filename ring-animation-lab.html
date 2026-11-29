@@ -47,8 +47,18 @@ body.beta-feed #frame{height:100dvh!important}
 #betaSkipEntrance{display:none}
 body.beta-feed #betaSkipEntrance:not([hidden]){display:block;position:absolute;right:8px;top:8px;z-index:5;background:#182337;color:#f1ce76;border:1px solid #a88a55;padding:5px 8px;font:bold 12px system-ui;cursor:pointer}
 #betaSkipEntrance:focus-visible{outline:2px solid white}
+#betaAudioGate[hidden]{display:none!important}
+#betaAudioGate{position:absolute;inset:0;z-index:8;display:grid;place-items:center;overflow:auto;background:#080e1ed9;padding:4px;box-sizing:border-box}
+.audio-start-card{width:min(340px,100%);max-height:100%;overflow:auto;box-sizing:border-box;padding:8px 12px;background:#15234e;border:2px solid #a88a55;color:#fff;text-align:center;font:14px/1.25 system-ui}
+.audio-start-card b{font-size:17px;color:#f1ce76}.audio-start-card p{margin:4px 0 8px}
+.audio-start-card button{display:block;width:100%;min-height:34px;margin:4px 0;padding:5px 8px;font:bold 14px system-ui;cursor:pointer}
+#betaAudioStart{background:#f1c333;color:#101530;border:2px solid #fff1af}
+#betaAudioSilent{background:#202e51;color:#fff;border:1px solid #8290ab}
+.audio-start-card button:focus-visible{outline:2px solid white;outline-offset:2px}
+.audio-start-card button:disabled{opacity:.65;cursor:wait}
+@media(max-height:180px){.audio-start-card{padding:3px 6px;font-size:11px}.audio-start-card b{font-size:13px}.audio-start-card p{margin:2px 0}.audio-start-card button{min-height:26px;margin:2px 0;font-size:12px}}
 body.beta-feed #shellStatus{position:absolute;z-index:2;top:0;left:0;right:0}
-</style></head><body><div id="shell" hidden><nav style="display:flex;gap:8px;align-items:center;background:#101b37;padding:6px 12px"><a style="color:#f1ce76" href="ring-animation-lab.html">Transition inspector</a><span aria-hidden="true">|</span><a style="color:#f1ce76" href="ring-animation-lab.html?view=match">Full live match</a></nav><p id="shellStatus" role="status" aria-live="polite" style="padding:12px;margin:0;color:#f1ce76">Loading match engine…</p><iframe id="frame" style="height:calc(100dvh - 34px)" title="Isolated animation laboratory" sandbox="allow-scripts" allow="autoplay"></iframe></div><div id="lab" hidden><header>THE OFFICE <small>ANIMATION LAB / V3</small></header><main>
+</style></head><body><div id="shell" hidden><nav style="display:flex;gap:8px;align-items:center;background:#101b37;padding:6px 12px"><a style="color:#f1ce76" href="ring-animation-lab.html">Transition inspector</a><span aria-hidden="true">|</span><a style="color:#f1ce76" href="ring-animation-lab.html?view=match">Full live match</a></nav><p id="shellStatus" role="status" aria-live="polite" style="padding:12px;margin:0;color:#f1ce76">Loading match engine…</p><iframe id="frame" style="height:calc(100dvh - 34px)" title="Isolated animation laboratory" sandbox="allow-scripts" allow="autoplay *"></iframe></div><div id="lab" hidden><header>THE OFFICE <small>ANIMATION LAB / V3</small></header><main>
 <div id="error" class="err" role="alert"></div><div class="layout"><section class="panel"><h2>Graph transition inspector</h2><div class="pad">
 <div class="audit" id="audit"><div><small>Graph nodes</small><b id="nodeCount">—</b></div><div><small>Authored edges</small><b id="edgeCount">—</b></div><div><small>Custom clip nodes</small><b id="customCount">—</b></div><div><small>Shared clip nodes</small><b id="sharedCount">—</b></div><div><small>Composed edges</small><b id="coveredCount">—</b></div><div><small>Unmapped edges</small><b id="missingCount">—</b></div></div>
 <label>Find a move or node<input id="filter" type="search" placeholder="e.g. German, wristlock, kick-out"></label>
@@ -248,7 +258,7 @@ if(params.get('frame')!=='1'){
   cache.get(d.path).then(profile=>{if(!profile)cache.delete(d.path);e.source.postMessage({type:'ring-skin-result',token:d.token,path:d.path,skin:profile?.skin||null,head:profile?.head||null,cloth:profile?.cloth||null},'*');});
  });
  $('shellStatus').textContent=live?'Loading match engine…':'Loading transition inspector…';
- const url=new URL('ring-animation-lab.html',location.href);url.searchParams.set('frame','1');url.searchParams.set('rev','690');
+ const url=new URL('ring-animation-lab.html',location.href);url.searchParams.set('frame','1');url.searchParams.set('rev','audio-gate-1');
  if(live){url.searchParams.set('view','match');if(beta)url.searchParams.set('beta','1');for(const key of settingKeys){const value=params.get(key);if(value!==null&&value.length<=80)url.searchParams.set(key,value);}}
  frame.src=url.href;return
 }
@@ -257,7 +267,7 @@ if(live){$('lab').replaceChildren($('matchTemplate').content.cloneNode(true));$(
 if(window.parent===window||window.origin!=='null'){$('error').textContent='Open the lab without the frame parameter.';return}
 const files=live?["ring-entrance-music","ring-entrance-incidents","portrait-age-map","portraits","data","roster-registry","promo-identity","psychology-fuzzy","planning-fuzzy","promo-fuzzy","promo-director","promo-dialogue","promo-semantics","promo-rookie-claims","promo-bank-manifest","promo-bank-loader","planning-dialogue","academy-register","academy","technique-registry","technique-backgrounds","match-catalog","graph-narration","match-graph","match-commentary","match-engine","career","territory","living-world","story","memory","sheets","agents-room","promo-duel","relationships","rivalry","ambitions","booking-office","rival-managers","promotion-business","programmes","approaches","after-bell","ringside","rival-corner","disqualify","stipulations","negotiation-v2","signing","promo-segments","mouthpiece","programme-arcs","outcome","night-report","negotiation-career","ringfax"]:["portraits","data","roster-registry","promo-identity","psychology-fuzzy","promo-dialogue","planning-dialogue","technique-registry","technique-backgrounds","match-catalog","graph-narration","match-graph","match-commentary","match-engine"];
 const fail=e=>{const el=$('error');el.hidden=false;el.textContent=String(e?.stack||e);window.parent.postMessage({type:'ring-error',message:String(e?.message||e)},'*');};
-function load(n){return new Promise((ok,no)=>{const script=document.createElement('script');script.async=false;script.src='assets/js/'+n+'.js'+(n.startsWith('lab-')?'?v=690':'');script.onload=ok;script.onerror=()=>no(Error('Failed to load '+n));document.head.append(script)})}
+function load(n){return new Promise((ok,no)=>{const script=document.createElement('script');script.async=false;script.src='assets/js/'+n+'.js'+(n.startsWith('lab-')?'?v=audio-gate-1':'');script.onload=ok;script.onerror=()=>no(Error('Failed to load '+n));document.head.append(script)})}
 // Dynamically inserted classic scripts with async=false execute in insertion
 // order, even if later downloads finish first. Start all requests together
 // rather than imposing a network round trip on each engine dependency.

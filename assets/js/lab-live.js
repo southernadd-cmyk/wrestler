@@ -113,10 +113,13 @@ function requestPortraitLook(a,img=null){
 const sfx=window.OfficeRingLabAudio(()=>M),sfxToggle=$('sfx');
 sfxToggle.onchange=()=>{const on=sfx.enable(sfxToggle.checked);sfxToggle.checked=on;if(on)sfx.run(active&&!paused&&!waiting&&!document.hidden);requestDraw();};
 // A single transient TV control, inside the sandbox for direct user input.
-let betaSkip=null;
+let betaSkip=null,betaAudioGate=null,audioPending=false;
 function betaSound(on){sfxToggle.checked=on;sfxToggle.onchange();betaPublish();}
 function retryBetaAudio(){if(sfx.enabled&&/blocked|music unavailable/i.test($('sfxState').textContent))betaSound(true);}
 if(beta){
+ betaAudioGate=document.createElement('div');betaAudioGate.id='betaAudioGate';betaAudioGate.hidden=true;betaAudioGate.setAttribute('role','dialog');betaAudioGate.setAttribute('aria-labelledby','betaAudioTitle');
+ betaAudioGate.innerHTML='<div class="audio-start-card"><b id="betaAudioTitle">Match sound</b><p id="betaAudioHelp">Enable entrance music, crowd and ring sounds.</p><button type="button" id="betaAudioStart">Start with sound</button><button type="button" id="betaAudioSilent">Play without sound</button></div>';
+ canvas.parentElement.append(betaAudioGate);
  betaSkip=document.createElement('button');betaSkip.id='betaSkipEntrance';betaSkip.type='button';betaSkip.textContent='Skip entrances';betaSkip.hidden=true;
  betaSkip.onclick=()=>{retryBetaAudio();skipEntrances();betaPublish();};canvas.parentElement.append(betaSkip);
  canvas.addEventListener('click',retryBetaAudio);
@@ -644,7 +647,7 @@ function betaPublish(){
  if(!M)return;
  const rows=betaLines;
  const av=after?A.view(after):null;
- const state={fixture:{promotion:M.p.name,venue:M.p.venue,finish:D.FINISHES[M.o.finish]?.name||M.o.finish,game:D.PLANS[M.o.plan.game]?.name||M.o.plan.game,runningOrder:E.structureReport(M)?'Four objectives tracked live':M.sheet?.signed?'Agreed beats tracked live':'Called in the ring',seed:M.o.seed,minutes:M.minutes,production:betaProduction,configuration:betaProduction?{stipulation:window.OfficeStips?.name(M.o.stip)||'Standard rules',structure:M.o.structureExecution?(window.OfficeSheets.STRUCTURES.catalogue().find(s=>s.id===M.sheet?.structurePlan?.structureId)?.label||M.sheet?.structurePlan?.structureId||'Signed editorial plan'):'Traditional / called live',leash:M.o.plan.leash,talk:M.o.plan.talk,preparation:Object.entries(M.o.preparation||{}).map(([k,v])=>k+' '+v).join(', ')||'None',promo:M.o.promo?'Crowd '+(M.o.promo.crowdShift??0):'No promo effect',trust:M.o.memory?.trust??null,rivalry:M.o.memory?.rivalry??null,recall:M.o.memory?.recall||null}:null},catalog:{workers:D.TALENT.map(w=>({id:w.id,name:w.name,division:D.divisionOf(w.id)})),opponents:D.FOES.map(w=>({id:w.id,name:w.name,division:D.divisionOf(w.id)})),promotions:D.PROMOS.map(p=>({id:p.id,name:p.name})),plans:Object.entries(D.PLANS).map(([id,p])=>({id,name:p.name||p.label||id}))},mode,active,paused,waiting,sound:sfx.enabled,soundStatus:$('sfxState').textContent,clock:$('clock').textContent,phase:$('phase').textContent,venue:$('venue').textContent,
+ const state={fixture:{promotion:M.p.name,venue:M.p.venue,finish:D.FINISHES[M.o.finish]?.name||M.o.finish,game:D.PLANS[M.o.plan.game]?.name||M.o.plan.game,runningOrder:E.structureReport(M)?'Four objectives tracked live':M.sheet?.signed?'Agreed beats tracked live':'Called in the ring',seed:M.o.seed,minutes:M.minutes,production:betaProduction,configuration:betaProduction?{stipulation:window.OfficeStips?.name(M.o.stip)||'Standard rules',structure:M.o.structureExecution?(window.OfficeSheets.STRUCTURES.catalogue().find(s=>s.id===M.sheet?.structurePlan?.structureId)?.label||M.sheet?.structurePlan?.structureId||'Signed editorial plan'):'Traditional / called live',leash:M.o.plan.leash,talk:M.o.plan.talk,preparation:Object.entries(M.o.preparation||{}).map(([k,v])=>k+' '+v).join(', ')||'None',promo:M.o.promo?'Crowd '+(M.o.promo.crowdShift??0):'No promo effect',trust:M.o.memory?.trust??null,rivalry:M.o.memory?.rivalry??null,recall:M.o.memory?.recall||null}:null},catalog:{workers:D.TALENT.map(w=>({id:w.id,name:w.name,division:D.divisionOf(w.id)})),opponents:D.FOES.map(w=>({id:w.id,name:w.name,division:D.divisionOf(w.id)})),promotions:D.PROMOS.map(p=>({id:p.id,name:p.name})),plans:Object.entries(D.PLANS).map(([id,p])=>({id,name:p.name||p.label||id}))},mode,active,paused,waiting,audioPending,sound:sfx.enabled,soundStatus:$('sfxState').textContent,clock:$('clock').textContent,phase:$('phase').textContent,venue:$('venue').textContent,
  w:{name:M.w.name,short:M.w.short,path:world.w.look?.portraitPath,energy:M.wSt},f:{name:M.f.name,short:M.f.short,path:world.f.look?.portraitPath,energy:M.fSt},
  crowd:Math.round(M.crowd),rating:M.final?.stars??E.liveStars(M),action:$('action').textContent,detail:$('detail').textContent,control:$('control').textContent,rows,
  calls:Object.entries(E.CALLS).map(([id,o])=>({id,name:o.name,hint:o.hint,pending:id==='big'&&!!M.bigSpotRequest,enabled:mode==='live'&&E.canCall(M,id)})),
@@ -655,7 +658,8 @@ if(beta)window.addEventListener('message',e=>{
  if(e.source!==window.parent||e.origin==='null'||e.data?.type!=='beta-command')return;
  const d=e.data;
  try{
-  if(d.action==='start'&&!active){betaMoment=d.moment==='after'?'after':'match';$('auto').checked=betaMoment==='after';$('sfx').checked=d.sound!==false;start(d.production||null);}
+  if(d.action==='start'&&!active&&!audioPending){betaMoment=d.moment==='after'?'after':'match';$('auto').checked=betaMoment==='after';$('sfx').checked=d.sound!==false;start(d.production||null);}
+  else if(audioPending)return;
   else if(d.action==='sound'){if(!d.on)betaSound(false);else betaSound(true);}
   else if(d.action==='skip'&&active)skipEntrances();
   else if(d.action==='continue-after'&&mode==='debrief'&&!betaCareerPlay){afterStart();resumeDelay=50;setPaused(false);}
@@ -733,6 +737,7 @@ function restoreBetaPresentation(production){
  requestDraw();betaPublish();
 }
 function start(production=null){
+ audioPending=false;if(betaAudioGate)betaAudioGate.hidden=true;
  betaProduction=!!(beta&&production);betaFinalReport=null;betaCareerPlay=!!(betaProduction&&production.checkpoint&&production.token);betaJournal=[];
  if(beta){betaLines=[];betaLast='';}sfx.run(false);sfx.reset();if(sfxToggle.checked){sfxToggle.checked=sfx.enable(true);}rigAnim=null;rigHeld=null;rigPrevious=null;rigPausedAt=null;clearTimeout(timer);gen++;const current=gen;for(const p of crowdRequests.values()){clearTimeout(p.timeout);p.resolve(null);}crowdRequests.clear();active=false;clearDecision();$('error').hidden=true;$('log').replaceChildren();resetWorld();M=null;after=null;buffer=[];totalEvents=0;seenEvent=null;entered=0;lastEvent=null;lastMove='';afterChoice=null;banks=[];paused=false;hiddenResume=false;skipEntrance=false;mode='entrance';persistSettings();
  let w,f,p,seed,preview=[];
@@ -782,7 +787,23 @@ function start(production=null){
  // Resolve portrait profiles before the first entrance. The timeout prevents
  // missing images or a blocked message from stalling the match.
  $('start').disabled=true;$('pause').disabled=true;$('step').disabled=true;$('skipEntrances').disabled=true;requestDraw();
- Promise.all(skinReady).then(()=>{if(gen!==current)return;active=true;paused=reducedMotion()||document.hidden;hiddenResume=document.hidden&&!reducedMotion();rigPausedAt=paused?performance.now():null;resumeDelay=50;sfx.run(!paused);$('pause').textContent=paused?'Resume':'Pause';$('pause').disabled=false;$('step').disabled=false;$('skipEntrances').disabled=false;if(betaCareerPlay&&(production.resume||production.committed)){restoreBetaPresentation(production);}else if(beta&&betaMoment==='after'){skipEntrances();betaSeek(true);}else if(paused)setStatus('Ready for the entrances','Paused — use Step or Resume to begin.');else schedule(50);requestDraw();loadCrowdPortraits(audience,current,G.S);});
+ const beginPlayback=()=>{if(gen!==current||active)return;audioPending=false;if(betaAudioGate)betaAudioGate.hidden=true;active=true;paused=reducedMotion()||document.hidden;hiddenResume=document.hidden&&!reducedMotion();rigPausedAt=paused?performance.now():null;resumeDelay=50;sfx.run(!paused);$('pause').textContent=paused?'Resume':'Pause';$('pause').disabled=false;$('step').disabled=false;$('skipEntrances').disabled=false;if(betaCareerPlay&&(production.resume||production.committed)){restoreBetaPresentation(production);}else if(beta&&betaMoment==='after'){skipEntrances();betaSeek(true);}else if(paused)setStatus('Ready for the entrances','Paused — use Step or Resume to begin.');else schedule(50);requestDraw();loadCrowdPortraits(audience,current,G.S);betaPublish();};
+ Promise.all(skinReady).then(()=>{
+  if(gen!==current)return;
+  if(!betaAudioGate||betaMoment!=='match'||production?.committed||!sfxToggle.checked){beginPlayback();return;}
+  // The trusted click must occur here, in the sandbox which owns the media.
+  // Do not advance the engine or let remote transport commands skip this gate.
+  audioPending=true;betaAudioGate.hidden=false;
+  const yes=$('betaAudioStart'),no=$('betaAudioSilent'),help=$('betaAudioHelp');
+  yes.disabled=false;no.disabled=false;yes.textContent='Start with sound';help.textContent='Enable entrance music, crowd and ring sounds.';
+  yes.onclick=()=>{
+   if(gen!==current||!audioPending||yes.disabled)return;
+   yes.disabled=true;no.disabled=true;help.textContent='Enabling sound…';
+   sfx.unlock().then(ok=>{if(gen!==current||!audioPending)return;if(ok){beginPlayback();return;}yes.disabled=false;no.disabled=false;yes.textContent='Retry sound';help.textContent='Browser audio is still blocked. Retry or play without sound.';}).catch(()=>{if(gen!==current||!audioPending)return;yes.disabled=false;no.disabled=false;help.textContent='Audio could not start. Retry or play without sound.';});
+  };
+  no.onclick=()=>{if(gen!==current||!audioPending||no.disabled)return;sfxToggle.checked=sfx.enable(false);beginPlayback();};
+  yes.focus({preventScroll:true});setStatus('Ready for the entrances','Choose sound on the television to start.');requestDraw();betaPublish();
+ });
 }
 $('start').onclick=()=>{try{start();}catch(e){active=false;sfx.run(false);$('start').disabled=false;fail(e);}};
 $('pause').onclick=()=>{hiddenResume=false;setPaused(!paused);};
