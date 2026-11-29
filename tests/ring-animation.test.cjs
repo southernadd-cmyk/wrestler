@@ -236,3 +236,14 @@ for(const kind of ['leveragePin','leverageHold','footBreak'])for(const face of [
  for(const leg of single?[body.legs[1]]:body.legs)assert.ok(Math.abs(leg[2].y-target)<.01,JSON.stringify({t,kind,size,face,actual:leg[2].y,target}));
  }
 }
+// Strike blocks and reversals show the strike that was attempted rather
+// than one shared punch: kicks are caught by the leg, arms by the wrist.
+{
+ const ACT=vm.runInContext('window.OfficeMatch.GRAPH.A',context),seen=new Set();
+ const frames=id=>rig.build(null,ACT[id]).seq.slice(1,-1);
+ for(const id of Object.keys(ACT).filter(id=>/^st_.*_(blk|rev)$/.test(id)))seen.add(JSON.stringify(frames(id).map(f=>[f.a.angles,f.contact,f.stage])));
+ assert.ok(seen.size>=12,'strike defences vary by attempted strike: '+seen.size);
+ assert.equal(frames('st_superkick_blk')[1].contact,'leg','blocked kick is caught by the leg');
+ assert.equal(frames('st_chop_blk')[1].contact,'wrist','blocked chop is caught by the arm');
+ assert.equal(frames('st_headbutt_rev')[2].contactClip,'headbutt','headbutt reversal answers with a headbutt');
+}

@@ -1029,6 +1029,20 @@ function defenceType(n){
  if(fam==='corner'&&/gets a boot up|slips out of the corner/.test(line))return fam;
  return null;
 }
+// Attacker pose and defender grip for an attempted standing strike.
+function strikeAttempt(id){
+ if(/enzuigiri/.test(id))return {pose:'enzuigiri',contact:'leg',limb:'leg',label:'enzuigiri'};
+ if(/standing_dropkick/.test(id))return {pose:'doublekick',contact:'leg',limb:'leg',label:'dropkick'};
+ if(/leg_kick/.test(id))return {pose:'thighKick',contact:'leg',limb:'leg',label:'leg kick'};
+ if(/roundhouse|spin_kick|body_kick|koppu/.test(id))return {pose:'sideKick',contact:'leg',limb:'leg',label:'kick'};
+ if(/kick|boot/.test(id))return {pose:'kick',contact:'leg',limb:'leg',label:'kick'};
+ if(/knee/.test(id))return {pose:'knee',contact:'leg',limb:'leg',label:'knee'};
+ if(/headbutt/.test(id))return {pose:'headbutt',contact:'head',limb:'head',label:'headbutt'};
+ if(/lariat|ripcord/.test(id))return {pose:'lariatArm',contact:'wrist',limb:'arm',label:'lariat'};
+ if(/elbow|forearm|discus|backfist/.test(id))return {pose:'elbow',contact:'wrist',limb:'arm',label:'elbow'};
+ if(/chop|palm|thrust|mongolian/.test(id))return {pose:'chop',contact:'wrist',limb:'arm',label:'chop'};
+ return {pose:'punch',contact:'wrist',limb:'arm',label:'strike'};
+}
 function defensiveFrames(n){
  const kind=defenceType(n),block=!!n.blockOf,r=(x,p,face=1,y=0,z=0,rot=0)=>R(x,y,z,p,face,rot);
  const q=(t,a,d,c,stage,owner='d')=>({...F(t,a,d,c,stage),owner,contactClip:c==='strike'?(kind==='corner'?'kick':kind==='strike'?'forearm':kind==='ground'?'kick':n.id):undefined});
@@ -1076,7 +1090,14 @@ function defensiveFrames(n){
  }
  if(kind==='suplex')return block?[q(.2,a('grab'),d('grab'),'upper-body','Attempt suplex grip','a'),q(.48,a('crouch'),d('halfKneel'),'upper-body','Hook leg and lower weight','a'),q(.82,a('grab'),d('guard'),'upper-body','Reset grip','a')]:[q(.18,a('lift'),r(4,'tuck',-1,1,8),'upper-body','Attempted lift','a'),q(.38,a('sell'),r(-21,'guard',1,3),'','Slip down behind'),q(.58,r(-10,'inverted',1,2,25,50),r(-20,'bridge',1,2),'rear-waist','Counter suplex'),q(.83,fall,r(-7,'bridge',1,5),'','Counter suplex landing')];
  if(kind==='neck')return block?[q(.2,a('headlock'),d('crouch'),'head','Attempted head grip','a'),q(.5,a('sell'),d('grab'),'','Push head grip away'),q(.84,guardA,guardD,'','Separate')]:[q(.2,a('headlock'),d('crouch'),'head','Attempted neck move','a'),q(.42,a('run'),d('crouch'),'','Push free and duck'),q(.62,r(5,'inverted',1,2,28,100),r(10,'lift',-1,2),'upper-body','Counter back body drop'),q(.83,r(33,'flat',1,7),guardD,'','Backdrop landing')];
- if(kind==='strike')return block?[q(.20,a('punch'),d('guard'),'','Incoming strike','a'),q(.48,a('punch'),d('grab'),'wrist','Intercept striking arm'),q(.82,guardA,guardD,'','Strike blocked')]:[q(.2,a('punch'),d('grab'),'wrist','Catch incoming arm'),q(.42,r(-6,'sell',-1),d('wrist'),'wrist','Turn attacker around'),q(.65,r(-9,'sell',1),d('elbow'),'strike','Return forearm'),q(.85,r(-29,'sell'),guardD,'','Attacker recoils')];
+ if(kind==='strike'){
+  // Show the strike that was actually attempted: a caught kick reads as a
+  // leg catch, a headbutt as a head grab, everything else as an arm.
+  const s=strikeAttempt(n.blockOf||n.counterOf),noun=s.limb==='leg'?'leg':s.limb==='head'?'head':'arm';
+  const back=s.limb==='head'?'headbutt':'elbow',backClip=s.limb==='head'?'headbutt':'forearm';
+  return block?[q(.20,a(s.pose),d('guard'),'','Incoming '+s.label,'a'),q(.48,a(s.pose),d('grab'),s.contact,'Intercept striking '+noun),q(.82,guardA,guardD,'',s.label[0].toUpperCase()+s.label.slice(1)+' blocked')]
+   :[q(.2,a(s.pose),d('grab'),s.contact,'Catch incoming '+noun),q(.42,r(-6,'sell',-1),d('wrist'),s.contact,'Turn attacker around'),{...q(.65,r(-9,'sell',1),d(back),'strike','Return '+backClip),contactClip:backClip},q(.85,r(-29,'sell'),guardD,'','Attacker recoils')];
+ }
  if(kind==='ground'&&/kicks? .*away/.test(n.lines?.[0]||''))return [q(.18,r(-10,'kneel',1,3),r(8,'flat',-1,6),'','Attacker closes on grounded opponent','a'),q(.43,r(-8,'sell',1,3),r(8,'kick',-1,6),'strike','Grounded defender kicks attacker away'),q(.67,r(-26,'sell'),r(13,'plantHand',-1,6),'','Defender plants hand'),q(.85,guardA,guardD,'','Defender rises')];
  if(kind==='ground')return [q(.18,r(-10,'crouch',1,3),r(8,'flat',-1,6),'','Ground strike attempt','a'),q(.4,r(-1,'lowStrike',1,4,8),r(25,'sideDown',-1,8),'','Roll clear'),q(.65,r(1,'kneel',1,6),r(25,'plantHand',-1,8),'','Strike misses canvas'),q(.86,r(-13,'guard'),r(31,'guard',-1),'','Defender back up')];
  if(kind==='lucha')return block?[q(.2,r(-8,'tuck',1,1,12),d('guard'),'','Attempt acrobatic entry','a'),q(.48,r(-2,'spread',1,2,5),d('guard'),'','Defender stays upright'),q(.84,guardA,guardD,'','Land without contact')]:[q(.2,r(-4,'tuck',1,1,22),d('grab'),'','Attempt aerial entry','a'),q(.47,r(5,'flat',1,1,25),d('carry'),'body','Defender catches attacker'),q(.76,r(23,'flat',1,7),r(9,'kneel',-1,5),'','Counter slam landing'),q(.87,r(23,'flat',1,7),guardD,'','Defender in control')];
