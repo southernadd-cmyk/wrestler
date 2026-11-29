@@ -674,6 +674,25 @@ function crowdIncidentLine(l,now){
  }
  return 0;
 }
+// These beats are presentation only; never insert a move into the live graph.
+function promoPresentation(l,clock){
+ const q=l.promoCue;if(!q)return 0;
+ const a=world[q.side];if(!a?.visible)return 0;
+ if(mode==='entrance'&&!skipEntrance){
+  if(q.kind==='ambush_sell')move(q.side,a.tx,a.ty,'hurt',650);
+  else if(q.kind==='rally'){move(q.side,a.tx,a.ty,'wave',650);crowdPulse={kind:'cheer',power:.7,at:clock,span:1000/Number($('speed').value)};}
+  else if(q.kind==='wary')move(q.side,a.tx,a.ty,'guard',650);
+  else if(q.kind==='respect')move(q.side,a.tx,a.ty,'openhands',650);
+  else return 0;
+  return 850;
+ }
+ if(mode==='result'&&q.kind==='promise_verdict'){
+  crowdPulse={kind:q.kept?'cheer':'boo',power:.7,at:clock,span:1000/Number($('speed').value)};
+  // A broken prediction can be an intended heel beat, not an injury.
+  move(q.side,a.x,a.y,q.kept?'celebrate':'openhands',600);return 950;
+ }
+ return 0;
+}
 function lineFrame(l){
  const t=l.t||stamp(M.t),cue=crowdCue(l),clock=paused?(rigPausedAt??performance.now()):performance.now();
  if(cue)crowdPulse={...cue,at:clock,span:cue.span/Number($('speed').value)};
@@ -720,10 +739,11 @@ function lineFrame(l){
  log(t,(voices[l.who]?voices[l.who]+' · ':'')+l.text,l.kind==='rating'?'speech':'');
  if(mode==='result'||l.kind==='count'||l.kind==='bell'||mode==='entrance')setStatus(l.text,l.kind==='rating'?'Official rating':'Engine commentary');
  else $('detail').textContent=l.text;
- stats(t);return Math.max(officialDelay,cornerDelay,floorDelay,crowdDelay,l.lightingCue?1500:0,equipmentDelay);
+ const promoDelay=promoPresentation(l,clock);
+ stats(t);return Math.max(officialDelay,cornerDelay,floorDelay,crowdDelay,l.lightingCue?1500:0,equipmentDelay,promoDelay);
 }
 function conditionSnapshot(M){
- const out={};for(const side of ['w','f']){const knock=side==='w'&&M.gearPlan?.knock,actual=side==='w'?!!M.injury:!!M.foeHurt,hurt=actual||!!knock;out[side]={stamina:Number(side==='w'?M.wSt:M.fSt)||0,damage:Number(M.graph?.damage?.[side])||0,hurt,part:(actual?(side==='w'?M.injuryPart:M.foeInjuryPart):null)||(knock?M.gearPlan.part:null)||M.graph?.selling?.[side]?.part||M.graph?.targets?.[side]||''};}return out;
+ const out={};for(const side of ['w','f']){const knock=side==='w'&&M.gearPlan?.knock,actual=side==='w'?!!M.injury:!!M.foeHurt,ambush=M.t<120?M.promoContract?.[side]:null,hurt=actual||!!knock||!!ambush;out[side]={stamina:Number(side==='w'?M.wSt:M.fSt)||0,damage:Number(M.graph?.damage?.[side])||0,hurt,part:(actual?(side==='w'?M.injuryPart:M.foeInjuryPart):null)||(knock?M.gearPlan.part:null)||ambush||M.graph?.selling?.[side]?.part||M.graph?.targets?.[side]||''};}return out;
 }
 function enqueueEngine(){
  const previous=seenEvent;if(betaCareerPlay)betaJournal.push(['n']);const l=E.next(M);const events=M.graph?.events||[];const idx=previous?events.lastIndexOf(previous):-1;
