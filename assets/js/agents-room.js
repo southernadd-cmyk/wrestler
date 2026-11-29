@@ -228,7 +228,7 @@
   payoff:{Technical:['suplex','submission','neck'],Brawl:['power','suplex','neck'],Spectacle:['aerial','dive','springboard','lucha'],Story:['neck','suplex','aerial']}
  };
  const LIMIT={opening:.15,pressure:.4,reversal:.55,payoff:.8};
- const ROUTE_NAME={hidden_low_blow_w:'Unseen low blow, then pin',fake_injury_w:'Feigned injury and cheap shot',hidden_choke_w:'Unseen illegal choke, then pin',hidden_low_blow_f:'Lose to an unseen low blow',rope_leverage_f:'Opponent steals it with feet on the ropes',missed_charge_f:'Miss a corner charge and get caught',showboat_f:'Celebrate too soon and get caught',small_package:'Clean small package',backslide:'Clean backslide',crucifix_pin:'Clean crucifix pin',crossface_submission:'Clean crossface submission',finisher:'Straight finisher, clean in the middle',reversal_finisher:'Counter their finisher into ours',top_rope:'Finish off the top rope',
+ const ROUTE_NAME={dq_repeat_punch_f:'Opponent ignores warning for closed-fist punches',dq_repeat_punch_w:'Ignore warning for closed-fist punches',dq_corner_break_f:'Opponent refuses the corner break',dq_corner_break_w:'Refuse the corner break',dq_eye_rake_f:'Opponent is caught raking the eyes',dq_eye_rake_w:'Get caught raking the eyes',dq_low_blow_w:'Deliberate low blow in front of the referee',dq_choke_f:'Opponent refuses to release a rope choke',hidden_low_blow_w:'Unseen low blow, then pin',fake_injury_w:'Feigned injury and cheap shot',hidden_choke_w:'Unseen illegal choke, then pin',hidden_low_blow_f:'Lose to an unseen low blow',rope_leverage_f:'Opponent steals it with feet on the ropes',missed_charge_f:'Miss a corner charge and get caught',showboat_f:'Celebrate too soon and get caught',small_package:'Clean small package',backslide:'Clean backslide',crucifix_pin:'Clean crucifix pin',crossface_submission:'Clean crossface submission',finisher:'Straight finisher, clean in the middle',reversal_finisher:'Counter their finisher into ours',top_rope:'Finish off the top rope',
   limb_finish:'Work the limb all night, then finish',strike_knockout:'Win a slugfest',outlasted:'Outlast them',
   tights:'A fistful of tights',feet_on_ropes:'Feet on the ropes',eye_poke:'Thumb in the eye, then roll them up',referee_bump:'Bump the referee',
   rope_rollup:'Foot on the rope, then get rolled up',slow_count:'Get robbed by a slow count',exhausted_cover:'Hit the finisher, too spent to cover',injury_gives:'The bad wheel gives way',
@@ -238,6 +238,10 @@
  // Static prerequisites must be checked when a finish is pitched, not only at the bell.
  // Dynamic damage, reversals and exhaustion remain things the wrestlers must earn.
  const ROUTE_STATIC={
+  dq_repeat_punch_f:(w,f,st)=>st.heat>=25,dq_repeat_punch_w:(w,f,st)=>st.heat>=25,
+  dq_corner_break_f:(w,f,st)=>st.heat>=25,dq_corner_break_w:(w,f,st)=>st.heat>=25,
+  dq_choke_f:(w,f,st)=>st.heat>=25,
+  dq_eye_rake_f:(w,f)=>['Story','Brawl'].includes(f.style),dq_eye_rake_w:w=>['Story','Brawl'].includes(w.style),dq_low_blow_w:w=>['Story','Brawl'].includes(w.style),
   hidden_low_blow_w:w=>['Story','Brawl'].includes(w.style),
   fake_injury_w:w=>['Story','Brawl'].includes(w.style),
   hidden_choke_w:w=>['Story','Brawl'].includes(w.style),
@@ -256,6 +260,10 @@
  // events. If the condition is absent at the finish, the road agent calls an
  // audible to another legal method; the contracted winner does not change.
  const ROUTE_CONDITION={
+  dq_repeat_punch_f:'Both upright in the ring; feud heat at least 25.',dq_repeat_punch_w:'Both upright in the ring; feud heat at least 25.',
+  dq_corner_break_f:'Both upright in the ring; feud heat at least 25.',dq_corner_break_w:'Both upright in the ring; feud heat at least 25.',
+  dq_choke_f:'Both upright in the ring; feud heat at least 25.',
+  dq_eye_rake_f:'Both upright in the ring; Story or Brawl opponent.',dq_eye_rake_w:'Both upright in the ring; Story or Brawl wrestler.',dq_low_blow_w:'Both upright in the ring; Story or Brawl wrestler.',
   hidden_low_blow_w:'Story or Brawl winner; both upright in the ring and winner stamina at least 30.',
   fake_injury_w:'Story or Brawl winner; both upright in the ring and winner stamina at least 30.',
   hidden_choke_w:'Story or Brawl winner; both upright in the ring and winner stamina at least 30.',
@@ -2545,6 +2553,7 @@
    if(st.finish==='lose_clean'&&['submission_defeat','crossface_submission'].includes(r)&&st.w.ego>=65)hate.push('w');
    if(st.finish==='lose_protected'&&r==='injury_gives'&&st.w.ego>=72)hate.push('w');
    if(st.finish==='win_clean'&&['strike_knockout','outlasted'].includes(r)&&st.f.ego>=66)hate.push('f');
+   if(st.finish==='lose_dq'&&['dq_repeat_punch_w','dq_corner_break_w','dq_eye_rake_w','dq_low_blow_w'].includes(r)&&st.w.pro>=85)hate.push('w');
    if(st.finish==='win_dirty'&&['eye_poke','referee_bump','hidden_low_blow_w','fake_injury_w','hidden_choke_w'].includes(r)&&st.w.pro>=85)hate.push('w');
    return {...c,hate};
   });
