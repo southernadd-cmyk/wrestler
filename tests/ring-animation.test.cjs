@@ -124,6 +124,24 @@ for(const t of [0,.1,.25,.5,.75,1]){
 assert.equal(retarget.seq[0].a.stature,undefined,'shared keyframes unchanged');
 const presenter=rig.presentationFrame(240,146,'stand',1,0,0,null,1.12);
 boneCheck(presenter,1.12);boneCheck(rig.bridgePose(shortRig.r,presenter.r,.5),1.12);
+// Camera composition follows the action, but all protected actors
+// stay within the viewport even when the predictive focus is extreme.
+const cameraTools=context.window.OfficeRingLabShared;
+const subjects={a:rig.skeleton({...standing,x:42}),d:rig.skeleton({...standing,x:72})};
+const future={a:rig.skeleton({...standing,x:110}),d:rig.skeleton({...standing,x:140})};
+const here=cameraTools.broadcastFocus(subjects),ahead=cameraTools.broadcastFocus(subjects,future);
+assert.ok(ahead.x>here.x&&ahead.x-here.x<=18,'bounded lead room');
+const boxes=[cameraTools.broadcastBounds(subjects.a),cameraTools.broadcastBounds(subjects.d)];
+const centre=cameraTools.broadcastCamera(boxes),tracking=cameraTools.broadcastCamera(boxes,0,null,16,480,272,ahead);
+assert.ok(tracking.x<centre.x,'camera follows action to the right');
+const fits=(cam,boxes)=>{for(const box of boxes){assert.ok(box.left*cam.zoom+cam.x>=-1e-7);assert.ok(box.right*cam.zoom+cam.x<=480+1e-7);assert.ok(box.top*cam.zoom+cam.y>=-1e-7);assert.ok(box.bottom*cam.zoom+cam.y<=272+1e-7);}};
+fits(tracking,boxes);
+fits(cameraTools.broadcastCamera(boxes,1,tracking,16,480,272,{x:-900,y:900}),boxes);
+const spread=[{left:20,right:460,top:20,bottom:250}];
+const pullback=cameraTools.broadcastCamera(spread,0,tracking,16,480,272,ahead);
+assert.ok(pullback.zoom<tracking.zoom);fits(pullback,spread);
+const approach=cameraTools.broadcastCamera(boxes,0,{zoom:1,x:0,y:0},16,480,272,ahead);
+assert.ok(approach.zoom>1&&approach.zoom<tracking.zoom);fits(approach,boxes);
 const result=rig.audit();
 assert.equal(result.invalid,0,'non-finite authored or solved poses');
 assert.equal(result.missing.length,0,'unmapped nodes');

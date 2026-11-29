@@ -27,7 +27,7 @@ function sampleWalkPath(a,k){
 function gaitPhase(a){return ((a.gaitOffset||0)+(a.travel||0)/gaitStride(a.pose))*Math.PI*2;}
 window.OfficeRingLabLocomotion={sharpTurns,sampleWalkPath,gaitPhase};
 window.OfficeRingLabLive=function bootLive(rig,fail){
-const $=id=>document.getElementById(id),{wrestlerLook,managerLook,ringAge,applyPortraitCloth,cameraEnvelope,pinCameraStrength,namedFinishCue,broadcastBounds,broadcastCamera,crowdFlashPoint,drawCrowdFlash,softenEnvironment,venueProfile,venueSeats,spectatorRandom,seating,crowdMood,crowdPose,crowdMix,crowdCue,venueArchitecture,shadeVenue,paintSpectator,environmentShape,environmentPaint}=window.OfficeRingLabShared;
+const $=id=>document.getElementById(id),{wrestlerLook,managerLook,ringAge,applyPortraitCloth,cameraEnvelope,pinCameraStrength,namedFinishCue,broadcastBounds,broadcastFocus,broadcastCamera,crowdFlashPoint,drawCrowdFlash,softenEnvironment,venueProfile,venueSeats,spectatorRandom,seating,crowdMood,crowdPose,crowdMix,crowdCue,venueArchitecture,shadeVenue,paintSpectator,environmentShape,environmentPaint}=window.OfficeRingLabShared;
 const motionQuery=window.matchMedia?.('(prefers-reduced-motion: reduce)'),reducedMotion=()=>!!motionQuery?.matches;
 let drawRequest=null,timerDue=0,resumeDelay=50,hiddenResume=false,skipEntrance=false;
 let broadcastView=null,broadcastAt=null;
@@ -1071,7 +1071,19 @@ function draw(now){
   // Use the full arena immediately when action needs it; ease into the
   // closer shot once the protected actors fit. Paused/stepped frames use
   // a settled view so a screenshot is independent of wall-clock time.
-  camera=broadcastCamera(boxes,cameraAmount,paused?null:broadcastView,broadcastAt===null?16:clock-broadcastAt,W,H);
+  // Look 120 ms ahead in authored clip time without running another
+  // contact solve. During pause use the current pose only.
+  let focus=null;
+  if(graphResolved){
+   let future=null;
+   if(!paused&&rigAnim.duration>0){
+    const ahead=Math.min(1,rigProgress(clock)+120/rigAnim.duration);
+    const frame=rig.at(rigAnim,rig.hitStopTime(rigAnim,ahead));
+    future={a:rig.skeleton(frame.a),d:rig.skeleton(frame.d)};
+   }
+   focus=broadcastFocus(graphResolved,future);
+  }
+  camera=broadcastCamera(boxes,cameraAmount,paused?null:broadcastView,broadcastAt===null?16:clock-broadcastAt,W,H,focus);
  }
  broadcastView=camera;broadcastAt=clock;
  // Shake translates the whole scene; paint the exposed edge first.
