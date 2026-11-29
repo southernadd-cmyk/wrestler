@@ -3580,7 +3580,7 @@ const REF_SKIN=skinLighting('#c79673');
 const REF_TROUSERS={base:'#343a46',shadow:'#252a34',deep:'#1b2029',light:'#555e6b',mid:'#414957'};
 const REF_SHIRT={base:'#e2e3df',shadow:'#a5adb2',deep:'#747e88',light:'#f5f5ef',mid:'#cbd0d1'};
 function refereeSignalPose(v){
- const {x,y,face=1,kind='watch',count=0,slap=0,check=false}=v;
+ const {x,y,face=1,view='front',kind='watch',count=0,slap=0,check=false}=v;
  const hip=check?-7:-13,shoulder=check?-16:-26,lean=check?5:0;
  const down=kind==='down',p=(a,b)=>down?V(x+face*(10+b),y-2-a):V(x+face*a,y+b);
  let ex=lean+9,ey=hip-2,hx=lean+12,hy=hip-1;
@@ -3592,11 +3592,22 @@ function refereeSignalPose(v){
  return {hip:p(0,hip),shoulder:p(lean,shoulder),head:p(lean,shoulder-9),
   arms:[['dq_verdict','submission_stop','submission_verbal'].includes(kind)?[p(lean-5,shoulder+2),p(lean-11,shoulder-7),p(lean-17,shoulder-15)]:[p(lean-5,shoulder+2),p(check?-8:-7,hip-5),p(check?-10:-9,hip-1)],[p(lean+5,shoulder+2),p(ex,ey),p(hx,hy)]],
   legs:check?[[p(-2,hip),p(-9,-3),p(-15,-1)],[p(3,hip),p(9,-2),p(2,-1)]]:[[p(-3,hip),p(-5,-7),p(-5,-1)],[p(3,hip),p(5,-7),p(5,-1)]],
-  ground:V(x,y),r:{face}};
+  ground:V(x,y),r:{face,refView:view}};
 }
 function refereeHead(s){
  const theta=Math.atan2(s.head.x-s.shoulder.x,-(s.head.y-s.shoulder.y));
  ctx.save();ctx.translate(s.head.x,s.head.y);ctx.rotate(theta);ctx.scale(s.r.face,1);
+ // Rear head: no eyes, nose or mouth. The ears and exposed nape
+ // preserve the same identity and silhouette as the front artwork.
+ if(s.r.refView==='back'){
+  poly([[-6,-6],[-4,-9],[3,-9],[6,-6],[6,1],[4,6],[1,8],[-3,7],[-6,3]],'#29272c');
+  ellipse(-5,0,1.5,2.1,REF_SKIN.shadow);ellipse(5,0,1.4,2.1,REF_SKIN.base);
+  poly([[-4,1],[4,1],[4,4],[2,7],[-2,7],[-4,4]],REF_SKIN.base);
+  poly([[-6,-5],[-4,-9],[3,-10],[6,-7],[5,1],[3,4],[-3,4],[-5,1]],'#302b30');
+  poly([[-4,-6],[-2,-8],[3,-8],[4,-5],[2,-2],[-3,-1]],'#40373a');
+  line(-4,-6,2,-8,'#6a5c51',.8);line(-3,-3,2,-5,'#51463f',.7);line(-2,3,2,3,'#24222a',.8);
+  line(-2,6,2,6,REF_SKIN.shadow,.7);ctx.restore();return;
+ }
  // Shaped jaw, ears, swept dark hair, brows, eyes, nose and mouth.
  poly([[-6,-6],[-4,-9],[3,-9],[6,-6],[6,1],[4,6],[1,8],[-3,7],[-6,3]],'#29272c');
  poly([[-5,-5],[-3,-7],[3,-7],[5,-4],[5,2],[3,5],[1,7],[-3,6],[-5,2]],REF_SKIN.base);
@@ -3741,6 +3752,64 @@ function blendLightColour(a,b,t){
  if(!/^#[0-9a-f]{6}$/i.test(a)||!/^#[0-9a-f]{6}$/i.test(b))return t<.5?a:b;
  return '#'+[1,3,5].map(i=>Math.round(mix(parseInt(a.slice(i,i+2),16),parseInt(b.slice(i,i+2),16),t)).toString(16).padStart(2,'0')).join('');
 }
+// A broadcast monitor, not damaged VHS. Cache the stationary texture
+// at the native backing resolution; there is no per-frame pixel readback,
+// random noise, scanline animation, or geometric distortion.
+let crtTexture=null,crtGlow=null,crtEnabled=true;
+function setCRT(on){crtEnabled=on!==false;canvas.classList?.toggle('crt-active',crtEnabled);if(!crtEnabled){crtTexture=null;crtGlow=null;}}
+function crtOn(){return crtEnabled;}
+function buildCRTTexture(width,height,light){
+ const surface=document.createElement('canvas');surface.width=width;surface.height=height;
+ const g=surface.getContext('2d');if(!g)return null;
+ const scale=width/W;
+ // Barely visible warm phosphor bias and soft edge falloff.
+ g.fillStyle='rgba(231,208,177,.018)';g.fillRect(0,0,width,height);
+ g.save();g.translate(width*.5,height*.5);g.scale(1,height/width);
+ const edge=g.createRadialGradient(0,0,width*.27,0,0,width*.70);
+ edge.addColorStop(0,'rgba(7,11,22,0)');
+ edge.addColorStop(.63,'rgba(7,11,22,.025)');
+ edge.addColorStop(1,'rgba(7,11,22,'+(light?.10:.16)+')');
+ g.fillStyle=edge;g.fillRect(-width*.5,-width*.5,width,width);g.restore();
+ // Static scanlines: low contrast and sparse enough to preserve sprites.
+ const step=Math.max(2,Math.round(2*scale)),lineHeight=Math.max(1,Math.round(scale*.5));
+ g.fillStyle=light?'rgba(9,13,23,.025)':'rgba(9,13,23,.045)';
+ for(let y=step-1;y<height;y+=step)g.fillRect(0,y,width,lineHeight);
+ // Seeded fine grain is baked once, not regenerated on animation frames.
+ let seed=0x4f464649;
+ const random=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
+ const count=light?900:2800,grain=Math.max(1,Math.round(scale*.6));
+ for(let i=0;i<count;i++){
+  const x=Math.floor(random()*width),y=Math.floor(random()*height),white=random()>.5;
+  g.fillStyle=white?'rgba(255,245,228,.055)':'rgba(8,11,20,.055)';
+  g.fillRect(x,y,grain,grain);
+ }
+ return {surface,width,height,light};
+}
+function paintCRT(){
+ if(!crtEnabled)return;
+ const width=canvas.width,height=canvas.height;
+ if(!(width>0&&height>0))return;
+ const light=!!window.matchMedia?.('(pointer: coarse), (prefers-reduced-motion: reduce), (max-width: 700px)').matches||width<600;
+ if(!crtTexture||crtTexture.width!==width||crtTexture.height!==height||crtTexture.light!==light)
+  crtTexture=buildCRTTexture(width,height,light);
+ ctx.save();ctx.setTransform(1,0,0,1,0,0);
+ // The faint, quarter-resolution screen-blended copy is a cheap phosphor
+ // halo. Keep it off touch/reduced-motion devices and leave blacks intact.
+ if(!light){
+  if(!crtGlow){const surface=document.createElement('canvas');crtGlow={surface,g:surface.getContext('2d')};}
+  const {surface,g}=crtGlow;
+  const gw=Math.max(1,Math.round(width/4)),gh=Math.max(1,Math.round(height/4));
+  if(surface.width!==gw||surface.height!==gh){surface.width=gw;surface.height=gh;}
+  if(g){
+   g.imageSmoothingEnabled=true;g.clearRect(0,0,gw,gh);g.drawImage(canvas,0,0,gw,gh);
+   ctx.imageSmoothingEnabled=true;ctx.globalCompositeOperation='screen';ctx.globalAlpha=.055;
+   ctx.drawImage(surface,0,0,width,height);
+  }
+ }
+ ctx.globalAlpha=1;ctx.globalCompositeOperation='source-over';ctx.imageSmoothingEnabled=false;
+ if(crtTexture)ctx.drawImage(crtTexture.surface,0,0);
+ ctx.restore();
+}
 function paintRingShadows(){
  ctx.save();
  ctx.beginPath();[point(280,151),point(690,151),point(690,413),point(280,413)].forEach(([x,y],i)=>i?ctx.lineTo(x,y):ctx.moveTo(x,y));ctx.closePath();ctx.clip();
@@ -3850,12 +3919,15 @@ function referee(s,options={}){
  for(const stripe of [-1,0,1])patch([[.09,stripe*2.7-.65],[.95,stripe*3.7-.85],[.95,stripe*3.7+.85],[.09,stripe*2.7+.65]],'#343943');
  patch([[.08,3.8],[.92,5.7],[.92,4.6],[.08,2.8]],'#929ca5');
  patch([[0,-4.5],[.11,-4.6],[.11,4.6],[0,4.5]],'#222831');
- patch([[.99,-2.7],[.81,0],[.99,2.7],[.99,1.2],[.89,0],[.99,-1.2]],'#262b32');
+ if(s.r.refView==='back')patch([[.99,-3.2],[.89,-2.2],[.89,2.2],[.99,3.2],[.97,0]],'#262b32');
+ else patch([[.99,-2.7],[.81,0],[.99,2.7],[.99,1.2],[.89,0],[.99,-1.2]],'#262b32');
  const shirtFrame=clothFrame(h,b);
  clothMark(shirtFrame,.16,-3.2,.84,-4.6,'#f3f2eb',.65);
  clothMark(shirtFrame,.13,-2.8,.13,2.8,'#777f87',.65);
- patch([[.70,-4.8],[.82,-4.9],[.82,-3.2],[.70,-3.2]],'#c1c5c4');
- patch([[.73,-4.6],[.79,-4.7],[.79,-3.4],[.73,-3.4]],'#676f79');
+ if(s.r.refView!=='back'){
+  patch([[.70,-4.8],[.82,-4.9],[.82,-3.2],[.70,-3.2]],'#c1c5c4');
+  patch([[.73,-4.6],[.79,-4.7],[.79,-3.4],[.73,-3.4]],'#676f79');
+ }
  leg(s.legs[1],false);arm(s.arms[1],false);
  contourSegment(s.shoulder,s.head,4.8,'lower',REF_SKIN,false,1);
  refereeHead(s);
@@ -4045,10 +4117,11 @@ function auditInBatches(){
  function batch(){try{const end=performance.now()+6;let result;do{result=job.next();if(result.done)return;}while(performance.now()<end);setTimeout(batch,0);}catch(e){fail(e);}}
  setTimeout(batch,0);
 }
-window.RingAnimationLab={descriptor,build,at,hitStopTime,hitStopActive,hitStopPlan,cuePlaybackTime,impactFX,paintImpactFX,audit,skeleton,contactSolve,resolveFrame,wrestler,manager,referee,contactShadowSpec,paintContactShadow,paintRingShadows,paintArenaAmbient,paintMatLighting,refereeSignalPose,makePortraitHead,paintPortraitHead,presentationFrame,bridgePose,handoverStart,pinKind,pinFrames,impactCues,fatiguePose,matPose,outsideChoreo,topChoreo,arenaZone,environmentFrame,R,neutral,
- // Shared scene painter for the four-person tag broadcast. Existing lab
- // playback keeps its own scene and animation loop.
- scene(match){M=match;audience=seating(M);},backdrop,frontRopes};
+window.RingAnimationLab={descriptor,build,at,hitStopTime,hitStopActive,hitStopPlan,cuePlaybackTime,impactFX,paintImpactFX,audit,skeleton,contactSolve,resolveFrame,wrestler,manager,referee,contactShadowSpec,paintContactShadow,paintRingShadows,paintArenaAmbient,paintMatLighting,paintCRT,setCRT,crtOn,refereeSignalPose,makePortraitHead,paintPortraitHead,presentationFrame,bridgePose,handoverStart,pinKind,pinFrames,impactCues,fatiguePose,matPose,outsideChoreo,topChoreo,arenaZone,environmentFrame,R,neutral};
+// Shared scene painter for the four-person tag broadcast, kept out of the export
+// list above so renderer additions on main never conflict with it. Existing lab
+// playback keeps its own scene and animation loop.
+Object.assign(window.RingAnimationLab,{scene(match){M=match;audience=seating(M);},backdrop,frontRopes});
 let drawRequest=null;
 function requestDraw(){if(!document.hidden&&drawRequest===null)drawRequest=requestAnimationFrame(draw);}
 function draw(now){
@@ -4061,12 +4134,15 @@ function draw(now){
  const inside=q=>arenaZone(q.s.r)==='ring';
  for(const q of arr)paintContactShadow(q.s);
  for(const q of arr.filter(inside))wrestler(q.s,q.side,null,null,{shadow:false});paintImpactFX(fx,'ring');frontRopes();for(const q of arr.filter(q=>!inside(q)))wrestler(q.s,q.side,null,null,{shadow:false});paintImpactFX(fx,'outside');
+ paintCRT();
  if(anim){$('stage').textContent=f.stage;$('elapsed').textContent=(anim.duration*progress/1000).toFixed(2)+' s';$('scrub').value=String(Math.round(progress*1000));$('contact').textContent=f.contact?'Contact target: '+f.contact+' · '+(f.contact==='strike'?'nearest limb distance ':'reach residual ')+err.toFixed(1)+' px (raw '+resolved.raw.toFixed(1)+')'+(err>2?' — review':''):'No active contact constraint';}
  if(playing)requestDraw();
 }
 if(auditOnly)return window.RingAnimationLab;
+setCRT(new URLSearchParams(window.location.search).get('crt')!=='0');
 if(live){window.OfficeRingLabLive(window.RingAnimationLab,fail);return;}
 document.addEventListener('visibilitychange',()=>{last=0;if(document.hidden){if(drawRequest!==null)cancelAnimationFrame(drawRequest);drawRequest=null;}else requestDraw();});
+const crtToggle=$('crt');if(crtToggle){crtToggle.checked=crtOn();crtToggle.addEventListener('change',()=>{setCRT(crtToggle.checked);window.parent.postMessage({type:'ring-crt',on:crtOn()},'*');requestDraw();});}
 refreshSources();requestDraw();requestAnimationFrame(auditInBatches);
 };
 
