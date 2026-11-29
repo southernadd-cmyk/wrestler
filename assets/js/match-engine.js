@@ -1818,14 +1818,77 @@ FINISH_ROUTES.win_dq.push(...dqAlternatives('f'));
 FINISH_ROUTES.lose_dq.push(...dqAlternatives('w'));
 // Contracted route count includes both sides; two additional unbooked outcomes.
 const FINISH_ROUTE_COUNT=Object.values(FINISH_ROUTES).reduce((n,l)=>n+l.length,0)+2;
+// MF5: stipulation-specific catalogues live beside the ordinary catalogue.
+// The planner and engine select from the same result-specific list.
+function submissionAlternatives(key){
+ const side=key.startsWith('win')?'w':'f',own=side==='w',winner=(w,f)=>own?w:f;
+ const fresh=x=>!(own?x.tiredW:x.tiredF),damage=x=>own?x.dmgF:x.dmgW,reversals=x=>own?x.wRev:x.fRev;
+ const inRing=M=>['w','f'].every(k=>M.graph?.physical?.locations?.[k]==='ring');
+ const ready=(x,M)=>inRing(M)&&fresh(x);
+ const heel=(x,M,w,f)=>ready(x,M)&&['Brawl','Story'].includes(winner(w,f).style);
+ const hold=(id,move,when=()=>true,opt={})=>({id,when,run(M,w,f,step){
+  const A=winner(w,f),B=own?f:w;
+  const moveId=opt.named?(D.PROFILES[A.id]?.signature||[]).find(id=>Graph.A[id]?.family==='submission'&&!Graph.A[id].counterOf&&!Graph.A[id].blockOf)||move:move;
+  const title=opt.named?the(A.finisher):'the '+(Graph.A[moveId]?.name||'crossface');
+  if(opt.cheat){
+   say(M,'The referee turns away to check the ropes.','play',{...step(),finishCue:{kind:'ref_distracted',side}});
+   if(opt.cheat==='strike')say(M,A.short+' catches '+B.short+' with an unseen cheap shot!','play',{...step(),big:true,finishCue:{kind:'hidden_low_blow',side}});
+   M.terminalDirty=side;
+  }
+  if(opt.counter)say(M,A.short+' has been countering the pressure all match; now they catch the opening!','story',{...step()});
+  say(M,opt.rope?A.short+' locks in a hold and uses the ropes for illegal leverage!':A.short+' locks in '+title+' on '+B.short+'!','play',{...step(),big:true,pause:2,finishCue:{kind:opt.rope?'sub_rope_hold':'sub_hold',side,moveId}});
+  const passout=opt.end==='passout',verbal=opt.end==='verbal';
+  const result=passout?B.short+' refuses to submit. The referee checks their response and stops the match!':verbal?B.short+' shouts that they give up! The referee calls for the bell.':B.short+' TAPS!';
+  const l=say(M,result,'count',{...step(),big:true,pause:1,finishCue:{kind:'sub_result',side,passout,verbal}});
+  if(l)l.stipCue={kind:'submission_end',side,passout,verbal};
+  say(M,A.name+(passout?' wins by referee stoppage.':' wins by submission.'),'bell',{...step(),big:true});
+  M.finishReceipt={v:1,finisher:opt.named?side:null,route:id};
+  if(M.graph?.outcome)M.graph.outcome.method=passout?'submission hold — referee stoppage':verbal?'verbal submission':'submission';
+ }});
+ if(key==='win_dirty')return [
+  hold('sub_illegal_leverage','sm_crossface',()=>true,{cheat:'rope',rope:true}),
+  hold('sub_cheap_shot_armbar','sm_armbar',heel,{cheat:'strike'}),
+  hold('sub_cheap_shot_ankle','sm_ankle_lock',heel,{cheat:'strike',end:'verbal'})
+ ];
+ if(key==='lose_protected')return [
+  hold('sub_sleeper_stoppage','sm_sleeper',()=>true,{end:'passout'}),
+  hold('sub_injured_limb','sm_ankle_lock',(x,M)=>ready(x,M)&&damage(x)>=3),
+  hold('sub_referee_stoppage','sm_crossface',(x,M)=>inRing(M)&&x.tiredW,{end:'passout'}),
+  hold('sub_stolen_leverage','sm_crossface',ready,{cheat:'rope',rope:true})
+ ];
+ return [
+  hold('sub_crossface','sm_crossface'),
+  hold('sub_armbar','sm_armbar',ready),
+  hold('sub_ankle_lock','sm_ankle_lock',ready),
+  hold('sub_verbal_crab','sm_boston',ready,{end:'verbal'}),
+  hold('sub_counter_armbar','sm_armbar',(x,M)=>ready(x,M)&&reversals(x)>=1,{counter:true}),
+  hold('sub_named','sm_crossface',(x,M,w,f)=>inRing(M)&&!!winner(w,f).sub,{named:true})
+ ];
+}
+const STIP_FINISH_ROUTES={submission:Object.fromEntries(['win_clean','win_dirty','lose_protected','lose_clean'].map(key=>[key,submissionAlternatives(key)]))};
+function finishRoutesFor(finish,stip){
+ return STIP_FINISH_ROUTES[stip]?.[finish]||FINISH_ROUTES[finish]||FINISH_ROUTES.win_clean;
+}
+function totalFinishRouteCount(){
+ return FINISH_ROUTE_COUNT+Object.values(STIP_FINISH_ROUTES).reduce((n,byResult)=>n+Object.values(byResult).reduce((m,l)=>m+l.length,0),0);
+}
 function pickFinishRoute(M){
- const list=FINISH_ROUTES[M.o.finish]||FINISH_ROUTES.win_clean,x=finishContext(M);
+ const stip=M.stip||M.o.stip,list=finishRoutesFor(M.o.finish,stip),x=finishContext(M);
+ const specific=STIP_FINISH_ROUTES[stip]?.[M.o.finish]===list;
  const cautious=['around','rest'].includes(M.gearPlan?.knock),legal=r=>!(cautious&&r.id==='top_rope')&&r.when(x,M,M.w,M.f);
  const agreed=M.o.sheet?.finishRoute&&list.find(r=>r.id===M.o.sheet.finishRoute);
  // The agreed route is preferred only if its real in-ring preconditions hold.
  // Otherwise choose another legal route to the SAME contracted result.
  if(agreed&&legal(agreed)){M.r();return agreed;}
  if(agreed)M.finishRouteFallbackFrom=agreed.id;
+ if(specific){
+  // Old submission sheets named a normal finish which the stipulation overrode.
+  // Preserve the booked winner, never substitute a pinfall, and record the actual method.
+  M.r();
+  if(M.o.sheet?.finishRoute&&!agreed)M.finishRouteFallbackFrom=M.o.sheet.finishRoute;
+  const named=!agreed&&list.find(r=>r.id==='sub_named'&&legal(r));
+  return named||list.find(legal)||list[0];
+ }
  const ok=list.filter(r=>!r.plannedOnly&&legal(r));
  // Specific routes earn more weight than the default, so the match so far shapes the ending.
  const weights=ok.map((r,i)=>i===0&&ok.length>1?.6:1.2);
@@ -1987,7 +2050,7 @@ function starText(s){const whole=Math.floor(s),frac=s-whole;return '★'.repeat(
 function liveStars(M){return stars(M,false)}
 function phaseName(M){return M.stage==='entrance'?'Entrances':M.stage==='live'?M.phase?.name||'Feeling out':M.stage==='finish'?'The finish':'Full time'}
 
-root.OfficeMatch={create,next,lift,call,canCall,bigSpotPriority,bigSpotDeadline,bigSpotWeight,livePsychology,liveObedienceDelta,resolve,CALLS,FINISH_ROUTES,FINISH_ROUTE_COUNT,liveStars,starText,fmt,phaseName,PHASES,_stars:stars,_starParts:starParts,_construction:constructionOf,_earnedPlanQuality:earnedPlanQuality,GRAPH:Graph,scout:Graph.scout,structureReport:M=>root.OfficeSheets?.DIRECTOR?.report(M)||null,structureAssessment,note:(M,line,who)=>say(M,line,'story',who?{who}:{}),restore(M){M.r=mulberry(M.rState??M.o.seed);
+root.OfficeMatch={create,next,lift,call,canCall,bigSpotPriority,bigSpotDeadline,bigSpotWeight,livePsychology,liveObedienceDelta,resolve,CALLS,FINISH_ROUTES,FINISH_ROUTE_COUNT,STIP_FINISH_ROUTES,finishRoutesFor,totalFinishRouteCount,liveStars,starText,fmt,phaseName,PHASES,_stars:stars,_starParts:starParts,_construction:constructionOf,_earnedPlanQuality:earnedPlanQuality,GRAPH:Graph,scout:Graph.scout,structureReport:M=>root.OfficeSheets?.DIRECTOR?.report(M)||null,structureAssessment,note:(M,line,who)=>say(M,line,'story',who?{who}:{}),restore(M){M.r=mulberry(M.rState??M.o.seed);
  M.gearPlan??=gearPlan(M.o);M.ringPlan??=ringPlan(M.o);M.lightingPlan??=lightingPlan(M.o);
  M.entranceProps??=entrancePropPlan(M.o);M.entranceScripts??=entranceScriptPlan(M.o,M.entranceProps);M.promoContract??=promoContractPlan(M.o);
  // Reconnect the outstanding layout call to its ledger entry after JSON restoration.
