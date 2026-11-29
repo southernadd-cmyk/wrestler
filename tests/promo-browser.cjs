@@ -88,12 +88,12 @@ async function coldWarm(browser,viewport){
   assert.equal(await page.locator('.crowd-broadcast').count(),1);
   assert.equal(await page.locator('.desk-table .grid [data-mic]').count(),await mic(page).count());
   assert.equal(await page.locator('#micTalk .dialogue-history').count(),0);
-  const layout=await page.evaluate(()=>{
+  const broadcastGeometry=await page.evaluate(()=>{
    const stage=document.querySelector('.broadcast-redesign'),box=e=>{const r=e.getBoundingClientRect();return {top:r.top,bottom:r.bottom,left:r.left,right:r.right,height:r.height}};
    return {score:box(stage.querySelector('.crowd-broadcast')),conversation:box(stage.querySelector('.promo-conversation')),choices:box(stage.querySelector('.decide2')),view:innerWidth};
   });
-  assert.ok(layout.score.bottom<=layout.conversation.top+1&&layout.conversation.bottom<=layout.choices.top+1,'broadcast panels must not overlap '+JSON.stringify(layout));
-  assert.ok([layout.score,layout.conversation,layout.choices].every(r=>r.left>=-2&&r.right<=layout.view+2&&r.height>0),'promo panels fit the viewport '+JSON.stringify(layout));
+  assert.ok(broadcastGeometry.score.bottom<=broadcastGeometry.conversation.top+1&&broadcastGeometry.conversation.bottom<=broadcastGeometry.choices.top+1,'broadcast panels must not overlap '+JSON.stringify(broadcastGeometry));
+  assert.ok([broadcastGeometry.score,broadcastGeometry.conversation,broadcastGeometry.choices].every(r=>r.left>=-2&&r.right<=broadcastGeometry.view+2&&r.height>0),'promo panels fit the viewport '+JSON.stringify(broadcastGeometry));
   if(viewport.width>=901){
    const geometry=await page.evaluate(()=>{
     const stage=document.querySelector('.s-promo'),decision=stage.querySelector('.decide2'),win=stage.querySelector('.win');
