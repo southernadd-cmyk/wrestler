@@ -1188,9 +1188,53 @@ function neckDefenceFrames(n){
  const land=R(clamp(cx+away*38,-95,95),depth+7,0,'flat',away),guard=R(cx+away*10,depth+2,0,'guard',away);
  return [...seq,q(.51,freeA,freeD,'',label,'d'),q(.63,back,duck,'','Defender ducks under attacker','d'),q(.76,liftA,liftD,'upper-body','Counter back body drop','d'),q(.89,land,guard,'','Backdrop landing','d')];
 }
+// Preserve the actual hold through a failed rope escape; a successful
+// escape rolls through the specific trapped limb before both wrestlers rise.
+function submissionDefenceFrames(n,source=null){
+ const id=n.blockOf||n.counterOf,orig=A[id],desc=descriptor(orig),held=core(desc.clip,desc.grip).at(-1);
+ const grip=held.contact||desc.grip||'ground-back',name=(orig.name||'hold').toLowerCase();
+ const standing=id==='sm_abdominal'||id==='sm_octopus',elevated=id==='sm_surfboard'||id==='sm_bow_arrow';
+ const arm=/ground-arm|wrist|^arm$/.test(grip),leg=/leg/.test(grip),crab=/boston|single_crab|sharpshooter|cloverleaf|lion_tamer/.test(id),crossed=/figure_four|deathlock|heel_hook|kneebar|rings|toe_hold/.test(id);
+ const rear=/rear_naked|sleeper|chinlock|cobra/.test(id),scissors=/triangle|scissors/.test(id),back=/camel|stf|crossface|anaconda/.test(id);
+ const q=(t,a,d,c,stage,owner='a')=>({...F(t,a,d,c,stage),owner});
+ let a=copy(held.a),d=copy(held.d);
+ if(source){const dx=source.d.x-d.x,dy=source.d.y-d.y;a.x+=dx;d.x+=dx;a.y+=dy;d.y+=dy;}
+ const shift=(r,dx,dy)=>{const p=copy(r);p.x=clamp(p.x+dx,-105,105);p.y=clamp(p.y+dy,-60,43);return p;};
+ const fix=r=>shift(r,0,0);a=fix(a);d=fix(d);
+ if(id==='sm_rear_naked'&&n.blockOf)d.angles=P.seated.slice();
+ const reach=copy(d),free=arm&&id!=='sm_triangle'?3:1;
+ reach.angles[free]=free===1?-122:122;reach.angles[free+1]=free===1?12:-12;
+ if(leg||back)reach.angles[0]=mix(d.angles[0],P.crawlReach[0],.26);
+ if(standing)reach.angles[0]=mix(d.angles[0],P.grab[0],.25);
+ if(id==='sm_surfboard')reach.angles=reach.angles.map((v,i)=>mix(d.angles[i],v,.35));
+ const near=[{x:-105,y:d.y},{x:105,y:d.y},{x:d.x,y:-60},{x:d.x,y:43}].sort((u,v)=>Math.hypot(u.x-d.x,u.y-d.y)-Math.hypot(v.x-d.x,v.y-d.y))[0];
+ const dx=(near.x-d.x)*.25,dy=(near.y-d.y)*.25,towardA=shift(a,dx,dy),towardD=shift(reach,dx,dy);
+ if(n.blockOf){
+  const tx=-towardD.x*.30,ty=-towardD.y*.30,backA=shift(towardA,tx,ty),backD=shift(d,dx+tx,dy+ty);
+  if(elevated){backD.z=0;backD.angles=P.sideDown.map((v,i)=>mix(v,d.angles[i],.25));}
+  const endD=copy(backD),endA=copy(backA);
+  if(!standing&&!matPose(endD)){endD.z=0;endD.angles[0]=d.angles[0]<0?-80:80;}
+  return [q(.18,a,d,grip,'Maintain original hold: '+name),q(.40,towardA,towardD,grip,'Defender reaches for rope'),q(.66,backA,backD,grip,'Drag opponent back towards centre'),q(.85,endA,endD,grip,'Hold remains locked')];
+ }
+ const escapeDir=d.face||1,side=a.x<=d.x?1:-1,twistA=copy(a),twistD=copy(d);
+ const profile=crab?'Turn hips under crab':crossed?'Uncross trapped legs':leg?'Rotate through leg grip':scissors?'Turn shoulder through leg trap':arm?'Roll trapped shoulder through':rear?'Peel grip and turn inwards':elevated?'Lower from elevated stretch':back?'Roll underneath pressure':'Roll through pressure';
+ twistA.z=0;twistD.z=elevated?5:0;twistD.rot=(rear?-1:1)*escapeDir*(crossed?45:crab?25:arm?30:40);
+ twistD.angles=twistD.angles.map((v,i)=>mix(v,P.sideDown[i],elevated?.55:.38));
+ if(leg){twistD.angles[5]=crab?-54:-70;twistD.angles[6]=crossed?85:55;twistD.angles[7]=crossed?-45:-78;twistD.angles[8]=crab?35:12;}
+ else if(arm){twistD.angles[1]=-88;twistD.angles[2]=scissors?35:65;twistD.angles[3]=scissors?100:45;}
+ else {twistD.angles[1]=-105;twistD.angles[2]=58;twistD.angles[3]=65;twistD.angles[4]=-75;}
+ const turn=shift(twistD,side*(leg?5:3),rear?-6:4),anchor=shift(twistA,-side*3,0);
+ // These holds lose the grip during the roll, not after it: do not
+ // artificially stretch the attacker's arms to keep a released limb.
+ const earlyRelease=['sm_sleeper','sm_ankle_lock','sm_muffler','sm_lion_tamer'].includes(id);
+ const clearD=atPose(shift(turn,side*(crab?18:leg?14:10),scissors?7:0),'sideDown'),clearA=atPose(shift(anchor,-side*7,0),crab?'halfKneel':rear?'seated':'kneel');
+ const riseD=atPose(shift(clearD,side*5,0),'halfKneel'),riseA=atPose(shift(clearA,-side*7,0),'guard');
+ const endA=atPose(riseA,'guard'),endD=atPose(riseD,'guard');endA.face=side;endD.face=-side;
+ return [q(.18,a,d,grip,'Caught in '+name),q(.36,anchor,turn,earlyRelease?'':grip,profile,earlyRelease?'d':'a'),q(.52,clearA,clearD,'','Break '+name+' grip','d'),q(.70,riseA,riseD,'','Plant hand and rise','d'),q(.88,fix(endA),fix(endD),'','Both back on feet','d')];
+}
 function defensiveFrames(n){
  const frames=familyDefenceFrames(n),kind=defenceType(n);
- if(kind==='suplex'||kind==='power'||kind==='neck')return frames;
+ if(kind==='suplex'||kind==='power'||kind==='neck'||kind==='submission')return frames;
  // Submission/rest reversals start inside the attempted hold, locked.
  const held=['submission','rest'].includes(kind)&&n.counterOf;
  if(!held&&!['suplex','neck','power','power-escape','corner','corner-escape','running','lucha','ground','chain-escape','pin-reversal','comeback-cutoff','heel-reversal','sprawl'].includes(kind))return frames;
@@ -1239,7 +1283,8 @@ function familyDefenceFrames(n){
   const setup=/arguing|mid-pose|begging/.test(line)?'celebrate':/fake|spring up/.test(line)?'halfKneel':'grab';
   return [q(.18,a(setup),d('guard'),'','Illegal tactic attempt','a'),q(.40,a('sell'),d('wrist'),'wrist','Defender breaks tactic'),{...q(.62,r(-8,'sell'),d(pose),'strike','Defender answers'),contactClip:strike},q(.85,r(-24,'sell'),guardD,'','Defender takes control')];
  }
- if(kind==='submission'||kind==='rest'){
+ if(kind==='submission')return submissionDefenceFrames(n);
+ if(kind==='rest'){
   if(block){
    const original=A[n.blockOf],desc=descriptor(original),hold=core(desc.clip,desc.grip).at(-1),grip=hold.contact||desc.grip||'ground-back';
    if(n.id==='sm_rear_naked_blk')hold.d.angles=P.seated.slice();
@@ -1636,6 +1681,10 @@ function groundChoreo(anim){
  const n=anim.to;if(!n)return anim;
  const start=anim.seq[0],old=anim.groundSource||anim.seq.slice(1);anim.groundSource=old;
  const authored=old.map(q=>({...q,a:copy(q.a),d:copy(q.d)})),first=start.a,second=start.d;
+ if(anim.liveHandover&&defenceType(n)==='submission'&&arenaZone(first)==='ring'&&arenaZone(second)==='ring'){
+  const phases=submissionDefenceFrames(n,start),last=phases.at(-1);
+  anim.seq=[start,...phases,{...last,t:1,a:copy(last.a),d:copy(last.d)}];anim.groundEnd=true;return anim;
+ }
  if(arenaZone(first)==='ring'&&arenaZone(second)==='ring'&&['cleanBreak','cornerBreak','ropeBreak','taunt','crowdPose'].includes(anim.desc.clip)){
   const clip=anim.desc.clip,personality=clip==='taunt'||clip==='crowdPose';
   anim.seq=[start,...(personality?personalityFrames(clip,first,second):breakFrames(clip,first,second,start.contact||''))];anim.groundEnd=true;return anim;
