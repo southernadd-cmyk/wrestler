@@ -183,3 +183,15 @@
  #tv.beta-preview.is-decision .beta-bezel,#tv.beta-preview.is-after .beta-bezel{width:min(100%,calc(clamp(65px,15dvh,115px)*1.765 + 10px))}
  .beta-broadcast-foot{font-size:10px}
 }
+
+/* A very short viewport can scroll only the central workspace; never
+   overlay or squeeze the controls to zero height. */
+@media(max-width:899px) and (orientation:portrait){
+ .beta-workspace{grid-template-rows:auto minmax(150px,1fr)}
+}
+@media(max-width:899px) and (orientation:landscape) and (min-width:560px){
+ .beta-dock{display:grid;grid-template-columns:76px minmax(0,1fr);gap:4px}
+ .beta-dock-head{display:block;margin:0}
+ .beta-dock-head h3{display:none}
+ .beta-dock-head span{font-size:12px}
+}
