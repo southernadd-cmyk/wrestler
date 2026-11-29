@@ -1049,13 +1049,15 @@ function defensiveFrames(n){
  const frames=familyDefenceFrames(n),kind=defenceType(n);
  // Submission/rest reversals start inside the attempted hold, locked.
  const held=['submission','rest'].includes(kind)&&n.counterOf;
- if(!held&&!['suplex','neck','power','power-escape','corner','corner-escape','running','lucha','ground','chain-escape','pin-reversal','comeback-cutoff'].includes(kind))return frames;
+ if(!held&&!['suplex','neck','power','power-escape','corner','corner-escape','running','lucha','ground','chain-escape','pin-reversal','comeback-cutoff','heel-reversal','sprawl'].includes(kind))return frames;
  const orig=A[n.blockOf||n.counterOf],desc=orig&&descriptor(orig);
  let setup=null;try{const fr=desc&&core(desc.clip,desc.grip)||[];setup=held?fr.at(-1):fr.find(f=>f.t<=.34);}catch(_){}
  if(!setup)return frames;
  const name=(orig.name||'move').toLowerCase(),open={...frames[0],a:copy(setup.a),d:copy(setup.d),contact:setup.contact||desc.grip||frames[0].contact,stage:(held?'Caught in ':'Attempt ')+name,owner:held?'a':frames[0].owner};
  // Keep the shared grip where the move's own setup would not hold contact.
  if(open.contact&&resolveFrame(open,'defence:'+n.id).residual>2)return frames;
+ // Keep the shared opening where a non-running setup is far from the next frame (ropes, apron, floor).
+ const nx=frames[1];if(kind!=='running'&&nx&&Math.max(Math.abs(open.a.x-nx.a.x),Math.abs(open.d.x-nx.d.x))>80)return frames;
  return [open,...frames.slice(1)];
 }
 function familyDefenceFrames(n){
