@@ -451,3 +451,26 @@ console.log('PASS pre-match integration: '+bouts+' matched generated-sheet bouts
  const legacy=JSON.parse(JSON.stringify(baseline));legacy.sheet.entrance=[worker.short+' walks out holding a length of chain and does nothing with it.'];
  assert.equal(create(legacy).entranceProps.w.kind,'chain');
 }
+
+// Scripted entrance outcomes are staged on the correct side, without new RNG.
+{
+ const baseline=signed('story',8,'win_clean','scripted-entrance-baseline'),normal=play(create(baseline,12171));
+ for(const [side,kind,ok,line] of [
+  ['w','rope_descent',true,worker.short+' slides down the PE climbing rope from the balcony and lands in a perfect roll at ringside.'],
+  ['f','abseil',false,opponent.short+' gets halfway down the climbing wall and the rope locks.'],
+  ['w','encore',false,worker.short+' enters, bows grandly and exits to await an encore. Nobody calls for one.'],
+  ['f','diagonal',true,opponent.short+' cuts across the hall at exactly forty-one degrees.'],
+  ['w','scooter',false,worker.short+' enters on a mobility scooter. The battery gives out halfway down the aisle.'],
+  ['w','stars',true,worker.short+' walks out under a ceiling of colander stars.']
+ ]){
+  const data=JSON.parse(JSON.stringify(baseline));data.sheet.flags={...data.sheet.flags,entranceStunt:{side,ok,line}};data.sheet.entrance=[line];
+  const m=play(create(data,12171));
+  assert.equal(m.entranceScripts[side].kind,kind);
+  assert.equal(m.entranceScripts[side].ok,ok);
+  const cue=m.log.find(l=>l.text.includes(line));
+  assert.ok(cue&&cue.text.startsWith(side==='w'?'Here comes '+worker.name+'.':opponent.name+' comes out first.'));
+  assert.equal(m.log.filter(l=>l.text.includes(line)).length,1);
+  assert.deepEqual(m.graph.events,normal.graph.events);
+  assert.equal(m.final.finishRoute,normal.final.finishRoute);
+ }
+}

@@ -1617,7 +1617,7 @@ function outsideChoreo(anim,event=null,lead=anim.lead){
    const counterA=A(crowd?329:apron?230:268,y,'sell'),counterD=D(crowd?319:apron?253:256,clearY,defend);
    const crash=A(crowd?292:306,y,crashPose,0,tilt*side);
    seq=[Ff(.13,entering,setD,'','Approach contested position'),
-    Ff(.28,setA,setD,'','Prepare attempted ringside move'),
+    Ff(.28,setA,setD,'','Prepare '+(G.A[moveId]?.name||'ringside move').toLowerCase()),
     Ff(.45,counterA,counterD,'',label,'d'),
     Ff(.63,A(crowd?310:290,y,'fall',crowd?22:apron?8:3,tilt*side*.5),D(crowd?316:268,clearY,'grab'),'','Defender turns attacker towards rail','d'),
     {...Ff(.77,crash,D(crowd?305:276,clearY,'guard'),'',crowd?'Landing back on ringside floor':'Barricade impact','d'),aerialImpact:{kind:'landing',victim:'a',power:crowd?.85:.76}},
@@ -1630,7 +1630,8 @@ function outsideChoreo(anim,event=null,lead=anim.lead){
   const apron=/apron_senton|cannonball/.test(moveId),back=spin<-100;
   const load=A(apron?213:150,depth,'ropeCrouch',0);load.face=back?-side:side;
   for(let i=1;i<=4;i++)load.angles[i]=P[fly][i];
-  const ready=A(apron?213:85,depth,apron?'ropeBalance':'run');
+  // Bigger dives take a longer run-up; the plant leans into the dive's rotation.
+  const ready=A(apron?213:Math.round(110-35*height),depth,apron?'ropeBalance':'run'),lean=clamp(spin/360,-1,1)*-12,diveName=(G.A[moveId]?.name||'dive').toLowerCase();
   const recipient=D(270,depth,'guard'),clear=D(267,depth+(depth>295?-48:48),'guard');
   // A stopped dive ends on the engine's declared surface via an ordinary
   // descent, never via an offensive flight. The graph currently places both
@@ -1638,7 +1639,7 @@ function outsideChoreo(anim,event=null,lead=anim.lead){
   if(blocked){
    const safe=rigAt(loc.a,0),step=A(213,depth,'tuck',2),lower=A(245,depth,'halfKneel');
    const checked=copy(load);checked.angles[0]=clamp(checked.angles[0],-15,25);
-   seq=[Ff(.18,ready,recipient,'','Approach '+(moveId.replace(/^dv_/,'').replaceAll('_',' '))),
+   seq=[Ff(.18,ready,recipient,'','Approach for '+diveName),
     Ff(.38,checked,clear,'','Opponent moves clear; no dive'),
     Ff(.59,loc.a==='ring'?A(175,depth,'guard'):step,clear,'','Lower beneath ropes'),
     Ff(.80,loc.a==='floor'?lower:loc.a==='apron'?A(213,depth,'halfKneel'):safe,clear,'','Step down without attacking')];
@@ -1649,10 +1650,11 @@ function outsideChoreo(anim,event=null,lead=anim.lead){
    const peak=(/suicide/.test(moveId)?13:29)*height;
    const crash=A(306,depth,crashPose,0,tilt*side);
    const recovery=A(300,depth,sell,0,tilt*side*.35);
-   const launch=A(apron?213:150,depth,'ropeCrouch');launch.face=back?-side:side;
+   const launch=A(apron?213:150,depth,'ropeCrouch',0,lean*side);launch.face=back?-side:side;
+   for(let i=1;i<=4;i++)launch.angles[i]=P[fly][i];
    const airborne=(offset,z,pose,rot)=>at(offset,depth,pose,back?-side:side,z,rot);
-   seq=[Ff(.16,ready,recipient,'','Approach launch point'),
-    Ff(.34,launch,recipient,'','Plant for '+(moveId.replace(/^dv_/,'').replaceAll('_',' '))),
+   seq=[Ff(.16,ready,recipient,'','Approach for '+diveName),
+    Ff(.34,launch,recipient,'','Plant for '+diveName),
     Ff(.50,airborne(220,peak*.82,fly,spin*.35),clear,'','Defender steps aside'),
     Ff(.64,airborne(264,peak,fly,spin*.68),clear,'','Missed dive trajectory'),
     Ff(.75,airborne(291,6,hit,spin),clear,'','Target is clear'),
