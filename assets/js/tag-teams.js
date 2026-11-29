@@ -1,5 +1,8 @@
 /* Tag teams TT1: persistent partnerships. Match bookings and psychology follow in later stages. */
 (function(root){'use strict';
+ // Off unless a build opts in (window.OfficeFeatures.tagTeams). Every career hook
+ // reaches these modules through optional calls, so an unregistered module is inert.
+ if(!root.OfficeFeatures?.tagTeams)return;
  const current=t=>t.status==='active'||t.status==='paused';
  const at=s=>(s.season-1)*16+s.week;
  const pair=ids=>ids.slice().sort().join('|');

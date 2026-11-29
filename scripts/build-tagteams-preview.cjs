@@ -13,6 +13,30 @@ fs.rmSync(out,{recursive:true,force:true});fs.mkdirSync(out);
 for(const p of ['index.html','favicon.ico','assets','switch','ring-animation-lab.html','beta-vision-preview.html','tools']){
  if(fs.existsSync(path.join(root,p)))fs.cpSync(path.join(root,p),path.join(out,p),{recursive:true});
 }
+// The repository's entry pages are the live pages: tag modules are loaded but
+// switched off. Only this packaged copy opts in, gets its own save namespace and
+// title, and loads the browser-only tag screens and the broadcast renderer.
+function inject(p,edits){
+ const file=path.join(out,p);let html=fs.readFileSync(file,'utf8');
+ for(const [anchor,add,where] of edits){
+  if(html.split(anchor).length!==2)throw Error(p+': expected exactly one '+JSON.stringify(anchor));
+  html=html.replace(anchor,where==='before'?add+anchor:anchor+add);
+ }
+ fs.writeFileSync(file,html);
+}
+const nl=fs.readFileSync(path.join(out,'index.html'),'utf8').includes('\r\n')?'\r\n':'\n';
+const lines=xs=>xs.map(x=>x+nl).join('');
+inject('index.html',[
+ // The preview flag must run before the deferred tag modules check it.
+ ['<title>The Office — Wrestling Management</title>',nl+lines(['<meta name="robots" content="noindex,nofollow">','<script src="assets/js/tagteams-preview.js"></script>']).trimEnd(),'after'],
+ ['</head>',lines(['<link rel="stylesheet" href="assets/css/tag-teams.css">','<link rel="stylesheet" href="assets/css/tag-match.css">']),'before'],
+ ['<script src="assets/js/ui.js',lines(['ring-entrance-music.js','ring-portrait-sample.js','lab-audio.js','lab-render.js','tag-match-ui.js','tag-circuit-ui.js','tag-teams-ui.js'].map(f=>'<script src="assets/js/'+f+'" defer></script>')),'before']
+]);
+inject('switch/index.html',[["<script>window.OfficeCareerEdition='switch';</script>",nl+'<script src="assets/js/tagteams-preview.js"></script>','after']]);
+for(const [p,need] of [['index.html',['tagteams-preview.js','tag-teams-ui.js','lab-render.js','noindex']],['switch/index.html',['tagteams-preview.js']]]){
+ const html=fs.readFileSync(path.join(out,p),'utf8');
+ for(const n of need)if(!html.includes(n))throw Error(p+' preview injection missing '+n);
+}
 for(const p of ['index.html','switch/index.html','ring-animation-lab.html']){
  const html=fs.readFileSync(path.join(out,p),'utf8');
  const assets=[...html.matchAll(/(?:src|href)="([^"]+)"/g)].map(x=>x[1].split('?')[0])

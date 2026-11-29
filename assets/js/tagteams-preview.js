@@ -1,5 +1,6 @@
 /* Loaded only by the tagteams branch's entry points. */
 window.OfficePreviewNamespace='tagteams';
+window.OfficeFeatures=Object.assign(window.OfficeFeatures||{},{tagTeams:true});
 window.addEventListener('DOMContentLoaded',()=>{
  document.title='The Office — Tag teams test build';
  const logo=document.querySelector('#app .logo');

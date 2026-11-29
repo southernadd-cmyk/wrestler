@@ -1,7 +1,7 @@
 'use strict';
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
 const {engine,check}=require('./_world.cjs');
-const boot=seed=>{const {root}=engine(seed);root.OfficeGame.fresh();root.OfficeGame.S.cash=100000;return root;};
+const boot=seed=>{const {root}=engine(seed,null,{features:{tagTeams:true}});root.OfficeGame.fresh();root.OfficeGame.S.cash=100000;return root;};
 const json=x=>JSON.parse(JSON.stringify(x));
 const signature=matches=>JSON.stringify(matches.map(m=>[m.id,m.pid,m.a,m.b,m.winner,m.title,m.participants]).sort());
 {
@@ -57,4 +57,14 @@ for(const seed of [17,43,91]){
  }
  assert.ok(played>=30,'viable tag field across more than a season');
  console.log('PASS 24-week seed '+seed+': '+played+' tag bouts; no duplicate workers or invalid ownership');
+}
+{
+ // The live site loads the tag modules with the switch off: nothing registers and a
+ // career never gains tag state, so singles behaviour is exactly main's.
+ const {root:r}=engine(43);r.OfficeGame.fresh();const s=r.OfficeGame.S;
+ for(const k of ['OfficeTagTeams','OfficeTagCircuit','OfficeTagMatch','OfficeTagBookings'])assert.equal(r[k],undefined,k+' must not register with the switch off');
+ for(let i=0;i<4;i++)r.OfficeGame.endWeek();
+ assert.equal(s.tagTeams,undefined);assert.equal(s.tagCircuit,undefined);assert.equal(s.tagBookings,undefined);
+ assert.ok(!(s.territory.lastResults?.tagMatches||[]).length,'no tag bouts on the live circuit');
+ console.log('PASS switch off: no tag modules, state or circuit bouts after four weeks');
 }

@@ -1,6 +1,9 @@
 /* Tag circuit: rival partnerships, two promotion ladders and weekly circuit bouts.
    Aggregate simulation follows the existing off-screen circuit; no invented move commentary. */
 (function(root){'use strict';
+ // Off unless a build opts in (window.OfficeFeatures.tagTeams). Every career hook
+ // reaches these modules through optional calls, so an unregistered module is inert.
+ if(!root.OfficeFeatures?.tagTeams)return;
  const G=root.OfficeGame,D=root.OfficeData,T=root.OfficeTagTeams,B=root.OfficeBooking;
  const PROMOTIONS=Object.freeze(['dock','pulse']);
  const ART={dock:'dockside',pulse:'pulse-underground',crown:'north-crown',union:'grand-union'};

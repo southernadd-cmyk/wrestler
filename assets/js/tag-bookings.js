@@ -1,6 +1,9 @@
 /* Player tag contracts live beside singles contracts. Every availability check
    reserves all four people; results/checkpoints use the same career save. */
 (function(root){'use strict';
+ // Off unless a build opts in (window.OfficeFeatures.tagTeams). Every career hook
+ // reaches these modules through optional calls, so an unregistered module is inert.
+ if(!root.OfficeFeatures?.tagTeams)return;
  const G=root.OfficeGame,D=root.OfficeData,C=root.OfficeTagCircuit,T=root.OfficeTagTeams,E=root.OfficeTagMatch;
  const abs=s=>(s.season-1)*16+s.week;
  const copy=x=>JSON.parse(JSON.stringify(x));

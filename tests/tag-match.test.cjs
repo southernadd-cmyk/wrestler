@@ -2,7 +2,7 @@
 const assert=require('node:assert/strict');
 const {engine,check}=require('./_world.cjs');
 const json=x=>JSON.parse(JSON.stringify(x));
-function boot(seed=43){const {root:r}=engine(seed);r.OfficeGame.fresh();r.OfficeGame.S.cash=100000;return r;}
+function boot(seed=43){const {root:r}=engine(seed,null,{features:{tagTeams:true}});r.OfficeGame.fresh();r.OfficeGame.S.cash=100000;return r;}
 function fixture(r,seed=901){
  const s=r.OfficeGame.S,[a,b]=s.tagTeams.teams;
  return {cid:'fixture',seed,p:json(s.promoters[0]),slot:'mid',minutes:10,finish:'win_clean',

@@ -1,5 +1,8 @@
 /* Promotion-specific tag pyramids, title holders, real circuit cards and results. */
 (function(root){'use strict';
+ // Off unless a build opts in (window.OfficeFeatures.tagTeams). Every career hook
+ // reaches these modules through optional calls, so an unregistered module is inert.
+ if(!root.OfficeFeatures?.tagTeams)return;
  const C=root.OfficeTagCircuit,D=root.OfficeData;
  const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
  const period=n=>'S'+(Math.floor((n-1)/16)+1)+' W'+(((n-1)%16)+1);

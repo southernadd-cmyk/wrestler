@@ -1,7 +1,7 @@
 'use strict';
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
 const model=fs.readFileSync(path.join(__dirname,'../assets/js/tag-teams.js'),'utf8');
-const root={};vm.runInNewContext(model,{window:root});
+const root={OfficeFeatures:{tagTeams:true}};vm.runInNewContext(model,{window:root});
 const T=root.OfficeTagTeams;
 const fixture=()=>({season:1,week:1,cash:2250,roster:[
  {id:'a',name:'A',short:'A',division:'men',injury:3},
@@ -48,7 +48,7 @@ const fixture=()=>({season:1,week:1,cash:2250,roster:[
  const {core}=require('./_source.cjs'),values=new Map();
  const store={getItem:k=>values.get(k)||null,setItem:(k,v)=>values.set(k,String(v)),removeItem:k=>values.delete(k)};
  const boot=preview=>{
-  const w={addEventListener(){},...(preview?{OfficePreviewNamespace:'tagteams'}:{})};
+  const w={addEventListener(){},OfficeFeatures:{tagTeams:true},...(preview?{OfficePreviewNamespace:'tagteams'}:{})};
   vm.runInNewContext(core,{window:w,localStorage:store,Date,Math,JSON,console});return w;
  };
  const normal=boot(false);normal.OfficeGame.fresh();
@@ -69,7 +69,7 @@ const fixture=()=>({season:1,week:1,cash:2250,roster:[
  console.log('PASS real career persistence, import, release and isolation from a live save on the same origin');
 }
 {
- const uiRoot={OfficeTagTeams:T,OfficeData:{findWrestler:()=>null}};
+ const uiRoot={OfficeFeatures:{tagTeams:true},OfficeTagTeams:T,OfficeData:{findWrestler:()=>null}};
  vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../assets/js/tag-teams-ui.js'),'utf8'),{window:uiRoot});
  const s=fixture();T.create(s,'a','b','<script>');const html=uiRoot.OfficeTagTeamsUI.view(s);
  assert.ok(html.includes('data-tt-form="create"'));assert.ok(html.includes('data-tt-form="rename"'));

@@ -269,7 +269,7 @@ const NAV=[
  ['Bookings',[['offers','Offers'],['fixtures','Fixtures']]],
  ['Territory',[['pyramid','Card ladder'],['tagpyramid','Tag divisions'],['sheets','Booking sheets'],['promoters','Promoters'],['rivalries','Rivalries'],['results','Results'],['ringfax','Ringfax']]],
  ['Game',[['game','Settings & saves']]]
-];
+].map(([group,items])=>[group,window.OfficeTagTeams?items:items.filter(([id])=>id!=='tagteams'&&id!=='tagpyramid')]);
 const SECTION_OF={profile:'squad',record:'promoters',tagmatch:'tagteams',tagpyramid:'pyramid'};
 const PHONE_WIDTH=720;
 const phoneLayout=()=>innerWidth<=PHONE_WIDTH;

@@ -2,6 +2,9 @@
    Only the legal pair enters that graph. A tag is an explicit corner approach
    and witnessed contact; health belongs to a wrestler, never to a team slot. */
 (function(root){'use strict';
+ // Off unless a build opts in (window.OfficeFeatures.tagTeams). Every career hook
+ // reaches these modules through optional calls, so an unregistered module is inert.
+ if(!root.OfficeFeatures?.tagTeams)return;
  const E=root.OfficeMatch,Graph=E.GRAPH;
  const clone=x=>x==null?x:JSON.parse(JSON.stringify(x));
  const clamp=(n,a=0,b=100)=>Math.max(a,Math.min(b,n));
