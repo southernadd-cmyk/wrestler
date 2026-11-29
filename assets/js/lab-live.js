@@ -1430,6 +1430,7 @@ function backdrop(now,mood=null,env=null){
  label(v.short,center[0],center[1]+3,shade(p.matHi,-46),v.short.length>14?9:13);
  label(v.short,240,bl[1]+12,v.light,10);
  for(let x=bl[0]+6;x<br[0]-5;x+=12)line(x,bl[1]+3,x,bl[1]+15,shade(p.skirt,-8));
+ rig.paintRingShadows();
  // Steps actually align with the existing engine's entrance route.
  for(let z=0;z<3;z++){const bump=environmentVisual?.steps||0;faceRect(248+z*8+bump,390,279+bump,428-z*8,['#65707e','#89949b','#acb4b6'][z],z*3);}
  // Back and side ropes. Front ropes are layered over the athletes.
@@ -1521,15 +1522,14 @@ function officialView(now,frame,resolved){
  return {x:refTrack.x,y:refTrack.y,face:(refSignal?.kind==='finish_distracted'?point(720,175)[0]:distracted?.visible?point(distracted.x,distracted.y)[0]:kind==='dq_warning'?a.shoulder.x:d.shoulder.x)>=refTrack.x?1:-1,kind,count,slap,check:kind==='watch'?false:check,outside};
 }
 function refWhistle(frame){if(!['brief','trust','three','confused','steer'].includes(ringVisual.ref))return;const h=frame.head;line(h.x-2,h.y+5,h.x+2,h.y+10,'#292e35');rect(h.x+1,h.y+9,3,2,'#d9e1e3');}
-function drawOfficial(v){
- const frame=rig.refereeSignalPose(v);rig.referee(frame);refWhistle(frame);
+function drawOfficial(v,frame=rig.refereeSignalPose(v)){
+ rig.referee(frame,{shadow:false});refWhistle(frame);
  const {x,y,kind,count}=v;
  if((kind==='pin'||kind==='floorCount'||kind==='dq_warning')&&count){rect(x-10,y-43,20,11,'#14223c');label(String(count),x,y-35,'#f1ce76',9);}
 }
-function drawCorner(a,now){
- const sk=presentationPose(a,now);
- if(a.manager)rig.manager(sk,a.look);
- else rig.wrestler(sk,a.teamSide,a.look,a.name,{talk:false});
+function drawCorner(a,now,sk=presentationPose(a,now)){
+ if(a.manager)rig.manager(sk,a.look,{shadow:false});
+ else rig.wrestler(sk,a.teamSide,a.look,a.name,{talk:false,shadow:false});
 }
 // Prop art is kept outside the authored wrestling rig. Every object follows
 // the entrance actor or a fixed ringside location, never a graph participant.
@@ -1637,13 +1637,12 @@ function paintPersistentEntranceProps(){
   else entranceObject(q.kind,p[0],p[1],q.ok);
  }
 }
-function actor(a,now){
- if(!a.visible)return;
- if(a.teamSide){drawCorner(a,now);return;}
- const frame=presentationPose(a,now);
- if(a.side==='ref'){rig.referee(frame);refWhistle(frame);return;}
+function actor(a,now,frame){
+ if(!a.visible||!frame)return;
+ if(a.teamSide){drawCorner(a,now,frame);return;}
+ if(a.side==='ref'){rig.referee(frame,{shadow:false});refWhistle(frame);return;}
  if(a.spectator){
- rig.manager(frame,a.look);const h=frame.head,hand=frame.arms[1][2];
+ rig.manager(frame,a.look,{shadow:false});const h=frame.head,hand=frame.arms[1][2];
  if(a.side==='crowd_heckler'&&a.pose!=='down'){rect(h.x-5,h.y-8,10,5,'#687caa');rect(h.x-2,h.y-11,4,4,'#d7d5d0');}
  if(a.side==='crowd_nan'){rect(h.x-5,h.y-8,10,3,'#d2d0cb');rect(h.x-5,h.y-5,2,6,'#d2d0cb');rect(h.x+3,h.y-5,2,6,'#d2d0cb');}
  if(a.prop==='sign'){const x=hand.x+(a.pose==='point'?-8:0),y=hand.y-5;rect(x-9,y-5,18,10,'#e8e1bd');label((M?.w?.short||'GO').slice(0,7),x,y+2,'#403a34',6);}
@@ -1651,7 +1650,7 @@ function actor(a,now){
  if(a.security){rect(h.x+12,h.y+5,7,17,'#343c47');rect(h.x+13,h.y-1,5,6,'#c2a080');}
  return;
 }
- paintMatchWrestler(frame,a.side,a.look,M?.[a.side]?.name||M?.[a.side]?.short||a.side,{talk:a.pose==='talk'||a.pose.startsWith('mic')});
+ paintMatchWrestler(frame,a.side,a.look,M?.[a.side]?.name||M?.[a.side]?.short||a.side,{talk:a.pose==='talk'||a.pose.startsWith('mic'),shadow:false});
  paintEntranceExtras(a,frame,now);
 }
 function updateActor(a,now){
@@ -1803,15 +1802,23 @@ function draw(now){
  if(active&&!paused&&!waiting&&sfx.enabled)sfx.mixCrowd(crowdMix(audience,mood,clock),clock);
  const arr=Object.values(world).sort((a,b)=>a.y-b.y);
  const behind=a=>a.y<ring.t,inside=a=>a.y>=ring.t&&a.y<=ring.b+4&&a.x>=ring.l-8&&a.x<=ring.r+8;
- if(!(mode==='live'&&rigAnim))for(const a of arr.filter(behind))actor(a,clock);
- else for(const a of arr.filter(a=>(a.teamSide||a.spectator)&&behind(a)))actor(a,clock);
+ // Resolve each presentation pose once: handovers and gait state are shared
+ // by the ground pass and the existing depth-sorted actor pass.
+ const graphActive=mode==='live'&&rigAnim;
+ const poses=new Map();
+ for(const a of arr){if(!a.visible||(graphActive&&!a.teamSide&&!a.spectator))continue;const s=presentationPose(a,clock);poses.set(a,s);rig.paintContactShadow(s,a.look);}
+ const officialPose=graphActive?rig.refereeSignalPose(official):null;
+ if(graphActive){rig.paintContactShadow(graphResolved.a,world[rigLead].look);rig.paintContactShadow(graphResolved.d,world[rigLead==='w'?'f':'w'].look);rig.paintContactShadow(officialPose);}
+ const paintActor=a=>actor(a,clock,poses.get(a));
+ if(!(mode==='live'&&rigAnim))for(const a of arr.filter(behind))paintActor(a);
+ else for(const a of arr.filter(a=>(a.teamSide||a.spectator)&&behind(a)))paintActor(a);
  if(mode==='live'&&rigAnim){
  const frame=graphFrame,resolved=graphResolved,items=[{s:resolved.a,side:rigLead},{s:resolved.d,side:rigLead==='w'?'f':'w'}].sort((a,b)=>a.s.ground.y-b.s.ground.y);
- const ref=official,paint=q=>q.ref?drawOfficial(q.ref):(paintMatchWrestler(q.s,q.side,world[q.side].look,M[q.side].name||M[q.side].short),M.entranceProps?.[q.side]?.kind==='badger'&&M.entranceProps[q.side].persist&&M.t<120&&entranceObject('badger',q.s.head.x,q.s.head.y+4,false));
+ const ref=official,paint=q=>q.ref?drawOfficial(q.ref,officialPose):(paintMatchWrestler(q.s,q.side,world[q.side].look,M[q.side].name||M[q.side].short,{shadow:false}),M.entranceProps?.[q.side]?.kind==='badger'&&M.entranceProps[q.side].persist&&M.t<120&&entranceObject('badger',q.s.head.x,q.s.head.y+4,false));
  items.push({ref,s:{ground:{x:ref.x,y:ref.y}}});items.sort((a,b)=>a.s.ground.y-b.s.ground.y);
  const inRing=q=>q.ref?!q.ref.outside:rig.arenaZone(q.s.r)==='ring';
- for(const q of items.filter(inRing))paint(q);rig.paintImpactFX(fx,'ring');frontRopes();for(const q of items.filter(q=>!inRing(q)))paint(q);rig.paintImpactFX(fx,'outside');for(const a of arr.filter(a=>(a.teamSide||a.spectator)&&!behind(a)))actor(a,clock);
- }else{for(const a of arr.filter(inside))actor(a,clock);frontRopes();for(const a of arr.filter(a=>!behind(a)&&!inside(a)))actor(a,clock);}
+ for(const q of items.filter(inRing))paint(q);rig.paintImpactFX(fx,'ring');frontRopes();for(const q of items.filter(q=>!inRing(q)))paint(q);rig.paintImpactFX(fx,'outside');for(const a of arr.filter(a=>(a.teamSide||a.spectator)&&!behind(a)))paintActor(a);
+ }else{for(const a of arr.filter(inside))paintActor(a);frontRopes();for(const a of arr.filter(a=>!behind(a)&&!inside(a)))paintActor(a);}
  paintStipObjects(clock,graphResolved,true);
  paintPersistentEntranceProps();
  if(speech&&world[speech.side].visible&&!world[speech.side].leaving){const a=world[speech.side],p=point(a.x,a.y);const x=Math.max(78,Math.min(298,p[0]-52)),y=Math.max(50,p[1]-59);rect(x,y,104,14,'#14223c');rect(x,y,104,1,'#f1ce76');label(M[speech.side].short+' SPEAKS',x+52,y+10,'#f1ce76',8);}
