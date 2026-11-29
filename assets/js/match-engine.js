@@ -360,7 +360,16 @@ function liveObedienceDelta(M,id){
  function startingStamina(worker,adjust=0){
   return clamp(100-(Number.isFinite(worker?.fatigue)?worker.fatigue:0)*.7+adjust);
  }
- function create(o){
+ // Gear and knock choices are presentation state, separate from new match injuries.
+function gearPlan(o){
+ const s=o.sheet,flags=s?.flags||{},choice=id=>s?.decided?.findLast(d=>d.situation===id)?.id,lines=s?.entrance||[];
+ const gear=flags.gearChoice||(lines.some(l=>l.includes('spare gear, which is two sizes too small'))?'borrow_tight':lines.some(l=>l.includes('spare gear. It says'))?'borrow':choice('gear'));
+ const knock=flags.knockChoice||choice('still_hurting')||choice('hurt');
+ const brown={};for(const side of ['w','f'])if(lines.some(l=>l.startsWith(o[side].short+' comes out in the brown trunks')))brown[side]=true;
+ return {gear:gear||null,contrast:flags.gearContrast||choice('same_gear')||null,knock:knock||null,part:flags.knockPart||(knock?'lower back':null),brown};
+}
+function create(o){
+ const gear=gearPlan(o);
  const r=mulberry(o.seed||Date.now());
  const w=o.w,f=o.f,p=o.p,plan=D.PLANS[o.plan.game]||D.PLANS.story,slot=D.SLOTS[o.slot]||D.SLOTS.mid;
  const ego=w.ego,talk=o.plan.talk||'none',leash=o.plan.leash||'script',prep=o.preparation||{};
@@ -389,7 +398,10 @@ function liveObedienceDelta(M,id){
   queue:[],log:[],done:false,hints:{},reaction:reactions,prep:prep};
  M.lightingPlan=lightingPlan(o);
  M.ringPlan=ringPlan(o);
+ M.gearPlan=gear;
  M.story=Psy.make(M);
+ if(gear.knock==='sell')M.story.target=gear.part==='left hamstring'?'left knee':gear.part;
+ if(gear.knock==='around'||gear.knock==='rest')M.riskMul*=.7;
  if(o.sheet?.signed)M.sheet=JSON.parse(JSON.stringify(o.sheet));
  Graph.init(M);
  root.OfficeSheets?.DIRECTOR?.init(M);
@@ -751,6 +763,12 @@ function ringIntroductions(M){
  const descriptions={brief:'The stand-in referee has the finish written on his hand. He checks his notes before signalling.',trust:'The promoter’s nephew is officiating tonight, complete with his whistle.',three:'The stand-in holds up three fingers. He has been reminded how a fall is counted.',confused:'The stand-in rehearses the count on his fingers, gets to four and looks baffled. The wrestlers correct him before the bell.',steer:M.w.short+' gestures three fingers to the stand-in referee and talks him through the signals.',timekeeper:'The experienced timekeeper has put on the referee’s shirt. The nephew is at the bell desk instead.',mate:'The opponent’s experienced referee has arrived and is taking charge.'};
  if(descriptions[q.ref])ringBeat(M,'ref',q.ref,descriptions[q.ref]);
 }
+function gearIntroductions(M){
+ const q=M.gearPlan||{},w=M.w.short,f=M.f.short;
+ const knock={around:w+' is carrying a knock to the '+q.part+'. The wrestlers have agreed to work around it.',rest:w+' is still carrying that knock to the '+q.part+'. They are keeping the match on the ground.',sell:w+' is carrying a knock to the '+q.part+'. '+f+' knows which area they have agreed to work.',fine:w+' is carrying a knock to the '+q.part+' and has been told to walk it off.',again:w+' is still carrying the knock to the '+q.part+' from last time. No change to the plan.',strap:w+' has the sore '+q.part+' strapped up tonight.'};
+ if(q.contrast)say(M,q.contrast==='tape'?'Red tape on '+w+'’s wrist is the only way to tell their gear apart.':M[q.contrast].short+' is wearing a spare set after both turned up in the same colour.','story',{at:0});
+ if(knock[q.knock])say(M,knock[q.knock],'story',{at:0,pause:2});
+}
 function entrances(M){
  const fh=M.f.heat,wh=M.w.heat;
  if(M.lightingPlan?.power==='torches')lightingSet(M,'torch','The main lights are unreliable. The crew have set up the borrowed torches around the ring.',0);
@@ -783,6 +801,7 @@ function entrances(M){
  vic(M,M.crowd>=60?'hot':M.crowd<40?'cold':'warm',1,{at:0});
  crowdEntrances(M);
  ringIntroductions(M);
+ gearIntroductions(M);
  const bell=M.ringPlan?.bell;
  const opening=bell==='saucepan'?'The timekeeper strikes the saucepan with a wooden spoon. We’re under way.':bell==='broken_pan'?'The timekeeper strikes the saucepan and its handle comes off. The referee signals to start.':bell==='shout'?'The front row shout “DING”! We’re under way.':`Ding ding. We’re under way at ${M.p.venue}.`;
  say(M,opening,'bell',{at:0,big:true});
@@ -1588,12 +1607,13 @@ FINISH_ROUTES.lose_dq=[
 const FINISH_ROUTE_COUNT=Object.values(FINISH_ROUTES).reduce((n,l)=>n+l.length,0)+2;
 function pickFinishRoute(M){
  const list=FINISH_ROUTES[M.o.finish]||FINISH_ROUTES.win_clean,x=finishContext(M);
+ const cautious=['around','rest'].includes(M.gearPlan?.knock),legal=r=>!(cautious&&r.id==='top_rope')&&r.when(x,M,M.w,M.f);
  const agreed=M.o.sheet?.finishRoute&&list.find(r=>r.id===M.o.sheet.finishRoute);
  // The agreed route is preferred only if its real in-ring preconditions hold.
  // Otherwise choose another legal route to the SAME contracted result.
- if(agreed&&agreed.when(x,M,M.w,M.f)){M.r();return agreed;}
+ if(agreed&&legal(agreed)){M.r();return agreed;}
  if(agreed)M.finishRouteFallbackFrom=agreed.id;
- const ok=list.filter(r=>r.when(x,M,M.w,M.f));
+ const ok=list.filter(legal);
  // Specific routes earn more weight than the default, so the match so far shapes the ending.
  const weights=ok.map((r,i)=>i===0&&ok.length>1?.6:1.2);
  let n=M.r()*weights.reduce((a,b)=>a+b,0);

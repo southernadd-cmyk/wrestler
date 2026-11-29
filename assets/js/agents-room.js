@@ -519,6 +519,7 @@
   if(mine&&rng(st.seed,'daft-own|'+X.id)<2/3)return mine;
   return pool[Math.floor(rng(st.seed,'daft-pool|'+X.id)*pool.length)]||DAFT.stoic;
  }
+ const knockPart=st=>st.thread?.part||({grand:'shoulder',gruff:'left knee',eager:'ankle',stoic:'lower back',precise:'shoulder',earnest:'neck',sermon:'left hamstring',slippery:'lower back'})[voice(st.w)]||'lower back';
  const SITUATIONS=[
   {id:'note',kind:'room',weight:3,when:x=>!!NOTES[x.st.promoter.id],
    open(st){const n=pick(NOTES[st.promoter.id],st.seed,'note');st.note={...n,honour:null};log(st,'agent','A note from '+st.promoter.voice+'. '+n.text);},
@@ -624,11 +625,11 @@
      sermon:'The flesh is weak. Specifically the left hamstring.',slippery:'I’ve got a bad back. I can get a note. A real one this time.'}),'objection');},
    title:'{W} is carrying a knock',ask:'What do you do about it?',
    options(st){
-    const a={spice:-1,crowd:-2},b={flags:{pushThrough:true},crowd:3,heat:2},c={flags:{pushThrough:true},moodW:-5};
+    const part=knockPart(st),a={spice:-1,crowd:-2,flags:{knockChoice:'around',knockPart:part},ban:['aerial','springboard','dive','lucha','superplex']},b={flags:{pushThrough:true,knockChoice:'sell',knockPart:part},crowd:3,heat:2},c={flags:{pushThrough:true,knockChoice:'fine',knockPart:part},moodW:-5};
     return [
      {id:'around',label:'“We’ll work around it.”',hint:'Nothing risky tonight.',fx:a,tags:tagsOf(st,a),run(st){log(st,'w',say(st,'accept',st.w,'hurt'));}},
      {id:'sell',label:'“Sell the injury in the match.”',hint:st.f.short+' goes after it and the crowd can see it is real.',fx:b,tags:tagsOf(st,b),run(st){log(st,'agent','Selling a real injury. Bold. Stupid, but bold.');}},
-     {id:'fine',label:'“You’re fine. Walk it off.”',hint:'Costs nothing. Fixes nothing. It may still hurt next time.',fx:c,tags:[...tagsOf(st,c),'Comes back next time'],run(st){log(st,'w',say(st,'grumble',st.w,'hurt'));carry(st,{sit:'still_hurting',sid:st.w.id});}}];}},
+     {id:'fine',label:'“You’re fine. Walk it off.”',hint:'Costs nothing. Fixes nothing. It may still hurt next time.',fx:c,tags:[...tagsOf(st,c),'Comes back next time'],run(st){log(st,'w',say(st,'grumble',st.w,'hurt'));carry(st,{sit:'still_hurting',sid:st.w.id,part:knockPart(st)});}}];}},
   {id:'daft',kind:'flavour',weight:3,when:()=>true,
    open(st){const score=x=>x.ego-(x.psych||50)*.4+rng(st.seed,'aob'+x.id)*30;st.daftSide=score(st.w)>=score(st.f)?'w':'f';
     log(st,'agent','Any other business? No? Good. Oh. '+nameOf(st,st.daftSide)+' has a hand up.');st.daft=daftFor(st,who(st,st.daftSide));log(st,st.daftSide,st.daft.pitch);},
@@ -645,11 +646,11 @@
    open(st){log(st,'w','Small problem. My gear is in Rotherham.');log(st,'agent','I don’t know why it’s in Rotherham either. I’ve stopped asking.');},
    title:'{W}’s gear is in Rotherham',ask:'What does {W} wrestle in?',
    options(st){
-    const b={crowd:-2,rep:-1,entrance:'{W} comes out in a tracksuit, like a PE teacher who has finally had enough.'},c={cash:-30,crowd:1,entrance:'{W} comes out in aquamarine swimming trunks from the leisure centre vending machine. Nobody mentions it. Everybody is thinking it.'};
+    const b={crowd:-2,rep:-1,flags:{gearChoice:'tracksuit'},entrance:'{W} comes out in a tracksuit, like a PE teacher who has finally had enough.'},c={cash:-30,crowd:1,flags:{gearChoice:'shop'},entrance:'{W} comes out in aquamarine swimming trunks from the leisure centre vending machine. Nobody mentions it. Everybody is thinking it.'};
     return [
      {id:'borrow',label:'“Borrow {F}’s spare.”',hint:'It will have '+st.f.short+'’s name across the back.',tags:['Gamble','Crowd ▲ or ▼'],
-      run(st){if(rng(st.seed,'gear')<.5)apply(st,{crowd:3,entrance:'{W} comes out in {F}’s spare gear. It says {F} across the back. The crowd think this is the funniest thing they have ever seen.'});
-       else apply(st,{crowd:-2,moodF:-2,entrance:'{W} comes out in {F}’s spare gear, which is two sizes too small. It is a long walk to the ring.'});log(st,'f',say(st,'grumble',st.f,'gear'));}},
+      run(st){if(rng(st.seed,'gear')<.5)apply(st,{crowd:3,flags:{gearChoice:'borrow'},entrance:'{W} comes out in {F}’s spare gear. It says {F} across the back. The crowd think this is the funniest thing they have ever seen.'});
+       else apply(st,{crowd:-2,moodF:-2,flags:{gearChoice:'borrow_tight'},entrance:'{W} comes out in {F}’s spare gear, which is two sizes too small. It is a long walk to the ring.'});log(st,'f',say(st,'grumble',st.f,'gear'));}},
      {id:'tracksuit',label:'“Tracksuit.”',hint:'Free. Looks it.',fx:b,tags:tagsOf(st,b),run(st){log(st,'w',say(st,'accept',st.w,'gear'));}},
      {id:'shop',label:'“'+AGENT+', find a shop.”',hint:'£30, and no guarantees about colour.',fx:c,tags:tagsOf(st,c),run(st){log(st,'agent','I’ve been to the leisure centre. I’m not going to describe them. You’ll see.');}}];}},
   {id:'late',kind:'flavour',weight:1.5,when:()=>true,
@@ -921,7 +922,7 @@
    open(st){log(st,'agent','They’ve both turned up in the same colour. Same shade. The back row won’t know who’s winning.');},
    title:'They’re wearing the same colour',ask:'Who changes?',
    options(st){
-    const a={moodW:-3,moodF:1},b={moodF:-3,moodW:1},c={cash:-5,crowd:-1};
+    const a={moodW:-3,moodF:1,flags:{gearContrast:'w'}},b={moodF:-3,moodW:1,flags:{gearContrast:'f'}},c={cash:-5,crowd:-1,flags:{gearContrast:'tape'}};
     return [
      {id:'w',label:'“{W} changes.”',hint:st.w.short+' has a spare set. It is the old set.',fx:a,tags:tagsOf(st,a),run(st){log(st,'w',say(st,'grumble',st.w,'gear2'));}},
      {id:'f',label:'“{F} changes.”',hint:st.f.short+' was here first. Technically.',fx:b,tags:tagsOf(st,b),run(st){log(st,'f',say(st,'grumble',st.f,'gear2'));}},
@@ -1004,7 +1005,7 @@
    open(st){log(st,'agent',st.w.short+' is still carrying that knock from last time. The one you said to walk off. It has not been walked off.');},
    title:'{W}’s knock is worse',ask:'Now what?',
    options(st){
-    const a={spice:-1,crowd:-2,moodW:2},b={cash:-10,moodW:-1},c={flags:{pushThrough:true},morale:-5,moodW:-5};
+    const part=knockPart(st),a={spice:-1,crowd:-2,moodW:2,flags:{knockChoice:'rest',knockPart:part},ban:['aerial','springboard','dive','lucha','superplex']},b={cash:-10,moodW:-1,flags:{knockChoice:'strap',knockPart:part}},c={flags:{pushThrough:true,knockChoice:'again',knockPart:part},morale:-5,moodW:-5};
     return [
      {id:'rest',label:'“Nothing risky. Nothing at all.”',hint:'A careful match. Probably a flat one.',fx:a,tags:tagsOf(st,a),run(st){log(st,'w',say(st,'accept',st.w,'hurt2'));}},
      {id:'strap',label:'“Strap it and go.”',hint:'£10 of strapping from the chemist.',fx:b,tags:tagsOf(st,b),run(st){log(st,'agent','Strapped. It looks professional. It isn’t, but it looks it.');}},

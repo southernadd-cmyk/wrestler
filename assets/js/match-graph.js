@@ -1207,6 +1207,7 @@ const Graph=(function makeGraph(){
   const limits=M.o.sheet?.signed?M.o.sheet.limits:null;
   if(limits&&!n.counterOf&&!n.blockOf&&
     (limits.banIds?.includes(nodeId)||(n.family&&limits.ban?.includes(n.family))))return false;
+  if(['around','rest'].includes(M.gearPlan?.knock)&&n.risk&&!n.counterOf&&!n.blockOf)return false;
   if(!physicalLegal(M,nodeId))return false;
   const parent=aerialAlternativeParent(nodeId);
   if(parent&&M.graph?.pendingAerial?.id!==parent)return false;
