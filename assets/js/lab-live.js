@@ -114,6 +114,52 @@ function warmSelectedPortraits(){
   if(path&&!warmedPaths.has(path)){warmedPaths.add(path);window.parent.postMessage({type:'ring-skin-request',token:--warmToken,path},'*');}
  }
 }
+// Match-local gear overrides never alter portrait identity or the career wardrobe.
+function applyMatchGear(){
+ const q=M?.gearPlan;if(!q)return;
+ const w=world.w.look,f=world.f.look;if(!w||!f)return;
+ const set=(look,base,trim,cut=look.attire?.cut)=>{look.base=base;look.trim=trim;look.attire={...look.attire,base,trim,cut,authored:true};};
+ if(q.gear==='borrow'||q.gear==='borrow_tight'){
+  set(w,f.base,f.trim,w.covered?'twoPiece':f.attire?.cut);w.attire={...w.attire,pattern:f.attire?.pattern,details:f.attire?.details};w.borrowedName=M.f.short;w.tightGear=q.gear==='borrow_tight';
+ }else if(q.gear==='tracksuit'){
+  set(w,'#384b60','#d7dadb','tights');w.tracksuit=true;
+ }else if(q.gear==='shop'){
+  set(w,'#45bfaf','#c2e4da',w.covered?'twoPiece':'trunks');
+ }
+ for(const side of ['w','f'])if(q.brown?.[side]&&(side!=='w'||!q.gear)){const look=world[side].look;set(look,'#795338','#c8a478',look.covered?'twoPiece':'trunks');}
+ if(q.contrast==='w'||q.contrast==='f'){
+  const look=world[q.contrast].look,other=world[q.contrast==='w'?'f':'w'].look;
+  const palette=[['#a44149','#e8d4a6'],['#34598f','#d8e3ee'],['#b69b42','#342d25'],['#435846','#d5e0cc']];
+  const rgb=h=>[1,3,5].map(i=>parseInt((h||'#606060').slice(i,i+2),16));
+  const dist=(a,b)=>rgb(a).reduce((n,x,i)=>n+(x-rgb(b)[i])**2,0);
+  const [base,trim]=palette.sort((a,b)=>dist(b[0],other.base)-dist(a[0],other.base))[0];set(look,base,trim);delete look.borrowedName;delete look.tightGear;
+ }
+ if(q.contrast==='tape')w.redTape=true;
+ if(q.knock==='strap')w.strappedPart=q.part;
+}
+function paintMatchWrestler(frame,side,look,name,options){
+ rig.wrestler(frame,side,look,name,options);
+ if(!look)return;
+ const draw=(a,b,c,width)=>line(a.x,a.y,b.x,b.y,c,width);
+ const mid=(a,b,t)=>({x:a.x+(b.x-a.x)*t,y:a.y+(b.y-a.y)*t});
+ const band=(a,b,t,c,width=5)=>{const p=mid(a,b,t),v=Math.hypot(b.x-a.x,b.y-a.y)||1,dx=(b.y-a.y)/v*width/2,dy=-(b.x-a.x)/v*width/2;line(p.x-dx,p.y-dy,p.x+dx,p.y+dy,c,2);};
+ if(look.tracksuit){
+  const width=look.physique?.arm||4;
+  draw(frame.hip,frame.shoulder,look.base,look.physique?.waist||10);
+  draw(frame.hip,frame.shoulder,look.trim,1);
+  for(const arm of frame.arms){draw(arm[0],arm[1],look.base,width);draw(arm[1],mid(arm[1],arm[2],.77),look.base,width);draw(arm[0],arm[1],look.trim,1);}
+ }
+ if(look.borrowedName){const p=mid(frame.hip,frame.shoulder,.15);label(look.borrowedName.slice(0,5),p.x,p.y+1,look.trim,4);}
+ if(look.tightGear){const p=mid(frame.hip,frame.shoulder,.30);band(frame.hip,frame.shoulder,.30,look.trim,look.physique?.waist||8);}
+ if(look.redTape)band(frame.arms[1][1],frame.arms[1][2],.75,'#dc383d',6);
+ const part=look.strappedPart;
+ if(part){
+  if(/knee|hamstring|ankle/.test(part)){const leg=frame.legs[0];band(leg[0],leg[1],part==='left hamstring'?.55:.92,'#e9e5d9',7);if(part!=='left hamstring')band(leg[1],leg[2],part==='ankle'?.85:.12,'#e9e5d9',7);}
+  else if(part==='shoulder'){band(frame.arms[0][0],frame.arms[0][1],.15,'#e9e5d9',7);band(frame.arms[0][0],frame.arms[0][1],.40,'#d2cdc4',6);}
+  else if(part==='neck')band(frame.shoulder,frame.head,.25,'#e9e5d9',7);
+  else{band(frame.hip,frame.shoulder,.34,'#e9e5d9',10);band(frame.hip,frame.shoulder,.47,'#d2cdc4',10);}
+ }
+}
 function assignLook(side,worker){
  const a=world[side],portraits=window.OfficePortraits,model={...worker,key:'wrestler:'+worker.id,type:'wrestler'};
  a.look=wrestlerLook(worker,side,G.S,E,selectedAgePreview());
@@ -615,7 +661,7 @@ function lineFrame(l){
  stats(t);return Math.max(officialDelay,cornerDelay,floorDelay,crowdDelay,l.lightingCue?1500:0,equipmentDelay);
 }
 function conditionSnapshot(M){
- const out={};for(const side of ['w','f']){const hurt=side==='w'?!!M.injury:!!M.foeHurt;out[side]={stamina:Number(side==='w'?M.wSt:M.fSt)||0,damage:Number(M.graph?.damage?.[side])||0,hurt,part:(hurt?(side==='w'?M.injuryPart:M.foeInjuryPart):null)||M.graph?.selling?.[side]?.part||M.graph?.targets?.[side]||''};}return out;
+ const out={};for(const side of ['w','f']){const knock=side==='w'&&M.gearPlan?.knock,actual=side==='w'?!!M.injury:!!M.foeHurt,hurt=actual||!!knock;out[side]={stamina:Number(side==='w'?M.wSt:M.fSt)||0,damage:Number(M.graph?.damage?.[side])||0,hurt,part:(actual?(side==='w'?M.injuryPart:M.foeInjuryPart):null)||(knock?M.gearPlan.part:null)||M.graph?.selling?.[side]?.part||M.graph?.targets?.[side]||''};}return out;
 }
 function enqueueEngine(){
  const previous=seenEvent;if(betaCareerPlay)betaJournal.push(['n']);const l=E.next(M);const events=M.graph?.events||[];const idx=previous?events.lastIndexOf(previous):-1;
@@ -943,6 +989,7 @@ function start(production=null){
  const beginPlayback=()=>{if(gen!==current||active)return;audioPending=false;if(betaAudioGate)betaAudioGate.hidden=true;active=true;paused=reducedMotion()||document.hidden;hiddenResume=document.hidden&&!reducedMotion();rigPausedAt=paused?performance.now():null;resumeDelay=50;sfx.run(!paused);$('pause').textContent=paused?'Resume':'Pause';$('pause').disabled=false;$('step').disabled=false;$('skipEntrances').disabled=false;if(betaCareerPlay&&(production.resume||production.committed)){restoreBetaPresentation(production);}else if(beta&&betaMoment==='after'){skipEntrances();betaSeek(true);}else if(paused)setStatus('Ready for the entrances','Paused — use Step or Resume to begin.');else schedule(50);requestDraw();loadCrowdPortraits(audience,current,G.S);betaPublish();};
  Promise.all(skinReady).then(()=>{
   if(gen!==current)return;
+  applyMatchGear();
   if(!betaAudioGate||betaMoment!=='match'||production?.committed||!sfxToggle.checked){beginPlayback();return;}
   // The trusted click must occur here, in the sandbox which owns the media.
   // Do not advance the engine or let remote transport commands skip this gate.
@@ -1064,7 +1111,7 @@ function presentationPose(a,now){
  const weight=fade*fade*(3-2*fade);
  const hit=Math.sin(Math.PI*k);
  let sk=rig.presentationFrame(x,y,a.pose,face,0,a.pose==='top'?19:a.pose==='aerial'||a.pose==='dropkick'?Math.round(hit*14):0,{phase,weight,gesture:k},presentationStature(a));
- if((mode==='live'||mode==='after'||mode==='result')&&visualCondition[a.side]&&['stand','guard','run'].includes(a.pose)){
+ if((mode==='entrance'||mode==='live'||mode==='after'||mode==='result')&&visualCondition[a.side]&&['stand','guard','run'].includes(a.pose)){
   const r={...sk.r,angles:sk.r.angles.slice()};
   rig.fatiguePose(r,visualCondition[a.side],walking?.7:1,walking?phase:now*.006,walking);sk=rig.skeleton(r);
  }
@@ -1151,7 +1198,7 @@ function actor(a,now){
  if(a.security){rect(h.x+12,h.y+5,7,17,'#343c47');rect(h.x+13,h.y-1,5,6,'#c2a080');}
  return;
 }
- rig.wrestler(frame,a.side,a.look,M?.[a.side]?.name||M?.[a.side]?.short||a.side,{talk:a.pose==='talk'||a.pose.startsWith('mic')});
+ paintMatchWrestler(frame,a.side,a.look,M?.[a.side]?.name||M?.[a.side]?.short||a.side,{talk:a.pose==='talk'||a.pose.startsWith('mic')});
 }
 function updateActor(a,now){
  if(!a.visible)return;
@@ -1275,7 +1322,7 @@ function draw(now){
  else for(const a of arr.filter(a=>(a.teamSide||a.spectator)&&behind(a)))actor(a,clock);
  if(mode==='live'&&rigAnim){
  const frame=graphFrame,resolved=graphResolved,items=[{s:resolved.a,side:rigLead},{s:resolved.d,side:rigLead==='w'?'f':'w'}].sort((a,b)=>a.s.ground.y-b.s.ground.y);
- const ref=official,paint=q=>q.ref?drawOfficial(q.ref):rig.wrestler(q.s,q.side,world[q.side].look,M[q.side].name||M[q.side].short);
+ const ref=official,paint=q=>q.ref?drawOfficial(q.ref):paintMatchWrestler(q.s,q.side,world[q.side].look,M[q.side].name||M[q.side].short);
  items.push({ref,s:{ground:{x:ref.x,y:ref.y}}});items.sort((a,b)=>a.s.ground.y-b.s.ground.y);
  const inRing=q=>q.ref?!q.ref.outside:rig.arenaZone(q.s.r)==='ring';
  for(const q of items.filter(inRing))paint(q);rig.paintImpactFX(fx,'ring');frontRopes();for(const q of items.filter(q=>!inRing(q)))paint(q);rig.paintImpactFX(fx,'outside');for(const a of arr.filter(a=>(a.teamSide||a.spectator)&&!behind(a)))actor(a,clock);
