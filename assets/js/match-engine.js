@@ -412,7 +412,8 @@ function gearPlan(o){
    ['watering',/blesses the front row with a watering can/]
   ];
   const classify=(line,side,ok)=>{
-   const r=rules.find(([,re])=>re.test(line));if(!r)return;
+   const body=String(line).startsWith(o[side].short+' ')?String(line).slice(o[side].short.length+1):String(line);
+   const r=rules.find(([,re])=>re.test(body));if(!r)return;
    const kind=r[0],failed=ok===false;
    const persist=kind==='dog'?/sits at ringside/.test(line):kind==='pigeon'?/lighting rig/.test(line):['stone','flipchart','timer','cushion'].includes(kind)||kind==='notice'&&!failed||kind==='badger'&&/stuck/.test(line);
    result[side]={kind,ok:ok??null,persist:!!persist,line};
@@ -713,7 +714,7 @@ function crowdPlan(M){
  if(!flags.crowdLocalLad){
   const local=choice('local_lad'),move=choice('lad_move');
   if(local==='ringside')flags.crowdLocalLad='ringside';
-  else if(local==='finish')flags.crowdLocalLad=move==='yes'?'dropkick':move==='shove'?'shove':'point';
+  else if(local==='finish')flags.crowdLocalLad=move==='shove'?'shove':'point';
  }
  return flags;
 }
@@ -1806,7 +1807,8 @@ function finish(M){
   crowdFinish(M,step);
   route.run(M,w,f,step);
   const named=['finisher','reversal_finisher','top_rope','limb_finish','strike_knockout','outlasted','duck_finisher','finisher_reversed'].includes(route.id);
-  M.finishReceipt={v:1,finisher:named?(D.FINISHES[o.finish]?.win?'w':'f'):null,route:route.id};
+  M.finishReceipt??={v:1,finisher:named?(D.FINISHES[o.finish]?.win?'w':'f'):null,route:M.finishRoute||route.id};
+  if(M.sheet)M.sheet.performedFinishRoute=M.finishRoute||route.id;
  }
  M.finishReceipt??={v:1,finisher:null,route:M.finishRoute||null};
  if(M.lightingState==='torch'||M.lightingState==='dim')lightingSet(M,'normal','After the bell, the venue crew bring up the house lights.',at);
@@ -1886,6 +1888,8 @@ function liveStars(M){return stars(M,false)}
 function phaseName(M){return M.stage==='entrance'?'Entrances':M.stage==='live'?M.phase?.name||'Feeling out':M.stage==='finish'?'The finish':'Full time'}
 
 root.OfficeMatch={create,next,lift,call,canCall,bigSpotPriority,bigSpotDeadline,bigSpotWeight,livePsychology,liveObedienceDelta,resolve,CALLS,FINISH_ROUTES,FINISH_ROUTE_COUNT,liveStars,starText,fmt,phaseName,PHASES,_stars:stars,_starParts:starParts,_construction:constructionOf,_earnedPlanQuality:earnedPlanQuality,GRAPH:Graph,scout:Graph.scout,structureReport:M=>root.OfficeSheets?.DIRECTOR?.report(M)||null,structureAssessment,note:(M,line,who)=>say(M,line,'story',who?{who}:{}),restore(M){M.r=mulberry(M.rState??M.o.seed);
+ M.gearPlan??=gearPlan(M.o);M.ringPlan??=ringPlan(M.o);M.lightingPlan??=lightingPlan(M.o);
+ M.entranceProps??=entrancePropPlan(M.o);M.entranceScripts??=entranceScriptPlan(M.o,M.entranceProps);M.promoContract??=promoContractPlan(M.o);
  // Reconnect the outstanding layout call to its ledger entry after JSON restoration.
  if(M.layoutReturn){const q=M.layoutReturn;const linked=M.ringsideEvidence?.findLast(e=>e.id==='sheet'&&e.at===q.at&&e.from===q.from);if(linked)M.layoutReturn=linked;else{(M.ringsideEvidence??=[]).push(q);}}
  if(root.OfficeSheets?.DIRECTOR?.active(M)&&!M.structureSpoken){

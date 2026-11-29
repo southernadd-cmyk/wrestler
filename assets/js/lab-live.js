@@ -532,7 +532,7 @@ function officiateLine(l,now){
   phase('Submission');return 700;
  }
  if(explicit&&(info.cover||info.counts.length)){
-  const side=officialPin?.side&&M.o.stip==='falls'&&!officialPin.finished?officialPin.side:pinSide(l,final);
+  const side=pinSide(l,final);
   if(!officialPin||officialPin.pending||officialPin.side!==side||officialPin.finished){
    officialClip(side,'hold',now);officialPin={side,count:0};
   }
@@ -702,6 +702,7 @@ function stipulationLine(l,clock){
  if(mode!=='live')return 0;
  const side=q.side,other=otherSide(side);
  if(q.kind==='fall_count'){
+  if(!rigAnim)officialClip(side,'hold',clock);
   officialPin={side,count:3,finished:true};
   refSignal={kind:'count',counts:[1,2,3],at:clock,span:1290/Number($('speed').value)};
   phase('Fall count');return 1390;
@@ -1111,8 +1112,15 @@ function restoreBetaPresentation(production){
  for(const l of shown){const q=l.stipCue;if(q?.kind==='rules'&&q.stip==='falls')stipVisual.score={w:0,f:0};if(q?.score)stipVisual.score={...q.score};if(q?.kind==='table_break'||q?.kind==='table_finish'){const p=q.kind==='table_break'?{x:748,y:358}:{x:485,y:290};if(!stipVisual.debris.some(b=>b.x===p.x&&b.y===p.y))stipVisual.debris.push(p);}if(l.ringCue)ringVisual[l.ringCue.kind]=l.ringCue.state;if(l.bellCue){ringVisual.bell=l.bellCue;if(l.bellCue==='broken_pan')ringVisual.panBroken=true;}}
  const inRing=production.committed||shown.some(l=>l.kind==='bell');
  for(const l of shown){const q=l.crowdIncident;if(!q)continue;const a=audienceActor(q.role);if(q.beat==='move_back')moveHecklerBack(a);if(q.beat==='show_sign'||q.beat==='seat_sign')seatSpectator(a,'sign');if(q.beat==='phone_on'||q.beat==='phone_second')seatSpectator(a,'phone');if(q.beat==='phone_off')seatSpectator(a,null);if(q.beat==='security')a.security=true;}
- if(inRing){mode=M.stage==='over'?'result':'live';skipEntrance=true;sfx.endEntrance();$('skipEntrances').disabled=true;
+ if(inRing){const bellCount=shown.filter(l=>l.kind==='bell').length;mode=production.committed||bellCount>=2?'result':'live';skipEntrance=true;sfx.endEntrance();$('skipEntrances').disabled=true;
   move('w',427,290,'guard');move('f',541,290,'guard');settleEntranceActors();phase(mode==='result'?'The bell':'Wrestling');
+  // Restore the witnessed terminal scene, even if the engine already generated the remaining queued finish lines.
+  const finalCue=shown.findLast(l=>l.stipCue?.finish);
+  if(finalCue&&!production.committed&&M.stage==='over'){
+   const oldMode=mode,clock=paused?(rigPausedAt??performance.now()):performance.now();mode='live';stipulationLine(finalCue,clock);
+   if(rigAnim){const end=rigStart+rigDuration;if(paused)rigPausedAt=end;else rigStart=clock-rigDuration;if(oldMode==='result')releaseRig(paused?end:clock);}
+   mode=oldMode;
+  }
   const events=M.graph?.events||[];seenEvent=events.at(-1)||null;visualCondition=conditionSnapshot(M);crowdLevel=M.crowd;
  }else{for(const l of shown){const side=entranceSide(l);if(side){entered++;skipEntrance=true;enterRing(side);settleEntranceActors();}}}
  stats(stamp(M.t));if(shown.length)setStatus(shown.at(-1).text,'Restored match checkpoint');
@@ -1336,15 +1344,16 @@ function officialView(now,frame,resolved){
   }else if(o.escape&&p>o.end){kind='escape';count=o.counts;}
  }else if(officialPin&&!officialPin.pending){kind='pin';side=officialPin.side;count=officialPin.count||0;}
  else if(rigAnim?.ropeContact==='leverageHold'){kind='submission';side=rigLead;}
+ else if(rigAnim?.desc?.clip==='stipulation'&&rigAnim.seq.some(f=>f.stage==='Submission applied')&&rigProgress(now)<1){kind='submission';side=rigLead;}
  else if(lastEvent&&E.GRAPH.A[lastEvent.id]?.family==='submission'&&!E.GRAPH.A[lastEvent.id]?.blockOf){kind='submission';side=lastEvent.control==='f'?'f':'w';}
  if(refSignal){
-  const t=Math.max(0,(now-refSignal.at)/refSignal.span);
-  if((refSignal.kind==='count'||refSignal.kind==='countEscape')&&t<=1){
+  const t=(now-refSignal.at)/refSignal.span;
+  if((refSignal.kind==='count'||refSignal.kind==='countEscape')&&t>=0&&t<=1){
    kind='pin';const q=Math.min(.999999,t)*refSignal.counts.length;
    count=refSignal.counts[Math.floor(q)];slap=q%1;
   }else if(refSignal.kind==='countEscape'&&now-refSignal.at<=refSignal.span+refSignal.escapeSpan){kind='escape';count=refSignal.counts.at(-1);}
   else if(refSignal.kind==='countEscape'){kind='watch';count=0;}
-  else if(t<=1&&refSignal.kind!=='count'){kind=refSignal.kind;count=kind==='floorCount'?refSignal.count:kind==='escape'?officialPin?.count||0:0;}
+  else if(t>=0&&t<=1&&refSignal.kind!=='count'){kind=refSignal.kind;count=kind==='floorCount'?refSignal.count:kind==='escape'?officialPin?.count||0:0;}
  }
  if(kind==='tap'){const v=M.graph?.outcome?.winner;if(v==='w'||v==='f')side=v;}
  const a=side===rigLead?resolved.a:resolved.d,d=side===rigLead?resolved.d:resolved.a;

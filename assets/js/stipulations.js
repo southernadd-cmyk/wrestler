@@ -223,7 +223,7 @@
     line(M,step().at,`One fall each. This one decides it.`,'story',{who:'colour'});
     const completed=run.call(this,M,w,f,step);
     M.stipScore[key.startsWith('win')?'w':'f']++;
-    line(M,M.t,`Final falls: ${M.stipScore.w}–${M.stipScore.f}.`,'story',{who:'colour',stipCue:{kind:'final_score',score:{...M.stipScore}}});
+    line(M,step().at,`Final falls: ${M.stipScore.w}–${M.stipScore.f}.`,'story',{who:'colour',stipCue:{kind:'final_score',score:{...M.stipScore}}});
     return completed;
    }
    const F=FINISH[k]?.[key];
@@ -238,6 +238,8 @@
     nodq:{win_clean:'chair_finish',win_dirty:'chair_reverse',lose_protected:'chair_miss',lose_clean:'table_finish'},
     anywhere:{win_clean:'stage_finish',win_dirty:'merch_finish',lose_protected:'aisle_finish',lose_clean:'bar_finish'}}[k][key];
    if(action)action.stipCue={kind,side,finish:true};
+   const named=k==='submission'?['win_clean','lose_clean','lose_protected'].includes(key)&&!!(side==='w'?w:f).sub:['win_clean','lose_clean'].includes(key);
+   M.finishReceipt={v:1,finisher:named?side:null,route:F[0]};
    for(const l of lines)if(l.kind==='count'&&k==='submission')l.stipCue={kind:'submission_end',side,passout:key==='lose_protected'};
    return finished;
   };
