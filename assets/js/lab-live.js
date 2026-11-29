@@ -202,8 +202,8 @@ if(beta){
 }
 if(typeof window.addEventListener==='function')window.addEventListener('pagehide',()=>sfx.run(false));
 function makeActor(side){return {side,x:curtain.x,y:curtain.y,tx:curtain.x,ty:curtain.y,angle:0,pose:'stand',visible:side==='ref',walk:false,fromX:curtain.x,fromY:curtain.y,start:0,duration:1,face:1,travel:0,path:null,lastPose:null,handoff:null};}
-let arenaLighting='normal',ringVisual={},bellSignal=null,stipVisual={score:null,scene:null,debris:[]};
-function resetWorld(){arenaLighting='normal';ringVisual={};stipVisual={score:null,scene:null,debris:[]};bellSignal=null;broadcastView=null;broadcastAt=null;broadcastFuture.anim=null;broadcastFuture.future=null;cameraPulses=[];nearFlash=null;lastNearFlash=-Infinity;seenNearFlash=new WeakSet();nearFlashIndex=0;world={w:makeActor('w'),f:makeActor('f'),ref:makeActor('ref')};Object.assign(world.ref,{x:475,y:214,tx:475,ty:214,fromX:475,fromY:214});speech=null;impact=null;refPose='stand';officialPin=null;refSignal=null;refTrack=null;visualCondition={w:null,f:null};crowdPulse=null;crowdLevel=0;cornerActors={};cornerAction=null;}
+let arenaLighting='normal',ringVisual={},bellSignal=null,stipVisual={score:null,scene:null,debris:[]},litEntrant=null;
+function resetWorld(){litEntrant=null;arenaLighting='normal';ringVisual={};stipVisual={score:null,scene:null,debris:[]};bellSignal=null;broadcastView=null;broadcastAt=null;broadcastFuture.anim=null;broadcastFuture.future=null;cameraPulses=[];nearFlash=null;lastNearFlash=-Infinity;seenNearFlash=new WeakSet();nearFlashIndex=0;world={w:makeActor('w'),f:makeActor('f'),ref:makeActor('ref')};Object.assign(world.ref,{x:475,y:214,tx:475,ty:214,fromX:475,fromY:214});speech=null;impact=null;refPose='stand';officialPin=null;refSignal=null;refTrack=null;visualCondition={w:null,f:null};crowdPulse=null;crowdLevel=0;cornerActors={};cornerAction=null;}
 resetWorld();
 function move(side,x,y,pose='stand',duration=450,waypoints=[]){
  const a=world[side],now=paused?(rigPausedAt??performance.now()):performance.now();
@@ -362,6 +362,7 @@ function scriptedEntranceFrame(a,now){
  if(p===1){a.entranceTrack=null;a.entranceZ=0;a.walk=false;a.path=null;}
 }
 function enterRing(side){
+ litEntrant=skipEntrance?null:side;
  escort(side);const q=M.entranceScripts?.[side];if(!skipEntrance)sfx.entrance(side,entranceMs()/Number($('speed').value),entranceCues[side]);
  const a=world[side];Object.assign(a,{x:484,y:29,tx:484,ty:29});
  move(side,side==='w'?356:613,side==='w'?345:220,'stand',entranceMs()-200,[[484,113],[250,113],[250,405],[302,388]]);
@@ -1705,16 +1706,80 @@ function currentCrowdMood(clock){
  return crowdMood(clock,crowdLevel,pulse,venueProfile(M));
 }
 function requestDraw(){if(!document.hidden&&drawRequest===null)drawRequest=requestAnimationFrame(draw);}
+// Venue-specific show lighting. No change to match RNG or actor positions.
+const showLightRigs={
+ warehouse:{tint:'255,224,175',dim:.16,glow:.08,radius:67,beam:.025},
+ club:{tint:'220,194,255',dim:.22,glow:.10,radius:61,beam:.055},
+ ballroom:{tint:'255,238,201',dim:.19,glow:.09,radius:72,beam:.045},
+ arena:{tint:'229,244,255',dim:.23,glow:.12,radius:79,beam:.055}
+};
+const lightClamp=(n)=>Math.max(0,Math.min(1,n));
+const lightSmooth=n=>{const t=lightClamp(n);return t*t*(3-2*t);};
+function showSpotlight(a,amount,camera,shake){
+ if(!a?.visible||amount<=0)return;
+ const profile=showLightRigs[venueProfile(M).kind]||showLightRigs.ballroom;
+ const quality=.86+.22*lightClamp(Number(M?.p?.reach??57)/100);
+ const [gx,gy]=point(a.x,a.y);
+ const x=gx*camera.zoom+camera.x+shake[0],y=(gy-18-(a.entranceZ||0)*.55)*camera.zoom+camera.y+shake[1];
+ const radius=profile.radius*camera.zoom,dim=profile.dim*amount*quality,glow=profile.glow*amount*quality;
+ ctx.save();
+ // Soft falloff outside the performer; never cut a hard-edged hole or
+ // dim the wrestler's face. Screen-space coordinates follow the camera.
+ ctx.translate(x,y);ctx.scale(1,.83);
+ const shade=ctx.createRadialGradient(0,0,radius*.32,0,0,radius*1.62);
+ shade.addColorStop(0,'rgba(8,12,23,0)');
+ shade.addColorStop(.45,'rgba(8,12,23,'+(dim*.12)+')');
+ shade.addColorStop(1,'rgba(8,12,23,'+dim+')');
+ ctx.fillStyle=shade;ctx.fillRect(-x,-y/.83,W,H/.83);
+ const pool=ctx.createRadialGradient(0,10,0,0,10,radius);
+ pool.addColorStop(0,'rgba('+profile.tint+','+glow+')');
+ pool.addColorStop(.5,'rgba('+profile.tint+','+(glow*.38)+')');
+ pool.addColorStop(1,'rgba('+profile.tint+',0)');
+ ctx.fillStyle=pool;ctx.fillRect(-radius,10-radius,2*radius,2*radius);
+ ctx.restore();
+ // A restrained suggestion of overhead light, not a solid opaque cone.
+ if(!reducedMotion()){
+  ctx.save();const sx=profile===showLightRigs.warehouse?240:x<240?128:352,sy=0;
+  const beam=ctx.createLinearGradient(sx,sy,x,y+radius*.55);
+  beam.addColorStop(0,'rgba('+profile.tint+','+(profile.beam*amount)+')');beam.addColorStop(1,'rgba('+profile.tint+',0)');
+  ctx.fillStyle=beam;ctx.beginPath();ctx.moveTo(sx-3,sy);ctx.lineTo(x-radius*.52,y+radius*.55);ctx.lineTo(x+radius*.52,y+radius*.55);ctx.lineTo(sx+3,sy);ctx.closePath();ctx.fill();ctx.restore();
+ }
+}
+function paintShowLighting(clock,camera,shake){
+ // Explicit faults and special lighting scripts take priority over show
+ // spotlights; no contradictory illumination during a blackout.
+ if(arenaLighting!=='normal')return;
+ if(mode==='entrance'&&!skipEntrance&&litEntrant){
+  const a=world[litEntrant];if(!a?.visible)return;
+  const q=M?.entranceScripts?.[litEntrant];
+  if(q&&['blackout','sunrise','stars','phone_torches','orange_torches','projector','fire_doors','beat_lights'].includes(q.kind))return;
+  const p=lightClamp((clock-a.start)/Math.max(1,a.duration));
+  const amount=lightSmooth(p/.10)*(1-lightSmooth((p-.83)/.17));
+  showSpotlight(a,amount,camera,shake);return;
+ }
+ if(mode==='result'||mode==='after'){
+  // Never infer a winner from a draw or a planned result.
+  const side=M?.graph?.outcome?.winner;
+  if(side!=='w'&&side!=='f')return;
+  const a=world[side];
+  if(a?.visible&&!a.leaving&&['celebrate','raisehand','wave'].includes(a.pose)){
+   const p=lightClamp((clock-a.start)/Math.max(1,a.duration));
+   showSpotlight(a,.8*lightSmooth(p/.65),camera,shake);
+  }
+ }
+}
 // Screen-space lighting after the world and camera transform. No strobes.
-function paintArenaLighting(clock){
+function paintArenaLighting(clock,camera,shake){
+ paintShowLighting(clock,camera,shake);
  const a=mode==='entrance'&&['w','f'].map(s=>world[s]).find(a=>a.entranceTrack);
  const q=a&&M.entranceScripts?.[a.side],p=a?Math.max(0,Math.min(1,(clock-a.start)/a.duration)):0;
  if(q&&!skipEntrance){
   const k=q.kind,ok=q.ok;ctx.save();
-  if(k==='blackout'){ctx.fillStyle='rgba(6,9,18,'+(p<(ok ? .72 : .36)?.91:0)+')';ctx.fillRect(0,0,W,H);}
-  if(k==='sunrise'){ctx.fillStyle='rgba(14,17,28,'+(ok ? .7*(1-p):.55*(p<.25||p>.45&&p<.65?1:0))+')';ctx.fillRect(0,0,W,H);}
+  if(k==='blackout'){const end=ok?.72:.36;ctx.fillStyle='rgba(6,9,18,'+(.91*(1-lightSmooth((p-end)/.12)))+')';ctx.fillRect(0,0,W,H);}
+  if(k==='sunrise'){const fade=ok?1-lightSmooth(p):Math.max(1-lightSmooth((p-.18)/.15),lightSmooth((p-.39)/.10)*(1-lightSmooth((p-.59)/.17)));ctx.fillStyle='rgba(14,17,28,'+(.7*fade)+')';ctx.fillRect(0,0,W,H);}
   if(['stars','phone_torches','orange_torches','projector','fire_doors','beat_lights'].includes(k)){
-   if(k!=='beat_lights'||!reducedMotion()){ctx.fillStyle='rgba(8,12,22,'+(k==='beat_lights' ? .12+.12*Math.sin(p*12*Math.PI):.35)+')';ctx.fillRect(0,0,W,H);}
+   // A slow brightness envelope replaces repeated full-screen pulses.
+   ctx.fillStyle='rgba(8,12,22,'+(k==='beat_lights'?(reducedMotion()?.14:.10+.09*Math.sin(p*Math.PI)**2):.35)+')';ctx.fillRect(0,0,W,H);
    if(k==='projector'||k==='fire_doors'){const [x,y]=point(a.x,a.y);poly([[k==='fire_doors'?470:240,20],[x-35,y+10],[x+35,y+10]],'rgba(255,235,180,.22)');}
    else if(k!=='beat_lights'){for(let i=0;i<(ok?40:12);i++){const x=k==='stars'?(ok?30+i*11:360+i%5*5):(i%2?423:57)+(i%4)*4,y=k==='stars'?8+(i%4)*8:70+(i%10)*16;rect(x,y,2,2,k==='orange_torches'?'#f0b66d':'#e8e9d9');}}
   }
@@ -1825,7 +1890,7 @@ function draw(now){
  paintPersistentEntranceProps();
  if(speech&&world[speech.side].visible&&!world[speech.side].leaving){const a=world[speech.side],p=point(a.x,a.y);const x=Math.max(78,Math.min(298,p[0]-52)),y=Math.max(50,p[1]-59);rect(x,y,104,14,'#14223c');rect(x,y,104,1,'#f1ce76');label(M[speech.side].short+' SPEAKS',x+52,y+10,'#f1ce76',8);}
  ctx.restore();
- paintArenaLighting(clock);
+ paintArenaLighting(clock,camera,shake);
  if(stipVisual.score){rect(174,4,132,15,'#14223c');label('FALLS  '+stipVisual.score.w+' – '+stipVisual.score.f,240,15,'#f1ce76',9);}
  betaPublish();
  // Only redraw while something is actually animating. The scheduled
