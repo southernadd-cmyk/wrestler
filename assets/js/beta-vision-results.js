@@ -104,7 +104,7 @@ function flowReport(fin,w,f){
  const signed=layout?layout.done+'/'+layout.total+' '+(layout.unit||'beats'):fin.script==null?'Called live':Math.round(fin.script*100)+'%';
  const accepted=fin.callsUsed.length-fin.ignored;
  const verdict=fin.stars>=4.5?'An all-timer.':fin.stars>=4?'People will talk about that one.':fin.stars>=3?'A good night’s work.':fin.stars>=2?'Solid enough.':fin.stars>=1?'Forgettable.':'A disaster.';
- const section=(title,body)=>'<section class="win bv-report-section"><header class="tbar"><h3>'+esc(title)+'</h3></header><div class="bv-report-body">'+body+'</div></section>';
+ const section=(title,body)=>'<section class="win bv-report-section mf-win"><header class="tbar"><h3>'+esc(title)+'</h3></header><div class="bv-report-body">'+body+'</div></section>';
  const a=fin.structureAssessment;
  const assessment=a?'<div class="structure-assessment"><h4>Plan adherence, coherence and execution</h4><div class="structure-assessment-grid">'+
  fact('Named moves',a.planAdherence.witnessedCalls+' / '+a.planAdherence.namedCalls)+fact('Objectives witnessed',a.structuralCoherence.witnessed+' / '+a.structuralCoherence.total)+fact('Execution quality',starsText(a.executionQuality.stars))+
@@ -113,13 +113,20 @@ function flowReport(fin,w,f){
  const agreed=objectives.length?rows(objectives):sheet?rows(sheet.beats):'<p>Called in the ring — no signed layout to assess.</p>';
  const seq=sequences.length?'<h4>Negotiated sequences</h4>'+rows(sequences):'';
  const calls=(fin.ringsideEvidence||[]).map(e=>'<li>'+esc(callNames[e.id]?.name||e.id)+' — '+esc(e.accepted===true?'Accepted':e.accepted===false?'Not accepted':e.status||e.result||'Recorded')+'</li>').join('');
- const statistics='<div class="facts three">'+fact('Crowd at the bell',fin.crowdStart)+fact('Crowd at the finish',fin.crowd)+fact('Loudest',fin.crowdPeak)+fact('Big spots landed',fin.spotHits+'/'+fin.spots)+fact('Near falls',fin.nearfalls)+fact('Mistakes',fin.botches)+fact(w.short+' stamina',fin.evidence?.stamina?.w??fin.stamina)+fact(f.short+' stamina',fin.evidence?.stamina?.f??'—')+fact('Injury',fin.injury?(fin.injuryPart||'Reported'):'None reported')+'</div>';
- const fullLog='<details class="result-log"><summary>Read full commentary ('+fin.log.length+' entries)</summary><div class="well"><ol class="fulllog">'+fin.log.map(l=>'<li><span class="t">'+esc(l.t)+'</span><span>'+esc(l.text)+'</span></li>').join('')+'</ol></div></details>';
+
  const story=flowReport(fin,w,f);
  const fallback='<p>Crowd trace and rating contributions from the engine.</p><div class="mf-parts well">'+(fin.starParts||[]).map(p=>'<div class="mf-part"><span>'+esc(p[1])+'</span><span></span><b>'+esc(p[2].toFixed(2))+'</b></div>').join('')+'</div>';
- return '<div class="final"><div class="bigstars">'+esc(starsText(fin.stars))+'</div><div class="verdict">'+esc(verdict)+'</div><div class="result-brief">'+fact('Winner',winner||'No winner')+fact('Booked finish',booked)+fact('Actual outcome',actual)+fact('Layout performed',signed)+fact('Calls accepted',accepted+' of '+fin.callsUsed.length)+fact('Match time',r.duration)+'</div></div>'+
- section('How the match went',story||fallback)+section('Match statistics',statistics+(calls?'<h4>Ringside decisions</h4><ul>'+calls+'</ul>':''))+
- section(structureName?'Dramatic structure: '+structureName:'Agreed versus performed',assessment+agreed+seq)+section('Full commentary',fullLog);
+ const row=(label,value)=>'<tr><th scope="row">'+esc(label)+'</th><td>'+esc(value)+'</td></tr>';
+ const tab=(id,label,active=false)=>'<button type="button" class="btn" data-report-tab="'+id+'" aria-controls="bv-panel-'+id+'" aria-pressed="'+active+'">'+label+'</button>';
+ const panel=(id,body,active=false)=>'<section class="bv-result-panel" id="bv-panel-'+id+'" aria-label="'+({overview:'Overview',performance:'Match performance',layout:'Agreed layout',commentary:'Commentary'}[id])+'"'+(active?'':' hidden')+'>'+body+'</section>';
+ const summary='<div class="bv-result-summary"><div class="bv-summary-main"><div class="bv-result-match"><small>Final result</small><h3>'+esc(w.name||w.short)+' <span>v</span> '+esc(f.name||f.short)+'</h3><p>'+esc(winner?winner+' wins':'No winner')+' <span>· '+esc(r.duration)+'</span></p></div><div class="bv-result-rating"><small>Match rating</small><b>'+esc(starsText(fin.stars))+'</b><span>'+esc(verdict)+'</span></div></div><div class="bv-summary-finish"><span><small>Booked</small> '+esc(booked)+'</span><span><small>Actual</small> '+esc(actual)+'</span></div></div>';
+ const overview='<div class="bv-overview-grid">'+section('Match summary','<table class="bv-report-table"><tbody>'+row('Layout performed',signed)+row('Calls accepted',accepted+' of '+fin.callsUsed.length)+row('Crowd — opening',fin.crowdStart)+row('Crowd — peak',fin.crowdPeak)+row('Crowd — finish',fin.crowd)+row('Big spots landed',fin.spotHits+' / '+fin.spots)+row('Near falls',fin.nearfalls)+row('Mistakes',fin.botches)+'</tbody></table>')+section('Wrestler condition','<table class="bv-report-table"><tbody>'+row(w.short+' stamina',fin.evidence?.stamina?.w??fin.stamina)+row(f.short+' stamina',fin.evidence?.stamina?.f??'—')+row('Injury',fin.injury?(fin.injuryPart||'Reported'):'None reported')+'</tbody></table>'+(calls?'<h4>Ringside decisions</h4><ul class="bv-report-list">'+calls+'</ul>':''))+'<div id="bvCareerEffects" class="bv-career-effects" hidden></div></div>';
+ return summary+'<div class="bv-report-tabs" role="group" aria-label="Result views">'+tab('overview','Overview',true)+tab('performance','Performance')+tab('layout','Match plan')+tab('commentary','Commentary')+'</div>'+
+ '<div class="bv-result-content">'+panel('overview',overview,true)+
+ panel('performance',section('How the match went',story||fallback))+
+ panel('layout',section(structureName?'Dramatic structure: '+structureName:'Agreed versus performed',assessment+agreed+seq))+
+ panel('commentary',section('Full commentary','<div class="bv-commentary-log"><ol class="fulllog">'+fin.log.map(l=>'<li><span class="t">'+esc(l.t)+'</span><span>'+esc(l.text)+'</span></li>').join('')+'</ol></div>'))+'</div>';
+
 }
 root.OfficeBetaResults={render};
 })(window);
