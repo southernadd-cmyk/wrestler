@@ -1232,9 +1232,37 @@ function submissionDefenceFrames(n,source=null){
  const endA=atPose(riseA,'guard'),endD=atPose(riseD,'guard');endA.face=side;endD.face=-side;
  return [q(.18,a,d,grip,'Caught in '+name),q(.36,anchor,turn,earlyRelease?'':grip,profile,earlyRelease?'d':'a'),q(.52,clearA,clearD,'','Break '+name+' grip','d'),q(.70,riseA,riseD,'','Plant hand and rise','d'),q(.88,fix(endA),fix(endD),'','Both back on feet','d')];
 }
+// A sidestepped running attack retains its own wind-up and missed
+// trajectory. No body contact or defender knockdown is authored.
+function runningDefenceFrames(n){
+ const id=n.counterOf||n.blockOf,orig=A[id],desc=descriptor(orig),keys=core(desc.clip,desc.grip)||[];
+ const first=keys[0];
+ const hit=keys.find(f=>f.contact==='strike'||f.contact==='body'||/collision|cannonball|bicycle knee/i.test(f.stage));
+ if(!first||!hit)throw Error('Missing running approach '+id);
+ const dir=first.a.face||1,name=(orig.name||'running attack').toLowerCase();
+ const q=(t,a,d,stage,owner='a')=>({...F(t,a,d,'',stage),owner});
+ const airborne=hit.a.z>9||/crossbody|dropkick|thesz|senton|cannonball|flying_shoulder|bicycle_knee|hip_attack/.test(id);
+ const roll=/senton|cannonball/.test(id),knee=/knee/.test(id),spear=id==='rn_spear',hip=id==='rn_hip_attack';
+ const a0=copy(first.a),d0=R(first.d.x,first.d.y,0,'guard',-dir);
+ const evadeY=clamp(d0.y+23,-52,38),evade=R(d0.x-dir*5,evadeY,0,'run',-dir);
+ const miss=copy(hit.a);
+ // Carry the missed attack past the original target while the defender
+ // moves sideways out of the travel lane.
+ miss.x=d0.x+dir*12;miss.y=d0.y-5;miss.z=Math.min(23,miss.z);
+ const wind=keys.filter(f=>f.t>first.t&&f.t<hit.t);
+ const prep=wind.map((f,i)=>q(.18+.18*(i+1)/wind.length,copy(f.a),copy(evade),'Defender sidesteps; '+f.stage,'d'));
+ const clear=R(d0.x-dir*10,evadeY,0,'guard',dir);
+ const catchX=dir*94,runX=dir*67;
+ const recovery=R(runX,d0.y-5,0,roll?'halfKneel':airborne?'halfKneel':spear?'crouch':'run',hip?-dir:dir);
+ if(knee&&!airborne){recovery.angles[5]=-38;recovery.angles[6]=54;}
+ const label=roll?'Miss and roll through onto feet':airborne?'Land from missed leap':spear?'Pull out of missed shoulder drive':knee?'Replant after missed knee':'Run past defender';
+ const rope=R(catchX,d0.y-5,0,'ropeBrace',dir);
+ const endA=R(dir*73,d0.y-3,0,'sell',-dir),endD=R(d0.x-dir*2,evadeY-5,0,'guard',dir);
+ return [q(.16,a0,d0,'Attempt '+name),...prep,q(.40,R(d0.x-dir*14,d0.y-5,Math.min(hit.a.z,8),airborne?'tuck':'run',dir),evade,'Defender steps off the line','d'),q(.52,miss,clear,'Missed '+name,'d'),q(.68,recovery,clear,label,'d'),q(.80,rope,clear,'Attacker runs into ropes','d'),q(.92,endA,endD,'Defender takes control','d')];
+}
 function defensiveFrames(n){
  const frames=familyDefenceFrames(n),kind=defenceType(n);
- if(kind==='suplex'||kind==='power'||kind==='neck'||kind==='submission')return frames;
+ if(kind==='suplex'||kind==='power'||kind==='neck'||kind==='submission'||kind==='running')return frames;
  // Submission/rest reversals start inside the attempted hold, locked.
  const held=['submission','rest'].includes(kind)&&n.counterOf;
  if(!held&&!['suplex','neck','power','power-escape','corner','corner-escape','running','lucha','ground','chain-escape','pin-reversal','comeback-cutoff','heel-reversal','sprawl'].includes(kind))return frames;
@@ -1303,7 +1331,7 @@ function familyDefenceFrames(n){
  if(kind==='sprawl')return [q(.2,a('crouch'),d('guard'),'','Takedown attempt','a'),q(.46,r(-9,'kneel',1,5),r(7,'prone',-1,5),'upper-body','Sprawl and drop weight'),q(.67,r(-8,'halfKneel',1,4),r(-20,'crouch',1,0),'','Spin behind'),q(.85,a('guard'),r(-25,'waist',1,2),'rear-waist','Take back control')];
  if(kind==='power')return powerDefenceFrames(n);
  if(kind==='corner')return block?[q(.2,r(35,'run',1,-25),r(90,'guard',-1,-32),'','Charge corner','a'),q(.46,r(72,'crouch',1,-30),r(61,'run',-1,-8),'','Defender slips out'),q(.83,r(78,'guard',-1,-26),r(30,'guard',1,-6),'','Pull up short')]:[q(.2,r(30,'run',1,-25),r(90,'guard',-1,-32),'','Charge corner','a'),q(.52,r(70,'sell',1,-29),r(90,'kick',-1,-32),'strike','Defender raises boot'),q(.85,r(35,'sell',1,-18),r(70,'guard',-1,-20),'','Attacker reels away')];
- if(kind==='running')return [q(.2,r(-60,'run'),d('guard'),'','Rush in','a'),q(.47,r(5,'run'),r(12,'guard',-1,15),'','Sidestep charge'),q(.69,r(100,'ropeBrace'),r(30,'guard',1,12),'','Attacker hits ropes'),q(.85,r(70,'sell',-1),r(20,'guard',1,10),'','Defender takes control')];
+ if(kind==='running')return runningDefenceFrames(n);
  throw Error('Unknown defensive outcome '+n.id);
 }
 const polishShapes={"os_apron_knee":[213,16,3,213,3,"runKnee","prone"],"rp_second_rope_elbow":[556,290,"sideDown",565,275],"fr_fight_on_knees":[1,0,"mountedFist",7,9,"halfKneel"],"os_post":[231,393,223,413]};
