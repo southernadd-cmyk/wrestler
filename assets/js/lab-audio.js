@@ -143,10 +143,14 @@ window.OfficeRingLabAudio=function createSfx(getMatch){
    timer=setTimeout(finish,1800);Promise.allSettled([resume,...starts]).then(finish);
   });
  }
- function bell(final=false){if(!enabled||!running||!ac)return;const start=ac.currentTime+.012;
+ function bell(final=false,cue='normal'){if(!enabled||!running||!ac)return;const start=ac.currentTime+.012;
+  // A shouted signal (or a broken saucepan at the finish) is visual and narrated, not a metal bell.
+  if(cue==='shout'||(cue==='broken_pan'&&final))return;
+  const pan=cue==='saucepan'||cue==='broken_pan';
+  const modes=pan?[[330,.13,.19],[612,.09,.14],[1019,.055,.085],[1518,.04,.055]]:[[510,.12,.7],[845,.11,.52],[1370,.085,.35],[1973,.043,.23],[2850,.027,.14]];
   // Inharmonic metal modes, short strike and natural decay. Start: one
   // strike; finish: three strikes, always at actual engine bell events.
-  for(let hit=0;hit<(final?3:1);hit++)for(const [freq,amp,decay] of [[510,.12,.7],[845,.11,.52],[1370,.085,.35],[1973,.043,.23],[2850,.027,.14]]){
+  for(let hit=0;hit<(final?3:1);hit++)for(const [freq,amp,decay] of modes){
    const t=start+hit*.24,o=ac.createOscillator(),g=ac.createGain();o.type='sine';o.frequency.value=freq;g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(amp,t+.006);g.gain.exponentialRampToValueAtTime(.0001,t+decay);o.connect(g);g.connect(master);voices.add(o);o.onended=()=>{voices.delete(o);o.disconnect();g.disconnect()};o.start(t);o.stop(t+decay+.015);
   }
  }

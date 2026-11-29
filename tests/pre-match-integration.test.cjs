@@ -378,3 +378,18 @@ console.log('PASS pre-match integration: '+bouts+' matched generated-sheet bouts
  const m=play(create(data,12171));
  assert.deepEqual(Array.from(m.log.filter(l=>l.lightingCue),l=>l.lightingCue),['smoke','normal']);
 }
+
+// Equipment and referee cues originate in signed room outcomes, before the bell.
+{
+ const data=signed('story',8,'win_clean','equipment-baseline');
+ const base=JSON.parse(JSON.stringify(data));
+ data.sheet.flags={...data.sheet.flags,softCorner:'collapse',topRope:'failed',ringBell:'broken_pan',ringRef:'confused'};
+ const m=play(create(data,12171)),normal=play(create(base,12171));
+ assert.deepEqual(Array.from(m.log.filter(l=>l.ringCue),l=>l.ringCue.kind+':'+l.ringCue.state),['corner:collapse','corner:fixed','rope:failed','ref:confused']);
+ assert.ok(m.log.findIndex(l=>l.ringCue?.state==='fixed')<m.log.findIndex(l=>l.kind==='bell'));
+ assert.ok(m.log.filter(l=>l.kind==='bell').every(l=>l.bellCue==='broken_pan'));
+ assert.match(m.log.find(l=>l.kind==='bell').text,/handle comes off/);
+ assert.equal(m.final.outcome,normal.final.outcome);
+ assert.equal(m.final.finishRoute,normal.final.finishRoute);
+ assert.deepEqual(m.graph.events,normal.graph.events);
+}

@@ -171,6 +171,8 @@ function say(M,text,kind='play',opt={}){
  if(opt.ropeContact)line.ropeContact=opt.ropeContact;
  if(opt.crowdIncident)line.crowdIncident={...opt.crowdIncident};
  if(opt.lightingCue)line.lightingCue=opt.lightingCue;
+ if(opt.ringCue)line.ringCue={...opt.ringCue};
+ if(kind==='bell'&&M.ringPlan?.bell)line.bellCue=M.ringPlan.bell;
  if(opt.actionId)line.actionId=opt.actionId;
  if(opt.textureId)line.textureId=opt.textureId;
  M.queue.push(line);M.log.push(line);return line}

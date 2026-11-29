@@ -775,33 +775,33 @@
    open(st){log(st,'agent','One thing about the ring. The north-east corner is soft. I put my foot through it at four o’clock.');},
    title:'The ring has a soft corner',ask:'What do you tell them?',
    options(st){
-    const a={ban:['corner'],banIds:['corner_whip','corner_strikes','corner_push','corner_charge','top_follow']},c={trust:-1};
+    const a={ban:['corner'],banIds:['corner_whip','corner_strikes','corner_push','corner_charge','top_follow'],flags:{softCorner:'avoid'}},c={trust:-1,flags:{softCorner:'fixed'}};
     return [
      {id:'avoid',label:'“Stay out of that corner.”',hint:'No corner work tonight.',fx:a,tags:[...tagsOf(st,a),'Safer'],run(st){log(st,'agent','I’ve put a cone on it. The cone is also sinking.');}},
      {id:'hold',label:'“It’ll hold.”',hint:'It holds about three times in five.',tags:['Gamble','Crowd ▼ if it goes'],
-      run(st){if(rng(st.seed,'corner')>=.6)apply(st,{crowd:-3,entrance:'During the ring introductions the north-east corner gives way with a noise like a wardrobe falling downstairs.'});log(st,'agent','On your head be it. Or, more likely, theirs.');}},
+      run(st){if(rng(st.seed,'corner')>=.6)apply(st,{crowd:-3,flags:{softCorner:'collapse'}});else apply(st,{flags:{softCorner:'holds'}});log(st,'agent','On your head be it. Or, more likely, theirs.');}},
      {id:'fix',label:'“Tell {PF} to fix the ring.”',hint:'It gets fixed. It gets remembered.',fx:c,tags:tagsOf(st,c),run(st){log(st,'agent',st.promoter.voice+' has sent a man with a hammer. He seems to be enjoying himself.');}}];}},
   {id:'ropes',kind:'flavour',weight:1.5,when:()=>true,
    open(st){log(st,'agent','The top rope’s gone slack. Somebody’s been drying a towel on it.');},
    title:'The top rope is slack',ask:'What do you do?',
    options(st){
     const flyer=['w','f'].find(s=>who(st,s).style==='Spectacle'),ban={ban:['springboard','rope','aerial','superplex'],banIds:['top_climb','springboard_rise','aerial_attack','top_follow']};
-    const a={...ban,...(flyer?{[flyer==='w'?'moodW':'moodF']:-4}:{})},c={spice:1};
+    const a={...ban,flags:{topRope:'ground'},...(flyer?{[flyer==='w'?'moodW':'moodF']:-4}:{})},c={spice:1,flags:{topRope:'carry_on'}};
     return [
      {id:'ground',label:'“Nobody goes near the ropes.”',hint:flyer?who(st,flyer).short+' will take this personally.':'A ground match tonight.',fx:a,tags:[...tagsOf(st,a),'Safer'],run(st){if(flyer)log(st,flyer,say(st,'grumble',who(st,flyer),'ropes'));else log(st,'agent','Sensible.');}},
      {id:'tighten',label:'“Tighten it, '+AGENT+'.”',hint:AGENT+' has a spanner and about a fifty per cent record.',tags:['Gamble','Limits the match if it fails'],
-      run(st){if(rng(st.seed,'ropes')<.5)log(st,'agent','Tight as a drum. I’ve surprised myself.');else{apply(st,{...ban,crowd:-1});log(st,'agent','I’ve made it worse. Nobody is to touch it. Or look at it.');}}},
+      run(st){if(rng(st.seed,'ropes')<.5){apply(st,{flags:{topRope:'fixed'}});log(st,'agent','Tight as a drum. I’ve surprised myself.');}else{apply(st,{...ban,crowd:-1,flags:{topRope:'failed'}});log(st,'agent','I’ve made it worse. Nobody is to touch it. Or look at it.');}}},
      {id:'carry_on',label:'“Carry on. They’re professionals.”',hint:'Some of them are.',fx:c,tags:tagsOf(st,c),run(st){log(st,'agent','I’ll have the kettle on for the paperwork.');}}];}},
   {id:'bell',kind:'flavour',weight:1,when:()=>true,
    open(st){log(st,'agent','The bell’s missing. The timekeeper is offering to hit a saucepan.');},
    title:'The bell is missing',ask:'What starts the match?',
    options(st){
-    const b={crowd:1},c={cash:-10,trust:1};
+    const b={crowd:1,flags:{ringBell:'shout'}},c={cash:-10,trust:1,flags:{ringBell:'normal'}};
     return [
      {id:'saucepan',label:'“Saucepan.”',hint:'It depends how the first one lands.',tags:['Gamble','Crowd ▲ or ▼'],
-      run(st){if(rng(st.seed,'bell')<.6)apply(st,{crowd:3,entrance:'The timekeeper strikes a saucepan with a wooden spoon. The crowd give it a standing ovation.'});
-       else apply(st,{crowd:-1,entrance:'The timekeeper strikes a saucepan. The handle comes off. The match begins anyway.'});log(st,'agent','It’s a good saucepan, to be fair.');}},
-     {id:'shout',label:'“Somebody just shout ‘ding’.”',hint:'Cheap and cheerful.',fx:{...b,entrance:'In the absence of a bell, the whole front row shouts “DING”.'},tags:tagsOf(st,b),run(st){log(st,'agent','I’ll do it. I’ve got the voice for it.');}},
+      run(st){if(rng(st.seed,'bell')<.6)apply(st,{crowd:3,flags:{ringBell:'saucepan'}});
+       else apply(st,{crowd:-1,flags:{ringBell:'broken_pan'}});log(st,'agent','It’s a good saucepan, to be fair.');}},
+     {id:'shout',label:'“Somebody just shout ‘ding’.”',hint:'Cheap and cheerful.',fx:b,tags:tagsOf(st,b),run(st){log(st,'agent','I’ll do it. I’ve got the voice for it.');}},
      {id:'find',label:'“Find the bell.”',hint:'A tenner to the caretaker.',fx:c,tags:tagsOf(st,c),run(st){log(st,'agent','It was in the kitchen. It’s been holding a door open since March.');}}];}},
   {id:'meat_tray',kind:'flavour',weight:1,when:()=>true,
    open(st){st.suspect=st.w.ego>=st.f.ego?'w':'f';log(st,'agent','The raffle prize was a meat tray. It’s gone. '+nameOf(st,st.suspect)+' is being very quiet.');},
@@ -822,19 +822,19 @@
    open(st){log(st,'agent','The usual referee has gone down with something. The stand-in is '+st.promoter.voice+'’s nephew. He has brought a whistle. Nobody has told him referees don’t use whistles.');},
    title:'There’s a stand-in referee',ask:'How much do you tell him?',
    options(st){
-    const a={minutes:-2,bonus:1},c={moodF:3,trust:-2};
+    const a={minutes:-2,bonus:1,flags:{ringRef:'brief'}},c={moodF:3,trust:-2,flags:{ringRef:'mate'}};
     return [
      {id:'brief',label:'“Sit him down and go through it.”',hint:'Two minutes off the match to teach him the finish.',fx:a,tags:tagsOf(st,a),run(st){log(st,'agent','He’s written it on his hand. Both hands. And a bit of his arm.');}},
-     {id:'trust',label:'“He’ll be fine.”',hint:'Costs nothing now.',tags:['Saves time','He may come back with questions'],run(st){log(st,'agent','He gave me a thumbs-up. He’s still holding the whistle.');chain(st,'ref_question');}},
+     {id:'trust',label:'“He’ll be fine.”',hint:'Costs nothing now.',fx:{flags:{ringRef:'trust'}},tags:['Saves time','He may come back with questions'],run(st){log(st,'agent','He gave me a thumbs-up. He’s still holding the whistle.');chain(st,'ref_question');}},
      {id:'mate',label:'“{F} knows a ref. Ring them.”',hint:st.f.short+' is pleased. The promoter pays for the new ref.',fx:c,tags:tagsOf(st,c),run(st){log(st,'f',say(st,'pleased',st.f,'ref'));}}];}},
   {id:'ref_question',kind:'match',weight:0,followup:true,when:()=>true,
    open(st){log(st,'agent','The stand-in’s back. He wants to know how many he counts to. And whether he’s allowed to join in.');},
    title:'The referee has a question',ask:'What do you tell him?',
    options(st){
-    const b={moodW:2},c={trust:-1,bonus:1};
+    const b={moodW:2,flags:{ringRef:'steer'}},c={trust:-1,bonus:1,flags:{ringRef:'timekeeper'}};
     return [
      {id:'three',label:'“Three. Just three.”',hint:'Simple. Probably enough.',tags:['Gamble','Crowd ▼ if he fluffs it'],
-      run(st){if(rng(st.seed,'refcount')<.6)log(st,'agent','Three. He’s practising on the tea urn.');else{apply(st,{crowd:-3});log(st,'agent','He counted to three, then four, then asked the front row if that was right.');}}},
+      run(st){if(rng(st.seed,'refcount')<.6){apply(st,{flags:{ringRef:'three'}});log(st,'agent','Three. He’s practising on the tea urn.');}else{apply(st,{crowd:-3,flags:{ringRef:'confused'}});log(st,'agent','He counted to three, then four, then asked the front row if that was right.');}}},
      {id:'steer',label:'“{W} steers him through it.”',hint:st.w.short+' calls it to him in the ring.',fx:b,tags:tagsOf(st,b),run(st){log(st,'w',say(st,'pleased',st.w,'ref'));}},
      {id:'timekeeper',label:'“Swap him with the timekeeper.”',hint:'The timekeeper has done it before. In 1983.',fx:c,tags:tagsOf(st,c),run(st){log(st,'agent','The timekeeper is seventy-one and has his own shirt. The nephew is doing the bell. He’s thrilled. He’s got the whistle as well.');}}];}},
   {id:'family',kind:'flavour',weight:1.5,when:()=>true,
@@ -2858,7 +2858,7 @@
   const M=create0(o),stunt=o.sheet?.stunt,fx=o.sheet?.fx;
   if(stunt?.line){MX.note(M,stunt.line);M.crowd=clamp(M.crowd+(stunt.ok?4:-3),0,100);M.crowdStart=M.crowd;}
   // What was decided backstage walks out with them: the entrance, the mood of the room, the edge on the match.
-  for(const line of o.sheet?.entrance||[])MX.note(M,line);
+  for(const line of o.sheet?.entrance||[])if(!/^(?:During the ring introductions the north-east corner gives way|The timekeeper strikes a saucepan|In the absence of a bell, the whole front row shouts)/.test(line))MX.note(M,line);
   if(fx?.crowd){M.crowd=clamp(M.crowd+fx.crowd,0,100);M.crowdStart=M.crowd;}
   if(fx?.bonus)M.bonus=(M.bonus||0)+fx.bonus;
   const sc=o.sheet?.story?.score||0;if(sc<0)M.sheetAdj=(M.sheetAdj||0)+sc*.12;
