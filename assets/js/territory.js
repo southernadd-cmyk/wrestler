@@ -285,7 +285,8 @@ function evolve(){const s=G.S,t=ensure();if(!s||!t)return;
  checkTitles(s,t,reports);
  root.OfficeTagCircuit?.prepare(s,week,reports);
  // This week's circuit results as data, for modules that need more than the report lines.
- t.lastResults={week,matches:[],tagMatches:[]};
+ t.lastResults={week,matches:[]};
+ // The tag circuit adds tagMatches when it runs; with tag teams off the shape is unchanged.
  // The bookers' plan for the week (v0.3.15): commit their storylines and announce anything new.
  const plan=root.OfficeBooking?.decide(s,t,week)||null;
  if(plan){t.booking=plan.state;reports.push(...plan.notes);}
