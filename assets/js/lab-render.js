@@ -618,7 +618,7 @@ add('sx_brainbuster','brainbuster','front-facelock',1500);
 add('sx_deadlift_bridge','bridgingSuplex','rear-waist',1600);
 add('gd_leg_drop','legdrop','',1100);
 add('gd_running_senton','runningSenton','',1350);add('rn_seated_senton','seatedSenton','',1400);
-add('gd_stomp gd_knee_stomp gd_arm_stomp gd_rib_stomp','stomp','',900);
+add('gd_stomp','stomp','',1050);add('gd_knee_stomp','kneeStomp','',1250);add('gd_arm_stomp','armStomp','',1350);add('gd_rib_stomp','ribStomp','',1150);
 add('gd_knee_drop','kneedrop','',1050);
 add('gd_standing_moonsault','standingMoon','',1250);
 add('st_uppercut','uppercut','',850);
@@ -1287,7 +1287,7 @@ function core(clip,grip){
  case'legdrop':return[F(.24,R(-32,1,0,'run'),flat,'','Step in'),F(.48,R(4,5,19,'seated'),flat,'','Extend leg'),F(.71,R(10,5,0,'seated'),flat,'','Leg across chest')];
  case'runningSenton':return[F(.15,R(-90,1,0,'ropeBrace'),flat,'','Rebound from ropes'),F(.34,R(-42,2,0,'run'),flat,'','Run at grounded opponent'),F(.52,R(8,5,21,'tuck',1,105),flat,'','Forward rotation above opponent'),F(.73,R(18,6,0,'flat',1,180),flat,'','Back-first senton impact'),F(.87,R(3,6,0,'sideDown'),flat,'','Roll off grounded opponent')];
  case'seatedSenton':return[F(.18,R(-49,0,0,'run'),R(13,3,0,'guard',-1),'','Approach standing opponent'),F(.40,R(-13,1,23,'tuck',1,100),R(13,3,0,'guard',-1),'','Flip forward in the air'),F(.60,R(8,3,15,'seated',1,0),R(13,3,5,'fall',-1,30),'','Seated collision'),F(.80,R(12,6,0,'seated'),R(21,7,0,'flat',-1),'','Seated senton landing'),F(.91,R(10,6,0,'halfKneel'),R(21,7,0,'flat',-1),'','Recover beside opponent')];
- case'stomp':return[F(.28,R(-4,3,0,'guard'),flat,'','Stand over opponent'),F(.48,R(2,3,0,'knee'),flat,'','Lift boot'),F(.63,R(9,4,0,'guard'),flat,'','Stomp'),F(.82,R(-6,3,0,'guard'),flat,'','Step back')];
+ case'stomp':case'kneeStomp':case'armStomp':case'ribStomp':return stompFrames(clip,flat,1).slice(0,-1);
  case'kneedrop':return[F(.25,R(-9,3,0,'guard'),flat,'','Set'),F(.49,R(7,4,14,'kneel'),flat,'','Drop knee'),F(.72,R(10,6,0,'kneel'),flat,'','Knee lands')];
  case'standingMoon':return[F(.23,R(15,0,0,'crouch',-1),flat,'','Plant feet'),F(.46,R(18,3,28,'tuck',-1,-160),flat,'','Backflip'),F(.69,R(20,6,7,'flat',-1,-360),flat,'','Chest-first descent'),F(.84,R(15,6,0,'pin'),flat,'','Landing')];
  case'uppercut':return[F(.22,R(-19,0,0,'crouch'),f.d,'','Dip'),F(.49,R(-8,0,0,'lift'),R(8,3,0,'sell',-1),'strike','Upward punch'),F(.78,R(-18,0,0,'guard'),R(27,5,0,'sell',-1),'','Recoil')];
@@ -1383,6 +1383,36 @@ function pinFrames(pinner,victim,kind='hold',contact='leg'){
 function downPose(r){return r.z<=2&&Math.abs(r.angles[0])>=48&&Math.abs(r.rot)<60;}
 function matPose(r){return r.z<=2&&(downPose(r)||Math.abs(r.angles[5])>=55&&Math.abs(r.angles[7])>=40);}
 function atPose(r,pose,dx=0,dy=0,rot=0){return R(r.x+dx,r.y+dy,0,pose,r.face,rot);}
+// Each stomp uses its own weight transfer and boot placement. The target
+// is located on the actual grounded rig, not a fixed point on the canvas.
+const stompProfiles={
+ stomp:{approach:'Step beside torso',lift:'Raise boot',impact:'Stomp to torso',recover:'Step away',wind:[-4,-35,-35,35,35,-12,18,65,-105],hit:[10,-30,-35,30,35,-15,18,18,-24],offset:13,depth:-2,peak:.43,hitT:.61,tail:.82},
+ kneeStomp:{approach:'Move to the legs',lift:'Balance and lift heel above knee',impact:'Stomp to knee',recover:'Withdraw from the leg',wind:[-12,-60,-30,60,30,-22,28,82,-125],hit:[22,-42,-25,42,25,-24,30,5,-9],offset:19,depth:1,peak:.49,hitT:.66,tail:.86},
+ armStomp:{approach:'Circle to the exposed arm',lift:'Set support foot outside arm and raise boot',impact:'Stomp to arm',recover:'Pull boot clear of arm',wind:[24,-70,-55,25,70,-36,48,72,-106],hit:[30,-45,-50,60,35,-32,42,28,-32],offset:10,depth:-5,peak:.51,hitT:.70,tail:.88},
+ ribStomp:{approach:'Step alongside rib cage',lift:'Lean back and chamber boot',impact:'Stomp to ribs',recover:'Recoil and step clear',wind:[-22,-38,-45,82,5,-13,20,95,-118],hit:[-5,-55,-35,58,15,-20,28,42,-54],offset:16,depth:3,peak:.40,hitT:.57,tail:.79}
+};
+function stompTarget(s,clip){
+ return clip==='kneestomp'||clip==='gd_knee_stomp'?s.legs[0][1]:clip==='armstomp'||clip==='gd_arm_stomp'?s.arms[0][1]:clip==='ribstomp'||clip==='gd_rib_stomp'?V(mix(s.hip.x,s.shoulder.x,.48),mix(s.hip.y,s.shoulder.y,.48)):V(mix(s.hip.x,s.shoulder.x,.72),mix(s.hip.y,s.shoulder.y,.72));
+}
+function stompFrames(clip,anchor,dir){
+ const spec=stompProfiles[clip],v=copy(anchor),target=stompTarget(skeleton(v),clip.toLowerCase());
+ const hit=R(target.x-240,target.y-146,0,'guard',dir);hit.angles=spec.hit.slice();
+ // Match the authored striking boot to the selected anatomical point.
+ const boot=skeleton(hit).legs[1][2];hit.x+=target.x-boot.x;hit.y+=target.y-boot.y;
+ const wind=R(hit.x-dir*4,hit.y+spec.depth,0,'guard',dir);wind.angles=spec.wind.slice();
+ const setup=R(hit.x-dir*spec.offset,hit.y+spec.depth,0,'guard',dir);
+ const back=R(hit.x-dir*(spec.offset+5),hit.y+spec.depth,0,'guard',dir);
+ const react=copy(v);
+ // Keep the torso and hips on the canvas; only the affected limb recoils.
+ if(clip==='kneeStomp'){react.angles[5]-=12;react.angles[6]+=28;}
+ else if(clip==='armStomp'){react.angles[1]+=20;react.angles[2]-=35;}
+ else if(clip==='ribStomp'){react.angles[1]-=24;react.angles[2]-=30;react.angles[3]+=20;}
+ else {react.angles[1]-=12;react.angles[3]+=12;react.angles[6]+=12;react.angles[8]-=12;}
+ const frames=[F(.22,setup,copy(v),'',spec.approach),F(spec.peak,wind,copy(v),'',spec.lift),
+  F(spec.hitT,hit,copy(v),'strike',spec.impact),F(spec.tail,back,react,'',spec.recover),
+  F(1,copy(back),copy(react),'','Stay grounded after stomp')];
+ return frames;
+}
 function groundChoreo(anim){
  if(anim.officiating)return anim;
  const n=anim.to;if(!n)return anim;
@@ -1493,6 +1523,9 @@ function groundChoreo(anim){
   const g=holdGrip||'ground-back',anchor=atPose(victim,'prone');
   seq=[frame(.24,lowA,anchor,g,'Settle weight'),frame(.55,atPose(lowA,'lowStrike',dir*6,1),atPose(anchor,'crawlPull'),g,'Apply pressure'),frame(.84,atPose(lowA,'pin',dir*5,1),anchor,g,'Maintain mat control')];
   seq.push({...seq.at(-1),t:1,a:copy(seq.at(-1).a),d:copy(seq.at(-1).d)});anim.duration=1450;
+ }else if(stompProfiles[anim.desc.clip]&&matAttack){
+  seq=stompFrames(anim.desc.clip,victim,dir);
+  for(const q of seq){fixed(q.a);q.d.x=victim.x;q.d.y=victim.y;}
  }else if(matAttack){
   // Ground offence must not bring its target to standing just to strike.
   // Keep specific submission shapes (including genuine elevated stretches).
@@ -2484,8 +2517,9 @@ function contactPoints(a,d,type,clip='',grip=null){
   const target=/knee_stomp|low_blow_tease|leg_kick/.test(move)?d.legs[0][1]:/arm_stomp|arm_elbows/.test(move)?d.arms[0][1]:/eye|thumb|rake|throat|palm|open_slap|enzuigiri/.test(move)?d.head:/body_kick|side_kick/.test(move)?d.hip:low?d.hip:high?d.head:d.shoulder;
   // Only the new dedicated clips override the generic target rules.
   const named=clip.startsWith('coverage:')?move:'';
-  const specificTarget=['shouldertackle','lariat','standingdropkick','runningdropkick'].includes(move)?d.shoulder:move==='os_apron_knee'?V((d.hip.x+d.shoulder.x)/2,(d.hip.y+d.shoulder.y)/2):["probe_strike","cheap_shot"].includes(named)?d.head:["short_arm_lariat","corner_charge"].includes(named)?d.shoulder:["body_shot","rib_knee","gd_back_rake","gd_lower_back_knee"].includes(named)?d.hip: /^(st_knee_strike|gd_ground_pound|gd_fist_drop|__none__)$/.test(named)?d.head:/^(st_lariat_standing|rn_lariat)$/.test(named)?d.shoulder:target;
-  const limbs=move==='shouldertackle'?[a.shoulder]:knee?a.legs.map(l=>l[1]):headbutt?[a.head]:elbow?a.arms.map(l=>l[1]):foot?feet(a):a.arms.map(l=>l[2]);
+  const stomp=Object.prototype.hasOwnProperty.call(stompProfiles,clip)||/^gd_(?:knee_|arm_|rib_)?stomp$/.test(move);
+  const specificTarget=stomp?stompTarget(d,move):['shouldertackle','lariat','standingdropkick','runningdropkick'].includes(move)?d.shoulder:move==='os_apron_knee'?V((d.hip.x+d.shoulder.x)/2,(d.hip.y+d.shoulder.y)/2):["probe_strike","cheap_shot"].includes(named)?d.head:["short_arm_lariat","corner_charge"].includes(named)?d.shoulder:["body_shot","rib_knee","gd_back_rake","gd_lower_back_knee"].includes(named)?d.hip: /^(st_knee_strike|gd_ground_pound|gd_fist_drop|__none__)$/.test(named)?d.head:/^(st_lariat_standing|rn_lariat)$/.test(named)?d.shoulder:target;
+  const limbs=stomp?[a.legs[1][2]]:move==='shouldertackle'?[a.shoulder]:knee?a.legs.map(l=>l[1]):headbutt?[a.head]:elbow?a.arms.map(l=>l[1]):foot?feet(a):a.arms.map(l=>l[2]);
   const end=limbs.reduce((p,q)=>Math.hypot(p.x-specificTarget.x,p.y-specificTarget.y)<=Math.hypot(q.x-specificTarget.x,q.y-specificTarget.y)?p:q);
   return{target:specificTarget,end,strike:true};
  }
