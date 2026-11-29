@@ -245,7 +245,10 @@ for(const kind of ['leveragePin','leverageHold','footBreak'])for(const face of [
  assert.ok(seen.size>=12,'strike defences vary by attempted strike: '+seen.size);
  assert.equal(frames('st_superkick_blk')[1].contact,'leg','blocked kick is caught by the leg');
  assert.equal(frames('st_chop_blk')[1].contact,'wrist','blocked chop is caught by the arm');
- assert.equal(frames('st_headbutt_rev')[2].contactClip,'headbutt','headbutt reversal answers with a headbutt');
+ const returned=frames('st_headbutt_rev').filter(f=>f.contact==='strike');
+ assert.equal(returned.length,1,'headbutt reversal has exactly one landed counter');
+ assert.equal(returned[0].owner,'d','headbutt reversal belongs to the defender');
+ assert.equal(returned[0].contactClip,'forearm','headbutt reversal answers with the canonical narrated forearm');
 }
 // Suplex, power and neck defences open on the attempted move's own setup.
 {
