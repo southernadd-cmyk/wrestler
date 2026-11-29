@@ -312,3 +312,12 @@ for(const kind of ['leveragePin','leverageHold','footBreak'])for(const face of [
  assert.ok(width(.5)<width(0)*.5&&width(.5)<width(1)*.5,'turn narrows the body at the facing switch');
  assert.ok(width(.25)>width(0)*.8,'turn is brief, not the whole span');
 }
+// The core suplexes read as different moves: no two average under 6 degrees
+// apart (pose angles, spacing, height and rotation sampled through the clip).
+{
+ const ACT=vm.runInContext('window.OfficeMatch.GRAPH.A',context);
+ const ids=['snap_suplex','sx_vertical','sx_delayed','sx_fisherman','sx_german','sx_german_release','sx_brainbuster'];
+ const vec=id=>{const b=rig.build(null,ACT[id]),v=[];for(let k=1;k<=8;k++){const f=rig.at(b,k/8);v.push(...f.a.angles,...f.d.angles,f.d.x-f.a.x,(f.a.z||0)*2,(f.d.z||0)*2,f.a.rot,f.d.rot);}return v;};
+ const V=ids.map(vec);
+ for(let i=0;i<ids.length;i++)for(let j=i+1;j<ids.length;j++){let s=0;for(let k=0;k<V[i].length;k++)s+=Math.abs(V[i][k]-V[j][k]);assert.ok(s/V[i].length>=6,ids[i]+' and '+ids[j]+' look alike: '+(s/V[i].length).toFixed(1));}
+}
