@@ -2279,6 +2279,9 @@ function at(anim,t){
  const lag=same&&a.contact&&a.contact!=='strike'?.35:1;
  const key=r>=1?b:a;
  const f={a:interpStaggered(a.a,b.a,r,lag),d:interpStaggered(a.d,b.d,r,lag),contact:q.contact,owner:q.owner||'a',strength,stage:key.stage,contactClip:q.contactClip||anim.desc.clip};
+ // Turn round through a narrow profile (about 170ms) instead of mirroring in
+ // one frame; face itself still switches at the midpoint.
+ for(const k of ['a','d'])if(a[k].face!==b[k].face){const half=Math.min(.5,85/Math.max(1,(b.t-a.t)*(anim.duration||1500))),off=Math.abs(p-.5);if(off<half)f[k].turn=Math.max(.3,off/half);}
  // Only the first free span of an actual handover is eligible; avoid
  // protected grips, failed attempts, officiating and authored impacts.
  if(anim.liveHandover&&i===1&&!anim.officiating&&!anim.to?.blockOf&&!a.contact&&!b.contact&&!anim.impacts?.some(c=>c.t>=a.t&&c.t<=b.t)){
@@ -2351,7 +2354,7 @@ function limbLengths(l){return [Math.hypot(l[1].x-l[0].x,l[1].y-l[0].y),Math.hyp
 function skeleton(r){
  const size=poseStature(r);
  const [torso,ls,le,rs,re,lh,lk,rh,rk]=r.angles;const o=V(240+r.x,146+r.y-Math.max(0,r.z));
- const trans=p=>{let x=p.x*r.face*size,y=p.y*size;const t=r.rot*deg;return V(o.x+x*Math.cos(t)-y*Math.sin(t),o.y+x*Math.sin(t)+y*Math.cos(t))};
+ const trans=p=>{let x=p.x*r.face*(r.turn??1)*size,y=p.y*size;const t=r.rot*deg;return V(o.x+x*Math.cos(t)-y*Math.sin(t),o.y+x*Math.sin(t)+y*Math.cos(t))};
  const hip=V(0,0),shoulder=seg(torso,13,true),head=addV(shoulder,seg(torso,8,true));
  const arm=(sign,s,e)=>{const start=addV(shoulder,V(sign*5,0)),elbow=addV(start,seg(s,8)),hand=addV(elbow,seg(s+e,7));return [start,elbow,hand].map(trans)};
  const leg=(sign,h,k)=>{const start=V(sign*3,0),knee=addV(start,seg(h,8)),foot=addV(knee,seg(h+k,8));return [start,knee,foot].map(trans)};

@@ -302,3 +302,13 @@ for(const kind of ['leveragePin','leverageHold','footBreak'])for(const face of [
   assert.ok(dist/((s1.t-s0.t)*b.duration)<=.36,from+' -> '+to+' opening span speed '+dist);
  }
 }
+// A facing change turns through a narrow profile rather than mirroring in
+// one frame: the body is narrowest at the switch and full width either side.
+{
+ const ACT=vm.runInContext('window.OfficeMatch.GRAPH.A',context);
+ const b=rig.build(null,ACT.shove_ropes),i=b.seq.findIndex((f,j)=>j&&f.a.face!==b.seq[j-1].a.face);
+ assert.ok(i>0,'shove_ropes has a facing change');
+ const t0=b.seq[i-1].t,t1=b.seq[i].t,width=u=>{const sk=rig.skeleton(rig.at(b,t0+(t1-t0)*u).a),xs=[sk.hip,sk.shoulder,sk.head,...sk.arms.flat(),...sk.legs.flat()].map(p=>p.x);return Math.max(...xs)-Math.min(...xs);};
+ assert.ok(width(.5)<width(0)*.5&&width(.5)<width(1)*.5,'turn narrows the body at the facing switch');
+ assert.ok(width(.25)>width(0)*.8,'turn is brief, not the whole span');
+}
