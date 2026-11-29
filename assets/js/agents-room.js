@@ -2275,7 +2275,7 @@
  const limbTarget=st=>st.w.style==='Technical'?'arm':st.w.style==='Spectacle'?'leg':st.w.style==='Brawl'?'ribs':'back';
  const LIMB_WORDS={arm:'shoulder',leg:'left knee',ribs:'ribs',back:'lower back'};
  // Who has to do the focused damage for a damage finish: us for the limb, them for a tap or a bad wheel.
- const finishBeneficiary=route=>route==='limb_finish'?'w':['submission_defeat','injury_gives'].includes(route)?'f':null;
+ const finishBeneficiary=route=>route==='limb_finish'?'w':['submission_defeat','injury_gives','sub_injured_limb'].includes(route)?'f':null;
  let focusIds=null;
  const FOCUS_IDS=()=>focusIds??=Object.keys(A).filter(id=>{const n=A[id];return !!n.name&&n.focus>0&&!n.reverse&&!n.nearfall&&!n.blockOf&&!n.counterOf;});
  // A move that would actually count toward the agreed damage finish, on the right body part.
@@ -2319,7 +2319,7 @@
  }
  function finishContribution(st,route,c){
   if(!supportsFinish(st,route,c))return 0;
-  if(['limb_finish','submission_defeat','injury_gives'].includes(route)){
+  if(['limb_finish','submission_defeat','injury_gives','sub_injured_limb'].includes(route)){
    const n=A[c.action];
    // The opponent's target is deterministic in match-graph.js. Do not count off-target work.
    const target=limbTarget(st);
@@ -2343,7 +2343,7 @@
   }finally{if(saved===undefined)delete st.board.finish;else st.board.finish=saved;}
  }
  function finishMetric(route){
-  if(['limb_finish','submission_defeat','injury_gives'].includes(route))return {unit:'focused damage',required:route==='injury_gives'?3:4};
+  if(['limb_finish','submission_defeat','injury_gives','sub_injured_limb'].includes(route))return {unit:'focused damage',required:['injury_gives','sub_injured_limb'].includes(route)?3:4};
   if(['backslide','sub_counter_armbar'].includes(route))return {unit:'reversals',required:1};
   if(['reversal_finisher','finisher_reversed'].includes(route))return {unit:'reversals',required:3};
   return null;
@@ -2392,7 +2392,7 @@
   // The finish is picked BEFORE called spots. Dennis may revise only his own
   // pencil marks when it changes; an explicitly chosen spot is never discarded.
   if(!st.board.finish?.route){
-   const c=finishCards(st).find(c=>c.by==='agent')||finishCards(st)[0];
+   const choices=finishCards(st),c=(st.finishAdviceVersion===1?choices.find(c=>c.recommended):null)||choices.find(c=>c.by==='agent')||choices[0];
    if(c)st.board.finish={by:c.by,owner:'either',route:c.route,label:c.label};
   }
   if(st.structurePlanning){structureSeed(st,{refresh});return;}
@@ -2514,7 +2514,7 @@
   const pid=p?.id&&NOTES[p.id]?p.id:'dock';
   const st={v:3,cid:c.id,seed,game:null,finish:c.finish,slot:c.slot,minutes:c.minutes||10,heat:Math.max(c.feudHeat||0,opts.heat||0),
    w:lite(w),f:lite(f),promoter:{id:pid,name:p?.name||'the promoter',voice:p?.voice||'The promoter',likes:p?.likes||null,tv:!!p?.tv},
-   stage:'plan',at:0,queue:[],mood:{w:0,f:0},consent:{w:70,f:70},board:{},note:null,limits:{ban:[],banIds:[]},fx:{},flags:{},entrance:[],
+   stage:'plan',finishAdviceVersion:1,at:0,queue:[],mood:{w:0,f:0},consent:{w:70,f:70},board:{},note:null,limits:{ban:[],banIds:[]},fx:{},flags:{},entrance:[],
    spice:0,leash:null,talk:null,stunt:null,lockRoute:null,skipPromo:false,repStake:0,decided:[],log:[],said:{},base:null,contract:{...c},rehearsed:!!opts.rehearsed};
   // Metadata-only opt-in for Phase 1; live meetings never select this yet.
   // Old in-progress meetings have no structure property.
@@ -2550,6 +2550,54 @@
   return st;
  }
  const current=st=>st.stage==='scene'?SITUATIONS.find(s=>s.id===st.queue[st.at]):null;
+ // MF8: advisory fit, not a probability or a new eligibility rule.
+ // Keep route_N identities stable: rank a separate view, never the option array.
+ const FINISH_FAMILIES={
+  technical:'backslide crucifix_pin crossface_submission sub_crossface sub_armbar sub_ankle_lock sub_verbal_crab sub_counter_armbar sub_named sub_injured_limb sub_referee_stoppage sub_sleeper_stoppage nd_crossface submission_defeat limb_finish',
+  opportunistic:'small_package backslide tights feet_on_ropes eye_poke referee_bump rope_rollup slow_count hidden_low_blow_w fake_injury_w hidden_choke_w hidden_low_blow_f rope_leverage_f missed_charge_f showboat_f sub_illegal_leverage sub_stolen_leverage sub_cheap_shot_armbar sub_cheap_shot_ankle nd_low_blow nd_fake_injury nd_chair_miss nd_missed_charge nd_showboat fca_merch fca_crowd_rollup fca_aisle_low fca_aisle_rollup fca_barricade_miss fca_bar_distraction fca_ring',
+  forceful:'finisher strike_knockout duck_finisher nd_chair nd_table nd_chair_reverse fca_stage fca_ringside fca_crowd fca_bar fca_backstage',
+  counter:'reversal_finisher finisher_reversed backslide sub_counter_armbar nd_chair_reverse nd_chair_miss missed_charge_f nd_missed_charge fca_barricade_miss',
+  endurance:'outlasted exhausted_cover injury_gives sub_injured_limb sub_referee_stoppage sub_sleeper_stoppage',
+  aerial:'top_rope',
+  weapon:'nd_chair nd_table nd_chair_reverse nd_chair_miss dq_chair_f dq_chair_w',
+  penalty:'dq_repeat_punch_f dq_repeat_punch_w dq_corner_break_f dq_corner_break_w dq_eye_rake_f dq_eye_rake_w dq_low_blow_w dq_choke_f dq_chair_f dq_chair_w dq_ref_shove_f dq_ref_shove_w dq_low_blow_f dq_choke_w'
+ };
+ const finishFamily=(family,route)=>FINISH_FAMILIES[family].split(' ').includes(route);
+ function finishFit(st,route,hate=[]){
+  const winner=winSideOf(st),loser=other(winner),actor=who(st,winner),receiver=who(st,loser);
+  const offender=st.finish.endsWith('_dq')?receiver:actor;
+  const f=key=>finishFamily(key,route),reasons=[];let score=0;
+  const add=(n,reason)=>{score+=n;if(reason)reasons.push({n,reason});};
+  const styles={Technical:['technical','counter'],Brawl:['forceful','weapon','penalty'],Story:['opportunistic','counter','endurance'],Spectacle:['aerial','forceful']};
+  if((styles[offender.style]||[]).some(f))add(4,offender.short+'’s '+offender.style.toLowerCase()+' style suits it.');
+  if(route==='sub_named'&&actor.sub)add(3,'Uses '+actor.short+'’s actual submission finisher.');
+  if(route==='finisher'||route==='duck_finisher')add(2,'Uses the established finishing move.');
+  if(f('technical')&&actor.ring>=75)add(2,'Strong ring technique.');
+  if(f('counter')&&actor.psych>=75)add(2,'Experienced at reading counters.');
+  if(f('opportunistic')&&actor.psych>=70)add(2,'Good at timing a sudden opening.');
+  if(f('aerial')&&Math.max(actor.injury||0,receiver.injury||0)>0)add(-6,'Injury makes an aerial finish a poor choice.');
+  if((f('weapon')||f('aerial'))&&(Math.min(actor.safe,receiver.safe)<65||st.game==='safe'))add(-5,'Riskier than the agreed working approach.');
+  if((actor.fatigue||0)>=45&&ROUTE_CONDITION[route]?.match(/stamina at least 30/i))add(-4,'Winner is already fatigued; stamina condition may fail.');
+  if(f('endurance')){
+   const minutes=Math.max(5,st.minutes+(st.fx?.minutes||0));
+   if(minutes>=15)add(3,'Longer match can build exhaustion.');
+   else if(minutes<10)add(-5,'Short match makes exhaustion difficult to earn.');
+  }
+  if(f('penalty')&&st.heat>=40)add(3,'The feud has enough heat for a referee confrontation.');
+  const approaches={technical:['technical','counter'],brawl:['forceful','weapon','penalty'],story:['opportunistic','endurance','counter'],spots:['aerial','forceful'],safe:['technical','opportunistic']};
+  if((approaches[st.game]||[]).some(f))add(3,'Fits the '+st.game+' performance approach.');
+  const structure=st.structure?.id;
+  const shapes={classic_american:['counter','endurance','opportunistic'],kings_road:['technical','counter','forceful'],chickenshit_heel:['opportunistic','penalty'],dominant_ace:['forceful','technical']};
+  if((shapes[structure]||[]).some(f))add(4,({classic_american:'Classic American comeback and payoff.',kings_road:'King’s Road escalation or counter payoff.',chickenshit_heel:'Chickenshit Heel shortcut or escape.',dominant_ace:'Dominant Ace decisive payoff.'})[structure]);
+  const cards=Object.values(st.structurePlanning?st.structureBoard||{}:st.board||{}).filter(c=>c?.chosen&&c.action);
+  const supporting=cards.filter(c=>supportsFinish(st,route,c)).length;
+  if(supporting)add(Math.min(6,supporting*3),supporting+' manually called '+(supporting===1?'spot supports':'spots support')+' this finish.');
+  if(f('technical')&&st.limits?.ban?.includes('submission'))add(-8,'Submission work is restricted by the agreed limits.');
+  if(f('aerial')&&st.limits?.ban?.includes('aerial'))add(-8,'Aerial work is restricted by the agreed limits.');
+  if(hate.length)add(-5*hate.length,'Performer objection to this finish.');
+  if(ROUTE_CONDITION[route])add(-1,'Still depends on the in-ring prerequisite.');
+  return {score,reason:reasons.sort((a,b)=>Math.abs(b.n)-Math.abs(a.n)).slice(0,3).map(x=>x.reason).join(' ')||'A straightforward alternative for the booked result.'};
+ }
  function finishCards(st){
   const pitched=pitches(st,'finish');
   // Preserve the original pitch order and indices for existing saves. Additional methods
@@ -2557,15 +2605,17 @@
   // route is currently overridden retain their existing menu until the engine supports them.
   const extra=eligibleFinishRoutes(st).filter(route=>!pitched.some(c=>c.route===route))
    .map(route=>({by:'agent',additional:true,route,slot:'finish',owner:'either',label:ROUTE_NAME[route]||route}));
-  return [...pitched,...extra].map(c=>{
+  const cards=[...pitched,...extra].map(c=>{
    const r=c.route,hate=[];
    if(st.finish==='lose_clean'&&['submission_defeat','crossface_submission'].includes(r)&&st.w.ego>=65)hate.push('w');
    if(st.finish==='lose_protected'&&r==='injury_gives'&&st.w.ego>=72)hate.push('w');
    if(st.finish==='win_clean'&&['strike_knockout','outlasted'].includes(r)&&st.f.ego>=66)hate.push('f');
    if(st.finish==='lose_dq'&&['dq_repeat_punch_w','dq_corner_break_w','dq_eye_rake_w','dq_low_blow_w'].includes(r)&&st.w.pro>=85)hate.push('w');
    if(st.finish==='win_dirty'&&['eye_poke','referee_bump','hidden_low_blow_w','fake_injury_w','hidden_choke_w'].includes(r)&&st.w.pro>=85)hate.push('w');
-   return {...c,hate};
+   return {...c,hate,...finishFit(st,r,hate)};
   });
+  const best=cards.reduce((a,c)=>!a||c.score>a.score?c:a,null);
+  return cards.map(c=>({...c,recommended:c===best}));
  }
  function fallChoices(st){
   if(st.contract?.stip!=='falls')return [];
@@ -2588,8 +2638,8 @@
   if(st.stage==='board'){
    const out=st.lockRoute?[]:finishCards(st).map((c,i)=>({id:'route_'+i,label:c.label,
     hint:(ROUTE_CONDITION[c.route]||'No extra in-ring prerequisite.')+' The booked result does not change.',requirement:ROUTE_CONDITION[c.route]||null,
-    tags:[...(c.additional?['Additional option']:c.by==='agent'?[AGENT+' recommends']:[]),...(ROUTE_CONDITION[c.route]?['Conditional finish']:[]),...c.hate.map(side=>nameOf(st,side)+' objects'),...(finishReach(st,c.route)?['Hard to set up in this layout']:[])],
-    route:c.route,selected:st.board.finish?.route===c.route,...(c.route==='limb_finish'?{target:LIMB_WORDS[limbTarget(st)]}:{})}));
+    tags:[...(c.recommended?[AGENT+' recommends']:c.additional?['Additional option']:[]),...(ROUTE_CONDITION[c.route]?['Conditional finish']:[]),...c.hate.map(side=>nameOf(st,side)+' objects'),...(finishReach(st,c.route)?['Hard to set up in this layout']:[])],
+    route:c.route,recommended:c.recommended,reason:c.reason,selected:st.board.finish?.route===c.route,...(c.route==='limb_finish'?{target:LIMB_WORDS[limbTarget(st)]}:{})}));
    out.push(...fallChoices(st));
    for(const r of boardView(st))for(const c of r.cards)out.push({id:c.id,label:c.label,hint:r.name+': '+c.who+'’s idea.',tags:c.tags,slot:r.slot,selected:c.selected});
    out.push({id:'board_ok',label:'Agree the running order',hint:'Then deal with whatever comes up.',tags:[]});
@@ -2608,8 +2658,8 @@
    const condition=ROUTE_CONDITION[c.route];
    const pitch=c.additional?'Another eligible finish.':c.by==='agent'?AGENT+'’s suggestion.':who(st,c.by).short+'’s idea.';
    return {id:'route_'+i,label:c.label,
-    hint:pitch+(condition?' '+condition+' If it is not earned in the match, the road agent calls an audible.':''),
-    tags:[...c.hate.map(s=>who(st,s).short+' ▼'),...(condition?['Conditional method']:[]),'Fixes the result'],route:c.route};
+    hint:pitch+(c.recommended?' '+c.reason:'')+(condition?' '+condition+' If it is not earned in the match, the road agent calls an audible.':''),
+    tags:[...(c.recommended?[AGENT+' recommends']:[]),...c.hate.map(s=>who(st,s).short+' ▼'),...(condition?['Conditional method']:[]),'Fixes the result'],route:c.route,recommended:c.recommended,reason:c.reason};
   });
   if(st.stage==='curtain')return Object.entries(D.TALKS).map(([id,t])=>({id:'talk_'+id,label:t.name,hint:t.blurb||'',tags:id==='money'?[st.w.short+' ▼','They will listen']:id==='fire'?['More risk','Crowd ▲']:id==='calm'?['Safer']:[]}));
   return [];
@@ -2988,7 +3038,7 @@
   if(!route||!n||!g||!p)return 1;
   const frac=M.t/Math.max(1,M.len);
   if(frac<.15||frac>.86)return 1;
-  if(['limb_finish','submission_defeat','injury_gives'].includes(route)){
+  if(['limb_finish','submission_defeat','injury_gives','sub_injured_limb'].includes(route)){
    const victim=route==='limb_finish'?'f':'w',attacker=victim==='f'?'w':'f';
    const required=route==='injury_gives'?3:4;
    if(p.control!==attacker||n.reverse||!(n.focus>0)||(g.damage?.[victim]||0)>=required)return 1;
