@@ -1156,9 +1156,41 @@ function powerDefenceFrames(n){
  const rope=dir*95;
  return [...opening,q(.55,freeA,freeD,'',press?'Slide down from press':rack?'Slip off shoulders':bomb?'Slide down behind shoulders':leg?'Free legs and slip behind':side?'Unwind and slip behind':'Slip out the back','d'),q(.66,shoveA,shoveD,'upper-body','Defender shoves attacker toward ropes','d'),q(.78,R(rope,depth,0,'ropeBrace',dir),R(center+dir*9,depth,0,'guard',dir),'','Attacker hits ropes','d'),q(.89,R(rope-dir*12,depth+5,0,'sideDown',-dir),R(center+dir*12,depth,0,'guard',dir),'','Attacker falls after rebound','d')];
 }
+// Interrupt the individual neck move before its landing. The graph's
+// reversal is a push-off followed by a back body drop, never the original hit.
+function neckDefenceFrames(n){
+ const id=n.blockOf||n.counterOf,orig=A[id],desc=descriptor(orig),keys=core(desc.clip,desc.grip)||[];
+ const initial=keys.findIndex(f=>f.contact),setup=keys[initial],load=keys[initial+1];
+ if(!setup||!load)throw Error('Missing neck setup '+id);
+ const grip=setup.contact||desc.grip||'head',dir=setup.a.face||1;
+ const corner=id==='nk_tornado_ddt',driver=/piledriver|tombstone/.test(id),turn=/neckbreaker|inverted_ddt|cutter|stunner|jawbreaker/.test(id),sweep=/russian_sweep|sto/.test(id),run=id==='nk_bulldog',arms=id==='nk_double_arm_ddt';
+ const name=(orig.name||'neck move').toLowerCase();
+ const q=(t,a,d,c,stage,owner='a')=>({...F(t,a,d,c,stage),owner});
+ const a0=copy(setup.a),d0=copy(setup.d),a1=copy(load.a),d1=copy(load.d);
+ // Keep the distinguishing pre-impact angle and direction but arrest the
+ // descent, lift or turn before either wrestler reaches the mat.
+ a1.z=corner?7:Math.min(4,a1.z*.35);d1.z=driver?Math.min(9,d1.z*.35):Math.min(4,d1.z*.35);
+ a1.rot*=.45;d1.rot*=.35;
+ a1.angles=a1.angles.map((v,i)=>mix(a0.angles[i],v,.55));
+ d1.angles=d1.angles.map((v,i)=>mix(d0.angles[i],v,.45));
+ const pre=keys.slice(0,initial).map((f,i)=>q(.08+.06*i,copy(f.a),copy(f.d),'','Approach '+name));
+ const seq=[...pre,q(.22,a0,d0,grip,'Attempt '+name),q(.38,a1,d1,load.contact||grip,corner?'Check the swing from corner':driver?'Resist the inverted lift':sweep?'Plant foot against sweep':run?'Stop running headlock':turn?'Check the neck turn':arms?'Free trapped arms':'Resist the head pull')];
+ const away=a1.x<=d1.x?1:-1,mid=(a1.x+d1.x)/2,depth=clamp((a1.y+d1.y)/2,-30,24);
+ const cx=clamp(mid,-65,65);
+ const freeA=R(cx-away*16,depth,0,corner?'halfKneel':'sell',away),freeD=R(cx+away*13,depth+(sweep?5:0),0,driver?'halfKneel':'grab',-away);
+ const label=corner?'Push off corner and step down':driver?'Unfold and return feet to canvas':arms?'Unhook arms and push clear':sweep?'Step free of leg sweep':run?'Brace and push runner away':turn?'Unwind neck grip and push away':'Push head grip away';
+ if(n.blockOf){
+  const endA=R(corner?82:clamp(cx-away*27,-95,95),corner?-30:depth,0,'guard',away),endD=R(corner?49:clamp(cx+away*27,-95,95),corner?-21:depth,0,'guard',-away);
+  return [...seq,q(.57,freeA,freeD,'',label,'d'),q(.85,endA,endD,'','Separate without impact','d')];
+ }
+ const back=R(cx-away*13,depth,0,'run',away),duck=R(cx+away*9,depth+2,0,'crouch',-away);
+ const liftA=R(cx+away*9,depth+2,27,'inverted',away,away*100),liftD=R(cx+away*10,depth+2,0,'lift',-away);
+ const land=R(clamp(cx+away*38,-95,95),depth+7,0,'flat',away),guard=R(cx+away*10,depth+2,0,'guard',away);
+ return [...seq,q(.51,freeA,freeD,'',label,'d'),q(.63,back,duck,'','Defender ducks under attacker','d'),q(.76,liftA,liftD,'upper-body','Counter back body drop','d'),q(.89,land,guard,'','Backdrop landing','d')];
+}
 function defensiveFrames(n){
  const frames=familyDefenceFrames(n),kind=defenceType(n);
- if(kind==='suplex'||kind==='power')return frames;
+ if(kind==='suplex'||kind==='power'||kind==='neck')return frames;
  // Submission/rest reversals start inside the attempted hold, locked.
  const held=['submission','rest'].includes(kind)&&n.counterOf;
  if(!held&&!['suplex','neck','power','power-escape','corner','corner-escape','running','lucha','ground','chain-escape','pin-reversal','comeback-cutoff','heel-reversal','sprawl'].includes(kind))return frames;
@@ -1218,7 +1250,7 @@ function familyDefenceFrames(n){
   return [q(.18,r(-10,'kneel',1,4),r(7,'sideDown',-1,6),'','Defender starts escape'),q(.42,r(-10,'seated',1,5),r(8,'crawlPull',-1,6),'','Roll through pressure'),q(.65,r(-12,'sell',1,3),r(13,'halfKneel',-1,4),'','Break grip and rise'),q(.86,guardA,guardD,'','Back on feet')];
  }
  if(kind==='suplex')return suplexDefenceFrames(n);
- if(kind==='neck')return block?[q(.2,a('headlock'),d('crouch'),'head','Attempted head grip','a'),q(.5,a('sell'),d('grab'),'','Push head grip away'),q(.84,guardA,guardD,'','Separate')]:[q(.2,a('headlock'),d('crouch'),'head','Attempted neck move','a'),q(.42,a('run'),d('crouch'),'','Push free and duck'),q(.62,r(5,'inverted',1,2,28,100),r(10,'lift',-1,2),'upper-body','Counter back body drop'),q(.83,r(33,'flat',1,7),guardD,'','Backdrop landing')];
+ if(kind==='neck')return neckDefenceFrames(n);
  if(kind==='strike')return strikeDefenceFrames(n);
  if(kind==='ground'&&/kicks? .*away/.test(n.lines?.[0]||''))return [q(.18,r(-10,'kneel',1,3),r(8,'flat',-1,6),'','Attacker closes on grounded opponent','a'),q(.43,r(-8,'sell',1,3),r(8,'kick',-1,6),'strike','Grounded defender kicks attacker away'),q(.67,r(-26,'sell'),r(13,'plantHand',-1,6),'','Defender plants hand'),q(.85,guardA,guardD,'','Defender rises')];
  if(kind==='ground')return [q(.18,r(-10,'crouch',1,3),r(8,'flat',-1,6),'','Ground strike attempt','a'),q(.4,r(-1,'lowStrike',1,4,8),r(25,'sideDown',-1,8),'','Roll clear'),q(.65,r(1,'kneel',1,6),r(25,'plantHand',-1,8),'','Strike misses canvas'),q(.86,r(-13,'guard'),r(31,'guard',-1),'','Defender back up')];
