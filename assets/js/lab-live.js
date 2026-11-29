@@ -4,7 +4,7 @@ const $=id=>document.getElementById(id),{wrestlerLook,managerLook,ringAge,applyP
 const motionQuery=window.matchMedia?.('(prefers-reduced-motion: reduce)'),reducedMotion=()=>!!motionQuery?.matches;
 let drawRequest=null,timerDue=0,resumeDelay=50,hiddenResume=false,skipEntrance=false;
 let broadcastView=null,broadcastAt=null;
-const beta=new URL(location.href).searchParams.get('beta')==='1';let betaChoice=null,betaLast='',betaMoment='match',betaLines=[];
+const beta=new URL(location.href).searchParams.get('beta')==='1';let betaChoice=null,betaLast='',betaMoment='match',betaLines=[],betaSeeking=false,betaChoiceSerial=0;
 
 const D=window.OfficeData,E=window.OfficeMatch,G=window.OfficeGame,A=window.OfficeAfter;
 if(!D||!E||!G||!A)throw Error('Production engine did not initialise');
@@ -474,11 +474,14 @@ function enqueueEngine(){
  else if(!l&&M.done)buffer.push({kind:'afterStart'});
 }
 function clearDecision(){betaChoice=null;waiting=false;$('decision').hidden=true;$('decision').replaceChildren();}
-function choice(title,options,choose,preferred){
- if(beta)betaChoice={title,options:options.map(o=>({id:o.id,label:o.label||o.id,hint:o.hint||'',tags:o.tags||[]}))};
+function choice(title,options,choose,preferred,body='',id=null){
+ const automatic=$('auto').checked&&options.length;
+ const resume=beta&&!automatic&&(!paused||betaSeeking);
+ if(beta)betaChoice={token:++betaChoiceSerial,id,title,body,clock:$('clock').textContent,options:options.map(o=>({id:o.id,label:o.label||o.id,hint:o.hint||'',tags:o.tags||[]}))};
  const el=$('decision');el.hidden=false;el.replaceChildren();const h=document.createElement('strong');h.textContent=title;el.append(h);waiting=true;
- for(const o of options){const b=document.createElement('button');b.textContent=o.label||o.id;b.onclick=()=>{if(!waiting)return;clearDecision();choose(o.id);if(active&&!paused){sfx.run(!document.hidden);schedule(50);}requestDraw();};el.append(b);}
- if($('auto').checked&&options.length){const o=preferred.map(id=>options.find(x=>x.id===id)).find(Boolean)||options[0];clearDecision();choose(o.id);}else sfx.run(false);
+ for(const o of options){const b=document.createElement('button');b.textContent=o.label||o.id;b.onclick=()=>{if(!waiting)return;clearDecision();choose(o.id);if(resume&&active&&paused){resumeDelay=50;setPaused(false);}else if(active&&!paused){sfx.run(!document.hidden);schedule(50);}requestDraw();};el.append(b);}
+ if(automatic){const o=preferred.map(id=>options.find(x=>x.id===id)).find(Boolean)||options[0];clearDecision();choose(o.id);}
+ else{if(beta&&!paused)setPaused(true);sfx.run(false);if(beta)betaPublish();}
 }
 // Visual beats are selected by the resolver's actual choice and reaction IDs,
 // not by matching translated dialogue. Durations are presentation-only.
@@ -595,16 +598,16 @@ function afterLine(l,index,beats){
 }
 // Prototype-only transport. The opaque engine frame remains isolated
 // from the real career; the shell forwards only same-origin test commands.
-function betaSeek(){
- if(!M||!active||mode==='after'||mode==='complete')return;
- setPaused(true);clearTimeout(timer);$('auto').checked=true;
- if(waiting){const b=$('decision').querySelector('button');if(b)b.click();}
+function betaSeek(toAfter=false){
+ if(!M||!active||waiting||mode==='after'||mode==='complete')return;
+ setPaused(true);clearTimeout(timer);$('auto').checked=toAfter;betaSeeking=!toAfter;
  let limit=5000;
- while(active&&!waiting&&mode!=='after'&&mode!=='complete'&&limit--){process();settleEntranceActors();if(rigAnim)rigPausedAt=rigStart+rigDuration;}
- if(mode!=='after')throw Error('Preview could not reach the after-bell scene');
- $('auto').checked=false;rigPausedAt=performance.now();settleEntranceActors();
- // Let the real after-bell dialogue and first choice play from here.
- setPaused(false);requestDraw();
+ try{
+  while(active&&!waiting&&mode!=='after'&&mode!=='complete'&&limit--){process();settleEntranceActors();if(rigAnim)rigPausedAt=rigStart+rigDuration;}
+  if(waiting&&!toAfter){requestDraw();betaPublish();return;}
+  if(mode!=='after'&&mode!=='complete')throw Error('Preview could not reach the next decision or after-bell scene');
+  rigPausedAt=performance.now();settleEntranceActors();setPaused(false);requestDraw();
+ }finally{$('auto').checked=false;betaSeeking=false;}
 }
 function betaLayout(){
  const report=E.structureReport(M),plan=M.sheet?.structurePlan?.objectives;
@@ -633,15 +636,15 @@ if(beta)window.addEventListener('message',e=>{
  if(e.source!==window.parent||e.origin==='null'||e.data?.type!=='beta-command')return;
  const d=e.data;
  try{
-  if(d.action==='start'&&!active){betaMoment=d.moment==='after'?'after':'match';$('auto').checked=true;$('sfx').checked=d.sound!==false;start();}
+  if(d.action==='start'&&!active){betaMoment=d.moment==='after'?'after':'match';$('auto').checked=betaMoment==='after';$('sfx').checked=d.sound!==false;start();}
   else if(d.action==='sound'){if(!d.on)betaSound(false);else betaSound(true);}
   else if(d.action==='skip'&&active)skipEntrances();
-  else if(d.action==='pause'&&active)setPaused(!paused);
+  else if(d.action==='pause'&&active&&!waiting)setPaused(!paused);
   else if(d.action==='speed'&&['.5','1','2','4'].includes(d.value)){$('speed').value=d.value;}
   else if(d.action==='seek'&&active)betaSeek();
   else if(d.action==='camera'&&['auto','wide'].includes(d.value)){$('cameraView').value=d.value;broadcastView=null;}
   else if(d.action==='call'&&mode==='live'&&E.canCall(M,d.id))E.call(M,d.id);
-  else if(d.action==='choose'&&waiting&&betaChoice){const i=betaChoice.options.findIndex(o=>o.id===d.id);if(i>=0)$('decision').querySelectorAll('button')[i]?.click();}
+  else if(d.action==='choose'&&waiting&&betaChoice&&d.token===betaChoice.token){const i=betaChoice.options.findIndex(o=>o.id===d.id);if(i>=0)$('decision').querySelectorAll('button')[i]?.click();}
   requestDraw();betaPublish();
  }catch(err){fail(err);}
 });
@@ -653,7 +656,7 @@ function process(){
  switch(frame.kind){
  case 'event':eventFrame(frame.e);return rigAnim?rigAnim.duration:690;
  case 'line':{if(Number.isFinite(frame.crowd))crowdLevel=frame.crowd;if(frame.condition)visualCondition=frame.condition;const entrance=entranceSide(frame.l),officialDelay=lineFrame(frame.l);return entrance?entranceMs():mode==='entrance'?Math.max(650,officialDelay):frame.l.kind==='bell'?1000:Math.max(officialDelay,550+Math.min(1000,(frame.l.pause||0)*250));}
- case 'decision':choice(M.decision.prompt||M.decision.title||'Ringside decision',M.decision.options,id=>E.resolve(M,id),['home','protect','cut','job','stop']);return 700;
+ case 'decision':choice(M.decision.prompt||M.decision.title||'Ringside decision',M.decision.options,id=>E.resolve(M,id),['home','protect','cut','job','stop'],M.decision.body,M.decision.id);return 700;
  case 'afterStart':afterStart();return 900;
  case 'afterLine':return afterLine(frame.l,frame.index,frame.beats);
  case 'afterBeat':return applyAfterBeat(frame.beat);
@@ -727,7 +730,7 @@ function start(){
  // Resolve portrait profiles before the first entrance. The timeout prevents
  // missing images or a blocked message from stalling the match.
  $('start').disabled=true;$('pause').disabled=true;$('step').disabled=true;$('skipEntrances').disabled=true;requestDraw();
- Promise.all(skinReady).then(()=>{if(gen!==current)return;active=true;paused=reducedMotion()||document.hidden;hiddenResume=document.hidden&&!reducedMotion();rigPausedAt=paused?performance.now():null;resumeDelay=50;sfx.run(!paused);$('pause').textContent=paused?'Resume':'Pause';$('pause').disabled=false;$('step').disabled=false;$('skipEntrances').disabled=false;if(beta&&betaMoment==='after'){skipEntrances();betaSeek();}else if(paused)setStatus('Ready for the entrances','Paused — use Step or Resume to begin.');else schedule(50);requestDraw();loadCrowdPortraits(audience,current,G.S);});
+ Promise.all(skinReady).then(()=>{if(gen!==current)return;active=true;paused=reducedMotion()||document.hidden;hiddenResume=document.hidden&&!reducedMotion();rigPausedAt=paused?performance.now():null;resumeDelay=50;sfx.run(!paused);$('pause').textContent=paused?'Resume':'Pause';$('pause').disabled=false;$('step').disabled=false;$('skipEntrances').disabled=false;if(beta&&betaMoment==='after'){skipEntrances();betaSeek(true);}else if(paused)setStatus('Ready for the entrances','Paused — use Step or Resume to begin.');else schedule(50);requestDraw();loadCrowdPortraits(audience,current,G.S);});
 }
 $('start').onclick=()=>{try{start();}catch(e){active=false;sfx.run(false);$('start').disabled=false;fail(e);}};
 $('pause').onclick=()=>{hiddenResume=false;setPaused(!paused);};
