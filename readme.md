@@ -20,37 +20,6 @@
 </p>
 
 <p align="center"><img src="docs/readme/three-stars.svg" alt="" width="100%"></p>
-<p align="center"><img src="docs/readme/02-production.svg" alt="THE MAIN EVENT — NEW FROM THE OFFICE" width="100%"></p>
-
-## THE MAIN EVENT
-
-*The latest issue · v0.8 · 29 November 2026*
-
-### LIVE FROM RINGSIDE
-
-*From the television desk: put the kettle on and turn the sound up. Match night has come to the screen.*
-
-**Introducing BETA-VISION.** The regular edition now shows the bout on its own retro television, with animated wrestlers, live commentary, crowd atmosphere, the signed layout timeline and ringside instructions alongside it. Ring the bell in the usual way: no separate replay tab or test screen. The original commentary display remains selectable under **Game → Settings & saves → Match display**. [Match-night integration](https://github.com/southernadd-cmyk/wrestler/pull/691)
-
-**The wrestling you see is the wrestling that happened.** The ring view follows the same production match graph, signed dramatic structure, fatigue, counters, conditions, referee decisions and ringside interference that determine your career result. Named holds, throws, strikes, aerial moves and failed attempts have distinct choreography; anticipation, contact, recoil, selling and grounded footwork make the exchanges easier to read. Broadcast cameras follow the action, including the apron and ringside. [Animation coverage](https://github.com/southernadd-cmyk/wrestler/pull/656) · [Contact polish](https://github.com/southernadd-cmyk/wrestler/pull/658)
-
-**Faces in the ring and in the seats.** Wrestlers' ring appearances draw on their actual portraits, age variants, physiques and individual attire; managers and the referee have their own presentation. Venues differ, attendance varies with the show and unused talent portraits help populate the crowd. Reactions follow the match rather than a permanently cheering audience. [Ring likeness](https://github.com/southernadd-cmyk/wrestler/pull/665) · [Crowd portraits](https://github.com/southernadd-cmyk/wrestler/pull/679)
-
-**Turn the sound up.** The roster has 200 locally hosted entrance clips. Music follows the actual entrant, including backstage incidents and the winner's exit; recorded crowd reactions and ring bells accompany the action. At the start of a match, choose **Start with sound** to grant browser audio permission, or play without sound. Entrances can be skipped and playback speed can be changed. Browser audio restrictions or unavailable recordings can still affect playback. [Entrance music](https://github.com/southernadd-cmyk/wrestler/pull/614) · [Audio activation](https://github.com/southernadd-cmyk/wrestler/pull/693)
-
-### THE MANAGER AT RINGSIDE
-
-**You're still in charge of the decisions, not the wrestling.** Call a change of pace, a big spot, the crowd or the finish. When a wrestler gets stiff, suffers an injury, runs short of television time or faces a crowd demanding a different winner, the relevant decision appears on the live screen. The wrestlers' actual responses and the outcome are recorded in your career. [Live decisions](https://github.com/southernadd-cmyk/wrestler/pull/680)
-
-**Read the report before the microphone goes live.** The full-time screen has Overview, Performance, Match plan and Commentary tabs, comparing the booked finish, actual result, rating, crowd, condition, accepted calls and the agreed layout. Then everyone goes through **After the bell**: make the angle and microphone decisions before progressing to the next booking or finishing the show. [Match report](https://github.com/southernadd-cmyk/wrestler/pull/687) · [After the bell](https://github.com/southernadd-cmyk/wrestler/pull/692)
-
-**No second payday for the same match.** Match commands and post-bell decisions are checkpointed against the real career. Settlement checks the result and match evidence; the same match cannot be paid twice. Refreshing a newly settled match resumes the outstanding scene. The embedded broadcast is designed to keep television and commentary together on mobile. [Career recovery](https://github.com/southernadd-cmyk/wrestler/pull/689) · [Mobile layout](https://github.com/southernadd-cmyk/wrestler/pull/683)
-
-### FROM THE ACCESSIBILITY DESK
-
-**A separate way into the territory.** The [Switch Edition](https://southernadd-cmyk.github.io/wrestler/switch/) is a playable accessibility edition for switch scanning and spoken interaction, with its own interface and saves. It uses the shared career and match engines, with reduced navigation effort, spoken ratings and selectable match commentary lengths. BETA-VISION is the regular edition's presentation; the Switch Edition retains its accessible match interface. Actual switch-user playtesting remains important. [Switch Edition notes](switch/README.md)
-
-<p align="center"><img src="docs/readme/three-stars.svg" alt="" width="100%"></p>
 <p align="center"><img src="docs/readme/04-first-week.svg" alt="FIRST WEEK GUIDE — HOW TO PLAY" width="100%"></p>
 
 ## HOW TO PLAY
@@ -225,6 +194,37 @@ The 80-wrestler circuit includes technical specialists, brawlers, flyers, vetera
 </details>
 
 *All portraits are the game's character artwork. The wrestlers, promotions and rivalries are fictional.*
+
+<p align="center"><img src="docs/readme/three-stars.svg" alt="" width="100%"></p>
+<p align="center"><img src="docs/readme/02-production.svg" alt="THE MAIN EVENT — NEW FROM THE OFFICE" width="100%"></p>
+
+## THE MAIN EVENT
+
+*The latest issue · v0.8 · 29 November 2026*
+
+### LIVE FROM RINGSIDE
+
+*From the television desk: put the kettle on and turn the sound up. Match night has come to the screen.*
+
+**Introducing BETA-VISION.** The regular edition now shows the bout on its own retro television, with animated wrestlers, live commentary, crowd atmosphere, the signed layout timeline and ringside instructions alongside it. Ring the bell in the usual way: no separate replay tab or test screen. The original commentary display remains selectable under **Game → Settings & saves → Match display**. [Match-night integration](https://github.com/southernadd-cmyk/wrestler/pull/691)
+
+**The wrestling you see is the wrestling that happened.** The ring view follows the same production match graph, signed dramatic structure, fatigue, counters, conditions, referee decisions and ringside interference that determine your career result. Named holds, throws, strikes, aerial moves and failed attempts have distinct choreography; anticipation, contact, recoil, selling and grounded footwork make the exchanges easier to read. Broadcast cameras follow the action, including the apron and ringside. [Animation coverage](https://github.com/southernadd-cmyk/wrestler/pull/656) · [Contact polish](https://github.com/southernadd-cmyk/wrestler/pull/658)
+
+**Faces in the ring and in the seats.** Wrestlers' ring appearances draw on their actual portraits, age variants, physiques and individual attire; managers and the referee have their own presentation. Venues differ, attendance varies with the show and unused talent portraits help populate the crowd. Reactions follow the match rather than a permanently cheering audience. [Ring likeness](https://github.com/southernadd-cmyk/wrestler/pull/665) · [Crowd portraits](https://github.com/southernadd-cmyk/wrestler/pull/679)
+
+**Turn the sound up.** The roster has 200 locally hosted entrance clips. Music follows the actual entrant, including backstage incidents and the winner's exit; recorded crowd reactions and ring bells accompany the action. At the start of a match, choose **Start with sound** to grant browser audio permission, or play without sound. Entrances can be skipped and playback speed can be changed. Browser audio restrictions or unavailable recordings can still affect playback. [Entrance music](https://github.com/southernadd-cmyk/wrestler/pull/614) · [Audio activation](https://github.com/southernadd-cmyk/wrestler/pull/693)
+
+### THE MANAGER AT RINGSIDE
+
+**You're still in charge of the decisions, not the wrestling.** Call a change of pace, a big spot, the crowd or the finish. When a wrestler gets stiff, suffers an injury, runs short of television time or faces a crowd demanding a different winner, the relevant decision appears on the live screen. The wrestlers' actual responses and the outcome are recorded in your career. [Live decisions](https://github.com/southernadd-cmyk/wrestler/pull/680)
+
+**Read the report before the microphone goes live.** The full-time screen has Overview, Performance, Match plan and Commentary tabs, comparing the booked finish, actual result, rating, crowd, condition, accepted calls and the agreed layout. Then everyone goes through **After the bell**: make the angle and microphone decisions before progressing to the next booking or finishing the show. [Match report](https://github.com/southernadd-cmyk/wrestler/pull/687) · [After the bell](https://github.com/southernadd-cmyk/wrestler/pull/692)
+
+**No second payday for the same match.** Match commands and post-bell decisions are checkpointed against the real career. Settlement checks the result and match evidence; the same match cannot be paid twice. Refreshing a newly settled match resumes the outstanding scene. The embedded broadcast is designed to keep television and commentary together on mobile. [Career recovery](https://github.com/southernadd-cmyk/wrestler/pull/689) · [Mobile layout](https://github.com/southernadd-cmyk/wrestler/pull/683)
+
+### FROM THE ACCESSIBILITY DESK
+
+**A separate way into the territory.** The [Switch Edition](https://southernadd-cmyk.github.io/wrestler/switch/) is a playable accessibility edition for switch scanning and spoken interaction, with its own interface and saves. It uses the shared career and match engines, with reduced navigation effort, spoken ratings and selectable match commentary lengths. BETA-VISION is the regular edition's presentation; the Switch Edition retains its accessible match interface. Actual switch-user playtesting remains important. [Switch Edition notes](switch/README.md)
 
 <p align="center"><img src="docs/readme/three-stars.svg" alt="" width="100%"></p>
 <p align="center"><img src="docs/readme/07-archive.svg" alt="BACK ISSUES — THE OFFICE NEWSLETTER ARCHIVE" width="100%"></p>
