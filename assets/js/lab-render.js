@@ -246,23 +246,38 @@ function broadcastBounds(s){
  const pts=[s.hip,s.shoulder,s.head,...s.arms.flat(),...s.legs.flat(),s.ground];
  return {left:Math.min(...pts.map(p=>p.x-16)),right:Math.max(...pts.map(p=>p.x+16)),top:Math.min(...pts.map(p=>p.y-16)),bottom:Math.max(s.ground.y+9,...pts.map(p=>p.y+16))};
 }
-function broadcastCamera(boxes,pulse=0,previous=null,dt=16,W=480,H=272){
+// Framing look-ahead uses authored poses, not an extra contact solve.
+ // Keep the actual resolved actors as hard constraints; the future
+ // positions influence composition only and cannot crop today's action.
+function broadcastFocus(resolved,future=null){
+ if(!resolved?.a||!resolved?.d)return null;
+ const center=q=>({x:(q.a.hip.x+q.d.hip.x)/2,y:(q.a.head.y+q.d.head.y+q.a.ground.y+q.d.ground.y)/4});
+ const now=center(resolved),next=future?.a&&future?.d?center(future):now;
+ if(![now.x,now.y,next.x,next.y].every(Number.isFinite))return null;
+ const limit=(v,n)=>Math.max(-n,Math.min(n,v));
+ return {x:now.x+limit((next.x-now.x)*.45,18),y:now.y+limit((next.y-now.y)*.45,12)};
+}
+function broadcastCamera(boxes,pulse=0,previous=null,dt=16,W=480,H=272,focus=null){
  const wide={zoom:1,x:0,y:0};
  if(!Array.isArray(boxes)||!boxes.length)return wide;
  const left=Math.min(...boxes.map(b=>b.left)),right=Math.max(...boxes.map(b=>b.right)),top=Math.min(...boxes.map(b=>b.top)),bottom=Math.max(...boxes.map(b=>b.bottom));
  if(![left,right,top,bottom].every(Number.isFinite)||left<0||right>W||top<0||bottom>H)return wide;
  const pad=8,cap=Math.min(1.42+.12*Math.max(0,Math.min(1,pulse||0)),(W-2*pad)/Math.max(1,right-left),(H-2*pad)/Math.max(1,bottom-top));
  if(cap<=1)return wide;
- const alpha=1-Math.exp(-Math.max(0,Math.min(100,dt))/160);
- const zoom=previous?Math.min(cap,previous.zoom+(cap-previous.zoom)*alpha):cap;
+ // Pull back immediately when coverage requires it, ease closer more
+ // slowly to avoid breathing on successive short wrestling moves.
+ const elapsed=Math.max(0,Math.min(100,dt)),alpha=1-Math.exp(-elapsed/180),zoomAlpha=1-Math.exp(-elapsed/300);
+ const zoom=previous?Math.min(cap,previous.zoom+(cap-previous.zoom)*zoomAlpha):cap;
  const axis=(low,high,extent,anchor,prev)=>{
   const min=Math.max(extent*(1-zoom),pad-low*zoom),max=Math.min(0,extent-pad-high*zoom);
   if(min>max)return null;
-  // Prefer the stable ring centre rather than following every punch.
+  // Compose around the action while retaining some ring context.
   const aim=Math.max(min,Math.min(max,extent/2-anchor*zoom));
   return Math.max(min,Math.min(max,Number.isFinite(prev)?prev+(aim-prev)*alpha:aim));
  };
- const x=axis(left,right,W,W/2,previous?.x),y=axis(top,bottom,H,142,previous?.y);
+ const centerX=Number.isFinite(focus?.x)?W/2+(focus.x-W/2)*.65:W/2;
+ const centerY=Number.isFinite(focus?.y)?142+(focus.y-142)*.55:142;
+ const x=axis(left,right,W,centerX,previous?.x),y=axis(top,bottom,H,centerY,previous?.y);
  return x===null||y===null?wide:{zoom,x,y};
 }
 // One appearance resolver for ring performers. Age-cell identity is explicit;
@@ -415,7 +430,7 @@ function managerLook(side,identity={},teamId=null,state=null,preview='actual'){
  const {portrait,band}=key?ringAge({key},state,preview):{portrait:null,band:'middle'},chosen=MANAGER_ATTIRE[side==='w'?key:teamId];
  return {physique:agePhysique(managerPhysique(side==='w'?key:teamId),band,true),attire:{cut:chosen?.[0]||'open',accessory:chosen?.[3]||null,authored:!!chosen},trim:chosen?.[2]||null,skin:'#c59a77',base:chosen?.[1]||(side==='w'?'#4b5968':'#59454c'),hair:ageFallbackHair('#40332d',band),hairStyle:'crop',build:.92,covered:true,portraitKey:key,portraitPath:portrait?.fileUrl||null,ageBand:band,skinSource:'appearance palette'};
 }
-window.OfficeRingLabShared=Object.freeze({wrestlerLook,managerLook,wrestlerPhysique,managerPhysique,ringAge,agePhysique,academyAttire,applyPortraitCloth,cameraEnvelope,pinCameraStrength,namedFinishCue,cameraTransform,broadcastBounds,broadcastCamera,crowdFlashPoint,drawCrowdFlash,softenEnvironment,venueProfile,venueSeats,spectatorRandom,seating,crowdMood,crowdPose,crowdMix,crowdCue,venueArchitecture,shadeVenue,paintSpectator,environmentShape,environmentPaint});
+window.OfficeRingLabShared=Object.freeze({wrestlerLook,managerLook,wrestlerPhysique,managerPhysique,ringAge,agePhysique,academyAttire,applyPortraitCloth,cameraEnvelope,pinCameraStrength,namedFinishCue,cameraTransform,broadcastBounds,broadcastFocus,broadcastCamera,crowdFlashPoint,drawCrowdFlash,softenEnvironment,venueProfile,venueSeats,spectatorRandom,seating,crowdMood,crowdPose,crowdMix,crowdCue,venueArchitecture,shadeVenue,paintSpectator,environmentShape,environmentPaint});
 window.OfficeRingLabRender=function boot(live,fail,auditOnly=false){
 const E=window.OfficeMatch,G=E.GRAPH,A=G.A,nodes=Object.values(A),canvas=$('arena'),ctx=canvas.getContext('2d');ctx.imageSmoothingEnabled=false;
 let M={p:{id:'crown',name:'North Crown',reach:57},crowd:55},audience=seating(M);
