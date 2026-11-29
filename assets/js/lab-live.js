@@ -1,4 +1,31 @@
 (function(){'use strict';
+// Presentation-only locomotion. Preserve every waypoint and its allotted
+// time; ease into/out of sharp turns instead of rounding through scenery.
+const gaitStride=pose=>pose==='run'?23:17;
+const gaitPose=pose=>['stand','run','guard','wave'].includes(pose);
+function sharpTurns(path,lengths){
+ return path.map((p,i)=>{
+  if(i===0||i===path.length-1)return false;
+  const a=path[i-1],b=path[i+1],den=lengths[i-1]*lengths[i];
+  return den>0&&((p[0]-a[0])*(b[0]-p[0])+(p[1]-a[1])*(b[1]-p[1]))/den<.5;
+ });
+}
+function sampleWalkPath(a,k){
+ const e=k*k*(3-2*k);
+ let d=a.distance*e,i=0,travel=0;
+ while(i<a.lengths.length-1&&d>a.lengths[i]){d-=a.lengths[i];travel+=a.screenLengths[i];i++;}
+ const p=a.path[i],q=a.path[i+1],u=a.lengths[i]?Math.min(1,d/a.lengths[i]):1;
+ const turnIn=a.turns?.[i],turnOut=a.turns?.[i+1];
+ // Cubic Hermite interpolation with unit slope at ordinary waypoints
+ // and zero slope at sharp corners; no overshoot or path deviation.
+ const t=u+(turnIn?-u*(1-u)*(1-u):0)+(turnOut?u*u*(1-u):0);
+ const along=a.screenLengths[i]*t;
+ return {x:p[0]+(q[0]-p[0])*t,y:p[1]+(q[1]-p[1])*t,travel:travel+along,
+  face:Math.abs(q[0]-p[0])>1?(q[0]>p[0]?1:-1):a.face,
+  turnDistance:Math.min(turnIn?along:Infinity,turnOut?a.screenLengths[i]-along:Infinity)};
+}
+function gaitPhase(a){return ((a.gaitOffset||0)+(a.travel||0)/gaitStride(a.pose))*Math.PI*2;}
+window.OfficeRingLabLocomotion={sharpTurns,sampleWalkPath,gaitPhase};
 window.OfficeRingLabLive=function bootLive(rig,fail){
 const $=id=>document.getElementById(id),{wrestlerLook,managerLook,ringAge,applyPortraitCloth,cameraEnvelope,pinCameraStrength,namedFinishCue,broadcastBounds,broadcastCamera,crowdFlashPoint,drawCrowdFlash,softenEnvironment,venueProfile,venueSeats,spectatorRandom,seating,crowdMood,crowdPose,crowdMix,crowdCue,venueArchitecture,shadeVenue,paintSpectator,environmentShape,environmentPaint}=window.OfficeRingLabShared;
 const motionQuery=window.matchMedia?.('(prefers-reduced-motion: reduce)'),reducedMotion=()=>!!motionQuery?.matches;
@@ -133,10 +160,15 @@ resetWorld();
 function move(side,x,y,pose='stand',duration=450,waypoints=[]){
  const a=world[side],now=paused?(rigPausedAt??performance.now()):performance.now();
  if(a.visible&&!a.handoff&&a.lastPose)a.handoff={r:a.lastPose,at:now};
+ // Carry the phase of the last displayed gait across consecutive paths,
+ // including a walk-to-run change. Standstill/gesture paths start fresh.
+ a.gaitOffset=a.walk&&gaitPose(a.pose)&&gaitPose(pose)?((gaitPhase(a)/(Math.PI*2))%1+1)%1:0;
+ a.turnDistance=Infinity;
  a.visible=true;a.fromX=a.x;a.fromY=a.y;a.tx=x;a.ty=y;a.start=now;a.duration=duration/Number($('speed').value);
  a.path=[[a.x,a.y],...waypoints,[x,y]].filter((p,i,all)=>i===0||p[0]!==all[i-1][0]||p[1]!==all[i-1][1]);
  a.lengths=a.path.slice(1).map((p,i)=>Math.hypot(p[0]-a.path[i][0],p[1]-a.path[i][1]));
  a.screenLengths=a.path.slice(1).map((p,i)=>{const v=point(...p),u=point(...a.path[i]);return Math.hypot(v[0]-u[0],v[1]-u[1]);});
+ a.turns=sharpTurns(a.path,a.lengths);
  a.distance=a.lengths.reduce((sum,n)=>sum+n,0);a.screenDistance=a.screenLengths.reduce((sum,n)=>sum+n,0);a.travel=0;a.walk=a.distance>12;a.pose=pose;
 }
 let entranceCues={w:'normal',f:'normal'};
@@ -884,14 +916,15 @@ function frontRopes(){const v=venueProfile(M);for(let z=5;z<=21;z+=8){environmen
 function limb(x1,y1,x2,y2,color,width){line(x1,y1,x2,y2,'#24232a',width+2);line(x1,y1,x2,y2,color,width);line(x1,y1-1,x2,y2-1,shade(color,15),Math.max(1,width-2));}
 function presentationPose(a,now){
  const [x,y]=point(a.x,a.y),k=Math.max(0,Math.min(1,(now-a.start)/a.duration)),other=world[(a.teamSide||a.side)==='w'?'f':'w'];
- const walking=a.walk&&k<1&&['stand','run','guard','wave'].includes(a.pose),face=mode==='after'&&a.afterFace!=null?a.afterFace:walking?a.face:a.teamSide?(a.teamSide==='w'?1:-1):other.x>=a.x?1:-1;
- const total=a.screenDistance||0,travel=a.travel||0,stride=a.pose==='run'?23:17;
- const weight=walking?Math.min(1,travel/6,Math.max(0,total-travel)/6):0;
+ const walking=a.walk&&k<1&&gaitPose(a.pose),face=mode==='after'&&a.afterFace!=null?a.afterFace:walking?a.face:a.teamSide?(a.teamSide==='w'?1:-1):other.x>=a.x?1:-1;
+ const total=a.screenDistance||0,travel=a.travel||0,phase=gaitPhase(a);
+ const fade=walking?Math.min(1,travel/6,Math.max(0,total-travel)/6,(a.turnDistance??Infinity)/5):0;
+ const weight=fade*fade*(3-2*fade);
  const hit=Math.sin(Math.PI*k);
- let sk=rig.presentationFrame(x,y,a.pose,face,0,a.pose==='top'?19:a.pose==='aerial'?Math.round(hit*14):0,{phase:travel/stride*Math.PI*2,weight,gesture:k});
+ let sk=rig.presentationFrame(x,y,a.pose,face,0,a.pose==='top'?19:a.pose==='aerial'?Math.round(hit*14):0,{phase,weight,gesture:k});
  if((mode==='live'||mode==='after'||mode==='result')&&visualCondition[a.side]&&['stand','guard','run'].includes(a.pose)){
   const r={...sk.r,angles:sk.r.angles.slice()};
-  rig.fatiguePose(r,visualCondition[a.side],walking?.7:1,walking?travel/stride*Math.PI*2:now*.006,walking);sk=rig.skeleton(r);
+  rig.fatiguePose(r,visualCondition[a.side],walking?.7:1,walking?phase:now*.006,walking);sk=rig.skeleton(r);
  }
  if(a.handoff){
   const t=Math.max(0,(now-a.handoff.at)*Number($('speed').value)/260);
@@ -971,12 +1004,7 @@ function updateActor(a,now){
  if(!a.visible)return;
  const k=Math.min(1,Math.max(0,(now-a.start)/a.duration)),e=k*k*(3-2*k);
  if(a.path&&a.distance>0){
-  let d=a.distance*e,i=0,travel=0;
-  while(i<a.lengths.length-1&&d>a.lengths[i]){d-=a.lengths[i];travel+=a.screenLengths[i];i++;}
-  const p=a.path[i],q=a.path[i+1],t=a.lengths[i]?Math.min(1,d/a.lengths[i]):1;
-  a.x=p[0]+(q[0]-p[0])*t;a.y=p[1]+(q[1]-p[1])*t;
-  a.travel=travel+a.screenLengths[i]*t;
-  if(Math.abs(q[0]-p[0])>1)a.face=q[0]>p[0]?1:-1;
+  Object.assign(a,sampleWalkPath(a,k));
  }else{a.x=a.fromX+(a.tx-a.fromX)*e;a.y=a.fromY+(a.ty-a.fromY)*e;}
  if(a.leaving&&k>=1){a.visible=false;if(a.side==='w'||a.side==='f')sfx.departed(a.side);}
 }
