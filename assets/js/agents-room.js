@@ -640,7 +640,7 @@
      {id:'no',label:'“Absolutely not.”',hint:'Firm. Sensible. Possibly a shame.',fx:no,tags:tagsOf(st,no),run(st){log(st,'agent','Thank God.');}},
      {id:'yes',label:'“Go on, then.”',hint:'It could bring the house down. It could also not.',tags:['Gamble',X.short+' ▲','Crowd ▲ or ▼'],
       run(st){st.mood[s]+=5;const ok=rng(st.seed,'stunt')<.3+((X.mic||50)+(X.heat||40))/260;apply(st,{crowd:ok?4:-3,entrance:(ok?d.yes:d.no).replace(/\{W\}/g,X.short)});
-       st.stunt={side:s,ok};log(st,'agent','I’d like it minuted that I was against this.');}},
+       st.stunt={side:s,ok};st.flags.entranceStunt={side:s,ok,line:st.entrance.at(-1)};log(st,'agent','I’d like it minuted that I was against this.');}},
      {id:'later',label:'“Ask me again when you’re main-eventing.”',hint:'A no that sounds like a maybe.',fx:later,tags:tagsOf(st,later),run(st){log(st,s,pick(['I’m holding you to that.','So that’s not a no.','Main event. Right. Noted.'],st.seed,'later'));}}];}},
   {id:'gear',kind:'flavour',weight:1.5,when:()=>true,
    open(st){log(st,'w','Small problem. My gear is in Rotherham.');log(st,'agent','I don’t know why it’s in Rotherham either. I’ve stopped asking.');},
