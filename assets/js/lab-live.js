@@ -1,7 +1,7 @@
 (function(){'use strict';
 // Presentation-only locomotion. Preserve every waypoint and its allotted
 // time; ease into/out of sharp turns instead of rounding through scenery.
-const gaitStride=pose=>pose==='run'?23:17;
+const gaitStride=pose=>pose==='run'?28:19;
 const gaitPose=pose=>['stand','run','guard','wave'].includes(pose);
 function sharpTurns(path,lengths){
  return path.map((p,i)=>{
@@ -474,7 +474,7 @@ function eventFrame(e){
   if(next){
    if(rigAnim){rig.handoverStart(next,rigFrameAt(now),rigLead!==lead);}
    else{rig.handoverStart(next,{a:capturePresentation(lead,now),d:capturePresentation(lead==='w'?'f':'w',now),contact:'',strength:0},false);}
-   rig.outsideChoreo(next,e,lead);rig.topChoreo(next,e,lead);
+   rig.outsideChoreo(next,e,lead);rig.topChoreo(next,e,lead);rig.stageRingExchange(next,totalEvents);
    rigAnim=next;rigStart=now;rigPausedAt=paused?now:null;rigDuration=rigAnim.duration/Number($('speed').value);rigLead=lead;
    fitEndpoint(rigAnim,e,lead);setRigStatures(rigAnim,lead);rigAnim.impacts=rig.impactCues(rigAnim,n,e);rigAnim.crowdBig=!!e.scriptedBig;rigAnim.condition={a:visualCondition[lead],d:visualCondition[otherSide(lead)]};rigHeld=rig.at(rigAnim,1);
   }else releaseRig(now);
@@ -1492,7 +1492,9 @@ function presentationPose(a,now){
  const fade=walking?Math.min(1,travel/6,Math.max(0,total-travel)/6,(a.turnDistance??Infinity)/5):0;
  const weight=fade*fade*(3-2*fade);
  const hit=Math.sin(Math.PI*k);
- let sk=rig.presentationFrame(x,y,a.pose,face,0,a.entranceTrack?a.entranceZ||0:a.pose==='top'?19:a.pose==='aerial'||a.pose==='dropkick'?Math.round(hit*14):0,{phase,weight,gesture:k},presentationStature(a));
+ const segment=a.path?.length>1?point(...a.path.at(-1)):null,start=a.path?.length>1?point(...a.path[0]):null;
+ const depthRatio=segment&&start?Math.abs(segment[1]-start[1])/Math.max(1,Math.hypot(segment[0]-start[0],segment[1]-start[1])):0;
+ let sk=rig.presentationFrame(x,y,a.pose,face,0,a.entranceTrack?a.entranceZ||0:a.pose==='top'?19:a.pose==='aerial'||a.pose==='dropkick'?Math.round(hit*14):0,{phase,weight,gesture:k,depthRatio},presentationStature(a));
  if((mode==='entrance'||mode==='live'||mode==='after'||mode==='result')&&visualCondition[a.side]&&['stand','guard','run'].includes(a.pose)){
   const r={...sk.r,angles:sk.r.angles.slice()};
   rig.fatiguePose(r,visualCondition[a.side],walking?.7:1,walking?phase:now*.006,walking);sk=rig.skeleton(r);
