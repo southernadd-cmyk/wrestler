@@ -1247,7 +1247,7 @@ function spot(M,big,forced){
  if(M.r()<botchP){
   attempt.outcome='botched';M.botches++;M.bonus-=big?30:20;
   lift(M,-(big?9:6));mark(M,'botch',yours);
-  say(M,`${chosen.move.charAt(0).toUpperCase()+chosen.move.slice(1)}… and it’s gone wrong. That looked nasty.`,'bad',{big:true});
+  say(M,`${chosen.move.charAt(0).toUpperCase()+chosen.move.slice(1)}… and it’s gone wrong. That looked nasty.`,'bad',{big:true,botchCue:{id:chosen.id,side,outside}});
   const hurtYours=yours?M.r()<.55:M.r()<.45;
   const injP=(.1+(100-A.safe)/350)*(big?1.4:1);
   if(M.r()<injP){
@@ -1277,7 +1277,7 @@ function dive(M){
  say(M,`${M.w.short} is climbing… not the turnbuckle. The balcony.`,'play',{pause:2,big:true});
  const botchP=(.12+(100-M.w.safe)*.004)*M.riskMul;
  M.spots++;
- if(M.r()<botchP){M.botches++;M.bonus-=35;lift(M,-4);mark(M,'botch',1);say(M,`${M.w.short} jumps… and comes up short. The front row scatters.`,'bad',{big:true});
+ if(M.r()<botchP){M.botches++;M.bonus-=35;lift(M,-4);mark(M,'botch',1);say(M,`${M.w.short} jumps… and comes up short. The front row scatters.`,'bad',{big:true,botchCue:{id:'balcony',side:'w',outside:true}});
   if(!M.injury&&M.r()<.55){M.injury=2+(M.r()<.4?1:0);M.injuryPart=rnd(M,PARTS);decide(M,'injury');}}
  else{M.spotHits++;M.bonus+=30;lift(M,16);mark(M,'big',1);M.adj.heat+=4;say(M,`${M.w.short} FLIES off the balcony and wipes out ${M.f.short}! Phones are out everywhere!`,'crowd',{big:true});}
  Psy.get(M).position='outside';Psy.get(M).down=null;Graph.resetPhysical(M,'floor');

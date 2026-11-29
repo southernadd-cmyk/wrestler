@@ -2335,7 +2335,7 @@ function outsideChoreo(anim,event=null,lead=anim.lead){
  const id=n.id,rev=!!n.reverse,blocked=!!n.blockOf,counter=!!n.counterOf,moveId=n.counterOf||n.blockOf||id;
  const aw=arenaWorld(start.a),dw=arenaWorld(start.d);
  const side=moveId==='os_steps'?-1:(fromD!=='ring'&&Math.abs(dw.x-485)>130?Math.sign(dw.x-485):fromA!=='ring'&&Math.abs(aw.x-485)>130?Math.sign(aw.x-485):counter&&moveId.startsWith('rp_')&&ringsideFailureSpecs[moveId]?Math.sign((Math.abs(dw.x-485)>=Math.abs(aw.x-485)?dw.x:aw.x)-485)||1:1);
- const x=v=>485+side*v,depth=clamp(fromD==='floor'&&dw.y>=160?dw.y:fromA==='floor'&&aw.y>=160?aw.y:320,205,382);
+ const x=v=>485+side*v,depth=clamp(fromD==='floor'&&dw.y>=160?dw.y:fromA==='floor'&&aw.y>=160?aw.y:320,205,loc.a==='apron'||loc.d==='apron'?399:425);
  const facing=side,at=(offset,y,pose='guard',face=facing,z=0,rot=0)=>arenaRoot(x(offset),y,pose,face,z,rot);
  const rigAt=(zone,index,pose='guard',y=depth)=>{
   if(zone==='ring')return at(index===0?153:188,y,pose,index===0?side:-side);
@@ -2542,7 +2542,36 @@ function outsideChoreo(anim,event=null,lead=anim.lead){
    approach.push(Ff(.10,p('a',0),p('d',0),'','Reach front aisle'),Ff(.20,p('a',1),p('d',1),'','Move around ring'),Ff(.30,p('a',2),p('d',2),'','Reach opposite ringside'));
   }
  }
- if(approach.length){const end=approach.at(-1).t;seq=[...approach,...seq.map(q=>({...q,t:end+q.t*(1-end)}))];dur+=650;}
+ // Steps occupy the front-left apron. Move around their footprint before
+ // the next setup, rather than interpolating a down pose across the floor.
+ // Keep the next move's actual contact key intact.
+ const previous=approach.at(-1)||start,first=seq[0];
+ const floorTravel=['a','d'].some(k=>arenaZone(previous[k])==='floor'&&Math.hypot(first[k].x-previous[k].x,first[k].y-previous[k].y)>13);
+ if(floorTravel&&first){
+  const walkKeys=['a','d'];
+  const stagePose=(k,stage)=>{
+   const r=previous[k],q=first[k],u=arenaWorld(r),v=arenaWorld(q);
+   if(arenaZone(r)!=='floor')return copy(r);
+   const left=u.x<485,steps=left&&u.y>=365&&u.x>=220&&u.x<=285;
+   const dest=arenaZone(q)==='apron'?{x:v.x<485?245:725,y:v.y}:arenaZone(q)==='ring'?{x:v.x<485?245:725,y:v.y}:v;
+   const sameSide=(dest.x<485)===left;
+   let p;
+   if(stage===0)return R(r.x,r.y,0,matPose(r)?'plantHand':'guard',r.face);
+   if(stage===1)p=steps?{x:218,y:u.y}:{x:u.x,y:u.y};
+   else if(stage===2)p=steps?{x:218,y:clamp(dest.y,330,370)}:!sameSide?{x:u.x,y:461}:{x:mix(u.x,dest.x,.48),y:mix(u.y,dest.y,.48)};
+   else if(stage===3)p=!sameSide?{x:dest.x,y:461}:steps&&dest.y>=390?{x:218,y:dest.y}:{x:dest.x,y:dest.y};
+   else p=dest;
+   const face=p.x>=u.x?1:-1;
+   return arenaRoot(p.x,p.y,stage===4?'guard':'neutral',face);
+  };
+  const path=[0,1,2,3,4].map(i=>({...Ff(0,stagePose('a',i),stagePose('d',i),'',i===0?'Recover footing':'Ringside footwork'),travel:i>0}));
+  // Add real time in proportion to the distance travelled, including a
+  // recovery beat for the wrestler who was knocked down by the steps.
+  let time=0,prev=previous;
+  const timed=path.map((q,i)=>{const distance=Math.max(...walkKeys.map(k=>Math.hypot(q[k].x-prev[k].x,q[k].y-prev[k].y)));time+=i===0?280:Math.max(140,distance/.10);prev=q;return {...q,ms:time};});
+  const oldLead=approach.length?650:0,total=dur+oldLead+time;
+  seq=[...approach.map(q=>({...q,t:q.t/(approach.at(-1).t||1)*oldLead/total})),...timed.map(q=>({...q,t:(oldLead+q.ms)/total})),...seq.map(q=>({...q,t:(oldLead+time+q.t*dur)/total}))];dur=total;
+ }else if(approach.length){const end=approach.at(-1).t;seq=[...approach,...seq.map(q=>({...q,t:end+q.t*(1-end)}))];dur+=650;}
  const last=seq.at(-1);
  for(const [key,sideKey,target] of [['a',lead,finishA],['d',other,finishD]]){
   const q=last[key],zone=loc[key];
@@ -3104,11 +3133,12 @@ function graphLocomotion(anim,f,a,b,r,p){
  if(/impact|landing|throw|slam|lift|hoist|dive|aerial|tumble|fall|recoil|sell|stagger|roll|climb|apron|top rope|count|cover|submission/.test(stage))return;
  for(const side of ['a','d']){
   const u=a[side],v=b[side],pose=f[side];
-  if(!standingPlant(u)||!standingPlant(v)||u.face!==v.face)continue;
+  const travel=b.travel&&arenaZone(u)==='floor'&&arenaZone(v)==='floor'&&u.z<1&&v.z<1&&Math.abs(u.angles[0])<35&&Math.abs(v.angles[0])<35;
+  if(!travel&&(!standingPlant(u)||!standingPlant(v)||u.face!==v.face))continue;
   const dx=v.x-u.x,dy=v.y-u.y,distance=Math.hypot(dx,dy);
   if(distance<9)continue;
   const span=(b.t-a.t)*anim.duration;
-  const running=/run|charge|sprint|rebound/.test(stage)||distance/Math.max(span,1)>.115;
+  const running=!travel&&(/run|charge|sprint|rebound/.test(stage)||distance/Math.max(span,1)>.115);
   const phase=(distance*p/(running?28:19))*Math.PI*2;
   const ramp=Math.min(1,distance*p/5,distance*(1-p)/5);
   const direction=Math.abs(dx)>Math.abs(dy)*.35&&dx*u.face<0?-1:1;
@@ -3134,6 +3164,34 @@ function stageRingExchange(anim,index=0){
  if(Math.abs(dx)+Math.abs(dy)<.5)return;
  anim.seq=[start,...keys.map(q=>({...q,a:{...copy(q.a),x:q.a.x+dx,y:q.a.y+dy},d:{...copy(q.d),x:q.d.x+dx,y:q.d.y+dy}}))];
  gripSelections.delete(anim);
+}
+// A botch is not a landed graph action. Its visual-only clip starts from
+// the actual held pose and finishes at the engine's reset surface.
+function botchClip(previous,id,side,outside){
+ const n=G.A[id],start=F(0,copy(previous.a),copy(previous.d),'','Previous position');
+ const a=start.a,d=start.d,aw=arenaWorld(a),dw=arenaWorld(d);
+ const sign=aw.x<485?-1:1,dir=a.face||1;
+ const floorSide=arenaZone(d)==='floor'?(dw.x<485?-1:1):sign;
+ const floorY=clamp(Math.max(aw.y,dw.y),345,405);
+ const floor=(offset,dy,pose,z=0,rot=0)=>arenaRoot(485+floorSide*offset,floorY+dy,pose,floorSide,z,rot);
+ const ring=(r,pose,dx=0,dy=0,z=0,rot=0)=>R(clamp(r.x+dx,-88,88),clamp(r.y+dy,-51,35),z,pose,r.face,rot);
+ const aerial=/^ar_|^dv_|^sp_|balcony/.test(id),dive=/^dv_|balcony/.test(id),superplex=/^sp_/.test(id);
+ let seq,impact=.77;
+ if(dive){
+  const victim=floor(280,-22,'guard'),clear=floor(277,32,'guard');
+  const launch=arenaZone(a)==='floor'?floor(253,-10,'crouch'):R(a.x,a.y,Math.max(a.z,0),'ropeCrouch',dir);
+  const land=floor(294,4,'sideDown',0,floorSide*60);
+  seq=[F(.23,launch,victim,'','Set for attempted dive'),F(.43,floor(223,-7,'tuck',28,floorSide*65),clear,'','Mistimed launch'),F(.61,floor(268,0,'fall',19,floorSide*85),clear,'','Lose control in flight'),F(impact,land,clear,'','Botched dive lands on floor'),F(1,land,clear,'','Recover after mistake')];
+ }else if(aerial){
+  const clear=ring(d,'guard',-dir*8,18),land=ring(a,'sideDown',dir*14,7);
+  const spin=id==='ar_450'?220:id==='ar_shooting_star'?-195:superplex?105:45;
+  seq=[F(.20, R(a.x,a.y,a.z,'ropeCrouch',dir),d,'','Unsteady footing'),F(.43,ring(a,'tuck',dir*6,1,26,spin*.55),clear,'','Mistimed aerial launch'),F(.62,ring(a,'fall',dir*12,5,11,spin),clear,'','Lose balance in flight'),F(impact,land,clear,'','Botched aerial landing'),F(1,land,clear,'','Attacker stays down')];
+ }else{
+  const at=(r,pose,dx=0,dy=0,z=0,rot=0)=>outside?floor(r===a?265:288,dy,pose,z,rot):ring(r,pose,dx,dy,z,rot);
+  const clear=at(d,'guard',dir*8,20),land=at(a,'sideDown',-dir*7,-4);
+  seq=[F(.22,at(a,'crouch',0,-8),at(d,'grab',0,2),'','Attempt setup'),F(.44,at(a,'lift',0,-6),at(d,'guard',0,4),'','Grip or footing gives way'),F(.61,at(a,'fall',-dir*5,-5,5,dir*23),clear,'','Attacker loses balance'),F(impact,land,clear,'','Botched move landing'),F(1,land,clear,'','Recover after mistake')];
+ }
+ return {from:null,to:{id:'visual_botch',zone:outside?'outside':'mat',family:'botch'},lead:side,desc:{clip:'botch:'+id},seq:[start,...seq],duration:1850,impacts:[{t:impact,kind:'landing',victim:'a',owner:'d',power:.69}]};
 }
 function at(anim,t){
  let i=1;while(i<anim.seq.length-1&&t>anim.seq[i].t)i++;
@@ -4273,7 +4331,7 @@ function auditInBatches(){
  function batch(){try{const end=performance.now()+6;let result;do{result=job.next();if(result.done)return;}while(performance.now()<end);setTimeout(batch,0);}catch(e){fail(e);}}
  setTimeout(batch,0);
 }
-window.RingAnimationLab={descriptor,build,at,hitStopTime,hitStopActive,hitStopPlan,cuePlaybackTime,impactFX,paintImpactFX,audit,skeleton,contactSolve,resolveFrame,wrestler,manager,referee,contactShadowSpec,paintContactShadow,paintRingShadows,paintArenaAmbient,paintMatLighting,paintCRT,setCRT,crtOn,refereeSignalPose,makePortraitHead,paintPortraitHead,portraitRearProfile,actionHeadView,stageRingExchange,presentationFrame,bridgePose,handoverStart,pinKind,pinFrames,impactCues,fatiguePose,matPose,outsideChoreo,topChoreo,arenaZone,environmentFrame,R,neutral};
+window.RingAnimationLab={descriptor,build,at,hitStopTime,hitStopActive,hitStopPlan,cuePlaybackTime,impactFX,paintImpactFX,audit,skeleton,contactSolve,resolveFrame,wrestler,manager,referee,contactShadowSpec,paintContactShadow,paintRingShadows,paintArenaAmbient,paintMatLighting,paintCRT,setCRT,crtOn,refereeSignalPose,makePortraitHead,paintPortraitHead,portraitRearProfile,actionHeadView,stageRingExchange,botchClip,presentationFrame,bridgePose,handoverStart,pinKind,pinFrames,impactCues,fatiguePose,matPose,outsideChoreo,topChoreo,arenaZone,environmentFrame,R,neutral};
 let drawRequest=null;
 function requestDraw(){if(!document.hidden&&drawRequest===null)drawRequest=requestAnimationFrame(draw);}
 function draw(now){

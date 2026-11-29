@@ -945,6 +945,14 @@ function stipulationLine(l,clock){
  phase(k==='fall_score'?'Next fall':k.startsWith('submission')?'Submission':floor?'Falls count anywhere':k.startsWith('fall')?'Fall attempt':'No disqualification');
  return duration+100;
 }
+function botchLine(l,now){
+ const q=l.botchCue;if(mode!=='live'||!q||!['w','f'].includes(q.side))return 0;
+ const prior=rigAnim?rigFrameAt(now):{a:capturePresentation(q.side,now),d:capturePresentation(otherSide(q.side),now)};
+ const previous=rigAnim&&rigLead!==q.side?{a:prior.d,d:prior.a}:prior;
+ const next=rig.botchClip(previous,q.id,q.side,!!q.outside);
+ officialPin=null;refSignal=null;stipVisual.scene=null;rigAnim=next;rigLead=q.side;rigPrevious=null;setRigStatures(next,q.side);rigStart=now;rigPausedAt=paused?now:null;rigDuration=next.duration/Number($('speed').value);rigHeld=rig.at(next,1);
+ phase('Wrestling');setStatus('Botched move','Loss of control');return next.duration;
+}
 function lineFrame(l){
  const t=l.t||stamp(M.t),cue=crowdCue(l),clock=paused?(rigPausedAt??performance.now()):performance.now();
  if(cue)crowdPulse={...cue,at:clock,span:cue.span/Number($('speed').value)};
@@ -963,7 +971,8 @@ function lineFrame(l){
  // Audio follows the same sampled crowd reaction as the sprites.
  if(mode==='entrance'&&l.kind==='bell'){$('skipEntrances').disabled=true;sfx.endEntrance();sfx.bell(false,l.bellCue);mode='live';move('w',427,290,'guard');move('f',541,290,'guard');phase('Wrestling');}
  const crowdDelay=(mode==='entrance'||mode==='live'||mode==='result')?crowdIncidentLine(l,clock):0;
- const previousSignal=refSignal,stipDelay=stipulationLine(l,clock),cornerDelay=mode==='live'||mode==='entrance'?cornerLine(l):0,floorDelay=mode==='live'&&stipDelay===null?floorLine(l,clock):0,officialDelay=mode==='live'?(stipDelay??officiateLine(l,clock)):0;
+ const botchDelay=botchLine(l,clock);
+ const previousSignal=refSignal,stipDelay=botchDelay?null:stipulationLine(l,clock),cornerDelay=mode==='live'||mode==='entrance'?cornerLine(l):0,floorDelay=mode==='live'&&stipDelay===null?floorLine(l,clock):0,officialDelay=mode==='live'?(stipDelay??officiateLine(l,clock)):0;
  if(mode==='live'){
   const speed=Number($('speed').value);
   if(namedFinishCue(l,M))queueCameraPulse(clock,Math.max(300,Math.min(850,850/speed)),1);
@@ -993,7 +1002,7 @@ function lineFrame(l){
  if(mode==='result'||l.kind==='count'||l.kind==='bell'||mode==='entrance')setStatus(l.text,l.kind==='rating'?'Official rating':'Engine commentary');
  else $('detail').textContent=l.text;
  const promoDelay=promoPresentation(l,clock);
- stats(t);return Math.max(officialDelay,cornerDelay,floorDelay,crowdDelay,l.lightingCue?1500:0,equipmentDelay,promoDelay);
+ stats(t);return Math.max(botchDelay,officialDelay,cornerDelay,floorDelay,crowdDelay,l.lightingCue?1500:0,equipmentDelay,promoDelay);
 }
 function conditionSnapshot(M){
  const out={};for(const side of ['w','f']){const knock=side==='w'&&M.gearPlan?.knock,actual=side==='w'?!!M.injury:!!M.foeHurt,ambush=M.t<120?M.promoContract?.[side]:null,hurt=actual||!!knock||!!ambush;out[side]={stamina:Number(side==='w'?M.wSt:M.fSt)||0,damage:Number(M.graph?.damage?.[side])||0,hurt,part:(actual?(side==='w'?M.injuryPart:M.foeInjuryPart):null)||(knock?M.gearPlan.part:null)||ambush||M.graph?.selling?.[side]?.part||M.graph?.targets?.[side]||''};}return out;
