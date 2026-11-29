@@ -27,10 +27,11 @@ function sampleWalkPath(a,k){
 function gaitPhase(a){return ((a.gaitOffset||0)+(a.travel||0)/gaitStride(a.pose))*Math.PI*2;}
 window.OfficeRingLabLocomotion={sharpTurns,sampleWalkPath,gaitPhase};
 window.OfficeRingLabLive=function bootLive(rig,fail){
-const $=id=>document.getElementById(id),{wrestlerLook,managerLook,presentationStature,ringAge,applyPortraitCloth,cameraEnvelope,pinCameraStrength,namedFinishCue,broadcastBounds,broadcastFocus,broadcastCamera,crowdFlashPoint,drawCrowdFlash,softenEnvironment,venueProfile,venueSeats,spectatorRandom,seating,crowdMood,crowdPose,crowdMix,crowdCue,venueArchitecture,shadeVenue,paintSpectator,environmentShape,environmentPaint}=window.OfficeRingLabShared;
+const $=id=>document.getElementById(id),{wrestlerLook,managerLook,presentationStature,ringAge,applyPortraitCloth,cameraEnvelope,pinCameraStrength,namedFinishCue,broadcastBounds,broadcastFocus,broadcastPrediction,broadcastCamera,crowdFlashPoint,drawCrowdFlash,softenEnvironment,venueProfile,venueSeats,spectatorRandom,seating,crowdMood,crowdPose,crowdMix,crowdCue,venueArchitecture,shadeVenue,paintSpectator,environmentShape,environmentPaint}=window.OfficeRingLabShared;
 const motionQuery=window.matchMedia?.('(prefers-reduced-motion: reduce)'),reducedMotion=()=>!!motionQuery?.matches;
 let drawRequest=null,timerDue=0,resumeDelay=50,hiddenResume=false,skipEntrance=false;
 let broadcastView=null,broadcastAt=null;
+const broadcastFuture={};
 const beta=new URL(location.href).searchParams.get('beta')==='1';let betaChoice=null,betaLast='',betaMoment='match',betaLines=[],betaSeeking=false,betaChoiceSerial=0,betaProduction=false,betaFinalReport=null,betaCareerPlay=false,betaJournal=[];
 
 const D=window.OfficeData,E=window.OfficeMatch,G=window.OfficeGame,A=window.OfficeAfter;
@@ -155,7 +156,7 @@ if(beta){
 }
 if(typeof window.addEventListener==='function')window.addEventListener('pagehide',()=>sfx.run(false));
 function makeActor(side){return {side,x:curtain.x,y:curtain.y,tx:curtain.x,ty:curtain.y,angle:0,pose:'stand',visible:side==='ref',walk:false,fromX:curtain.x,fromY:curtain.y,start:0,duration:1,face:1,travel:0,path:null,lastPose:null,handoff:null};}
-function resetWorld(){broadcastView=null;broadcastAt=null;cameraPulses=[];nearFlash=null;lastNearFlash=-Infinity;seenNearFlash=new WeakSet();nearFlashIndex=0;world={w:makeActor('w'),f:makeActor('f'),ref:makeActor('ref')};Object.assign(world.ref,{x:475,y:214,tx:475,ty:214,fromX:475,fromY:214});speech=null;impact=null;refPose='stand';officialPin=null;refSignal=null;refTrack=null;visualCondition={w:null,f:null};crowdPulse=null;crowdLevel=0;cornerActors={};cornerAction=null;}
+function resetWorld(){broadcastView=null;broadcastAt=null;broadcastFuture.anim=null;broadcastFuture.future=null;cameraPulses=[];nearFlash=null;lastNearFlash=-Infinity;seenNearFlash=new WeakSet();nearFlashIndex=0;world={w:makeActor('w'),f:makeActor('f'),ref:makeActor('ref')};Object.assign(world.ref,{x:475,y:214,tx:475,ty:214,fromX:475,fromY:214});speech=null;impact=null;refPose='stand';officialPin=null;refSignal=null;refTrack=null;visualCondition={w:null,f:null};crowdPulse=null;crowdLevel=0;cornerActors={};cornerAction=null;}
 resetWorld();
 function move(side,x,y,pose='stand',duration=450,waypoints=[]){
  const a=world[side],now=paused?(rigPausedAt??performance.now()):performance.now();
@@ -706,7 +707,7 @@ if(beta)window.addEventListener('message',e=>{
   else if(d.action==='pause'&&active&&!waiting&&mode!=='debrief'&&mode!=='career-wait')setPaused(!paused);
   else if(d.action==='speed'&&['.5','1','2','4'].includes(d.value)){$('speed').value=d.value;}
   else if(d.action==='seek'&&active)betaSeek();
-  else if(d.action==='camera'&&['auto','wide'].includes(d.value)){$('cameraView').value=d.value;broadcastView=null;}
+  else if(d.action==='camera'&&['auto','wide'].includes(d.value)){$('cameraView').value=d.value;broadcastView=null;broadcastAt=null;}
   else if(d.action==='call'&&mode==='live'&&E.canCall(M,d.id)){if(betaCareerPlay)betaJournal.push(['c',d.id]);E.call(M,d.id);}
   else if(d.action==='choose'&&waiting&&betaChoice&&d.token===betaChoice.token){const i=betaChoice.options.findIndex(o=>o.id===d.id);if(i>=0)$('decision').querySelectorAll('button')[i]?.click();}
   requestDraw();betaPublish();
@@ -751,7 +752,7 @@ function setPaused(value){
  const now=performance.now();paused=value;
  if(paused){resumeDelay=timerDue?Math.max(30,timerDue-now):50;clearTimeout(timer);timerDue=0;rigPausedAt=now;sfx.run(false);}
  else{
-  if(rigPausedAt!==null){const delta=now-rigPausedAt;rigStart+=delta;for(const a of Object.values(world)){a.start+=delta;if(a.handoff)a.handoff.at+=delta;if(a.nextPatrol)a.nextPatrol+=delta;}if(refSignal)refSignal.at+=delta;if(crowdPulse)crowdPulse.at+=delta;if(nearFlash)nearFlash.at+=delta;lastNearFlash+=delta;for(const pulse of cameraPulses)pulse.at+=delta;if(cornerAction)cornerAction.at+=delta;if(refTrack)refTrack.last+=delta;rigPausedAt=null;}
+  if(rigPausedAt!==null){const delta=now-rigPausedAt;rigStart+=delta;for(const a of Object.values(world)){a.start+=delta;if(a.handoff)a.handoff.at+=delta;if(a.nextPatrol)a.nextPatrol+=delta;}if(refSignal)refSignal.at+=delta;if(crowdPulse)crowdPulse.at+=delta;if(nearFlash)nearFlash.at+=delta;lastNearFlash+=delta;for(const pulse of cameraPulses)pulse.at+=delta;if(cornerAction)cornerAction.at+=delta;if(refTrack)refTrack.last+=delta;if(broadcastAt!==null)broadcastAt+=delta;rigPausedAt=null;}
   sfx.run(!waiting&&!document.hidden);schedule(resumeDelay);
  }
  $('pause').textContent=paused?'Resume':'Pause';requestDraw();
@@ -1073,22 +1074,18 @@ function draw(now){
   const boxes=graphResolved?[broadcastBounds(graphResolved.a),broadcastBounds(graphResolved.d)]:[world.w,world.f].filter(a=>a.visible).map(a=>{const [x,y]=point(a.x,a.y);return {left:x-32,right:x+32,top:y-55,bottom:y+12};});
   const ref=official||(()=>{const [x,y]=point(world.ref.x,world.ref.y);return {x,y};})();
   boxes.push({left:ref.x-25,right:ref.x+25,top:ref.y-54,bottom:ref.y+12});
-  // Use the full arena immediately when action needs it; ease into the
-  // closer shot once the protected actors fit. Paused/stepped frames use
-  // a settled view so a screenshot is independent of wall-clock time.
-  // Look 120 ms ahead in authored clip time without running another
-  // contact solve. During pause use the current pose only.
+  // Update real coverage every frame, but reuse the look-ahead sample
+  // within a short authored-time bucket. Freeze composition while paused;
+  // the camera can still pull back/reframe if a manual step needs coverage.
   let focus=null;
-  if(graphResolved){
-   let future=null;
-   if(!paused&&rigAnim.duration>0){
-    const ahead=Math.min(1,rigProgress(clock)+120/rigAnim.duration);
+  if(graphResolved&&!paused){
+   const future=broadcastPrediction(broadcastFuture,rigAnim,rigProgress(clock),ahead=>{
     const frame=rig.at(rigAnim,rig.hitStopTime(rigAnim,ahead));
-    future={a:rig.skeleton(frame.a),d:rig.skeleton(frame.d)};
-   }
+    return {a:rig.skeleton(frame.a),d:rig.skeleton(frame.d)};
+   });
    focus=broadcastFocus(graphResolved,future);
   }
-  camera=broadcastCamera(boxes,cameraAmount,paused?null:broadcastView,broadcastAt===null?16:clock-broadcastAt,W,H,focus);
+  camera=broadcastCamera(boxes,cameraAmount,broadcastView,paused?0:broadcastAt===null?16:clock-broadcastAt,W,H,focus);
  }
  broadcastView=camera;broadcastAt=clock;
  // Shake translates the whole scene; paint the exposed edge first.
