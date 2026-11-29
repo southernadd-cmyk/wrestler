@@ -945,6 +945,14 @@ function stipulationLine(l,clock){
  phase(k==='fall_score'?'Next fall':k.startsWith('submission')?'Submission':floor?'Falls count anywhere':k.startsWith('fall')?'Fall attempt':'No disqualification');
  return duration+100;
 }
+function balconyLine(l,now){
+ const q=l.balconyCue;if(mode!=='live'||!q||!['approach','climb','botched','landed'].includes(q.phase)||!['w','f'].includes(q.side))return 0;
+ const old=rigAnim,prior=old?rigFrameAt(now):{a:capturePresentation(q.side,now),d:capturePresentation(otherSide(q.side),now)};
+ const previous=old&&rigLead!==q.side?{a:prior.d,d:prior.a}:prior;
+ const next=rig.balconyClip(previous,q.side,q.phase,old?.balcony);
+ officialPin=null;refSignal=null;stipVisual.scene=null;rigAnim=next;rigLead=q.side;rigPrevious=null;setRigStatures(next,q.side);rigStart=now;rigPausedAt=paused?now:null;rigDuration=next.duration/Number($('speed').value);rigHeld=rig.at(next,1);
+ phase('Wrestling');setStatus(q.phase==='botched'?'Botched balcony dive':q.phase==='landed'?'Balcony dive':q.phase==='climb'?'Up to the balcony':'Into the aisle','Balcony stunt');return next.duration;
+}
 function botchLine(l,now){
  const q=l.botchCue;if(mode!=='live'||!q||!['w','f'].includes(q.side))return 0;
  const prior=rigAnim?rigFrameAt(now):{a:capturePresentation(q.side,now),d:capturePresentation(otherSide(q.side),now)};
@@ -971,8 +979,8 @@ function lineFrame(l){
  // Audio follows the same sampled crowd reaction as the sprites.
  if(mode==='entrance'&&l.kind==='bell'){$('skipEntrances').disabled=true;sfx.endEntrance();sfx.bell(false,l.bellCue);mode='live';move('w',427,290,'guard');move('f',541,290,'guard');phase('Wrestling');}
  const crowdDelay=(mode==='entrance'||mode==='live'||mode==='result')?crowdIncidentLine(l,clock):0;
- const botchDelay=botchLine(l,clock);
- const previousSignal=refSignal,stipDelay=botchDelay?null:stipulationLine(l,clock),cornerDelay=mode==='live'||mode==='entrance'?cornerLine(l):0,floorDelay=mode==='live'&&stipDelay===null?floorLine(l,clock):0,officialDelay=mode==='live'?(stipDelay??officiateLine(l,clock)):0;
+ const botchDelay=balconyLine(l,clock)||botchLine(l,clock);
+ const previousSignal=refSignal,stipDelay=botchDelay?null:stipulationLine(l,clock),cornerDelay=mode==='live'||mode==='entrance'?cornerLine(l):0,floorDelay=mode==='live'&&!botchDelay&&stipDelay===null?floorLine(l,clock):0,officialDelay=mode==='live'&&!botchDelay?(stipDelay??officiateLine(l,clock)):0;
  if(mode==='live'){
   const speed=Number($('speed').value);
   if(namedFinishCue(l,M))queueCameraPulse(clock,Math.max(300,Math.min(850,850/speed)),1);
@@ -1405,7 +1413,12 @@ function backdrop(now,mood=null,env=null){
  // Venue-specific seating retains the reach/heat/feud/slot attendance formula.
  audience.seats.forEach(({x,y},i)=>{
   rect(x-6,y+3,12,11,'#171c26');
-  if(audience.occupied.has(i)&&!Object.values(world).some(a=>a.spectator&&a.visible&&a.seat===i))crowdPerson(x,y,i,now,mood);
+  if(audience.occupied.has(i)&&!Object.values(world).some(a=>a.spectator&&a.visible&&a.seat===i)){
+   const b=mode==='live'?rigAnim?.balcony:null,landing=b?point(485+b.flank*305,350):null,progress=b?rigProgress(now):0;
+   const scatter=b?.phase==='botched'&&progress>.44&&landing?Math.max(0,1-Math.hypot(x-landing[0],y-landing[1])/40)*Math.min(1,(progress-.44)*5):0;
+   const dx=scatter?scatter*(x<landing[0]?-14:14):0,dy=scatter?scatter*(y<landing[1]?-8:8):0;
+   crowdPerson(Math.max(8,Math.min(W-8,x+dx)),Math.max(12,Math.min(H-6,y+dy)),i,now,mood);
+  }
   else{rect(x-5,y-2,10,8,v.seat);rect(x-4,y-3,8,2,shade(v.seat,23));rect(x-4,y+6,8,2,'#1b222c');}
  });
  // Safety barrier: rail, uprights, lower rail.
@@ -1861,6 +1874,26 @@ function paintArenaLighting(clock,camera,shake){
  }
  ctx.restore();
 }
+// Gallery is drawn in the same projected arena as the ring. The front
+// rail is layered over the climber, not over a wrestler on the floor.
+function paintBalcony(clock,front){
+ const s=rigAnim?.balcony;if(mode!=='live'||!s)return;
+ const x=o=>485+s.flank*o,p=(o,y,z=0)=>point(x(o),y,z),h=s.height;
+ const deck=[p(315,286,h),p(386,286,h),p(386,342,h),p(315,342,h)];
+ if(!front){
+  for(const [o,y] of [[320,288],[380,288],[320,340],[380,340]])line(...p(o,y,0),...p(o,y,h),'#444952',4);
+  poly([deck[0],deck[3],p(315,342,h-7),p(315,286,h-7)],'#4d4e58');
+  poly(deck,'#67646a');line(...deck[0],...deck[1],'#9b9490',2);line(...deck[1],...deck[2],'#989393',2);
+  for(const o of [360,376])line(...p(o,303,0),...p(o,303,h),'#989da3',2);
+  for(let z=4;z<h;z+=6)line(...p(360,303,z),...p(376,303,z),'#9ba2a6',1.5);
+  line(...p(386,286,h+10),...p(386,342,h+10),'#b5b6b5',2);
+  for(const y of [286,300,314,328,342])line(...p(386,y,h),...p(386,y,h+10),'#8d9296',2);
+  return;
+ }
+ line(...p(315,286,h+10),...p(315,342,h+10),'#d2c9b9',2);
+ line(...p(315,286,h+5),...p(315,342,h+5),'#777b80',1);
+ for(const y of [286,300,314,328,342])line(...p(315,y,h),...p(315,y,h+10),'#8e9398',2);
+}
 function paintStipObjects(clock,resolved,front){
  const q=stipVisual.scene,progress=rigAnim?.desc?.clip==='stipulation'?rigProgress(clock):1;
  if(!front){
@@ -1890,7 +1923,7 @@ function draw(now){
  cornerRoutine(clock,graphResolved,mood);
  const official=graphResolved?officialView(clock,graphFrame,graphResolved):null;
  const floor=graphResolved?[graphResolved.a,graphResolved.d].some(s=>rig.arenaZone(s.r)==='floor'):[world.w,world.f].some(a=>a.visible&&(a.x<ring.l-8||a.x>ring.r+8||a.y>ring.b+4||a.y<ring.t));
- const wide=mode!=='live'||!!stipVisual.scene||$('cameraView').value==='wide'||reducedMotion()||arenaLighting==='torch'||floor||!!cornerAction||!!speech||Object.values(world).some(a=>a.spectator&&a.visible);
+ const wide=mode!=='live'||!!rigAnim?.balcony||!!stipVisual.scene||$('cameraView').value==='wide'||reducedMotion()||arenaLighting==='torch'||floor||!!cornerAction||!!speech||Object.values(world).some(a=>a.spectator&&a.visible);
  let camera={zoom:1,x:0,y:0};
  if(!wide){
   const boxes=graphResolved?[broadcastBounds(graphResolved.a),broadcastBounds(graphResolved.d)]:[world.w,world.f].filter(a=>a.visible).map(a=>{const [x,y]=point(a.x,a.y);return {left:x-32,right:x+32,top:y-55,bottom:y+12};});
@@ -1915,7 +1948,7 @@ function draw(now){
  // remain logical 480x272. The transition inspector is unchanged.
  ctx.setTransform(canvas.width/W,0,0,canvas.height/H,0,0);
  const shake=impactShake(clock);if(shake[0]||shake[1]){ctx.fillStyle='#080e1e';ctx.fillRect(0,0,W,H);}ctx.save();ctx.translate(shake[0]+camera.x,shake[1]+camera.y);ctx.scale(camera.zoom,camera.zoom);
- backdrop(clock,mood,softenEnvironment(rig.environmentFrame(rigAnim,graphFrame,graphResolved,graphFrame?rig.hitStopTime(rigAnim,rigProgress(clock)):0)));paintStipObjects(clock,graphResolved,false);rig.paintImpactFX(fx,'mat');if(nearFlash)drawCrowdFlash(ctx,rect,nearFlash.spot,clock-nearFlash.at,reducedMotion());
+ backdrop(clock,mood,softenEnvironment(rig.environmentFrame(rigAnim,graphFrame,graphResolved,graphFrame?rig.hitStopTime(rigAnim,rigProgress(clock)):0)));paintBalcony(clock,false);paintStipObjects(clock,graphResolved,false);rig.paintImpactFX(fx,'mat');if(nearFlash)drawCrowdFlash(ctx,rect,nearFlash.spot,clock-nearFlash.at,reducedMotion());
  if(active&&!paused&&!waiting&&sfx.enabled)sfx.mixCrowd(crowdMix(audience,mood,clock),clock);
  const arr=Object.values(world).sort((a,b)=>a.y-b.y);
  const behind=a=>a.y<ring.t,inside=a=>a.y>=ring.t&&a.y<=ring.b+4&&a.x>=ring.l-8&&a.x<=ring.r+8;
@@ -1940,6 +1973,7 @@ function draw(now){
  const inRing=q=>q.ref?!q.ref.outside:rig.arenaZone(q.s.r)==='ring';
  for(const q of items.filter(inRing))paint(q);rig.paintImpactFX(fx,'ring');frontRopes();for(const q of items.filter(q=>!inRing(q)))paint(q);rig.paintImpactFX(fx,'outside');for(const a of arr.filter(a=>(a.teamSide||a.spectator)&&!behind(a)))paintActor(a);
  }else{for(const a of arr.filter(inside))paintActor(a);frontRopes();for(const a of arr.filter(a=>!behind(a)&&!inside(a)))paintActor(a);}
+ paintBalcony(clock,true);
  paintStipObjects(clock,graphResolved,true);
  paintPersistentEntranceProps();
  if(speech&&world[speech.side].visible&&!world[speech.side].leaving){const a=world[speech.side],p=point(a.x,a.y);const x=Math.max(78,Math.min(298,p[0]-52)),y=Math.max(50,p[1]-59);rect(x,y,104,14,'#14223c');rect(x,y,104,1,'#f1ce76');label(M[speech.side].short+' SPEAKS',x+52,y+10,'#f1ce76',8);}
