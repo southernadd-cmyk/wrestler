@@ -1260,9 +1260,41 @@ function runningDefenceFrames(n){
  const endA=R(dir*73,d0.y-3,0,'sell',-dir),endD=R(d0.x-dir*2,evadeY-5,0,'guard',dir);
  return [q(.16,a0,d0,'Attempt '+name),...prep,q(.40,R(d0.x-dir*14,d0.y-5,Math.min(hit.a.z,8),airborne?'tuck':'run',dir),evade,'Defender steps off the line','d'),q(.52,miss,clear,'Missed '+name,'d'),q(.68,recovery,clear,label,'d'),q(.80,rope,clear,'Attacker runs into ropes','d'),q(.92,endA,endD,'Defender takes control','d')];
 }
+// A corner defence starts from the actual attempted attack, then uses
+// the catalogue's boot, push-off or missed charge without a landed attack.
+function cornerDefenceFrames(n){
+ const id=n.blockOf||n.counterOf,orig=A[id],desc=descriptor(orig),keys=core(desc.clip,desc.grip)||[];
+ const first=keys[0],hit=keys[1];if(!first||!hit)throw Error('Missing corner setup '+id);
+ const name=(orig.name||'corner attack').toLowerCase(),boot=/gets a boot up/.test(n.lines?.[0]||'');
+ const tree=id==='cn_tree_of_woe',mounted=id==='cn_mounted_punches',air=hit.a.z>5;
+ const hold=/monkey_flip|snapmare|face_buckle|choke|tree_of_woe/.test(id),chops=id==='cn_chops';
+ const q=(t,a,d,c,stage,owner='a',clip)=>({...F(t,a,d,c,stage),owner,...(clip?{contactClip:clip}:{})});
+ const a0=copy(first.a),d0=copy(first.d);
+ const incoming=copy(hit.a);incoming.x=boot?70:68;incoming.z=Math.min(air?11:4,incoming.z*.55);incoming.rot*=.5;
+ const waiting=R(92,first.d.y,0,'ropeBrace',-1);
+ const dStep=R(70,Math.min(30,first.d.y+24),0,'run',-1),outD=R(36,Math.min(30,first.d.y+27),0,'guard',1);
+ const setup=[q(.18,a0,d0,'','Attempt '+name)];
+ if(n.blockOf){
+  const miss=copy(incoming);miss.x=chops?72:80;
+  const recover=R(chops?68:78,first.a.y,0,air?'halfKneel':hold?'crouch':'guard',-1);
+  if(chops){miss.angles=P.chop.slice();miss.angles[3]=50;recover.angles=P.wrist.slice();}
+  return [...setup,q(.37,incoming,tree?R(86,first.d.y+10,4,'tuck',-1):dStep,'',tree?'Defender unhooks from turnbuckles':mounted?'Defender slips below mounted attacker':'Defender slips out of corner','d'),q(.55,miss,outD,'','Attacker pulls up before '+name,'d'),q(.72,recover,outD,'',air?'Land without contact':chops?'Withdraw chopping arm':'Withdraw from corner','d'),q(.88,R(65,first.a.y+6,0,'guard',-1),outD,'','Both standing','d')];
+ }
+ if(boot){
+  const kicked=copy(incoming);kicked.x=73;kicked.z=Math.min(4,kicked.z);kicked.angles=kicked.angles.map((v,i)=>mix(v,P.sell[i],.35));
+  const raised=R(90,first.d.y,0,'kick',-1);
+  const recoil=R(52,first.a.y+6,0,air?'halfKneel':'sell',-1);
+  return [...setup,q(.36,incoming,waiting,'','Close on turnbuckles'),q(.50,kicked,raised,'strike','Defender raises boot','d','kick'),q(.70,recoil,R(83,first.d.y+5,0,'guard',-1),'',air?'Land and recoil from boot':'Reel away from boot','d'),q(.88,R(32,first.a.y+12,0,'sell',1),R(65,first.d.y+12,0,'guard',-1),'','Defender in control','d')];
+ }
+ const pressure=copy(incoming);pressure.x=77;
+ const braced=copy(hit.d);braced.z=tree?8:0;
+ const shoved=R(64,first.a.y+8,0,mounted||air?'halfKneel':'sell',1);
+ const free=R(84,first.d.y+5,0,'grab',-1);
+ return [...setup,q(.34,pressure,braced,'','Interrupt '+name,'d'),q(.48,shoved,free,'',tree?'Unhook and push attacker away':mounted?'Push attacker down from ropes':hold?'Break grip and shove clear':'Shove attacker away','d'),q(.68,R(40,first.a.y+17,0,'sell',1),R(59,first.d.y+15,0,'run',-1),'','Fight out of corner','d'),q(.88,R(18,0,0,'guard',1),R(47,-5,0,'guard',-1),'','Back in open ring','d')];
+}
 function defensiveFrames(n){
  const frames=familyDefenceFrames(n),kind=defenceType(n);
- if(kind==='suplex'||kind==='power'||kind==='neck'||kind==='submission'||kind==='running')return frames;
+ if(kind==='suplex'||kind==='power'||kind==='neck'||kind==='submission'||kind==='running'||kind==='corner'||kind==='corner-escape')return frames;
  // Submission/rest reversals start inside the attempted hold, locked.
  const held=['submission','rest'].includes(kind)&&n.counterOf;
  if(!held&&!['suplex','neck','power','power-escape','corner','corner-escape','running','lucha','ground','chain-escape','pin-reversal','comeback-cutoff','heel-reversal','sprawl'].includes(kind))return frames;
@@ -1300,7 +1332,7 @@ function familyDefenceFrames(n){
  }
  if(kind==='corner-escape'){
   if(/backflip/.test(line))return [q(.18,r(65,'tuck',1,-27,20),r(90,'guard',-1,-32),'','Backflip attempt','a'),q(.43,r(79,'flat',1,-28,22),r(86,'carry',-1,-28),'body','Catch in midair'),q(.68,r(58,'flat',1,-8),r(79,'kneel',-1,-11),'','Drop attacker'),q(.88,r(52,'halfKneel',1,-7),r(76,'guard',-1,-15),'','Defender free of corner')];
-  return [q(.18,r(70,'grab',1,-30),r(90,'sell',-1,-32),'upper-body','Corner pressure','a'),q(.42,r(64,'sell',1,-27),r(84,'grab',-1,-30),'','Shove attacker away'),q(.65,r(35,'sell',1,-13),r(56,'run',-1,-17),'','Fight out of corner'),q(.86,r(15,'guard',1),r(47,'guard',-1,-5),'','Back in open ring')];
+  return cornerDefenceFrames(n);
  }
  if(kind==='heel-reversal'){
   if(/follows .*floor/.test(line)){
@@ -1330,7 +1362,7 @@ function familyDefenceFrames(n){
  if(kind==='lucha')return block?[q(.2,r(-8,'tuck',1,1,12),d('guard'),'','Attempt acrobatic entry','a'),q(.48,r(-2,'spread',1,2,5),d('guard'),'','Defender stays upright'),q(.84,guardA,guardD,'','Land without contact')]:[q(.2,r(-4,'tuck',1,1,22),d('grab'),'','Attempt aerial entry','a'),q(.47,r(5,'flat',1,1,25),d('carry'),'body','Defender catches attacker'),q(.76,r(23,'flat',1,7),r(9,'kneel',-1,5),'','Counter slam landing'),q(.87,r(23,'flat',1,7),guardD,'','Defender in control')];
  if(kind==='sprawl')return [q(.2,a('crouch'),d('guard'),'','Takedown attempt','a'),q(.46,r(-9,'kneel',1,5),r(7,'prone',-1,5),'upper-body','Sprawl and drop weight'),q(.67,r(-8,'halfKneel',1,4),r(-20,'crouch',1,0),'','Spin behind'),q(.85,a('guard'),r(-25,'waist',1,2),'rear-waist','Take back control')];
  if(kind==='power')return powerDefenceFrames(n);
- if(kind==='corner')return block?[q(.2,r(35,'run',1,-25),r(90,'guard',-1,-32),'','Charge corner','a'),q(.46,r(72,'crouch',1,-30),r(61,'run',-1,-8),'','Defender slips out'),q(.83,r(78,'guard',-1,-26),r(30,'guard',1,-6),'','Pull up short')]:[q(.2,r(30,'run',1,-25),r(90,'guard',-1,-32),'','Charge corner','a'),q(.52,r(70,'sell',1,-29),r(90,'kick',-1,-32),'strike','Defender raises boot'),q(.85,r(35,'sell',1,-18),r(70,'guard',-1,-20),'','Attacker reels away')];
+ if(kind==='corner')return cornerDefenceFrames(n);
  if(kind==='running')return runningDefenceFrames(n);
  throw Error('Unknown defensive outcome '+n.id);
 }
