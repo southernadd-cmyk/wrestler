@@ -15,7 +15,7 @@ try{
  assert.equal(check().assets.size,built.assets.size,'CRLF manifest must validate');
 }finally{fs.readFileSync=read;}
 const html=read(path.join(base,'index.html'),'utf8');
-const scripts=[...html.matchAll(/<script src="assets\/js\/([^"]+)" defer><\/script>/g)].map(m=>m[1]);
+const scripts=[...html.matchAll(/<script src="assets\/js\/([^"]+)" defer><\/script>/g)].map(m=>m[1].split("?")[0]);
 assert.deepEqual(scripts,[...engineFiles,'ui.js'],'headless source order must match production');
 const workflow=read(path.join(base,'.github/workflows/tests.yml'),'utf8').replace(/\r\n/g,'\n');
 if(process.platform!=='win32'){

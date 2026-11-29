@@ -456,6 +456,18 @@ function entranceScriptPlan(o,props){
  for(const line of o.sheet?.entrance||[]){const side=['w','f'].find(s=>line.startsWith(o[s].short+' '));if(side&&!result[side])read(side,line,null);}
  return result;
 }
+// Existing fatigue and crowd changes are already settled by the promo engine.
+// This plan carries their visible provenance without creating a second injury.
+function promoContractPlan(o){
+ const p=o.promo||{},a=p.ambush||{},decision=id=>o.sheet?.decided?.findLast(d=>d.situation===id)?.id;
+ const attack=a.attack||p.path?.[1]?.id,opponentHurt=p.format==='ambush'&&Number(p.opponentHurt)>0;
+ return {w: p.format==='ambush'?(a.selfHurt?'wrist':a.fought||p.brawl?'ribs':null):null,
+  f:opponentHurt?(attack==='hold'?'arm':'ribs'):null,
+  mind:p.format==='ambush'&&!opponentHurt&&attack==='stare',
+  style:p.style||null,promise:p.promise?.type||null,
+  scruples:decision('scruples')||null,protect:decision('protect')||null,
+  job:decision('wont_job')||null,rehearsal:decision('car_park')||null};
+}
 function create(o){
  const gear=gearPlan(o);
  const r=mulberry(o.seed||Date.now());
@@ -489,6 +501,7 @@ function create(o){
  M.gearPlan=gear;
  M.entranceProps=entrancePropPlan(o);
  M.entranceScripts=entranceScriptPlan(o,M.entranceProps);
+ M.promoContract=promoContractPlan(o);
  M.story=Psy.make(M);
  if(gear.knock==='sell')M.story.target=gear.part==='left hamstring'?'left knee':gear.part;
  if(gear.knock==='around'||gear.knock==='rest')M.riskMul*=.7;
@@ -872,7 +885,16 @@ function entrances(M){
   say(M,`${M.w.short} represents ${M.o.identity.stable}. ${M.o.identity.manager} is calling the shots tonight.`,'story',{at:0,who:'colour'});
  if(M.o.blowoff)say(M,'This is the end of the road for these two. Everyone here knows it.','story',{at:0});
  else if((M.o.feudHeat||0)>=35)say(M,'Bad blood here. These two have history.','story',{at:0});
- if(M.o.promo)say(M,M.o.promo.hook,'story',{at:0});
+ if(M.o.promo?.hook)say(M,M.o.promo.hook,'story',{at:0});
+ const pc=M.promoContract||{};
+ for(const side of ['w','f'])if(pc[side])say(M,M[side].short+' is still holding their '+pc[side]+' after the backstage confrontation.','story',{at:0,promoCue:{kind:'ambush_sell',side,part:pc[side]}});
+ if(pc.mind)say(M,M.f.short+' keeps a wary eye on '+M.w.short+' after that warning backstage. No blow was struck.','story',{at:0,promoCue:{kind:'wary',side:'f'}});
+ if(pc.style==='rally')say(M,M.w.short+' acknowledges the supporters who backed the earlier promo.','crowd',{at:0,promoCue:{kind:'rally',side:'w'}});
+ if(pc.style==='challenge'||pc.style==='mindgames')say(M,M.w.short+' fixes their attention on the opponent after the exchange on the microphone.','story',{at:0,promoCue:{kind:'wary',side:'w'}});
+ if(pc.style==='respect')say(M,M.w.short+' gives the opponent a brief nod before they start.','story',{at:0,promoCue:{kind:'respect',side:'w'}});
+ if(pc.scruples==='they_first')say(M,'Road agent: '+M.f.short+' has been asked to take the first shortcut. We will see whether that happens.','story',{at:0,who:'runner'});
+ if(pc.rehearsal==='yes'||pc.rehearsal==='corridor')say(M,'Road agent: they walked through the agreed finish backstage.','story',{at:0,who:'runner'});
+ if(pc.protect==='comeback'||pc.job==='strong')say(M,'Road agent: a strong showing on the way to the agreed finish is part of tonight’s plan.','story',{at:0,who:'runner'});
  if(M.o.memory?.recall)say(M,M.o.memory.recall,'story',{at:0,who:'runner'});
  if(M.sheet?.signed)say(M,'Road agent: '+M.sheet.method+' match layout agreed. The finish is contracted; the action must be earned.','story',{at:0});
  if(root.OfficeSheets?.DIRECTOR?.active(M))say(M,'Tonight’s '+(STRUCTURE_LABELS[M.structureDirector.id]||'alternative')+' layout sets four intended objectives. They count only if actually performed.','story',{at:0,who:'runner'});
@@ -1795,6 +1817,16 @@ function finish(M){
  if(M.bigSpotRequest)closePendingBigSpot(M);
  settlePaceEvidence(M);
  M.final=summary(M);
+ const pc=M.promoContract||{},type=pc.promise;
+ const kept=type?root.OfficeOutcome?.promiseVerdict({finish:M.o.finish},M.final,type):null;
+ if(typeof kept==='boolean'){
+  const subject={win:'victory',finisher:'the named finishing move',clean:'a clean contest',nocheat:'no shortcuts',counter:'the announced counter'}[type]||'the public promise';
+  say(M,M.w.short+' promised '+subject+'. '+(kept?'The match delivered it.':'The match did not deliver it.') ,'story',{...step(),who:'colour',promoCue:{kind:'promise_verdict',side:'w',kept}});
+ }
+ if(pc.scruples==='they_first'){
+  const first=M.graph?.events?.find(e=>e.id==='cheap_shot'&&['w','f'].includes(e.preControl));
+  say(M,'Road agent: '+(first?.preControl==='f'?M.f.short+' took the first shortcut, as discussed.':first?.preControl==='w'?M.w.short+' took the first shortcut instead.':'No first cheap shot was witnessed.'),'story',{...step(),who:'runner'});
+ }
  if(M.final.structureAssessment){
   const a=M.final.structureAssessment,b=a.structuralCoherence,c=a.planAdherence;
   say(M,(STRUCTURE_LABELS[a.id]||'The planned structure')+': '+b.witnessed+' of '+b.total+' dramatic objectives witnessed; '+c.witnessedCalls+' of '+c.namedCalls+' named calls evidenced. The rating is earned by the wrestling itself.','story',{who:'colour',textureId:'structure-final'});

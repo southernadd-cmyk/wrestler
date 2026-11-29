@@ -2825,6 +2825,11 @@ const Graph=(function makeGraph(){
     if(publicTactic.kind==='misdirect'&&publicTactic.nodes.includes(id))n*=1.65;
     if(publicTactic.kind==='win'&&publicTactic.nodes.includes(id)&&M.t/M.len>.58)n*=1.4;
    }
+   // The signed 'they cheat first' discussion favours a legal rival shortcut,
+   // but never forces an illegal move or fabricates a witnessed action.
+   if(M.promoContract?.scruples==='they_first'&&!g.events.some(e=>e.id==='cheap_shot')){
+    if(id==='cheap_shot')n*=p.control==='f'?4:.2;
+   }
    // Only a soft selection bias; physics and booked finishes are unchanged.
    n*=sellingWeight(M,id,p.control);
    weights.set(id,(weights.get(id)||0)+n);

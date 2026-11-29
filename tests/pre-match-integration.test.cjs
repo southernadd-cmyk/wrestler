@@ -38,7 +38,7 @@ function create(data,seed=12001){
  return E.create({w:{...worker,fatigue:5,flags:{}},f:opponent,p:promoter,
   slot:'main',minutes:data.sheet.minutes,finish:data.c.finish,feudHeat:12,
   plan:{game:data.sheet.game,leash:data.sheet.leash||'script',talk:data.sheet.talk||'calm'},
-  preparation:{},flags:{},seed,sheet:JSON.parse(JSON.stringify(data.sheet))});
+  preparation:{},flags:{},seed,promo:data.promo,sheet:JSON.parse(JSON.stringify(data.sheet))});
 }
 function play(m){
  for(let i=0;i<9000&&!m.done;i++){
@@ -472,5 +472,25 @@ console.log('PASS pre-match integration: '+bouts+' matched generated-sheet bouts
   assert.equal(m.log.filter(l=>l.text.includes(line)).length,1);
   assert.deepEqual(m.graph.events,normal.graph.events);
   assert.equal(m.final.finishRoute,normal.final.finishRoute);
+ }
+}
+
+// Promo consequences use the recorded attack and actual finish evidence.
+{
+ const data=signed('story',8,'win_clean','promo-contract-baseline');
+ data.promo={format:'ambush',opponentHurt:10,ambush:{attack:'hold',selfHurt:true},hook:'Backstage confrontation.'};
+ const m=play(create(data,12171));
+ assert.equal(m.promoContract.f,'arm');
+ assert.equal(m.promoContract.w,'wrist');
+ assert.ok(m.log.some(l=>l.promoCue?.kind==='ambush_sell'&&l.promoCue.side==='f'));
+ const mind=JSON.parse(JSON.stringify(data));mind.promo={format:'ambush',ambush:{attack:'stare'},hook:'A warning backstage.'};
+ const calm=play(create(mind,12171));
+ assert.equal(calm.promoContract.f,null);
+ assert.ok(calm.log.some(l=>l.promoCue?.kind==='wary'));
+ for(const type of ['win','clean','nocheat','counter','finisher']){
+  const vow=JSON.parse(JSON.stringify(data));vow.promo={hook:'A promise to the crowd.',promise:{type}};
+  const match=play(create(vow,12171)),verdict=match.log.find(l=>l.promoCue?.kind==='promise_verdict');
+  assert.ok(verdict);
+  assert.equal(verdict.promoCue.kept,root.OfficeOutcome.promiseVerdict({finish:vow.c.finish},match.final,type));
  }
 }
