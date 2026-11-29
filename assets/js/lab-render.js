@@ -385,6 +385,9 @@ function wrestlerPhysique(worker,profile,covered=false){
   leg:bounded(5*mass*proportions[3],3.6,7.5),neck:bounded(4.5*mass*(type==='power'?1.12:1),3.5,6.3),
   headWidth:bounded(16*(.91+mass*.09),15,17),headHeight:bounded(18*(type==='lean'?.95:type==='stocky'?1.02:1),17,19)};
 }
+// Managers retain their original painter-owned vertical scale. Wrestlers
+// (including seconds) instead use stature-aware skeletal IK.
+function presentationStature(actor){return actor.manager?undefined:actor.look?.physique?.stature;}
 function managerPhysique(key){
  const [shoulder,waist,limbs,stature]=MANAGER_SHAPES[key]||[1,1,1,1];
  return {shoulder:11*shoulder,waist:10*waist,hip:9.5*waist,arm:4*limbs,leg:5*limbs,stature};
@@ -430,7 +433,7 @@ function managerLook(side,identity={},teamId=null,state=null,preview='actual'){
  const {portrait,band}=key?ringAge({key},state,preview):{portrait:null,band:'middle'},chosen=MANAGER_ATTIRE[side==='w'?key:teamId];
  return {physique:agePhysique(managerPhysique(side==='w'?key:teamId),band,true),attire:{cut:chosen?.[0]||'open',accessory:chosen?.[3]||null,authored:!!chosen},trim:chosen?.[2]||null,skin:'#c59a77',base:chosen?.[1]||(side==='w'?'#4b5968':'#59454c'),hair:ageFallbackHair('#40332d',band),hairStyle:'crop',build:.92,covered:true,portraitKey:key,portraitPath:portrait?.fileUrl||null,ageBand:band,skinSource:'appearance palette'};
 }
-window.OfficeRingLabShared=Object.freeze({wrestlerLook,managerLook,wrestlerPhysique,managerPhysique,ringAge,agePhysique,academyAttire,applyPortraitCloth,cameraEnvelope,pinCameraStrength,namedFinishCue,cameraTransform,broadcastBounds,broadcastFocus,broadcastCamera,crowdFlashPoint,drawCrowdFlash,softenEnvironment,venueProfile,venueSeats,spectatorRandom,seating,crowdMood,crowdPose,crowdMix,crowdCue,venueArchitecture,shadeVenue,paintSpectator,environmentShape,environmentPaint});
+window.OfficeRingLabShared=Object.freeze({wrestlerLook,managerLook,wrestlerPhysique,managerPhysique,presentationStature,ringAge,agePhysique,academyAttire,applyPortraitCloth,cameraEnvelope,pinCameraStrength,namedFinishCue,cameraTransform,broadcastBounds,broadcastFocus,broadcastCamera,crowdFlashPoint,drawCrowdFlash,softenEnvironment,venueProfile,venueSeats,spectatorRandom,seating,crowdMood,crowdPose,crowdMix,crowdCue,venueArchitecture,shadeVenue,paintSpectator,environmentShape,environmentPaint});
 window.OfficeRingLabRender=function boot(live,fail,auditOnly=false){
 const E=window.OfficeMatch,G=E.GRAPH,A=G.A,nodes=Object.values(A),canvas=$('arena'),ctx=canvas.getContext('2d');ctx.imageSmoothingEnabled=false;
 let M={p:{id:'crown',name:'North Crown',reach:57},crowd:55},audience=seating(M);
