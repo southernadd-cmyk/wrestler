@@ -257,3 +257,10 @@ for(const kind of ['leveragePin','leverageHold','footBreak'])for(const face of [
  }
  assert.match(rig.build(null,ACT.sx_german_blk).seq[1].stage,/german suplex/,'stage names the attempted move');
 }
+// Submission reversals start locked in the attempted hold.
+{
+ const ACT=vm.runInContext('window.OfficeMatch.GRAPH.A',context),seen=new Set();
+ for(const id of Object.keys(ACT).filter(id=>/^sm_.*_rev$/.test(id))){const f=rig.build(null,ACT[id]).seq[1];seen.add(JSON.stringify([f.a,f.d,f.contact]));}
+ assert.ok(seen.size>=20,'submission reversals vary by hold: '+seen.size);
+ assert.match(rig.build(null,ACT.sm_sharpshooter_rev).seq[1].stage,/^Caught in sharpshooter/i);
+}

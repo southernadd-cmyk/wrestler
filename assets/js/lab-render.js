@@ -1047,11 +1047,13 @@ function strikeAttempt(id){
 // (its authored grip frame) instead of one shared family grip.
 function defensiveFrames(n){
  const frames=familyDefenceFrames(n),kind=defenceType(n);
- if(!['suplex','neck','power','power-escape'].includes(kind))return frames;
+ // Submission/rest reversals start inside the attempted hold, locked.
+ const held=['submission','rest'].includes(kind)&&n.counterOf;
+ if(!held&&!['suplex','neck','power','power-escape'].includes(kind))return frames;
  const orig=A[n.blockOf||n.counterOf],desc=orig&&descriptor(orig);
- let setup=null;try{setup=desc&&(core(desc.clip,desc.grip)||[]).find(f=>f.t<=.34);}catch(_){}
+ let setup=null;try{const fr=desc&&core(desc.clip,desc.grip)||[];setup=held?fr.at(-1):fr.find(f=>f.t<=.34);}catch(_){}
  if(!setup)return frames;
- const open={...frames[0],a:copy(setup.a),d:copy(setup.d),contact:setup.contact||desc.grip||frames[0].contact,stage:'Attempt '+(orig.name||'move').toLowerCase()};
+ const name=(orig.name||'move').toLowerCase(),open={...frames[0],a:copy(setup.a),d:copy(setup.d),contact:setup.contact||desc.grip||frames[0].contact,stage:(held?'Caught in ':'Attempt ')+name,owner:held?'a':frames[0].owner};
  // Keep the shared grip where the move's own setup would not hold contact.
  if(open.contact&&resolveFrame(open,'defence:'+n.id).residual>2)return frames;
  return [open,...frames.slice(1)];
