@@ -514,7 +514,45 @@ function officialClip(side,kind,now,countDuration=0){
 // A booked finish reuses the actual move's entrance and holding pose, not
 // its ordinary near-fall escape. The separate count lines own the count.
 function bookedFinishClip(cue,now){
- const side=cue.side,ids={small_package:'pn_small_package',backslide:'pn_backslide',crucifix_pin:'pn_crucifix',crossface_submission:'sm_crossface'};
+ const side=cue.side,ids={small_package:'pn_small_package',schoolboy:'pn_schoolboy',backslide:'pn_backslide',crucifix_pin:'pn_crucifix',crossface_submission:'sm_crossface'};
+ if(!['w','f'].includes(side))return 0;
+ if(cue.kind==='ref_distracted'){move('ref',620,175,'stand',600);return 700;}
+ if(cue.kind==='rope_leverage'){officialClip(side,'leveragePin',now);officialPin={side,count:0};refSignal=null;phase('Pin attempt');return 800;}
+ // Terminal preparation is deliberately separate from the subsequent held cover.
+ const K=cue.kind;
+ if(['hidden_low_blow','fake_injury','hidden_choke','rope_trap','missed_charge','showboat'].includes(K)){
+  const previous=rigAnim?rigFrameAt(now):{a:capturePresentation(side,now),d:capturePresentation(otherSide(side),now),contact:'',strength:0,owner:'a'};
+  const swap=!!rigAnim&&rigLead!==side,R=rig.R;
+  const seq=[{t:0,a:swap?previous.d:previous.a,d:swap?previous.a:previous.d,contact:'',stage:'Current position'}];
+  const add=(t,a,d,stage,contact='')=>seq.push({t,a,d,stage,contact});
+  const A=(x,p,face=1,y=3)=>R(x,y,0,p,face),B=(x,p,face=-1,y=5)=>R(x,y,0,p,face);
+  if(K==='hidden_low_blow'){
+   add(.35,A(-16,'crouch'),B(15,'guard'),'Concealed approach');
+   add(.65,A(-7,'punch'),B(9,'crouch'),'Low blow');
+   add(1,A(-15,'guard'),B(15,'sell'),'Opponent doubles over');
+  }else if(K==='fake_injury'){
+   add(.30,A(-22,'halfKneel'),B(18,'guard'),'Clutch knee');
+   add(.60,A(-17,'kneel'),B(4,'crouch'),'Opponent checks injury');
+   add(1,A(-9,'punch'),B(8,'sell'),'Surprise cheap shot','strike');
+  }else if(K==='hidden_choke'){
+   add(.35,A(-18,'grab'),B(12,'guard'),'Close in');
+   add(.72,A(-8,'grab'),B(8,'sell'),'Illegal choke','head');
+   add(1,A(-16,'guard'),B(14,'crouch'),'Release before official returns');
+  }else if(K==='rope_trap'){
+   add(.5,A(-12,'grab',1,-30),B(12,'guard',-1,-30),'Draw opponent towards ropes');
+   add(1,A(-8,'crouch',1,-38),B(8,'sell',-1,-38),'Catch off balance');
+  }else if(K==='missed_charge'){
+   add(.35,A(77,'guard',-1,-29),B(10,'run',1,-29),'Opponent charges');
+   add(.65,A(56,'guard',-1,-8),B(91,'fall',1,-29),'Missed charge into buckles');
+   add(1,A(61,'guard',1,-12),B(85,'sell',-1,-26),'Opponent staggers back');
+  }else{
+   add(.35,A(-27,'guard'),B(10,'spread',1),'Premature celebration');
+   add(1,A(2,'grab'),B(18,'guard',1),'Slip behind opponent');
+  }
+  const next={desc:{clip:'terminalPreparation'},seq,duration:K==='missed_charge'?1500:1100};
+  rig.handoverStart(next,previous,swap);rigAnim=next;rigLead=side;setRigStatures(next,side);rigStart=now;rigDuration=next.duration/Number($('speed').value);rigHeld=rig.at(next,1);
+  if(paused)rigPausedAt=now;officialPin=null;refSignal=null;phase('The finish');return next.duration+100;
+ }
  if(!ids[cue.kind]||!['w','f'].includes(side))return 0;
  const n=E.GRAPH.A[ids[cue.kind]],built=n&&rig.build(null,n,side);
  if(!built)return 0;
