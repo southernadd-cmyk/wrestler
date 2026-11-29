@@ -3083,6 +3083,58 @@ function gripFor(anim,index){
  const grip={type,arm:actor.arms.indexOf(p.arm),targetArm,targetLeg};
  cache.keys.set(start,grip);return grip;
 }
+// Distance-driven gait shared by presentation routes and free graph motion.
+function gaitAngles(r,phase,weight,running=false,travelDirection=1,depthRatio=0,guarded=false){
+ const swing=travelDirection*Math.sin(phase),amp=(running?48:31)*(1-.30*depthRatio);
+ const leftRecovery=Math.max(0,Math.cos(phase)),rightRecovery=Math.max(0,-Math.cos(phase));
+ const arm=running?31:19,base=guarded?34:running?24:12,bend=guarded?57:running?49:16;
+ const targets={0:(running?19:5)*travelDirection+Math.sin(phase*2)*(running?2.5:1.5),
+  1:-base+arm*swing,2:-bend-(running?13:7)*leftRecovery,
+  3:base-arm*swing,4:bend+(running?13:7)*rightRecovery,
+  5:-amp*swing,6:(running?12:5)+leftRecovery*(running?67:40),
+  7:amp*swing,8:-(running?12:5)-rightRecovery*(running?67:40)};
+ for(const [i,a] of Object.entries(targets))r.angles[i]=mix(r.angles[i],a,weight);
+}
+// Add steps only to free upright travelling spans, never to contact,
+// impacts, deliberate aerial motion or authored selling.
+function graphLocomotion(anim,f,a,b,r,p){
+ if(anim.officiating||anim.to?.blockOf||a.contact||b.contact||r<=0||r>=1)return;
+ if(anim.impacts?.some(c=>c.t>=a.t&&c.t<=b.t))return;
+ const stage=(a.stage+' '+b.stage).toLowerCase();
+ if(/impact|landing|throw|slam|lift|hoist|dive|aerial|tumble|fall|recoil|sell|stagger|roll|climb|apron|top rope|count|cover|submission/.test(stage))return;
+ for(const side of ['a','d']){
+  const u=a[side],v=b[side],pose=f[side];
+  if(!standingPlant(u)||!standingPlant(v)||u.face!==v.face)continue;
+  const dx=v.x-u.x,dy=v.y-u.y,distance=Math.hypot(dx,dy);
+  if(distance<9)continue;
+  const span=(b.t-a.t)*anim.duration;
+  const running=/run|charge|sprint|rebound/.test(stage)||distance/Math.max(span,1)>.115;
+  const phase=(distance*p/(running?28:19))*Math.PI*2;
+  const ramp=Math.min(1,distance*p/5,distance*(1-p)/5);
+  const direction=Math.abs(dx)>Math.abs(dy)*.35&&dx*u.face<0?-1:1;
+  gaitAngles(pose,phase,ramp*ramp*(3-2*ramp)*.88,running,direction,Math.abs(dy)/distance,true);
+ }
+}
+// Translate safe open-ring clips as a pair, preserving their contact
+// geometry and real handover. Held exchanges inherit the previous
+// location, while free exchanges gradually travel across the canvas.
+function stageRingExchange(anim,index=0){
+ const n=anim.to,start=anim.seq[0];
+ if(!n||anim.officiating||anim.outsideEnd||anim.topEnd||anim.groundEnd||n.zone!=='standing'||!start)return;
+ if(/rope|corner|turnbuckle|apron|springboard|outside|floor|dive|aerial|top_|crowd|taunt|stall/.test(n.id+' '+anim.desc.clip))return;
+ if(!standingPlant(start.a)||!standingPlant(start.d))return;
+ const keys=anim.seq.slice(1),all=keys.flatMap(q=>[q.a,q.d]);
+ if(!all.length||all.some(q=>arenaZone(q)!=='ring'||Math.abs(q.x)>76||q.y< -43||q.y>30||q.z>6))return;
+ const first=keys[0],cx=(start.a.x+start.d.x)/2,cy=(start.a.y+start.d.y)/2;
+ const bx=(first.a.x+first.d.x)/2,by=(first.a.y+first.d.y)/2;
+ const free=!start.contact&&!first.contact;
+ const targetX=Math.sin(index*.57)*29,targetY=Math.sin(index*.41+1.2)*27;
+ const dx=clamp(cx-bx+(free?clamp(targetX-cx,-12,12):0),-85-Math.min(...all.map(q=>q.x)),85-Math.max(...all.map(q=>q.x)));
+ const dy=clamp(cy-by+(free?clamp(targetY-cy,-13,13):0),-46-Math.min(...all.map(q=>q.y)),31-Math.max(...all.map(q=>q.y)));
+ if(Math.abs(dx)+Math.abs(dy)<.5)return;
+ anim.seq=[start,...keys.map(q=>({...q,a:{...copy(q.a),x:q.a.x+dx,y:q.a.y+dy},d:{...copy(q.d),x:q.d.x+dx,y:q.d.y+dy}}))];
+ gripSelections.delete(anim);
+}
 function at(anim,t){
  let i=1;while(i<anim.seq.length-1&&t>anim.seq[i].t)i++;
  const a=anim.seq[i-1],b=anim.seq[i],r=clamp((t-a.t)/(b.t-a.t)),p=ease(r),{q,strength,same}=contactAt(anim,a,b,p);
@@ -3105,6 +3157,7 @@ function at(anim,t){
  }
  // Plant only a foot grounded at nearly the same point in both keys.
  sellRecovery(anim,f,a,b,r,lag);
+ graphLocomotion(anim,f,a,b,r,p);
  // Attach identity-specific proportions before reaction/IK and plant
  // targets. Never mutate the shared authored keyframes.
  if(anim.statures){f.a=sizedPose(f.a,anim.statures.a);f.d=sizedPose(f.d,anim.statures.d);}
@@ -4129,10 +4182,7 @@ function presentationFrame(x,y,pose,face,step=0,z=0,gait=null,stature){
  if(gait&&gait.weight>0){
   // One cycle per travelled stride, with alternating recovery knees and
   // arm swing. Fade into the actual stance at either end of the path.
-  const phase=gait.phase,amp=pose==='run'?42:29,swing=Math.sin(phase),lift=Math.cos(phase);
-  const targets={1:-17-24*swing,3:17-24*swing,5:-amp*swing,6:Math.max(0,lift)*45,7:amp*swing,8:-Math.max(0,-lift)*45};
-  for(const [i,a] of Object.entries(targets))r.angles[i]=mix(r.angles[i],a,gait.weight);
-  r.angles[0]=mix(r.angles[0],pose==='run'?18:5,gait.weight);
+  gaitAngles(r,gait.phase,gait.weight,pose==='run',gait.direction??1,gait.depthRatio??0,pose==='guard');
  }else if(step){r.angles[5]=step*9;r.angles[6]=Math.max(0,-step)*9;r.angles[7]=-step*9;r.angles[8]=-Math.max(0,step)*9;r.angles[1]=-17-step*7;r.angles[3]=17-step*7;}
  // Distinct post-match gestures use the same skeleton and sprite painter.
  const gesture=Math.max(0,Math.min(1,gait?.gesture??1)),wave=Math.sin(gesture*Math.PI*4);
@@ -4225,7 +4275,7 @@ function auditInBatches(){
  function batch(){try{const end=performance.now()+6;let result;do{result=job.next();if(result.done)return;}while(performance.now()<end);setTimeout(batch,0);}catch(e){fail(e);}}
  setTimeout(batch,0);
 }
-window.RingAnimationLab={descriptor,build,at,hitStopTime,hitStopActive,hitStopPlan,cuePlaybackTime,impactFX,paintImpactFX,audit,skeleton,contactSolve,resolveFrame,wrestler,manager,referee,contactShadowSpec,paintContactShadow,paintRingShadows,paintArenaAmbient,paintMatLighting,paintCRT,setCRT,crtOn,refereeSignalPose,makePortraitHead,paintPortraitHead,portraitRearProfile,actionHeadView,presentationFrame,bridgePose,handoverStart,pinKind,pinFrames,impactCues,fatiguePose,matPose,outsideChoreo,topChoreo,arenaZone,environmentFrame,R,neutral};
+window.RingAnimationLab={descriptor,build,at,hitStopTime,hitStopActive,hitStopPlan,cuePlaybackTime,impactFX,paintImpactFX,audit,skeleton,contactSolve,resolveFrame,wrestler,manager,referee,contactShadowSpec,paintContactShadow,paintRingShadows,paintArenaAmbient,paintMatLighting,paintCRT,setCRT,crtOn,refereeSignalPose,makePortraitHead,paintPortraitHead,portraitRearProfile,actionHeadView,stageRingExchange,presentationFrame,bridgePose,handoverStart,pinKind,pinFrames,impactCues,fatiguePose,matPose,outsideChoreo,topChoreo,arenaZone,environmentFrame,R,neutral};
 let drawRequest=null;
 function requestDraw(){if(!document.hidden&&drawRequest===null)drawRequest=requestAnimationFrame(draw);}
 function draw(now){
