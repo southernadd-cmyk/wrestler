@@ -35,6 +35,28 @@ for(const protect of ['impact','grip','blocked','official','airborne','facing'])
  y.liveHandover=true;
  assert.deepEqual(rig.at(y,.1).a,rig.at(x,.1).a,'protected span: '+protect);
 }
+// Two-handed clinches should acquire the support hand continuously,
+// with no 85% strength snap or stretched bones. Use an explicit
+// reachable pose supported by both feet, independent of graph mapping.
+const pt=(x,y)=>({x,y});
+const gripActor=()=>({r:{z:0},ground:pt(5,30),hip:pt(5,11),shoulder:pt(5,0),head:pt(5,-8),
+ arms:[[pt(0,0),pt(0,8),pt(0,15)],[pt(10,0),pt(10,8),pt(10,15)]],
+ legs:[[pt(2,11),pt(2,19),pt(2,27)],[pt(8,11),pt(8,19),pt(8,27)]]});
+const gap=(p,q)=>Math.hypot(p.x-q.x,p.y-q.y);
+const gripVictim={shoulder:pt(3,0)};
+function clinch(weight,type='upper-body',victim=gripVictim){
+ const actor=gripActor();
+ rig.contactSolve(actor,victim,type,'',weight);
+ for(const arm of actor.arms){assert.ok(Math.abs(gap(arm[0],arm[1])-8)<1e-7);assert.ok(Math.abs(gap(arm[1],arm[2])-7)<1e-7);}
+ assert.deepEqual(actor.legs,gripActor().legs);
+ return actor;
+}
+const target=pt(7,2),initial=clinch(.35).arms[1][2],mid=clinch(.65).arms[1][2],full=clinch(1).arms[1][2];
+assert.ok(gap(mid,target)<gap(initial,target),'support hand engages progressively');
+assert.ok(gap(full,target)<gap(mid,target),'full grip improves contact');
+assert.ok(gap(clinch(.8499).arms[1][2],clinch(.8501).arms[1][2])<.05,'no threshold snap');
+assert.deepEqual(clinch(1,'upper-body',{shoulder:pt(-20,0)}).arms[1],gripActor().arms[1],'unreachable supporting hand remains authored');
+assert.deepEqual(clinch(1,'head',{head:pt(3,0)}).arms[1],gripActor().arms[1],'single-hand hold remains unchanged');
 const result=rig.audit();
 assert.equal(result.invalid,0,'non-finite authored or solved poses');
 assert.equal(result.missing.length,0,'unmapped nodes');
