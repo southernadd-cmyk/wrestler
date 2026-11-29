@@ -3741,6 +3741,61 @@ function blendLightColour(a,b,t){
  if(!/^#[0-9a-f]{6}$/i.test(a)||!/^#[0-9a-f]{6}$/i.test(b))return t<.5?a:b;
  return '#'+[1,3,5].map(i=>Math.round(mix(parseInt(a.slice(i,i+2),16),parseInt(b.slice(i,i+2),16),t)).toString(16).padStart(2,'0')).join('');
 }
+// A broadcast monitor, not damaged VHS. Cache the stationary texture
+// at the native backing resolution; there is no per-frame pixel readback,
+// random noise, scanline animation, or geometric distortion.
+let crtTexture=null,crtGlow=null;
+function buildCRTTexture(width,height,light){
+ const surface=document.createElement('canvas');surface.width=width;surface.height=height;
+ const g=surface.getContext('2d');if(!g)return null;
+ const scale=width/W;
+ // Barely visible warm phosphor bias and soft edge falloff.
+ g.fillStyle='rgba(231,208,177,.018)';g.fillRect(0,0,width,height);
+ g.save();g.translate(width*.5,height*.5);g.scale(1,height/width);
+ const edge=g.createRadialGradient(0,0,width*.27,0,0,width*.70);
+ edge.addColorStop(0,'rgba(7,11,22,0)');
+ edge.addColorStop(.63,'rgba(7,11,22,.025)');
+ edge.addColorStop(1,'rgba(7,11,22,'+(light?.10:.16)+')');
+ g.fillStyle=edge;g.fillRect(-width*.5,-width*.5,width,width);g.restore();
+ // Static scanlines: low contrast and sparse enough to preserve sprites.
+ const step=Math.max(2,Math.round(2*scale)),lineHeight=Math.max(1,Math.round(scale*.5));
+ g.fillStyle=light?'rgba(9,13,23,.025)':'rgba(9,13,23,.045)';
+ for(let y=step-1;y<height;y+=step)g.fillRect(0,y,width,lineHeight);
+ // Seeded fine grain is baked once, not regenerated on animation frames.
+ let seed=0x4f464649;
+ const random=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
+ const count=light?900:2800,grain=Math.max(1,Math.round(scale*.6));
+ for(let i=0;i<count;i++){
+  const x=Math.floor(random()*width),y=Math.floor(random()*height),white=random()>.5;
+  g.fillStyle=white?'rgba(255,245,228,.055)':'rgba(8,11,20,.055)';
+  g.fillRect(x,y,grain,grain);
+ }
+ return {surface,width,height,light};
+}
+function paintCRT(){
+ const width=canvas.width,height=canvas.height;
+ if(!(width>0&&height>0))return;
+ const light=!!window.matchMedia?.('(pointer: coarse), (prefers-reduced-motion: reduce)').matches||width<600;
+ if(!crtTexture||crtTexture.width!==width||crtTexture.height!==height||crtTexture.light!==light)
+  crtTexture=buildCRTTexture(width,height,light);
+ ctx.save();ctx.setTransform(1,0,0,1,0,0);
+ // The faint, quarter-resolution screen-blended copy is a cheap phosphor
+ // halo. Keep it off touch/reduced-motion devices and leave blacks intact.
+ if(!light){
+  if(!crtGlow){const surface=document.createElement('canvas');crtGlow={surface,g:surface.getContext('2d')};}
+  const {surface,g}=crtGlow;
+  const gw=Math.max(1,Math.round(width/4)),gh=Math.max(1,Math.round(height/4));
+  if(surface.width!==gw||surface.height!==gh){surface.width=gw;surface.height=gh;}
+  if(g){
+   g.imageSmoothingEnabled=true;g.clearRect(0,0,gw,gh);g.drawImage(canvas,0,0,gw,gh);
+   ctx.imageSmoothingEnabled=true;ctx.globalCompositeOperation='screen';ctx.globalAlpha=.055;
+   ctx.drawImage(surface,0,0,width,height);
+  }
+ }
+ ctx.globalAlpha=1;ctx.globalCompositeOperation='source-over';ctx.imageSmoothingEnabled=false;
+ if(crtTexture)ctx.drawImage(crtTexture.surface,0,0);
+ ctx.restore();
+}
 function paintRingShadows(){
  ctx.save();
  ctx.beginPath();[point(280,151),point(690,151),point(690,413),point(280,413)].forEach(([x,y],i)=>i?ctx.lineTo(x,y):ctx.moveTo(x,y));ctx.closePath();ctx.clip();
@@ -4045,7 +4100,7 @@ function auditInBatches(){
  function batch(){try{const end=performance.now()+6;let result;do{result=job.next();if(result.done)return;}while(performance.now()<end);setTimeout(batch,0);}catch(e){fail(e);}}
  setTimeout(batch,0);
 }
-window.RingAnimationLab={descriptor,build,at,hitStopTime,hitStopActive,hitStopPlan,cuePlaybackTime,impactFX,paintImpactFX,audit,skeleton,contactSolve,resolveFrame,wrestler,manager,referee,contactShadowSpec,paintContactShadow,paintRingShadows,paintArenaAmbient,paintMatLighting,refereeSignalPose,makePortraitHead,paintPortraitHead,presentationFrame,bridgePose,handoverStart,pinKind,pinFrames,impactCues,fatiguePose,matPose,outsideChoreo,topChoreo,arenaZone,environmentFrame,R,neutral};
+window.RingAnimationLab={descriptor,build,at,hitStopTime,hitStopActive,hitStopPlan,cuePlaybackTime,impactFX,paintImpactFX,audit,skeleton,contactSolve,resolveFrame,wrestler,manager,referee,contactShadowSpec,paintContactShadow,paintRingShadows,paintArenaAmbient,paintMatLighting,paintCRT,refereeSignalPose,makePortraitHead,paintPortraitHead,presentationFrame,bridgePose,handoverStart,pinKind,pinFrames,impactCues,fatiguePose,matPose,outsideChoreo,topChoreo,arenaZone,environmentFrame,R,neutral};
 let drawRequest=null;
 function requestDraw(){if(!document.hidden&&drawRequest===null)drawRequest=requestAnimationFrame(draw);}
 function draw(now){
@@ -4058,6 +4113,7 @@ function draw(now){
  const inside=q=>arenaZone(q.s.r)==='ring';
  for(const q of arr)paintContactShadow(q.s);
  for(const q of arr.filter(inside))wrestler(q.s,q.side,null,null,{shadow:false});paintImpactFX(fx,'ring');frontRopes();for(const q of arr.filter(q=>!inside(q)))wrestler(q.s,q.side,null,null,{shadow:false});paintImpactFX(fx,'outside');
+ paintCRT();
  if(anim){$('stage').textContent=f.stage;$('elapsed').textContent=(anim.duration*progress/1000).toFixed(2)+' s';$('scrub').value=String(Math.round(progress*1000));$('contact').textContent=f.contact?'Contact target: '+f.contact+' · '+(f.contact==='strike'?'nearest limb distance ':'reach residual ')+err.toFixed(1)+' px (raw '+resolved.raw.toFixed(1)+')'+(err>2?' — review':''):'No active contact constraint';}
  if(playing)requestDraw();
 }
