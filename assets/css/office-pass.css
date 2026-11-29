@@ -241,3 +241,87 @@
  #tv .s-promo.broadcast-redesign .desk-table .row-pick b{font-size:20px}
  #tv .s-promo.broadcast-redesign .desk-table .row-pick small{font-size:16px;line-height:1.25}
 }
+
+/* Shared match-night workspace. Select by the actual direct children, so
+   loading screens, the signed match desk and the live ring are unaffected. */
+@media (min-width:901px) and (min-height:600px){
+ #tv .s-back:not(.s-meeting,.broadcast-redesign):has(>.win>.wbody>.match-night-matchup){
+  display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr);
+  align-content:stretch;overflow:hidden;padding:5px 8px;gap:0
+ }
+ #tv .s-back:not(.s-meeting,.broadcast-redesign):has(>.win>.wbody>.match-night-matchup)>.win{
+  width:100%;max-width:none;height:100%;min-height:0;min-width:0;align-self:stretch;overflow:hidden
+ }
+ #tv .s-back:not(.s-meeting,.broadcast-redesign)>.win>.wbody:has(>.match-night-matchup){
+  display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);
+  grid-template-rows:auto minmax(0,1fr);gap:6px;padding:6px;align-items:stretch;
+  flex:1 1 auto;min-width:0;min-height:0;overflow:hidden
+ }
+ #tv .s-back:not(.s-meeting,.broadcast-redesign)>.win>.wbody>.match-night-matchup{
+  grid-column:1/-1;grid-row:1;min-width:0
+ }
+ #tv .s-back:not(.s-meeting,.broadcast-redesign)>.win>.wbody>.scene{
+  grid-column:1;grid-row:2;align-self:stretch;min-width:0;min-height:0;
+  height:auto;max-height:none;overflow-y:auto;overflow-x:hidden;
+  overscroll-behavior:contain;padding:8px
+ }
+ #tv .s-back:not(.s-meeting,.broadcast-redesign)>.win>.wbody>.decide2{
+  grid-column:2;grid-row:2;align-self:stretch;min-width:0;min-height:0;max-height:none;
+  overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;
+  padding:8px;border:2px solid var(--ink);background:var(--paper)
+ }
+ #tv .s-back:not(.s-meeting,.broadcast-redesign)>.win>.wbody>.decide2 .picks{
+  grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:6px
+ }
+ #tv .s-back:not(.s-meeting,.broadcast-redesign)>.win>.wbody>.decide2 .decision-option{
+  min-width:0;min-height:48px;overflow-wrap:anywhere
+ }
+ /* Menus without a transcript use the whole desk, not an empty left half. */
+ #tv .s-back:not(.s-meeting,.broadcast-redesign)>.win>.wbody:has(>.match-night-matchup):not(:has(>.scene)){
+  grid-template-columns:minmax(0,1fr)
+ }
+ #tv .s-back:not(.s-meeting,.broadcast-redesign)>.win>.wbody:not(:has(>.scene))>.decide2{
+  grid-column:1/-1;grid-row:2
+ }
+ /* Programme signing can include a context line above the conversation. */
+ #tv .s-back:not(.s-meeting,.broadcast-redesign)>.win>.wbody:has(>.arc-signing){
+  grid-template-rows:auto auto minmax(0,1fr)
+ }
+ #tv .s-back>.win>.wbody>.arc-signing{
+  grid-column:1/-1;grid-row:2;margin:0;padding:5px 8px;min-width:0
+ }
+ #tv .s-back:not(.s-meeting,.broadcast-redesign)>.win>.wbody:has(>.arc-signing)>:is(.scene,.decide2){
+  grid-row:3
+ }
+ /* Completed post-bell scenes show consequences in the right pane; a scene
+    without consequences takes the full width. No empty decision column. */
+ #tv .s-after.is-done>.win>.wbody>.after-consequences{
+  grid-column:2;grid-row:2;height:auto;min-height:0;max-height:none;
+  overflow-y:auto;overflow-x:hidden;border:2px solid var(--ink)
+ }
+ #tv .s-after.is-done>.win>.wbody:not(:has(>.after-consequences)){
+  grid-template-columns:minmax(0,1fr)
+ }
+ #tv .s-after.is-done>.win>.wbody:not(:has(>.after-consequences))>.scene{
+  grid-column:1/-1
+ }
+}
+/* At phone sizes and on short displays, allow the whole screen to scroll.
+   Do not inherit desktop clipping or the generic full-height well. */
+@media (max-width:900px), (max-height:599px){
+ #tv .s-back:not(.s-meeting,.broadcast-redesign):has(>.win>.wbody>.match-night-matchup){
+  display:block;overflow:auto
+ }
+ #tv .s-back:not(.s-meeting,.broadcast-redesign):has(>.win>.wbody>.match-night-matchup)>.win{
+  height:auto;min-height:0;max-width:none;overflow:visible
+ }
+ #tv .s-back:not(.s-meeting,.broadcast-redesign)>.win>.wbody:has(>.match-night-matchup){
+  display:flex;flex-direction:column;flex:0 0 auto;overflow:visible;min-width:0;min-height:0
+ }
+ #tv .s-back:not(.s-meeting,.broadcast-redesign)>.win>.wbody>:is(.scene,.decide2,.after-consequences){
+  flex:0 0 auto;min-width:0;min-height:0;max-height:none;overflow:visible
+ }
+ #tv .s-back:not(.s-meeting,.broadcast-redesign)>.win>.wbody>.scene{
+  max-height:40dvh;overflow-y:auto;overflow-x:hidden
+ }
+}
