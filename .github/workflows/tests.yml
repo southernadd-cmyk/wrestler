@@ -205,11 +205,19 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          # An audit must report all failures, not stop at the first stale assertion.
+          # Keep the same release gate: any failed suite makes this job red.
+          failures=()
           for suite in tests/*.test.cjs; do
             echo "::group::$suite"
-            node "$suite"
+            if ! node "$suite"; then failures+=("$suite"); fi
             echo "::endgroup::"
           done
+          if (( ${#failures[@]} )); then
+            printf 'Failed simulation suites:\n'
+            printf ' - %s\n' "${failures[@]}"
+            exit 1
+          fi
 
   browser:
     name: Browser journeys (Chromium)
@@ -253,8 +261,14 @@ jobs:
             OFFICE_LAYOUT_ONLY=1 node tests/browser-smoke.cjs
             exit 0
           fi
-          node tests/browser-smoke.cjs
-          node tests/graph-lab-browser.cjs
-          node tests/fuzzy-lab-browser.cjs
-          node tests/ringfax-browser.cjs
-          node tests/promo-browser.cjs
+          failures=()
+          for suite in tests/browser-smoke.cjs tests/graph-lab-browser.cjs tests/fuzzy-lab-browser.cjs tests/ringfax-browser.cjs tests/promo-browser.cjs; do
+            echo "::group::$suite"
+            if ! node "$suite"; then failures+=("$suite"); fi
+            echo "::endgroup::"
+          done
+          if (( ${#failures[@]} )); then
+            printf 'Failed browser journeys:\n'
+            printf ' - %s\n' "${failures[@]}"
+            exit 1
+          fi
