@@ -202,8 +202,8 @@ if(beta){
 }
 if(typeof window.addEventListener==='function')window.addEventListener('pagehide',()=>sfx.run(false));
 function makeActor(side){return {side,x:curtain.x,y:curtain.y,tx:curtain.x,ty:curtain.y,angle:0,pose:'stand',visible:side==='ref',walk:false,fromX:curtain.x,fromY:curtain.y,start:0,duration:1,face:1,travel:0,path:null,lastPose:null,handoff:null};}
-let arenaLighting='normal',ringVisual={},bellSignal=null;
-function resetWorld(){arenaLighting='normal';ringVisual={};bellSignal=null;broadcastView=null;broadcastAt=null;broadcastFuture.anim=null;broadcastFuture.future=null;cameraPulses=[];nearFlash=null;lastNearFlash=-Infinity;seenNearFlash=new WeakSet();nearFlashIndex=0;world={w:makeActor('w'),f:makeActor('f'),ref:makeActor('ref')};Object.assign(world.ref,{x:475,y:214,tx:475,ty:214,fromX:475,fromY:214});speech=null;impact=null;refPose='stand';officialPin=null;refSignal=null;refTrack=null;visualCondition={w:null,f:null};crowdPulse=null;crowdLevel=0;cornerActors={};cornerAction=null;}
+let arenaLighting='normal',ringVisual={},bellSignal=null,stipVisual={score:null,scene:null,debris:[]};
+function resetWorld(){arenaLighting='normal';ringVisual={};stipVisual={score:null,scene:null,debris:[]};bellSignal=null;broadcastView=null;broadcastAt=null;broadcastFuture.anim=null;broadcastFuture.future=null;cameraPulses=[];nearFlash=null;lastNearFlash=-Infinity;seenNearFlash=new WeakSet();nearFlashIndex=0;world={w:makeActor('w'),f:makeActor('f'),ref:makeActor('ref')};Object.assign(world.ref,{x:475,y:214,tx:475,ty:214,fromX:475,fromY:214});speech=null;impact=null;refPose='stand';officialPin=null;refSignal=null;refTrack=null;visualCondition={w:null,f:null};crowdPulse=null;crowdLevel=0;cornerActors={};cornerAction=null;}
 resetWorld();
 function move(side,x,y,pose='stand',duration=450,waypoints=[]){
  const a=world[side],now=paused?(rigPausedAt??performance.now()):performance.now();
@@ -451,6 +451,7 @@ function releaseRig(now=performance.now()){
  rigAnim=null;rigHeld=null;
 }
 function eventFrame(e){
+ stipVisual.scene=null;
  if(cornerAction&&['distract','runin'].includes(cornerAction.kind)){const a=cornerActors[cornerAction.key];if(a?.visible&&!a.leaving)move(a.side,...cornerHome(a.teamSide,a.cornerIndex),'stand',700,[[a.teamSide==='w'?260:710,a.y],[a.teamSide==='w'?260:710,cornerHome(a.teamSide,a.cornerIndex)[1]]]);cornerAction=null;}
  if(Number.isFinite(e.visualCrowd))crowdLevel=e.visualCrowd;
  if(e.visualCondition)visualCondition=e.visualCondition;
@@ -531,7 +532,7 @@ function officiateLine(l,now){
   phase('Submission');return 700;
  }
  if(explicit&&(info.cover||info.counts.length)){
-  const side=pinSide(l,final);
+  const side=officialPin?.side&&M.o.stip==='falls'&&!officialPin.finished?officialPin.side:pinSide(l,final);
   if(!officialPin||officialPin.pending||officialPin.side!==side||officialPin.finished){
    officialClip(side,'hold',now);officialPin={side,count:0};
   }
@@ -693,6 +694,96 @@ function promoPresentation(l,clock){
  }
  return 0;
 }
+// Presentation-only authored beats for the four existing stipulations.
+function stipulationLine(l,clock){
+ const q=l.stipCue;if(!q)return null;
+ if(q.kind==='rules'){if(q.stip==='falls')stipVisual.score={w:0,f:0};return 0;}
+ if(q.kind==='final_score'){stipVisual.score={...q.score};return 0;}
+ if(mode!=='live')return 0;
+ const side=q.side,other=otherSide(side);
+ if(q.kind==='fall_count'){
+  officialPin={side,count:3,finished:true};
+  refSignal={kind:'count',counts:[1,2,3],at:clock,span:1290/Number($('speed').value)};
+  phase('Fall count');return 1390;
+ }
+ if(q.kind==='submission_end'){
+  officialPin=null;refSignal={kind:q.passout?'submission':'tap',at:clock,span:950/Number($('speed').value)};
+  phase(q.passout?'Referee stoppage':'Submission');return 1050;
+ }
+ const prior=rigAnim?rigFrameAt(clock):{a:capturePresentation(side,clock),d:capturePresentation(other,clock),contact:'',strength:0};
+ const swap=!!rigAnim&&rigLead!==side,pa=swap?prior.d:prior.a,pd=swap?prior.a:prior.d;
+ const R=(x,y,pose,face=1,z=0,rot=0)=>{const p=point(x,y);return rig.R(p[0]-240,p[1]-146,z,pose,face,rot);};
+ const F=(t,a,d,stage,contact='')=>({t,a,d,stage,contact});
+ const seq=[F(0,pa,pd,'Current position')];
+ const k=q.kind;
+ const add=(t,a,d,stage,contact='')=>seq.push(F(t,a,d,stage,contact));
+ let duration=2200,officiating=null,scene=null;
+ const settle=(x,y,pose='guard',victim='guard')=>[R(x-40,y,pose,1),R(x+40,y,victim,-1)];
+ const floor=['crowd_cover','bar_cover','stage_finish','merch_finish','aisle_finish','bar_finish'].includes(k);
+ if(k==='fall_score'){
+  stipVisual.score={...q.score};add(1,...settle(485,284),'Separate for next fall');duration=950;officialPin=null;refSignal=null;
+ }else if(k==='fall_cradle'){
+  add(.5,R(460,285,'grab'),R(500,285,'crouch',-1),'Catch the cradle');
+  add(1,R(475,285,'pin'),R(497,285,'flat',-1),'Cradle held','leg');duration=1050;
+  officialPin={side,count:0};
+ }else if(k==='submission_hold'||k==='submission_break'||k==='submission_finish'||k==='submission_passout'||k==='submission_leverage'){
+  const rope=k==='submission_break'||k==='submission_leverage',y=rope?163:284;
+  add(.40,R(455,y,'grab'),R(495,y,'kneel',-1),'Take the hold');
+  add(.75,R(474,y,'headlock'),R(495,y,'prone',-1),'Submission applied','ground-head');
+  if(k==='submission_break')add(1,R(460,220,'kneel'),R(510,220,'kneel',-1),'Rope break and release');
+  else add(1,R(474,y,'headlock'),R(495,y,'prone',-1),'Submission held','ground-head');
+  duration=1800;officialPin=null;
+  if(k==='submission_break')refSignal={kind:'break',at:clock+duration*.7/Number($('speed').value),span:600/Number($('speed').value)};
+ }else if(floor){
+  const loc={crowd_cover:[115,340],bar_cover:[855,285],stage_finish:[485,88],merch_finish:[840,388],aisle_finish:[232,352],bar_finish:[855,285]}[k],x=loc[0],y=loc[1],dir=x<485?-1:1;
+  const a=(offset,pose,z=0)=>R(x-dir*offset,y,pose,dir,z),d=(offset,pose,z=0)=>R(x+dir*offset,y,pose,-dir,z);
+  // Leave through the ropes; the selected venue area then becomes the cover location.
+  const edge=x<485?250:720,walkY=k==='stage_finish'?115:370;
+  add(.22,R(edge,walkY,'run',dir),R(edge+dir*40,walkY,'sell',-dir),'Leave the ring');
+  add(.48,a(55,'grab'),d(12,'sell'),'Reach '+k.replace(/_/g,' '));
+  add(.62,a(14,'kneel'),d(14,'flat'),'Landing on the floor');
+  const near=k.endsWith('_cover');
+  if(near){
+   add(.70,a(12,'pin'),d(14,'flat'),'Cover on the floor','leg');
+   add(.90,a(12,'pin'),d(14,'flat'),'Two count','leg');
+   add(1,a(60,'kneel'),d(22,'sideDown'),'Shoulder up');
+   officiating={begin:.70,end:.90,counts:2,escape:true,owner:'a'};duration=4300;
+  }else{
+   add(1,a(12,'kneel'),d(14,'flat'),'Finish on the floor');duration=2600;
+  }
+  scene={kind:k,side,x,y};
+ }else if(['chair_hit','chair_finish','chair_reverse','chair_miss','table_break','table_finish'].includes(k)){
+  const table=k.startsWith('table'),x=table?748:485,y=table?358:290;
+  const a=(offset,pose,z=0)=>R(x-offset,y,pose,1,z),d=(offset,pose,z=0)=>R(x+offset,y,pose,-1,z);
+  add(.23,R(table?720:710,360,'crouch'),R(table?748:525,340,'sell',-1),'Collect '+(table?'table':'chair'));
+  if(table){
+   add(.46,a(40,'grab'),d(12,'sell'),'Set the table');
+   add(.66,a(20,'lift'),d(12,'spread',19),'Lift over the table');
+   add(.82,a(25,'kneel'),d(12,'flat'),'Table breaks');
+   add(1,a(36,'kneel'),d(12,'flat'),'After impact');
+   duration=2900;
+  }else if(k==='chair_miss'){
+   add(.47,a(45,'guard'),d(18,'lift'),'Chair raised by the opponent');
+   add(.70,a(16,'crouch'),d(35,'punch'),'Swing misses');
+   add(1,a(12,'pin'),d(18,'flat'),'Roll-up','leg');duration=2400;
+  }else{
+   add(.48,a(36,'lift'),d(16,'sell'),'Chair raised');
+   add(.74,a(12,'punch'),d(15,'fall'),'Chair impact');
+   add(1,a(28,'kneel'),d(15,'flat'),'After impact');duration=2400;
+  }
+  scene={kind:k,side,x,y};
+  if(table)stipVisual.debris.push({x,y});
+ }else return null;
+ officialPin=k==='fall_cradle'?{side,count:0}:null;
+ if(k!=='submission_break')refSignal=null;
+ const next={desc:{clip:'stipulation'},seq,duration,...(officiating?{officiating}:{})};
+ if(k==='submission_leverage')next.ropeContact='leverageHold';
+ rigAnim=next;rigLead=side;setRigStatures(next,side);rigStart=clock;rigDuration=duration/Number($('speed').value);rigHeld=rig.at(next,1);
+ if(paused)rigPausedAt=clock;
+ stipVisual.scene=scene;
+ phase(k==='fall_score'?'Next fall':k.startsWith('submission')?'Submission':floor?'Falls count anywhere':k.startsWith('fall')?'Fall attempt':'No disqualification');
+ return duration+100;
+}
 function lineFrame(l){
  const t=l.t||stamp(M.t),cue=crowdCue(l),clock=paused?(rigPausedAt??performance.now()):performance.now();
  if(cue)crowdPulse={...cue,at:clock,span:cue.span/Number($('speed').value)};
@@ -711,7 +802,7 @@ function lineFrame(l){
  // Audio follows the same sampled crowd reaction as the sprites.
  if(mode==='entrance'&&l.kind==='bell'){$('skipEntrances').disabled=true;sfx.endEntrance();sfx.bell(false,l.bellCue);mode='live';move('w',427,290,'guard');move('f',541,290,'guard');phase('Wrestling');}
  const crowdDelay=(mode==='entrance'||mode==='live'||mode==='result')?crowdIncidentLine(l,clock):0;
- const previousSignal=refSignal,cornerDelay=mode==='live'||mode==='entrance'?cornerLine(l):0,floorDelay=mode==='live'?floorLine(l,clock):0,officialDelay=mode==='live'?officiateLine(l,clock):0;
+ const previousSignal=refSignal,stipDelay=stipulationLine(l,clock),cornerDelay=mode==='live'||mode==='entrance'?cornerLine(l):0,floorDelay=mode==='live'&&stipDelay===null?floorLine(l,clock):0,officialDelay=mode==='live'?(stipDelay??officiateLine(l,clock)):0;
  if(mode==='live'){
   const speed=Number($('speed').value);
   if(namedFinishCue(l,M))queueCameraPulse(clock,Math.max(300,Math.min(850,850/speed)),1);
@@ -1004,7 +1095,7 @@ function restoreBetaPresentation(production){
  const shown=M.log.slice(0,Math.max(0,M.log.length-M.queue.length));
  betaLines=shown.slice(-41).map(l=>{const s=D.BOOTH?.[l.who];return {t:l.t,text:l.text,kind:l.kind||'',big:!!l.big,who:l.who||'',speaker:s?{name:s.name,short:s.short,img:s.img}:null};});
  arenaLighting=shown.findLast(l=>l.lightingCue)?.lightingCue||'normal';
- for(const l of shown){if(l.ringCue)ringVisual[l.ringCue.kind]=l.ringCue.state;if(l.bellCue){ringVisual.bell=l.bellCue;if(l.bellCue==='broken_pan')ringVisual.panBroken=true;}}
+ for(const l of shown){const q=l.stipCue;if(q?.kind==='rules'&&q.stip==='falls')stipVisual.score={w:0,f:0};if(q?.score)stipVisual.score={...q.score};if(q?.kind==='table_break'||q?.kind==='table_finish')stipVisual.debris.push({x:748,y:358});if(l.ringCue)ringVisual[l.ringCue.kind]=l.ringCue.state;if(l.bellCue){ringVisual.bell=l.bellCue;if(l.bellCue==='broken_pan')ringVisual.panBroken=true;}}
  const inRing=production.committed||shown.some(l=>l.kind==='bell');
  for(const l of shown){const q=l.crowdIncident;if(!q)continue;const a=audienceActor(q.role);if(q.beat==='move_back')moveHecklerBack(a);if(q.beat==='show_sign'||q.beat==='seat_sign')seatSpectator(a,'sign');if(q.beat==='phone_on'||q.beat==='phone_second')seatSpectator(a,'phone');if(q.beat==='phone_off')seatSpectator(a,null);if(q.beat==='security')a.security=true;}
  if(inRing){mode=M.stage==='over'?'result':'live';skipEntrance=true;sfx.endEntrance();$('skipEntrances').disabled=true;
@@ -1211,7 +1302,7 @@ function refereeTarget(a,d,check,outside=false){
  const center=check?d.shoulder:{x:(a.hip.x+d.hip.x)/2,y:(a.ground.y+d.ground.y)/2};
  const pts=[a.hip,a.shoulder,a.head,...a.legs.flat(),d.hip,d.shoulder,d.head,...d.legs.flat()];
  const radius=check?29:48;
- const left=outside&&d.ground.x<240,minX=outside?(left?35:390):117,maxX=outside?(left?90:445):363,minY=outside?40:94,maxY=outside?220:184;
+ const minX=outside?18:117,maxX=outside?462:363,minY=outside?42:94,maxY=outside?252:184;
  let best=null;
  for(const [dx,dy] of [[0,1],[1,.55],[-1,.55],[1,-.55],[-1,-.55],[0,-1],[1,0],[-1,0]]){
   const x=Math.max(minX,Math.min(maxX,center.x+dx*radius)),y=Math.max(minY,Math.min(maxY,center.y+dy*radius));
@@ -1482,6 +1573,22 @@ function paintArenaLighting(clock){
  }
  ctx.restore();
 }
+function paintStipObjects(clock,resolved,front){
+ const q=stipVisual.scene,progress=rigAnim?.desc?.clip==='stipulation'?rigProgress(clock):1;
+ if(!front){
+  for(const b of stipVisual.debris){if(q&&q.x===b.x&&q.y===b.y&&progress<.80)continue;const [x,y]=point(b.x,b.y);for(let i=0;i<7;i++){const dx=(i%3-1)*12,dy=Math.floor(i/3)*4;poly([[x+dx-6,y+dy],[x+dx+5,y+dy-3],[x+dx+8,y+dy+2],[x+dx-3,y+dy+5]],i%2?'#a07b54':'#694d39');}}
+  if(!q)return;
+  const [x,y]=point(q.x,q.y);
+  if(q.kind.startsWith('table')&&progress>=.23&&progress<.80){line(x-16,y-14,x-16,y+3,'#68727e',2);line(x+16,y-14,x+16,y+3,'#68727e',2);poly([[x-20,y-17],[x+13,y-20],[x+21,y-12],[x-12,y-9]],'#a27b54');}
+  if(q.kind.startsWith('bar')){rect(x-23,y-21,46,15,'#634c3a');rect(x-24,y-24,48,4,'#ac8967');for(let i=0;i<4;i++)rect(x-18+i*8,y-29,4,5,'#d9b47d');label('BAR',x,y-31,'#e7dfc4',7);}
+  if(q.kind==='merch_finish'){rect(x-24,y-19,48,16,'#485567');for(let i=0;i<4;i++)rect(x-19+i*10,y-17,8,6,['#e8d4ab','#a86e57','#ded9d2','#627591'][i]);label('MERCH',x,y-23,'#e7dfc4',7);}
+  return;
+ }
+ if(q?.kind.startsWith('chair')){
+  if(resolved&&progress>.23&&progress<.80){const holder=q.kind==='chair_miss'?'d':'a',hand=resolved[holder].arms[1][2];entranceObject('chair',hand.x,hand.y+4);}
+  else if(progress>=.80){const [x,y]=point(q.x,q.y);entranceObject('chair',x+20,y+5);}
+ }
+}
 function draw(now){
  drawRequest=null;if(document.hidden)return;
  const clock=paused?(rigPausedAt??now):now,mood=currentCrowdMood(clock);
@@ -1494,7 +1601,7 @@ function draw(now){
  cornerRoutine(clock,graphResolved,mood);
  const official=graphResolved?officialView(clock,graphFrame,graphResolved):null;
  const floor=graphResolved?[graphResolved.a,graphResolved.d].some(s=>rig.arenaZone(s.r)==='floor'):[world.w,world.f].some(a=>a.visible&&(a.x<ring.l-8||a.x>ring.r+8||a.y>ring.b+4||a.y<ring.t));
- const wide=mode!=='live'||$('cameraView').value==='wide'||reducedMotion()||arenaLighting==='torch'||floor||!!cornerAction||!!speech||Object.values(world).some(a=>a.spectator&&a.visible);
+ const wide=mode!=='live'||!!stipVisual.scene||$('cameraView').value==='wide'||reducedMotion()||arenaLighting==='torch'||floor||!!cornerAction||!!speech||Object.values(world).some(a=>a.spectator&&a.visible);
  let camera={zoom:1,x:0,y:0};
  if(!wide){
   const boxes=graphResolved?[broadcastBounds(graphResolved.a),broadcastBounds(graphResolved.d)]:[world.w,world.f].filter(a=>a.visible).map(a=>{const [x,y]=point(a.x,a.y);return {left:x-32,right:x+32,top:y-55,bottom:y+12};});
@@ -1519,7 +1626,7 @@ function draw(now){
  // remain logical 480x272. The transition inspector is unchanged.
  ctx.setTransform(canvas.width/W,0,0,canvas.height/H,0,0);
  const shake=impactShake(clock);if(shake[0]||shake[1]){ctx.fillStyle='#080e1e';ctx.fillRect(0,0,W,H);}ctx.save();ctx.translate(shake[0]+camera.x,shake[1]+camera.y);ctx.scale(camera.zoom,camera.zoom);
- backdrop(clock,mood,softenEnvironment(rig.environmentFrame(rigAnim,graphFrame,graphResolved,graphFrame?rig.hitStopTime(rigAnim,rigProgress(clock)):0)));rig.paintImpactFX(fx,'mat');if(nearFlash)drawCrowdFlash(ctx,rect,nearFlash.spot,clock-nearFlash.at,reducedMotion());
+ backdrop(clock,mood,softenEnvironment(rig.environmentFrame(rigAnim,graphFrame,graphResolved,graphFrame?rig.hitStopTime(rigAnim,rigProgress(clock)):0)));paintStipObjects(clock,graphResolved,false);rig.paintImpactFX(fx,'mat');if(nearFlash)drawCrowdFlash(ctx,rect,nearFlash.spot,clock-nearFlash.at,reducedMotion());
  if(active&&!paused&&!waiting&&sfx.enabled)sfx.mixCrowd(crowdMix(audience,mood,clock),clock);
  const arr=Object.values(world).sort((a,b)=>a.y-b.y);
  const behind=a=>a.y<ring.t,inside=a=>a.y>=ring.t&&a.y<=ring.b+4&&a.x>=ring.l-8&&a.x<=ring.r+8;
@@ -1532,10 +1639,12 @@ function draw(now){
  const inRing=q=>q.ref?!q.ref.outside:rig.arenaZone(q.s.r)==='ring';
  for(const q of items.filter(inRing))paint(q);rig.paintImpactFX(fx,'ring');frontRopes();for(const q of items.filter(q=>!inRing(q)))paint(q);rig.paintImpactFX(fx,'outside');for(const a of arr.filter(a=>(a.teamSide||a.spectator)&&!behind(a)))actor(a,clock);
  }else{for(const a of arr.filter(inside))actor(a,clock);frontRopes();for(const a of arr.filter(a=>!behind(a)&&!inside(a)))actor(a,clock);}
+ paintStipObjects(clock,graphResolved,true);
  paintPersistentEntranceProps();
  if(speech&&world[speech.side].visible&&!world[speech.side].leaving){const a=world[speech.side],p=point(a.x,a.y);const x=Math.max(78,Math.min(298,p[0]-52)),y=Math.max(50,p[1]-59);rect(x,y,104,14,'#14223c');rect(x,y,104,1,'#f1ce76');label(M[speech.side].short+' SPEAKS',x+52,y+10,'#f1ce76',8);}
  ctx.restore();
  paintArenaLighting(clock);
+ if(stipVisual.score){rect(174,4,132,15,'#14223c');label('FALLS  '+stipVisual.score.w+' – '+stipVisual.score.f,240,15,'#f1ce76',9);}
  betaPublish();
  // Only redraw while something is actually animating. The scheduled
  // engine event, controls or visibility change will wake a static frame.
