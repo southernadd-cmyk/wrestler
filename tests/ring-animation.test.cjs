@@ -152,6 +152,29 @@ for(const stature of [.93,1.08]){
  assert.equal(manager.r.stature,undefined);
  assert.equal(second.r.stature,stature);
 }
+// A hold starts with a definite anatomical hand and retains it even
+// when the opponent crosses to the other side. A release allows reselection.
+const holdA=rig.R(0,0,0,'guard',1),leftD=rig.R(-14,0,0,'guard',-1),rightD=rig.R(14,0,0,'guard',-1);
+const holdKey=(t,d,contact='head',owner='a')=>({t,a:holdA,d,contact,owner});
+const heldClip={desc:{clip:'hold'},duration:1000,seq:[holdKey(0,leftD),holdKey(.3,rightD),holdKey(.5,rightD,''),holdKey(.7,rightD),holdKey(1,rightD)]};
+const acquired=rig.at(heldClip,0).grip;
+assert.equal(acquired.arm,0);
+assert.deepEqual(rig.at(heldClip,.3).grip,acquired);
+assert.equal(rig.at(heldClip,.5).grip,undefined);
+assert.equal(rig.at(heldClip,.8).grip.arm,1,'release permits a different primary hand');
+assert.deepEqual(rig.at(heldClip,.1).grip,acquired,'seeking does not change the acquisition');
+const carry={desc:{clip:'hold'},duration:1000,seq:[holdKey(0,rightD),holdKey(1,rightD)]};
+rig.handoverStart(carry,rig.at(heldClip,.3),false);
+assert.deepEqual(rig.at(carry,.7).grip,acquired,'same grip survives handover');
+const reverseCarry={desc:{clip:'hold'},duration:1000,seq:[holdKey(0,rightD,'head','d'),{t:1,a:rightD,d:holdA,contact:'head',owner:'d'}]};
+rig.handoverStart(reverseCarry,rig.at(heldClip,.3),true);
+assert.deepEqual(rig.at(reverseCarry,.7).grip,acquired,'role swap preserves anatomical hand');
+const locked=gripActor();
+rig.contactSolve(locked,{head:pt(8,0)},'head','',1,{type:'head',arm:0});
+assert.ok(gap(locked.arms[0][2],pt(8,0))<1e-7);
+assert.deepEqual(locked.arms[1],gripActor().arms[1],'solver does not switch to nearer arm');
+const wrist={desc:{clip:'wrist'},duration:1000,seq:[holdKey(0,leftD,'wrist'),holdKey(1,rightD,'wrist')]};
+assert.deepEqual(rig.at(wrist,1).grip,rig.at(wrist,0).grip,'target wrist stays selected');
 const result=rig.audit();
 assert.equal(result.invalid,0,'non-finite authored or solved poses');
 assert.equal(result.missing.length,0,'unmapped nodes');

@@ -2190,6 +2190,26 @@ function weightAction(anim,f,a,b,r){
  pose.angles[7]+=9*amount;pose.angles[8]-=14*amount;
  return f;
 }
+// Select anatomical limbs once at acquisition, not after each root
+// correction or at every frame. The same key run gives the same result
+// when scrubbing, seeking, pausing or playing at any speed.
+const gripSelections=new WeakMap();
+function gripFor(anim,index){
+ const seq=anim.seq,q=seq[index],type=q.contact,owner=q.owner||'a';
+ if(!type||type==='strike'||(q.strength??1)<=0)return null;
+ while(index>0&&seq[index-1].contact===type&&(seq[index-1].owner||'a')===owner&&(seq[index-1].strength??1)>0)index--;
+ const start=seq[index];
+ if(index===0&&start.grip?.type===type)return start.grip;
+ let cache=gripSelections.get(anim);
+ if(!cache||cache.statures!==anim.statures){cache={statures:anim.statures,keys:new Map()};gripSelections.set(anim,cache);}
+ if(cache.keys.has(start))return cache.keys.get(start);
+ const a=skeleton(sizedPose(start.a,anim.statures?.a)),d=skeleton(sizedPose(start.d,anim.statures?.d));
+ const actor=owner==='d'?d:a,victim=owner==='d'?a:d;
+ const p=contactPoints(actor,victim,type,start.contactClip||anim.desc.clip);
+ const targetArm=victim.arms.findIndex(l=>l[2]===p.target),targetLeg=victim.legs.findIndex(l=>l[1]===p.target);
+ const grip={type,arm:actor.arms.indexOf(p.arm),targetArm,targetLeg};
+ cache.keys.set(start,grip);return grip;
+}
 function at(anim,t){
  let i=1;while(i<anim.seq.length-1&&t>anim.seq[i].t)i++;
  const a=anim.seq[i-1],b=anim.seq[i],r=clamp((t-a.t)/(b.t-a.t)),p=ease(r),{q,strength,same}=contactAt(anim,a,b,p);
@@ -2214,6 +2234,7 @@ function at(anim,t){
  if(anim.statures){f.a=sizedPose(f.a,anim.statures.a);f.d=sizedPose(f.d,anim.statures.d);}
  const sizedKey=k=>anim.statures?{...k,a:sizedPose(k.a,anim.statures.a),d:sizedPose(k.d,anim.statures.d)}:k;
  f.plants=plantedTargets(sizedKey(a),sizedKey(b),p);
+ if(f.contact&&f.contact!=='strike'&&f.strength>0)f.grip=gripFor(anim,q===a?i-1:i);
  return applyReaction(anim,weightAction(anim,f,a,b,r),t);
 }
 // Hit-stop: freeze the pose briefly on each strong impact. The clip's total
@@ -2329,8 +2350,8 @@ function strikeAim(a,d,clip,weight){
  if(err>=old-.02||supportError(a)>support+1e-7){limb[1]=prev[1];limb[2]=prev[2];return old;}
  return err;
 }
-function renderedContact(a,d,type,clip){
- if(!type)return null;const p=contactPoints(a,d,type,clip),end=p.strike?p.end:p.arm[2];
+function renderedContact(a,d,type,clip,grip){
+ if(!type)return null;const p=contactPoints(a,d,type,clip,grip),end=p.strike?p.end:p.arm[2];
  return Math.hypot(end.x-p.target.x,end.y-p.target.y);
 }
 function plantFeet(a,d,f,clip,residual){
@@ -2344,16 +2365,16 @@ function plantFeet(a,d,f,clip,residual){
    if(f.contact==='strike'&&s===actor&&l.includes(contactPoints(actor,victim,f.contact,clip).end))continue;
    if(s===victim&&f.contact&&/leg/.test(f.contact))continue;
    const before=Math.hypot(l[2].x-target.x,l[2].y-target.y);if(before<.15||before>6)continue;
-   const prev=l.slice(),support=supportError(s),previousContact=renderedContact(actor,victim,f.contact,clip);
+   const prev=l.slice(),support=supportError(s),previousContact=renderedContact(actor,victim,f.contact,clip,f.grip);
    const err=aimLimb(l,target,...limbLengths(l),1,Math.PI*.22);
-   const next=renderedContact(actor,victim,f.contact,clip);
+   const next=renderedContact(actor,victim,f.contact,clip,f.grip);
    if(err>before-.05||supportError(s)>support+1e-7||(residual!==null&&next>Math.min(residual,previousContact)+1e-7)){l[1]=prev[1];l[2]=prev[2];}
    else if(residual!==null)residual=next;
   }
  }
  return residual;
 }
-function contactPoints(a,d,type,clip=''){
+function contactPoints(a,d,type,clip='',grip=null){
  if(type==='strike'){
   const move=clip.toLowerCase().split(':').at(-1);
   // Namespaced choreography must use the same anatomical contact as the
@@ -2370,17 +2391,18 @@ function contactPoints(a,d,type,clip=''){
   const end=limbs.reduce((p,q)=>Math.hypot(p.x-specificTarget.x,p.y-specificTarget.y)<=Math.hypot(q.x-specificTarget.x,q.y-specificTarget.y)?p:q);
   return{target:specificTarget,end,strike:true};
  }
+ const lock=grip?.type===type?grip:null;
  let target;
- if(type==='wrist'||type==='arm'||type==='ground-arm')target=nearestHand(d,a.shoulder)[2];
+ if(type==='wrist'||type==='arm'||type==='ground-arm')target=(d.arms[lock?.targetArm]||nearestHand(d,a.shoulder))[2];
  else if(type==='head'||type==='front-facelock'||type==='ground-head')target=d.head;
- else if(type==='leg'||type==='ground-leg')target=d.legs.reduce((p,q)=>Math.hypot(p[1].x-a.shoulder.x,p[1].y-a.shoulder.y)<=Math.hypot(q[1].x-a.shoulder.x,q[1].y-a.shoulder.y)?p:q)[1];
+ else if(type==='leg'||type==='ground-leg')target=(d.legs[lock?.targetLeg]||d.legs.reduce((p,q)=>Math.hypot(p[1].x-a.shoulder.x,p[1].y-a.shoulder.y)<=Math.hypot(q[1].x-a.shoulder.x,q[1].y-a.shoulder.y)?p:q))[1];
  else if(type==='rear-waist'||type==='body-clinch'||type==='ground-back'||type==='body')target=d.hip;
  else target=d.shoulder;
- const arm=nearestHand(a,target);return{target,end:arm[0],arm,strike:false};
+ const arm=a.arms[lock?.arm]||nearestHand(a,target);return{target,end:arm[0],arm,strike:false};
 }
 function feet(a){return a.legs.map(l=>l[2])}
-function contactSolve(a,d,type,clip='',weight=1){
- if(!type)return null;const p=contactPoints(a,d,type,clip);
+function contactSolve(a,d,type,clip='',weight=1,grip=null){
+ if(!type)return null;const p=contactPoints(a,d,type,clip,grip);
  if(p.strike)return Math.hypot(p.end.x-p.target.x,p.end.y-p.target.y);
  const old=p.arm.map(q=>({...q})),[l1,l2]=limbLengths(old);solveArm(p.arm,p.target);
  // Release and acquire grips progressively, preserving the two bone
@@ -2427,7 +2449,7 @@ function resolveFrame(f,clip=''){
  clip=f.contactClip||clip;
  let ar=copy(f.a),dr=copy(f.d),a=skeleton(ar),d=skeleton(dr);
  const weight=f.strength??1,reverse=f.owner==='d',actor=()=>reverse?d:a,victim=()=>reverse?a:d;
- const raw=f.contact?contactSolve(skeleton(actor().r),skeleton(victim().r),f.contact,clip):null;
+ const raw=f.contact?contactSolve(skeleton(actor().r),skeleton(victim().r),f.contact,clip,1,f.grip):null;
  const u=reverse?dr:ar,v=reverse?ar:dr,ou=reverse?f.d:f.a,ov=reverse?f.a:f.d;
  // Bounded separation only for upright grounded bodies at the same depth.
  // Do not force space between legitimate mat holds, lifts or airborne moves.
@@ -2439,7 +2461,7 @@ function resolveFrame(f,clip=''){
   a=skeleton(ar);d=skeleton(dr);
  };
  if(!f.contact){separate(12);plantFeet(a,d,f,clip,null);return{a,d,raw:null,residual:null,shift:Math.max(Math.hypot(ar.x-f.a.x,ar.y-f.a.y),Math.hypot(dr.x-f.d.x,dr.y-f.d.y))};}
- const p=contactPoints(actor(),victim(),f.contact,clip),dx=p.target.x-p.end.x,dy=p.target.y-p.end.y,len=Math.hypot(dx,dy);
+ const p=contactPoints(actor(),victim(),f.contact,clip,f.grip),dx=p.target.x-p.end.x,dy=p.target.y-p.end.y,len=Math.hypot(dx,dy);
  const need=Math.max(0,len-(p.strike?1:14.5*poseStature(actor().r)));
  const cap=p.strike?12:15;
  const x=clamp(dx/(len||1)*need,-cap*2,cap*2)*weight,y=clamp(dy/(len||1)*need,-12,12)*weight;
@@ -2451,11 +2473,11 @@ function resolveFrame(f,clip=''){
  // Only refine a contact that is actually engaged. Keep the best
  // physically bounded candidate; do not drag a grounded opponent
  // across the mat or change aerial clearance to manufacture a hit.
- let residual=contactSolve(actor(),victim(),f.contact,clip,weight);
+ let residual=contactSolve(actor(),victim(),f.contact,clip,weight,f.grip);
  if(weight>.85&&residual>3){
   let best={ar:copy(ar),dr:copy(dr),a,d,residual};
   const baseU=copy(u),baseV=copy(v),grounded=matPose(ov),maxU=grounded?21:18,maxV=grounded?10:18;
-  const initial=contactPoints(skeleton(baseU),skeleton(baseV),f.contact,clip),dx=initial.target.x-initial.end.x,dy=initial.target.y-initial.end.y,dist=Math.hypot(dx,dy)||1;
+  const initial=contactPoints(skeleton(baseU),skeleton(baseV),f.contact,clip,f.grip),dx=initial.target.x-initial.end.x,dy=initial.target.y-initial.end.y,dist=Math.hypot(dx,dy)||1;
   const need=Math.max(0,dist-(initial.strike?1:14.5*poseStature(baseU)));
   // Try alternative load distributions, including a deeper stance.
   // The original solution is always retained if none is better.
@@ -2466,7 +2488,7 @@ function resolveFrame(f,clip=''){
     limitRoot(V,ov,clamp(baseV.x-ov.x-cx*(1-share),-maxV,maxV),clamp(baseV.y-ov.y-cy*(1-share),grounded?-7:-13,grounded?7:13));
     const aa=skeleton(reverse?V:U),dd=skeleton(reverse?U:V);
     if(uprightPair(aa,dd)&&bodyGap(aa,dd)<10-.01)continue;
-    const actor=reverse?dd:aa,victim=reverse?aa:dd,err=contactSolve(actor,victim,f.contact,clip,weight);
+    const actor=reverse?dd:aa,victim=reverse?aa:dd,err=contactSolve(actor,victim,f.contact,clip,weight,f.grip);
     if(err<best.residual-.05&&supportBottom(actor)<=actor.ground.y-Math.max(0,actor.r.z)+1.5){best={ar:reverse?V:U,dr:reverse?U:V,a:aa,d:dd,residual:err};}
    }
   }
@@ -2967,6 +2989,8 @@ function handoverStart(anim,previous,swap){
  start.contact=previous.contact||'';start.strength=previous.strength??1;
  start.owner=swap?((previous.owner||'a')==='a'?'d':'a'):(previous.owner||'a');
  start.contactClip=previous.contactClip;
+ start.grip=start.strength>0&&previous.grip?.type===start.contact?previous.grip:null;
+ gripSelections.delete(anim);
  if(!anim.officiating&&anim.to){anim.duration=anim.desc.duration;anim.outsideEnd=false;anim.topEnd=false;groundChoreo(anim);outsideChoreo(anim);topChoreo(anim);}
 }
 let anim=null,progress=0,playing=false,last=0;
