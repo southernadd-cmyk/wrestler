@@ -1,0 +1,23 @@
+
+/* Team management follows the existing office windows and typography. */
+.tt-build-label{display:block;font:700 .875rem/1.25 "Atkinson Hyperlegible Next",sans-serif;color:#f1ce76;white-space:nowrap;letter-spacing:.025em}
+.tt-intro{max-width:85ch}.tt-preview-note{font-size:.9375rem;border-left:3px solid var(--ink);padding-left:10px;margin:10px 0}
+.tt-feedback:empty{display:none}.tt-feedback{font-weight:700;margin:8px 0}
+#tagteam-error{border:2px solid #9b2435;color:#6d1420;background:#fff0ed;padding:10px;margin:8px 0}
+.tt-layout{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(240px,1fr);gap:20px;align-items:start}
+.tt-layout h2{font-size:1.2rem;margin:8px 0 12px}.tt-team{border-top:2px solid var(--ink);padding:12px 0 16px}
+.tt-team-head{display:flex;justify-content:space-between;gap:12px;align-items:baseline}.tt-team-head h3{font-size:1.2rem;margin:0}
+.tt-team-head>span{font-weight:700;font-size:.9375rem}
+.tt-partners{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:12px 0}
+.tt-partners>div{display:flex;align-items:center;gap:10px;min-width:0}.tt-partners .portrait{flex-shrink:0}
+.tt-partners b,.tt-partners small{display:block}.tt-partners small{font-size:.9375rem}
+.tt-read{font-size:.9375rem;line-height:1.45;margin:10px 0}.tt-form,.tt-rename{display:grid;gap:10px}
+.tt-form label,.tt-rename label{display:grid;gap:4px;font-weight:700}.tt-form input,.tt-form select,.tt-rename input{width:100%;min-width:0;font:inherit;padding:7px}
+.tt-form>.btn{justify-self:start}.tt-picks{display:grid;gap:10px}
+.tt-rename{grid-template-columns:minmax(0,1fr) auto;align-items:end;max-width:500px}
+.tt-actions{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}
+.tt-team summary,.tt-past summary{cursor:pointer;font-weight:700;padding:5px 0}
+.tt-history{padding-left:22px}.tt-history li{margin:6px 0}.tt-history span{font-weight:700}
+.tt-past{border-top:2px solid var(--ink);margin-top:16px;padding-top:8px}.tt-past article{margin:12px 0}
+@media(max-width:900px){.tt-layout{grid-template-columns:1fr}.tt-create{border-top:2px solid var(--ink);padding-top:8px}}
+@media(max-width:480px){.tt-partners{grid-template-columns:1fr}.tt-team-head{display:block}.tt-rename{grid-template-columns:1fr}.tt-rename>.btn{justify-self:start}.tt-build-label{font-size:.875rem}}

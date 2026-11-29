@@ -13,7 +13,7 @@ let openMsg=null,pick={},selOffer=null,selFree=null,night=null,toastT=0;
 let inboxFilter='all',stableFilter='all',stableQuery='',scoutQuery='',scoutStyle='all',scoutBudget='all',shortlist=[],scoutFiltersOpen=false;
 let identityMode='new',identityPortrait=0,newCareerApproved=false;
 let commentaryView='all'; // local view only: never changes match or commentary generation
-const MATCH_DISPLAY_KEY='office-match-display';
+const MATCH_DISPLAY_KEY=window.OfficePreviewNamespace==='tagteams'?'office-tagteams-match-display':'office-match-display';
 function readMatchDisplay(){try{return localStorage.getItem(MATCH_DISPLAY_KEY)==='original'?'original':'beta';}catch(e){return 'beta';}}
 let matchDisplay=readMatchDisplay();
 function setMatchDisplay(value){if(!['beta','original'].includes(value))return false;matchDisplay=value;try{localStorage.setItem(MATCH_DISPLAY_KEY,value);return true;}catch(e){return false;}}
@@ -265,7 +265,7 @@ function th(key,k,label,cls=''){
 /* ---------- navigation ---------- */
 const NAV=[
  ['Office',[['desk','Desk'],['inbox','Inbox'],['objectives','Objectives']]],
- ['Roster',[['squad','Your stable'],['training','Training'],['scouting','Free agents'],['stables','Rival stables']]],
+ ['Roster',[['squad','Your stable'],['tagteams','Tag teams'],['training','Training'],['scouting','Free agents'],['stables','Rival stables']]],
  ['Bookings',[['offers','Offers'],['fixtures','Fixtures']]],
  ['Territory',[['pyramid','Card ladder'],['sheets','Booking sheets'],['promoters','Promoters'],['rivalries','Rivalries'],['results','Results'],['ringfax','Ringfax']]],
  ['Game',[['game','Settings & saves']]]
@@ -314,7 +314,8 @@ function renderChrome(){
 }
 
 function renderRingfax(){paint('s-ringfax',OfficeRingfax.view(S()))}
-const SCREENS={ringfax:renderRingfax,desk:renderDesk,inbox:renderInbox,objectives:renderObjectives,squad:renderSquad,profile:renderProfile,record:renderRecord,training:renderTraining,scouting:renderScouting,stables:renderStables,offers:renderOffers,fixtures:renderFixtures,pyramid:renderPyramid,sheets:renderSheets,promoters:renderPromoters,rivalries:renderRivalries,results:renderResults,game:renderGame};
+function renderTagTeams(){paint('s-full',win('Tag teams',window.OfficeTagTeamsUI.view(S(),face),{keep:'tagteams'}));}
+const SCREENS={tagteams:renderTagTeams,ringfax:renderRingfax,desk:renderDesk,inbox:renderInbox,objectives:renderObjectives,squad:renderSquad,profile:renderProfile,record:renderRecord,training:renderTraining,scouting:renderScouting,stables:renderStables,offers:renderOffers,fixtures:renderFixtures,pyramid:renderPyramid,sheets:renderSheets,promoters:renderPromoters,rivalries:renderRivalries,results:renderResults,game:renderGame};
 function render(reset=false){
  if(!S())return;
  const keep={};if(!reset)document.querySelectorAll('#view [data-keep]').forEach(el=>keep[el.dataset.keep]=el.scrollTop);
@@ -1267,7 +1268,7 @@ function gameOver(){
 }
 
 /* ======================= MATCH NIGHT ======================= */
-const NIGHT_STORE='the-office-v23-match'; // same key: preserve existing mid-match saves
+const NIGHT_STORE=window.OfficePreviewNamespace==='tagteams'?'the-office-tagteams-v23-match':'the-office-v23-match';
 function persistNight(){
  if(!night?.queue||G.saveStatus().ok===false)return false;
  try{const m=night.M?{...night.M,rState:night.M.r?.getState?.()}:null;
@@ -2473,7 +2474,7 @@ document.addEventListener('keydown',e=>{
    and the circuit's next show. Without one: a match from the first circuit show a new career will
    book (week 2), worked out from the same world a new career builds. Built on a copy, never saved. */
 function savedCareer(){
- for(const k of ['the-office-v22','the-office-v21']){try{const raw=localStorage.getItem(k);if(raw)return JSON.parse(raw)}catch(e){}}
+ for(const k of (window.OfficePreviewNamespace==='tagteams'?['the-office-tagteams-v22']:['the-office-v22','the-office-v21'])){try{const raw=localStorage.getItem(k);if(raw)return JSON.parse(raw)}catch(e){}}
  return null;
 }
 function posterFace(img,caption,w,saved){

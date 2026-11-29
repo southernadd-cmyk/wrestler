@@ -3,9 +3,10 @@
 const D=root.OfficeData;
 // A separate entry point opts into an isolated career namespace. The desktop keys remain unchanged.
 const switchEdition=root.OfficeCareerEdition==='switch';
-const STORE=switchEdition?'the-office-switch-v22':'the-office-v22';
-const PRIOR_STORE=switchEdition?STORE:'the-office-v21';
-const LEGACY_STORE=switchEdition?STORE:'the-office-v2';
+const preview=root.OfficePreviewNamespace==='tagteams';
+const STORE=preview?(switchEdition?'the-office-tagteams-switch-v22':'the-office-tagteams-v22'):(switchEdition?'the-office-switch-v22':'the-office-v22');
+const PRIOR_STORE=preview||switchEdition?STORE:'the-office-v21';
+const LEGACY_STORE=preview||switchEdition?STORE:'the-office-v2';
 const clamp=(v,a=0,b=100)=>Math.max(a,Math.min(b,v));
 const r10=n=>Math.round(n/10)*10;
 const money=n=>(n<0?'−':'')+'£'+Math.abs(Math.round(n)).toLocaleString('en-GB');
@@ -159,6 +160,7 @@ function hydrate(x){
  for(const w of x.roster){w.age??=D.findWrestler?.(w.id)?.age??30;w.training??='ring';w.intensity??='light';w.progress??={};w.flags??={};w.promise??=null;w.startSkills??={ring:w.ring,mic:w.mic,psych:w.psych,safe:w.safe};w.program??=null;w.prep??={};w.prepHistory??=[];w.trend??=[];w.session??=null;w.learned??=[];w.learning??=null;w.micWork??={};w.rehearsedAt??=null;w.wear??={};w.niggle??=0;w.nigglePart??=null;w.relapse??=null;if(w.injury && !Number.isInteger(w.injurySince))w.injurySince=(x.season-1)*16+x.week-1;}
  root.OfficeTerritory?.prepare(x);
  root.OfficeWorldV4?.activate(x);
+ root.OfficeTagTeams?.reconcile(x);
  return x;
 }
 // Import is transactional with respect to the active career reference. Reject
@@ -235,6 +237,7 @@ function atomicSettlement(work){
 function save(){
  if(settlementDepth)return true;
  try{
+  root.OfficeTagTeams?.reconcile(S);
   localStorage.setItem(STORE,JSON.stringify(S));
   storageState={ok:true,lastSaved:Date.now()};
  }catch(e){
