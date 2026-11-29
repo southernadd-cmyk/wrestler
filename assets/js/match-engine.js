@@ -1998,6 +1998,7 @@ function finish(M){
   say(M,'The referee waves it off. The doctor is in the ring.','bad',{...step(),big:true});
   say(M,'No contest.','bell',{...step(),big:true});
  }else if(M.outcome==='double'){
+  if(o.stip==='falls')root.OfficeStips?.prepareFinalFalls(M,'w',step);
   if(f.sub||o.stip==='submission'){say(M,`${f.short} locks in ${f.sub?the(f.finisher):'a crossface'}!`,'play',{...step(),big:true,pause:1});say(M,`${w.short} should be tapping now…`,'play',{...step(),pause:2});
    say(M,`${w.short} BREAKS THE HOLD! Nobody saw that coming!`,'crowd',{...step(),big:true,pause:1});}
   else{say(M,`${f.short} hits ${the(f.finisher)}! Cover!`,'play',{...step(),big:true,pause:1});
@@ -2013,6 +2014,7 @@ function finish(M){
    decisive(M,w,f,step,`${w.name} has pulled off the upset!`);
    M.finishReceipt={v:1,finisher:'w',route:null};
   }
+  if(o.stip==='falls')root.OfficeStips?.recordFinalFall(M,'w','off_script_finisher',step);
   say(M,`Chaos at ${M.p.venue}.`,'crowd',{...step(),big:true});
  }else if(M.outcome==='dq'){
   const k=M.dqCall||{why:'cheap'};M.finishRoute='dq_'+(k.why==='runin'?'runin':'cheap');
@@ -2096,6 +2098,7 @@ function summary(M){
   outcome:M.outcome,finishRoute:M.finishRoute||null,crowdTrace:[...(M.crowdTrace||[]),[M.t,Math.round(M.crowd)]],flow:(M.flow||[]).slice(),marks:(M.marks||[]).slice(),starParts:starParts(M).map(([k,label,v])=>[k,label,Math.round(v*100)/100]),len:M.len,rehearsed:!!M.o.sheet?.rehearsed,roomNote:root.OfficeRoom?.verify(M)||null,roomBonus:M.o.sheet?.bonus||0,roomFx:M.o.sheet?.fx||null,roomThreads:M.o.sheet?.threads||null,roomThreadUsed:M.o.sheet?.threadUsed||null,roomRepStake:M.o.sheet?.repStake||0,refused:M.refused,shortened:M.shortened,timeDefied:!!M.timeDefied,stiff:M.stiff,foeHurt:M.foeHurt,foeInjuryPart:M.foeInjuryPart||null,workingHurt:M.workingHurt,
   resent:M.resent,promo:M.o.promo||null,...(M.crowdIncidents?.length?{crowdIncidents:M.crowdIncidents.map(x=>({...x}))}:{}),
   finishReceipt:M.finishReceipt?{...M.finishReceipt}:null,
+  ...(M.stip==='falls'?{fallPlan:M.fallPlan||null,fallScore:{...M.stipScore},fallLedger:(M.fallLedger||[]).map(e=>({...e,score:{...e.score}}))}:{}),
   corners:{w:M.sheet?.corner?{job:M.sheet.corner.job,fired:!!M.sheet.corner.fired,ok:!!M.sheet.corner.ok,dq:!!M.sheet.corner.dq,hurtRef:!!M.sheet.corner.hurtRef,ejected:!!M.sheet.corner.ejected}:null,f:M.rivalCorner?{job:M.rivalCorner.job,fired:!!M.rivalCorner.fired,ok:!!M.rivalCorner.ok,ejected:!!M.rivalCorner.ejected}:null},
   promoSignals:{
    workerCounter:!!M.graph?.promoCounterPaid,
