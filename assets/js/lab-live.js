@@ -4,7 +4,7 @@ const $=id=>document.getElementById(id),{wrestlerLook,managerLook,ringAge,applyP
 const motionQuery=window.matchMedia?.('(prefers-reduced-motion: reduce)'),reducedMotion=()=>!!motionQuery?.matches;
 let drawRequest=null,timerDue=0,resumeDelay=50,hiddenResume=false,skipEntrance=false;
 let broadcastView=null,broadcastAt=null;
-const beta=new URL(location.href).searchParams.get('beta')==='1';let betaChoice=null,betaLast='',betaMoment='match',betaLines=[],betaSeeking=false,betaChoiceSerial=0,betaProduction=false;
+const beta=new URL(location.href).searchParams.get('beta')==='1';let betaChoice=null,betaLast='',betaMoment='match',betaLines=[],betaSeeking=false,betaChoiceSerial=0,betaProduction=false,betaFinalReport=null;
 
 const D=window.OfficeData,E=window.OfficeMatch,G=window.OfficeGame,A=window.OfficeAfter;
 if(!D||!E||!G||!A)throw Error('Production engine did not initialise');
@@ -471,7 +471,7 @@ function enqueueEngine(){
  for(const e of added){if(!e.id.startsWith('outcome_'))buffer.push({kind:'event',e:{...e,visualCondition:condition,visualCrowd:M.crowd}});}
  if(l)buffer.push({kind:'line',l,condition,crowd:M.crowd});
  if(!l&&M.decision)buffer.push({kind:'decision'});
- else if(!l&&M.done)buffer.push({kind:'afterStart'});
+ else if(!l&&M.done)buffer.push({kind:beta&&betaMoment==='match'?'debrief':'afterStart'});
 }
 function clearDecision(){betaChoice=null;waiting=false;$('decision').hidden=true;$('decision').replaceChildren();}
 function choice(title,options,choose,preferred,body='',id=null){
@@ -599,25 +599,44 @@ function afterLine(l,index,beats){
 // Prototype-only transport. The opaque engine frame remains isolated
 // from the real career; the shell forwards only same-origin test commands.
 function betaSeek(toAfter=false){
- if(!M||!active||waiting||mode==='after'||mode==='complete')return;
+ if(!M||!active||waiting||mode==='after'||mode==='complete'||mode==='debrief')return;
  setPaused(true);clearTimeout(timer);$('auto').checked=toAfter;betaSeeking=!toAfter;
  let limit=5000;
  try{
-  while(active&&!waiting&&mode!=='after'&&mode!=='complete'&&limit--){process();settleEntranceActors();if(rigAnim)rigPausedAt=rigStart+rigDuration;}
-  if(waiting&&!toAfter){requestDraw();betaPublish();return;}
+  while(active&&!waiting&&mode!=='after'&&mode!=='complete'&&mode!=='debrief'&&limit--){process();settleEntranceActors();if(rigAnim)rigPausedAt=rigStart+rigDuration;}
+  if((waiting&&!toAfter)||mode==='debrief'){requestDraw();betaPublish();return;}
   if(mode!=='after'&&mode!=='complete')throw Error('Preview could not reach the next decision or after-bell scene');
   rigPausedAt=performance.now();settleEntranceActors();setPaused(false);requestDraw();
  }finally{$('auto').checked=false;betaSeeking=false;}
 }
-function betaLayout(){
+function betaLayout(final=false){
  const report=E.structureReport(M),plan=M.sheet?.structurePlan?.objectives;
  if(report&&Array.isArray(plan)){
   const frac=Math.min(1,M.t/Math.max(1,M.len)),beats=plan.map((o,i)=>{const state=report.objectives[i],first=state.evidence.find(e=>e.at===state.at),window=o.window,progress=first?.progress??null;
    return {lane:i%2,start:window[0]*100,width:(window[1]-window[0])*100,owner:o.actor,slot:o.title,short:['Open','Answer','Build','Finish'][i],title:o.title+(o.call?' · called: '+o.call.label:' · called in the ring'),move:o.call?.label||'Called live',state:state.status==='pending'&&frac>=window[0]?'due':state.status,mark:progress==null?null:Math.max(0,Math.min(100,(progress-window[0])/Math.max(.001,window[1]-window[0])*100))};
   });
-  return {head:Math.round(frac*100),beats,done:beats.filter(b=>['achieved','adapted'].includes(b.state)).length,total:beats.length,unit:'objectives'};
+  return {head:final?null:Math.round(frac*100),beats,done:beats.filter(b=>['achieved','adapted'].includes(b.state)).length,total:beats.length,unit:'objectives'};
  }
- return window.OfficeSheets.strip(M);
+ return window.OfficeSheets.strip(M,{final});
+}
+function betaReport(){
+ const fin={...M.final,log:M.log.map(({t,text,kind,big,who,actionId})=>({t,text,kind,big,who,actionId}))};
+ const S=window.OfficeSheets,structure=E.structureReport(M),plan=M.sheet?.structurePlan?.objectives||[];
+ const name=id=>id?E.GRAPH.A[id]?.name||String(id).replace(/_/g,' '):'No qualifying move witnessed';
+ const sheet=S.report(M);
+ const actual={booked:'Booked finish delivered',dq:'Unplanned disqualification',nc:'No contest',double:'Finish broken'}[fin.outcome]||name(fin.outcome);
+ return {fin,w:{name:M.w.name,short:M.w.short},f:{name:M.f.name,short:M.f.short},
+  booked:D.FINISHES[c.finish]?.name||c.finish,actual:actual+(fin.finishRoute?' · '+name(fin.finishRoute):''),winner:winner()==='w'?M.w.name:winner()==='f'?M.f.name:null,duration:E.fmt(M.t),layout:betaLayout(true),
+  phaseNames:E.PHASES.map(p=>p.name),callNames:Object.fromEntries(Object.entries(E.CALLS).map(([id,o])=>[id,{name:o.name}])),
+  structureName:structure?(S.STRUCTURES.catalogue().find(s=>s.id===structure.id)?.label||structure.id):null,
+  objectives:(structure?.objectives||[]).map((o,i)=>{const p=plan[i],e=o.evidence.find(x=>x.at===o.at)||o.evidence.at(-1);
+   return {title:p?.title||o.id,status:o.status,detail:'Called: '+(p?.call?.label||'In the ring')+' · Performed: '+name(e?.id)+(o.at!=null?' at '+E.fmt(o.at):'')};}),
+  sequences:(structure?.sequences||[]).map(row=>{const objective=plan.find(o=>o.id===row.objective),d=S.DIRECTOR.deliveryDebrief(row);
+   return {title:objective?.title||row.objective,status:d.label,detail:'Agreed: '+(row.receipt?.planned||objective?.sequence?.actions||[]).map(name).join(' → ')+' · Witnessed: '+((row.receipt?.witnessed||[]).map(e=>name(e.id)).join(' → ')||'No verified landing'),note:d.note};}),
+  sheet:sheet?{beats:sheet.beats.map(b=>({title:b.title,status:b.status,detail:b.actual?name(b.actual):b.reason,note:b.actual?b.reason:null}))}:null};
+}
+function debrief(){
+ betaFinalReport=betaReport();mode='debrief';phase('Full time');setPaused(true);betaPublish();requestDraw();
 }
 function betaPublish(){
  if(!beta)return;
@@ -629,7 +648,7 @@ function betaPublish(){
  w:{name:M.w.name,short:M.w.short,path:world.w.look?.portraitPath,energy:M.wSt},f:{name:M.f.name,short:M.f.short,path:world.f.look?.portraitPath,energy:M.fSt},
  crowd:Math.round(M.crowd),rating:M.final?.stars??E.liveStars(M),action:$('action').textContent,detail:$('detail').textContent,control:$('control').textContent,rows,
  calls:Object.entries(E.CALLS).map(([id,o])=>({id,name:o.name,hint:o.hint,pending:id==='big'&&!!M.bigSpotRequest,enabled:mode==='live'&&E.canCall(M,id)})),
- remaining:M.calls,momentum:M.mom,layout:betaLayout(),choice:betaChoice,after:av?{stage:av.stage,title:av.title,ask:av.ask,stepLabel:av.stepLabel,planLabel:av.planLabel,log:av.log.slice(0,afterShown),cons:av.cons,visual:afterVisual}:null};
+ remaining:M.calls,momentum:M.mom,layout:betaLayout(),result:mode==='debrief'?betaFinalReport:null,choice:betaChoice,after:av?{stage:av.stage,title:av.title,ask:av.ask,stepLabel:av.stepLabel,planLabel:av.planLabel,log:av.log.slice(0,afterShown),cons:av.cons,visual:afterVisual}:null};
  const json=JSON.stringify(state);if(json===betaLast)return;betaLast=json;window.parent.postMessage({type:'beta-state',state},'*');
 }
 if(beta)window.addEventListener('message',e=>{
@@ -639,7 +658,8 @@ if(beta)window.addEventListener('message',e=>{
   if(d.action==='start'&&!active){betaMoment=d.moment==='after'?'after':'match';$('auto').checked=betaMoment==='after';$('sfx').checked=d.sound!==false;start(d.production||null);}
   else if(d.action==='sound'){if(!d.on)betaSound(false);else betaSound(true);}
   else if(d.action==='skip'&&active)skipEntrances();
-  else if(d.action==='pause'&&active&&!waiting)setPaused(!paused);
+  else if(d.action==='continue-after'&&mode==='debrief'){afterStart();resumeDelay=50;setPaused(false);}
+  else if(d.action==='pause'&&active&&!waiting&&mode!=='debrief')setPaused(!paused);
   else if(d.action==='speed'&&['.5','1','2','4'].includes(d.value)){$('speed').value=d.value;}
   else if(d.action==='seek'&&active)betaSeek();
   else if(d.action==='camera'&&['auto','wide'].includes(d.value)){$('cameraView').value=d.value;broadcastView=null;}
@@ -657,6 +677,7 @@ function process(){
  case 'event':eventFrame(frame.e);return rigAnim?rigAnim.duration:690;
  case 'line':{if(Number.isFinite(frame.crowd))crowdLevel=frame.crowd;if(frame.condition)visualCondition=frame.condition;const entrance=entranceSide(frame.l),officialDelay=lineFrame(frame.l);return entrance?entranceMs():mode==='entrance'?Math.max(650,officialDelay):frame.l.kind==='bell'?1000:Math.max(officialDelay,550+Math.min(1000,(frame.l.pause||0)*250));}
  case 'decision':choice(M.decision.prompt||M.decision.title||'Ringside decision',M.decision.options,id=>E.resolve(M,id),['home','protect','cut','job','stop'],M.decision.body,M.decision.id);return 700;
+ case 'debrief':debrief();return 0;
  case 'afterStart':afterStart();return 900;
  case 'afterLine':return afterLine(frame.l,frame.index,frame.beats);
  case 'afterBeat':return applyAfterBeat(frame.beat);
@@ -696,7 +717,7 @@ document.addEventListener('visibilitychange',()=>{
  else{if(hiddenResume&&active&&paused)setPaused(false);hiddenResume=false;requestDraw();}
 });
 function start(production=null){
- betaProduction=!!(beta&&production);
+ betaProduction=!!(beta&&production);betaFinalReport=null;
  if(beta){betaLines=[];betaLast='';}sfx.run(false);sfx.reset();if(sfxToggle.checked){sfxToggle.checked=sfx.enable(true);}rigAnim=null;rigHeld=null;rigPrevious=null;rigPausedAt=null;clearTimeout(timer);gen++;const current=gen;for(const p of crowdRequests.values()){clearTimeout(p.timeout);p.resolve(null);}crowdRequests.clear();active=false;clearDecision();$('error').hidden=true;$('log').replaceChildren();resetWorld();M=null;after=null;buffer=[];totalEvents=0;seenEvent=null;entered=0;lastEvent=null;lastMove='';afterChoice=null;banks=[];paused=false;hiddenResume=false;skipEntrance=false;mode='entrance';persistSettings();
  let w,f,p,seed,preview=[];
  const incident=window.OfficeRingEntranceIncidents;
