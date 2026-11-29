@@ -371,3 +371,19 @@
  #tv .s-meeting.sheet-redesign .desk-table .row-pick b{font-weight:700}
  #tv .s-meeting.sheet-redesign .finish-objection,#tv .s-meeting.sheet-redesign .spot-options .btn,#tv .s-meeting.sheet-redesign .rorder-verdict,#tv .s-meeting.sheet-redesign .finish-preparation{font-size:15px}
 }
+
+/* One-to-one promos are a vertical broadcast desk, not the generic
+   split backstage grid. The generic tight well fills its parent; the
+   scoreboard must instead occupy only its own content height. */
+#tv .s-promo.broadcast-redesign>.win{height:auto;min-height:0;overflow:visible;align-self:start}
+#tv .s-promo.broadcast-redesign>.win>.wbody{display:flex;flex-direction:column;align-items:stretch;flex:0 0 auto;min-height:0;overflow:visible}
+#tv .s-promo.broadcast-redesign>.win>.wbody>:is(.crowd-broadcast,.promo-conversation,.decide2){flex:0 0 auto;min-width:0;min-height:0;width:100%;box-sizing:border-box}
+#tv .s-promo.broadcast-redesign .crowd-broadcast{overflow:visible;padding:5px 8px}
+#tv .s-promo.broadcast-redesign .crowd-word{font-size:26px;margin:1px 0}
+#tv .s-promo.broadcast-redesign .trace-plot{height:36px}
+#tv .s-promo.broadcast-redesign .promo-conversation{min-width:0;max-width:100%}
+#tv .s-promo.broadcast-redesign .decide2{border:0}
+#tv .s-promo.broadcast-redesign .broadcast-meter{grid-template-columns:minmax(0,auto) minmax(40px,1fr) minmax(0,auto)}
+#tv .s-promo.broadcast-redesign .broadcast-meter>div{min-width:0}
+#tv .s-promo.broadcast-redesign .broadcast-meter b{overflow-wrap:anywhere;min-width:0}
+#tv .s-promo.broadcast-redesign .broadcast-meter .portrait{flex:none}

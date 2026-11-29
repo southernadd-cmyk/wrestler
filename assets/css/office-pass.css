@@ -94,12 +94,12 @@
 
 /* ---------- Promo segment picker: a full-size menu, not a strip at the top ---------- */
 @media (min-width:901px) and (min-height:600px){
- #tv .s-promo .wbody:not(:has(.scene))>.decide2{overflow:auto;padding:12px 16px}
- #tv .s-promo .wbody:not(:has(.scene)) .desk-table .grid{font-size:19px}
- #tv .s-promo .wbody:not(:has(.scene)) .desk-table .grid :is(td,th){padding:10px 10px;vertical-align:middle}
- #tv .s-promo .wbody:not(:has(.scene)) .desk-table .grid th{font-size:16px}
- #tv .s-promo .wbody:not(:has(.scene)) .desk-table .row-pick b{font-size:21px}
- #tv .s-promo .wbody:not(:has(.scene)) .desk-table :is(.row-pick small,.desk-effect){font-size:16px;line-height:1.3}
+ #tv .s-promo:not(.broadcast-redesign) .wbody:not(:has(.scene))>.decide2{overflow:auto;padding:12px 16px}
+ #tv .s-promo:not(.broadcast-redesign) .wbody:not(:has(.scene)) .desk-table .grid{font-size:19px}
+ #tv .s-promo:not(.broadcast-redesign) .wbody:not(:has(.scene)) .desk-table .grid :is(td,th){padding:10px 10px;vertical-align:middle}
+ #tv .s-promo:not(.broadcast-redesign) .wbody:not(:has(.scene)) .desk-table .grid th{font-size:16px}
+ #tv .s-promo:not(.broadcast-redesign) .wbody:not(:has(.scene)) .desk-table .row-pick b{font-size:21px}
+ #tv .s-promo:not(.broadcast-redesign) .wbody:not(:has(.scene)) .desk-table :is(.row-pick small,.desk-effect){font-size:16px;line-height:1.3}
 }
 
 /* ---------- Training: headings never break mid-word ---------- */
@@ -206,4 +206,122 @@
 @media (min-width:1181px) and (min-height:600px){
  #tv .s-after:not(.is-done) .wbody{grid-template-columns:minmax(0,2fr) minmax(0,3fr)}
  #tv .s-after:not(.is-done) .decide2 .picks{grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+
+/* Actual microphone duels: compact full-width response rows, rather than
+   the oversized segment-picker cards. Keep the crowd and dialogue above. */
+@media (min-width:901px){
+ #tv .s-promo.broadcast-redesign .promo-conversation:has(.promo-context){grid-template-columns:minmax(0,1.65fr) minmax(0,1fr)}
+ #tv .s-promo.broadcast-redesign .desk-table .grid :is(td,th){padding:3px 5px}
+ #tv .s-promo.broadcast-redesign .desk-table .row-pick{padding:3px;min-height:0}
+ #tv .s-promo.broadcast-redesign .desk-table .row-pick small{font-size:13px;line-height:1.15}
+ #tv .s-promo.broadcast-redesign .promo-context :is(p,.mic-read,.mic-cue,.mic-open){margin:0 0 3px;padding:2px 4px}
+}
+
+/* Live one-to-one promo: full-width crowd, conversation LEFT, decisions RIGHT.
+   Keep the desktop window inside the viewport and let long transcripts scroll
+   within their own panel rather than pushing the choices off the screen. */
+@media (min-width:901px) and (min-height:600px){
+ #tv .s-promo.broadcast-redesign{grid-template-rows:minmax(0,1fr);align-content:stretch;overflow:hidden}
+ #tv .s-promo.broadcast-redesign>.win{height:100%;min-height:0;min-width:0;align-self:stretch;overflow:hidden}
+ #tv .s-promo.broadcast-redesign>.win>.wbody{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);gap:6px;align-items:stretch;flex:1 1 auto;min-height:0;min-width:0;overflow:hidden}
+ #tv .s-promo.broadcast-redesign>.win>.wbody>.crowd-broadcast{grid-column:1/-1;grid-row:1;min-height:0}
+ #tv .s-promo.broadcast-redesign>.win>.wbody>.promo-conversation{grid-column:1;grid-row:2;display:flex;flex-direction:column;gap:6px;align-self:stretch;min-width:0;min-height:0;overflow:hidden}
+ #tv .s-promo.broadcast-redesign .promo-context{order:-1;flex:0 0 auto;max-height:40%;overflow:auto;min-height:0}
+ #tv .s-promo.broadcast-redesign #micTalk.desk-transcript{flex:1 1 0;min-height:0;max-height:none;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain}
+ #tv .s-promo.broadcast-redesign>.win>.wbody>.decide2{grid-column:2;grid-row:2;align-self:stretch;display:flex;flex-direction:column;min-height:0;min-width:0;overflow-y:auto;overflow-x:hidden;border:2px solid var(--ink);padding:8px;background:var(--paper)}
+ #tv .s-promo.broadcast-redesign .decide2 .desk-table{flex:1 0 auto;min-width:0}
+ #tv .s-promo.broadcast-redesign .desk-table .grid{display:table;width:100%;table-layout:auto}
+ #tv .s-promo.broadcast-redesign .desk-table .grid tbody{display:table-row-group}
+ #tv .s-promo.broadcast-redesign .desk-table .grid tbody>tr{display:table-row}
+ #tv .s-promo.broadcast-redesign .desk-table .grid tbody>tr>td{display:table-cell}
+ #tv .s-promo.broadcast-redesign .desk-table .grid .desk-index{display:none}
+ #tv .s-promo.broadcast-redesign .desk-table .grid .desk-response{width:100%;padding:6px}
+ #tv .s-promo.broadcast-redesign .desk-table .row-pick.decision-option{display:block;width:100%;height:auto;min-height:48px;padding:7px;text-align:left}
+ #tv .s-promo.broadcast-redesign .desk-table .row-pick b{font-size:20px}
+ #tv .s-promo.broadcast-redesign .desk-table .row-pick small{font-size:16px;line-height:1.25}
+}
+
+/* Shared match-night workspace. Select by the actual direct children, so
+   loading screens, the signed match desk and the live ring are unaffected. */
+@media (min-width:901px) and (min-height:600px){
+ #tv .s-back:not(.s-meeting,.broadcast-redesign):has(>.win>.wbody>.match-night-matchup){
+  display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr);
+  align-content:stretch;overflow:hidden;padding:5px 8px;gap:0
+ }
+ #tv .s-back:not(.s-meeting,.broadcast-redesign):has(>.win>.wbody>.match-night-matchup)>.win{
+  width:100%;max-width:none;height:100%;min-height:0;min-width:0;align-self:stretch;overflow:hidden
+ }
+ #tv .s-back:not(.s-meeting,.broadcast-redesign)>.win>.wbody:has(>.match-night-matchup){
+  display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);
+  grid-template-rows:auto minmax(0,1fr);gap:6px;padding:6px;align-items:stretch;
+  flex:1 1 auto;min-width:0;min-height:0;overflow:hidden
+ }
+ #tv .s-back:not(.s-meeting,.broadcast-redesign)>.win>.wbody>.match-night-matchup{
+  grid-column:1/-1;grid-row:1;min-width:0
+ }
+ #tv .s-back:not(.s-meeting,.broadcast-redesign)>.win>.wbody>.scene{
+  grid-column:1;grid-row:2;align-self:stretch;min-width:0;min-height:0;
+  height:auto;max-height:none;overflow-y:auto;overflow-x:hidden;
+  overscroll-behavior:contain;padding:8px
+ }
+ #tv .s-back:not(.s-meeting,.broadcast-redesign)>.win>.wbody>.decide2{
+  grid-column:2;grid-row:2;align-self:stretch;min-width:0;min-height:0;max-height:none;
+  overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;
+  padding:8px;border:2px solid var(--ink);background:var(--paper)
+ }
+ #tv .s-back:not(.s-meeting,.broadcast-redesign)>.win>.wbody>.decide2 .picks{
+  grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:6px
+ }
+ #tv .s-back:not(.s-meeting,.broadcast-redesign)>.win>.wbody>.decide2 .decision-option{
+  min-width:0;min-height:48px;overflow-wrap:anywhere
+ }
+ /* Menus without a transcript use the whole desk, not an empty left half. */
+ #tv .s-back:not(.s-meeting,.broadcast-redesign)>.win>.wbody:has(>.match-night-matchup):not(:has(>.scene)){
+  grid-template-columns:minmax(0,1fr)
+ }
+ #tv .s-back:not(.s-meeting,.broadcast-redesign)>.win>.wbody:not(:has(>.scene))>.decide2{
+  grid-column:1/-1;grid-row:2
+ }
+ /* Programme signing can include a context line above the conversation. */
+ #tv .s-back:not(.s-meeting,.broadcast-redesign)>.win>.wbody:has(>.arc-signing){
+  grid-template-rows:auto auto minmax(0,1fr)
+ }
+ #tv .s-back>.win>.wbody>.arc-signing{
+  grid-column:1/-1;grid-row:2;margin:0;padding:5px 8px;min-width:0
+ }
+ #tv .s-back:not(.s-meeting,.broadcast-redesign)>.win>.wbody:has(>.arc-signing)>:is(.scene,.decide2){
+  grid-row:3
+ }
+ /* Completed post-bell scenes show consequences in the right pane; a scene
+    without consequences takes the full width. No empty decision column. */
+ #tv .s-after.is-done>.win>.wbody>.after-consequences{
+  grid-column:2;grid-row:2;height:auto;min-height:0;max-height:none;
+  overflow-y:auto;overflow-x:hidden;border:2px solid var(--ink)
+ }
+ #tv .s-after.is-done>.win>.wbody:not(:has(>.after-consequences)){
+  grid-template-columns:minmax(0,1fr)
+ }
+ #tv .s-after.is-done>.win>.wbody:not(:has(>.after-consequences))>.scene{
+  grid-column:1/-1
+ }
+}
+/* At phone sizes and on short displays, allow the whole screen to scroll.
+   Do not inherit desktop clipping or the generic full-height well. */
+@media (max-width:900px), (max-height:599px){
+ #tv .s-back:not(.s-meeting,.broadcast-redesign):has(>.win>.wbody>.match-night-matchup){
+  display:block;overflow:auto
+ }
+ #tv .s-back:not(.s-meeting,.broadcast-redesign):has(>.win>.wbody>.match-night-matchup)>.win{
+  height:auto;min-height:0;max-width:none;overflow:visible
+ }
+ #tv .s-back:not(.s-meeting,.broadcast-redesign)>.win>.wbody:has(>.match-night-matchup){
+  display:flex;flex-direction:column;flex:0 0 auto;overflow:visible;min-width:0;min-height:0
+ }
+ #tv .s-back:not(.s-meeting,.broadcast-redesign)>.win>.wbody>:is(.scene,.decide2,.after-consequences){
+  flex:0 0 auto;min-width:0;min-height:0;max-height:none;overflow:visible
+ }
+ #tv .s-back:not(.s-meeting,.broadcast-redesign)>.win>.wbody>.scene{
+  max-height:40dvh;overflow-y:auto;overflow-x:hidden
+ }
 }

@@ -38,7 +38,7 @@ function create(data,seed=12001){
  return E.create({w:{...worker,fatigue:5,flags:{}},f:opponent,p:promoter,
   slot:'main',minutes:data.sheet.minutes,finish:data.c.finish,feudHeat:12,
   plan:{game:data.sheet.game,leash:data.sheet.leash||'script',talk:data.sheet.talk||'calm'},
-  preparation:{},flags:{},seed,sheet:JSON.parse(JSON.stringify(data.sheet))});
+  preparation:{},flags:{},seed,promo:data.promo,sheet:JSON.parse(JSON.stringify(data.sheet))});
 }
 function play(m){
  for(let i=0;i<9000&&!m.done;i++){
@@ -362,4 +362,145 @@ console.log('PASS pre-match integration: '+bouts+' matched generated-sheet bouts
   assert.match(note.requirement,/loser needs stamina below 30/i);
   assert.match(note.summary,/guarantee|must|required|often/i);
  }
+}
+
+// Signed lighting cues are emitted by the production engine.
+{
+ const baseline=signed('story',8,'win_clean','lighting-baseline');
+ for(const [power,expected] of [['on',['dim','normal','dim','normal']],['torches',['torch','normal']],['short',[]]]){
+  const data=JSON.parse(JSON.stringify(baseline));data.sheet.flags={...data.sheet.flags,arenaPower:power};
+  if(power==='short')data.sheet.minutes=6;
+  const m=play(create(data,12171));
+  assert.deepEqual(Array.from(m.log.filter(l=>l.lightingCue),l=>l.lightingCue),expected);
+  if(power==='short')assert.ok(m.log.some(l=>l.text.includes('shortened the layout')));
+ }
+ const data=JSON.parse(JSON.stringify(baseline));data.sheet.entrance=[worker.short+' emerges through a wall of smoke. It looks tremendous.'];
+ const m=play(create(data,12171));
+ assert.deepEqual(Array.from(m.log.filter(l=>l.lightingCue),l=>l.lightingCue),['smoke','normal']);
+}
+
+// Equipment and referee cues originate in signed room outcomes, before the bell.
+{
+ const data=signed('story',8,'win_clean','equipment-baseline');
+ const base=JSON.parse(JSON.stringify(data));
+ data.sheet.flags={...data.sheet.flags,softCorner:'collapse',topRope:'failed',ringBell:'broken_pan',ringRef:'confused'};
+ const m=play(create(data,12171)),normal=play(create(base,12171));
+ assert.deepEqual(Array.from(m.log.filter(l=>l.ringCue),l=>l.ringCue.kind+':'+l.ringCue.state),['corner:collapse','corner:fixed','rope:failed','ref:confused']);
+ assert.ok(m.log.findIndex(l=>l.ringCue?.state==='fixed')<m.log.findIndex(l=>l.kind==='bell'));
+ assert.ok(m.log.filter(l=>l.kind==='bell').every(l=>l.bellCue==='broken_pan'));
+ assert.match(m.log.find(l=>l.kind==='bell').text,/handle comes off/);
+ assert.equal(m.final.outcome,normal.final.outcome);
+ assert.equal(m.final.finishRoute,normal.final.finishRoute);
+ assert.deepEqual(m.graph.events,normal.graph.events);
+}
+
+// Audience choices are staged at the intended moment and never change the
+// graph tape or booked winner. Old saves do not reroll Nan's gamble.
+{
+ const baseline=signed('story',8,'win_clean','audience-baseline'),normal=play(create(baseline,12171));
+ for(const [family,beat] of [['wave','family_wave'],['focus','show_sign'],['nan_tap','nan_tap'],['nan_heckle','nan_heckle']]){
+  const data=JSON.parse(JSON.stringify(baseline));data.sheet.flags={...data.sheet.flags,crowdFamily:family,crowdFilming:'stop',crowdHeckler:'ignore'};
+  const m=play(create(data,12171)),bell=m.log.findIndex(l=>l.kind==='bell');
+  const find=(role,b)=>m.log.findIndex(l=>l.crowdIncident?.role===role&&l.crowdIncident?.beat===b);
+  assert.ok(find('nan',beat)>=0&&find('nan',beat)<bell);
+  assert.ok(find('filmer','phone_off')<bell&&find('filmer','phone_second')>bell);
+  assert.ok(find('heckler','heckle_only')>bell);
+  assert.deepEqual(m.graph.events,normal.graph.events);
+  assert.equal(m.final.finishRoute,normal.final.finishRoute);
+ }
+}
+
+// Gear presentation is match-local; a reported knock is not a new career injury.
+{
+ const baseline=signed('story',8,'win_clean','gear-baseline');
+ const data=JSON.parse(JSON.stringify(baseline));data.sheet.flags={...data.sheet.flags,gearChoice:'tracksuit',gearContrast:'tape',knockChoice:'strap',knockPart:'left knee'};
+ const m=create(data,12171);
+ assert.equal(m.gearPlan.gear,'tracksuit');
+ assert.equal(m.gearPlan.contrast,'tape');
+ assert.equal(m.gearPlan.part,'left knee');
+ assert.equal(m.injury,0);
+ const complete=play(m);
+ assert.ok(complete.log.some(l=>l.text.includes('strapped up tonight')));
+ const safe=JSON.parse(JSON.stringify(baseline));safe.sheet.flags={...safe.sheet.flags,knockChoice:'around',knockPart:'shoulder'};
+ const cautious=play(create(safe,12171));
+ assert.ok(cautious.log.some(l=>l.text.includes('agreed to work around it')));
+ assert.notEqual(cautious.final.finishRoute,'top_rope');
+ const selling=JSON.parse(JSON.stringify(baseline));selling.sheet.flags={...selling.sheet.flags,knockChoice:'sell',knockPart:'left knee'};
+ const planned=create(selling,12171);
+ assert.equal(planned.graph.targets.w,'left knee');
+}
+
+// Entrance objects follow the already-resolved story and do not modify match RNG.
+{
+ const baseline=signed('story',8,'win_clean','entrance-props-baseline'),normal=play(create(baseline,12171));
+ for(const [side,kind,ok,persist,line] of [
+  ['w','dog',true,true,worker.short+' walks out with a huge, calm dog called Hammer, who sits at ringside and stares at the opponent all match without blinking.'],
+  ['w','dog',false,false,worker.short+' walks out with Hammer the dog. Hammer finds the raffle table.'],
+  ['f','clay_belt',false,false,opponent.short+' is walked out by the pottery class. The clay belt snaps in half on the ring steps.'],
+  ['w','badger',false,true,worker.short+' comes out as the leisure centre badger and tries to whip the head off. It is stuck.'],
+  ['w','timer',true,true,worker.short+' sets a big sand timer on the apron.']
+ ]){
+  const data=JSON.parse(JSON.stringify(baseline));data.sheet.flags={...data.sheet.flags,entranceStunt:{side,ok,line}};data.sheet.entrance=[line];
+  const m=play(create(data,12171));
+  assert.equal(m.entranceProps[side].kind,kind);
+  assert.equal(m.entranceProps[side].ok,ok);
+  assert.equal(m.entranceProps[side].persist,persist);
+  assert.deepEqual(m.graph.events,normal.graph.events);
+  assert.equal(m.final.finishRoute,normal.final.finishRoute);
+ }
+ const legacy=JSON.parse(JSON.stringify(baseline));legacy.sheet.entrance=[worker.short+' walks out holding a length of chain and does nothing with it.'];
+ assert.equal(create(legacy).entranceProps.w.kind,'chain');
+}
+
+// Scripted entrance outcomes are staged on the correct side, without new RNG.
+{
+ const baseline=signed('story',8,'win_clean','scripted-entrance-baseline'),normal=play(create(baseline,12171));
+ for(const [side,kind,ok,line] of [
+  ['w','rope_descent',true,worker.short+' slides down the PE climbing rope from the balcony and lands in a perfect roll at ringside.'],
+  ['f','abseil',false,opponent.short+' gets halfway down the climbing wall and the rope locks.'],
+  ['w','encore',false,worker.short+' enters, bows grandly and exits to await an encore. Nobody calls for one.'],
+  ['f','diagonal',true,opponent.short+' cuts across the hall at exactly forty-one degrees.'],
+  ['w','scooter',false,worker.short+' enters on a mobility scooter. The battery gives out halfway down the aisle.'],
+  ['w','stars',true,worker.short+' walks out under a ceiling of colander stars.']
+ ]){
+  const data=JSON.parse(JSON.stringify(baseline));data.sheet.flags={...data.sheet.flags,entranceStunt:{side,ok,line}};data.sheet.entrance=[line];
+  const m=play(create(data,12171));
+  assert.equal(m.entranceScripts[side].kind,kind);
+  assert.equal(m.entranceScripts[side].ok,ok);
+  const cue=m.log.find(l=>l.text.includes(line));
+  assert.ok(cue&&cue.text.startsWith(side==='w'?'Here comes '+worker.name+'.':opponent.name+' comes out first.'));
+  assert.equal(m.log.filter(l=>l.text.includes(line)).length,1);
+  assert.deepEqual(m.graph.events,normal.graph.events);
+  assert.equal(m.final.finishRoute,normal.final.finishRoute);
+ }
+}
+
+// Promo consequences use the recorded attack and actual finish evidence.
+{
+ const data=signed('story',8,'win_clean','promo-contract-baseline');
+ data.promo={format:'ambush',opponentHurt:10,ambush:{attack:'hold',selfHurt:true},hook:'Backstage confrontation.'};
+ const m=play(create(data,12171));
+ assert.equal(m.promoContract.f,'arm');
+ assert.equal(m.promoContract.w,'wrist');
+ assert.ok(m.log.some(l=>l.promoCue?.kind==='ambush_sell'&&l.promoCue.side==='f'));
+ const mind=JSON.parse(JSON.stringify(data));mind.promo={format:'ambush',ambush:{attack:'stare'},hook:'A warning backstage.'};
+ const calm=play(create(mind,12171));
+ assert.equal(calm.promoContract.f,null);
+ assert.ok(calm.log.some(l=>l.promoCue?.kind==='wary'));
+ for(const type of ['win','clean','nocheat','counter','finisher']){
+  const vow=JSON.parse(JSON.stringify(data));vow.promo={hook:'A promise to the crowd.',promise:{type}};
+  const match=play(create(vow,12171)),verdict=match.log.find(l=>l.promoCue?.kind==='promise_verdict');
+  assert.ok(verdict);
+  assert.equal(verdict.promoCue.kept,root.OfficeOutcome.promiseVerdict({finish:vow.c.finish},match.final,type));
+ }
+}
+
+// Legacy choices record permission, not the result of the old seeded rehearsal.
+{
+ const data=signed('story',8,'win_dirty','legacy-local-lad');
+ data.sheet.flags={};data.sheet.decided=[{situation:'local_lad',id:'finish'},{situation:'lad_move',id:'yes'}];
+ const m=play(create(data,12171));
+ if(m.outcome==='booked')assert.equal(m.crowdIncidents.find(q=>q.role==='local_lad').actual,'point');
+ const checkpoint=JSON.parse(JSON.stringify(create(data,12171)));delete checkpoint.promoContract;delete checkpoint.gearPlan;delete checkpoint.ringPlan;delete checkpoint.entranceProps;delete checkpoint.entranceScripts;delete checkpoint.lightingPlan;
+ const restored=E.restore(checkpoint);assert.ok(restored.promoContract&&restored.gearPlan&&restored.ringPlan&&restored.entranceProps&&restored.entranceScripts&&restored.lightingPlan);
 }

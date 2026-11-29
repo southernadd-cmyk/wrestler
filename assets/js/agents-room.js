@@ -197,7 +197,7 @@
    no:'{W} blesses the front row with a watering can. A woman in a good coat is not pleased, and says so at length.'},
   slippery:{pitch:'A mate of mine can get us a smoke machine. Don’t ask where from. Cash only.',
    yes:'{W} emerges through a wall of smoke. It looks tremendous. Nobody asks where the machine came from.',
-   no:'{W} emerges through a wall of smoke. So does the fire alarm. The match starts eleven minutes late, in the car park, then moves back in.'}
+   no:'{W} emerges through a wall of smoke. So does the fire alarm. The hall is cleared and the match starts eleven minutes late, once the alarm is reset.'}
  };
  // The promoter's note for tonight. Honouring it constrains the match; ignoring it risks trust.
  const NOTES={
@@ -288,12 +288,16 @@
  }
  const pain=id=>(A[id].cost??1)+(A[id].risk?3:0)+(A[id].lift!==null?1:0);
  const appeal=(id,o)=>((o.learned||[]).includes(id)?6:0)+((D.PROFILES[o.id]?.signature||[]).includes(id)?4:0)+(A[id].styles?.includes(o.style)?1:0)+(A[id].crowd||0)*.4+(A[id].cost??1)*.3;
+ // The engine catalogue is the authority for booked results; the room only filters static eligibility.
+ function eligibleFinishRoutes(st){
+  return (MX.FINISH_ROUTES[st.finish]||[]).map(r=>r.id).filter(id=>!ROUTE_STATIC[id]||ROUTE_STATIC[id](st.w,st.f,st));
+ }
  // Three pitches for a slot: the performer's favourite, what the receiver would rather take,
  // and the road agent's sensible option.
  function pitches(st,slot,{allowAmbition=true}={}){
   const {w,f,seed}=st,S=SLOTS.find(x=>x.id===slot);
   if(slot==='finish'){
-   const all=(MX.FINISH_ROUTES[st.finish]||[]).map(r=>r.id).filter(id=>!ROUTE_STATIC[id]||ROUTE_STATIC[id](w,f,st));
+   const all=eligibleFinishRoutes(st);
    const wPick=all[1+Math.floor(rng(seed,'fin-w')*(all.length-1))]||all[0];
    const rest=all.filter(x=>x!==wPick&&x!==all[0]);
    const fPick=rest.length?pick(rest,seed,'fin-f'):null;
@@ -519,6 +523,7 @@
   if(mine&&rng(st.seed,'daft-own|'+X.id)<2/3)return mine;
   return pool[Math.floor(rng(st.seed,'daft-pool|'+X.id)*pool.length)]||DAFT.stoic;
  }
+ const knockPart=st=>st.thread?.part||({grand:'shoulder',gruff:'left knee',eager:'ankle',stoic:'lower back',precise:'shoulder',earnest:'neck',sermon:'left hamstring',slippery:'lower back'})[voice(st.w)]||'lower back';
  const SITUATIONS=[
   {id:'note',kind:'room',weight:3,when:x=>!!NOTES[x.st.promoter.id],
    open(st){const n=pick(NOTES[st.promoter.id],st.seed,'note');st.note={...n,honour:null};log(st,'agent','A note from '+st.promoter.voice+'. '+n.text);},
@@ -624,11 +629,11 @@
      sermon:'The flesh is weak. Specifically the left hamstring.',slippery:'I’ve got a bad back. I can get a note. A real one this time.'}),'objection');},
    title:'{W} is carrying a knock',ask:'What do you do about it?',
    options(st){
-    const a={spice:-1,crowd:-2},b={flags:{pushThrough:true},crowd:3,heat:2},c={flags:{pushThrough:true},moodW:-5};
+    const part=knockPart(st),a={spice:-1,crowd:-2,flags:{knockChoice:'around',knockPart:part},ban:['aerial','springboard','dive','lucha','superplex']},b={flags:{pushThrough:true,knockChoice:'sell',knockPart:part},crowd:3,heat:2},c={flags:{pushThrough:true,knockChoice:'fine',knockPart:part},moodW:-5};
     return [
      {id:'around',label:'“We’ll work around it.”',hint:'Nothing risky tonight.',fx:a,tags:tagsOf(st,a),run(st){log(st,'w',say(st,'accept',st.w,'hurt'));}},
      {id:'sell',label:'“Sell the injury in the match.”',hint:st.f.short+' goes after it and the crowd can see it is real.',fx:b,tags:tagsOf(st,b),run(st){log(st,'agent','Selling a real injury. Bold. Stupid, but bold.');}},
-     {id:'fine',label:'“You’re fine. Walk it off.”',hint:'Costs nothing. Fixes nothing. It may still hurt next time.',fx:c,tags:[...tagsOf(st,c),'Comes back next time'],run(st){log(st,'w',say(st,'grumble',st.w,'hurt'));carry(st,{sit:'still_hurting',sid:st.w.id});}}];}},
+     {id:'fine',label:'“You’re fine. Walk it off.”',hint:'Costs nothing. Fixes nothing. It may still hurt next time.',fx:c,tags:[...tagsOf(st,c),'Comes back next time'],run(st){log(st,'w',say(st,'grumble',st.w,'hurt'));carry(st,{sit:'still_hurting',sid:st.w.id,part:knockPart(st)});}}];}},
   {id:'daft',kind:'flavour',weight:3,when:()=>true,
    open(st){const score=x=>x.ego-(x.psych||50)*.4+rng(st.seed,'aob'+x.id)*30;st.daftSide=score(st.w)>=score(st.f)?'w':'f';
     log(st,'agent','Any other business? No? Good. Oh. '+nameOf(st,st.daftSide)+' has a hand up.');st.daft=daftFor(st,who(st,st.daftSide));log(st,st.daftSide,st.daft.pitch);},
@@ -639,17 +644,17 @@
      {id:'no',label:'“Absolutely not.”',hint:'Firm. Sensible. Possibly a shame.',fx:no,tags:tagsOf(st,no),run(st){log(st,'agent','Thank God.');}},
      {id:'yes',label:'“Go on, then.”',hint:'It could bring the house down. It could also not.',tags:['Gamble',X.short+' ▲','Crowd ▲ or ▼'],
       run(st){st.mood[s]+=5;const ok=rng(st.seed,'stunt')<.3+((X.mic||50)+(X.heat||40))/260;apply(st,{crowd:ok?4:-3,entrance:(ok?d.yes:d.no).replace(/\{W\}/g,X.short)});
-       st.stunt={side:s,ok};log(st,'agent','I’d like it minuted that I was against this.');}},
+       st.stunt={side:s,ok};st.flags.entranceStunt={side:s,ok,line:st.entrance.at(-1)};log(st,'agent','I’d like it minuted that I was against this.');}},
      {id:'later',label:'“Ask me again when you’re main-eventing.”',hint:'A no that sounds like a maybe.',fx:later,tags:tagsOf(st,later),run(st){log(st,s,pick(['I’m holding you to that.','So that’s not a no.','Main event. Right. Noted.'],st.seed,'later'));}}];}},
   {id:'gear',kind:'flavour',weight:1.5,when:()=>true,
    open(st){log(st,'w','Small problem. My gear is in Rotherham.');log(st,'agent','I don’t know why it’s in Rotherham either. I’ve stopped asking.');},
    title:'{W}’s gear is in Rotherham',ask:'What does {W} wrestle in?',
    options(st){
-    const b={crowd:-2,rep:-1,entrance:'{W} comes out in a tracksuit, like a PE teacher who has finally had enough.'},c={cash:-30,crowd:1,entrance:'{W} comes out in aquamarine swimming trunks from the leisure centre vending machine. Nobody mentions it. Everybody is thinking it.'};
+    const b={crowd:-2,rep:-1,flags:{gearChoice:'tracksuit'},entrance:'{W} comes out in a tracksuit, like a PE teacher who has finally had enough.'},c={cash:-30,crowd:1,flags:{gearChoice:'shop'},entrance:'{W} comes out in aquamarine swimming trunks from the leisure centre vending machine. Nobody mentions it. Everybody is thinking it.'};
     return [
      {id:'borrow',label:'“Borrow {F}’s spare.”',hint:'It will have '+st.f.short+'’s name across the back.',tags:['Gamble','Crowd ▲ or ▼'],
-      run(st){if(rng(st.seed,'gear')<.5)apply(st,{crowd:3,entrance:'{W} comes out in {F}’s spare gear. It says {F} across the back. The crowd think this is the funniest thing they have ever seen.'});
-       else apply(st,{crowd:-2,moodF:-2,entrance:'{W} comes out in {F}’s spare gear, which is two sizes too small. It is a long walk to the ring.'});log(st,'f',say(st,'grumble',st.f,'gear'));}},
+      run(st){if(rng(st.seed,'gear')<.5)apply(st,{crowd:3,flags:{gearChoice:'borrow'},entrance:'{W} comes out in {F}’s spare gear. It says {F} across the back. The crowd think this is the funniest thing they have ever seen.'});
+       else apply(st,{crowd:-2,moodF:-2,flags:{gearChoice:'borrow_tight'},entrance:'{W} comes out in {F}’s spare gear, which is two sizes too small. It is a long walk to the ring.'});log(st,'f',say(st,'grumble',st.f,'gear'));}},
      {id:'tracksuit',label:'“Tracksuit.”',hint:'Free. Looks it.',fx:b,tags:tagsOf(st,b),run(st){log(st,'w',say(st,'accept',st.w,'gear'));}},
      {id:'shop',label:'“'+AGENT+', find a shop.”',hint:'£30, and no guarantees about colour.',fx:c,tags:tagsOf(st,c),run(st){log(st,'agent','I’ve been to the leisure centre. I’m not going to describe them. You’ll see.');}}];}},
   {id:'late',kind:'flavour',weight:1.5,when:()=>true,
@@ -775,33 +780,33 @@
    open(st){log(st,'agent','One thing about the ring. The north-east corner is soft. I put my foot through it at four o’clock.');},
    title:'The ring has a soft corner',ask:'What do you tell them?',
    options(st){
-    const a={ban:['corner'],banIds:['corner_whip','corner_strikes','corner_push','corner_charge','top_follow']},c={trust:-1};
+    const a={ban:['corner'],banIds:['corner_whip','corner_strikes','corner_push','corner_charge','top_follow'],flags:{softCorner:'avoid'}},c={trust:-1,flags:{softCorner:'fixed'}};
     return [
      {id:'avoid',label:'“Stay out of that corner.”',hint:'No corner work tonight.',fx:a,tags:[...tagsOf(st,a),'Safer'],run(st){log(st,'agent','I’ve put a cone on it. The cone is also sinking.');}},
      {id:'hold',label:'“It’ll hold.”',hint:'It holds about three times in five.',tags:['Gamble','Crowd ▼ if it goes'],
-      run(st){if(rng(st.seed,'corner')>=.6)apply(st,{crowd:-3,entrance:'During the ring introductions the north-east corner gives way with a noise like a wardrobe falling downstairs.'});log(st,'agent','On your head be it. Or, more likely, theirs.');}},
+      run(st){if(rng(st.seed,'corner')>=.6)apply(st,{crowd:-3,flags:{softCorner:'collapse'}});else apply(st,{flags:{softCorner:'holds'}});log(st,'agent','On your head be it. Or, more likely, theirs.');}},
      {id:'fix',label:'“Tell {PF} to fix the ring.”',hint:'It gets fixed. It gets remembered.',fx:c,tags:tagsOf(st,c),run(st){log(st,'agent',st.promoter.voice+' has sent a man with a hammer. He seems to be enjoying himself.');}}];}},
   {id:'ropes',kind:'flavour',weight:1.5,when:()=>true,
    open(st){log(st,'agent','The top rope’s gone slack. Somebody’s been drying a towel on it.');},
    title:'The top rope is slack',ask:'What do you do?',
    options(st){
     const flyer=['w','f'].find(s=>who(st,s).style==='Spectacle'),ban={ban:['springboard','rope','aerial','superplex'],banIds:['top_climb','springboard_rise','aerial_attack','top_follow']};
-    const a={...ban,...(flyer?{[flyer==='w'?'moodW':'moodF']:-4}:{})},c={spice:1};
+    const a={...ban,flags:{topRope:'ground'},...(flyer?{[flyer==='w'?'moodW':'moodF']:-4}:{})},c={spice:1,flags:{topRope:'carry_on'}};
     return [
      {id:'ground',label:'“Nobody goes near the ropes.”',hint:flyer?who(st,flyer).short+' will take this personally.':'A ground match tonight.',fx:a,tags:[...tagsOf(st,a),'Safer'],run(st){if(flyer)log(st,flyer,say(st,'grumble',who(st,flyer),'ropes'));else log(st,'agent','Sensible.');}},
      {id:'tighten',label:'“Tighten it, '+AGENT+'.”',hint:AGENT+' has a spanner and about a fifty per cent record.',tags:['Gamble','Limits the match if it fails'],
-      run(st){if(rng(st.seed,'ropes')<.5)log(st,'agent','Tight as a drum. I’ve surprised myself.');else{apply(st,{...ban,crowd:-1});log(st,'agent','I’ve made it worse. Nobody is to touch it. Or look at it.');}}},
+      run(st){if(rng(st.seed,'ropes')<.5){apply(st,{flags:{topRope:'fixed'}});log(st,'agent','Tight as a drum. I’ve surprised myself.');}else{apply(st,{...ban,crowd:-1,flags:{topRope:'failed'}});log(st,'agent','I’ve made it worse. Nobody is to touch it. Or look at it.');}}},
      {id:'carry_on',label:'“Carry on. They’re professionals.”',hint:'Some of them are.',fx:c,tags:tagsOf(st,c),run(st){log(st,'agent','I’ll have the kettle on for the paperwork.');}}];}},
   {id:'bell',kind:'flavour',weight:1,when:()=>true,
    open(st){log(st,'agent','The bell’s missing. The timekeeper is offering to hit a saucepan.');},
    title:'The bell is missing',ask:'What starts the match?',
    options(st){
-    const b={crowd:1},c={cash:-10,trust:1};
+    const b={crowd:1,flags:{ringBell:'shout'}},c={cash:-10,trust:1,flags:{ringBell:'normal'}};
     return [
      {id:'saucepan',label:'“Saucepan.”',hint:'It depends how the first one lands.',tags:['Gamble','Crowd ▲ or ▼'],
-      run(st){if(rng(st.seed,'bell')<.6)apply(st,{crowd:3,entrance:'The timekeeper strikes a saucepan with a wooden spoon. The crowd give it a standing ovation.'});
-       else apply(st,{crowd:-1,entrance:'The timekeeper strikes a saucepan. The handle comes off. The match begins anyway.'});log(st,'agent','It’s a good saucepan, to be fair.');}},
-     {id:'shout',label:'“Somebody just shout ‘ding’.”',hint:'Cheap and cheerful.',fx:{...b,entrance:'In the absence of a bell, the whole front row shouts “DING”.'},tags:tagsOf(st,b),run(st){log(st,'agent','I’ll do it. I’ve got the voice for it.');}},
+      run(st){if(rng(st.seed,'bell')<.6)apply(st,{crowd:3,flags:{ringBell:'saucepan'}});
+       else apply(st,{crowd:-1,flags:{ringBell:'broken_pan'}});log(st,'agent','It’s a good saucepan, to be fair.');}},
+     {id:'shout',label:'“Somebody just shout ‘ding’.”',hint:'Cheap and cheerful.',fx:b,tags:tagsOf(st,b),run(st){log(st,'agent','I’ll do it. I’ve got the voice for it.');}},
      {id:'find',label:'“Find the bell.”',hint:'A tenner to the caretaker.',fx:c,tags:tagsOf(st,c),run(st){log(st,'agent','It was in the kitchen. It’s been holding a door open since March.');}}];}},
   {id:'meat_tray',kind:'flavour',weight:1,when:()=>true,
    open(st){st.suspect=st.w.ego>=st.f.ego?'w':'f';log(st,'agent','The raffle prize was a meat tray. It’s gone. '+nameOf(st,st.suspect)+' is being very quiet.');},
@@ -822,41 +827,41 @@
    open(st){log(st,'agent','The usual referee has gone down with something. The stand-in is '+st.promoter.voice+'’s nephew. He has brought a whistle. Nobody has told him referees don’t use whistles.');},
    title:'There’s a stand-in referee',ask:'How much do you tell him?',
    options(st){
-    const a={minutes:-2,bonus:1},c={moodF:3,trust:-2};
+    const a={minutes:-2,bonus:1,flags:{ringRef:'brief'}},c={moodF:3,trust:-2,flags:{ringRef:'mate'}};
     return [
      {id:'brief',label:'“Sit him down and go through it.”',hint:'Two minutes off the match to teach him the finish.',fx:a,tags:tagsOf(st,a),run(st){log(st,'agent','He’s written it on his hand. Both hands. And a bit of his arm.');}},
-     {id:'trust',label:'“He’ll be fine.”',hint:'Costs nothing now.',tags:['Saves time','He may come back with questions'],run(st){log(st,'agent','He gave me a thumbs-up. He’s still holding the whistle.');chain(st,'ref_question');}},
+     {id:'trust',label:'“He’ll be fine.”',hint:'Costs nothing now.',fx:{flags:{ringRef:'trust'}},tags:['Saves time','He may come back with questions'],run(st){log(st,'agent','He gave me a thumbs-up. He’s still holding the whistle.');chain(st,'ref_question');}},
      {id:'mate',label:'“{F} knows a ref. Ring them.”',hint:st.f.short+' is pleased. The promoter pays for the new ref.',fx:c,tags:tagsOf(st,c),run(st){log(st,'f',say(st,'pleased',st.f,'ref'));}}];}},
   {id:'ref_question',kind:'match',weight:0,followup:true,when:()=>true,
    open(st){log(st,'agent','The stand-in’s back. He wants to know how many he counts to. And whether he’s allowed to join in.');},
    title:'The referee has a question',ask:'What do you tell him?',
    options(st){
-    const b={moodW:2},c={trust:-1,bonus:1};
+    const b={moodW:2,flags:{ringRef:'steer'}},c={trust:-1,bonus:1,flags:{ringRef:'timekeeper'}};
     return [
      {id:'three',label:'“Three. Just three.”',hint:'Simple. Probably enough.',tags:['Gamble','Crowd ▼ if he fluffs it'],
-      run(st){if(rng(st.seed,'refcount')<.6)log(st,'agent','Three. He’s practising on the tea urn.');else{apply(st,{crowd:-3});log(st,'agent','He counted to three, then four, then asked the front row if that was right.');}}},
+      run(st){if(rng(st.seed,'refcount')<.6){apply(st,{flags:{ringRef:'three'}});log(st,'agent','Three. He’s practising on the tea urn.');}else{apply(st,{crowd:-3,flags:{ringRef:'confused'}});log(st,'agent','He counted to three, then four, then asked the front row if that was right.');}}},
      {id:'steer',label:'“{W} steers him through it.”',hint:st.w.short+' calls it to him in the ring.',fx:b,tags:tagsOf(st,b),run(st){log(st,'w',say(st,'pleased',st.w,'ref'));}},
      {id:'timekeeper',label:'“Swap him with the timekeeper.”',hint:'The timekeeper has done it before. In 1983.',fx:c,tags:tagsOf(st,c),run(st){log(st,'agent','The timekeeper is seventy-one and has his own shirt. The nephew is doing the bell. He’s thrilled. He’s got the whistle as well.');}}];}},
   {id:'family',kind:'flavour',weight:1.5,when:()=>true,
    open(st){log(st,'agent',st.w.short+'’s family are in the front row. Their nan has brought a sign. It is spelled correctly, which is a first for this building.');},
    title:'{W}’s family are in',ask:'Does it change anything?',
    options(st){
-    const a={crowd:2,moodW:3},b={moodW:-2,bonus:1};
+    const a={crowd:2,moodW:3,flags:{crowdFamily:'wave'}},b={moodW:-2,bonus:1,flags:{crowdFamily:'focus'}};
     return [
      {id:'wave',label:'“Give them a wave on the way in.”',hint:'The front row warms up. So does '+st.w.short+'.',fx:a,tags:tagsOf(st,a),run(st){log(st,'w',say(st,'pleased',st.w,'family'));}},
      {id:'focus',label:'“Business as usual.”',hint:st.w.short+' keeps their head. Slightly sulky about it.',fx:b,tags:tagsOf(st,b),run(st){log(st,'w',say(st,'grumble',st.w,'family'));}},
      {id:'nan',label:'“Get Nan a seat by the timekeeper.”',hint:'Nan has opinions.',tags:['Gamble','Crowd ▲ or '+first(st)+' ▼'],
-      run(st){if(rng(st.seed,'nan')<.5){apply(st,{crowd:4});log(st,'agent','Nan hit '+st.f.short+' with the sign. Lightly. They’ll talk about it for weeks.');}
-       else{apply(st,{trust:-2,moodF:-2});log(st,'agent','Nan heckled the promoter. Specifically. By name.');}}}];}},
+      run(st){if(rng(st.seed,'nan')<.5){apply(st,{crowd:4,flags:{crowdFamily:'nan_tap'}});log(st,'agent','Nan wants a little comedy spot with '+st.f.short+' and her sign. They’ve agreed to play along.');}
+       else{apply(st,{trust:-2,moodF:-2,flags:{crowdFamily:'nan_heckle'}});log(st,'agent','Nan’s got a few words for the promoter. Specifically. By name.');}}}];}},
   {id:'filming',kind:'room',weight:2,when:()=>true,
    open(st){log(st,'agent','Someone in row two is filming the whole show on their phone. Landscape. With the flash on.');},
    title:'Someone’s filming',ask:'What do you do about it?',
    options(st){
-    const a={crowd:2,rep:1,moodF:-2},b={trust:1,crowd:-1};
+    const a={crowd:2,rep:1,moodF:-2,flags:{crowdFilming:'play'}},b={trust:1,crowd:-1,flags:{crowdFilming:'stop'}};
     return [
      {id:'play',label:'“Play to the camera.”',hint:'Free publicity. '+st.f.short+' hates being filmed from that side.',fx:a,tags:tagsOf(st,a),run(st){log(st,'agent','If it goes round the internet, I want it noted I was against it.');}},
      {id:'stop',label:'“Ask them to put it away.”',hint:'The promoter likes a tidy hall.',fx:b,tags:tagsOf(st,b),run(st){log(st,'agent','They’ve put it away. They’ve got a second phone.');}},
-     {id:'leave',label:'“Leave it.”',hint:'Nothing changes. Probably.',tags:['Nothing changes'],run(st){log(st,'agent','Fine. Nobody watches those anyway. Except everyone.');}}];}},
+     {id:'leave',label:'“Leave it.”',hint:'Nothing changes. Probably.',fx:{flags:{crowdFilming:'leave'}},tags:['Nothing changes'],run(st){log(st,'agent','Fine. Nobody watches those anyway. Except everyone.');}}];}},
   {id:'scout_rival',kind:'room',weight:2,when:()=>true,
    open(st){const m=D.STABLES[hash(st.seed+'|mgr')%D.STABLES.length];st.mgr={name:m.manager,team:m.name};
     log(st,'agent',m.manager+' from '+m.name+' is stood at the back with a notebook. They only come to these when they’re shopping.');},
@@ -882,7 +887,7 @@
    open(st){log(st,'agent',st.promoter.voice+' wants a local lad at ringside. He trains at the leisure centre on Thursdays. He is very keen.');},
    title:'The promoter’s local lad',ask:'What does he get to do?',
    options(st){
-    const a={trust:2},b={trust:3,crowd:2,moodF:-3},c={trust:-3,moodW:1,moodF:1};
+    const a={trust:2,flags:{crowdLocalLad:'ringside'}},b={trust:3,crowd:2,moodF:-3,flags:{crowdLocalLad:'point'}},c={trust:-3,moodW:1,moodF:1};
     return [
      {id:'ringside',label:'“He can sit at ringside.”',hint:'Harmless. Mostly.',fx:a,tags:tagsOf(st,a),run(st){log(st,'agent','He’s brought his own chair. And a cool box.');}},
      {id:'finish',label:'“Put him in the finish.”',hint:'The town loves it. '+st.f.short+' has to take a shot from him.',fx:b,tags:[...tagsOf(st,b),'He will want more'],run(st){log(st,'f',say(st,'grumble',st.f,'lad'));chain(st,'lad_move');}},
@@ -891,18 +896,18 @@
    open(st){log(st,'agent','The local lad has been practising. He wants to do a dropkick. He has never done a dropkick.');},
    title:'The local lad wants a dropkick',ask:'Does he get it?',
    options(st){
-    const b={crowd:1},c={trust:-1};
+    const b={crowd:1,flags:{crowdLocalLad:'shove'}},c={trust:-1,flags:{crowdLocalLad:'point'}};
     return [
      {id:'yes',label:'“Go on, then.”',hint:'Thirty seconds of chaos.',tags:['Gamble','Crowd ▲ or '+st.f.short+' ▼'],
-      run(st){if(rng(st.seed,'lad')<.45){apply(st,{crowd:5});log(st,'agent','He did it. Mostly with his shin. The place came unglued.');}
-       else{apply(st,{crowd:-2,moodF:-4});log(st,'agent','He landed on '+st.f.short+'. Not in a wrestling way.');}}},
+      run(st){if(rng(st.seed,'lad')<.45){apply(st,{crowd:5,flags:{crowdLocalLad:'dropkick'}});log(st,'agent','His rehearsal went well. We’ll put the dropkick in the layout.');}
+       else{apply(st,{crowd:-2,moodF:-4,flags:{crowdLocalLad:'missed'}});log(st,'agent','His rehearsal was a mess. We’ll work the miss into the spot.');}}},
      {id:'shove',label:'“He can give {F} a shove.”',hint:'Safe. Small. A shove.',fx:b,tags:tagsOf(st,b),run(st){log(st,'agent','A shove. He’s practising it on the curtain.');}},
      {id:'point',label:'“He points. That’s all.”',hint:'The promoter wanted more than a point.',fx:c,tags:tagsOf(st,c),run(st){log(st,'agent','He’ll point. He’s not happy about it. He’s pointing at me now.');}}];}},
   {id:'heckler',kind:'match',weight:2,when:()=>true,
    open(st){log(st,'agent','The man in the bobble hat is in again. Front row, by the bar. He has views on everyone, and he shares them.');},
    title:'The heckler is back',ask:'What do you do with him?',
    options(st){
-    const a={crowd:3,moodW:2},b={trust:-1,crowd:-1},c={moodW:-1};
+    const a={crowd:3,moodW:2,flags:{crowdHeckler:'work'}},b={trust:-1,crowd:-1,flags:{crowdHeckler:'move'}},c={moodW:-1,flags:{crowdHeckler:'ignore'}};
     return [
      {id:'use',label:'“Let {W} work him into the match.”',hint:'Cheap heat, real laughs. He may get ideas.',fx:a,tags:tagsOf(st,a),run(st){log(st,'w',say(st,'pleased',st.w,'heckler'));chain(st,'heckler_back');}},
      {id:'move',label:'“Get him moved.”',hint:'The promoter has to find him another seat.',fx:b,tags:tagsOf(st,b),run(st){log(st,'agent','He’s been moved two rows back. He’s louder now. Acoustics.');}},
@@ -911,16 +916,17 @@
    open(st){log(st,'agent','Bobble Hat has taken it personally. He’s asking if he can get in the ring “for a go”.');},
    title:'The heckler wants a go',ask:'Well?',
    options(st){
-    const a={crowd:-1},b={crowd:2,moodW:1},c={trust:-2};
+    const a={crowd:-1},b={crowd:2,moodW:1,flags:{crowdHeckler:'stare'}},c={trust:-2,flags:{crowdHecklerSecurity:true}};
     return [
      {id:'no',label:'“Absolutely not.”',hint:'He sulks. Loudly.',fx:a,tags:tagsOf(st,a),run(st){log(st,'agent','He’s sulking. Into a pint. Somebody else’s pint.');}},
-     {id:'stare',label:'“{W} stares him down after the bell.”',hint:'A look, not a fight.',fx:b,tags:tagsOf(st,b),run(st){log(st,'agent','The stare worked. He’s sat down. He’s also bought a '+st.w.short+' T-shirt.');}},
+     {id:'stare',label:'“{W} stares him down after the bell.”',hint:'A look, not a fight.',fx:b,tags:tagsOf(st,b),run(st){log(st,'agent','A stare-down after the match. No contact.');}},
+     {id:'bump',label:'“Give him a rehearsed bump.”',hint:'A staged comedy spot, only with a willing adult volunteer cleared by the road agent.',fx:{crowd:2,flags:{crowdHeckler:'bump'}},tags:['Planned crowd spot'],run(st){log(st,'agent','He’s agreed to a rehearsed fall after the opening bell. No real fight.');}},
      {id:'security',label:'“That’s security’s problem.”',hint:'The promoter is the security.',fx:c,tags:tagsOf(st,c),run(st){log(st,'agent',st.promoter.voice+' has had to stand next to him all night. That will be mentioned.');}}];}},
   {id:'same_gear',kind:'flavour',weight:1.5,when:()=>true,
    open(st){log(st,'agent','They’ve both turned up in the same colour. Same shade. The back row won’t know who’s winning.');},
    title:'They’re wearing the same colour',ask:'Who changes?',
    options(st){
-    const a={moodW:-3,moodF:1},b={moodF:-3,moodW:1},c={cash:-5,crowd:-1};
+    const a={moodW:-3,moodF:1,flags:{gearContrast:'w'}},b={moodF:-3,moodW:1,flags:{gearContrast:'f'}},c={cash:-5,crowd:-1,flags:{gearContrast:'tape'}};
     return [
      {id:'w',label:'“{W} changes.”',hint:st.w.short+' has a spare set. It is the old set.',fx:a,tags:tagsOf(st,a),run(st){log(st,'w',say(st,'grumble',st.w,'gear2'));}},
      {id:'f',label:'“{F} changes.”',hint:st.f.short+' was here first. Technically.',fx:b,tags:tagsOf(st,b),run(st){log(st,'f',say(st,'grumble',st.f,'gear2'));}},
@@ -959,7 +965,7 @@
    open(st){log(st,'agent','The lights keep dipping. The fuse box is in the ladies’ toilets and nobody wants to be the one who goes in.');},
    title:'The lights keep going',ask:'What do you do?',
    options(st){
-    const a={crowd:-1},b={cash:-10,crowd:2},c={minutes:-2,trust:1};
+    const a={crowd:-1,flags:{arenaPower:'on'}},b={cash:-10,crowd:2,flags:{arenaPower:'torches'}},c={minutes:-2,trust:1,flags:{arenaPower:'short'}};
     return [
      {id:'on',label:'“Carry on. It adds atmosphere.”',hint:'It adds darkness.',fx:a,tags:tagsOf(st,a),run(st){log(st,'agent','Atmosphere. Right. I’ll stand by the switch with a torch in my mouth.');}},
      {id:'torches',label:'“Buy every torch in the garage.”',hint:'£10 of torches. Torch-lit wrestling.',fx:b,tags:tagsOf(st,b),run(st){log(st,'agent','We’ve got eleven torches and a bike lamp. It looks like a film.');}},
@@ -1003,7 +1009,7 @@
    open(st){log(st,'agent',st.w.short+' is still carrying that knock from last time. The one you said to walk off. It has not been walked off.');},
    title:'{W}’s knock is worse',ask:'Now what?',
    options(st){
-    const a={spice:-1,crowd:-2,moodW:2},b={cash:-10,moodW:-1},c={flags:{pushThrough:true},morale:-5,moodW:-5};
+    const part=knockPart(st),a={spice:-1,crowd:-2,moodW:2,flags:{knockChoice:'rest',knockPart:part},ban:['aerial','springboard','dive','lucha','superplex']},b={cash:-10,moodW:-1,flags:{knockChoice:'strap',knockPart:part}},c={flags:{pushThrough:true,knockChoice:'again',knockPart:part},morale:-5,moodW:-5};
     return [
      {id:'rest',label:'“Nothing risky. Nothing at all.”',hint:'A careful match. Probably a flat one.',fx:a,tags:tagsOf(st,a),run(st){log(st,'w',say(st,'accept',st.w,'hurt2'));}},
      {id:'strap',label:'“Strap it and go.”',hint:'£10 of strapping from the chemist.',fx:b,tags:tagsOf(st,b),run(st){log(st,'agent','Strapped. It looks professional. It isn’t, but it looks it.');}},
@@ -1624,12 +1630,48 @@
    if(!pool.length)continue;
    const first=pool[0],soft=pool.slice().sort((a,b)=>pain(a)-pain(b)||a.localeCompare(b)).find(id=>id!==first);
    cards.push({by:side,owner:side,action:first,label:name(first),risk:!!A[first]?.risk});
-   if(soft)cards.push({by:'agent',owner:side,action:soft,label:name(soft),risk:!!A[soft]?.risk});
+   if(soft)cards.push({by:'agent',owner:side,action:soft,label:name(soft),risk:!!A[soft]?.risk,reason:'soft'});
   }
+  // Appended after the original cards so their positions stay stable: a move that
+  // builds the agreed damage finish, then one from a family not yet on offer.
+  // Earlier objectives' finish picks are skipped so the plan varies its damage moves.
+  const taken=new Set();
+  for(const prior of structureSlots(st)){
+   if(prior===obj||prior.id===obj.id)break;
+   for(const side of prior.actor==='either'?['w','f']:[prior.actor]){
+    const ids=structureFinishPool(st,prior,side),id=ids.find(x=>!taken.has(x))||ids[0];if(id)taken.add(id);
+   }
+  }
+  for(const side of permitted){
+   const ids=structureFinishPool(st,obj,side).filter(id=>!cards.some(c=>c.owner===side&&c.action===id));
+   const finish=ids.find(id=>!taken.has(id))||ids[0];
+   if(finish)cards.push({by:'agent',owner:side,action:finish,label:name(finish),risk:!!A[finish].risk,reason:'finish'});
+  }
+  const lead=obj.actor==='either'?st.structure.roles.lead:obj.actor;
+  const shown=new Set(cards.map(c=>A[c.action]?.family).filter(Boolean));
+  const variety=structurePool(st,obj,lead).find(id=>A[id].name&&A[id].family&&!shown.has(A[id].family)&&!cards.some(c=>c.action===id));
+  if(variety)cards.push({by:'agent',owner:lead,action:variety,label:name(variety),risk:!!A[variety].risk,reason:'variety'});
   const used=new Set();
   return cards.filter(c=>{
    const k=c.owner+'|'+c.action;if(used.has(k))return false;used.add(k);return true;
   });
+ }
+ // Focused-damage moves the objective's director would recognise, for the side that must
+ // build a limb, submission or injury finish. These bypass the "impact" crowd/cost floor:
+ // a backbreaker that works the back is a fair way to dominate when the finish needs it.
+ function structureFinishPool(st,obj,owner){
+  const route=routeOf(st);
+  if(finishBeneficiary(route)!==owner||(obj.actor!=='either'&&obj.actor!==owner))return [];
+  const o=who(st,owner),r=who(st,other(owner)),cutoff=Math.min(.98,obj.window[1]+.08);
+  const careful=['technical_exchange','callback','opening_advantage'].includes(obj.intent);
+  return FOCUS_IDS().filter(id=>{
+   const n=A[id];
+   if(typeof n.after!=='number'||n.after>cutoff||!finishWork(st,route,owner,id)||!legal(id,o,r)||banned(st,id)||
+     !P.DIRECTOR.compatibleCall(obj,id,owner))return false;
+   if(obj.intent!=='shortcut'&&DIRTY_NAME.test((n.name||id).toLowerCase()))return false;
+   if(careful&&n.risk)return false;
+   return (n.cost??1)>=0;
+  }).sort(rankFinish(st,o));
  }
  // MP5A: read-only evidence contract for a single existing called spot.
  // The room owns eligibility; fuzzy consumers cannot invent a legal card.
@@ -2043,7 +2085,9 @@
     who:c.by==='agent'?AGENT:nameOf(st,c.by),risk:!!c.risk,contribution:finishContribution(st,st.lockRoute||st.board.finish?.route,c),
     selected:!!cur&&cur.action===c.action&&cur.owner===c.owner,
     tags:[...(c.by==='agent'?['Dennis’s suggestion']:['Wrestler’s suggestion']),
-     ...(c.risk?['High risk']:[]),...(supportsFinish(st,st.board.finish?.route,c)?['May support the finish']:[])]
+     ...(c.by==='agent'&&obj.actor==='either'?[nameOf(st,c.owner)+' does it']:[]),
+     ...(c.risk?['High risk']:[]),...(supportsFinish(st,routeOf(st),c)?['May support the finish']:[]),
+     ...cardReasons(st,c.by!=='agent'&&!c.reason?{...c,reason:'top'}:c)]
    }));
    cards.push({id:'objective_'+obj.id+'_open',label:'Call this objective in the ring',by:'agent',who:AGENT,
     selected:!!cur?.open,risk:false,tags:['No named move commitment']});
@@ -2151,6 +2195,39 @@
  const winSideOf=st=>st.finish.startsWith('win')?'w':'f';
  const slotOwner=(S,c)=>S.id==='payoff'?c.owner:S.owner;
  const cardsFor=(st,slot)=>pitches(st,slot).filter(c=>c.action);
+ // The running-order board shows the three pitches plus up to two of Dennis's extras:
+ // a move that genuinely builds a damage finish on the right body part, and a different look.
+ // Backstage situations keep reading the plain pitches through cardsFor.
+ // Extras offered in earlier slots are not repeated later, so Dennis's pencil marks
+ // build the finish with different moves rather than the same one three times.
+ function boardCards(st,slot){
+  const taken=new Set();
+  for(const S of SPINE){
+   const cards=slotCards(st,S.id,taken);
+   if(S.id===slot)return cards;
+   for(const c of cards)if(c.reason)taken.add(c.action);
+  }
+  return cardsFor(st,slot);
+ }
+ function slotCards(st,slot,taken){
+  const base=cardsFor(st,slot),S=SLOTS.find(x=>x.id===slot),route=routeOf(st),lim=LIMIT[slot];
+  const out=base.slice(),seen=new Set(base.map(c=>c.action));
+  const fits=(id,o,r)=>{const n=A[id];return !!n?.name&&!n.blockOf&&!n.counterOf&&!seen.has(id)&&typeof n.after==='number'&&n.after<=lim&&!n.nearfall&&(slot==='payoff'||!n.risk)&&(n.cost??1)>-1&&
+   (slot==='payoff'||slot==='pressure'||n.requires==='standing')&&legal(id,o,r)&&!banned(st,id);};
+  const fresh=ids=>ids.find(id=>!taken.has(id));
+  const ben=finishBeneficiary(route);
+  if(ben&&(slot==='payoff'||S.owner===ben)){
+   const o=who(st,ben),r=who(st,other(ben));
+   const id=fresh(FOCUS_IDS().filter(id=>finishWork(st,route,ben,id)&&fits(id,o,r)).sort(rankFinish(st,o)));
+   if(id){out.push({by:'agent',owner:ben,action:id,slot,label:name(id),risk:!!A[id].risk,reason:'finish'});seen.add(id);}
+  }
+  const side=slot==='payoff'?winSideOf(st):S.owner,o=who(st,side),r=who(st,other(side));
+  const fams=new Set(out.map(c=>A[c.action]?.family).filter(Boolean));
+  const v=fresh(pool(slot,o,r).filter(id=>fits(id,o,r)&&!fams.has(A[id].family))
+   .sort((a,b)=>Number(!!A[a].risk)-Number(!!A[b].risk)||(A[b].crowd||0)-(A[a].crowd||0)||appeal(b,o)-appeal(a,o)||a.localeCompare(b)));
+  if(v)out.push({by:'agent',owner:side,action:v,slot,label:name(v),risk:!!A[v].risk,reason:'variety'});
+  return out;
+ }
  // Anything ruled out tonight: the ring, the promoter's note (if promised) or "nothing risky".
  function banned(st,id){
   const n=A[id];if(!n||id==='scheduled_nearfall')return false;
@@ -2159,12 +2236,43 @@
   if(N&&((N.banIds||[]).includes(id)||(n.family&&(N.ban||[]).includes(n.family))))return true;
   return st.spice<0&&!!n.risk;
  }
+ // The finish the board is currently built around: a negotiated lock wins over the pencilled pick.
+ const routeOf=st=>st.lockRoute||st.board?.finish?.route||null;
+ // The opponent's worked limb is deterministic in match-graph.js (targets.f), keyed on OUR style.
+ const limbTarget=st=>st.w.style==='Technical'?'arm':st.w.style==='Spectacle'?'leg':st.w.style==='Brawl'?'ribs':'back';
+ const LIMB_WORDS={arm:'shoulder',leg:'left knee',ribs:'ribs',back:'lower back'};
+ // Who has to do the focused damage for a damage finish: us for the limb, them for a tap or a bad wheel.
+ const finishBeneficiary=route=>route==='limb_finish'?'w':['submission_defeat','injury_gives'].includes(route)?'f':null;
+ let focusIds=null;
+ const FOCUS_IDS=()=>focusIds??=Object.keys(A).filter(id=>{const n=A[id];return !!n.name&&n.focus>0&&!n.reverse&&!n.nearfall&&!n.blockOf&&!n.counterOf;});
+ // A move that would actually count toward the agreed damage finish, on the right body part.
+ function finishWork(st,route,owner,id){
+  const n=A[id];
+  if(!n||!(n.focus>0)||n.reverse||finishBeneficiary(route)!==owner)return false;
+  return route!=='limb_finish'||!n.part||n.part===limbTarget(st);
+ }
+ const rankFinish=(st,o)=>(a,b)=>{
+  const t=limbTarget(st),sa=A[a].focus*2+(A[a].part===t?1:0)+appeal(a,o)*.2-(A[a].risk?3:0),sb=A[b].focus*2+(A[b].part===t?1:0)+appeal(b,o)*.2-(A[b].risk?3:0);
+  return sb-sa||a.localeCompare(b);
+ };
+ const DIRTY_NAME=/rake|bite|poke|hair.pull|referee|low.blow|faked.injury/;
+ // Why a card is on the board, in one or two words the player can act on.
+ function cardReasons(st,c){
+  const n=A[c.action],out=[];if(!n||!['w','f'].includes(c.owner))return out;
+  const o=who(st,c.owner),route=routeOf(st);
+  if(c.reason==='finish'||finishWork(st,route,c.owner,c.action))out.push(n.part?'Works the '+(LIMB_WORDS[n.part]||n.part):'Wears them down');
+  if((D.PROFILES[o.id]?.signature||[]).includes(c.action))out.push('Signature move');
+  if(c.reason==='variety')out.push('Different look');
+  if(c.reason==='soft')out.push('Least wear');
+  if(c.reason==='top')out.push('Best fit');
+  return out;
+ }
  // Read the called spots against the signed method, using actual graph metadata.
  // A compatible spot can help the build but cannot guarantee the physical condition.
  function supportsFinish(st,route,c){
   const n=c?.action&&A[c.action];
   if(!n||c.impossible||c.conflict||banned(st,c.action))return false;
-  if(route==='limb_finish')return c.owner==='w'&&n.focus>0&&!n.reverse;
+  if(route==='limb_finish')return finishWork(st,route,c.owner,c.action);
   if(route==='submission_defeat'||route==='injury_gives')return c.owner==='f'&&n.focus>0&&!n.reverse;
   if(route==='reversal_finisher')return c.owner==='w'&&!!n.reverse;
   if(route==='finisher_reversed')return c.owner==='f'&&!!n.reverse;
@@ -2177,12 +2285,25 @@
   if(['limb_finish','submission_defeat','injury_gives'].includes(route)){
    const n=A[c.action];
    // The opponent's target is deterministic in match-graph.js. Do not count off-target work.
-   const target=st.w.style==='Technical'?'arm':st.w.style==='Spectacle'?'leg':st.w.style==='Brawl'?'ribs':'back';
+   const target=limbTarget(st);
    if(route==='limb_finish'&&n.part&&n.part!==target)return 0;
    return n.focus||0;
   }
   if(['reversal_finisher','finisher_reversed'].includes(route))return 1;
   return 0;
+ }
+ // Optimistic capacity of the visible board, on one body part at a time.
+ function finishReach(st,route){
+  const metric=finishMetric(route);
+  if(!metric||metric.unit!=='focused damage'||st.lockRoute)return false;
+  const saved=st.board.finish;
+  try{
+   st.board.finish={route};
+   const rows=st.structurePlanning?structureSlots(st).map(obj=>structureCards(st,obj)):SPINE.map(S=>boardCards(st,S.id));
+   const parts=route==='limb_finish'?[limbTarget(st)]:Object.keys(LIMB_WORDS);
+   const best=Math.max(0,...parts.map(part=>rows.reduce((total,row)=>total+Math.max(0,...row.filter(c=>!A[c.action]?.part||A[c.action].part===part).map(c=>finishContribution(st,route,c))),0)));
+   return best<metric.required;
+  }finally{if(saved===undefined)delete st.board.finish;else st.board.finish=saved;}
  }
  function finishMetric(route){
   if(['limb_finish','submission_defeat','injury_gives'].includes(route))return {unit:'focused damage',required:route==='injury_gives'?3:4};
@@ -2222,7 +2343,7 @@
     const byPart={};
     for(const c of entries){const part=A[c.action].part;if(part)byPart[part]=(byPart[part]||0)+finishContribution(st,route,c);}
     const parts=Object.entries(byPart).sort((a,b)=>b[1]-a[1]);
-    const target=route==='limb_finish'?(st.w.style==='Technical'?'arm':st.w.style==='Spectacle'?'leg':st.w.style==='Brawl'?'ribs':'back'):null;
+    const target=route==='limb_finish'?limbTarget(st):null;
     preparation={...metric,planned:generic+(target?(byPart[target]||0):(parts[0]?.[1]||0)),target:target||parts[0]?.[0]||null,estimated:!target,mixed:parts.length>1};
    }else preparation={...metric,planned:entries.length};
   }
@@ -2240,7 +2361,7 @@
   const route=st.board.finish?.route,win=winSideOf(st);
   for(const S of SPINE){
    if(refresh&&(st.board[S.id]?.chosen||st.boardOpen?.[S.id]))continue;
-   const cards=cardsFor(st,S.id).filter(c=>!c.impossible&&!banned(st,c.action));
+   const cards=boardCards(st,S.id).filter(c=>!c.impossible&&!banned(st,c.action));
    const set=cards.filter(c=>supportsFinish(st,route,c));
    const original=S.id==='payoff'?(cards.find(k=>k.by===win&&!k.risk)||cards.find(k=>k.by==='agent')):(cards.find(k=>k.by==='agent')||cards[0]);
    const c=set.find(x=>x.by==='agent')||set[0]||original;
@@ -2249,13 +2370,14 @@
  }
  function slotTags(st,S,c){
   const t=[],owner=slotOwner(S,c);
-  if(c.by==='agent')t.push(c.action==='scheduled_nearfall'?'Safer':'Middle of the road');
+  if(c.by==='agent'){if(!c.reason)t.push(c.action==='scheduled_nearfall'?'Safer':'Middle of the road');}
   else if(c.by===owner)t.push(nameOf(st,owner)+' ▲');
   else t.push(nameOf(st,c.by)+' ▲',nameOf(st,owner)+' ▼');
   if(S.id==='payoff'&&owner!=='either'&&owner!==winSideOf(st)&&['win_clean','lose_clean'].includes(st.finish))t.push('Then loses clean');
   if(c.risk)t.push('High risk');
   if(c.impossible)t.push('Will not work');
-  if(supportsFinish(st,st.board.finish?.route,c))t.push('Helps finish setup');
+  if(supportsFinish(st,routeOf(st),c))t.push('Helps finish setup');
+  t.push(...cardReasons(st,c));
   if(owner!=='either'&&(who(st,owner)?.learned||[]).includes(c.action))t.push('Learned in training');
   return t;
  }
@@ -2263,7 +2385,7 @@
   if(st.structurePlanning)return structureBoardView(st);
   return SPINE.map(S=>{
    const cur=st.board[S.id];
-   const cards=cardsFor(st,S.id).map((c,i)=>({id:'slot_'+S.id+'_'+i,label:c.label,by:c.by,who:c.by==='agent'?AGENT:nameOf(st,c.by),
+   const cards=boardCards(st,S.id).map((c,i)=>({id:'slot_'+S.id+'_'+i,label:c.label,by:c.by,who:c.by==='agent'?AGENT:nameOf(st,c.by),
     selected:!!cur&&cur.action===c.action&&cur.owner===c.owner,risk:!!c.risk,impossible:!!c.impossible,contribution:finishContribution(st,st.lockRoute||st.board.finish?.route,c),tags:slotTags(st,S,c)}));
    cards.push({id:'slot_'+S.id+'_open',label:'Leave open',who:AGENT,selected:!cur?.action,tags:[]});
    return {slot:S.id,name:S.name,ask:fmt(st,S.ask.replace(/\{O\}/g,S.owner==='f'?'{F}':'{W}')),cards,current:cur?.label||null,actor:cur?.owner||S.owner,contribution:finishContribution(st,st.lockRoute||st.board.finish?.route,cur),window:st.base?.nodes?.find(n=>n.id===S.id)?.window};
@@ -2280,7 +2402,7 @@
   }
   for(const S of SPINE){
    const b=st.board[S.id];if(!b||!banned(st,b.action))continue;
-   const alt=cardsFor(st,S.id).find(c=>c.action!==b.action&&!c.impossible&&!banned(st,c.action)&&(S.id==='payoff'||c.owner===b.owner));
+   const alt=boardCards(st,S.id).find(c=>c.action!==b.action&&!c.impossible&&!banned(st,c.action)&&(S.id==='payoff'||c.owner===b.owner));
    if(alt){
     st.board[S.id]={by:'agent',owner:alt.owner,action:alt.action,label:alt.label};
     log(st,'agent','That rules out the '+b.label+'. '+(alt.action==='scheduled_nearfall'?'The big spot becomes a run of near falls.':nameOf(st,alt.owner)+' does the '+alt.label+' instead.'));
@@ -2391,7 +2513,14 @@
  }
  const current=st=>st.stage==='scene'?SITUATIONS.find(s=>s.id===st.queue[st.at]):null;
  function finishCards(st){
-  return pitches(st,'finish').map(c=>{
+  const pitched=pitches(st,'finish');
+  // Preserve the original pitch order and indices for existing saves. Additional methods
+  // are manager choices, not invented wrestler pitches. Stipulations whose terminal
+  // route is currently overridden retain their existing menu until the engine supports them.
+  const override=['submission','nodq','anywhere'].includes(st.contract?.stip);
+  const extra=override?[]:eligibleFinishRoutes(st).filter(route=>!pitched.some(c=>c.route===route))
+   .map(route=>({by:'agent',additional:true,route,slot:'finish',owner:'either',label:ROUTE_NAME[route]||route}));
+  return [...pitched,...extra].map(c=>{
    const r=c.route,hate=[];
    if(st.finish==='lose_clean'&&r==='submission_defeat'&&st.w.ego>=65)hate.push('w');
    if(st.finish==='lose_protected'&&r==='injury_gives'&&st.w.ego>=72)hate.push('w');
@@ -2412,8 +2541,8 @@
   if(st.stage==='board'){
    const out=st.lockRoute?[]:finishCards(st).map((c,i)=>({id:'route_'+i,label:c.label,
     hint:(ROUTE_CONDITION[c.route]||'No extra in-ring prerequisite.')+' The booked result does not change.',requirement:ROUTE_CONDITION[c.route]||null,
-    tags:[...(ROUTE_CONDITION[c.route]?['Conditional finish']:[]),...c.hate.map(side=>nameOf(st,side)+' objects')],
-    route:c.route,selected:st.board.finish?.route===c.route}));
+    tags:[...(c.additional?['Additional option']:c.by==='agent'?[AGENT+' recommends']:[]),...(ROUTE_CONDITION[c.route]?['Conditional finish']:[]),...c.hate.map(side=>nameOf(st,side)+' objects'),...(finishReach(st,c.route)?['Hard to set up in this layout']:[])],
+    route:c.route,selected:st.board.finish?.route===c.route,...(c.route==='limb_finish'?{target:LIMB_WORDS[limbTarget(st)]}:{})}));
    for(const r of boardView(st))for(const c of r.cards)out.push({id:c.id,label:c.label,hint:r.name+': '+c.who+'’s idea.',tags:c.tags,slot:r.slot,selected:c.selected});
    out.push({id:'board_ok',label:'Agree the running order',hint:'Then deal with whatever comes up.',tags:[]});
    return out;
@@ -2429,10 +2558,10 @@
   ];
   if(st.stage==='finish')return finishCards(st).map((c,i)=>{
    const condition=ROUTE_CONDITION[c.route];
-   const pitch=c.by==='agent'?AGENT+'’s suggestion.':who(st,c.by).short+'’s idea.';
+   const pitch=c.additional?'Another eligible finish.':c.by==='agent'?AGENT+'’s suggestion.':who(st,c.by).short+'’s idea.';
    return {id:'route_'+i,label:c.label,
     hint:pitch+(condition?' '+condition+' If it is not earned in the match, the road agent calls an audible.':''),
-    tags:[...c.hate.map(s=>who(st,s).short+' ▼'),...(condition?['Conditional method']:[]),'Fixes the result']};
+    tags:[...c.hate.map(s=>who(st,s).short+' ▼'),...(condition?['Conditional method']:[]),'Fixes the result'],route:c.route};
   });
   if(st.stage==='curtain')return Object.entries(D.TALKS).map(([id,t])=>({id:'talk_'+id,label:t.name,hint:t.blurb||'',tags:id==='money'?[st.w.short+' ▼','They will listen']:id==='fire'?['More risk','Crowd ▲']:id==='calm'?['Safer']:[]}));
   return [];
@@ -2532,7 +2661,7 @@
     log(st,'you','“'+S.name+': call it in the ring.”');log(st,'agent','Noted. Leave that one to the wrestlers.');
     st.decided.push({stage:'board',situation:S.id,id,label:o.label,tags:o.tags});return st;
    }
-   const c=cardsFor(st,S.id)[+m[2]];if(st.boardOpen)delete st.boardOpen[S.id];
+   const c=boardCards(st,S.id)[+m[2]];if(!c)return st;if(st.boardOpen)delete st.boardOpen[S.id];
    const current=st.board[S.id];
    if(current?.action===c.action&&current.owner===c.owner&&current.by===c.by){
     current.chosen=true;return st;
@@ -2619,7 +2748,7 @@
    n.actions=[b.action];n.owner=b.owner;
    const O=b.owner==='w'?w:b.owner==='f'?f:null;
    // Alternatives the same wrestler could reach for if the agreed move will not come.
-   n.backup=b.action==='scheduled_nearfall'?[]:cardsFor(st,n.id).filter(c=>c.action!==b.action&&!c.impossible&&c.owner===b.owner&&!banned(st,c.action)).map(c=>c.action).slice(0,2);
+   n.backup=b.action==='scheduled_nearfall'?[]:boardCards(st,n.id).filter(c=>c.action!==b.action&&!c.impossible&&c.owner===b.owner&&!banned(st,c.action)).map(c=>c.action).slice(0,2);
    if(n.id==='payoff'&&b.action!=='scheduled_nearfall')n.backup.push('scheduled_nearfall');
    n.title=n.id==='opening'?O.short+' gets the early edge with the '+b.label:n.id==='pressure'?O.short+' takes over with the '+b.label:
     n.id==='reversal'?O.short+' comes back with the '+b.label:O?O.short+' hits the '+b.label:'A run of near falls';
@@ -2857,7 +2986,7 @@
   const M=create0(o),stunt=o.sheet?.stunt,fx=o.sheet?.fx;
   if(stunt?.line){MX.note(M,stunt.line);M.crowd=clamp(M.crowd+(stunt.ok?4:-3),0,100);M.crowdStart=M.crowd;}
   // What was decided backstage walks out with them: the entrance, the mood of the room, the edge on the match.
-  for(const line of o.sheet?.entrance||[])MX.note(M,line);
+  for(const line of o.sheet?.entrance||[])if(!Object.values(M.entranceScripts||{}).some(q=>q.line===line)&&!/^(?:During the ring introductions the north-east corner gives way|The timekeeper strikes a saucepan|In the absence of a bell, the whole front row shouts)/.test(line))MX.note(M,line);
   if(fx?.crowd){M.crowd=clamp(M.crowd+fx.crowd,0,100);M.crowdStart=M.crowd;}
   if(fx?.bonus)M.bonus=(M.bonus||0)+fx.bonus;
   const sc=o.sheet?.story?.score||0;if(sc<0)M.sheetAdj=(M.sheetAdj||0)+sc*.12;

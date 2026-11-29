@@ -104,14 +104,14 @@
 
  // ---------------------------------------------------------------------------------------------
  // The night.
- const line=(M,at,text,kind='play',o={})=>{const l={t:Mx.fmt(at),text,kind,big:!!o.big,pause:o.pause||0,who:o.who!==undefined?o.who:['count','bell'].includes(kind)?null:'pbp'};if(o.ropeContact)l.ropeContact=o.ropeContact;M.queue.push(l);M.log.push(l);return l;};
+ const line=(M,at,text,kind='play',o={})=>{const l={t:Mx.fmt(at),text,kind,big:!!o.big,pause:o.pause||0,who:o.who!==undefined?o.who:['count','bell'].includes(kind)?null:'pbp'};if(o.ropeContact)l.ropeContact=o.ropeContact;if(o.stipCue)l.stipCue={...o.stipCue};M.queue.push(l);M.log.push(l);return l;};
  const originalCreate=Mx.create;
  Mx.create=function(o){
   const M=originalCreate.apply(this,arguments),k=o?.stip,S0=STIPS[k];
   if(!S0)return M;
   M.stip=k;M.riskMul*=S0.risk;M.fit+=S0.fit[M.w.style]||0;
   M.crowd=Math.min(95,M.crowd+S0.crowd+((o.feudHeat||0)>=40?3:0));M.crowdStart=M.crowd;M.crowdPeak=Math.max(M.crowdPeak,M.crowd);
-  line(M,0,S0.announce,'story',{who:'pbp'});
+  line(M,0,S0.announce,'story',{who:'pbp',stipCue:{kind:'rules',stip:k}});
   // The moments a stipulation brings, at points along the match clock.
   const won=String(o.finish||'').startsWith('win');
   M.stipSpots=k==='falls'?[{at:.42,kind:'fall',to:won?'f':'w'},{at:.7,kind:'fall',to:won?'w':'f'}]:
@@ -131,14 +131,15 @@
   s.done=true;const w=M.w,f=M.f,at=M.t;
   if(s.kind==='fall'){
    const A=s.to==='w'?w:f,B=s.to==='w'?f:w;M.stipScore[s.to]++;
-   line(M,at,`${A.short} catches ${B.short} with a sudden cradle!`,'play',{big:true,pause:1});
-   line(M,at,'ONE! TWO! THREE!','count',{big:true,pause:1});
-   line(M,at+2,`That’s a fall to ${A.short}. ${M.stipScore.w}–${M.stipScore.f}${M.stipScore.w===M.stipScore.f?'. All square, and one fall left.':'.'}`,'crowd',{big:true,pause:2});
+   line(M,at,`${A.short} catches ${B.short} with a sudden cradle!`,'play',{big:true,pause:1,stipCue:{kind:'fall_cradle',side:s.to}});
+   line(M,at,'ONE! TWO! THREE!','count',{big:true,pause:1,stipCue:{kind:'fall_count',side:s.to}});
+   line(M,at+2,`That’s a fall to ${A.short}. ${M.stipScore.w}–${M.stipScore.f}${M.stipScore.w===M.stipScore.f?'. All square, and one fall left.':'.'}`,'crowd',{big:true,pause:2,stipCue:{kind:'fall_score',side:s.to,score:{...M.stipScore}}});
    Mx.lift(M,5);M.bonus=(M.bonus||0)+3; // Successful falls are not near falls.
   }else{
    // The wrestler in control does the damage; whoever is ahead on momentum.
    const own=(M.mom||0)>=0,A=own?w:f,B=own?f:w,fn=SPOT[s.kind][M.stipSpots.indexOf(s)%2];
-   line(M,at,fn(A.short,B.short),'crowd',{big:true,pause:1});
+   const kind={nodq:['chair_hit','table_break'],anywhere:['crowd_cover','bar_cover'],submission:['submission_hold','submission_break']}[s.kind][M.stipSpots.indexOf(s)%2];
+   line(M,at,fn(A.short,B.short),'crowd',{big:true,pause:1,stipCue:{kind,side:own?'w':'f'}});
    Mx.lift(M,4);M.bonus=(M.bonus||0)+3;
    if(s.kind==='nodq'||s.kind==='anywhere'){if(own)M.fSt=Math.max(0,M.fSt-6);else M.wSt=Math.max(0,M.wSt-6);}
   }
@@ -222,13 +223,25 @@
     line(M,step().at,`One fall each. This one decides it.`,'story',{who:'colour'});
     const completed=run.call(this,M,w,f,step);
     M.stipScore[key.startsWith('win')?'w':'f']++;
-    line(M,M.t,`Final falls: ${M.stipScore.w}–${M.stipScore.f}.`,'story',{who:'colour'});
+    line(M,step().at,`Final falls: ${M.stipScore.w}–${M.stipScore.f}.`,'story',{who:'colour',stipCue:{kind:'final_score',score:{...M.stipScore}}});
     return completed;
    }
    const F=FINISH[k]?.[key];
    if(!F)return run.call(this,M,w,f,step);
    M.finishRoute=F[0];if(M.graph?.outcome)M.graph.outcome.route=F[0];
-   return F[1](M,w,f,step);
+   // Attach presentation to the lines actually emitted by the selected
+   // terminal route. No extra graph event, injury, or outcome is generated.
+   const start=M.log.length,side=key.startsWith('win')?'w':'f';
+   const finished=F[1](M,w,f,step);
+   const lines=M.log.slice(start),action=lines.find(l=>l.kind==='play');
+   const kind={submission:{win_clean:'submission_finish',win_dirty:'submission_leverage',lose_protected:'submission_passout',lose_clean:'submission_finish'},
+    nodq:{win_clean:'chair_finish',win_dirty:'chair_reverse',lose_protected:'chair_miss',lose_clean:'table_finish'},
+    anywhere:{win_clean:'stage_finish',win_dirty:'merch_finish',lose_protected:'aisle_finish',lose_clean:'bar_finish'}}[k][key];
+   if(action)action.stipCue={kind,side,finish:true};
+   const named=k==='submission'?['win_clean','lose_clean','lose_protected'].includes(key)&&!!(side==='w'?w:f).sub:['win_clean','lose_clean'].includes(key);
+   M.finishReceipt={v:1,finisher:named?side:null,route:F[0]};
+   for(const l of lines)if(l.kind==='count'&&k==='submission')l.stipCue={kind:'submission_end',side,passout:key==='lose_protected'};
+   return finished;
   };
  }
 

@@ -236,3 +236,99 @@ for(const kind of ['leveragePin','leverageHold','footBreak'])for(const face of [
  for(const leg of single?[body.legs[1]]:body.legs)assert.ok(Math.abs(leg[2].y-target)<.01,JSON.stringify({t,kind,size,face,actual:leg[2].y,target}));
  }
 }
+// Strike blocks and reversals show the strike that was attempted rather
+// than one shared punch: kicks are caught by the leg, arms by the wrist.
+{
+ const ACT=vm.runInContext('window.OfficeMatch.GRAPH.A',context),seen=new Set();
+ const frames=id=>rig.build(null,ACT[id]).seq.slice(1,-1);
+ for(const id of Object.keys(ACT).filter(id=>/^st_.*_(blk|rev)$/.test(id)))seen.add(JSON.stringify(frames(id).map(f=>[f.a.angles,f.contact,f.stage])));
+ assert.ok(seen.size>=12,'strike defences vary by attempted strike: '+seen.size);
+ assert.equal(frames('st_superkick_blk')[1].contact,'leg','blocked kick is caught by the leg');
+ assert.equal(frames('st_chop_blk')[1].contact,'wrist','blocked chop is caught by the arm');
+ const returned=frames('st_headbutt_rev').filter(f=>f.contact==='strike');
+ assert.equal(returned.length,1,'headbutt reversal has exactly one landed counter');
+ assert.equal(returned[0].owner,'d','headbutt reversal belongs to the defender');
+ assert.equal(returned[0].contactClip,'forearm','headbutt reversal answers with the canonical narrated forearm');
+}
+// Suplex, power and neck defences open on the attempted move's own setup.
+{
+ const ACT=vm.runInContext('window.OfficeMatch.GRAPH.A',context);
+ for(const fam of ['sx','pw','nk']){
+  const seen=new Set();
+  for(const id of Object.keys(ACT).filter(id=>id.startsWith(fam+'_')&&/_(blk|rev)$/.test(id))){const f=rig.build(null,ACT[id]).seq[1];seen.add(JSON.stringify([f.a,f.d,f.contact]));};
+  assert.ok(seen.size>=10,fam+' defences vary by attempted move: '+seen.size);
+ }
+ assert.match(rig.build(null,ACT.sx_german_blk).seq[1].stage,/german suplex/,'stage names the attempted move');
+}
+// Submission reversals start locked in the attempted hold.
+{
+ const ACT=vm.runInContext('window.OfficeMatch.GRAPH.A',context),seen=new Set();
+ for(const id of Object.keys(ACT).filter(id=>/^sm_.*_rev$/.test(id))){const f=rig.build(null,ACT[id]).seq[1];seen.add(JSON.stringify([f.a,f.d,f.contact]));}
+ assert.ok(seen.size>=20,'submission reversals vary by hold: '+seen.size);
+ assert.match(rig.build(null,ACT.sm_sharpshooter_rev).seq[1].stage,/^Caught in sharpshooter/i);
+}
+// Corner, running, lucha, ground, chain, sprawl, pin, comeback and heel defences open on the attempted move's own setup.
+{
+ const ACT=vm.runInContext('window.OfficeMatch.GRAPH.A',context);
+ for(const [fam,min] of [['cn',8],['rn',10],['lc',7],['gd',14],['ch',12],['pn',8],['fr',10],['hl',10]]){
+  const seen=new Set();
+  for(const id of Object.keys(ACT).filter(id=>id.startsWith(fam+'_')&&/_(blk|rev)$/.test(id))){const f=rig.build(null,ACT[id]).seq[1];seen.add(JSON.stringify([f.a,f.d,f.contact]));}
+  assert.ok(seen.size>=min,fam+' defences vary by attempted move: '+seen.size);
+ }
+ assert.match(rig.build(null,ACT.rn_spear_rev).seq[1].stage,/^Attempt spear/);
+ assert.match(rig.build(null,ACT.lc_tornillo_blk).seq[1].stage,/^Attempt tornillo/);
+ assert.match(rig.build(null,ACT.pn_schoolboy_rev).seq[1].stage,/^Attempt schoolboy/);
+ assert.match(rig.build(null,ACT.hl_hair_pull_rev).seq[1].stage,/^Attempt hair pull/);
+ // Setups out at the ropes, apron or floor keep the shared in-ring opening.
+ assert.doesNotMatch(rig.build(null,ACT.hl_distraction_apron_rev).seq[1].stage,/^Attempt/);
+}
+// Dive defences vary the run-up and plant by dive; outside setups name the move.
+{
+ const ACT=vm.runInContext('window.OfficeMatch.GRAPH.A',context);
+ for(const k of [1,2]){
+  const seen=new Set();
+  for(const id of Object.keys(ACT).filter(id=>/^dv_.*_(blk|rev)$/.test(id))){const f=rig.build(null,ACT[id]).seq[k];seen.add(JSON.stringify([f.a,f.d]));}
+  assert.ok(seen.size>=7,'dive defence frame '+k+' varies by dive: '+seen.size);
+ }
+ assert.match(rig.build(null,ACT.dv_plancha_rev).seq[2].stage,/^Plant for plancha/);
+ assert.match(rig.build(null,ACT.os_steps_rev).seq[2].stage,/^Prepare whip into the ring steps/);
+}
+// A live handover from far away (ropes, floor) gets time to cover the
+// distance rather than gliding into the next move's first key.
+{
+ const ACT=vm.runInContext('window.OfficeMatch.GRAPH.A',context);
+ for(const [from,to] of [['rp_skin_cat','clothesline'],['floor_brawl','os_steps_rev']]){
+  const prev=JSON.parse(JSON.stringify(rig.build(null,ACT[from]).seq.at(-1))),b=rig.build(ACT[from],ACT[to]),base=b.duration;
+  rig.handoverStart(b,prev,!!ACT[from].reverse);
+  const s0=b.seq[0],s1=b.seq[1],dist=Math.max(...['a','d'].map(k=>Math.hypot(s0[k].x-s1[k].x,s0[k].y-s1[k].y)));
+  assert.ok(b.duration>base,from+' -> '+to+' handover stretched');
+  assert.ok(dist/((s1.t-s0.t)*b.duration)<=.36,from+' -> '+to+' opening span speed '+dist);
+ }
+}
+// A facing change turns through a narrow profile rather than mirroring in
+// one frame: the body is narrowest at the switch and full width either side.
+{
+ const ACT=vm.runInContext('window.OfficeMatch.GRAPH.A',context);
+ const b=rig.build(null,ACT.shove_ropes),i=b.seq.findIndex((f,j)=>j&&f.a.face!==b.seq[j-1].a.face);
+ assert.ok(i>0,'shove_ropes has a facing change');
+ const t0=b.seq[i-1].t,t1=b.seq[i].t,width=u=>{const sk=rig.skeleton(rig.at(b,t0+(t1-t0)*u).a),xs=[sk.hip,sk.shoulder,sk.head,...sk.arms.flat(),...sk.legs.flat()].map(p=>p.x);return Math.max(...xs)-Math.min(...xs);};
+ assert.ok(width(.5)<width(0)*.5&&width(.5)<width(1)*.5,'turn narrows the body at the facing switch');
+ assert.ok(width(.25)>width(0)*.8,'turn is brief, not the whole span');
+}
+// The core suplexes read as different moves: no two average under 6 degrees
+// apart (pose angles, spacing, height and rotation sampled through the clip).
+{
+ const ACT=vm.runInContext('window.OfficeMatch.GRAPH.A',context);
+ const ids=['snap_suplex','sx_vertical','sx_delayed','sx_fisherman','sx_german','sx_german_release','sx_brainbuster'];
+ const vec=id=>{const b=rig.build(null,ACT[id]),v=[];for(let k=1;k<=8;k++){const f=rig.at(b,k/8);v.push(...f.a.angles,...f.d.angles,f.d.x-f.a.x,(f.a.z||0)*2,(f.d.z||0)*2,f.a.rot,f.d.rot);}return v;};
+ const V=ids.map(vec);
+ for(let i=0;i<ids.length;i++)for(let j=i+1;j<ids.length;j++){let s=0;for(let k=0;k<V[i].length;k++)s+=Math.abs(V[i][k]-V[j][k]);assert.ok(s/V[i].length>=6,ids[i]+' and '+ids[j]+' look alike: '+(s/V[i].length).toFixed(1));}
+}
+// Standing strikes that used to share one clip now differ.
+{
+ const ACT=vm.runInContext('window.OfficeMatch.GRAPH.A',context);
+ const vec=id=>{const b=rig.build(null,ACT[id]),v=[];for(let k=1;k<=8;k++){const f=rig.at(b,k/8);v.push(...f.a.angles,...f.d.angles,f.d.x-f.a.x,(f.a.z||0)*2,(f.d.z||0)*2,f.a.rot,f.d.rot);}return v;};
+ const apart=(x,y)=>{const a=vec(x),b=vec(y);let s=0;for(let k=0;k<a.length;k++)s+=Math.abs(a[k]-b[k]);return s/a.length;};
+ for(const [x,y,min=6] of [['st_leg_kick','st_side_kick',4],['st_side_kick','st_body_kick',4],['short_arm_lariat','st_ripcord',4],['rolling_elbow','st_rolling_koppu',4],['st_spinning_backfist','st_discus',6],['st_forearm','stiff_forearm'],['st_forearm','st_elbow_smash'],['stiff_forearm','st_elbow_smash'],['st_superkick','st_big_boot'],['st_roundhouse','st_spin_kick'],['st_mongolian','st_double_chop'],['st_chop','st_gut_punch']])
+  assert.ok(apart(x,y)>=min,x+' and '+y+' look alike: '+apart(x,y).toFixed(1));
+}

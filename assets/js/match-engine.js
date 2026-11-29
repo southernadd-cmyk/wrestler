@@ -360,7 +360,117 @@ function liveObedienceDelta(M,id){
  function startingStamina(worker,adjust=0){
   return clamp(100-(Number.isFinite(worker?.fatigue)?worker.fatigue:0)*.7+adjust);
  }
- function create(o){
+ // Gear and knock choices are presentation state, separate from new match injuries.
+function gearPlan(o){
+ const s=o.sheet,flags=s?.flags||{},choice=id=>s?.decided?.findLast(d=>d.situation===id)?.id,lines=s?.entrance||[];
+ const gear=flags.gearChoice||(lines.some(l=>l.includes('spare gear, which is two sizes too small'))?'borrow_tight':lines.some(l=>l.includes('spare gear. It says'))?'borrow':choice('gear'));
+ const knock=flags.knockChoice||choice('still_hurting')||choice('hurt');
+ const brown={};for(const side of ['w','f'])if(lines.some(l=>l.startsWith(o[side].short+' comes out in the brown trunks')))brown[side]=true;
+ return {gear:gear||null,contrast:flags.gearContrast||choice('same_gear')||null,knock:knock||null,part:flags.knockPart||(knock?'lower back':null),brown};
+}
+// Derive the visual prop from the signed, already-resolved entrance story.
+ // Legacy sheets use their recorded narration; no second random roll.
+ function entrancePropPlan(o){
+  const result={},flag=o.sheet?.flags?.entranceStunt;
+  const rules=[
+   ['jury',/bingo jury|women from the bingo/],['clock',/clocking-in machine/],
+   ['cards',/cue cards/],['clay_belt',/pottery class/],['bar_cart',/tiny bar|wheels the bar/],
+   ['bell',/rings the brass bell/],['stone',/huge round stone|carries the stone/],
+   ['masks',/little lucha masks|throws all thirty masks/],['mic',/takes the microphone/],
+   ['pawns',/eight pawns/],['spanner',/with a spanner|tightens the last turnbuckle/],
+   ['trainees',/five trainees|four trainees bump|blows the whistle/],['letter',/brown envelope/],
+   ['dog',/Hammer|night watchman’s (?:dog|Alsatian)/],['umbrella',/under (?:a black|the) umbrella/],
+   ['stopwatch',/steward times it|timekeeper.*splits|timekeeper calls forty-two/],
+   ['pallet',/pallet truck/],['hymn',/parish hymn board/],['pony',/Shetland pony/],
+   ['phone',/ringing phone/],['flint',/strikes flint|strikes the flint/],
+   ['static',/Van de Graaff generator/],['invoice',/itemised invoice/],['padlock',/pick(?:s)? a padlock|pick the padlock/],
+   ['bag',/kit bag|front doors from the car park/],['script',/tears a script|tear the script/],
+   ['pencil',/carpet-tube pencil/],['tellies',/wall of twelve (?:rescued|old) tellies/],
+   ['steps',/four trainees (?:carrying|with) the ring steps/],['compass',/compass bearing/],
+   ['lamp',/standard lamp/],['double',/double in (?:matching )?silver lapels/],
+   ['notice',/“Seized” notice/],['deck',/cut the deck|offers the deck/],
+   ['cushion',/velvet cushion/],['children',/bowing children|Saturday class’s guard/],
+   ['globe',/papier-mâché globe/],['whistle',/guard’s whistle|Last Train is delayed/],
+   ['foam',/adds the catalyst/],['hi_vis',/in hi-vis/],['boxes',/wall of (?:stacked cardboard )?boxes/],
+   ['choir',/community choir|Legion choir|three men from the Legion/],['witness',/witness from the bowls club/],
+   ['deckchair',/strapped into a deckchair/],['clapper',/clapperboard/],['scales',/bathroom scales/],
+   ['coat',/pinstripe coat|turn the coat inside out/],['skip_rope',/skips (?:rope|down the aisle)/],
+   ['scorecards',/scorecards read|front row holds up nine/],['clipboard',/clipboard/],
+   ['fairy',/fairy-light jacket|jacket of cyan fairy lights/],['timer',/sand timer/],['contract',/clause fourteen/],
+   ['gavel',/“All rise”/],['hod',/old hod|walks out with the hod/],['notebook',/little black notebook/],
+   ['stop_go',/stop-go board/],['flipchart',/flipchart/],['bugle',/Legion bugler/],
+   ['carpet',/red carpet/],['crier',/town crier/],['chair',/folding chair/],
+   ['ice',/bucket of ice/],['bmx',/nephew’s BMX/],['badger',/leisure centre badger/],
+   ['conga',/leads a conga|starts a conga/],['flask',/tartan flask/],['pigeon',/racing pigeon/],
+   ['standard',/Legion standard/],['measure',/builder’s tape|measures the ring/],
+   ['inspection',/stands for inspection/],['intro_card',/introduced from a typed card|hands over a typed introduction/],
+   ['banner',/niece’s homemade banner|burst through the banner/],['flapjacks',/flapjacks/],
+   ['handbell',/behind a (?:tolling|ringing) handbell/],['ladder',/preaches from a stepladder|climbs a stepladder/],
+   ['shirts',/lad flogs T-shirts|lad flogging T-shirts/],['litter',/on a litter/],
+   ['chain',/holding a length of chain|with a chain/],['scooter',/mobility scooter/],
+   ['diagram',/laminated diagram|attempts to show a slideshow/],['stickers',/hands out.*stickers/],
+   ['watering',/blesses the front row with a watering can/]
+  ];
+  const classify=(line,side,ok)=>{
+   const body=String(line).startsWith(o[side].short+' ')?String(line).slice(o[side].short.length+1):String(line);
+   const r=rules.find(([,re])=>re.test(body));if(!r)return;
+   const kind=r[0],failed=ok===false;
+   const persist=kind==='dog'?/sits at ringside/.test(line):kind==='pigeon'?/lighting rig/.test(line):['stone','flipchart','timer','cushion'].includes(kind)||kind==='notice'&&!failed||kind==='badger'&&/stuck/.test(line);
+   result[side]={kind,ok:ok??null,persist:!!persist,line};
+  };
+  if(flag?.line&&['w','f'].includes(flag.side))classify(flag.line,flag.side,flag.ok);
+  for(const line of o.sheet?.entrance||[]){const side=['w','f'].find(s=>line.startsWith(o[s].short+' '));if(side&&!result[side])classify(line,side,null);}
+  return result;
+ }
+// Choreography is derived from the signed story, never rerolled.
+function entranceScriptPlan(o,props){
+ const result={},flag=o.sheet?.flags?.entranceStunt;
+ const special=[
+  ['fire_doors',/fire doors as every car|walks in through the fire doors/],
+  ['rope_descent',/slides down the PE climbing rope|swings a leg over the balcony rail/],
+  ['sunrise',/caretaker eases the lights up|dimmer goes straight to full/],
+  ['encore',/enters, bows(?: grandly)? and exits/],
+  ['bell_intro',/steps through the curtain.*(?:ring of the bell|rings the bell)/],
+  ['phone_torches',/sky of phone torches|calls for phone torches/],
+  ['copy_walk',/perfect copy of the opponent’s entrance|copies the opponent’s entrance/],
+  ['wall_bars',/along the wall bars/],
+  ['silent_walk',/total silence under the full strip lights|asks for silence/],
+  ['foghorn',/foghorn/],['human_steps',/big lads(?:’ backs| and backflips|.*staircase)|staircase of crouched big lads/],
+  ['diagonal',/forty-one degrees/],['projector',/projector beam|single projector beam/],
+  ['orange_torches',/orange-wrapped torches|rookies’ torches/],
+  ['beat_lights',/flicks the lights bang on the beat|flickering lights/],
+  ['count_steps',/counts each step|thirty-eight counted steps/],
+  ['stars',/colander stars/],['abseil',/climbing wall/],
+  ['statues',/freezes every ten steps|freezes mid-aisle/],
+  ['blackout',/hall plunged into darkness|clicks their fingers and the hall goes black/],
+  ['handshakes',/shakes hands with the (?:entire )?front row/],
+  ['icecream',/ice cream van parked|enters to the van’s chime/],
+  ['crowd_entry',/stands up in row F|goes to stand up from row F/]
+ ];
+ const read=(side,line,ok)=>{
+  const rule=special.find(([,re])=>re.test(line)),prop=props[side];
+  if(!rule&&prop?.line!==line)return;
+  const failed=ok===false||ok==null&&/turns out|instead|nothing|stuck|wrong|fails|will not|does not|goes off|comes off|snaps|jams|mishears|stalls|nobody calls|cannot|halfway.*(?:locks|stops)|flickers/.test(line);
+  result[side]={kind:rule?.[0]||prop.kind,ok:ok??!failed,line};
+ };
+ if(flag?.line&&['w','f'].includes(flag.side))read(flag.side,flag.line,flag.ok);
+ for(const line of o.sheet?.entrance||[]){const side=['w','f'].find(s=>line.startsWith(o[s].short+' '));if(side&&!result[side])read(side,line,null);}
+ return result;
+}
+// Existing fatigue and crowd changes are already settled by the promo engine.
+// This plan carries their visible provenance without creating a second injury.
+function promoContractPlan(o){
+ const p=o.promo||{},a=p.ambush||{},decision=id=>o.sheet?.decided?.findLast(d=>d.situation===id)?.id;
+ const attack=a.attack||p.path?.[1]?.id,opponentHurt=p.format==='ambush'&&Number(p.opponentHurt)>0;
+ return {w: p.format==='ambush'?(a.selfHurt?'wrist':a.fought||p.brawl?'ribs':null):null,
+  f:opponentHurt?(attack==='hold'?'arm':'ribs'):null,
+  mind:p.format==='ambush'&&!opponentHurt&&attack==='stare',
+  style:p.style||null,promise:p.promise?.type||null,
+  scruples:decision('scruples')||null,protect:decision('protect')||null,
+  job:decision('wont_job')||null,rehearsal:decision('car_park')||null};
+}
+function create(o){
+ const gear=gearPlan(o);
  const r=mulberry(o.seed||Date.now());
  const w=o.w,f=o.f,p=o.p,plan=D.PLANS[o.plan.game]||D.PLANS.story,slot=D.SLOTS[o.slot]||D.SLOTS.mid;
  const ego=w.ego,talk=o.plan.talk||'none',leash=o.plan.leash||'script',prep=o.preparation||{};
@@ -387,7 +497,15 @@ function liveObedienceDelta(M,id){
   offered:{},decision:null,outcome:'booked',refused:false,
   adj:{trust:0,heat:0,morale:0,rep:0,purseMul:1,otherTrust:0,loyal:0},
   queue:[],log:[],done:false,hints:{},reaction:reactions,prep:prep};
+ M.lightingPlan=lightingPlan(o);
+ M.ringPlan=ringPlan(o);
+ M.gearPlan=gear;
+ M.entranceProps=entrancePropPlan(o);
+ M.entranceScripts=entranceScriptPlan(o,M.entranceProps);
+ M.promoContract=promoContractPlan(o);
  M.story=Psy.make(M);
+ if(gear.knock==='sell')M.story.target=gear.part==='left hamstring'?'left knee':gear.part;
+ if(gear.knock==='around'||gear.knock==='rest')M.riskMul*=.7;
  if(o.sheet?.signed)M.sheet=JSON.parse(JSON.stringify(o.sheet));
  Graph.init(M);
  root.OfficeSheets?.DIRECTOR?.init(M);
@@ -573,19 +691,211 @@ function simulate(M){
  if(M.stage==='entrance')return entrances(M);
  if(M.stage==='finish')return finish(M);
  if(M.stage==='over'){M.done=true;return}
+ if(M.stage==='live'&&!M.crowdOpeningDone){M.crowdOpeningDone=true;if(crowdOpening(M))return;}
+ if(M.stage==='live'&&lightingLive(M))return;
  tick(M);
+}
+// Signed backstage choices are staged incidents, not graph moves or
+// additional competitors. No new RNG draw or change to the booked winner.
+function crowdPlan(M){
+ const s=M.o.sheet,flags={...s?.flags},decisions=s?.decided||[];
+ // Older signed sheets already contain the player's choices.
+ const choice=id=>decisions.findLast(d=>d.situation===id)?.id;
+ if(!flags.crowdHeckler){
+  const h=choice('heckler'),follow=choice('heckler_back');
+  if(h==='use')flags.crowdHeckler=follow==='stare'?'stare':follow==='bump'?'bump':'work';
+  else if(h==='move'||h==='ignore')flags.crowdHeckler=h;
+ }
+ if(choice('heckler_back')==='security')flags.crowdHecklerSecurity=true;
+ // Old signed sheets cannot distinguish the two seeded Nan outcomes.
+ // Preserve the ringside seat without inventing a hit or a heckle.
+ if(!flags.crowdFamily){const f=choice('family');if(f)flags.crowdFamily=f==='nan'?'nan_seated':f;}
+ if(!flags.crowdFilming)flags.crowdFilming=choice('filming');
+ if(!flags.crowdLocalLad){
+  const local=choice('local_lad'),move=choice('lad_move');
+  if(local==='ringside')flags.crowdLocalLad='ringside';
+  else if(local==='finish')flags.crowdLocalLad=move==='shove'?'shove':'point';
+ }
+ return flags;
+}
+function crowdBeat(M,role,beat,text,at=M.t,big=false){
+ say(M,text,big?'crowd':'story',{at,big,pause:1,crowdIncident:{role,beat}});
+}
+function crowdReceipt(M,role,choice,actual=choice,at=M.t){(M.crowdIncidents??=[]).push({role,choice,actual,at});}
+function crowdEntrances(M){
+ const q=crowdPlan(M),f=q.crowdFamily,phone=q.crowdFilming;
+ if(f){
+  crowdBeat(M,'nan','show_sign',M.w.short+'’s nan is in the crowd with a handmade sign.',0);
+  if(f==='wave')crowdBeat(M,'nan','family_wave',M.w.short+' waves to the family in the front row. Nan raises her sign.',0,true);
+  if(f==='nan_tap'){
+   crowdBeat(M,'nan','nan_approach',M.f.short+' steps over towards Nan by the timekeeper for the agreed bit of comedy.',0);
+   crowdBeat(M,'nan','nan_tap','Nan gives '+M.f.short+' a theatrical little tap with the sign. The front row love it!',0,true);
+  }
+  if(f==='nan_heckle')crowdBeat(M,'nan','nan_heckle','Nan has spotted the promoter. She is heckling them by name, never mind the wrestlers!',0,true);
+  crowdBeat(M,'nan','seat_sign','Nan settles back with her sign as the wrestlers prepare to start.',0);
+  crowdReceipt(M,'nan',f);
+ }
+ if(phone){
+  crowdBeat(M,'filmer','phone_on','Someone in row two has their phone up, filming the ring.',0);
+  if(phone==='play')crowdBeat(M,'filmer','play_camera',M.w.short+' turns towards the phone and plays to the camera.',0,true);
+  if(phone==='stop')crowdBeat(M,'filmer','phone_off','The steward asks the spectator to put the phone away. They do, for now.',0);
+  crowdBeat(M,'filmer','seat_phone',phone==='stop'?'The spectator sits back down.':'The phone stays trained on the ring.',0);
+  crowdReceipt(M,'filmer',phone);
+ }
+ if(q.crowdHeckler==='move'){
+  crowdBeat(M,'heckler','move_back','Bobble Hat has been moved further back. He is still making himself heard.',0);
+  crowdBeat(M,'heckler','exit','He settles in his new seat.',0);
+  crowdReceipt(M,'heckler','move');
+ }
+}
+function crowdOpening(M){
+ const {crowdHeckler:h,crowdLocalLad:l,crowdFilming:phone,crowdHecklerSecurity:security}=crowdPlan(M);
+ if(phone==='stop'){
+  crowdBeat(M,'filmer','phone_second','He’s got a second phone! The spectator is filming again, from the second row.');
+  crowdBeat(M,'filmer','seat_phone','The wrestlers carry on.');
+ }
+ if(h==='ignore'){
+  crowdBeat(M,'heckler','heckle_only','Bobble Hat is on his feet giving them his opinion. Both wrestlers ignore him.');
+  crowdBeat(M,'heckler','exit','He sits back down, still muttering.');
+  crowdReceipt(M,'heckler','ignore');
+ }
+ if(h==='work'||h==='bump'){
+  crowdBeat(M,'heckler','stand','The man in the bobble hat gets to his feet as '+M.w.short+' turns towards the front row.');
+  if(h==='bump'){
+   crowdBeat(M,'heckler','enter','The referee brings the cleared, rehearsed volunteer into the ring for the planned comedy spot.');
+   crowdBeat(M,'heckler','bump',M.w.short+' gives a theatrical shove. Bobble Hat takes his rehearsed bump!',M.t,true);
+   crowdBeat(M,'heckler','recover','He gets back to his feet. The referee checks he is all right.');
+  }else crowdBeat(M,'heckler','work',M.w.short+' gestures back at the heckler. The front row laughs.',M.t,true);
+  if(security)crowdBeat(M,'heckler','security','The promoter has stationed themselves beside Bobble Hat to keep him in his seat.');
+  crowdBeat(M,'heckler','exit','The heckler returns to his seat. The wrestlers get back to business.');
+  crowdReceipt(M,'heckler',h);
+  if(security)crowdReceipt(M,'heckler','security');
+ }
+ if(l==='ringside'){
+  crowdBeat(M,'local_lad','stand','The promoter’s local lad is introduced at ringside, with his own chair.');
+  crowdBeat(M,'local_lad','exit','He sits down to watch, without getting involved.');
+  crowdReceipt(M,'local_lad',l);
+ }
+ return M.queue.length>0;
+}
+function crowdFinish(M,step){
+ const l=crowdPlan(M).crowdLocalLad;
+ if(!['dropkick','missed','shove','point'].includes(l)||M.outcome!=='booked')return;
+ // Clean or submission-only finishes cannot be credited to interference.
+ const actual=(['win_clean','lose_clean'].includes(M.o.finish)||M.o.stip==='submission')&&l!=='point'?'point':l;
+ const at=step().at;
+ if(actual==='point'){
+  crowdBeat(M,'local_lad','stand','The local lad gets to his feet at ringside.',at);
+  crowdBeat(M,'local_lad','point','He points at '+M.f.short+' from outside the ropes. The crowd recognises him.',step().at,true);
+ }else{
+  crowdBeat(M,'local_lad','enter','The promoter’s rehearsed local lad steps into the ring for the agreed spot.',at);
+  const text=actual==='dropkick'?'The local lad lands his rehearsed dropkick on '+M.f.short+'!':actual==='missed'?'The local lad misses his dropkick and lands on the mat. '+M.f.short+' steps clear.':'The local lad gives '+M.f.short+' the rehearsed shove.';
+  crowdBeat(M,'local_lad',actual,text,step().at,true);
+  if(actual==='dropkick'||actual==='missed')crowdBeat(M,'local_lad','land','The local lad lands on the canvas.',step().at);
+  crowdBeat(M,'local_lad','recover','The local lad gets up and the referee clears the ring.',step().at);
+ }
+ crowdBeat(M,'local_lad','exit','The local lad returns to ringside. The wrestlers take the contracted finish.',step().at);
+ crowdReceipt(M,'local_lad',l,actual,at);
+}
+function crowdAfter(M,step){
+ if(crowdPlan(M).crowdHeckler!=='stare')return;
+ const at=step().at;
+ crowdBeat(M,'heckler','stand','After the bell, Bobble Hat gets to his feet again.',at);
+ crowdBeat(M,'heckler','stare',M.w.short+' fixes him with a long stare. Bobble Hat finally falls silent.',step().at,true);
+ crowdBeat(M,'heckler','exit','He sits back down. No contact, just a look.',step().at);
+ crowdReceipt(M,'heckler','stare','stare',at);
+}
+// Resolve the signed presentation plan once; do not change graph or RNG.
+function lightingPlan(o){
+ const sheet=o.sheet,power=sheet?.flags?.arenaPower||sheet?.decided?.findLast(d=>d.situation==='power')?.id;
+ const result={power:['on','torches','short'].includes(power)?power:null,w:null,f:null};
+ for(const line of [...(sheet?.entrance||[]),...(sheet?.stunt?.line?[sheet.stunt.line]:[])]){
+  const sides=['w','f'].filter(side=>o[side]?.short&&String(line).startsWith(o[side].short+' '));
+  if(sides.length!==1)continue;
+  if(/emerges through a wall of smoke\. So does the fire alarm/i.test(line))result[sides[0]]='smoke_alarm';
+  else if(/emerges through a wall of smoke/i.test(line))result[sides[0]]='smoke';
+  else if(/clicks their fingers and the hall goes black/i.test(line))result[sides[0]]='blackout';
+  else if(/clicks their fingers\. Off go the lights/i.test(line))result[sides[0]]='torch';
+ }
+ return result;
+}
+function lightingSet(M,cue,text,at=M.t){
+ M.lightingState=cue;
+ say(M,text,'story',{at,pause:2,lightingCue:cue});
+}
+function lightingEntrance(M,side,text,kind,big=false){
+ const cue=M.lightingPlan?.[side],prior=M.lightingState||'normal';
+ if(cue)M.lightingState=cue;
+ const story=M.entranceScripts?.[side]?.line;
+ say(M,story?text+' '+story:text,kind,{at:0,big,...(cue?{lightingCue:cue}:{})});
+ if(cue==='smoke')lightingSet(M,prior,'The entrance smoke drifts away as '+M[side].short+' reaches the ring.',0);
+ if(cue==='smoke_alarm')lightingSet(M,prior,'The smoke has cleared and the alarm has been reset. The referee can finally get the match started.',0);
+ if(cue==='blackout')lightingSet(M,prior,'The lights come back up. '+M[side].short+' is already in the ring.',0);
+ if(cue==='torch')say(M,'The main lights have failed. The crew aim their torches at the ring.','story',{at:0,pause:2});
+}
+function lightingLive(M){
+ if(M.lightingPlan?.power!=='on'||M.lightingState==='torch')return false;
+ const progress=M.lightingProgress||0,thresholds=[.3,.34,.65,.69];
+ if(progress>=thresholds.length||M.t<Math.ceil(M.len*thresholds[progress]/10)*10)return false;
+ M.lightingProgress=progress+1;
+ if(progress%2===0)lightingSet(M,'dim','The hall lights dip again. The ring is still visible; the wrestlers carry on.');
+ else lightingSet(M,'normal','The lights come back to full strength. The crowd give the caretaker a cheer.');
+ return true;
+}
+// Signed room outcomes, including legacy descriptions. No second gamble.
+function ringPlan(o){
+ const s=o.sheet,flags=s?.flags||{},choice=id=>s?.decided?.findLast(d=>d.situation===id)?.id,lines=s?.entrance||[];
+ const corner=flags.softCorner||(lines.some(l=>l.startsWith('During the ring introductions the north-east corner gives way'))?'collapse':({avoid:'avoid',fix:'fixed',hold:'holds'})[choice('soft_corner')]);
+ const rope=flags.topRope||({ground:'ground',carry_on:'carry_on',tighten:s?.limits?.ban?.includes('springboard')?'failed':'fixed'})[choice('ropes')];
+ const bell=flags.ringBell||(lines.some(l=>l.includes('handle comes off')&&l.startsWith('The timekeeper strikes a saucepan'))?'broken_pan':lines.some(l=>l.startsWith('The timekeeper strikes a saucepan'))?'saucepan':choice('bell')==='shout'||lines.some(l=>l.startsWith('In the absence of a bell'))?'shout':null);
+ const ref=flags.ringRef||choice('ref_question')||choice('ref_cover');
+ return {corner:corner||null,rope:rope||null,bell:bell||null,ref:ref||null};
+}
+function ringBeat(M,kind,state,text){
+ say(M,text,'story',{at:M.t,pause:2,ringCue:{kind,state}});
+}
+function ringIntroductions(M){
+ const q=M.ringPlan||{};
+ if(q.corner==='avoid')ringBeat(M,'corner','avoid','The road agent has marked the soft corner with a cone. Both wrestlers have been told to keep clear.');
+ if(q.corner==='holds')ringBeat(M,'corner','holds','The crew check the soft corner one last time. It is holding.');
+ if(q.corner==='collapse'){
+  ringBeat(M,'corner','collapse','The north-east corner gives way during the introductions! Both wrestlers step back while the crew attend to it.');
+  ringBeat(M,'corner','fixed','The damaged corner has been repaired and checked. Only now can the match start.');
+ }
+ if(q.corner==='fixed')ringBeat(M,'corner','fixed','The promoter has had the soft corner repaired. The ring has been checked.');
+ if(['ground','failed','carry_on'].includes(q.rope))ringBeat(M,'rope',q.rope,q.rope==='carry_on'?'The top rope is visibly slack. They have been told about it, but the match goes ahead.':'The top rope is slack. The wrestlers have agreed to keep the action away from the ropes.');
+ if(q.rope==='fixed')ringBeat(M,'rope','fixed','The top rope has been tightened. The referee checks its tension.');
+ const descriptions={brief:'The stand-in referee has the finish written on his hand. He checks his notes before signalling.',trust:'The promoter’s nephew is officiating tonight, complete with his whistle.',three:'The stand-in holds up three fingers. He has been reminded how a fall is counted.',confused:'The stand-in rehearses the count on his fingers, gets to four and looks baffled. The wrestlers correct him before the bell.',steer:M.w.short+' gestures three fingers to the stand-in referee and talks him through the signals.',timekeeper:'The experienced timekeeper has put on the referee’s shirt. The nephew is at the bell desk instead.',mate:'The opponent’s experienced referee has arrived and is taking charge.'};
+ if(descriptions[q.ref])ringBeat(M,'ref',q.ref,descriptions[q.ref]);
+}
+function gearIntroductions(M){
+ const q=M.gearPlan||{},w=M.w.short,f=M.f.short;
+ const knock={around:w+' is carrying a knock to the '+q.part+'. The wrestlers have agreed to work around it.',rest:w+' is still carrying that knock to the '+q.part+'. They are keeping the match on the ground.',sell:w+' is carrying a knock to the '+q.part+'. '+f+' knows which area they have agreed to work.',fine:w+' is carrying a knock to the '+q.part+' and has been told to walk it off.',again:w+' is still carrying the knock to the '+q.part+' from last time. No change to the plan.',strap:w+' has the sore '+q.part+' strapped up tonight.'};
+ if(q.contrast)say(M,q.contrast==='tape'?'Red tape on '+w+'’s wrist is the only way to tell their gear apart.':M[q.contrast].short+' is wearing a spare set after both turned up in the same colour.','story',{at:0});
+ if(knock[q.knock])say(M,knock[q.knock],'story',{at:0,pause:2});
 }
 function entrances(M){
  const fh=M.f.heat,wh=M.w.heat;
- say(M,`${M.f.name} comes out first. ${fh>=60?'Boos rain down.':'A smattering of jeers.'}`,'play',{at:0});
+ if(M.lightingPlan?.power==='torches')lightingSet(M,'torch','The main lights are unreliable. The crew have set up the borrowed torches around the ring.',0);
+ lightingEntrance(M,'f',`${M.f.name} comes out first. ${fh>=60?'Boos rain down.':'A smattering of jeers.'}`,'play');
  const pop=wh<30?'Polite applause. Not many know the name yet.':wh<55?'A decent reaction.':wh<75?`A big pop for ${M.w.short}.`:`The roof comes off for ${M.w.short}!`;
- say(M,`Here comes ${M.w.name}. ${pop}`,wh>=75?'crowd':'play',{at:0,big:wh>=75});
+ lightingEntrance(M,'w',`Here comes ${M.w.name}. ${pop}`,wh>=75?'crowd':'play',wh>=75);
+ if(M.lightingPlan?.power==='short')say(M,'The road agent has shortened the layout because the lights are unreliable. Get to the finish before they fail.','story',{at:0});
  // Identity is read-only presentation: no additional random draw, stat or finish change.
  if(M.o.identity?.stable&&M.o.identity?.manager)
   say(M,`${M.w.short} represents ${M.o.identity.stable}. ${M.o.identity.manager} is calling the shots tonight.`,'story',{at:0,who:'colour'});
  if(M.o.blowoff)say(M,'This is the end of the road for these two. Everyone here knows it.','story',{at:0});
  else if((M.o.feudHeat||0)>=35)say(M,'Bad blood here. These two have history.','story',{at:0});
- if(M.o.promo)say(M,M.o.promo.hook,'story',{at:0});
+ if(M.o.promo?.hook)say(M,M.o.promo.hook,'story',{at:0});
+ const pc=M.promoContract||{};
+ for(const side of ['w','f'])if(pc[side])say(M,M[side].short+' is still holding their '+pc[side]+' after the backstage confrontation.','story',{at:0,promoCue:{kind:'ambush_sell',side,part:pc[side]}});
+ if(pc.mind)say(M,M.f.short+' keeps a wary eye on '+M.w.short+' after that warning backstage. No blow was struck.','story',{at:0,promoCue:{kind:'wary',side:'f'}});
+ if(pc.style==='rally')say(M,M.w.short+' acknowledges the supporters who backed the earlier promo.','crowd',{at:0,promoCue:{kind:'rally',side:'w'}});
+ if(pc.style==='challenge'||pc.style==='mindgames')say(M,M.w.short+' fixes their attention on the opponent after the exchange on the microphone.','story',{at:0,promoCue:{kind:'wary',side:'w'}});
+ if(pc.style==='respect')say(M,M.w.short+' gives the opponent a brief nod before they start.','story',{at:0,promoCue:{kind:'respect',side:'w'}});
+ if(pc.scruples==='they_first')say(M,'Road agent: '+M.f.short+' has been asked to take the first shortcut. We will see whether that happens.','story',{at:0,who:'runner'});
+ if(pc.rehearsal==='yes'||pc.rehearsal==='corridor')say(M,'Road agent: they walked through the agreed finish backstage.','story',{at:0,who:'runner'});
+ if(pc.protect==='comeback'||pc.job==='strong')say(M,'Road agent: a strong showing on the way to the agreed finish is part of tonight’s plan.','story',{at:0,who:'runner'});
  if(M.o.memory?.recall)say(M,M.o.memory.recall,'story',{at:0,who:'runner'});
  if(M.sheet?.signed)say(M,'Road agent: '+M.sheet.method+' match layout agreed. The finish is contracted; the action must be earned.','story',{at:0});
  if(root.OfficeSheets?.DIRECTOR?.active(M))say(M,'Tonight’s '+(STRUCTURE_LABELS[M.structureDirector.id]||'alternative')+' layout sets four intended objectives. They count only if actually performed.','story',{at:0,who:'runner'});
@@ -603,7 +913,12 @@ function entrances(M){
  const prepared=Object.entries(M.prep).filter(([skill,v])=>v>=1.5).sort((a,b)=>b[1]-a[1])[0];
  if(prepared){const lines={ring:`Road agent: ${M.w.short}'s ring drills are evident in the opening exchanges.`,psych:`Road agent: ${M.w.short} looks composed after working on match psychology.`,safe:`Road agent: ${M.w.short} has drilled the safety sequences; they are less likely to go wrong.`,mic:`Road agent: ${M.w.short}'s recent promo work has warmed up this crowd.`};say(M,lines[prepared[0]],'agent',{at:0});}
  vic(M,M.crowd>=60?'hot':M.crowd<40?'cold':'warm',1,{at:0});
- say(M,`Ding ding. We’re under way at ${M.p.venue}.`,'bell',{at:0,big:true});
+ crowdEntrances(M);
+ ringIntroductions(M);
+ gearIntroductions(M);
+ const bell=M.ringPlan?.bell;
+ const opening=bell==='saucepan'?'The timekeeper strikes the saucepan with a wooden spoon. We’re under way.':bell==='broken_pan'?'The timekeeper strikes the saucepan and its handle comes off. The referee signals to start.':bell==='shout'?'The front row shout “DING”! We’re under way.':`Ding ding. We’re under way at ${M.p.venue}.`;
+ say(M,opening,'bell',{at:0,big:true});
  M.stage='live';
 }
 function tick(M){
@@ -1406,12 +1721,13 @@ FINISH_ROUTES.lose_dq=[
 const FINISH_ROUTE_COUNT=Object.values(FINISH_ROUTES).reduce((n,l)=>n+l.length,0)+2;
 function pickFinishRoute(M){
  const list=FINISH_ROUTES[M.o.finish]||FINISH_ROUTES.win_clean,x=finishContext(M);
+ const cautious=['around','rest'].includes(M.gearPlan?.knock),legal=r=>!(cautious&&r.id==='top_rope')&&r.when(x,M,M.w,M.f);
  const agreed=M.o.sheet?.finishRoute&&list.find(r=>r.id===M.o.sheet.finishRoute);
  // The agreed route is preferred only if its real in-ring preconditions hold.
  // Otherwise choose another legal route to the SAME contracted result.
- if(agreed&&agreed.when(x,M,M.w,M.f)){M.r();return agreed;}
+ if(agreed&&legal(agreed)){M.r();return agreed;}
  if(agreed)M.finishRouteFallbackFrom=agreed.id;
- const ok=list.filter(r=>r.when(x,M,M.w,M.f));
+ const ok=list.filter(legal);
  // Specific routes earn more weight than the default, so the match so far shapes the ending.
  const weights=ok.map((r,i)=>i===0&&ok.length>1?.6:1.2);
  let n=M.r()*weights.reduce((a,b)=>a+b,0);
@@ -1488,17 +1804,31 @@ function finish(M){
     'story',{...step(3),who:'colour',textureId:'causal-finish-runway'});
    evidence.spoken=true;
   }
+  crowdFinish(M,step);
   route.run(M,w,f,step);
   const named=['finisher','reversal_finisher','top_rope','limb_finish','strike_knockout','outlasted','duck_finisher','finisher_reversed'].includes(route.id);
-  M.finishReceipt={v:1,finisher:named?(D.FINISHES[o.finish]?.win?'w':'f'):null,route:route.id};
+  M.finishReceipt??={v:1,finisher:named?(D.FINISHES[o.finish]?.win?'w':'f'):null,route:M.finishRoute||route.id};
+  if(M.sheet)M.sheet.performedFinishRoute=M.finishRoute||route.id;
  }
  M.finishReceipt??={v:1,finisher:null,route:M.finishRoute||null};
+ if(M.lightingState==='torch'||M.lightingState==='dim')lightingSet(M,'normal','After the bell, the venue crew bring up the house lights.',at);
+ crowdAfter(M,step);
  M.t=at;M.stage='over';
  // The bell can interrupt an accepted order. Do not turn an unperformed
  // request into a successful call or invent a move at the result.
  if(M.bigSpotRequest)closePendingBigSpot(M);
  settlePaceEvidence(M);
  M.final=summary(M);
+ const pc=M.promoContract||{},type=pc.promise;
+ const kept=type?root.OfficeOutcome?.promiseVerdict({finish:M.o.finish},M.final,type):null;
+ if(typeof kept==='boolean'){
+  const subject={win:'victory',finisher:'the named finishing move',clean:'a clean contest',nocheat:'no shortcuts',counter:'the announced counter'}[type]||'the public promise';
+  say(M,M.w.short+' promised '+subject+'. '+(kept?'The match delivered it.':'The match did not deliver it.') ,'story',{...step(),who:'colour',promoCue:{kind:'promise_verdict',side:'w',kept}});
+ }
+ if(pc.scruples==='they_first'){
+  const first=M.graph?.events?.find(e=>e.id==='cheap_shot'&&['w','f'].includes(e.preControl));
+  say(M,'Road agent: '+(first?.preControl==='f'?M.f.short+' took the first shortcut, as discussed.':first?.preControl==='w'?M.w.short+' took the first shortcut instead.':'No first cheap shot was witnessed.'),'story',{...step(),who:'runner'});
+ }
  if(M.final.structureAssessment){
   const a=M.final.structureAssessment,b=a.structuralCoherence,c=a.planAdherence;
   say(M,(STRUCTURE_LABELS[a.id]||'The planned structure')+': '+b.witnessed+' of '+b.total+' dramatic objectives witnessed; '+c.witnessedCalls+' of '+c.namedCalls+' named calls evidenced. The rating is earned by the wrestling itself.','story',{who:'colour',textureId:'structure-final'});
@@ -1517,7 +1847,7 @@ function summary(M){
  return {stars:s,crowd:Math.round(M.crowd),crowdPeak:Math.round(M.crowdPeak),crowdStart:M.crowdStart,botches:M.botches,spots:M.spots,spotHits:M.spotHits,nearfalls:M.nearfalls,
   script:M.scriptChecks?M.scriptHits/M.scriptChecks:null,callsUsed:M.callsUsed.slice(),ignored:M.ignored,...(ringsideEvidence.length?{ringsideEvidence}:{}),injury:M.injury,injuryPart:M.injuryPart,
   outcome:M.outcome,finishRoute:M.finishRoute||null,crowdTrace:[...(M.crowdTrace||[]),[M.t,Math.round(M.crowd)]],flow:(M.flow||[]).slice(),marks:(M.marks||[]).slice(),starParts:starParts(M).map(([k,label,v])=>[k,label,Math.round(v*100)/100]),len:M.len,rehearsed:!!M.o.sheet?.rehearsed,roomNote:root.OfficeRoom?.verify(M)||null,roomBonus:M.o.sheet?.bonus||0,roomFx:M.o.sheet?.fx||null,roomThreads:M.o.sheet?.threads||null,roomThreadUsed:M.o.sheet?.threadUsed||null,roomRepStake:M.o.sheet?.repStake||0,refused:M.refused,shortened:M.shortened,timeDefied:!!M.timeDefied,stiff:M.stiff,foeHurt:M.foeHurt,foeInjuryPart:M.foeInjuryPart||null,workingHurt:M.workingHurt,
-  resent:M.resent,promo:M.o.promo||null,
+  resent:M.resent,promo:M.o.promo||null,...(M.crowdIncidents?.length?{crowdIncidents:M.crowdIncidents.map(x=>({...x}))}:{}),
   finishReceipt:M.finishReceipt?{...M.finishReceipt}:null,
   corners:{w:M.sheet?.corner?{job:M.sheet.corner.job,fired:!!M.sheet.corner.fired,ok:!!M.sheet.corner.ok,dq:!!M.sheet.corner.dq,hurtRef:!!M.sheet.corner.hurtRef,ejected:!!M.sheet.corner.ejected}:null,f:M.rivalCorner?{job:M.rivalCorner.job,fired:!!M.rivalCorner.fired,ok:!!M.rivalCorner.ok,ejected:!!M.rivalCorner.ejected}:null},
   promoSignals:{
@@ -1558,6 +1888,8 @@ function liveStars(M){return stars(M,false)}
 function phaseName(M){return M.stage==='entrance'?'Entrances':M.stage==='live'?M.phase?.name||'Feeling out':M.stage==='finish'?'The finish':'Full time'}
 
 root.OfficeMatch={create,next,lift,call,canCall,bigSpotPriority,bigSpotDeadline,bigSpotWeight,livePsychology,liveObedienceDelta,resolve,CALLS,FINISH_ROUTES,FINISH_ROUTE_COUNT,liveStars,starText,fmt,phaseName,PHASES,_stars:stars,_starParts:starParts,_construction:constructionOf,_earnedPlanQuality:earnedPlanQuality,GRAPH:Graph,scout:Graph.scout,structureReport:M=>root.OfficeSheets?.DIRECTOR?.report(M)||null,structureAssessment,note:(M,line,who)=>say(M,line,'story',who?{who}:{}),restore(M){M.r=mulberry(M.rState??M.o.seed);
+ M.gearPlan??=gearPlan(M.o);M.ringPlan??=ringPlan(M.o);M.lightingPlan??=lightingPlan(M.o);
+ M.entranceProps??=entrancePropPlan(M.o);M.entranceScripts??=entranceScriptPlan(M.o,M.entranceProps);M.promoContract??=promoContractPlan(M.o);
  // Reconnect the outstanding layout call to its ledger entry after JSON restoration.
  if(M.layoutReturn){const q=M.layoutReturn;const linked=M.ringsideEvidence?.findLast(e=>e.id==='sheet'&&e.at===q.at&&e.from===q.from);if(linked)M.layoutReturn=linked;else{(M.ringsideEvidence??=[]).push(q);}}
  if(root.OfficeSheets?.DIRECTOR?.active(M)&&!M.structureSpoken){
