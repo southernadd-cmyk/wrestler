@@ -518,6 +518,18 @@ function bookedFinishClip(cue,now){
  if(!['w','f'].includes(side))return 0;
  if(cue.kind==='ref_distracted'){move('ref',620,175,'stand',600);return 700;}
  if(cue.kind==='rope_leverage'){officialClip(side,'leveragePin',now);officialPin={side,count:0};refSignal=null;phase('Pin attempt');return 800;}
+ if(cue.kind==='sub_rope_hold'){officialClip(side,'leverageHold',now);officialPin=null;refSignal=null;phase('Submission');return 1000;}
+ if(cue.kind==='sub_hold'){
+  const n=E.GRAPH.A[cue.moveId],built=n?.family==='submission'&&rig.build(null,n,side);
+  if(!built)return 0;
+  const hold=built.seq.slice(1).filter(f=>f.contact&&f.t<1).at(-1);
+  if(!hold||!(hold.t>0))return 0;
+  const seq=built.seq.filter(f=>f.t<=hold.t).map(f=>({...f,t:f.t/hold.t}));
+  const next={desc:built.desc,seq,duration:Math.max(1200,built.duration*hold.t),terminalSubmission:true};
+  const previous=rigAnim?rigFrameAt(now):{a:capturePresentation(side,now),d:capturePresentation(otherSide(side),now),contact:'',strength:0,owner:'a'};
+  rig.handoverStart(next,previous,!!rigAnim&&rigLead!==side);rigAnim=next;rigLead=side;setRigStatures(next,side);rigStart=now;rigDuration=next.duration/Number($('speed').value);rigHeld=rig.at(next,1);
+  if(paused)rigPausedAt=now;officialPin=null;refSignal=null;phase('Submission');return next.duration+100;
+ }
  // Booked DQs are explicit referee decisions, never a pin count.
  if(cue.kind==='dq_warning'||cue.kind==='dq_verdict'){
   const countTo=cue.kind==='dq_warning'&&cue.countTo===5?5:0,duration=countTo?2500:1000;
@@ -809,8 +821,8 @@ function stipulationLine(l,clock){
   phase('Fall count');return 1390;
  }
  if(q.kind==='submission_end'){
-  officialPin=null;refSignal={kind:q.passout?'submission':'tap',at:clock,span:950/Number($('speed').value)};
-  phase(q.passout?'Referee stoppage':'Submission');return 1050;
+  officialPin=null;refSignal={kind:q.passout?'submission_stop':q.verbal?'submission_verbal':'tap',side,at:clock,span:950/Number($('speed').value)};
+  phase(q.passout?'Referee stoppage':q.verbal?'Verbal submission':'Submission');return 1050;
  }
  const prior=rigAnim?rigFrameAt(clock):{a:capturePresentation(side,clock),d:capturePresentation(other,clock),contact:'',strength:0};
  const swap=!!rigAnim&&rigLead!==side,pa=swap?prior.d:prior.a,pd=swap?prior.a:prior.d;
@@ -1445,7 +1457,7 @@ function officialView(now,frame,resolved){
   }else if(o.escape&&p>o.end){kind='escape';count=o.counts;}
  }else if(['clean_break','rope_break','submission_ropes'].includes(rigAnim?.to?.id)&&rigAnim.seq.some(q=>/Referee (?:signals|orders)/.test(q.stage)&&p>=q.t-.08&&p<=q.t+.22)){kind='break';}
  else if(officialPin&&!officialPin.pending){kind='pin';side=officialPin.side;count=officialPin.count||0;}
- else if(rigAnim?.ropeContact==='leverageHold'){kind='submission';side=rigLead;}
+ else if(rigAnim?.ropeContact==='leverageHold'||rigAnim?.terminalSubmission){kind='submission';side=rigLead;}
  else if(rigAnim?.desc?.clip==='stipulation'&&rigAnim.seq.some(f=>f.stage==='Submission applied')&&rigProgress(now)<1){kind='submission';side=rigLead;}
  else if(lastEvent&&E.GRAPH.A[lastEvent.id]?.family==='submission'&&!E.GRAPH.A[lastEvent.id]?.blockOf){kind='submission';side=lastEvent.control==='f'?'f':'w';}
  if(refSignal){
@@ -1455,7 +1467,7 @@ function officialView(now,frame,resolved){
    count=refSignal.counts[Math.floor(q)];slap=q%1;
   }else if(refSignal.kind==='countEscape'&&now-refSignal.at<=refSignal.span+refSignal.escapeSpan){kind='escape';count=refSignal.counts.at(-1);}
   else if(refSignal.kind==='countEscape'){kind='watch';count=0;}
-  else if(t>=0&&t<=1&&refSignal.kind!=='count'){kind=refSignal.kind;if(['dq_warning','dq_verdict'].includes(kind))side=refSignal.side;count=kind==='floorCount'?refSignal.count:kind==='dq_warning'&&refSignal.countTo?Math.min(refSignal.countTo,1+Math.floor(t*refSignal.countTo)):kind==='escape'?officialPin?.count||0:0;}
+  else if(t>=0&&t<=1&&refSignal.kind!=='count'){kind=refSignal.kind;if(['dq_warning','dq_verdict','submission_stop','submission_verbal'].includes(kind))side=refSignal.side;count=kind==='floorCount'?refSignal.count:kind==='dq_warning'&&refSignal.countTo?Math.min(refSignal.countTo,1+Math.floor(t*refSignal.countTo)):kind==='escape'?officialPin?.count||0:0;}
  }
  if(kind==='tap'){const v=M.graph?.outcome?.winner;if(v==='w'||v==='f')side=v;}
  const a=side===rigLead?resolved.a:resolved.d,d=side===rigLead?resolved.d:resolved.a;
