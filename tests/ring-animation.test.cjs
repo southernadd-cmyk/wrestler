@@ -200,6 +200,23 @@ const airbornePair=rig.resolveFrame(airborneFrame,'guard');
 assert.equal(airbornePair.a.r.x,overlapA.x);assert.equal(airbornePair.d.r.x,overlapD.x);
 const closeGrip=separation(20,20,'body');
 assert.ok(closeGrip.residual<=2,'heavyweight body grip remains reachable');
+// Predictive samples are reused in a 60ms authored-time bucket;
+ // current coverage is still checked even with a stale prediction.
+const predictionCache={},predictionClip={duration:1000};let samples=0;
+const sampler=p=>({p,n:++samples});
+const prediction=(anim,p)=>cameraTools.broadcastPrediction(predictionCache,anim,p,sampler);
+assert.equal(prediction(predictionClip,0),prediction(predictionClip,.03));
+assert.equal(samples,1);
+assert.notEqual(prediction(predictionClip,.06).n,1);
+assert.equal(samples,2);
+prediction({duration:1000},.06);assert.equal(samples,3,'new clip invalidates prediction');
+prediction(predictionClip,.95);assert.equal(samples,4,'seek invalidates prediction');
+assert.equal(prediction(predictionClip,1),prediction(predictionClip,.95));
+const frozen=cameraTools.broadcastCamera(boxes,0,tracking,0,480,272,null);
+assert.deepEqual(frozen,tracking,'pause retains exact camera transform');
+const stepped=cameraTools.broadcastCamera(spread,0,tracking,0,480,272,null);
+fits(stepped,spread);assert.ok(stepped.zoom<tracking.zoom,'manual step preserves coverage');
+assert.deepEqual(cameraTools.broadcastCamera(boxes,0,frozen,0,480,272,null),frozen,'repeat pause is stable');
 // Keep the existing full graph diagnostic, now split by real held
 // contact versus intentional acquisition/release gaps.
 const result=rig.audit();
