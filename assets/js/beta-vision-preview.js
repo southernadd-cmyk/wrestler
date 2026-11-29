@@ -32,7 +32,7 @@ function setupForm(){
  };
 }
 function showFixture(details,after){
- if(!details)return;txt('stripTitle',details.promotion+(after?': after the bell':' live'));txt('fixtureVenue',details.venue);txt('fixtureMeta',details.minutes+' min · Seed '+details.seed+' · '+(activeScenario==='default'||activeScenario==='custom'?'Test':$('scenario').querySelector('option[value="'+activeScenario+'"]')?.textContent||'Test'));txt('fixtureFinish',details.finish);txt('fixturePlan',details.game);txt('fixtureOrder',details.runningOrder);txt('mobileFixtureDetails',details.venue+' · '+details.minutes+' min · Seed '+details.seed);
+ if(!details)return;txt('stripTitle',details.promotion+(after?': after the bell':' live'));txt('fixtureVenue',details.venue);txt('fixtureMeta',details.minutes+' min · Seed '+details.seed+' · '+(activeScenario==='default'||activeScenario==='custom'?'Test':$('scenario').querySelector('option[value="'+activeScenario+'"]')?.textContent||'Test'));txt('fixtureFinish',details.finish);txt('fixturePlan',details.game);txt('fixtureOrder',details.runningOrder);txt('mobileFixtureDetails',details.promotion+' · '+details.venue+' · '+details.minutes+' min · Seed '+details.seed);
 }
 // Mobile tabs only alter presentation; the same panels and decision handlers
 // remain mounted. Never reselect a tab on ordinary match-state updates.
@@ -67,7 +67,7 @@ function renderMode(after){syncMobileMode(after);$('matchTab').setAttribute('ari
 function archive(){
  if(!current)return;const rows=current.rows||[],key=JSON.stringify([filter,rows]);if(key===archiveKey)return;archiveKey=key;
  const frag=document.createDocumentFragment(),latest=rows.at(-1);
- if(latest){txt('lineTime',latest.t);txt('lineText',latest.text);$('lNow').className='now '+latest.kind+(latest.big?' big':'')+(latest.speaker?' v-'+latest.who:'');$('lineSpeaker').hidden=!latest.speaker;$('lineFace').hidden=!latest.speaker?.img;
+ if(latest){txt('lineTime',latest.t);if($('lineText').textContent!==latest.text)$('lNow').scrollTop=0;txt('lineText',latest.text);$('lNow').className='now '+latest.kind+(latest.big?' big':'')+(latest.speaker?' v-'+latest.who:'');$('lineSpeaker').hidden=!latest.speaker;$('lineFace').hidden=!latest.speaker?.img;
   if(latest.speaker){txt('lineSpeaker',latest.speaker.name);$('lineFace').alt=latest.speaker.name;if(latest.speaker.img)$('lineFace').src=latest.speaker.img;}}
  for(const row of rows.slice(0,-1).reverse()){
   if(filter==='key'&&!row.big&&!['crowd','bad','alert','rating','you'].includes(row.kind))continue;
