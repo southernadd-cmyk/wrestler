@@ -3542,6 +3542,68 @@ function makePortraitHead(pixels){
  for(let i=0;i<pixels.length;i++){const p=pixels[i];if(p<0)continue;const j=i*4;out.data[j]=p>>16;out.data[j+1]=(p>>8)&255;out.data[j+2]=p&255;out.data[j+3]=255;}
  g.putImageData(out,0,0);return c;
 }
+// Front portrait pixels cannot simply be mirrored to show a rear head.
+// Keep the known hairstyle/mask and sample a crown swatch once, at load,
+// for people whose portrait provides the only reliable hair colour.
+function portraitRearProfile(pixels,look){
+ if(!Array.isArray(pixels)||![36*40,20*22].includes(pixels.length))return null;
+ const w=pixels.length===36*40?36:20,h=pixels.length/w,skin=look?.skin;
+ if(!/^#[0-9a-f]{6}$/i.test(skin||''))return null;
+ const rgb=[1,3,5].map(i=>parseInt(skin.slice(i,i+2),16)),bins=new Map();
+ let total=0,skinLike=0;
+ for(let y=Math.floor(h*.05);y<Math.ceil(h*.30);y++)for(let x=Math.floor(w*.30);x<Math.ceil(w*.70);x++){
+  const p=pixels[y*w+x];if(p<0||!Number.isInteger(p))continue;
+  const c=[p>>16&255,p>>8&255,p&255],distance=Math.hypot(...c.map((v,i)=>v-rgb[i]));
+  total++;if(distance<48){skinLike++;continue;}
+  const brightness=(c[0]+c[1]+c[2])/3;
+  if(brightness<14||brightness>235)continue;
+  const k=c.map(v=>Math.floor(v/32)).join(','),q=bins.get(k)||{n:0,sum:[0,0,0]};
+  q.n++;c.forEach((v,i)=>q.sum[i]+=v);bins.set(k,q);
+ }
+ const best=[...bins.values()].sort((a,b)=>b.n-a.n)[0];
+ if(total&&skinLike/total>.78&&!look?.id)return {style:'bald'};
+ if(!best||best.n<Math.max(5,total*.16))return null;
+ return {hair:'#'+best.sum.map(v=>Math.round(v/best.n).toString(16).padStart(2,'0')).join('')};
+}
+// Presentation-only direction: use the actual resolved floor depth, not
+// the left/right mirror flag. Flat grounded bumps retain their authored
+// face-up appearance rather than turning the victim's face into hair.
+function actionHeadView(s,target,previous='front'){
+ if(!target)return 'front';
+ if(s.r.z<=2&&matPose(s.r))return 'front';
+ const dx=target.x-s.ground.x,dy=s.ground.y-target.y;
+ const threshold=Math.max(3,Math.min(10,Math.abs(dx)*.18));
+ if(dy>threshold)return 'back';
+ if(dy< -threshold||Math.abs(dy)<threshold*.45)return 'front';
+ return previous;
+}
+function paintRearHead(s,look=null,side='w',manager=false){
+ const skin=look?.skin||(manager?'#c59a77':side==='w'?'#c99976':'#b47c5c');
+ const tones=skinLighting(skin),hair=look?.rearProfile?.hair||look?.hair||(side==='w'?'#443026':'#27242a');
+ const style=look?.rearProfile?.style||look?.hairStyle||'crop',mask=look?.mask,gear=look?.base||(side==='w'?'#b99447':'#4f769e'),edge='#24222a';
+ const theta=Math.atan2(s.head.x-s.shoulder.x,-(s.head.y-s.shoulder.y)),p=look?.physique;
+ ctx.save();ctx.translate(Math.round(s.head.x),Math.round(s.head.y));ctx.rotate(theta);ctx.scale(s.r.face*(p?.headWidth||16)/16,(p?.headHeight||18)/18);
+ // Long styles extend down over the neck, behind the ears.
+ if(['long','waves','braids','ponytail'].includes(style)){
+  if(style==='ponytail'){ellipse(0,6,2.5,5,hair);line(0,2,0,5,shade(hair,-20),1.5);}
+  else{ellipse(0,2,6,8.5,edge);ellipse(0,2,5.4,8,hair);}
+ }
+ ellipse(0,0,6,7.1,edge);ellipse(0,.6,5.1,6.1,tones.base);
+ ellipse(-5,0,1.15,1.8,tones.shadow);ellipse(5,0,1.15,1.8,tones.mid);
+ if(mask){
+  ellipse(0,-.7,5.3,5.9,gear);line(0,-6,0,4,shade(gear,-28),.8);
+  line(-2,1,2,1,look?.trim||shade(gear,28),.7);line(-2,3,2,3,look?.trim||shade(gear,28),.7);
+ }else if(style!=='bald'){
+  const buzz=style==='buzz',curl=['afro','curly'].includes(style);
+  ellipse(0,-1.7,curl?6:5.3,curl?6:5.1,hair);
+  poly([[-5,-2],[5,-2],[4,2],[2,3],[-2,3],[-4,2]],hair);
+  if(buzz){line(-3,-3,3,-3,shade(hair,22),.7);}
+  else{line(-3,-4,2,-5,shade(hair,25),.75);line(-2,-1,3,-2,shade(hair,13),.7);}
+  if(['mohawk','topknot','spikes'].includes(style)){rect(-1.5,-9,3,5,hair);if(style==='topknot')ellipse(0,-8,3,2.4,hair);}
+  if(style==='braids')for(const x of [-3,0,3])line(x,-2,x,8,shade(hair,-24),.8);
+ }else ellipse(-1,-2,3.4,3.5,tones.mid);
+ line(-2,5,2,5,tones.shadow,.65);ctx.restore();
+}
 function paintPortraitHead(s,look){
  if(!look?.portraitHead)return false;
  const theta=Math.atan2(s.head.x-s.shoulder.x,-(s.head.y-s.shoulder.y));
@@ -3592,6 +3654,10 @@ function torsoAnatomy(s,p,tones,covered,cut,gear){
  const patch=(pts,color)=>poly(pts.map(([t,x])=>{const q=point(t,x);return [q.x,q.y]}),color);
  const w=p.waist*.5,ch=p.shoulder*.5,sign=nx<0?-1:1;
  const naked=!covered&&cut!=='singlet'&&cut!=='twoPiece';
+ if(s.r.actorView==='back'&&naked){
+  for(const d of [-1,1])patch([[.88,d*ch*.17],[.91,d*ch*.76],[.60,d*ch*.57],[.42,d*w*.23]],d===sign?tones.shadow:tones.mid);
+  patch([[.89,-.55],[.89,.55],[.37,.35],[.37,-.35]],tones.shadow);return;
+ }
  // Side planes lend volume to the ribcage under skin or close-fitting gear.
  if(cut==='singlet'){
   patch([[.43,sign*w*.78],[.68,sign*ch*.82],[.93,sign*ch*.84],[.93,sign*ch*.50],[.64,sign*w*.37]],shade(gear,-16));
@@ -3893,7 +3959,11 @@ function manager(s,look,options={}){
  patch([[.08,w*.88],[.94,ch*.91],[.94,ch*.53],[.30,w*.59]],jacket.shadow);
  patch([[.15,-w*.79],[.92,-ch*.88],[.92,-ch*.58],[.35,-w*.49]],jacket.light);
  const closed=cut==='mandarin'||cut==='shirt'||cut==='leather'||cut==='plaid';
- if(cut==='roll'){
+ if(s.r.actorView==='back'){
+  clothMark(f,.93,-ch*.38,.93,ch*.38,jacket.deep,.9);
+  clothMark(f,.12,0,.86,0,jacket.shadow,.7);
+  for(const d of [-1,1])clothMark(f,.79,d*w*.31,.94,d*ch*.82,jacket.light,.65);
+ }else if(cut==='roll'){
   patch([[.94,-ch*.46],[.94,ch*.46],[.61,w*.30],[.61,-w*.30]],trim);
   clothMark(f,.85,-ch*.36,.85,ch*.36,shade(trim,-24),.75);
   clothMark(f,.73,-w*.27,.73,w*.27,shade(trim,22),.65);
@@ -3913,11 +3983,12 @@ function manager(s,look,options={}){
   for(const t of [.16,.31,.46,.61])clothMark(f,t,-w*.65,t,w*.65,shade(base,-28),.65);
   for(const d of [-1,1])clothMark(f,.12,d*w*.45,.69,d*ch*.44,shade(base,28),.65);
  }
- if(cut!=='leather')for(const t of [.22,.37]){const q=f(t,.4);ellipse(q.x,q.y,.55,.55,jacket.deep);}
- if(look.attire?.accessory==='chain'||look.attire?.accessory==='gold')clothMark(f,.92,-ch*.30,.79,0,'#c9a563',.85);
+ if(s.r.actorView!=='back'&&cut!=='leather')for(const t of [.22,.37]){const q=f(t,.4);ellipse(q.x,q.y,.55,.55,jacket.deep);}
+ if(s.r.actorView!=='back'&&(look.attire?.accessory==='chain'||look.attire?.accessory==='gold'))clothMark(f,.92,-ch*.30,.79,0,'#c9a563',.85);
  leg(s.legs[1],false);arm(s.arms[1],false);
  contourSegment(s.shoulder,s.head,4.5,'lower',skin,false,1);
- if(!paintPortraitHead(s,look)){
+ if(s.r.actorView==='back')paintRearHead(s,look,'w',true);
+ else if(!paintPortraitHead(s,look)){
   const angle=Math.atan2(s.head.x-s.shoulder.x,-(s.head.y-s.shoulder.y));
   ctx.save();ctx.translate(s.head.x,s.head.y);ctx.rotate(angle);ctx.scale(s.r.face,1);
   ellipse(0,0,6.1,7.2,'#2d292d');ellipse(0,.5,5.1,6.2,skin.base);
@@ -4021,7 +4092,7 @@ function wrestler(s,side,look=null,name=null,options={}){
  torsoAnatomy(s,p,tones,covered,cut,gear);
  wrestlingCloth(s,p,gear,trim,cut,covered,details);
  const pattern=look?.attire?.pattern;
- if(pattern&&pattern!=='seam'){
+ if(pattern&&pattern!=='seam'&&s.r.actorView!=='back'){
   const a=full?between(s.hip,s.shoulder,.65):between(s.hip,s.shoulder,.20),dx=s.shoulder.x-s.hip.x,dy=s.shoulder.y-s.hip.y,len=Math.hypot(dx,dy)||1,nx=-dy/len,ny=dx/len,span=(full?shoulderWidth:waistWidth)*.32;
   if(pattern==='motif')ellipse(a.x,a.y,1.4,1.4,trim);
   else if(pattern==='stripe')torso(V(a.x-nx*span,a.y-ny*span),V(a.x+nx*span,a.y+ny*span),trim,1);
@@ -4031,7 +4102,8 @@ function wrestler(s,side,look=null,name=null,options={}){
  contourSegment(s.shoulder,s.head,p.neck,'lower',tones,false,1);
  // Draw face, hair and mask in the head's local coordinate system, so
  // these features rotate with the wrestler rather than the camera.
- if(!paintPortraitHead(s,look)){
+ if(s.r.actorView==='back')paintRearHead(s,look,side);
+ else if(!paintPortraitHead(s,look)){
  const theta=Math.atan2(s.head.x-s.shoulder.x,-(s.head.y-s.shoulder.y));
  ctx.save();ctx.translate(Math.round(s.head.x),Math.round(s.head.y));ctx.rotate(theta);ctx.scale(s.r.face,1);
  const style=look?.hairStyle||'crop';
@@ -4153,7 +4225,7 @@ function auditInBatches(){
  function batch(){try{const end=performance.now()+6;let result;do{result=job.next();if(result.done)return;}while(performance.now()<end);setTimeout(batch,0);}catch(e){fail(e);}}
  setTimeout(batch,0);
 }
-window.RingAnimationLab={descriptor,build,at,hitStopTime,hitStopActive,hitStopPlan,cuePlaybackTime,impactFX,paintImpactFX,audit,skeleton,contactSolve,resolveFrame,wrestler,manager,referee,contactShadowSpec,paintContactShadow,paintRingShadows,paintArenaAmbient,paintMatLighting,paintCRT,setCRT,crtOn,refereeSignalPose,makePortraitHead,paintPortraitHead,presentationFrame,bridgePose,handoverStart,pinKind,pinFrames,impactCues,fatiguePose,matPose,outsideChoreo,topChoreo,arenaZone,environmentFrame,R,neutral};
+window.RingAnimationLab={descriptor,build,at,hitStopTime,hitStopActive,hitStopPlan,cuePlaybackTime,impactFX,paintImpactFX,audit,skeleton,contactSolve,resolveFrame,wrestler,manager,referee,contactShadowSpec,paintContactShadow,paintRingShadows,paintArenaAmbient,paintMatLighting,paintCRT,setCRT,crtOn,refereeSignalPose,makePortraitHead,paintPortraitHead,portraitRearProfile,actionHeadView,presentationFrame,bridgePose,handoverStart,pinKind,pinFrames,impactCues,fatiguePose,matPose,outsideChoreo,topChoreo,arenaZone,environmentFrame,R,neutral};
 let drawRequest=null;
 function requestDraw(){if(!document.hidden&&drawRequest===null)drawRequest=requestAnimationFrame(draw);}
 function draw(now){
@@ -4162,6 +4234,7 @@ function draw(now){
  const poseProgress=anim?hitStopTime(anim,progress):progress;
  const f=anim?at(anim,poseProgress):neutral(),resolved=resolveFrame(f,anim?.desc.clip),{a,d,residual:err}=resolved;backdrop(now,null,softenEnvironment(environmentFrame(anim,f,resolved,poseProgress)));
  const fx=impactFX(anim,progress,!!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);paintImpactFX(fx,'mat');
+ a.r={...a.r,actorView:actionHeadView(a,d.ground)};d.r={...d.r,actorView:actionHeadView(d,a.ground)};
  const lead=anim?.lead||'w';const arr=[{s:a,side:lead},{s:d,side:other(lead)}].sort((a,b)=>a.s.ground.y-b.s.ground.y);
  const inside=q=>arenaZone(q.s.r)==='ring';
  for(const q of arr)paintContactShadow(q.s);
