@@ -55,7 +55,7 @@ if(typeof window.addEventListener==='function')window.addEventListener('message'
  if(world[p.side]===p.actor&&p.actor.look.portraitPath===p.path){
   const look=p.actor.look,head=rig.makePortraitHead(e.data.head);
   if(/^#[0-9a-f]{6}$/i.test(e.data.skin||'')){look.skin=e.data.skin;look.skinSource='displayed portrait';}
-  if(head){look.portraitHead=head;look.headSource='displayed portrait';}
+  if(head){look.portraitHead=head;look.headSource='displayed portrait';look.rearProfile=rig.portraitRearProfile(e.data.head,look);}
   applyPortraitCloth(look,e.data.cloth);
   if(p.img)p.img.title=head?'Ring head sampled from this exact portrait':look.skinSource==='displayed portrait'?'Portrait skin colour; fallback head':'Portrait sample unavailable; using appearance palette';
   requestDraw();
@@ -1467,6 +1467,24 @@ function presentationRefView(a,x,y){
  const focus={x:points.reduce((n,p)=>n+p[0],0)/points.length,y:points.reduce((n,p)=>n+p[1],0)/points.length};
  return refereeFacingView({x,y},focus,a.refView);
 }
+function presentationActorView(a,s,walking){
+ // Entrance/exit movement follows the actual current route. When
+ // stopped, use the opponent or the action watched by corner personnel.
+ const previous=a.actorView||'front',last=a.viewPoint;
+ a.viewPoint={...s.ground};
+ if(walking&&last){
+  const dy=s.ground.y-last.y,dx=s.ground.x-last.x;
+  if(Math.abs(dy)>.08&&Math.abs(dy)>Math.abs(dx)*.25)return dy<0?'back':'front';
+  return previous;
+ }
+ if(['celebrate','wave','raisehand','talk','micGloat','micRespect','micProtest','micChallenge'].includes(a.pose))return 'front';
+ if(mode==='entrance'&&!a.teamSide)return previous;
+ const pair=['w','f'].map(side=>world[side]).filter(p=>p.visible&&!p.leaving&&p!==a);
+ const points=pair.map(p=>point(p.x,p.y));
+ if(!points.length)return previous;
+ const target={x:points.reduce((n,p)=>n+p[0],0)/points.length,y:points.reduce((n,p)=>n+p[1],0)/points.length};
+ return rig.actionHeadView(s,target,previous);
+}
 function presentationPose(a,now){
  const [x,y]=point(a.x,a.y),k=Math.max(0,Math.min(1,(now-a.start)/a.duration)),other=world[(a.teamSide||a.side)==='w'?'f':'w'];
  const walking=a.walk&&k<1&&gaitPose(a.pose),face=mode==='after'&&a.afterFace!=null?a.afterFace:walking?a.face:a.incidentFace!=null?a.incidentFace:a.teamSide?(a.teamSide==='w'?1:-1):other.x>=a.x?1:-1;
@@ -1484,6 +1502,7 @@ function presentationPose(a,now){
   if(t<1)sk=rig.bridgePose(a.handoff.r,sk.r,t);else a.handoff=null;
  }
  if(a.side==='ref'){a.refView=presentationRefView(a,x,y);sk.r={...sk.r,refView:a.refView};}
+ else {a.actorView=presentationActorView(a,sk,walking);sk.r={...sk.r,actorView:a.actorView};}
  a.lastPose=sk.r;return sk;
 }
 // Choose a real position beside the visible shoulder line. Prefer a
@@ -1895,7 +1914,11 @@ function draw(now){
  const poses=new Map();
  for(const a of arr){if(!a.visible||(graphActive&&!a.teamSide&&!a.spectator))continue;const s=presentationPose(a,clock);poses.set(a,s);rig.paintContactShadow(s,a.look);}
  const officialPose=graphActive?rig.refereeSignalPose(official):null;
- if(graphActive){rig.paintContactShadow(graphResolved.a,world[rigLead].look);rig.paintContactShadow(graphResolved.d,world[rigLead==='w'?'f':'w'].look);rig.paintContactShadow(officialPose);}
+ if(graphActive){
+  const lead=world[rigLead],foe=world[otherSide(rigLead)],a=graphResolved.a,d=graphResolved.d;
+  lead.actorView=rig.actionHeadView(a,d.ground,lead.actorView);foe.actorView=rig.actionHeadView(d,a.ground,foe.actorView);
+  a.r={...a.r,actorView:lead.actorView};d.r={...d.r,actorView:foe.actorView};
+  rig.paintContactShadow(graphResolved.a,world[rigLead].look);rig.paintContactShadow(graphResolved.d,world[rigLead==='w'?'f':'w'].look);rig.paintContactShadow(officialPose);}
  const paintActor=a=>actor(a,clock,poses.get(a));
  if(!(mode==='live'&&rigAnim))for(const a of arr.filter(behind))paintActor(a);
  else for(const a of arr.filter(a=>(a.teamSide||a.spectator)&&behind(a)))paintActor(a);
