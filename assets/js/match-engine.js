@@ -2054,7 +2054,18 @@ function finish(M){
    evidence.spoken=true;
   }
   crowdFinish(M,step);
+  const terminalStart=M.log.length;
   route.run(M,w,f,step);
+  // Terminal choreography is separate from the physical action graph: retain
+  // the actual emitted terminal tape, never fabricate landed graph events.
+  const terminal=M.log.slice(terminalStart).filter(l=>l.finishCue||l.stipCue?.finish);
+  if(terminal.length&&M.graph?.outcome){
+   const side=M.graph.outcome.winner;
+   M.graph.outcome.terminalCues=terminal.map(l=>({t:l.t,...(l.finishCue?{cue:{...l.finishCue}}:{}),...(l.stipCue?{stipCue:{...l.stipCue}}:{})}));
+   if(route.id==='crossface_submission')M.graph.outcome.method='submission';
+   else if(route.plannedOnly)M.graph.outcome.method=o.finish.endsWith('_dq')?'disqualification':'pinfall';
+   M.graph.outcome.terminalSide=side;
+  }
   const named=['finisher','reversal_finisher','top_rope','limb_finish','strike_knockout','outlasted','duck_finisher','finisher_reversed'].includes(route.id);
   M.finishReceipt??={v:1,finisher:named?(D.FINISHES[o.finish]?.win?'w':'f'):null,route:M.finishRoute||route.id};
   if(M.sheet)M.sheet.performedFinishRoute=M.finishRoute||route.id;
@@ -2103,8 +2114,8 @@ function summary(M){
   promoSignals:{
    workerCounter:!!M.graph?.promoCounterPaid,
    workerFinisherSetup:!!M.graph?.events?.some(e=>e.id==='finish_tease'&&e.preControl==='w'),
-   workerDirty:!!M.graph?.events?.some(e=>e.id==='cheap_shot'&&e.preControl==='w'),
-   opponentDirty:!!M.graph?.events?.some(e=>e.id==='cheap_shot'&&e.preControl==='f')
+   workerDirty:M.terminalDirty==='w'||!!M.graph?.events?.some(e=>e.id==='cheap_shot'&&e.preControl==='w'),
+   opponentDirty:M.terminalDirty==='f'||!!M.graph?.events?.some(e=>e.id==='cheap_shot'&&e.preControl==='f')
   },
   evidence:evidenceOf(M),nearfallDrama:Graph.nearfallDrama(M),roomNegotiation:M.o.sheet?.negotiation||null,
   ...(root.OfficeSheets?.DIRECTOR?.active(M)?{structure:root.OfficeSheets.DIRECTOR.report(M),structureAssessment:structureAssessment(M),
