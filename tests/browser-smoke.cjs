@@ -369,19 +369,20 @@ async function journey(browser,name,viewport){
    G.save();window.OfficeUI.go('desk');
   });
   await page.locator('#continue').click();
-  const brief=page.locator('#tv .match-brief');
+  const brief=page.locator('#tv .match-desk-sheet');
   await brief.waitFor();
-  assert.match(await brief.innerText(),/Promoter.s booking/);
-  assert.match(await brief.innerText(),/Finish route/);
-  assert.match(await brief.innerText(),/Running order/);
-  assert.match(await brief.innerText(),/Finish\s*\n\s*Nothing extra needed/);
-  // Phase 4: exercise actual user controls on desktop and mobile.
-  const structureDisclosure=page.locator('#tv .structure-chooser');
-  await structureDisclosure.locator('summary').click();
+  if(viewport.width<=900){const details=brief.locator('.sheet-mobile');if(await details.isVisible()&&!(await details.evaluate(el=>el.open)))await details.locator('summary').click();}
+  assert.match(await brief.innerText(),/Booked by North Crown \(locked\)/);
+  assert.match(await brief.innerText(),/Rex.*wins clean/i);
+  assert.match(await brief.innerText(),/Finish:/);
+  assert.equal(await page.locator('#tv .desk-rail [aria-current="step"]').innerText(),'1 Structure');
+  // Structure selection is now the first visible stage, not a hidden disclosure.
   assert.equal(await page.locator('#tv .structure-option').count(),5);
   await page.locator('#tv [data-structure="kings_road"]').click();
+  await page.waitForFunction(()=>window.OfficeUI.night.plan.room?.structurePlanning===true);
   assert.equal(await page.evaluate(()=>window.OfficeUI.night.plan.room.structurePlanning),true);
   await page.locator('#tv [data-structurelead="f"]').click();
+  await page.waitForFunction(()=>window.OfficeUI.night.plan.room?.structure?.roles?.lead==='f');
   const chosen=await page.evaluate(()=>{
    const p=window.OfficeUI.night.plan;
    const saved=JSON.parse(localStorage.getItem('the-office-v23-match'));
@@ -393,24 +394,26 @@ async function journey(browser,name,viewport){
   assert.equal(chosen.lead,'f');
   assert.equal(chosen.saved.lead,'f');
   assert.equal(chosen.finish,'win_clean');
+  await page.locator('#tv .structure-change summary').click();
   await page.locator('#tv [data-structure="traditional"]').click();
   assert.equal(await page.evaluate(()=>window.OfficeUI.night.plan.structureChoice==null),true);
   assert.equal(await page.evaluate(()=>!!window.OfficeUI.night.plan.room.structurePlanning),false);
   const geometry=await page.evaluate(()=>{
-   const children=[...document.querySelectorAll('#tv .match-brief>div')];
+   const children=[...document.querySelectorAll('#tv .desk-rail > :is(button,span)')];
    return {view:innerWidth,cards:children.map(el=>{const r=el.getBoundingClientRect();return {left:r.left,right:r.right,width:r.width}}),
      stage:document.querySelector('#tv .stage')?.getBoundingClientRect().width};
   });
-  assert.equal(geometry.cards.length,4,name+': all four booked-plan facts should be present');
-  assert.ok(geometry.cards.every(r=>r.left>=-2&&r.right<=geometry.view+2&&r.width>=80),
+  assert.equal(geometry.cards.length,5,name+': all five planning stages should be present');
+  assert.ok(geometry.cards.every(r=>r.left>=-2&&r.right<=geometry.view+2&&r.width>0),
     name+': match brief overflows '+JSON.stringify(geometry));
   assert.ok(geometry.stage<=geometry.view+2,name+': backstage exceeds viewport');
   assert.equal(await page.evaluate(()=>window.OfficeGame.S.card[0].finish),'win_clean',
     name+': presentation must not alter booked finish');
   // Phase 5: selecting Traditional re-renders and closes the optional disclosure.
   // Reopen Advanced before making another structure selection.
-  await page.locator('#tv .structure-chooser summary').click();
+  await page.locator('#tv .structure-change summary').click();
   await page.locator('#tv [data-structure="kings_road"]').click();
+  await page.waitForFunction(()=>window.OfficeUI.night.plan.room?.structurePlanning===true);
   await page.locator('#tv [data-room="plan_technical"]').click();
   await page.locator('#tv [data-room="board_ok"]').click();
   let discussed=false;
@@ -470,6 +473,7 @@ async function journey(browser,name,viewport){
    if(!M.done||!M.final)throw new Error('Structured bout did not finish');
   });
   await page.locator('#tv [data-pause]').click();
+  await page.locator('#tv .structure-result-list li').first().waitFor();
   assert.equal(await page.locator('#tv .structure-result-list li').count(),4);
   const recorded=await page.evaluate(()=>window.OfficeGame.S.history.find(h=>h.cid==='browser-phase3-1')?.structure);
   assert.equal(recorded?.id,'kings_road',name+': actual UI settlement persists performed structure');
