@@ -841,22 +841,22 @@
    open(st){log(st,'agent',st.w.short+'’s family are in the front row. Their nan has brought a sign. It is spelled correctly, which is a first for this building.');},
    title:'{W}’s family are in',ask:'Does it change anything?',
    options(st){
-    const a={crowd:2,moodW:3},b={moodW:-2,bonus:1};
+    const a={crowd:2,moodW:3,flags:{crowdFamily:'wave'}},b={moodW:-2,bonus:1,flags:{crowdFamily:'focus'}};
     return [
      {id:'wave',label:'“Give them a wave on the way in.”',hint:'The front row warms up. So does '+st.w.short+'.',fx:a,tags:tagsOf(st,a),run(st){log(st,'w',say(st,'pleased',st.w,'family'));}},
      {id:'focus',label:'“Business as usual.”',hint:st.w.short+' keeps their head. Slightly sulky about it.',fx:b,tags:tagsOf(st,b),run(st){log(st,'w',say(st,'grumble',st.w,'family'));}},
      {id:'nan',label:'“Get Nan a seat by the timekeeper.”',hint:'Nan has opinions.',tags:['Gamble','Crowd ▲ or '+first(st)+' ▼'],
-      run(st){if(rng(st.seed,'nan')<.5){apply(st,{crowd:4});log(st,'agent','Nan hit '+st.f.short+' with the sign. Lightly. They’ll talk about it for weeks.');}
-       else{apply(st,{trust:-2,moodF:-2});log(st,'agent','Nan heckled the promoter. Specifically. By name.');}}}];}},
+      run(st){if(rng(st.seed,'nan')<.5){apply(st,{crowd:4,flags:{crowdFamily:'nan_tap'}});log(st,'agent','Nan wants a little comedy spot with '+st.f.short+' and her sign. They’ve agreed to play along.');}
+       else{apply(st,{trust:-2,moodF:-2,flags:{crowdFamily:'nan_heckle'}});log(st,'agent','Nan’s got a few words for the promoter. Specifically. By name.');}}}];}},
   {id:'filming',kind:'room',weight:2,when:()=>true,
    open(st){log(st,'agent','Someone in row two is filming the whole show on their phone. Landscape. With the flash on.');},
    title:'Someone’s filming',ask:'What do you do about it?',
    options(st){
-    const a={crowd:2,rep:1,moodF:-2},b={trust:1,crowd:-1};
+    const a={crowd:2,rep:1,moodF:-2,flags:{crowdFilming:'play'}},b={trust:1,crowd:-1,flags:{crowdFilming:'stop'}};
     return [
      {id:'play',label:'“Play to the camera.”',hint:'Free publicity. '+st.f.short+' hates being filmed from that side.',fx:a,tags:tagsOf(st,a),run(st){log(st,'agent','If it goes round the internet, I want it noted I was against it.');}},
      {id:'stop',label:'“Ask them to put it away.”',hint:'The promoter likes a tidy hall.',fx:b,tags:tagsOf(st,b),run(st){log(st,'agent','They’ve put it away. They’ve got a second phone.');}},
-     {id:'leave',label:'“Leave it.”',hint:'Nothing changes. Probably.',tags:['Nothing changes'],run(st){log(st,'agent','Fine. Nobody watches those anyway. Except everyone.');}}];}},
+     {id:'leave',label:'“Leave it.”',hint:'Nothing changes. Probably.',fx:{flags:{crowdFilming:'leave'}},tags:['Nothing changes'],run(st){log(st,'agent','Fine. Nobody watches those anyway. Except everyone.');}}];}},
   {id:'scout_rival',kind:'room',weight:2,when:()=>true,
    open(st){const m=D.STABLES[hash(st.seed+'|mgr')%D.STABLES.length];st.mgr={name:m.manager,team:m.name};
     log(st,'agent',m.manager+' from '+m.name+' is stood at the back with a notebook. They only come to these when they’re shopping.');},
@@ -902,7 +902,7 @@
    open(st){log(st,'agent','The man in the bobble hat is in again. Front row, by the bar. He has views on everyone, and he shares them.');},
    title:'The heckler is back',ask:'What do you do with him?',
    options(st){
-    const a={crowd:3,moodW:2,flags:{crowdHeckler:'work'}},b={trust:-1,crowd:-1},c={moodW:-1};
+    const a={crowd:3,moodW:2,flags:{crowdHeckler:'work'}},b={trust:-1,crowd:-1,flags:{crowdHeckler:'move'}},c={moodW:-1,flags:{crowdHeckler:'ignore'}};
     return [
      {id:'use',label:'“Let {W} work him into the match.”',hint:'Cheap heat, real laughs. He may get ideas.',fx:a,tags:tagsOf(st,a),run(st){log(st,'w',say(st,'pleased',st.w,'heckler'));chain(st,'heckler_back');}},
      {id:'move',label:'“Get him moved.”',hint:'The promoter has to find him another seat.',fx:b,tags:tagsOf(st,b),run(st){log(st,'agent','He’s been moved two rows back. He’s louder now. Acoustics.');}},
@@ -911,7 +911,7 @@
    open(st){log(st,'agent','Bobble Hat has taken it personally. He’s asking if he can get in the ring “for a go”.');},
    title:'The heckler wants a go',ask:'Well?',
    options(st){
-    const a={crowd:-1},b={crowd:2,moodW:1,flags:{crowdHeckler:'stare'}},c={trust:-2};
+    const a={crowd:-1},b={crowd:2,moodW:1,flags:{crowdHeckler:'stare'}},c={trust:-2,flags:{crowdHecklerSecurity:true}};
     return [
      {id:'no',label:'“Absolutely not.”',hint:'He sulks. Loudly.',fx:a,tags:tagsOf(st,a),run(st){log(st,'agent','He’s sulking. Into a pint. Somebody else’s pint.');}},
      {id:'stare',label:'“{W} stares him down after the bell.”',hint:'A look, not a fight.',fx:b,tags:tagsOf(st,b),run(st){log(st,'agent','A stare-down after the match. No contact.');}},

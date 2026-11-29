@@ -585,7 +585,16 @@ function crowdPlan(M){
  const s=M.o.sheet,flags={...s?.flags},decisions=s?.decided||[];
  // Older signed sheets already contain the player's choices.
  const choice=id=>decisions.findLast(d=>d.situation===id)?.id;
- if(!flags.crowdHeckler&&choice('heckler')==='use')flags.crowdHeckler=choice('heckler_back')==='stare'?'stare':'work';
+ if(!flags.crowdHeckler){
+  const h=choice('heckler'),follow=choice('heckler_back');
+  if(h==='use')flags.crowdHeckler=follow==='stare'?'stare':follow==='bump'?'bump':'work';
+  else if(h==='move'||h==='ignore')flags.crowdHeckler=h;
+ }
+ if(choice('heckler_back')==='security')flags.crowdHecklerSecurity=true;
+ // Old signed sheets cannot distinguish the two seeded Nan outcomes.
+ // Preserve the ringside seat without inventing a hit or a heckle.
+ if(!flags.crowdFamily){const f=choice('family');if(f)flags.crowdFamily=f==='nan'?'nan_seated':f;}
+ if(!flags.crowdFilming)flags.crowdFilming=choice('filming');
  if(!flags.crowdLocalLad){
   const local=choice('local_lad'),move=choice('lad_move');
   if(local==='ringside')flags.crowdLocalLad='ringside';
@@ -597,8 +606,43 @@ function crowdBeat(M,role,beat,text,at=M.t,big=false){
  say(M,text,big?'crowd':'story',{at,big,pause:1,crowdIncident:{role,beat}});
 }
 function crowdReceipt(M,role,choice,actual=choice,at=M.t){(M.crowdIncidents??=[]).push({role,choice,actual,at});}
+function crowdEntrances(M){
+ const q=crowdPlan(M),f=q.crowdFamily,phone=q.crowdFilming;
+ if(f){
+  crowdBeat(M,'nan','show_sign',M.w.short+'’s nan is in the crowd with a handmade sign.',0);
+  if(f==='wave')crowdBeat(M,'nan','family_wave',M.w.short+' waves to the family in the front row. Nan raises her sign.',0,true);
+  if(f==='nan_tap'){
+   crowdBeat(M,'nan','nan_approach',M.f.short+' steps over towards Nan by the timekeeper for the agreed bit of comedy.',0);
+   crowdBeat(M,'nan','nan_tap','Nan gives '+M.f.short+' a theatrical little tap with the sign. The front row love it!',0,true);
+  }
+  if(f==='nan_heckle')crowdBeat(M,'nan','nan_heckle','Nan has spotted the promoter. She is heckling them by name, never mind the wrestlers!',0,true);
+  crowdBeat(M,'nan','seat_sign','Nan settles back with her sign as the wrestlers prepare to start.',0);
+  crowdReceipt(M,'nan',f);
+ }
+ if(phone){
+  crowdBeat(M,'filmer','phone_on','Someone in row two has their phone up, filming the ring.',0);
+  if(phone==='play')crowdBeat(M,'filmer','play_camera',M.w.short+' turns towards the phone and plays to the camera.',0,true);
+  if(phone==='stop')crowdBeat(M,'filmer','phone_off','The steward asks the spectator to put the phone away. They do, for now.',0);
+  crowdBeat(M,'filmer','seat_phone',phone==='stop'?'The spectator sits back down.':'The phone stays trained on the ring.',0);
+  crowdReceipt(M,'filmer',phone);
+ }
+ if(q.crowdHeckler==='move'){
+  crowdBeat(M,'heckler','move_back','Bobble Hat has been moved further back. He is still making himself heard.',0);
+  crowdBeat(M,'heckler','exit','He settles in his new seat.',0);
+  crowdReceipt(M,'heckler','move');
+ }
+}
 function crowdOpening(M){
- const {crowdHeckler:h,crowdLocalLad:l}=crowdPlan(M);
+ const {crowdHeckler:h,crowdLocalLad:l,crowdFilming:phone,crowdHecklerSecurity:security}=crowdPlan(M);
+ if(phone==='stop'){
+  crowdBeat(M,'filmer','phone_second','He’s got a second phone! The spectator is filming again, from the second row.');
+  crowdBeat(M,'filmer','seat_phone','The wrestlers carry on.');
+ }
+ if(h==='ignore'){
+  crowdBeat(M,'heckler','heckle_only','Bobble Hat is on his feet giving them his opinion. Both wrestlers ignore him.');
+  crowdBeat(M,'heckler','exit','He sits back down, still muttering.');
+  crowdReceipt(M,'heckler','ignore');
+ }
  if(h==='work'||h==='bump'){
   crowdBeat(M,'heckler','stand','The man in the bobble hat gets to his feet as '+M.w.short+' turns towards the front row.');
   if(h==='bump'){
@@ -606,8 +650,10 @@ function crowdOpening(M){
    crowdBeat(M,'heckler','bump',M.w.short+' gives a theatrical shove. Bobble Hat takes his rehearsed bump!',M.t,true);
    crowdBeat(M,'heckler','recover','He gets back to his feet. The referee checks he is all right.');
   }else crowdBeat(M,'heckler','work',M.w.short+' gestures back at the heckler. The front row laughs.',M.t,true);
+  if(security)crowdBeat(M,'heckler','security','The promoter has stationed themselves beside Bobble Hat to keep him in his seat.');
   crowdBeat(M,'heckler','exit','The heckler returns to his seat. The wrestlers get back to business.');
   crowdReceipt(M,'heckler',h);
+  if(security)crowdReceipt(M,'heckler','security');
  }
  if(l==='ringside'){
   crowdBeat(M,'local_lad','stand','The promoter’s local lad is introduced at ringside, with his own chair.');
@@ -735,6 +781,7 @@ function entrances(M){
  const prepared=Object.entries(M.prep).filter(([skill,v])=>v>=1.5).sort((a,b)=>b[1]-a[1])[0];
  if(prepared){const lines={ring:`Road agent: ${M.w.short}'s ring drills are evident in the opening exchanges.`,psych:`Road agent: ${M.w.short} looks composed after working on match psychology.`,safe:`Road agent: ${M.w.short} has drilled the safety sequences; they are less likely to go wrong.`,mic:`Road agent: ${M.w.short}'s recent promo work has warmed up this crowd.`};say(M,lines[prepared[0]],'agent',{at:0});}
  vic(M,M.crowd>=60?'hot':M.crowd<40?'cold':'warm',1,{at:0});
+ crowdEntrances(M);
  ringIntroductions(M);
  const bell=M.ringPlan?.bell;
  const opening=bell==='saucepan'?'The timekeeper strikes the saucepan with a wooden spoon. We’re under way.':bell==='broken_pan'?'The timekeeper strikes the saucepan and its handle comes off. The referee signals to start.':bell==='shout'?'The front row shout “DING”! We’re under way.':`Ding ding. We’re under way at ${M.p.venue}.`;
