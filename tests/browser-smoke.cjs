@@ -638,10 +638,13 @@ async function negotiationPrototypeAudit(browser,name,viewport){
   assert.ok(geometry.footer.bottom<=geometry.dialog.bottom+2,
     name+': negotiation signing actions extend below dialog '+JSON.stringify(geometry));
   assert.ok(geometry.overflow<=2,name+': negotiation creates page overflow '+JSON.stringify(geometry));
-  if(viewport.width<=720)assert.ok(geometry.aside.top>=geometry.main.top,
-    name+': phone should stack contract after conversation '+JSON.stringify(geometry));
-  else assert.ok(geometry.aside.left>=geometry.main.right-2,
-    name+': desktop contract should sit beside dialogue '+JSON.stringify(geometry));
+  // Phase 3 moved the contract and promoter context ahead of the conversation.
+  // Desktop uses a left-hand contract; phones put the collapsed terms above it.
+  if(viewport.width<=720)assert.ok(geometry.aside.bottom<=geometry.main.top+2,
+    name+': phone should stack contract before conversation without overlap '+JSON.stringify(geometry));
+  else assert.ok(geometry.aside.right<=geometry.main.left+2&&Math.abs(geometry.aside.top-geometry.main.top)<=2&&
+    geometry.main.width>geometry.aside.width&&geometry.aside.left>=geometry.dialog.left-1&&geometry.main.right<=geometry.dialog.right+1,
+    name+': desktop contract should sit left of dialogue without overlap '+JSON.stringify(geometry));
   if(viewport.width<=720){
    assert.equal(await page.locator('#modal .neg-terms').getAttribute('open'),null,
      name+': phone contract should start collapsed');
