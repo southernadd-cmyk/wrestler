@@ -1049,7 +1049,7 @@ function defensiveFrames(n){
  const frames=familyDefenceFrames(n),kind=defenceType(n);
  // Submission/rest reversals start inside the attempted hold, locked.
  const held=['submission','rest'].includes(kind)&&n.counterOf;
- if(!held&&!['suplex','neck','power','power-escape','corner','corner-escape','running'].includes(kind))return frames;
+ if(!held&&!['suplex','neck','power','power-escape','corner','corner-escape','running','lucha'].includes(kind))return frames;
  const orig=A[n.blockOf||n.counterOf],desc=orig&&descriptor(orig);
  let setup=null;try{const fr=desc&&core(desc.clip,desc.grip)||[];setup=held?fr.at(-1):fr.find(f=>f.t<=.34);}catch(_){}
  if(!setup)return frames;
