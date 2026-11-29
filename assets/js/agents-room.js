@@ -197,7 +197,7 @@
    no:'{W} blesses the front row with a watering can. A woman in a good coat is not pleased, and says so at length.'},
   slippery:{pitch:'A mate of mine can get us a smoke machine. Don’t ask where from. Cash only.',
    yes:'{W} emerges through a wall of smoke. It looks tremendous. Nobody asks where the machine came from.',
-   no:'{W} emerges through a wall of smoke. So does the fire alarm. The match starts eleven minutes late, in the car park, then moves back in.'}
+   no:'{W} emerges through a wall of smoke. So does the fire alarm. The hall is cleared and the match starts eleven minutes late, once the alarm is reset.'}
  };
  // The promoter's note for tonight. Honouring it constrains the match; ignoring it risks trust.
  const NOTES={
@@ -960,7 +960,7 @@
    open(st){log(st,'agent','The lights keep dipping. The fuse box is in the ladies’ toilets and nobody wants to be the one who goes in.');},
    title:'The lights keep going',ask:'What do you do?',
    options(st){
-    const a={crowd:-1},b={cash:-10,crowd:2},c={minutes:-2,trust:1};
+    const a={crowd:-1,flags:{arenaPower:'on'}},b={cash:-10,crowd:2,flags:{arenaPower:'torches'}},c={minutes:-2,trust:1,flags:{arenaPower:'short'}};
     return [
      {id:'on',label:'“Carry on. It adds atmosphere.”',hint:'It adds darkness.',fx:a,tags:tagsOf(st,a),run(st){log(st,'agent','Atmosphere. Right. I’ll stand by the switch with a torch in my mouth.');}},
      {id:'torches',label:'“Buy every torch in the garage.”',hint:'£10 of torches. Torch-lit wrestling.',fx:b,tags:tagsOf(st,b),run(st){log(st,'agent','We’ve got eleven torches and a bike lamp. It looks like a film.');}},

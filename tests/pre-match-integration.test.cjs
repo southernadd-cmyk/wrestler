@@ -363,3 +363,18 @@ console.log('PASS pre-match integration: '+bouts+' matched generated-sheet bouts
   assert.match(note.summary,/guarantee|must|required|often/i);
  }
 }
+
+// Signed lighting cues are emitted by the production engine.
+{
+ const baseline=signed('story',8,'win_clean','lighting-baseline');
+ for(const [power,expected] of [['on',['dim','normal','dim','normal']],['torches',['torch','normal']],['short',[]]]){
+  const data=JSON.parse(JSON.stringify(baseline));data.sheet.flags={...data.sheet.flags,arenaPower:power};
+  if(power==='short')data.sheet.minutes=6;
+  const m=play(create(data,12171));
+  assert.deepEqual(Array.from(m.log.filter(l=>l.lightingCue),l=>l.lightingCue),expected);
+  if(power==='short')assert.ok(m.log.some(l=>l.text.includes('shortened the layout')));
+ }
+ const data=JSON.parse(JSON.stringify(baseline));data.sheet.entrance=[worker.short+' emerges through a wall of smoke. It looks tremendous.'];
+ const m=play(create(data,12171));
+ assert.deepEqual(Array.from(m.log.filter(l=>l.lightingCue),l=>l.lightingCue),['smoke','normal']);
+}
