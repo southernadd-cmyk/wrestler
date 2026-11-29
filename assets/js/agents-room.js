@@ -2280,6 +2280,8 @@
   if(!n||c.impossible||c.conflict||banned(st,c.action))return false;
   if(route==='limb_finish')return finishWork(st,route,c.owner,c.action);
   if(route==='submission_defeat'||route==='injury_gives')return c.owner==='f'&&n.focus>0&&!n.reverse;
+  if(route==='backslide')return c.owner===winSideOf(st)&&!!n.reverse;
+  if(route==='crossface_submission')return c.owner===winSideOf(st)&&n.family==='submission';
   if(route==='reversal_finisher')return c.owner==='w'&&!!n.reverse;
   if(route==='finisher_reversed')return c.owner==='f'&&!!n.reverse;
   if(route==='top_rope')return c.owner==='w'&&(n.requires==='top'||['aerial','springboard'].includes(n.family));
@@ -2295,7 +2297,7 @@
    if(route==='limb_finish'&&n.part&&n.part!==target)return 0;
    return n.focus||0;
   }
-  if(['reversal_finisher','finisher_reversed'].includes(route))return 1;
+  if(['reversal_finisher','finisher_reversed','backslide'].includes(route))return 1;
   return 0;
  }
  // Optimistic capacity of the visible board, on one body part at a time.
@@ -2313,6 +2315,7 @@
  }
  function finishMetric(route){
   if(['limb_finish','submission_defeat','injury_gives'].includes(route))return {unit:'focused damage',required:route==='injury_gives'?3:4};
+  if(route==='backslide')return {unit:'reversals',required:1};
   if(['reversal_finisher','finisher_reversed'].includes(route))return {unit:'reversals',required:3};
   return null;
  }
@@ -2944,10 +2947,10 @@
    const part=MX.GRAPH.PART_OF[g.targets?.[victim]];
    return !n.part||!part||n.part===part?1.7:1;
   }
-  if(['reversal_finisher','finisher_reversed'].includes(route)&&n.reverse){
-   const before=route==='reversal_finisher'?'f':'w';
+  if(['reversal_finisher','finisher_reversed','backslide'].includes(route)&&n.reverse){
+   const before=route==='backslide'?(M.o.finish.startsWith('win')?'f':'w'):route==='reversal_finisher'?'f':'w';
    const count=(g.events||[]).filter(e=>e.reverse&&e.preControl===before).length;
-   return p.control===before&&count<3?1.45:1;
+   return p.control===before&&count<(route==='backslide'?1:3)?1.45:1;
   }
   if(route==='outlasted'&&id==='catch_breath'){
    const winner=M.o.finish.startsWith('win')?'w':'f',loser=winner==='w'?'f':'w';
