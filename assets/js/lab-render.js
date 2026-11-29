@@ -3744,7 +3744,9 @@ function blendLightColour(a,b,t){
 // A broadcast monitor, not damaged VHS. Cache the stationary texture
 // at the native backing resolution; there is no per-frame pixel readback,
 // random noise, scanline animation, or geometric distortion.
-let crtTexture=null,crtGlow=null;
+let crtTexture=null,crtGlow=null,crtEnabled=true;
+function setCRT(on){crtEnabled=on!==false;canvas.classList?.toggle('crt-active',crtEnabled);if(!crtEnabled){crtTexture=null;crtGlow=null;}}
+function crtOn(){return crtEnabled;}
 function buildCRTTexture(width,height,light){
  const surface=document.createElement('canvas');surface.width=width;surface.height=height;
  const g=surface.getContext('2d');if(!g)return null;
@@ -3773,9 +3775,10 @@ function buildCRTTexture(width,height,light){
  return {surface,width,height,light};
 }
 function paintCRT(){
+ if(!crtEnabled)return;
  const width=canvas.width,height=canvas.height;
  if(!(width>0&&height>0))return;
- const light=!!window.matchMedia?.('(pointer: coarse), (prefers-reduced-motion: reduce)').matches||width<600;
+ const light=!!window.matchMedia?.('(pointer: coarse), (prefers-reduced-motion: reduce), (max-width: 700px)').matches||width<600;
  if(!crtTexture||crtTexture.width!==width||crtTexture.height!==height||crtTexture.light!==light)
   crtTexture=buildCRTTexture(width,height,light);
  ctx.save();ctx.setTransform(1,0,0,1,0,0);
@@ -4100,7 +4103,7 @@ function auditInBatches(){
  function batch(){try{const end=performance.now()+6;let result;do{result=job.next();if(result.done)return;}while(performance.now()<end);setTimeout(batch,0);}catch(e){fail(e);}}
  setTimeout(batch,0);
 }
-window.RingAnimationLab={descriptor,build,at,hitStopTime,hitStopActive,hitStopPlan,cuePlaybackTime,impactFX,paintImpactFX,audit,skeleton,contactSolve,resolveFrame,wrestler,manager,referee,contactShadowSpec,paintContactShadow,paintRingShadows,paintArenaAmbient,paintMatLighting,paintCRT,refereeSignalPose,makePortraitHead,paintPortraitHead,presentationFrame,bridgePose,handoverStart,pinKind,pinFrames,impactCues,fatiguePose,matPose,outsideChoreo,topChoreo,arenaZone,environmentFrame,R,neutral};
+window.RingAnimationLab={descriptor,build,at,hitStopTime,hitStopActive,hitStopPlan,cuePlaybackTime,impactFX,paintImpactFX,audit,skeleton,contactSolve,resolveFrame,wrestler,manager,referee,contactShadowSpec,paintContactShadow,paintRingShadows,paintArenaAmbient,paintMatLighting,paintCRT,setCRT,crtOn,refereeSignalPose,makePortraitHead,paintPortraitHead,presentationFrame,bridgePose,handoverStart,pinKind,pinFrames,impactCues,fatiguePose,matPose,outsideChoreo,topChoreo,arenaZone,environmentFrame,R,neutral};
 let drawRequest=null;
 function requestDraw(){if(!document.hidden&&drawRequest===null)drawRequest=requestAnimationFrame(draw);}
 function draw(now){
@@ -4118,8 +4121,10 @@ function draw(now){
  if(playing)requestDraw();
 }
 if(auditOnly)return window.RingAnimationLab;
+setCRT(new URLSearchParams(window.location.search).get('crt')!=='0');
 if(live){window.OfficeRingLabLive(window.RingAnimationLab,fail);return;}
 document.addEventListener('visibilitychange',()=>{last=0;if(document.hidden){if(drawRequest!==null)cancelAnimationFrame(drawRequest);drawRequest=null;}else requestDraw();});
+const crtToggle=$('crt');if(crtToggle){crtToggle.checked=crtOn();crtToggle.addEventListener('change',()=>{setCRT(crtToggle.checked);window.parent.postMessage({type:'ring-crt',on:crtOn()},'*');requestDraw();});}
 refreshSources();requestDraw();requestAnimationFrame(auditInBatches);
 };
 
