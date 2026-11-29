@@ -279,3 +279,14 @@ for(const kind of ['leveragePin','leverageHold','footBreak'])for(const face of [
  // Setups out at the ropes, apron or floor keep the shared in-ring opening.
  assert.doesNotMatch(rig.build(null,ACT.hl_distraction_apron_rev).seq[1].stage,/^Attempt/);
 }
+// Dive defences vary the run-up and plant by dive; outside setups name the move.
+{
+ const ACT=vm.runInContext('window.OfficeMatch.GRAPH.A',context);
+ for(const k of [1,2]){
+  const seen=new Set();
+  for(const id of Object.keys(ACT).filter(id=>/^dv_.*_(blk|rev)$/.test(id))){const f=rig.build(null,ACT[id]).seq[k];seen.add(JSON.stringify([f.a,f.d]));}
+  assert.ok(seen.size>=7,'dive defence frame '+k+' varies by dive: '+seen.size);
+ }
+ assert.match(rig.build(null,ACT.dv_plancha_rev).seq[2].stage,/^Plant for plancha/);
+ assert.match(rig.build(null,ACT.os_steps_rev).seq[2].stage,/^Prepare whip into the ring steps/);
+}
