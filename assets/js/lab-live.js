@@ -485,19 +485,54 @@ function audienceActor(role){
  if(world[key])return world[key];
  const used=new Set(Object.values(world).filter(a=>a.spectator).map(a=>a.seat));
  const seats=[...audience.occupied].filter(i=>!used.has(i)).sort((i,j)=>{
-  const a=audience.seats[i],b=audience.seats[j],target=role==='heckler'?48:432;
-  return Math.abs(a.x-target)+Math.abs(a.y-190)-Math.abs(b.x-target)-Math.abs(b.y-190);
+  const a=audience.seats[i],b=audience.seats[j],target=role==='heckler'?48:role==='filmer'?446:432,y=role==='nan'?125:190;
+  return Math.abs(a.x-target)+Math.abs(a.y-y)-Math.abs(b.x-target)-Math.abs(b.y-y);
  });
  const seat=seats[0],s=audience.seats[seat],person=audience.people[seat],home=s?unproject(s.x,s.y):[role==='heckler'?145:825,380];
  const a=makeActor(key);a.spectator=true;a.seat=seat;a.home=home;
  a.look={...managerLook('f'),attire:{cut:'shirt'},base:['#535767','#705251','#495a63','#756e5b','#4e5450','#67617a','#59677a','#886b55','#385a57','#795f79','#87724c','#6e7781','#834d47','#586f67','#927b8d','#465372'][person?.shirt??0],skin:person?.portraitSkin||['#e0b997','#b98965','#8f654e','#6a4939','#4e332c','#c59a77','#a4775b','#efd1ae'][person?.skin??0],portraitHead:person?.head||null};
  Object.assign(a,{x:home[0],y:home[1],tx:home[0],ty:home[1],fromX:home[0],fromY:home[1],incidentFace:role==='heckler'?1:-1});
+ if(role==='nan')a.look={...a.look,portraitHead:null,hair:'#d2d0cb',base:'#746780',attire:{cut:'shirt'}};
  world[key]=a;return a;
+}
+function seatSpectator(a,prop){
+ a.seatedProp=prop;a.visible=false;a.leaving=false;
+}
+function moveHecklerBack(a){
+ const old=a.seat,seat=audience.seats[old];if(!seat)return;
+ const used=new Set(Object.values(world).filter(x=>x!==a&&x.spectator).map(x=>x.seat));
+ const candidates=audience.seats.map((s,i)=>({s,i})).filter(({s,i})=>s.section===seat.section&&!used.has(i)&&Math.abs(s.x-240)>Math.abs(seat.x-240));
+ candidates.sort((u,v)=>Math.abs(u.s.y-seat.y)+Math.abs(u.s.x-seat.x)-Math.abs(v.s.y-seat.y)-Math.abs(v.s.x-seat.x));
+ const target=candidates[0];if(!target)return;
+ if(!audience.occupied.has(target.i)){audience.occupied.delete(old);audience.occupied.add(target.i);}
+ [audience.people[old],audience.people[target.i]]=[audience.people[target.i],audience.people[old]];
+ a.seat=target.i;a.home=unproject(target.s.x,target.s.y);
 }
 function crowdIncidentLine(l,now){
  const q=l.crowdIncident;if(!q)return 0;
  const a=audienceActor(q.role),key=a.side,left=q.role==='heckler',edge=left?250:720,inside=left?400:510,opponent=left?'w':'f';
  a.leaving=false;
+ if(q.beat==='show_sign'){a.prop='sign';move(key,...a.home,'wave',450);return 900;}
+ if(q.beat==='family_wave'){a.prop='sign';move(key,...a.home,'wave',700);world.w.incidentFace=1;move('w',620,345,'wave',750);return 1450;}
+ if(q.beat==='nan_approach'){
+  a.prop='sign';const y=Math.max(295,Math.min(395,a.home[1]));
+  move(key,810,y,'stand',650);world.f.incidentFace=1;
+  move('f',782,y,'stand',1600,[[670,390],[720,390],[782,390]]);return 1750;
+ }
+ if(q.beat==='nan_tap'){a.prop='sign';move(key,a.tx,a.ty,'point',450);move('f',world.f.tx-5,world.f.ty,'sell',650);return 1200;}
+ if(q.beat==='nan_heckle'){a.prop='sign';move(key,...a.home,'point',750);return 1300;}
+ if(q.beat==='seat_sign'){
+  seatSpectator(a,'sign');
+  if(world.f.tx>ring.r)move('f',613,220,'stand',1500,[[720,390],[670,390]]);
+  delete world.f.incidentFace;delete world.w.incidentFace;return 1650;
+ }
+ if(q.beat==='phone_on'||q.beat==='phone_second'){a.prop='phone';move(key,...a.home,'point',500);return 1000;}
+ if(q.beat==='play_camera'){a.prop='phone';move(key,...a.home,'point',400);world.w.incidentFace=1;move('w',650,345,'celebrate',700);return 1350;}
+ if(q.beat==='phone_off'){a.prop=null;move(key,...a.home,'stand',450);return 950;}
+ if(q.beat==='seat_phone'){seatSpectator(a,a.prop);delete world.w.incidentFace;return 500;}
+ if(q.beat==='move_back'){moveHecklerBack(a);move(key,...a.home,'stand',900);return 1100;}
+ if(q.beat==='heckle_only'){move(key,...a.home,'point',600);return 1100;}
+ if(q.beat==='security'){a.security=true;move(key,...a.home,'stand',450);return 1000;}
  if(q.beat==='stand'){move(key,...a.home,'stand',400);return 700;}
  if(q.beat==='stare'||q.beat==='work'||q.beat==='point'){
   releaseRig(now);rigPrevious=null;
@@ -548,7 +583,7 @@ function lineFrame(l){
  if(side){entered++;enterRing(side);phase('Entrances');crowdPulse={...(cue||{kind:'cheer',power:.49,span:1150}),at:clock,span:Math.min(2500,entranceMs())/Number($('speed').value)};const musicCue=entranceCues[side],title=sfx.themeTitle(side,musicCue);if(title&&sfx.enabled&&!skipEntrance)log(t,'Entrance audio · '+title,'event');}
  // Audio follows the same sampled crowd reaction as the sprites.
  if(mode==='entrance'&&l.kind==='bell'){$('skipEntrances').disabled=true;sfx.endEntrance();sfx.bell(false,l.bellCue);mode='live';move('w',427,290,'guard');move('f',541,290,'guard');phase('Wrestling');}
- const crowdDelay=(mode==='live'||mode==='result')?crowdIncidentLine(l,clock):0;
+ const crowdDelay=(mode==='entrance'||mode==='live'||mode==='result')?crowdIncidentLine(l,clock):0;
  const previousSignal=refSignal,cornerDelay=mode==='live'||mode==='entrance'?cornerLine(l):0,floorDelay=mode==='live'?floorLine(l,clock):0,officialDelay=mode==='live'?officiateLine(l,clock):0;
  if(mode==='live'){
   const speed=Number($('speed').value);
@@ -843,6 +878,7 @@ function restoreBetaPresentation(production){
  arenaLighting=shown.findLast(l=>l.lightingCue)?.lightingCue||'normal';
  for(const l of shown){if(l.ringCue)ringVisual[l.ringCue.kind]=l.ringCue.state;if(l.bellCue){ringVisual.bell=l.bellCue;if(l.bellCue==='broken_pan')ringVisual.panBroken=true;}}
  const inRing=production.committed||shown.some(l=>l.kind==='bell');
+ for(const l of shown){const q=l.crowdIncident;if(!q)continue;const a=audienceActor(q.role);if(q.beat==='move_back')moveHecklerBack(a);if(q.beat==='show_sign'||q.beat==='seat_sign')seatSpectator(a,'sign');if(q.beat==='phone_on'||q.beat==='phone_second')seatSpectator(a,'phone');if(q.beat==='phone_off')seatSpectator(a,null);if(q.beat==='security')a.security=true;}
  if(inRing){mode=M.stage==='over'?'result':'live';skipEntrance=true;sfx.endEntrance();$('skipEntrances').disabled=true;
   move('w',427,290,'guard');move('f',541,290,'guard');settleEntranceActors();phase(mode==='result'?'The bell':'Wrestling');
   const events=M.graph?.events||[];seenEvent=events.at(-1)||null;visualCondition=conditionSnapshot(M);crowdLevel=M.crowd;
@@ -941,7 +977,15 @@ function point(x,y,z=0){const p=proj(x,y);return [p[0],p[1]-z];}
 function worldLine(x1,y1,x2,y2,c,width=1,z=0){const a=point(x1,y1,z),b=point(x2,y2,z);line(...a,...b,c,width);}
 function faceRect(x1,y1,x2,y2,c,z=0){poly([point(x1,y1,z),point(x2,y1,z),point(x2,y2,z),point(x1,y2,z)],c);}
 function shade(hex,d){const n=parseInt(hex.slice(1),16);return '#'+[n>>16,(n>>8)&255,n&255].map(v=>Math.max(0,Math.min(255,v+d)).toString(16).padStart(2,'0')).join('');}
-function crowdPerson(x,y,i,now,mood){paintSpectator(x,y,audience.people[i],mood,now,{rect,line,head:paintCrowdHead});}
+function crowdPerson(x,y,i,now,mood){
+ const a=Object.values(world).find(a=>a.spectator&&a.seat===i),person=audience.people[i];
+ const nan=a?.side==='crowd_nan';
+ paintSpectator(x,y,nan?{...person,head:null,hair:4,style:2,shirt:5}:person,mood,now,{rect,line,head:paintCrowdHead});
+ if(a?.seatedProp==='sign'){rect(x-8,y-14,16,7,'#e8e1bd');label((M?.w?.short||'GO').slice(0,7),x,y-9,'#403a34',5);}
+ if(a?.seatedProp==='phone'){rect(x+4,y-6,3,6,'#212531');rect(x+4,y-5,2,3,'#b6d5dc');}
+ if(a?.security){rect(x+8,y-7,5,8,'#38404b');rect(x+9,y-11,3,4,'#c2a080');}
+ if(a?.side==='crowd_heckler'){rect(x-4,y-8,8,3,'#687caa');rect(x-1,y-10,3,2,'#d7d5d0');}
+}
 function paintCrowdHead(head,x,y,w,h){ctx.drawImage(head,Math.round(x),Math.round(y),w,h);}
 let environmentVisual=null;
 function backdrop(now,mood=null,env=null){
@@ -1098,7 +1142,15 @@ function actor(a,now){
  if(a.teamSide){drawCorner(a,now);return;}
  const frame=presentationPose(a,now);
  if(a.side==='ref'){rig.referee(frame);refWhistle(frame);return;}
- if(a.spectator){rig.manager(frame,a.look);if(a.side==='crowd_heckler'&&a.pose!=='down'){const h=frame.head;rect(h.x-5,h.y-8,10,5,'#687caa');rect(h.x-2,h.y-11,4,4,'#d7d5d0');}return;}
+ if(a.spectator){
+ rig.manager(frame,a.look);const h=frame.head,hand=frame.arms[1][2];
+ if(a.side==='crowd_heckler'&&a.pose!=='down'){rect(h.x-5,h.y-8,10,5,'#687caa');rect(h.x-2,h.y-11,4,4,'#d7d5d0');}
+ if(a.side==='crowd_nan'){rect(h.x-5,h.y-8,10,3,'#d2d0cb');rect(h.x-5,h.y-5,2,6,'#d2d0cb');rect(h.x+3,h.y-5,2,6,'#d2d0cb');}
+ if(a.prop==='sign'){const x=hand.x+(a.pose==='point'?-8:0),y=hand.y-5;rect(x-9,y-5,18,10,'#e8e1bd');label((M?.w?.short||'GO').slice(0,7),x,y+2,'#403a34',6);}
+ if(a.prop==='phone'){rect(hand.x-3,hand.y-4,6,8,'#222934');rect(hand.x-2,hand.y-3,4,5,'#b8d5db');}
+ if(a.security){rect(h.x+12,h.y+5,7,17,'#343c47');rect(h.x+13,h.y-1,5,6,'#c2a080');}
+ return;
+}
  rig.wrestler(frame,a.side,a.look,M?.[a.side]?.name||M?.[a.side]?.short||a.side,{talk:a.pose==='talk'||a.pose.startsWith('mic')});
 }
 function updateActor(a,now){
