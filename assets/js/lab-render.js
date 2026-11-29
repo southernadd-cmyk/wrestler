@@ -1614,13 +1614,13 @@ function heelReversalFrames(n){
    [[105,'ropeBrace',1,4],[68,'guard',1,5],'','Gesture towards apron'],
    [[102,'celebrate',1,4],[83,'run',1,5],'','Referee ignores distraction'],
    [[92,'spread',1,4],[77,'elbow',1,4],'','Approach while attacker looks away'],
-   [[85,'sell',1,4],[70,'elbow',1,4],'forearm','Catch distracted attacker'],
+   [[85,'sell',1,4],[64,'elbow',1,0],'forearm','Catch distracted attacker'],
    [[93,'sell',-1,7],[58,'guard',1,4],'','Both inside ropes']],
   hl_strut:[
    [[-24,'neutral',1,-9],[25,'guard',-1,2],'','Turn to crowd'],
    [[6,'celebrate',1,-15],[-15,'run',1,-13],'','Defender follows strut'],
    [[24,'spread',1,-9],[8,'elbow',1,-9],'','Close behind showboater'],
-   [[22,'sell',1,-9],[7,'elbow',1,-9],'forearm','Forearm to back of head'],
+   [[22,'sell',1,-9],[1,'elbow',1,-11],'forearm','Forearm to back of head'],
    [[42,'sell',-1,-5],[-3,'guard',1,-9],'','Strut interrupted']]
  }[id];if(!e)throw Error('Unknown heel reversal '+id);
  return e.map(([a,d,c,label],i)=>q([.16,.36,.50,.67,.91][i],r(a),r(d),i===3?'strike':c,
