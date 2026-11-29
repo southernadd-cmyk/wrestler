@@ -2293,6 +2293,37 @@ function outsideLocations(n){
  if(['os_apron_knee','os_apron_ddt','os_apron_slam'].includes(id))return {a:'apron',d:'apron',area:'apron'};
  return {a:'floor',d:'floor',area:/ramp/.test(id)?'ramp':'floor'};
 }
+// A flat wrestler is much wider than their root. Fit the entire landing
+// silhouette in the side aisle, rather than treating a floor root as proof
+// of clearance. Check projected apron/rail edges at each joint's depth.
+function throwLanding(side,depth,face,stature=1){
+ const preferred=clamp(depth+35,365,410);
+ let best=null;
+ for(const y of [preferred,375,390,405,420])for(const o of [267,277,287,297,307])for(const angle of [60,72,84]){
+  const r=arenaRoot(485+side*o,y,'flat',face,0,angle*side);
+  // Allow for a large wrestler, including the head and attire outlines.
+  const s=skeleton({...r,stature:Math.max(1.12,stature)}),pts=[
+   [s.head,8],[s.shoulder,8],[s.hip,7],...s.arms.flat().map(p=>[p,4]),...s.legs.flat().map(p=>[p,5])
+  ];
+  let clearance=Infinity;
+  for(const [p,pad] of pts){
+   const d=(p.y-11)/.45,apron=proj(side===1?704:266,d)[0],rail=proj(side===1?798:181,d)[0];
+   let gap=Math.min(side*(p.x-apron)-pad,side*(rail-p.x)-pad,p.y-proj(485,141)[1]-pad,proj(485,480)[1]-p.y-pad);
+   // Keep clear of the desk/timekeeper and the left-hand ring steps.
+   const obstacles=side===1?[[707,232,768,284]]:[[203,219,262,319],[248,390,279,428]];
+   for(const [x1,y1,x2,y2] of obstacles){
+    const corners=[proj(x1,y1),proj(x2,y1),proj(x1,y2),proj(x2,y2)];
+    const l=Math.min(...corners.map(q=>q[0]))-pad,rr=Math.max(...corners.map(q=>q[0]))+pad;
+    const top=proj(x1,y1)[1]-pad-4,bottom=proj(x2,y2)[1]+pad;
+    if(p.x>=l&&p.x<=rr&&p.y>=top&&p.y<=bottom)gap=Math.min(gap,-Math.min(p.x-l,rr-p.x,p.y-top,bottom-p.y));
+   }
+   clearance=Math.min(clearance,gap);
+  }
+  const score=Math.min(clearance,8)*5-Math.abs(y-preferred)*.035-Math.abs(angle-72)*.025;
+  if(!best||score>best.score)best={r,score,y,o};
+ }
+ return best;
+}
 function outsideChoreo(anim,event=null,lead=anim.lead){
  const n=anim.to;if(!n||anim.officiating)return anim;
  const start=anim.seq[0],fromA=arenaZone(start.a),fromD=arenaZone(start.d),isOutside=n.zone==='outside'||n.id==='roll_inside'||n.id==='os_count_tease';
@@ -2418,12 +2449,13 @@ function outsideChoreo(anim,event=null,lead=anim.lead){
   const av=prep(aa,'crouch'),dv=prep(dd,'grab');
   seq=[Ff(.22,av,dv,'','Attempt checked'),Ff(.52,prep(aa,rev?'sell':'guard'),prep(dd,rev?'elbow':'guard'),'','Block / reversal',actor),Ff(.78,prep(finishA,rev?'sell':'guard'),prep(finishD,rev?'guard':'sell'),'','Separate without landed attempt',actor)];
  }else if(id==='outside_toss'||id==='os_ropes_backdrop'){
-  const y=depth,back=id==='os_ropes_backdrop';
+  const y=depth,back=id==='os_ropes_backdrop',landing=throwLanding(side,y,back?side:-side,anim.statures?.d);
+  const floor=landing.r,airDepth=mix(y,landing.y,.56),airOffset=mix(247,landing.o,.45);
   if(back){
    const runner=(o,p,z=0,rot=0)=>at(o,y,p,side,z,rot);
-   seq=[Ff(.15,A(172,y,'guard'),runner(84,'run'),'','Wait beside ropes for charging opponent'),Ff(.32,A(177,y,'crouch'),runner(152,'run'),'','Duck beneath charge'),Ff(.47,A(183,y,'lift'),runner(190,'tuck',22,110),'body','Back body drop over shoulders'),Ff(.61,A(179,y,'lift'),runner(213,'inverted',34,180),'','Rotate above top rope'),Ff(.73,A(174,y,'guard'),runner(247,'fall',23,100),'','Arc out to floor'),Ff(.86,A(163,y,'guard'),runner(282,'flat'),'','Backdrop floor landing')];dur=1950;
+   seq=[Ff(.15,A(172,y,'guard'),runner(84,'run'),'','Wait beside ropes for charging opponent'),Ff(.32,A(177,y,'crouch'),runner(152,'run'),'','Duck beneath charge'),Ff(.47,A(183,y,'lift'),runner(190,'tuck',22,110),'body','Back body drop over shoulders'),Ff(.61,A(179,y,'lift'),runner(213,'inverted',34,180),'','Rotate above top rope'),Ff(.73,A(174,y,'guard'),at(airOffset,airDepth,'fall',side,23,100*side),'','Arc clear of apron'),Ff(.86,A(163,y,'guard'),floor,'','Backdrop floor landing')];dur=1950;
   }else{
-   seq=[Ff(.18,A(151,y,'grab'),D(184,y,'guard'),'upper-body','Drive opponent towards ropes'),Ff(.37,A(176,y,'grab'),D(195,y,'crouch',3),'upper-body','Load opponent against top strand'),Ff(.53,A(184,y,'lift'),D(211,y,'tuck',24,25),'upper-body','Heave over top rope'),Ff(.70,A(188,y,'spread'),D(247,y,'fall',21,65),'','Let go beyond ropes'),Ff(.84,A(170,y,'guard'),D(273,y,'flat'),'','Landing on ringside floor')];dur=1850;
+   seq=[Ff(.18,A(151,y,'grab'),D(184,y,'guard'),'upper-body','Drive opponent towards ropes'),Ff(.37,A(176,y,'grab'),D(195,y,'crouch',3),'upper-body','Load opponent against top strand'),Ff(.53,A(184,y,'lift'),D(211,y,'tuck',24,25),'upper-body','Heave over top rope'),Ff(.70,A(188,y,'spread'),at(airOffset,airDepth,'fall',-side,21,65*side),'','Let go clear of apron'),Ff(.84,A(170,y,'guard'),floor,'','Landing on ringside floor')];dur=1850;
   }
   Object.assign(finishA,seq.at(-1).a);Object.assign(finishD,seq.at(-1).d);
  }else if(id==='floor_regroup'){
@@ -2516,7 +2548,11 @@ function outsideChoreo(anim,event=null,lead=anim.lead){
   const q=last[key],zone=loc[key];
   if(arenaZone(q)===zone&&!(counter&&ringsideFailureSpecs[moveId]))Object.assign(target,copy(q));
   else if(arenaZone(target)!==zone)Object.assign(target,rigAt(zone,key==='a'?0:1));
-  if((event?.down===sideKey||(!event&&n.down===(rev?(key==='a'?'d':'a'):key)))&&!(diveFailureSpecs[moveId]&&rev&&matPose(target)))Object.assign(target,endPose(target,'flat'));
+  if((event?.down===sideKey||(!event&&n.down===(rev?(key==='a'?'d':'a'):key)))&&!(diveFailureSpecs[moveId]&&rev&&matPose(target))){
+   // Preserve the fitted diagonal floor silhouette through the destination
+   // keyframe; resetting rotation here would put the body back on the apron.
+   if(!((id==='outside_toss'||id==='os_ropes_backdrop')&&key==='d'&&matPose(target)))Object.assign(target,endPose(target,'flat'));
+  }
  }
  seq.push(Ff(1,finishA,finishD,phys?.grip||'','Actual destination',rev?'d':'a'));
  anim.seq=[start,...seq];anim.duration=dur;anim.outsideEnd=true;return anim;
