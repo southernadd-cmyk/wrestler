@@ -3580,7 +3580,7 @@ const REF_SKIN=skinLighting('#c79673');
 const REF_TROUSERS={base:'#343a46',shadow:'#252a34',deep:'#1b2029',light:'#555e6b',mid:'#414957'};
 const REF_SHIRT={base:'#e2e3df',shadow:'#a5adb2',deep:'#747e88',light:'#f5f5ef',mid:'#cbd0d1'};
 function refereeSignalPose(v){
- const {x,y,face=1,kind='watch',count=0,slap=0,check=false}=v;
+ const {x,y,face=1,view='front',kind='watch',count=0,slap=0,check=false}=v;
  const hip=check?-7:-13,shoulder=check?-16:-26,lean=check?5:0;
  const down=kind==='down',p=(a,b)=>down?V(x+face*(10+b),y-2-a):V(x+face*a,y+b);
  let ex=lean+9,ey=hip-2,hx=lean+12,hy=hip-1;
@@ -3592,11 +3592,22 @@ function refereeSignalPose(v){
  return {hip:p(0,hip),shoulder:p(lean,shoulder),head:p(lean,shoulder-9),
   arms:[['dq_verdict','submission_stop','submission_verbal'].includes(kind)?[p(lean-5,shoulder+2),p(lean-11,shoulder-7),p(lean-17,shoulder-15)]:[p(lean-5,shoulder+2),p(check?-8:-7,hip-5),p(check?-10:-9,hip-1)],[p(lean+5,shoulder+2),p(ex,ey),p(hx,hy)]],
   legs:check?[[p(-2,hip),p(-9,-3),p(-15,-1)],[p(3,hip),p(9,-2),p(2,-1)]]:[[p(-3,hip),p(-5,-7),p(-5,-1)],[p(3,hip),p(5,-7),p(5,-1)]],
-  ground:V(x,y),r:{face}};
+  ground:V(x,y),r:{face,refView:view}};
 }
 function refereeHead(s){
  const theta=Math.atan2(s.head.x-s.shoulder.x,-(s.head.y-s.shoulder.y));
  ctx.save();ctx.translate(s.head.x,s.head.y);ctx.rotate(theta);ctx.scale(s.r.face,1);
+ // Rear head: no eyes, nose or mouth. The ears and exposed nape
+ // preserve the same identity and silhouette as the front artwork.
+ if(s.r.refView==='back'){
+  poly([[-6,-6],[-4,-9],[3,-9],[6,-6],[6,1],[4,6],[1,8],[-3,7],[-6,3]],'#29272c');
+  ellipse(-5,0,1.5,2.1,REF_SKIN.shadow);ellipse(5,0,1.4,2.1,REF_SKIN.base);
+  poly([[-4,1],[4,1],[4,4],[2,7],[-2,7],[-4,4]],REF_SKIN.base);
+  poly([[-6,-5],[-4,-9],[3,-10],[6,-7],[5,1],[3,4],[-3,4],[-5,1]],'#302b30');
+  poly([[-4,-6],[-2,-8],[3,-8],[4,-5],[2,-2],[-3,-1]],'#40373a');
+  line(-4,-6,2,-8,'#6a5c51',.8);line(-3,-3,2,-5,'#51463f',.7);line(-2,3,2,3,'#24222a',.8);
+  line(-2,6,2,6,REF_SKIN.shadow,.7);ctx.restore();return;
+ }
  // Shaped jaw, ears, swept dark hair, brows, eyes, nose and mouth.
  poly([[-6,-6],[-4,-9],[3,-9],[6,-6],[6,1],[4,6],[1,8],[-3,7],[-6,3]],'#29272c');
  poly([[-5,-5],[-3,-7],[3,-7],[5,-4],[5,2],[3,5],[1,7],[-3,6],[-5,2]],REF_SKIN.base);
@@ -3908,12 +3919,15 @@ function referee(s,options={}){
  for(const stripe of [-1,0,1])patch([[.09,stripe*2.7-.65],[.95,stripe*3.7-.85],[.95,stripe*3.7+.85],[.09,stripe*2.7+.65]],'#343943');
  patch([[.08,3.8],[.92,5.7],[.92,4.6],[.08,2.8]],'#929ca5');
  patch([[0,-4.5],[.11,-4.6],[.11,4.6],[0,4.5]],'#222831');
- patch([[.99,-2.7],[.81,0],[.99,2.7],[.99,1.2],[.89,0],[.99,-1.2]],'#262b32');
+ if(s.r.refView==='back')patch([[.99,-3.2],[.89,-2.2],[.89,2.2],[.99,3.2],[.97,0]],'#262b32');
+ else patch([[.99,-2.7],[.81,0],[.99,2.7],[.99,1.2],[.89,0],[.99,-1.2]],'#262b32');
  const shirtFrame=clothFrame(h,b);
  clothMark(shirtFrame,.16,-3.2,.84,-4.6,'#f3f2eb',.65);
  clothMark(shirtFrame,.13,-2.8,.13,2.8,'#777f87',.65);
- patch([[.70,-4.8],[.82,-4.9],[.82,-3.2],[.70,-3.2]],'#c1c5c4');
- patch([[.73,-4.6],[.79,-4.7],[.79,-3.4],[.73,-3.4]],'#676f79');
+ if(s.r.refView!=='back'){
+  patch([[.70,-4.8],[.82,-4.9],[.82,-3.2],[.70,-3.2]],'#c1c5c4');
+  patch([[.73,-4.6],[.79,-4.7],[.79,-3.4],[.73,-3.4]],'#676f79');
+ }
  leg(s.legs[1],false);arm(s.arms[1],false);
  contourSegment(s.shoulder,s.head,4.8,'lower',REF_SKIN,false,1);
  refereeHead(s);
