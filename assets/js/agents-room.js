@@ -2859,7 +2859,7 @@
   const M=create0(o),stunt=o.sheet?.stunt,fx=o.sheet?.fx;
   if(stunt?.line){MX.note(M,stunt.line);M.crowd=clamp(M.crowd+(stunt.ok?4:-3),0,100);M.crowdStart=M.crowd;}
   // What was decided backstage walks out with them: the entrance, the mood of the room, the edge on the match.
-  for(const line of o.sheet?.entrance||[])if(!/^(?:During the ring introductions the north-east corner gives way|The timekeeper strikes a saucepan|In the absence of a bell, the whole front row shouts)/.test(line))MX.note(M,line);
+  for(const line of o.sheet?.entrance||[])if(!Object.values(M.entranceScripts||{}).some(q=>q.line===line)&&!/^(?:During the ring introductions the north-east corner gives way|The timekeeper strikes a saucepan|In the absence of a bell, the whole front row shouts)/.test(line))MX.note(M,line);
   if(fx?.crowd){M.crowd=clamp(M.crowd+fx.crowd,0,100);M.crowdStart=M.crowd;}
   if(fx?.bonus)M.bonus=(M.bonus||0)+fx.bonus;
   const sc=o.sheet?.story?.score||0;if(sc<0)M.sheetAdj=(M.sheetAdj||0)+sc*.12;

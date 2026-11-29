@@ -415,12 +415,47 @@ function gearPlan(o){
    const r=rules.find(([,re])=>re.test(line));if(!r)return;
    const kind=r[0],failed=ok===false;
    const persist=kind==='dog'?/sits at ringside/.test(line):kind==='pigeon'?/lighting rig/.test(line):['stone','flipchart','timer','cushion'].includes(kind)||kind==='notice'&&!failed||kind==='badger'&&/stuck/.test(line);
-   result[side]={kind,ok:ok??null,persist:!!persist};
+   result[side]={kind,ok:ok??null,persist:!!persist,line};
   };
   if(flag?.line&&['w','f'].includes(flag.side))classify(flag.line,flag.side,flag.ok);
   for(const line of o.sheet?.entrance||[]){const side=['w','f'].find(s=>line.startsWith(o[s].short+' '));if(side&&!result[side])classify(line,side,null);}
   return result;
  }
+// Choreography is derived from the signed story, never rerolled.
+function entranceScriptPlan(o,props){
+ const result={},flag=o.sheet?.flags?.entranceStunt;
+ const special=[
+  ['fire_doors',/fire doors as every car|walks in through the fire doors/],
+  ['rope_descent',/slides down the PE climbing rope|swings a leg over the balcony rail/],
+  ['sunrise',/caretaker eases the lights up|dimmer goes straight to full/],
+  ['encore',/enters, bows(?: grandly)? and exits/],
+  ['bell_intro',/steps through the curtain.*(?:ring of the bell|rings the bell)/],
+  ['phone_torches',/sky of phone torches|calls for phone torches/],
+  ['copy_walk',/perfect copy of the opponent’s entrance|copies the opponent’s entrance/],
+  ['wall_bars',/along the wall bars/],
+  ['silent_walk',/total silence under the full strip lights|asks for silence/],
+  ['foghorn',/foghorn/],['human_steps',/big lads(?:’ backs| and backflips|.*staircase)|staircase of crouched big lads/],
+  ['diagonal',/forty-one degrees/],['projector',/projector beam|single projector beam/],
+  ['orange_torches',/orange-wrapped torches|rookies’ torches/],
+  ['beat_lights',/flicks the lights bang on the beat|flickering lights/],
+  ['count_steps',/counts each step|thirty-eight counted steps/],
+  ['stars',/colander stars/],['abseil',/climbing wall/],
+  ['statues',/freezes every ten steps|freezes mid-aisle/],
+  ['blackout',/hall plunged into darkness|clicks their fingers and the hall goes black/],
+  ['handshakes',/shakes hands with the (?:entire )?front row/],
+  ['icecream',/ice cream van parked|enters to the van’s chime/],
+  ['crowd_entry',/stands up in row F|goes to stand up from row F/]
+ ];
+ const read=(side,line,ok)=>{
+  const rule=special.find(([,re])=>re.test(line)),prop=props[side];
+  if(!rule&&prop?.line!==line)return;
+  const failed=ok===false||ok==null&&/turns out|instead|nothing|stuck|wrong|fails|will not|does not|goes off|comes off|snaps|jams|mishears|stalls|nobody calls|cannot|halfway.*(?:locks|stops)|flickers/.test(line);
+  result[side]={kind:rule?.[0]||prop.kind,ok:ok??!failed,line};
+ };
+ if(flag?.line&&['w','f'].includes(flag.side))read(flag.side,flag.line,flag.ok);
+ for(const line of o.sheet?.entrance||[]){const side=['w','f'].find(s=>line.startsWith(o[s].short+' '));if(side&&!result[side])read(side,line,null);}
+ return result;
+}
 function create(o){
  const gear=gearPlan(o);
  const r=mulberry(o.seed||Date.now());
@@ -453,6 +488,7 @@ function create(o){
  M.ringPlan=ringPlan(o);
  M.gearPlan=gear;
  M.entranceProps=entrancePropPlan(o);
+ M.entranceScripts=entranceScriptPlan(o,M.entranceProps);
  M.story=Psy.make(M);
  if(gear.knock==='sell')M.story.target=gear.part==='left hamstring'?'left knee':gear.part;
  if(gear.knock==='around'||gear.knock==='rest')M.riskMul*=.7;
@@ -776,7 +812,8 @@ function lightingSet(M,cue,text,at=M.t){
 function lightingEntrance(M,side,text,kind,big=false){
  const cue=M.lightingPlan?.[side],prior=M.lightingState||'normal';
  if(cue)M.lightingState=cue;
- say(M,text,kind,{at:0,big,...(cue?{lightingCue:cue}:{})});
+ const story=M.entranceScripts?.[side]?.line;
+ say(M,story?text+' '+story:text,kind,{at:0,big,...(cue?{lightingCue:cue}:{})});
  if(cue==='smoke')lightingSet(M,prior,'The entrance smoke drifts away as '+M[side].short+' reaches the ring.',0);
  if(cue==='smoke_alarm')lightingSet(M,prior,'The smoke has cleared and the alarm has been reset. The referee can finally get the match started.',0);
  if(cue==='blackout')lightingSet(M,prior,'The lights come back up. '+M[side].short+' is already in the ring.',0);
