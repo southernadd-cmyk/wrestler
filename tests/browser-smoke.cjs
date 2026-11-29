@@ -318,14 +318,23 @@ async function journey(browser,name,viewport){
   const consequences=page.locator('#tv .after-consequences');
   await consequences.waitFor();
   const doneGeom=await page.evaluate(()=>{
-    const rect=s=>document.querySelector(s).getBoundingClientRect();
-    return {win:rect('.s-after>.win').width,scene:rect('#afterTalk').width,
-      consequences:rect('.after-consequences').width};
+   const rect=s=>document.querySelector(s).getBoundingClientRect();
+   const scene=rect('#afterTalk'),cons=rect('.after-consequences'),win=rect('.s-after>.win');
+   return {win:win.width,scene:scene.width,consequences:cons.width,
+    sceneRight:scene.right,consLeft:cons.left,sceneBottom:scene.bottom,consTop:cons.top};
   });
-  assert.ok(doneGeom.scene>=doneGeom.win*.85,
-    name+': completed dialogue must fill the width '+JSON.stringify(doneGeom));
-  assert.ok(doneGeom.consequences>=doneGeom.win*.85,
-    name+': consequences panel must not float in a narrow column '+JSON.stringify(doneGeom));
+  // The completed scene uses the right-hand pane for consequences on desktop.
+  // On mobile and short displays, both panes stack at full width.
+  if(viewport.width>=901&&viewport.height>=600){
+   assert.ok(doneGeom.scene+doneGeom.consequences>=doneGeom.win*.90&&
+    doneGeom.consequences>doneGeom.scene*1.4&&doneGeom.consequences<doneGeom.scene*1.6&&
+    doneGeom.sceneRight<=doneGeom.consLeft+2,
+    name+': completed consequences must fill the right-hand pane '+JSON.stringify(doneGeom));
+  }else{
+   assert.ok(doneGeom.scene>=doneGeom.win*.85&&doneGeom.consequences>=doneGeom.win*.85&&
+    doneGeom.sceneBottom<=doneGeom.consTop+2,
+    name+': completed panes must stack at full width '+JSON.stringify(doneGeom));
+  }
   const consHeight=await consequences.evaluate(el=>({height:el.getBoundingClientRect().height,
     visible:el.clientHeight,content:el.scrollHeight,heading:el.querySelector('.section-h').getBoundingClientRect().height}));
   assert.ok(consHeight.height>=150&&consHeight.visible>consHeight.heading+65,
