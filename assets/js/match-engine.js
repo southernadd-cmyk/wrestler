@@ -1779,10 +1779,41 @@ function contestedAlternatives(side){
   route('showboat_f','showboat',ready,(A,B)=>B.short+' turns to celebrate too early; '+A.short+' slips behind them!',(A,B)=>B.name+' pays for taking their eye off the match.',{pin:'small_package'})
  ];
 }
+// MF4: booked disqualifications. The offender is the contracted loser;
+// the referee's warning and verdict are separate from pin/tap officiating.
+function dqAlternatives(side){
+ const own=side==='w',offender=(w,f)=>own?w:f;
+ const ready=(x,M)=>!['nodq','anywhere','submission'].includes(M.stip||M.o?.stip)&&M.story?.position==='standing'&&['w','f'].every(k=>M.graph?.physical?.locations?.[k]==='ring');
+ const hot=(x,M)=>ready(x,M)&&x.heat>=25;
+ const heel=(x,M,w,f)=>ready(x,M)&&['Story','Brawl'].includes(offender(w,f).style);
+ const method=(id,kind,when,first,violation,warning=true)=>({
+  id:id+'_'+side,plannedOnly:true,when,run(M,w,f,step){
+   const A=offender(w,f),B=own?f:w;
+   if(first)say(M,first(A,B),'play',{...step(),big:true,pause:1,finishCue:{kind:kind+'_setup',side}});
+   if(warning)say(M,'The referee orders '+A.short+' to stop. One final warning.','play',{...step(),pause:1,finishCue:{kind:'dq_warning',side}});
+   say(M,violation(A,B),'play',{...step(),big:true,pause:1,finishCue:{kind,side}});
+   M.terminalDirty=side;
+   say(M,'The referee waves the match off and signals for the bell!','play',{...step(),big:true,pause:1,finishCue:{kind:'dq_verdict',side}});
+   say(M,A.name+' is disqualified. '+B.name+' wins by disqualification.','bell',{...step(),big:true});
+  }
+ });
+ const both=[
+  method('dq_repeat_punch','dq_repeat_punch',hot,(A,B)=>A.short+' catches '+B.short+' with a closed fist.',(A,B)=>A.short+' ignores the warning and keeps throwing closed-fist punches at '+B.short+'!'),
+  method('dq_corner_break','dq_corner_break',hot,(A,B)=>A.short+' traps '+B.short+' in the corner and keeps attacking.',(A,B)=>A.short+' refuses the mandatory corner break, attacking even after the count of five!'),
+  method('dq_eye_rake','dq_eye_rake',heel,null,(A,B)=>A.short+' rakes '+B.short+' across the eyes in full view of the referee!',false)
+ ];
+ return [...both,...(own?[
+  method('dq_low_blow','dq_visible_low_blow',heel,null,(A,B)=>A.short+' deliberately goes low in full view of the referee!',false)
+ ]:[
+  method('dq_choke','dq_rope_choke',hot,(A,B)=>A.short+' drapes '+B.short+' across the ropes and chokes them.',(A,B)=>A.short+' will not release the illegal choke at five!')
+ ])];
+}
 FINISH_ROUTES.win_clean.push(...cleanAlternatives('w'));
 FINISH_ROUTES.lose_clean.push(...cleanAlternatives('f'));
 FINISH_ROUTES.win_dirty.push(...contestedAlternatives('w'));
 FINISH_ROUTES.lose_protected.push(...contestedAlternatives('f'));
+FINISH_ROUTES.win_dq.push(...dqAlternatives('f'));
+FINISH_ROUTES.lose_dq.push(...dqAlternatives('w'));
 // Contracted route count includes both sides; two additional unbooked outcomes.
 const FINISH_ROUTE_COUNT=Object.values(FINISH_ROUTES).reduce((n,l)=>n+l.length,0)+2;
 function pickFinishRoute(M){
