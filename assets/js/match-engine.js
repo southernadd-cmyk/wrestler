@@ -1790,7 +1790,9 @@ function dqAlternatives(side){
   id:id+'_'+side,plannedOnly:true,when,run(M,w,f,step){
    const A=offender(w,f),B=own?f:w;
    if(first)say(M,first(A,B),'play',{...step(),big:true,pause:1,finishCue:{kind:kind+'_setup',side}});
-   if(warning)say(M,'The referee orders '+A.short+' to stop. One final warning.','play',{...step(),pause:1,finishCue:{kind:'dq_warning',side}});
+   if(warning){const countTo=kind==='dq_corner_break'||kind==='dq_rope_choke'?5:0;
+    say(M,countTo?'The referee orders '+A.short+' to release: one, two, three, four, five!':'The referee orders '+A.short+' to stop. One final warning.','play',{...step(),pause:1,finishCue:{kind:'dq_warning',side,countTo}});
+   }
    say(M,violation(A,B),'play',{...step(),big:true,pause:1,finishCue:{kind,side}});
    M.terminalDirty=side;
    say(M,'The referee waves the match off and signals for the bell!','play',{...step(),big:true,pause:1,finishCue:{kind:'dq_verdict',side}});
