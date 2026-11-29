@@ -228,7 +228,7 @@
   payoff:{Technical:['suplex','submission','neck'],Brawl:['power','suplex','neck'],Spectacle:['aerial','dive','springboard','lucha'],Story:['neck','suplex','aerial']}
  };
  const LIMIT={opening:.15,pressure:.4,reversal:.55,payoff:.8};
- const ROUTE_NAME={finisher:'Straight finisher, clean in the middle',reversal_finisher:'Counter their finisher into ours',top_rope:'Finish off the top rope',
+ const ROUTE_NAME={small_package:'Clean small package',backslide:'Clean backslide',crucifix_pin:'Clean crucifix pin',crossface_submission:'Clean crossface submission',finisher:'Straight finisher, clean in the middle',reversal_finisher:'Counter their finisher into ours',top_rope:'Finish off the top rope',
   limb_finish:'Work the limb all night, then finish',strike_knockout:'Win a slugfest',outlasted:'Outlast them',
   tights:'A fistful of tights',feet_on_ropes:'Feet on the ropes',eye_poke:'Thumb in the eye, then roll them up',referee_bump:'Bump the referee',
   rope_rollup:'Foot on the rope, then get rolled up',slow_count:'Get robbed by a slow count',exhausted_cover:'Hit the finisher, too spent to cover',injury_gives:'The bad wheel gives way',
@@ -238,6 +238,8 @@
  // Static prerequisites must be checked when a finish is pitched, not only at the bell.
  // Dynamic damage, reversals and exhaustion remain things the wrestlers must earn.
  const ROUTE_STATIC={
+  crucifix_pin:(w,f,st)=>kg(st.finish.startsWith('win')?w:f)<110,
+  crossface_submission:(w,f,st)=>(st.finish.startsWith('win')?w:f).style==='Technical',
   top_rope:(w)=>w.style==='Spectacle'&&kg(w)<110,
   strike_knockout:(w)=>w.style==='Brawl',
   eye_poke:(w)=>['Brawl','Story'].includes(w.style),
@@ -250,6 +252,10 @@
  // events. If the condition is absent at the finish, the road agent calls an
  // audible to another legal method; the contracted winner does not change.
  const ROUTE_CONDITION={
+  small_package:'Both wrestlers upright in the ring, winner stamina at least 30.',
+  backslide:'Both upright in the ring, winner stamina at least 30 and one genuine winner reversal.',
+  crucifix_pin:'Both upright in the ring, winner stamina at least 30 and winner under 110 kg.',
+  crossface_submission:'Both in the ring, Technical winner with stamina at least 30.',
   reversal_finisher:'Needs three genuine reversals by your wrestler.',
   top_rope:'Needs an aerial specialist who is not exhausted.',
   limb_finish:'Needs focused damage on the opponent worth at least four.',
@@ -297,7 +303,7 @@
  function pitches(st,slot,{allowAmbition=true}={}){
   const {w,f,seed}=st,S=SLOTS.find(x=>x.id===slot);
   if(slot==='finish'){
-   const all=eligibleFinishRoutes(st);
+   const all=eligibleFinishRoutes(st).filter(id=>!MX.FINISH_ROUTES[st.finish].find(r=>r.id===id)?.plannedOnly);
    const wPick=all[1+Math.floor(rng(seed,'fin-w')*(all.length-1))]||all[0];
    const rest=all.filter(x=>x!==wPick&&x!==all[0]);
    const fPick=rest.length?pick(rest,seed,'fin-f'):null;
@@ -2522,7 +2528,7 @@
    .map(route=>({by:'agent',additional:true,route,slot:'finish',owner:'either',label:ROUTE_NAME[route]||route}));
   return [...pitched,...extra].map(c=>{
    const r=c.route,hate=[];
-   if(st.finish==='lose_clean'&&r==='submission_defeat'&&st.w.ego>=65)hate.push('w');
+   if(st.finish==='lose_clean'&&['submission_defeat','crossface_submission'].includes(r)&&st.w.ego>=65)hate.push('w');
    if(st.finish==='lose_protected'&&r==='injury_gives'&&st.w.ego>=72)hate.push('w');
    if(st.finish==='win_clean'&&['strike_knockout','outlasted'].includes(r)&&st.f.ego>=66)hate.push('f');
    if(st.finish==='win_dirty'&&['eye_poke','referee_bump'].includes(r)&&st.w.pro>=85)hate.push('w');
