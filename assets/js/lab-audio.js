@@ -2,7 +2,7 @@
 const $=id=>document.getElementById(id);
 window.OfficeRingLabAudio=function createSfx(getMatch){
  let ac=null,master=null,enabled=false,running=false;
- let ambient=null,clipError=false,clipBlocked=false,lastMix=null;const applause=[];
+ let ambient=null,clipError=false,clipBlocked=false,lastMix=null;const reactions=[];
  const entranceClips=new Map();let theme=null,themeSide=null,themeLength=0,themeError=false,themeTimer=null,themeEnded=false,quiet=false,victorySide=null;
  function stopTheme(clear=true){
   if(themeTimer!==null){clearTimeout(themeTimer);themeTimer=null;}
@@ -41,7 +41,7 @@ window.OfficeRingLabAudio=function createSfx(getMatch){
  }
  function entrance(side,duration,cue='normal'){
   const M=getMatch();
-  quiet=cue==='silence';if(quiet){stopTheme();stopApplause();if(ambient){ambient.pause();ambient.volume=0;}return;}
+  quiet=cue==='silence';if(quiet){stopTheme();stopReactions();if(ambient){ambient.pause();ambient.volume=0;}return;}
   if(!enabled||!running)return;
   const key=cue==='normal'?side:side+':'+cue;
   if(themeSide===key)return;
@@ -64,32 +64,28 @@ window.OfficeRingLabAudio=function createSfx(getMatch){
  function departed(side){if(victorySide===side)stopTheme();}
  function themeTitle(side,cue='normal'){const M=getMatch();if(cue==='silence')return 'No music';return entranceClips.get(cue==='normal'?side:side+':'+cue)?.track.title||(cue==='normal'?window.OfficeRingEntranceMusic?.resolve((side==='w'?M?.w:M?.f)?.id)?.title:window.OfficeRingEntranceIncidents?.LABELS[cue])||'';}
  function endEntrance(){stopTheme();quiet=false;sync();}
- // Real recordings, both released under CC0 by their authors.
- // Source pages: Wikimedia Commons "211146 unfa another-crowd.flac"
- // and "Sound Effects - Applause after a concert.ogg" (Amada44).
- // For this lab only, use source-hosted media rather than synthesised noise.
- const sources={
-  ambient:'https://upload.wikimedia.org/wikipedia/commons/5/5f/211146_unfa_another-crowd.flac',
-  cheer:'https://upload.wikimedia.org/wikipedia/commons/3/32/Sound_Effects_-_Applause_after_a_concert.ogg'
- };
+ // Local excerpts of the existing CC0 recordings by unfa (crowd murmur)
+ // and Amada44 (concert applause), plus an original voiced boo effect.
+ const crowdPath='assets/audio/crowd/';
  const voices=new Set();
  function prepareClips(){
   if(ambient||!window.Audio)return;
-  ambient=new window.Audio(sources.ambient);ambient.preload='auto';ambient.loop=true;ambient.volume=0;
+  ambient=new window.Audio(crowdPath+'murmur.mp3');ambient.preload='auto';ambient.loop=true;ambient.volume=0;
   ambient.addEventListener('error',()=>{clipError=true;report()});
-  // Reuse the existing CC0 recording. Stagger its short excerpt and
-  // playback rate so the layers do not simply double the same sound.
-  for(let i=0;i<6;i++){
-   const audio=new window.Audio(sources.cheer),offset=[.06,.71,1.39,2.03,.39,1.73][i],rate=[1,.94,1.06,.97,1.03,.91][i];
-   const voice={audio,offset,rate,volume:0,pending:false,failed:false,wanted:false};
+  function addReaction(kind,offset,rate){
+   const audio=new window.Audio(crowdPath+kind+'.mp3');
+   const voice={kind,audio,offset,rate,volume:0,pending:false,failed:false,wanted:false};
    audio.preload='auto';audio.volume=0;audio.playbackRate=rate;
    audio.addEventListener('error',()=>{voice.failed=true;clipError=true;report()});
    audio.addEventListener('timeupdate',()=>{
     if(audio.currentTime>=Math.min(4.6,Number.isFinite(audio.duration)?audio.duration-.03:4.6)){try{audio.currentTime=Math.min(offset,Number.isFinite(audio.duration)?Math.max(0,audio.duration-.15):offset);}catch(_){}}
    });
    audio.addEventListener('ended',()=>{if(voice.wanted&&!voice.failed&&enabled&&running&&!quiet){seekVoice(voice);playVoice(voice);}});
-   applause.push(voice);
+   reactions.push(voice);
   }
+  const rates=[1,.94,1.06,.97,1.03,.91];
+  [.06,.71,1.39,2.03,.39,1.73].forEach((offset,i)=>addReaction('cheer',offset,rates[i]));
+  addReaction('boo',0,1);
  }
  function tryPlay(a){
   if(!a)return;try{Promise.resolve(a.play()).catch(()=>{if(enabled&&running){clipBlocked=true;report()}})}catch(_){clipBlocked=true;report()}
@@ -100,19 +96,19 @@ window.OfficeRingLabAudio=function createSfx(getMatch){
   v.pending=true;
   try{Promise.resolve(v.audio.play()).then(()=>{v.pending=false;if(!v.wanted||!enabled||!running||quiet)v.audio.pause()}).catch(()=>{v.pending=false;if(enabled&&running&&v.wanted&&!quiet){clipBlocked=true;report()}})}catch(_){v.pending=false;clipBlocked=true;report()}
  }
- function stopApplause(){
-  for(const v of applause){v.wanted=false;v.volume=0;v.audio.volume=0;v.audio.pause();seekVoice(v);}
+ function stopReactions(){
+  for(const v of reactions){v.wanted=false;v.volume=0;v.audio.volume=0;v.audio.pause();seekVoice(v);}
   lastMix=null;
  }
- function reset(){stopTheme();quiet=false;stopApplause();if(ambient){ambient.pause();ambient.volume=0;try{ambient.currentTime=0}catch(_){}}}
+ function reset(){stopTheme();quiet=false;stopReactions();if(ambient){ambient.pause();ambient.volume=0;try{ambient.currentTime=0}catch(_){}}}
  function mixCrowd(mix,clock){
   if(!enabled||!running||quiet||!ambient)return;
   const dt=lastMix===null?30:Math.max(0,Math.min(100,clock-lastMix));lastMix=clock;
   ambient.volume=Math.max(0,Math.min(1,ambient.volume+(mix.ambient-ambient.volume)*(1-Math.exp(-dt/130))));
   if(mix.ambient>.001&&ambient.paused&&!clipBlocked)tryPlay(ambient);
   else if(mix.ambient<=.001&&ambient.volume<.001){ambient.volume=0;ambient.pause();}
-  for(let i=0;i<applause.length;i++){
-   const v=applause[i],target=mix.layers[i]||0;
+  for(let i=0;i<reactions.length;i++){
+   const v=reactions[i],target=v.kind==='boo'?mix.boo:mix.layers[i]||0;
    const k=1-Math.exp(-dt/(target>v.volume?35:115));
    v.volume+=(target-v.volume)*k;
    v.audio.volume=Math.max(0,Math.min(1,v.volume));
@@ -126,7 +122,7 @@ window.OfficeRingLabAudio=function createSfx(getMatch){
  }
  function sync(){
   if(!ac)return;const t=ac.currentTime;master.gain.cancelScheduledValues(t);master.gain.setTargetAtTime(enabled&&running?.85:0,t,.025);
-  if(enabled&&running){if(quiet)ambient?.pause();if(theme&&!themeEnded&&theme.audio.paused)playTheme();}else{if(ambient){ambient.pause();ambient.volume=0;}stopTheme(false);stopApplause();for(const voice of voices){try{voice.stop()}catch(_){} }voices.clear();}
+  if(enabled&&running){if(quiet)ambient?.pause();if(theme&&!themeEnded&&theme.audio.paused)playTheme();}else{if(ambient){ambient.pause();ambient.volume=0;}stopTheme(false);stopReactions();for(const voice of voices){try{voice.stop()}catch(_){} }voices.clear();}
  }
  function report(){if(!enabled){$('sfxState').textContent='Off';return;}const blocked=ac&&ac.state!=='running';$('sfxState').textContent=blocked?'Blocked — retry':themeError?'On · music unavailable':clipError?'On · crowd unavailable':clipBlocked?'On · crowd blocked':'On';$('sfxState').title=blocked||clipBlocked?'Click the SFX switch off and on to enable browser audio':themeError?'Entrance recording failed to play; match continues without it':clipError?'A recorded crowd clip failed to load; bell remains available':'';}
  function enable(v){enabled=!!v;if(enabled){try{if(!setup()){enabled=false;report();return false}clipBlocked=false;prepareClips();Promise.resolve(ac.resume()).then(()=>{sync();report()}).catch(()=>report());}catch(_){enabled=false;report();return false}}sync();report();return enabled;}
@@ -135,7 +131,7 @@ window.OfficeRingLabAudio=function createSfx(getMatch){
  // before the first entrance; keep them silent until the match actually starts.
  function unlock(){
   if(!enable(true)||!ac)return Promise.resolve(false);
-  const items=[ambient,...applause.map(v=>v.audio),...Array.from(entranceClips.values(),v=>v.audio)].filter(Boolean);
+  const items=[ambient,...reactions.map(v=>v.audio),...Array.from(entranceClips.values(),v=>v.audio)].filter(Boolean);
   const saved=items.map(audio=>({audio,volume:audio.volume,time:audio.currentTime}));
   let denied=false,finished=false,timer;
   const resume=Promise.resolve(ac.resume()).catch(()=>{denied=true;});
@@ -154,6 +150,6 @@ window.OfficeRingLabAudio=function createSfx(getMatch){
    const t=start+hit*.24,o=ac.createOscillator(),g=ac.createGain();o.type='sine';o.frequency.value=freq;g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(amp,t+.006);g.gain.exponentialRampToValueAtTime(.0001,t+decay);o.connect(g);g.connect(master);voices.add(o);o.onended=()=>{voices.delete(o);o.disconnect();g.disconnect()};o.start(t);o.stop(t+decay+.015);
   }
  }
- return{enable,unlock,bell,mixCrowd,reset,prepareThemes,entrance,victory,departed,stopTheme,endEntrance,themeTitle,run(v){running=!!v;sync()},get enabled(){return enabled},get crowdActive(){return !!(ambient&&ambient.volume>.001||applause.some(v=>v.volume>.001||v.pending));}};
+ return{enable,unlock,bell,mixCrowd,reset,prepareThemes,entrance,victory,departed,stopTheme,endEntrance,themeTitle,run(v){running=!!v;sync()},get enabled(){return enabled},get crowdActive(){return reactions.some(v=>v.volume>.001||v.pending);}};
 };
 })();
