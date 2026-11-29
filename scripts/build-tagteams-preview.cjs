@@ -7,6 +7,7 @@ for(const p of ['assets/js/tag-teams.js','assets/js/tag-teams-ui.js','assets/js/
 run('tests/tag-teams.test.cjs');
 run('tests/tag-circuit.test.cjs');
 run('tests/tag-match.test.cjs');
+run('tests/tag-parity.test.cjs');
 run('tests/save-integrity.test.cjs');
 const out=path.join(root,'tagteams-preview');
 fs.rmSync(out,{recursive:true,force:true});fs.mkdirSync(out);

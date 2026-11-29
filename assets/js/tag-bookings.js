@@ -117,26 +117,41 @@
      [...e.sides.w.members,...e.sides.f.members].join('|')!==c.participants.join('|')||
      new Set(Object.keys(r.condition)).size!==4||c.participants.some(id=>!r.condition[id]||!Number.isFinite(r.condition[id].stamina))||
      r.scorer&&![r.legalAtBell.w,r.legalAtBell.f].includes(r.scorer))throw Error('The complete four-wrestler result is not available.');
-  // This function runs inside the career's atomic settlement in the UI.
-  const condition={};
-  for(const id of c.participants){
-   const w=C.worker(s,id),q=r.condition[id],won=r.winner===(c.aMembers.includes(id)?c.a:c.b);
-   const fatigueGain=G.matchFatigue(w,{minutes:(q.activeSeconds+q.restSeconds*.18)/60,plan:r.plan,evidence:{stamina:{w:q.stamina}}});
-   const patch={fatigue:clamp((w.fatigue||0)+fatigueGain),matches:(w.matches||0)+1,wins:(w.wins||0)+(won?1:0),
-    starSum:(w.starSum||0)+r.stars,best:Math.max(w.best||0,r.stars),morale:clamp(w.morale+(won?4:-2)),heat:clamp(w.heat+(won?3:1))};
-   if(q.injury)Object.assign(patch,{injury:Math.max(w.injury||0,q.injury),injurySince:abs(s),niggle:0,nigglePart:null,relapse:null,
-    wear:{...(w.wear||{}),[q.injuryPart||'body']:(w.wear?.[q.injuryPart||'body']||0)+1}});
-   G.updatePersonnel(s,id,patch);condition[id]={...q,fatigueGain,fatigue:patch.fatigue};
-  }
-  const pay=r.outcome==='double'?0:Math.round(c.purse*(r.purseMul??1));s.cash+=pay;
-  const p=s.promoters.find(p=>p.id===c.pid);p.matches++;p.best=Math.max(p.best,r.stars);
-  p.trust=clamp(p.trust+(r.outcome==='double'?-35:Math.round((r.stars-2.5)*3)+2));
-  s.rep=clamp(s.rep+Math.round((r.stars-1.75)*1.1));if(r.stars>=4)s.goals.four=true;
+  // This function runs inside the career's atomic settlement in the UI. Money,
+  // reputation, promoter trust, heat, morale, fatigue, injuries, feud, history and
+  // every registered result stage come from the same pipeline as a singles match.
+  const out=G.applyResult(contractOf(c,r),resultOf(c,e));
+  const h=s.history.find(h=>h.cid===c.id),condition={};
+  for(const id of c.participants)condition[id]={...r.condition[id],fatigue:C.worker(s,id)?.fatigue??null};
+  // The tag ladder, tag belts and team records are this division's own.
   const result=C.record(s,{...c,winner:r.winner,finish:r.finish,minutes:r.minutes,player:true},
-   {status:'complete',stars:r.stars,crowd:r.crowd,condition,purse:pay,route:r.route,scorer:r.scorer,loser:r.loser,legalAtBell:r.legalAtBell,log:copy(e.log),events:copy(e.events)});
-  b.results.unshift(compact(result));b.results=b.results.slice(0,40);ledger(s,result);
+   {status:'complete',stars:r.stars,crowd:r.crowd,condition,purse:h?.purse??0,route:r.route,scorer:r.scorer,loser:r.loser,legalAtBell:r.legalAtBell,log:copy(e.log),events:copy(e.events)});
+  b.results.unshift(compact(result));b.results=b.results.slice(0,40);
   for(const tid of [c.a,c.b]){const t=team(s,tid);t.history.push({at:abs(s),kind:'match',text:c.aName+' v '+c.bName+': '+(r.winner?(r.winner===tid?'won':'lost')+' by '+r.finish:'no contest')+'.'});}
-  c.status='complete';b.active=null;G.save();return {result};
+  c.status='complete';b.active=null;G.save();return {result,consequences:out};
+ }
+ // A signed tag fixture as a career contract. wid/rid are the two wrestlers legal at
+ // the bell, so modules that only understand one wrestler per side read real people.
+ function contractOf(c,r){
+  return {...copy(c),format:'tag',wid:r.legalAtBell.w,rid:r.legalAtBell.f,eventAbs:c.week,
+   sides:{w:{teamId:c.a,name:c.aName,members:c.aMembers.slice()},f:{teamId:c.b,name:c.bName,members:c.bMembers.slice()}},
+   title:c.title?{pid:c.pid,div:'tags'}:null,tag:c.title?'Tag title':'Tag team'};
+ }
+ // The engine's final result for the last legal pair, plus each member's own share
+ // of the match: their time in the ring, stamina and any injury.
+ function resultOf(c,e){
+  const r=e.final,base=copy(e.M.final||{}),legal=r.legalAtBell,members={};
+  for(const id of c.participants){
+   const q=r.condition[id],minutes=(q.activeSeconds+q.restSeconds*.18)/60,ownSide=c.aMembers.includes(id);
+   members[id]=ownSide?
+    {minutes,evidence:{...(base.evidence||{}),stamina:{w:q.stamina}},injury:q.injury||0,injuryPart:q.injuryPart||null,
+     workingHurt:id===legal.w&&!!base.workingHurt,resent:id===legal.w&&!!base.resent,refused:id===legal.w&&!!base.refused}:
+    {minutes,evidence:{...(base.evidence||{}),stamina:{f:q.stamina},injured:{...(base.evidence?.injured||{}),f:q.injury?(q.injuryPart||'body'):false}},
+     foeHurt:!!q.injury,foeInjuryPart:q.injuryPart||null};
+  }
+  return {...base,stars:r.stars,crowd:r.crowd,minutes:r.minutes,outcome:r.outcome,botches:base.botches??r.botches??0,
+   adj:{purseMul:1,rep:0,heat:0,trust:0,morale:0,...(base.adj||{}),purseMul:r.purseMul??base.adj?.purseMul??1},
+   log:copy(e.log),scorer:r.scorer,loser:r.loser,finishRoute:r.route,members};
  }
  const mutationError=(s,id)=>(s.tagBookings?.fixtures||[]).some(c=>c.status==='signed'&&[c.a,c.b].includes(id))?'Cancel or complete this team’s signed tag booking first.':null;
  root.OfficeTagBookings={state,pending,reserved,offers,book,cancel,reconcile,start,settle,mutationError,results,played};

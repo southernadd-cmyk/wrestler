@@ -127,8 +127,10 @@
     a.done['m:'+c.id]=1;
     const won=fin.outcome==='nc'?null:fin.outcome==='double'||!!D.FINISHES[c.finish]?.win;
     const base={a:now(),pid:c.pid,slot:c.slot,stars:fin.stars||0,title:!!c.title,minutes:fin.minutes||D.SLOTS[c.slot]?.mins||10,injured:!!fin.injury};
-    a.log.unshift({...base,id:c.wid,opp:c.rid,won,purse:c.purse||0});
-    a.log.unshift({...base,id:c.rid,opp:c.wid,won:won===null?null:!won,injured:!!(fin.foeHurt||fin.evidence?.injured?.f)});
+    // A tag match is a night's work for all four people, each with their own condition.
+    const tag=G.isTag?.(c),hurt=id=>!!(fin.members?.[id]?.injury||fin.members?.[id]?.foeHurt);
+    for(const id of tag?c.sides.w.members:[c.wid])a.log.unshift({...base,id,opp:c.rid,won,purse:c.purse||0,...(tag?{injured:hurt(id),tag:true}:{})});
+    for(const id of tag?c.sides.f.members:[c.rid])a.log.unshift({...base,id,opp:c.wid,won:won===null?null:!won,injured:tag?hurt(id):!!(fin.foeHurt||fin.evidence?.injured?.f),...(tag?{tag:true}:{})});
     a.log=a.log.slice(0,MAX_LOG);
     const keys=Object.keys(a.done);if(keys.length>60)for(const k of keys.slice(0,keys.length-60))delete a.done[k];
    }

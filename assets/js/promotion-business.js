@@ -52,7 +52,7 @@
   for(const p of D.PROMOS){
    const f=b[p.id];
    // Your matches at this promotion count too: they were on the same show.
-   const playerTags=(s.tagCircuit?.results||[]).filter(h=>h.player&&h.pid===p.id&&h.week===wk-1);
+   const playerTags=(s.tagCircuit?.results||[]).filter(h=>h.player&&h.pid===p.id&&h.week===wk-1&&!(s.history||[]).some(x=>x.cid===h.id));
    const mine=(s.history||[]).filter(h=>h.pid===p.id&&(h.season-1)*16+h.week===wk-1).map(h=>h.stars||0);
    const stars=[...res.filter(m=>m.pid===p.id).map(m=>m.stars||2.5),...mine,...playerTags.map(h=>h.stars||0)];
    const quality=stars.length?stars.reduce((x,y)=>x+y,0)/stars.length:2.25;

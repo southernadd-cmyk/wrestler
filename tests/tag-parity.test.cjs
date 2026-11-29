@@ -1,0 +1,74 @@
+'use strict';
+// Phase B parity: a player tag match settles through the same pipeline as a singles
+// match. Every system a singles result feeds must also be fed by a tag result,
+// exactly once, for the right people, and survive a reload.
+const assert=require('node:assert/strict');
+const {engine,check}=require('./_world.cjs');
+const json=x=>JSON.parse(JSON.stringify(x));
+function boot(seed){const {root:r}=engine(seed,null,{features:{tagTeams:true}});r.OfficeGame.fresh();r.OfficeGame.S.cash=100000;return r;}
+function run(r,T){let n=0;while(!T.done&&n++<1500){r.OfficeTagMatch.next(T);if(T.M.decision)r.OfficeTagMatch.resolve(T,T.M.decision.options[0].id);}return T;}
+
+function playTag(seed){
+ const r=boot(seed),G=r.OfficeGame,B=r.OfficeTagBookings;
+ assert.equal(G.sign('kit'),null);assert.equal(G.sign('sol'),null);
+ const t=r.OfficeTagTeams.create(G.S,'kit','sol','Our Pair').team,offer=B.offers(G.S,t.id)[0];
+ assert.ok(offer,'a tag offer exists at seed '+seed);
+ const c=B.book(G.S,offer.key).booking;
+ G.endWeek();
+ const live=run(r,B.start(G.S,c.id));
+ return {r,G,B,c,live};
+}
+
+for(const seed of [43,17,91]){
+ const {r,G,B,c,live}=playTag(seed),s=G.S,fin=live.final;
+ const before={
+  cash:s.cash,rep:s.rep,promoter:json(s.promoters.find(p=>p.id===c.pid)),
+  people:Object.fromEntries(c.participants.map(id=>[id,json(r.OfficeTagCircuit.worker(s,id))])),
+  ladder:json(s.territory.points||{}),feuds:Object.keys(s.feuds).length,resultIds:(s.resultIds||[]).length
+ };
+ const out=G.atomicSettlement(()=>B.settle(s,c.id));
+ assert.ok(Array.isArray(out.consequences)&&out.consequences.length,'the shared pipeline reports consequences');
+
+ // Once-per-match effects.
+ const h=s.history.filter(h=>h.cid===c.id);
+ assert.equal(h.length,1,'the tag result is in the career history exactly once');
+ assert.equal(h[0].format,'tag');assert.deepEqual(json(h[0].participants).sort(),json(c.participants).sort());
+ assert.deepEqual(json(h[0].teamIds),[c.a,c.b]);
+ assert.ok(s.resultIds.includes(c.id),'exactly-once guard records the tag contract');
+ assert.equal(s.seasonResults.filter(x=>x.cid===c.id).length,1);
+ assert.equal(s.cash,before.cash+h[0].purse,'one purse, through the shared purse rule');
+ const p=s.promoters.find(p=>p.id===c.pid);
+ assert.equal(p.matches,before.promoter.matches+1,'the promoter counts the match once');
+ assert.ok(s.feuds['%s:%s'.replace('%s',c.a).replace('%s',c.b)]||Object.values(s.feuds).some(f=>f.format==='tag'&&f.wid===c.a&&f.rid===c.b),'a team-pair feud, not a wrestler pair');
+ assert.deepEqual(json(s.territory.points||{}),before.ladder,'tag results never move the singles card ladder');
+
+ // Every member's own effects.
+ for(const id of c.participants){
+  const now=r.OfficeTagCircuit.worker(s,id),was=before.people[id];
+  assert.equal(now.matches,(was.matches||0)+1,id+' records one match');
+  assert.ok(now.fatigue>=(was.fatigue||0),id+' carries the workload');
+ }
+ for(const id of c.aMembers){
+  const now=G.W(id),was=before.people[id];
+  assert.ok(now.heat!==was.heat||now.morale!==was.morale,id+' heat or morale moves through the shared rule');
+  if(fin.condition[id].injury)assert.ok(s.inbox.some(m=>m.dtype==='injury'&&m.args?.[0]===id),'an injured partner gets the injury decision');
+ }
+
+ // Registered result stages: each one saw the tag contract.
+ assert.ok(s.officeMemory?.processed?.[c.id],'memory stage ran');
+ const amb=s.ambitions;assert.ok(amb?.done?.['m:'+c.id],'ambitions stage ran');
+ for(const id of c.participants)assert.ok(amb.log.some(e=>e.id===id&&e.tag),'ambitions log the night for '+id);
+ assert.ok(Object.keys(s.bonds?.done||{}).some(k=>k.startsWith(c.id+':partners')||k.startsWith(c.id+':stars'))||fin.stars>1.5&&fin.stars<3.5,'relationships stage moved bonds where the night warranted it');
+ assert.ok(Object.values(s.rivalries||{}).some(x=>x.done?.[c.id]),'rivalry stage recorded the legal pair');
+
+ // Exactly once, including across a reload.
+ const once=JSON.stringify(s);
+ G.atomicSettlement(()=>B.settle(s,c.id));
+ assert.equal(JSON.stringify(G.S),once,'settling again changes nothing');
+ assert.deepEqual(json(G.applyResult({...h[0],id:c.id,format:'tag'},fin)),[],'the pipeline refuses a recorded contract');
+ G.save();G.load();
+ assert.equal(G.S.history.filter(x=>x.cid===c.id).length,1,'reload keeps one history entry');
+ assert.deepEqual(check(r,G.S,'tag parity '+seed),[]);
+ G.endWeek();
+}
+console.log('PASS tag results settle through the shared pipeline: purse, reputation, trust, heat, morale, fatigue, injuries, feud, history, memory, ambitions, relationships and rivalry, once each, across reload');

@@ -49,9 +49,22 @@
   // v0.3.12 Once per contract: a result applied again (a reload, a replay) must not move a bond twice.
   const seen=!!(c&&G.S?.history?.some(h=>h.cid===c.id));
   const out=originalApply(c,fin);
-  try{if(!seen&&c&&fin&&G.S)afterMatch(c,fin,out);}catch(e){G.reportError('relationships/match',e)}
+  try{if(!seen&&c&&fin&&G.S){afterMatch(c,fin,out);if(G.isTag?.(c))afterTag(c,fin,out);}}catch(e){G.reportError('relationships/match',e)}
   return out;
  });
+ // Partners share the night: a good match or a win draws them closer, a poor
+ // showing strains things. The legal pair at the bell is handled by afterMatch.
+ function afterTag(c,fin,out){
+  const won=fin.outcome!=='nc'&&!!(fin.outcome==='double'||D.FINISHES[c.finish]?.win);
+  for(const side of ['w','f']){
+   const [a,b]=c.sides[side].members,mine=side==='w';
+   const sideWon=fin.outcome==='nc'?null:mine?won:!won;
+   let d=(fin.stars>=3.5?4:fin.stars>0&&fin.stars<=1.5?-3:0)+(sideWon===true?2:sideWon===false?-1:0);
+   if(!d)continue;
+   const r=shift(a,b,d,'match',d>0?'A good night as partners.':'A tag match that went badly for both of them.',c.id+':partners');
+   if(r&&mine&&Math.abs(d)>=3){const x=G.W(a),y=G.W(b);if(x&&y)out.push({text:x.short+' and '+y.short+(d>0?' came away closer as partners.':' came away frustrated with each other.'),tone:Math.sign(d)});}
+  }
+ }
  function afterMatch(c,fin,out){
   const w=G.W(c.wid),f=G.F(c.rid);if(!w||!f)return;
   // v0.3.12 An agreed match that came together is remembered here, before the bond is read, so the

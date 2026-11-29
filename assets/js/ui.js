@@ -295,7 +295,7 @@ function histMove(dir){
  if(!from.length)return;to.push(route);route=from.pop();render(true);
 }
 
-const careerMatchCount=s=>s.history.length+(window.OfficeTagBookings?.played(s)||0);
+const careerMatchCount=s=>s.history.length+(window.OfficeTagBookings?.results(s)||[]).filter(r=>!s.history.some(h=>h.cid===r.id)).length;
 function renderChrome(){
  const s=S(),need=G.pending().length,cards=s.card.length+(window.OfficeTagBookings?.pending(s).length||0),unread=s.inbox.filter(m=>!m.read).length;
  const headerIdentity=$('#headerIdentity'),identityKey=JSON.stringify(G.normaliseIdentity(s.identity));

@@ -327,6 +327,9 @@ G.endWeek=function(...args){const x=originalEnd(...args);evolve();reconcileOrdin
 G.registerResultStage('territory',originalApply=>function(c,fin){
  if(G.resultRecorded(c))return [];
  const x=originalApply(c,fin),t=ensure();
+ // Tag results have their own ladder and belts (tag-circuit.js). They never move the
+ // singles card ladder or a singles championship.
+ if(G.isTag?.(c)){G.save();return x;}
  const resolution=root.OfficeOutcome.interpret(c,fin);
  const won=resolution.winner===null?null:resolution.winner==='w';
  record(t,c.pid,c.wid,c.rid,c.slot,won,fin.stars);
