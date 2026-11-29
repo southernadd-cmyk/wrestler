@@ -101,7 +101,7 @@
   const submission=booked&&winner&&(R.submission||(['finisher','duck_finisher','finisher_reversed','limb_finish'].includes(route)&&isSub(winner==='w'?w:f)))?winner:null;
   const tired=ev?.stamina?{w:ev.stamina.w<30,f:ev.stamina.f<30}:{w:false,f:false};
   return {cid:c.id,n,abs:c.eventAbs??G.abs(),finish:c.finish,bookedFinish:fin.bookedFinish||c.finish,outcome:resolution?.actualOutcome||fin.actualOutcome||fin.outcome||'booked',winner,how:resolution?.disqualification?'dq':fin.outcome==='double'?'upset':R.how||(String(c.finish).includes('dirty')?'dirty':'clean'),
-   route,cheat,cheatDetail:booked&&R.cheat?R.cheat:null,cheapShots:ev?{...ev.dirty}:{w:false,f:false},argued:!!R.argued,slow:booked&&!!R.slow,exhausted:booked&&!!R.exhausted,
+   route,...(fin.fallScore?{fallScore:{...fin.fallScore},fallLedger:(fin.fallLedger||[]).map(e=>({...e,score:{...e.score}}))}:{}),cheat,cheatDetail:booked&&R.cheat?R.cheat:null,cheapShots:ev?{...ev.dirty}:{w:false,f:false},argued:!!R.argued,slow:booked&&!!R.slow,exhausted:booked&&!!R.exhausted,
    submission,reversedFinisher:booked&&R.reversedFinisher?winner:null,stolen:booked&&R.stolen?winner:null,worked:booked&&!!R.worked?winner:null,
    outlasted:booked&&(R.outlasted||R.exhausted)?winner:null,minutes:fin.minutes||null,stars:fin.stars||0,
    counters:ev?{...ev.counters}:{w:0,f:0},late:ev?{...ev.late}:{w:0,f:0},families:ev?{w:ev.families.w.slice(),f:ev.families.f.slice()}:{w:[],f:[]},
