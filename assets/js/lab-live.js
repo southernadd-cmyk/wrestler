@@ -753,15 +753,24 @@ function stipulationLine(l,clock){
   }
   scene={kind:k,side,x,y};
  }else if(['chair_hit','chair_finish','chair_reverse','chair_miss','table_break','table_finish'].includes(k)){
-  const table=k.startsWith('table'),x=table?748:485,y=table?358:290;
+  const table=k.startsWith('table'),x=k==='table_break'?748:485,y=k==='table_break'?358:290;
   const a=(offset,pose,z=0)=>R(x-offset,y,pose,1,z),d=(offset,pose,z=0)=>R(x+offset,y,pose,-1,z);
-  add(.23,R(table?720:710,360,'crouch'),R(table?748:525,340,'sell',-1),'Collect '+(table?'table':'chair'));
+  add(.23,R(k==='table_break'?720:710,360,'crouch'),R(k==='table_break'?748:525,340,'sell',-1),'Collect '+(table?'table':'chair'));
   if(table){
    add(.46,a(40,'grab'),d(12,'sell'),'Set the table');
    add(.66,a(20,'lift'),d(12,'spread',19),'Lift over the table');
    add(.82,a(25,'kneel'),d(12,'flat'),'Table breaks');
    add(1,a(36,'kneel'),d(12,'flat'),'After impact');
    duration=2900;
+  }else if(k==='chair_finish'){
+   add(.46,a(38,'crouch'),d(16,'sell'),'Set the chair on the mat');
+   add(.70,a(20,'grab'),d(10,'spread',12),'Finisher onto the chair');
+   add(1,a(22,'kneel'),d(10,'flat'),'After impact');duration=2600;
+  }else if(k==='chair_reverse'){
+   add(.43,a(35,'guard'),d(22,'lift'),'Opponent raises the chair');
+   add(.60,a(12,'punch'),d(18,'sell'),'Intercept the chair');
+   add(.78,a(12,'punch'),d(15,'fall'),'Chair impact');
+   add(1,a(28,'kneel'),d(15,'flat'),'After impact');duration=2600;
   }else if(k==='chair_miss'){
    add(.47,a(45,'guard'),d(18,'lift'),'Chair raised by the opponent');
    add(.70,a(16,'crouch'),d(35,'punch'),'Swing misses');
@@ -772,7 +781,7 @@ function stipulationLine(l,clock){
    add(1,a(28,'kneel'),d(15,'flat'),'After impact');duration=2400;
   }
   scene={kind:k,side,x,y};
-  if(table)stipVisual.debris.push({x,y});
+  if(table&&!stipVisual.debris.some(b=>b.x===x&&b.y===y))stipVisual.debris.push({x,y});
  }else return null;
  officialPin=k==='fall_cradle'?{side,count:0}:null;
  if(k!=='submission_break')refSignal=null;
@@ -814,7 +823,8 @@ function lineFrame(l){
  }
  if(l.kind==='bell'){refPose='stand';world.ref.pose='stand';officialPin=null;refSignal=null;}
  if(M.stage==='over'&&l.kind==='bell'&&mode!=='result'){
-  sfx.bell(true,l.bellCue);if(!crowdPulse||clock-crowdPulse.at>=crowdPulse.span)crowdPulse={kind:'cheer',power:.9,at:clock,span:1450/Number($('speed').value)};releaseRig();mode='result';phase('The bell');
+  sfx.bell(true,l.bellCue);if(!crowdPulse||clock-crowdPulse.at>=crowdPulse.span)crowdPulse={kind:'cheer',power:.9,at:clock,span:1450/Number($('speed').value)};releaseRig(clock);mode='result';phase('The bell');
+  if(stipVisual.scene&&M.o.stip==='anywhere'){const v=M.graph?.outcome?.winner;if(v==='w'||v==='f'){const a=world[v],d=world[otherSide(v)];move(v,a.x,a.y,'celebrate',550);move(d,d.x,d.y,'down',350);const r=world.ref;move('ref',r.x,r.y,'stand',350);}}
   // The graph's actual outcome takes precedence over the booked finish.
   // "double" is an off-script win in this engine, not a draw.
   const victor=M.graph?.outcome?.winner;
@@ -935,7 +945,9 @@ function assignAfterCues(stage,id,from){
 }
 function afterStart(authoritative=null){
  releaseRig();rigHeld=null;mode='after';phase('After the bell');const win=winner();
- move('w',431,290,win==='w'?'celebrate':'stand');move('f',537,290,win==='f'?'celebrate':'stand');move('ref',484,235,'stand');
+ const returning=M.o.stip==='anywhere'&&!!stipVisual.scene;
+ for(const side of ['w','f','ref']){const a=world[side],end=side==='w'?[431,290]:side==='f'?[537,290]:[484,235],route=returning?(a.y<151?[[a.x,113],[250,113],[250,405],[302,388]]:a.x<280?[[250,405],[302,388]]:a.x>690?[[720,405],[674,388]]:[]):[];move(side,...end,side===win?'celebrate':'stand',returning?2100:450,route);}
+ stipVisual.scene=null;
  $('rating').textContent=M.final.stars.toFixed(2)+' / 5';setStatus('After the bell','The real post-match resolver now takes over.');
  after=authoritative||A.begin(c,A.capture(M.final,{}),betaProduction?(c.afterPlan||null):null);if(!after)throw Error('After-the-bell engine could not initialise');
  if(!authoritative)A.attachDialogue(after,banks);
@@ -943,6 +955,7 @@ function afterStart(authoritative=null){
  const winSide=winner();if(winSide){afterCues.set(0,[{w:winSide==='w'?[453,290,'raisehand',1]:[430,290,'stand',1],f:winSide==='f'?[518,290,'raisehand',-1]:[540,290,'stand',-1],ref:[winSide==='w'?480:491,281,'raisehand',winSide==='w'?-1:1],ms:1000}]);}
  if(after.intervention){const i=after.log.findIndex(x=>x.text===after.intervention.line);if(i>=0)afterCues.set(i,afterChoreography('opening',after.intervention.id,null).flat());}
  enqueueAfter();if(beta)$('auto').checked=false;
+ return returning?2200:900;
 }
 function enqueueAfter(){
  const v=A.view(after);
@@ -1053,7 +1066,7 @@ function process(){
  case 'line':{if(Number.isFinite(frame.crowd))crowdLevel=frame.crowd;if(frame.condition)visualCondition=frame.condition;const entrance=entranceSide(frame.l),officialDelay=lineFrame(frame.l);return entrance?entranceMs():mode==='entrance'?Math.max(650,officialDelay):frame.l.kind==='bell'?1000:Math.max(officialDelay,550+Math.min(1000,(frame.l.pause||0)*250));}
  case 'decision':choice(M.decision.prompt||M.decision.title||'Ringside decision',M.decision.options,id=>{if(betaCareerPlay)betaJournal.push(['d',id]);E.resolve(M,id);},['home','protect','cut','job','stop'],M.decision.body,M.decision.id);return 700;
  case 'debrief':debrief();return 0;
- case 'afterStart':afterStart();return 900;
+ case 'afterStart':return afterStart();
  case 'afterLine':return afterLine(frame.l,frame.index,frame.beats);
  case 'afterBeat':return applyAfterBeat(frame.beat);
  case 'afterDecision':{const v=A.view(after);choice(v.ask||v.title,v.options,id=>{const from=after.log.length;if(betaCareerPlay){mode='career-wait';window.parent.postMessage({type:'beta-career-event',stage:v.stage,id,logLength:from},'*');return;}let ok;if(v.stage==='angle'){afterChoice=id;ok=A.choose(after,id);}else if(v.stage==='follow')ok=A.continueAngle(after,id);else ok=A.speak(after,id);if(ok)assignAfterCues(v.stage,id,from);enqueueAfter();},v.stage==='angle'?['staredown','handshake']:v.stage==='follow'?['defuse']:['credit','concede','rematch']);return 700;}
@@ -1095,7 +1108,7 @@ function restoreBetaPresentation(production){
  const shown=M.log.slice(0,Math.max(0,M.log.length-M.queue.length));
  betaLines=shown.slice(-41).map(l=>{const s=D.BOOTH?.[l.who];return {t:l.t,text:l.text,kind:l.kind||'',big:!!l.big,who:l.who||'',speaker:s?{name:s.name,short:s.short,img:s.img}:null};});
  arenaLighting=shown.findLast(l=>l.lightingCue)?.lightingCue||'normal';
- for(const l of shown){const q=l.stipCue;if(q?.kind==='rules'&&q.stip==='falls')stipVisual.score={w:0,f:0};if(q?.score)stipVisual.score={...q.score};if(q?.kind==='table_break'||q?.kind==='table_finish')stipVisual.debris.push({x:748,y:358});if(l.ringCue)ringVisual[l.ringCue.kind]=l.ringCue.state;if(l.bellCue){ringVisual.bell=l.bellCue;if(l.bellCue==='broken_pan')ringVisual.panBroken=true;}}
+ for(const l of shown){const q=l.stipCue;if(q?.kind==='rules'&&q.stip==='falls')stipVisual.score={w:0,f:0};if(q?.score)stipVisual.score={...q.score};if(q?.kind==='table_break'||q?.kind==='table_finish'){const p=q.kind==='table_break'?{x:748,y:358}:{x:485,y:290};if(!stipVisual.debris.some(b=>b.x===p.x&&b.y===p.y))stipVisual.debris.push(p);}if(l.ringCue)ringVisual[l.ringCue.kind]=l.ringCue.state;if(l.bellCue){ringVisual.bell=l.bellCue;if(l.bellCue==='broken_pan')ringVisual.panBroken=true;}}
  const inRing=production.committed||shown.some(l=>l.kind==='bell');
  for(const l of shown){const q=l.crowdIncident;if(!q)continue;const a=audienceActor(q.role);if(q.beat==='move_back')moveHecklerBack(a);if(q.beat==='show_sign'||q.beat==='seat_sign')seatSpectator(a,'sign');if(q.beat==='phone_on'||q.beat==='phone_second')seatSpectator(a,'phone');if(q.beat==='phone_off')seatSpectator(a,null);if(q.beat==='security')a.security=true;}
  if(inRing){mode=M.stage==='over'?'result':'live';skipEntrance=true;sfx.endEntrance();$('skipEntrances').disabled=true;
@@ -1336,7 +1349,7 @@ function officialView(now,frame,resolved){
  if(kind==='tap'){const v=M.graph?.outcome?.winner;if(v==='w'||v==='f')side=v;}
  const a=side===rigLead?resolved.a:resolved.d,d=side===rigLead?resolved.d:resolved.a;
  const check=['pin','submission','tap','escape','break'].includes(kind);
- const outside=check&&rig.arenaZone(d.r)==='floor'&&M?.o?.stip==='anywhere';
+ const outside=(check||!!stipVisual.scene)&&rig.arenaZone(d.r)==='floor'&&M?.o?.stip==='anywhere';
  let target=refereeTarget(a,d,check,outside);
  if(kind==='floorCount'){const f=rig.arenaZone(d.r)==='floor'?d:a;const x=f.ground.x<240?124:356;target={x,y:Math.max(100,Math.min(181,f.ground.y-8))};}
  if(cornerAction?.kind==='distract'&&now-cornerAction.at<cornerAction.span){const c=cornerActors[cornerAction.key];if(c?.visible){const p=point(c.x,c.y);target={x:Math.max(117,Math.min(363,p[0])),y:Math.max(94,Math.min(184,p[1]))};kind='watch';count=0;}}
@@ -1585,7 +1598,8 @@ function paintStipObjects(clock,resolved,front){
   return;
  }
  if(q?.kind.startsWith('chair')){
-  if(resolved&&progress>.23&&progress<.80){const holder=q.kind==='chair_miss'?'d':'a',hand=resolved[holder].arms[1][2];entranceObject('chair',hand.x,hand.y+4);}
+  if(q.kind==='chair_finish'&&progress>=.46){const [x,y]=point(q.x,q.y);poly([[x-12,y-2],[x+6,y-5],[x+14,y+2],[x-4,y+5]],'#9da7ad');line(x-12,y-2,x-4,y+5,'#343d48',2);}
+  else if(resolved&&progress>.23&&progress<.80){const holder=q.kind==='chair_miss'||(q.kind==='chair_reverse'&&progress<.60)?'d':'a',hand=resolved[holder].arms[1][2];entranceObject('chair',hand.x,hand.y+4);}
   else if(progress>=.80){const [x,y]=point(q.x,q.y);entranceObject('chair',x+20,y+5);}
  }
 }
