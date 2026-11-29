@@ -110,6 +110,8 @@ for(const worker of D.TALENT)for(const opponent of D.FOES)for(const finish of fi
    const offered=view.options.filter(option=>option.route).map(option=>option.route);
    if(!state.lockRoute){
     const staticAllowed={
+     hidden_low_blow_w:['Story','Brawl'].includes(worker.style),fake_injury_w:['Story','Brawl'].includes(worker.style),hidden_choke_w:['Story','Brawl'].includes(worker.style),
+     hidden_low_blow_f:['Story','Brawl'].includes(opponent.style),
      crucifix_pin:(D.PROFILES[(booking.finish.startsWith('win')?worker:opponent).id]?.kg||85)<110,
      crossface_submission:(booking.finish.startsWith('win')?worker:opponent).style==='Technical',
      top_rope:worker.style==='Spectacle'&&(D.PROFILES[worker.id]?.kg||85)<110,
