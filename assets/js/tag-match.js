@@ -150,7 +150,7 @@
   }}
   if(M.final){
    finalise(T);
-   lines.push({t:E.fmt(M.t),kind:'bell',big:true,text:T.final.winner?T.sides[T.final.winnerSide].name+' win. Both partners share the result.':'The tag match ends in a no contest.'});
+   lines.push({t:lines.at(-1)?.t||E.fmt(M.t),kind:'result',big:true,text:T.final.winner?T.sides[T.final.winnerSide].name+' win. Both partners share the result.':'The tag match ends in a no contest.'});
   }
   return frame(T,T.done?'finish':M.decision?'decision':'wrestling',lines,events);
  }
