@@ -88,6 +88,12 @@ function offer(o={}){const s=G.S,x={id:'so-'+(n++),pid:'dock',rid:'silas',slot:'
   assert.match(text,new RegExp(X.STIPS[stip].announce.slice(0,20)),'announced');
   assert.equal(M.stip,stip);
   assert.ok(M.stipSpots.every(s=>s.done),'every stipulation moment happened: '+stip+' '+finish);
+  const cues=M.log.filter(l=>l.stipCue).map(l=>l.stipCue);
+  assert.ok(cues.some(q=>q.kind==='rules'&&q.stip===stip));
+  const expected={nodq:['chair_hit','table_break'],anywhere:['crowd_cover','bar_cover'],submission:['submission_hold','submission_break'],falls:['fall_cradle','fall_count','fall_score']}[stip];
+  for(const kind of expected)assert.ok(cues.some(q=>q.kind===kind&&['w','f'].includes(q.side)),stip+' missing '+kind);
+  if(stip==='falls'){const scores=cues.filter(q=>q.kind==='fall_score');assert.equal(scores.length,2);assert.equal(scores[1].score.w,1);assert.equal(scores[1].score.f,1);assert.equal(cues.find(q=>q.kind==='final_score').score[finish.startsWith('win')?'w':'f'],2);}
+  else {const action=cues.find(q=>q.finish);assert.equal(action.side,finish.startsWith('win')?'w':'f');if(stip==='submission')assert.ok(cues.some(q=>q.kind==='submission_end'&&q.side===action.side));}
   const end=M.log.filter(l=>l.kind==='bell').pop().text;
   const winner=finish.startsWith('win')?w:f;
   if(stip==='falls'){assert.equal(M.stipScore.w+M.stipScore.f,3,'the deciding pin counts as the third fall');assert.equal(M.stipScore[finish.startsWith('win')?'w':'f'],2,'the winner has two falls');assert.match(text,/Final falls: [12]–[12]/);}
