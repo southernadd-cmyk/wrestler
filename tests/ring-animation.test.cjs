@@ -57,6 +57,25 @@ assert.ok(gap(full,target)<gap(mid,target),'full grip improves contact');
 assert.ok(gap(clinch(.8499).arms[1][2],clinch(.8501).arms[1][2])<.05,'no threshold snap');
 assert.deepEqual(clinch(1,'upper-body',{shoulder:pt(-20,0)}).arms[1],gripActor().arms[1],'unreachable supporting hand remains authored');
 assert.deepEqual(clinch(1,'head',{head:pt(3,0)}).arms[1],gripActor().arms[1],'single-hand hold remains unchanged');
+// Exercise the actual presentation path sampler, including a right-angle
+// turn. Route and duration stay fixed; travel drives the footstep phase.
+const locomotion=context.window.OfficeRingLabLocomotion;
+const route={path:[[0,0],[10,0],[10,10]],lengths:[10,10],screenLengths:[10,10],distance:20,face:1};
+route.turns=locomotion.sharpTurns(route.path,route.lengths);
+assert.equal(route.turns[1],true);
+const sample=k=>locomotion.sampleWalkPath(route,k);
+assert.equal(sample(0).travel,0);
+assert.equal(sample(.5).x,10);assert.equal(sample(.5).y,0);
+assert.equal(sample(.5).turnDistance,0);
+assert.equal(sample(1).x,10);assert.equal(sample(1).y,10);assert.equal(sample(1).travel,20);
+assert.ok(10-sample(.499).x<.001&&sample(.501).y<.001,'slow into and out of sharp turn');
+let lastTravel=-1;
+for(let i=0;i<=100;i++){const p=sample(i/100);assert.ok(p.travel>=lastTravel&&p.travel<=20);assert.ok(p.x===10||p.y===0);lastTravel=p.travel;}
+const straight={...route,path:[[0,0],[10,0],[20,0]],turns:[false,false,false]};
+assert.equal(locomotion.sampleWalkPath(straight,.5).travel,10);
+const prior=locomotion.gaitPhase({pose:'stand',travel:12,gaitOffset:.2});
+const continued=locomotion.gaitPhase({pose:'run',travel:0,gaitOffset:prior/(2*Math.PI)});
+assert.ok(Math.abs(prior-continued)<1e-9,'walk/run phase carry');
 const result=rig.audit();
 assert.equal(result.invalid,0,'non-finite authored or solved poses');
 assert.equal(result.missing.length,0,'unmapped nodes');
