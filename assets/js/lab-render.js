@@ -1292,6 +1292,15 @@ function pinKind(n){
 }
 function pinFrames(pinner,victim,kind='hold',contact='leg'){
  const dir=pinner.x<=victim.x?1:-1,vy=victim.y, vx=victim.x;
+ if(['leveragePin','leverageHold','footBreak'].includes(kind)){
+  const x=clamp(arenaWorld(victim).x,335,635);
+  const hold=kind==='leverageHold',release=kind==='footBreak';
+  const a=arenaRoot(x-dir*14,158,hold?'headlock':'pin',dir);
+  const d=arenaRoot(x,163,hold?'prone':'flat',-dir);
+  const settle=F(.52,a,d,'','Reach the ropes');
+  const finish=release?arenaRoot(x-dir*46,178,'kneel',dir):a;
+  return [settle,F(1,finish,d,'',release?'Referee breaks the cover':'Hold the rope leverage')];
+ }
  const holdA=R(vx-dir*9,vy-2,0,'pin',dir),holdD=R(vx,vy,0,'flat',-dir);
  // Bend the hooked leg while keeping the shoulder line on the mat.
  holdD.angles[5]=-75;holdD.angles[6]=75;
@@ -2248,6 +2257,10 @@ function at(anim,t){
   for(const side of ['a','d'])if(Number.isFinite(anim.bodyWidths[side]))f[side].bodyWidth=clamp(anim.bodyWidths[side],8,20);
  }
  const sizedKey=k=>anim.statures?{...k,a:sizedPose(k.a,anim.statures.a),d:sizedPose(k.d,anim.statures.d)}:k;
+ if(anim.ropeContact){
+  f.ropeContact=anim.ropeContact;
+  f.ropeWeight=ease(clamp(t/.52));
+ }
  f.plants=plantedTargets(sizedKey(a),sizedKey(b),p);
  if(f.contact&&f.contact!=='strike'&&f.strength>0)f.grip=gripFor(anim,q===a?i-1:i);
  return applyReaction(anim,weightAction(anim,f,a,b,r),t);
@@ -2513,7 +2526,17 @@ function resolveFrame(f,clip=''){
   limitRoot(dr,f.d,clamp(dr.x-f.d.x-dir*need,-12,12),dr.y-f.d.y);
   a=skeleton(ar);d=skeleton(dr);
  };
- if(!f.contact){separate(12);plantFeet(a,d,f,clip,null);return{a,d,raw:null,residual:null,shift:Math.max(Math.hypot(ar.x-f.a.x,ar.y-f.a.y),Math.hypot(dr.x-f.d.x,dr.y-f.d.y))};}
+ if(!f.contact){
+  separate(12);plantFeet(a,d,f,clip,null);
+  if(f.ropeContact){
+   const single=f.ropeContact==='footBreak',body=single?d:a;
+   const ropeY=point(485,151,single?5:13)[1];
+   for(const leg of single?[body.legs[1]]:body.legs){
+    const target=V(leg[0].x-body.r.face*7,ropeY);
+    aimLimb(leg,target,...limbLengths(leg),f.ropeWeight);
+   }
+  }
+  return{a,d,raw:null,residual:null,shift:Math.max(Math.hypot(ar.x-f.a.x,ar.y-f.a.y),Math.hypot(dr.x-f.d.x,dr.y-f.d.y))};}
  const p=contactPoints(actor(),victim(),f.contact,clip,f.grip),dx=p.target.x-p.end.x,dy=p.target.y-p.end.y,len=Math.hypot(dx,dy);
  const need=Math.max(0,len-(p.strike?1:14.5*poseStature(actor().r)));
  const cap=p.strike?12:15;

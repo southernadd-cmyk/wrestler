@@ -168,6 +168,7 @@ function say(M,text,kind='play',opt={}){
  if(who===undefined)who=KIND_VOICE[kind]||null;
  const line={t:$d.fmt(opt.at??M.t),text,kind,big:!!opt.big,pause:opt.pause||0,who};
  // Optional booth-only provenance for repetition auditing, not match events.
+ if(opt.ropeContact)line.ropeContact=opt.ropeContact;
  if(opt.actionId)line.actionId=opt.actionId;
  if(opt.textureId)line.textureId=opt.textureId;
  M.queue.push(line);M.log.push(line);return line}

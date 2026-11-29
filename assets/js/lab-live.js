@@ -396,6 +396,7 @@ function officialClip(side,kind,now,countDuration=0){
  }
  const seq=[{t:0,a:pr,d:vr,contact:'',stage:'Current position'},...tail];
  const next={desc:{clip:'officialPin'},seq,duration};
+ if(['leveragePin','leverageHold','footBreak'].includes(kind))next.ropeContact=kind;
  rig.handoverStart(next,previous,swap);
  rigAnim=next;rigLead=side;setRigStatures(next,side);rigStart=now;rigDuration=next.duration/Number($('speed').value);rigHeld=rig.at(next,1);
  if(paused)rigPausedAt=now;
@@ -405,6 +406,16 @@ function officiateLine(l,now){
  // The authored graph clip already depicts its own count and kick-out.
  if(n&&rig.pinKind(n))return 0;
  const explicit=l.kind==='count',final=info.counts.includes(3);
+ if(l.ropeContact){
+  // The three booked finish cues use the managed wrestler as the covering
+  // wrestler. In the protected loss it is the opponent who reaches the rope.
+  officialClip('w',l.ropeContact,now);
+  const release=l.ropeContact==='footBreak',pin=l.ropeContact==='leveragePin';
+  officialPin=pin?{side:'w',count:0}:null;
+  refSignal=release?{kind:'break',at:now,span:800/Number($('speed').value)}:null;
+  phase(release?'Rope break':pin?'Pin attempt':'Submission');
+  return 800;
+ }
  if(info.tap&&explicit){
   if(!rigAnim){const side=pinSide(l,true),nowA=capturePresentation(side,now),nowD=capturePresentation(otherSide(side),now),dir=nowA.x<=nowD.x?1:-1;const a=rig.R(nowD.x-dir*12,nowD.y-2,0,'kneel',dir),d=rig.R(nowD.x,nowD.y,0,'flat',-dir);rigAnim={desc:{clip:'submissionCheck'},seq:[{t:0,a:nowA,d:nowD,contact:'',stage:'Current position'},{t:1,a,d,contact:'ground-head',stage:'Submission'}],duration:350};rigLead=side;setRigStatures(rigAnim,side);rigStart=now;rigDuration=350/Number($('speed').value);}
   officialPin=null;refSignal={kind:'tap',at:now,span:650/Number($('speed').value)};
@@ -965,6 +976,7 @@ function officialView(now,frame,resolved){
    count=Math.floor(t)+1;slap=t%1;
   }else if(o.escape&&p>o.end){kind='escape';count=o.counts;}
  }else if(officialPin&&!officialPin.pending){kind='pin';side=officialPin.side;count=officialPin.count||0;}
+ else if(rigAnim?.ropeContact==='leverageHold'){kind='submission';side=rigLead;}
  else if(lastEvent&&E.GRAPH.A[lastEvent.id]?.family==='submission'&&!E.GRAPH.A[lastEvent.id]?.blockOf){kind='submission';side=lastEvent.control==='f'?'f':'w';}
  if(refSignal){
   const t=Math.max(0,(now-refSignal.at)/refSignal.span);
