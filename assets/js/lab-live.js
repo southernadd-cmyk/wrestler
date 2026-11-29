@@ -809,7 +809,7 @@ function promoPresentation(l,clock){
 }
 // Presentation-only authored beats for the four existing stipulations.
 function stipulationLine(l,clock){
- const q=l.stipCue;if(!q)return null;
+ const q=l.stipCue;if(!q||q.kind==='submission_selected')return null;
  if(q.kind==='rules'){if(q.stip==='falls')stipVisual.score={w:0,f:0};return 0;}
  if(q.kind==='final_score'){stipVisual.score={...q.score};return 0;}
  if(mode!=='live')return 0;
