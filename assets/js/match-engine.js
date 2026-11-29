@@ -1751,8 +1751,38 @@ FINISH_ROUTES.lose_dq=[
   say(M,'The bell goes at once.','bell',{...step(),pause:1});
   say(M,`${w.name} is disqualified. ${f.short} wins.`,'bell',{...step(),big:true});}}
 ];
+// MF3: planned terminal sequences. Each cue represents an actual narrated
+// action, not an invented extra graph move. Keep old unsigned distributions.
+function contestedAlternatives(side){
+ const own=side==='w',actor=(w,f)=>own?w:f;
+ const ready=(x,M)=>!(own?x.tiredW:x.tiredF)&&M.story?.position==='standing'&&['w','f'].every(k=>M.graph?.physical?.locations?.[k]==='ring');
+ const cheeky=(x,M,w,f)=>ready(x,M)&&['Story','Brawl'].includes(actor(w,f).style);
+ const route=(id,kind,when,setup,ending,{dirty=false,pin='schoolboy'}={})=>({
+  id,plannedOnly:true,when,run(M,w,f,step){
+   const A=actor(w,f),B=own?f:w;
+   if(dirty)say(M,'The referee turns away to check the ropes.','play',{...step(),finishCue:{kind:'ref_distracted',side}});
+   say(M,setup(A,B),'play',{...step(),big:true,pause:1,finishCue:{kind,side}});
+   if(dirty)M.terminalDirty=side;
+   say(M,pin==='leverage'?(A.short+' hooks both feet on the ropes while covering '+B.short+'!'):(A.short+' hooks '+B.short+' into a '+(pin==='small_package'?'small package':'schoolboy')+'!'),'play',{...step(),pause:1,finishCue:{kind:pin==='leverage'?'rope_leverage':pin,side}});
+   count3(M,step);
+   say(M,ending(A,B),'bell',{...step(),big:true});
+  }
+ });
+ return own?[
+  route('hidden_low_blow_w','hidden_low_blow',cheeky,(A,B)=>A.short+' catches '+B.short+' with a low blow behind the referee’s back!',A=>A.name+' steals it after the low blow.',{dirty:true}),
+  route('fake_injury_w','fake_injury',cheeky,(A,B)=>A.short+' clutches their knee; '+B.short+' checks on them and takes a concealed cheap shot!',A=>A.name+' fooled everyone and steals the pin.',{dirty:true,pin:'small_package'}),
+  route('hidden_choke_w','hidden_choke',cheeky,(A,B)=>A.short+' briefly chokes '+B.short+' while the referee is looking away!',A=>A.name+' gets away with it.',{dirty:true})
+ ]:[
+  route('hidden_low_blow_f','hidden_low_blow',cheeky,(A,B)=>A.short+' catches '+B.short+' with a low blow behind the referee’s back!',(A,B)=>B.name+' was robbed by the unseen low blow.',{dirty:true}),
+  route('rope_leverage_f','rope_trap',ready,(A,B)=>A.short+' draws '+B.short+' towards the ropes and catches them off balance!',(A,B)=>B.name+' loses to illegal leverage the referee never saw.',{dirty:true,pin:'leverage'}),
+  route('missed_charge_f','missed_charge',ready,(A,B)=>B.short+' charges into the corner, but '+A.short+' steps aside at the last second!',(A,B)=>B.name+' was one missed charge away from victory.'),
+  route('showboat_f','showboat',ready,(A,B)=>B.short+' turns to celebrate too early; '+A.short+' slips behind them!',(A,B)=>B.name+' pays for taking their eye off the match.',{pin:'small_package'})
+ ];
+}
 FINISH_ROUTES.win_clean.push(...cleanAlternatives('w'));
 FINISH_ROUTES.lose_clean.push(...cleanAlternatives('f'));
+FINISH_ROUTES.win_dirty.push(...contestedAlternatives('w'));
+FINISH_ROUTES.lose_protected.push(...contestedAlternatives('f'));
 // Contracted route count includes both sides; two additional unbooked outcomes.
 const FINISH_ROUTE_COUNT=Object.values(FINISH_ROUTES).reduce((n,l)=>n+l.length,0)+2;
 function pickFinishRoute(M){
@@ -1915,6 +1945,7 @@ function evidenceOf(M){
   }
   if(e.id==='cheap_shot'&&(e.preControl==='w'||e.preControl==='f'))out.dirty[e.preControl]=true;
  }
+ if(['w','f'].includes(M.terminalDirty))out.dirty[M.terminalDirty]=true;
  const s=M.sheet?.signed?M.sheet:null;
  if(s)out.beats=s.nodes.map(b=>({id:b.id,status:b.status,expected:b.actions?.[0]||null,actual:b.actual||null,negotiated:!!b.negotiated}));
  return out;
