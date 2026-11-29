@@ -175,6 +175,31 @@ assert.ok(gap(locked.arms[0][2],pt(8,0))<1e-7);
 assert.deepEqual(locked.arms[1],gripActor().arms[1],'solver does not switch to nearer arm');
 const wrist={desc:{clip:'wrist'},duration:1000,seq:[holdKey(0,leftD,'wrist'),holdKey(1,rightD,'wrist')]};
 assert.deepEqual(rig.at(wrist,1).grip,rig.at(wrist,0).grip,'target wrist stays selected');
+// Broad wrestlers require more free-standing clearance than lean ones.
+const overlapA=rig.R(-2,0,0,'guard',1),overlapD=rig.R(2,0,0,'guard',-1);
+function separation(widthA,widthD,contact=''){
+ const frame={a:{...overlapA,bodyWidth:widthA},d:{...overlapD,bodyWidth:widthD},contact,strength:1};
+ return rig.resolveFrame(frame,'guard');
+}
+const leanPair=separation(8,8),standardPair=separation(12,12),heavyPair=separation(20,20);
+const clearance=out=>Math.abs(out.a.hip.x-out.d.hip.x);
+assert.ok(clearance(leanPair)<clearance(standardPair));
+assert.ok(clearance(heavyPair)>clearance(standardPair));
+assert.ok(Math.abs(clearance(standardPair)-12)<1e-7);
+assert.ok(clearance(heavyPair)<=17+1e-7);
+assert.equal(heavyPair.a.r.z,overlapA.z);assert.equal(heavyPair.d.r.z,overlapD.z);
+const profileClip=clip();profileClip.bodyWidths={a:20,d:8};
+const profileFrame=rig.at(profileClip,.5);
+assert.equal(profileFrame.a.bodyWidth,20);assert.equal(profileFrame.d.bodyWidth,8);
+assert.equal(profileClip.seq[0].a.bodyWidth,undefined);
+const downFrame={a:{...landed,x:0,bodyWidth:20},d:{...landed,x:1,bodyWidth:20},contact:''};
+const downPair=rig.resolveFrame(downFrame,'guard');
+assert.equal(downPair.a.r.x,0);assert.equal(downPair.d.r.x,1,'mat poses do not separate');
+const airborneFrame={a:{...overlapA,z:8,bodyWidth:20},d:{...overlapD,z:8,bodyWidth:20},contact:''};
+const airbornePair=rig.resolveFrame(airborneFrame,'guard');
+assert.equal(airbornePair.a.r.x,overlapA.x);assert.equal(airbornePair.d.r.x,overlapD.x);
+const closeGrip=separation(20,20,'body');
+assert.ok(closeGrip.residual<=2,'heavyweight body grip remains reachable');
 // Keep the existing full graph diagnostic, now split by real held
 // contact versus intentional acquisition/release gaps.
 const result=rig.audit();

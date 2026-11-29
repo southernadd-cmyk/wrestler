@@ -308,7 +308,12 @@ function snapshot(e){
  $('control').textContent=s==='w'?M.w.short:s==='f'?M.f.short:'Neutral';
 }
 function fitEndpoint(anim,e,lead){const end=anim.seq.at(-1);for(const [key,side] of [['a',lead],['d',lead==='w'?'f':'w']]){const zone=e.physical?.locations?.[side],p=end[key];if((anim.topEnd||anim.coverageEnd)&&(zone==='top'&&p.z>=9||zone==='ring'&&rig.arenaZone(p)==='ring')){/* retain rope and landing locations */}else if(anim.outsideEnd&&rig.arenaZone(p)===zone){/* retain authored surface endpoint */}else if(zone==='floor'){p.x=side===lead?153:184;p.y=e.physical?.area==='ramp'?-65:30;p.z=0;}else if(zone==='apron'){p.x=side===lead?116:137;p.y=26;p.z=0;}else if(zone==='top'){p.x=side===lead?82:94;p.y=-39;p.z=20;}else if(zone==='ring'&&p.x>108){p.x=side===lead?-22:22;p.y=4;p.z=0;}if(e.down===side&&zone!=='top'&&!anim.officiating){if((!anim.groundEnd&&!anim.topEnd&&!anim.coverageEnd)||(!rig.matPose(p)&&!(anim.to.family==='submission'&&p.z>2&&end.contact))){p.angles=rig.R(0,0,0,'flat').angles;p.z=0;}}}if(e.physical&&'grip' in e.physical&&!anim.officiating)end.contact=e.physical.grip||'';}
-function setRigStatures(anim,lead){anim.statures={a:world[lead]?.look?.physique?.stature,d:world[otherSide(lead)]?.look?.physique?.stature};}
+function setRigStatures(anim,lead){
+ const a=world[lead]?.look?.physique,d=world[otherSide(lead)]?.look?.physique;
+ anim.statures={a:a?.stature,d:d?.stature};
+ const width=p=>Number.isFinite(p?.shoulder)&&Number.isFinite(p?.hip)?(p.shoulder+p.hip)/2:undefined;
+ anim.bodyWidths={a:width(a),d:width(d)};
+}
 function rigFrameAt(now){
  return rig.at(rigAnim,rig.hitStopTime(rigAnim,rigProgress(now)));
 }
