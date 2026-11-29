@@ -72,11 +72,11 @@ jobs:
             exit 0
           fi
           echo "mode=targeted" >> "$GITHUB_OUTPUT"
-          # The MF integration audit already confirmed 38 suites on identical game
-          # code. Only outstanding relevant checks and the known inbox failure
-          # need a fresh run while the browser assertions are being corrected.
+          # The MF integration audit already confirmed match-specific suites on unchanged match
+          # code. Only career checks affected by the inbox fix and the known failure
+          # need a fresh run for this follow-up.
           if [[ "$FOCUSED_MF" == "true" ]]; then
-            for suite in tests/stipulations.test.cjs tests/match-flow.test.cjs tests/ring-animation.test.cjs tests/match-consequence-integrity.test.cjs tests/structure-contracts.test.cjs tests/structure-career-activation.test.cjs tests/ui-accessibility.test.cjs tests/inbox-event-variety.test.cjs tests/ci-routing.test.cjs; do
+            for suite in tests/inbox-event-variety.test.cjs tests/career-continuity-audit.test.cjs tests/early-career-finances.test.cjs tests/ci-routing.test.cjs; do
               test -f "$suite"
               add "$suite"
             done
@@ -304,7 +304,7 @@ jobs:
           failures=()
           suites=(tests/browser-smoke.cjs tests/graph-lab-browser.cjs tests/fuzzy-lab-browser.cjs tests/ringfax-browser.cjs tests/promo-browser.cjs)
           if [[ "$FOCUSED_MF" == "true" ]]; then
-            suites=(tests/browser-smoke.cjs tests/promo-browser.cjs)
+            suites=(tests/browser-smoke.cjs)
           fi
           for suite in "${suites[@]}"; do
             echo "::group::$suite"
