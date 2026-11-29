@@ -518,8 +518,46 @@ function bookedFinishClip(cue,now){
  if(!['w','f'].includes(side))return 0;
  if(cue.kind==='ref_distracted'){move('ref',620,175,'stand',600);return 700;}
  if(cue.kind==='rope_leverage'){officialClip(side,'leveragePin',now);officialPin={side,count:0};refSignal=null;phase('Pin attempt');return 800;}
- // Terminal preparation is deliberately separate from the subsequent held cover.
+ // Booked DQs are explicit referee decisions, never a pin count.
+ if(cue.kind==='dq_warning'||cue.kind==='dq_verdict'){
+  officialPin=null;refSignal={kind:cue.kind,side,at:now,span:1000/Number($('speed').value)};
+  phase(cue.kind==='dq_warning'?'Referee warning':'Disqualification');return 1100;
+ }
  const K=cue.kind;
+ if(['dq_repeat_punch','dq_repeat_punch_setup','dq_corner_break','dq_corner_break_setup','dq_eye_rake','dq_visible_low_blow','dq_rope_choke','dq_rope_choke_setup'].includes(K)){
+  const previous=rigAnim?rigFrameAt(now):{a:capturePresentation(side,now),d:capturePresentation(otherSide(side),now),contact:'',strength:0,owner:'a'};
+  const swap=!!rigAnim&&rigLead!==side,R=rig.R;
+  const seq=[{t:0,a:swap?previous.d:previous.a,d:swap?previous.a:previous.d,contact:'',stage:'Current position'}];
+  const A=(x,p,y=3)=>R(x,y,0,p,1),B=(x,p,y=5)=>R(x,y,0,p,-1);
+  const add=(t,a,d,stage,contact='')=>seq.push({t,a,d,stage,contact});
+  const setup=K.endsWith('_setup');
+  if(K.startsWith('dq_repeat_punch')){
+   add(.28,A(-18,'guard'),B(17,'guard'),'Square up');
+   add(.55,A(-8,'punch'),B(9,'sell'),'Closed-fist punch','strike');
+   if(!setup){add(.73,A(-18,'guard'),B(13,'crouch'),'Ignore warning');add(.89,A(-8,'punch'),B(9,'sell'),'Repeat illegal punch','strike');}
+   add(1,A(-16,'guard'),B(17,'sell'),'Opponent reels');
+  }else if(K.startsWith('dq_corner_break')){
+   add(.35,A(65,'grab',-28),B(91,'guard',-29),'Trap opponent in corner');
+   add(.65,A(76,'punch',-28),B(91,'sell',-29),'Corner attack','strike');
+   add(1,A(73,'grab',-28),B(91,'crouch',-29),setup?'Keep opponent cornered':'Refuse to break');
+  }else if(K.startsWith('dq_rope_choke')){
+   add(.4,A(65,'grab',-32),B(85,'crouch',-37),'Force opponent onto ropes');
+   add(.75,A(73,'grab',-32),B(85,'sell',-37),'Illegal rope choke','head');
+   add(1,A(73,'grab',-32),B(85,'sell',-37),setup?'Hold against ropes':'Refuse to release','head');
+  }else if(K==='dq_eye_rake'){
+   add(.3,A(-18,'grab'),B(14,'guard'),'Reach in');
+   add(.58,A(-8,'punch'),B(8,'sell'),'Eye rake','head');
+   add(1,A(-16,'guard'),B(18,'crouch'),'Opponent recoils');
+  }else{
+   add(.35,A(-16,'crouch'),B(15,'guard'),'Approach');
+   add(.65,A(-7,'punch'),B(9,'crouch'),'Visible low blow');
+   add(1,A(-15,'guard'),B(15,'sell'),'Opponent doubles over');
+  }
+  const next={desc:{clip:'terminalDQ'},seq,duration:setup?1100:1500};
+  rig.handoverStart(next,previous,swap);rigAnim=next;rigLead=side;setRigStatures(next,side);rigStart=now;rigDuration=next.duration/Number($('speed').value);rigHeld=rig.at(next,1);
+  if(paused)rigPausedAt=now;officialPin=null;refSignal=null;phase('The finish');return next.duration+100;
+ }
+ // Terminal preparation is deliberately separate from the subsequent held cover.
  if(['hidden_low_blow','fake_injury','hidden_choke','rope_trap','missed_charge','showboat'].includes(K)){
   const previous=rigAnim?rigFrameAt(now):{a:capturePresentation(side,now),d:capturePresentation(otherSide(side),now),contact:'',strength:0,owner:'a'};
   const swap=!!rigAnim&&rigLead!==side,R=rig.R;
@@ -1416,7 +1454,7 @@ function officialView(now,frame,resolved){
    count=refSignal.counts[Math.floor(q)];slap=q%1;
   }else if(refSignal.kind==='countEscape'&&now-refSignal.at<=refSignal.span+refSignal.escapeSpan){kind='escape';count=refSignal.counts.at(-1);}
   else if(refSignal.kind==='countEscape'){kind='watch';count=0;}
-  else if(t>=0&&t<=1&&refSignal.kind!=='count'){kind=refSignal.kind;count=kind==='floorCount'?refSignal.count:kind==='escape'?officialPin?.count||0:0;}
+  else if(t>=0&&t<=1&&refSignal.kind!=='count'){kind=refSignal.kind;if(['dq_warning','dq_verdict'].includes(kind))side=refSignal.side;count=kind==='floorCount'?refSignal.count:kind==='escape'?officialPin?.count||0:0;}
  }
  if(kind==='tap'){const v=M.graph?.outcome?.winner;if(v==='w'||v==='f')side=v;}
  const a=side===rigLead?resolved.a:resolved.d,d=side===rigLead?resolved.d:resolved.a;
@@ -1431,7 +1469,7 @@ function officialView(now,frame,resolved){
  refTrack.x+=(target.x-refTrack.x)*step;refTrack.y+=(target.y-refTrack.y)*step;refTrack.last=now;refTrack.moving=dist>.5;
  const pos=unproject(refTrack.x,refTrack.y);Object.assign(world.ref,{x:pos[0],y:pos[1],pose:check?'kneel':'stand'});
  const distracted=cornerAction?.kind==='distract'&&now-cornerAction.at<cornerAction.span?cornerActors[cornerAction.key]:null;
- return {x:refTrack.x,y:refTrack.y,face:(distracted?.visible?point(distracted.x,distracted.y)[0]:d.shoulder.x)>=refTrack.x?1:-1,kind,count,slap,check:kind==='watch'?false:check,outside};
+ return {x:refTrack.x,y:refTrack.y,face:(distracted?.visible?point(distracted.x,distracted.y)[0]:kind==='dq_warning'?a.shoulder.x:d.shoulder.x)>=refTrack.x?1:-1,kind,count,slap,check:kind==='watch'?false:check,outside};
 }
 function refWhistle(frame){if(!['brief','trust','three','confused','steer'].includes(ringVisual.ref))return;const h=frame.head;line(h.x-2,h.y+5,h.x+2,h.y+10,'#292e35');rect(h.x+1,h.y+9,3,2,'#d9e1e3');}
 function drawOfficial(v){
