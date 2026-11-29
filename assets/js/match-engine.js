@@ -1838,7 +1838,8 @@ function submissionAlternatives(key){
    M.terminalDirty=side;
   }
   if(opt.counter)say(M,A.short+' has been countering the pressure all match; now they catch the opening!','story',{...step()});
-  say(M,opt.rope?A.short+' locks in a hold and uses the ropes for illegal leverage!':A.short+' locks in '+title+' on '+B.short+'!','play',{...step(),big:true,pause:2,finishCue:{kind:opt.rope?'sub_rope_hold':'sub_hold',side,moveId}});
+  const action=say(M,opt.rope?A.short+' locks in a hold and uses the ropes for illegal leverage!':A.short+' locks in '+title+' on '+B.short+'!','play',{...step(),big:true,pause:2,finishCue:{kind:opt.rope?'sub_rope_hold':'sub_hold',side,moveId}});
+  if(action)action.stipCue={kind:'submission_selected',side,finish:true,moveId};
   const passout=opt.end==='passout',verbal=opt.end==='verbal';
   const result=passout?B.short+' refuses to submit. The referee checks their response and stops the match!':verbal?B.short+' shouts that they give up! The referee calls for the bell.':B.short+' TAPS!';
   const l=say(M,result,'count',{...step(),big:true,pause:1,finishCue:{kind:'sub_result',side,passout,verbal}});
@@ -1921,15 +1922,21 @@ function finish(M){
   say(M,'The referee waves it off. The doctor is in the ring.','bad',{...step(),big:true});
   say(M,'No contest.','bell',{...step(),big:true});
  }else if(M.outcome==='double'){
-  if(f.sub){say(M,`${f.short} locks in ${the(f.finisher)}!`,'play',{...step(),big:true,pause:1});say(M,`${w.short} should be tapping now…`,'play',{...step(),pause:2});
+  if(f.sub||o.stip==='submission'){say(M,`${f.short} locks in ${f.sub?the(f.finisher):'a crossface'}!`,'play',{...step(),big:true,pause:1});say(M,`${w.short} should be tapping now…`,'play',{...step(),pause:2});
    say(M,`${w.short} BREAKS THE HOLD! Nobody saw that coming!`,'crowd',{...step(),big:true,pause:1});}
   else{say(M,`${f.short} hits ${the(f.finisher)}! Cover!`,'play',{...step(),big:true,pause:1});
    say(M,'ONE!','count',{...step(),big:true,pause:1});say(M,'TWO!','count',{...step(),big:true,pause:2});
    say(M,`${w.short} KICKS OUT! Nobody saw that coming!`,'crowd',{...step(),big:true,pause:1});}
   say(M,`${f.short} looks at the referee. The referee looks at the curtain.`,'agent',{...step(6),pause:1,who:'pbp'});
   say(M,`That was not the plan. ${M.p.name} will want a word.`,'agent',{...step(0)});
-  decisive(M,w,f,step,`${w.name} has pulled off the upset!`);
-  M.finishReceipt={v:1,finisher:'w',route:null};
+  if(o.stip==='submission'){
+   const route=STIP_FINISH_ROUTES.submission.win_clean.find(r=>r.id===(w.sub?'sub_named':'sub_crossface'));
+   M.finishRoute=route.id;if(M.graph?.outcome)M.graph.outcome.route=route.id;
+   route.run(M,w,f,step);
+  }else{
+   decisive(M,w,f,step,`${w.name} has pulled off the upset!`);
+   M.finishReceipt={v:1,finisher:'w',route:null};
+  }
   say(M,`Chaos at ${M.p.venue}.`,'crowd',{...step(),big:true});
  }else if(M.outcome==='dq'){
   const k=M.dqCall||{why:'cheap'};M.finishRoute='dq_'+(k.why==='runin'?'runin':'cheap');
