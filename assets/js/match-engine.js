@@ -1558,6 +1558,8 @@ function liveStars(M){return stars(M,false)}
 function phaseName(M){return M.stage==='entrance'?'Entrances':M.stage==='live'?M.phase?.name||'Feeling out':M.stage==='finish'?'The finish':'Full time'}
 
 root.OfficeMatch={create,next,lift,call,canCall,bigSpotPriority,bigSpotDeadline,bigSpotWeight,livePsychology,liveObedienceDelta,resolve,CALLS,FINISH_ROUTES,FINISH_ROUTE_COUNT,liveStars,starText,fmt,phaseName,PHASES,_stars:stars,_starParts:starParts,_construction:constructionOf,_earnedPlanQuality:earnedPlanQuality,GRAPH:Graph,scout:Graph.scout,structureReport:M=>root.OfficeSheets?.DIRECTOR?.report(M)||null,structureAssessment,note:(M,line,who)=>say(M,line,'story',who?{who}:{}),restore(M){M.r=mulberry(M.rState??M.o.seed);
+ // Reconnect the outstanding layout call to its ledger entry after JSON restoration.
+ if(M.layoutReturn){const q=M.layoutReturn;const linked=M.ringsideEvidence?.findLast(e=>e.id==='sheet'&&e.at===q.at&&e.from===q.from);if(linked)M.layoutReturn=linked;else{(M.ringsideEvidence??=[]).push(q);}}
  if(root.OfficeSheets?.DIRECTOR?.active(M)&&!M.structureSpoken){
   M.structureSpoken=Object.fromEntries(M.structureDirector.objectives.filter(o=>o.status!=='pending').map(o=>[o.id,o.status]));
  }

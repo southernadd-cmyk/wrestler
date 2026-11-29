@@ -176,6 +176,7 @@ function recoverNight(saved){
  if(!S)return null;
  const now=abs(),card=S.card.filter(c=>c.eventAbs===now&&!resultRecorded(c)),ids=card.map(c=>c.id);
  const pending=S.after?.autonomous;
+ const resume=S.after?.resumeScene,scene=resume?.period===now&&['angle','follow','mic','done'].includes(resume.state?.stage)&&S.history.some(h=>h.cid===resume.state.cid&&(h.season-1)*16+h.week===now)?resume.state:null;
  const resultsFor=(queue,previous=[])=>queue.map(cid=>{
   const h=S.history.find(x=>x.cid===cid&&(x.season-1)*16+x.week===now);
   if(!h)return null;
@@ -187,11 +188,13 @@ function recoverNight(saved){
   Number.isInteger(saved.i)&&saved.i>=0&&saved.i<=saved.queue.length&&(saved.period??saved.before?.abs)===now&&
   (saved.careerSeed==null||saved.careerSeed===S.careerSeed)&&
   saved.queue.every(id=>ids.includes(id)||S.history.some(h=>h.cid===id&&(h.season-1)*16+h.week===now));
- if(required){
-  const prefix=valid?saved.queue.filter(id=>resultRecorded({id})): [pending.cid];
-  if(!prefix.includes(pending.cid))prefix.push(pending.cid);
+ if(required||scene){
+  const active=scene?.cid===pending?.cid?scene:required?pending:scene;
+  const prefix=valid?saved.queue.filter(id=>resultRecorded({id})): [active.cid];
+  if(!prefix.includes(active.cid))prefix.push(active.cid);
   const queue=[...prefix,...(valid?saved.queue.filter(id=>ids.includes(id)):ids),...ids.filter(id=>!valid||!saved.queue.includes(id))];
-  return {...(valid?saved:{}),queue:[...new Set(queue)],i:prefix.length,stage:'after',after:JSON.parse(JSON.stringify(pending)),afterReady:null,M:null,
+  const beta=valid&&saved.beta?.cid===active.cid?{...saved.beta,finalCheckpoint:saved.beta.finalCheckpoint||(saved.M?.done?saved.M:null)}:null;
+  return {...(valid?saved:{}),beta,queue:[...new Set(queue)],i:prefix.length,stage:'after',after:JSON.parse(JSON.stringify(active)),afterReady:null,M:null,
    results:resultsFor(prefix,valid?saved.results||[]:[]),speed:valid?saved.speed||'normal':'normal',careerSeed:S.careerSeed,period:now};
  }
  if(!valid)return null;

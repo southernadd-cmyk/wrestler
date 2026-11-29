@@ -625,15 +625,15 @@ function betaReport(){
  const name=id=>id?E.GRAPH.A[id]?.name||String(id).replace(/_/g,' '):'No qualifying move witnessed';
  const sheet=S.report(M);
  const actual={booked:'Booked finish delivered',dq:'Unplanned disqualification',nc:'No contest',double:'Finish broken'}[fin.outcome]||name(fin.outcome);
- return {fin,w:{name:M.w.name,short:M.w.short},f:{name:M.f.name,short:M.f.short},
+ return {fin,receipt:betaCareerPlay?{version:2,fin,evidence:{sheet:M.sheet||null,rivalCorner:M.rivalCorner||null,events:M.graph?.events||[],outcome:M.graph?.outcome||null,rng:M.r.getState()}}:null,w:{name:M.w.name,short:M.w.short},f:{name:M.f.name,short:M.f.short},
   booked:D.FINISHES[c.finish]?.name||c.finish,actual:actual+(fin.finishRoute?' · '+name(fin.finishRoute):''),winner:winner()==='w'?M.w.name:winner()==='f'?M.f.name:null,duration:E.fmt(M.t),layout:betaLayout(true),
   phaseNames:E.PHASES.map(p=>p.name),callNames:Object.fromEntries(Object.entries(E.CALLS).map(([id,o])=>[id,{name:o.name}])),
   structureName:structure?(S.STRUCTURES.catalogue().find(s=>s.id===structure.id)?.label||structure.id):null,
   objectives:(structure?.objectives||[]).map((o,i)=>{const p=plan[i],e=o.evidence.find(x=>x.at===o.at)||o.evidence.at(-1);
-   return {title:p?.title||o.id,status:o.status,detail:'Called: '+(p?.call?.label||'In the ring')+' · Performed: '+name(e?.id)+(o.at!=null?' at '+E.fmt(o.at):'')};}),
+   return {title:p?.title||o.id,status:o.status,detail:(p?.actor==='w'?M.w.short+' · ':p?.actor==='f'?M.f.short+' · ':'')+'Called: '+(p?.call?.label||'In the ring')+' · Performed: '+name(e?.id)+(o.at!=null?' at '+E.fmt(o.at):'')};}),
   sequences:(structure?.sequences||[]).map(row=>{const objective=plan.find(o=>o.id===row.objective),d=S.DIRECTOR.deliveryDebrief(row);
    return {title:objective?.title||row.objective,status:d.label,detail:'Agreed: '+(row.receipt?.planned||objective?.sequence?.actions||[]).map(name).join(' → ')+' · Witnessed: '+((row.receipt?.witnessed||[]).map(e=>name(e.id)).join(' → ')||'No verified landing'),note:d.note};}),
-  sheet:sheet?{beats:sheet.beats.map(b=>({title:b.title,status:b.status,detail:b.actual?name(b.actual):b.reason,note:b.actual?b.reason:null}))}:null};
+  sheet:sheet?{premise:sheet.room?.premise||sheet.focus||null,calls:sheet.calls||[],revisions:sheet.revisions||[],beats:sheet.beats.map(b=>({title:b.title,status:b.status,detail:b.actual?name(b.actual):b.reason,note:b.actual?b.reason:null}))}:null};
 }
 function debrief(){
  betaFinalReport=betaReport();mode='debrief';phase('Full time');setPaused(true);betaPublish();requestDraw();
