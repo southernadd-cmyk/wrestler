@@ -17,6 +17,9 @@
  // ---------------------------------------------------------------------------------------------
  // How each finish route reads as a public fact. The contract says who wins; the route says how.
  const ROUTE={
+  sub_crossface:{how:'clean',submission:true},sub_armbar:{how:'clean',submission:true},sub_ankle_lock:{how:'clean',submission:true},sub_verbal_crab:{how:'clean',submission:true},sub_counter_armbar:{how:'clean',submission:true},sub_named:{how:'clean',submission:true},
+  sub_illegal_leverage:{how:'dirty',submission:true,cheat:'illegal rope leverage'},sub_cheap_shot_armbar:{how:'dirty',submission:true,cheat:'an unseen low blow'},sub_cheap_shot_ankle:{how:'dirty',submission:true,cheat:'an unseen low blow'},
+  sub_sleeper_stoppage:{how:'protected'},sub_injured_limb:{how:'protected',submission:true,worked:true},sub_referee_stoppage:{how:'protected',exhausted:true},sub_stolen_leverage:{how:'protected',submission:true,cheat:'illegal rope leverage'},
   dq_repeat_punch_f:{how:'dq'},dq_repeat_punch_w:{how:'dq'},dq_corner_break_f:{how:'dq'},dq_corner_break_w:{how:'dq'},dq_eye_rake_f:{how:'dq'},dq_eye_rake_w:{how:'dq'},dq_low_blow_w:{how:'dq'},dq_choke_f:{how:'dq'},
   hidden_low_blow_w:{how:'dirty',cheat:'an unseen low blow'},fake_injury_w:{how:'dirty',cheat:'a feigned injury and cheap shot'},hidden_choke_w:{how:'dirty',cheat:'an unseen illegal choke'},
   hidden_low_blow_f:{how:'protected',cheat:'an unseen low blow'},rope_leverage_f:{how:'protected',cheat:'both feet on the ropes'},missed_charge_f:{how:'protected',stolen:true},showboat_f:{how:'protected',stolen:true},
