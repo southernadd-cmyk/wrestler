@@ -321,3 +321,11 @@ for(const kind of ['leveragePin','leverageHold','footBreak'])for(const face of [
  const V=ids.map(vec);
  for(let i=0;i<ids.length;i++)for(let j=i+1;j<ids.length;j++){let s=0;for(let k=0;k<V[i].length;k++)s+=Math.abs(V[i][k]-V[j][k]);assert.ok(s/V[i].length>=6,ids[i]+' and '+ids[j]+' look alike: '+(s/V[i].length).toFixed(1));}
 }
+// Standing strikes that used to share one clip now differ.
+{
+ const ACT=vm.runInContext('window.OfficeMatch.GRAPH.A',context);
+ const vec=id=>{const b=rig.build(null,ACT[id]),v=[];for(let k=1;k<=8;k++){const f=rig.at(b,k/8);v.push(...f.a.angles,...f.d.angles,f.d.x-f.a.x,(f.a.z||0)*2,(f.d.z||0)*2,f.a.rot,f.d.rot);}return v;};
+ const apart=(x,y)=>{const a=vec(x),b=vec(y);let s=0;for(let k=0;k<a.length;k++)s+=Math.abs(a[k]-b[k]);return s/a.length;};
+ for(const [x,y] of [['st_forearm','stiff_forearm'],['st_forearm','st_elbow_smash'],['stiff_forearm','st_elbow_smash'],['st_superkick','st_big_boot'],['st_roundhouse','st_spin_kick'],['st_mongolian','st_double_chop'],['st_chop','st_gut_punch']])
+  assert.ok(apart(x,y)>=6,x+' and '+y+' look alike: '+apart(x,y).toFixed(1));
+}
