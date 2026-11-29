@@ -106,6 +106,19 @@ for(const worker of D.TALENT)for(const opponent of D.FOES)for(const finish of fi
    assert.equal(view.board.length,4,'the running order has a shine, heat, comeback and big spot');
    assert.ok(view.board.every(row=>row.cards.length>=2&&row.cards.filter(card=>card.selected).length===1),'every slot is pencilled in with alternatives');
    assert.ok(view.story&&typeof view.story.verdict==='string');
+   // MF1: every statically eligible contracted method is available, not just three pitches.
+   const offered=view.options.filter(option=>option.route).map(option=>option.route);
+   if(!state.lockRoute){
+    const staticAllowed={
+     top_rope:worker.style==='Spectacle'&&(D.PROFILES[worker.id]?.kg||85)<110,
+     strike_knockout:worker.style==='Brawl',eye_poke:['Brawl','Story'].includes(worker.style),
+     referee_bump:state.heat>=40,dq_ref_shove_f:state.heat>=25,
+     dq_low_blow_f:['Brawl','Story'].includes(opponent.style),dq_ref_shove_w:state.w.ego>=65
+    };
+    const expected=M.FINISH_ROUTES[booking.finish].map(r=>r.id).filter(id=>staticAllowed[id]!==false);
+    assert.deepEqual([...offered].sort(),[...expected].sort(),'all eligible finish routes offered once');
+    assert.deepEqual([...offered.slice(0,Room.pitches(state,'finish').length)],[...Room.pitches(state,'finish').map(c=>c.route)],'original pitches and indices preserved');
+   }
    const finishAlternatives=view.options.filter(option=>option.route&&!option.selected);
    const finishWasChosen=choiceIds.some(id=>id.startsWith('route_'));
    const swap=view.options.filter(option=>option.id.startsWith('slot_')&&!option.selected);

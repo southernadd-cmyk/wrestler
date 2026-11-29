@@ -288,12 +288,16 @@
  }
  const pain=id=>(A[id].cost??1)+(A[id].risk?3:0)+(A[id].lift!==null?1:0);
  const appeal=(id,o)=>((o.learned||[]).includes(id)?6:0)+((D.PROFILES[o.id]?.signature||[]).includes(id)?4:0)+(A[id].styles?.includes(o.style)?1:0)+(A[id].crowd||0)*.4+(A[id].cost??1)*.3;
+ // The engine catalogue is the authority for booked results; the room only filters static eligibility.
+ function eligibleFinishRoutes(st){
+  return (MX.FINISH_ROUTES[st.finish]||[]).map(r=>r.id).filter(id=>!ROUTE_STATIC[id]||ROUTE_STATIC[id](st.w,st.f,st));
+ }
  // Three pitches for a slot: the performer's favourite, what the receiver would rather take,
  // and the road agent's sensible option.
  function pitches(st,slot,{allowAmbition=true}={}){
   const {w,f,seed}=st,S=SLOTS.find(x=>x.id===slot);
   if(slot==='finish'){
-   const all=(MX.FINISH_ROUTES[st.finish]||[]).map(r=>r.id).filter(id=>!ROUTE_STATIC[id]||ROUTE_STATIC[id](w,f,st));
+   const all=eligibleFinishRoutes(st);
    const wPick=all[1+Math.floor(rng(seed,'fin-w')*(all.length-1))]||all[0];
    const rest=all.filter(x=>x!==wPick&&x!==all[0]);
    const fPick=rest.length?pick(rest,seed,'fin-f'):null;
@@ -2509,7 +2513,14 @@
  }
  const current=st=>st.stage==='scene'?SITUATIONS.find(s=>s.id===st.queue[st.at]):null;
  function finishCards(st){
-  return pitches(st,'finish').map(c=>{
+  const pitched=pitches(st,'finish');
+  // Preserve the original pitch order and indices for existing saves. Additional methods
+  // are manager choices, not invented wrestler pitches. Stipulations whose terminal
+  // route is currently overridden retain their existing menu until the engine supports them.
+  const override=['submission','nodq','anywhere'].includes(st.contract?.stip);
+  const extra=override?[]:eligibleFinishRoutes(st).filter(route=>!pitched.some(c=>c.route===route))
+   .map(route=>({by:'agent',additional:true,route,slot:'finish',owner:'either',label:ROUTE_NAME[route]||route}));
+  return [...pitched,...extra].map(c=>{
    const r=c.route,hate=[];
    if(st.finish==='lose_clean'&&r==='submission_defeat'&&st.w.ego>=65)hate.push('w');
    if(st.finish==='lose_protected'&&r==='injury_gives'&&st.w.ego>=72)hate.push('w');
@@ -2530,7 +2541,7 @@
   if(st.stage==='board'){
    const out=st.lockRoute?[]:finishCards(st).map((c,i)=>({id:'route_'+i,label:c.label,
     hint:(ROUTE_CONDITION[c.route]||'No extra in-ring prerequisite.')+' The booked result does not change.',requirement:ROUTE_CONDITION[c.route]||null,
-    tags:[...(ROUTE_CONDITION[c.route]?['Conditional finish']:[]),...c.hate.map(side=>nameOf(st,side)+' objects'),...(finishReach(st,c.route)?['Hard to set up in this layout']:[])],
+    tags:[...(c.additional?['Additional option']:c.by==='agent'?[AGENT+' recommends']:[]),...(ROUTE_CONDITION[c.route]?['Conditional finish']:[]),...c.hate.map(side=>nameOf(st,side)+' objects'),...(finishReach(st,c.route)?['Hard to set up in this layout']:[])],
     route:c.route,selected:st.board.finish?.route===c.route,...(c.route==='limb_finish'?{target:LIMB_WORDS[limbTarget(st)]}:{})}));
    for(const r of boardView(st))for(const c of r.cards)out.push({id:c.id,label:c.label,hint:r.name+': '+c.who+'’s idea.',tags:c.tags,slot:r.slot,selected:c.selected});
    out.push({id:'board_ok',label:'Agree the running order',hint:'Then deal with whatever comes up.',tags:[]});
@@ -2547,10 +2558,10 @@
   ];
   if(st.stage==='finish')return finishCards(st).map((c,i)=>{
    const condition=ROUTE_CONDITION[c.route];
-   const pitch=c.by==='agent'?AGENT+'’s suggestion.':who(st,c.by).short+'’s idea.';
+   const pitch=c.additional?'Another eligible finish.':c.by==='agent'?AGENT+'’s suggestion.':who(st,c.by).short+'’s idea.';
    return {id:'route_'+i,label:c.label,
     hint:pitch+(condition?' '+condition+' If it is not earned in the match, the road agent calls an audible.':''),
-    tags:[...c.hate.map(s=>who(st,s).short+' ▼'),...(condition?['Conditional method']:[]),'Fixes the result']};
+    tags:[...c.hate.map(s=>who(st,s).short+' ▼'),...(condition?['Conditional method']:[]),'Fixes the result'],route:c.route};
   });
   if(st.stage==='curtain')return Object.entries(D.TALKS).map(([id,t])=>({id:'talk_'+id,label:t.name,hint:t.blurb||'',tags:id==='money'?[st.w.short+' ▼','They will listen']:id==='fire'?['More risk','Crowd ▲']:id==='calm'?['Safer']:[]}));
   return [];
