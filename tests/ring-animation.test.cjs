@@ -326,6 +326,6 @@ for(const kind of ['leveragePin','leverageHold','footBreak'])for(const face of [
  const ACT=vm.runInContext('window.OfficeMatch.GRAPH.A',context);
  const vec=id=>{const b=rig.build(null,ACT[id]),v=[];for(let k=1;k<=8;k++){const f=rig.at(b,k/8);v.push(...f.a.angles,...f.d.angles,f.d.x-f.a.x,(f.a.z||0)*2,(f.d.z||0)*2,f.a.rot,f.d.rot);}return v;};
  const apart=(x,y)=>{const a=vec(x),b=vec(y);let s=0;for(let k=0;k<a.length;k++)s+=Math.abs(a[k]-b[k]);return s/a.length;};
- for(const [x,y] of [['st_forearm','stiff_forearm'],['st_forearm','st_elbow_smash'],['stiff_forearm','st_elbow_smash'],['st_superkick','st_big_boot'],['st_roundhouse','st_spin_kick'],['st_mongolian','st_double_chop'],['st_chop','st_gut_punch']])
-  assert.ok(apart(x,y)>=6,x+' and '+y+' look alike: '+apart(x,y).toFixed(1));
+ for(const [x,y,min=6] of [['st_leg_kick','st_side_kick',4],['st_side_kick','st_body_kick',4],['short_arm_lariat','st_ripcord',4],['rolling_elbow','st_rolling_koppu',4],['st_spinning_backfist','st_discus',6],['st_forearm','stiff_forearm'],['st_forearm','st_elbow_smash'],['stiff_forearm','st_elbow_smash'],['st_superkick','st_big_boot'],['st_roundhouse','st_spin_kick'],['st_mongolian','st_double_chop'],['st_chop','st_gut_punch']])
+  assert.ok(apart(x,y)>=min,x+' and '+y+' look alike: '+apart(x,y).toFixed(1));
 }
