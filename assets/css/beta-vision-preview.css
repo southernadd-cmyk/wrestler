@@ -294,3 +294,5 @@
  .bv-summary-finish{margin-top:3px;font-size:13px}
  .bv-report-tabs .btn{min-height:34px}
 }
+
+.beta-career-progress{display:flex;flex:none;align-items:center;justify-content:space-between;gap:6px;padding:3px 8px;background:var(--deep);color:var(--dim);font-size:13px;min-width:0}.beta-career-progress:has(> [hidden]:first-child):has(> [hidden]:last-child){display:none}.beta-career-progress .btn{margin-left:auto;min-height:36px}.beta-career-progress span{overflow-wrap:anywhere}

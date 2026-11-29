@@ -648,7 +648,7 @@ function betaPublish(){
  w:{name:M.w.name,short:M.w.short,path:world.w.look?.portraitPath,energy:M.wSt},f:{name:M.f.name,short:M.f.short,path:world.f.look?.portraitPath,energy:M.fSt},
  crowd:Math.round(M.crowd),rating:M.final?.stars??E.liveStars(M),action:$('action').textContent,detail:$('detail').textContent,control:$('control').textContent,rows,
  calls:Object.entries(E.CALLS).map(([id,o])=>({id,name:o.name,hint:o.hint,pending:id==='big'&&!!M.bigSpotRequest,enabled:mode==='live'&&E.canCall(M,id)})),
- remaining:M.calls,momentum:M.mom,layout:betaLayout(),result:mode==='debrief'?betaFinalReport:null,journal:betaCareerPlay&&mode==='debrief'?betaJournal:null,choice:betaChoice,after:av?{stage:av.stage,title:av.title,ask:av.ask,stepLabel:av.stepLabel,planLabel:av.planLabel,log:av.log.slice(0,afterShown),cons:av.cons,visual:afterVisual}:null};
+ remaining:M.calls,momentum:M.mom,layout:betaLayout(),result:mode==='debrief'?betaFinalReport:null,journal:betaCareerPlay&&['entrance','live','result','debrief'].includes(mode)?betaJournal:null,choice:betaChoice,after:av?{stage:av.stage,title:av.title,ask:av.ask,stepLabel:av.stepLabel,planLabel:av.planLabel,log:av.log.slice(0,afterShown),cons:av.cons,visual:afterVisual}:null};
  const json=JSON.stringify(state);if(json===betaLast)return;betaLast=json;window.parent.postMessage({type:'beta-state',state},'*');
 }
 if(beta)window.addEventListener('message',e=>{
@@ -660,7 +660,8 @@ if(beta)window.addEventListener('message',e=>{
   else if(d.action==='skip'&&active)skipEntrances();
   else if(d.action==='continue-after'&&mode==='debrief'&&!betaCareerPlay){afterStart();resumeDelay=50;setPaused(false);}
   else if(d.action==='career-after-state'&&betaCareerPlay&&d.state&&d.career){G.S=d.career;if(mode==='debrief'){afterStart(d.state);}else if(mode==='career-wait'){after=d.state;mode='after';const q=d.choice;if(q){if(q.stage==='angle')afterChoice=q.id;assignAfterCues(q.stage,q.id,q.from);}enqueueAfter();}else return;resumeDelay=50;if(paused)setPaused(false);else schedule(50);}
-  else if(d.action==='pause'&&active&&!waiting&&mode!=='debrief')setPaused(!paused);
+  else if(d.action==='checkpoint'&&betaCareerPlay){if(active&&!paused)setPaused(true);betaPublish();window.parent.postMessage({type:'beta-career-checkpoint',journal:betaJournal},'*');}
+  else if(d.action==='pause'&&active&&!waiting&&mode!=='debrief'&&mode!=='career-wait')setPaused(!paused);
   else if(d.action==='speed'&&['.5','1','2','4'].includes(d.value)){$('speed').value=d.value;}
   else if(d.action==='seek'&&active)betaSeek();
   else if(d.action==='camera'&&['auto','wide'].includes(d.value)){$('cameraView').value=d.value;broadcastView=null;}
@@ -717,6 +718,20 @@ document.addEventListener('visibilitychange',()=>{
  if(document.hidden){hiddenResume=active&&!paused;if(hiddenResume)setPaused(true);if(drawRequest!==null)cancelAnimationFrame(drawRequest);drawRequest=null;sfx.run(false);}
  else{if(hiddenResume&&active&&paused)setPaused(false);hiddenResume=false;requestDraw();}
 });
+function restoreBetaPresentation(production){
+ const shown=M.log.slice(0,Math.max(0,M.log.length-M.queue.length));
+ betaLines=shown.slice(-41).map(l=>{const s=D.BOOTH?.[l.who];return {t:l.t,text:l.text,kind:l.kind||'',big:!!l.big,who:l.who||'',speaker:s?{name:s.name,short:s.short,img:s.img}:null};});
+ const inRing=production.committed||shown.some(l=>l.kind==='bell');
+ if(inRing){mode=M.stage==='over'?'result':'live';skipEntrance=true;sfx.endEntrance();$('skipEntrances').disabled=true;
+  move('w',427,290,'guard');move('f',541,290,'guard');settleEntranceActors();phase(mode==='result'?'The bell':'Wrestling');
+  const events=M.graph?.events||[];seenEvent=events.at(-1)||null;visualCondition=conditionSnapshot(M);crowdLevel=M.crowd;
+ }else{for(const l of shown){const side=entranceSide(l);if(side){entered++;skipEntrance=true;enterRing(side);settleEntranceActors();}}}
+ stats(stamp(M.t));if(shown.length)setStatus(shown.at(-1).text,'Restored match checkpoint');
+ if(production.committed){if(production.afterState){afterStart(production.afterState);resumeDelay=50;if(paused)setPaused(false);else schedule(50);}else debrief();return;}
+ if(!paused)setPaused(true);
+ if(M.decision&&!M.queue.length)process();
+ requestDraw();betaPublish();
+}
 function start(production=null){
  betaProduction=!!(beta&&production);betaFinalReport=null;betaCareerPlay=!!(betaProduction&&production.checkpoint&&production.token);betaJournal=[];
  if(beta){betaLines=[];betaLast='';}sfx.run(false);sfx.reset();if(sfxToggle.checked){sfxToggle.checked=sfx.enable(true);}rigAnim=null;rigHeld=null;rigPrevious=null;rigPausedAt=null;clearTimeout(timer);gen++;const current=gen;for(const p of crowdRequests.values()){clearTimeout(p.timeout);p.resolve(null);}crowdRequests.clear();active=false;clearDecision();$('error').hidden=true;$('log').replaceChildren();resetWorld();M=null;after=null;buffer=[];totalEvents=0;seenEvent=null;entered=0;lastEvent=null;lastMove='';afterChoice=null;banks=[];paused=false;hiddenResume=false;skipEntrance=false;mode='entrance';persistSettings();
@@ -767,7 +782,7 @@ function start(production=null){
  // Resolve portrait profiles before the first entrance. The timeout prevents
  // missing images or a blocked message from stalling the match.
  $('start').disabled=true;$('pause').disabled=true;$('step').disabled=true;$('skipEntrances').disabled=true;requestDraw();
- Promise.all(skinReady).then(()=>{if(gen!==current)return;active=true;paused=reducedMotion()||document.hidden;hiddenResume=document.hidden&&!reducedMotion();rigPausedAt=paused?performance.now():null;resumeDelay=50;sfx.run(!paused);$('pause').textContent=paused?'Resume':'Pause';$('pause').disabled=false;$('step').disabled=false;$('skipEntrances').disabled=false;if(beta&&betaMoment==='after'){skipEntrances();betaSeek(true);}else if(paused)setStatus('Ready for the entrances','Paused — use Step or Resume to begin.');else schedule(50);requestDraw();loadCrowdPortraits(audience,current,G.S);});
+ Promise.all(skinReady).then(()=>{if(gen!==current)return;active=true;paused=reducedMotion()||document.hidden;hiddenResume=document.hidden&&!reducedMotion();rigPausedAt=paused?performance.now():null;resumeDelay=50;sfx.run(!paused);$('pause').textContent=paused?'Resume':'Pause';$('pause').disabled=false;$('step').disabled=false;$('skipEntrances').disabled=false;if(betaCareerPlay&&(production.resume||production.committed)){restoreBetaPresentation(production);}else if(beta&&betaMoment==='after'){skipEntrances();betaSeek(true);}else if(paused)setStatus('Ready for the entrances','Paused — use Step or Resume to begin.');else schedule(50);requestDraw();loadCrowdPortraits(audience,current,G.S);});
 }
 $('start').onclick=()=>{try{start();}catch(e){active=false;sfx.run(false);$('start').disabled=false;fail(e);}};
 $('pause').onclick=()=>{hiddenResume=false;setPaused(!paused);};
