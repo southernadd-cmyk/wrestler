@@ -72,11 +72,11 @@ jobs:
             exit 0
           fi
           echo "mode=targeted" >> "$GITHUB_OUTPUT"
-          # The MF integration audit already confirmed match-specific suites on unchanged match
-          # code. Only career checks affected by the inbox fix and the known failure
-          # need a fresh run for this follow-up.
+          # The MF integration and inbox follow-up audits passed the relevant Node suites.
+          # This follow-up changes only the browser smoke assertions and CI routing.
+          # Verify routing and syntax; full audits remain scheduled/manual.
           if [[ "$FOCUSED_MF" == "true" ]]; then
-            for suite in tests/inbox-event-variety.test.cjs tests/career-continuity-audit.test.cjs tests/early-career-finances.test.cjs tests/ci-routing.test.cjs; do
+            for suite in tests/ci-routing.test.cjs; do
               test -f "$suite"
               add "$suite"
             done
