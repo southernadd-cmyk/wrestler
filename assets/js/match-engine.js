@@ -1601,7 +1601,7 @@ const count3=(M,step)=>{say(M,'ONE!','count',{...step(),big:true,pause:1});say(M
 function cleanAlternatives(side){
  const win=side==='w',winner=(w,f)=>win?w:f;
  const inRing=M=>['w','f'].every(k=>M.graph?.physical?.locations?.[k]==='ring');
- const upright=M=>inRing(M)&&M.story?.position==='standing'&&!M.story?.down;
+ const upright=M=>inRing(M)&&M.story?.position==='standing';
  const fresh=x=>win?!x.tiredW:!x.tiredF;
  const reversals=x=>win?x.wRev:x.fRev;
  const agile=(w,f)=>(D.PROFILES[winner(w,f).id]?.kg||85)<110;
