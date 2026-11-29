@@ -1599,7 +1599,7 @@ function finish(M){
   M.finishReceipt={v:1,finisher:named?(D.FINISHES[o.finish]?.win?'w':'f'):null,route:route.id};
  }
  M.finishReceipt??={v:1,finisher:null,route:M.finishRoute||null};
- if(M.lightingState==='torch'||M.lightingState==='dim')lightingSet(M,'normal','After the bell, the venue crew bring up the house lights.',step().at);
+ if(M.lightingState==='torch'||M.lightingState==='dim')lightingSet(M,'normal','After the bell, the venue crew bring up the house lights.',at);
  crowdAfter(M,step);
  M.t=at;M.stage='over';
  // The bell can interrupt an accepted order. Do not turn an unperformed
