@@ -489,6 +489,7 @@ function backdrop(now,mood=null,env=null){
  faceRect(203,219,262,319,'#131c2d');faceRect(204,219,258,311,'#625a50',4);
  let desk=point(232,260,5);rect(desk[0]-12,desk[1]-12,10,8,'#222b37');rect(desk[0]+2,desk[1]+4,10,8,'#252d36');label('COMMS',desk[0],desk[1]+20,'#e1cda6',7);
  faceRect(707,232,768,284,'#181c28');faceRect(708,233,768,278,'#514b45',3);const bell=point(738,253,4);rect(bell[0]-4,bell[1]-2,8,4,'#d0a85e');rect(bell[0]-2,bell[1]-5,4,4,'#ead399');
+ paintArenaAmbient(M);
  // Elevated platform and shaded apron.
  faceRect(266,141,704,438,'#141b27');
  const tl=point(280,151),tr=point(690,151),br=point(690,413),bl=point(280,413);
@@ -496,6 +497,7 @@ function backdrop(now,mood=null,env=null){
  poly([tr,br,[br[0],br[1]+15],[tr[0],tr[1]+13]],shade(p.skirt,-20));
  poly([bl,br,[br[0],br[1]+16],[bl[0],bl[1]+16]],p.skirt);
  faceRect(280,151,690,413,p.mat);faceRect(289,160,681,404,p.matHi);
+ paintMatLighting(M);
  // Fine fabric seams and a subtle ring centre mark.
  for(let y=177;y<402;y+=29){
   const a=point(294,y),b=point(677,y),m=environmentVisual?.mat;
@@ -511,6 +513,7 @@ function backdrop(now,mood=null,env=null){
  label(v.short,center[0],center[1]+3,shade(p.matHi,-46),v.short.length>14?9:13);
  label(v.short,240,bl[1]+12,v.light,10);
  for(let x=bl[0]+6;x<br[0]-5;x+=12)line(x,bl[1]+3,x,bl[1]+15,shade(p.skirt,-8));
+ paintRingShadows();
  // Steps actually align with the existing engine's entrance route.
  for(let z=0;z<3;z++){const bump=environmentVisual?.steps||0;faceRect(248+z*8+bump,390,279+bump,428-z*8,['#65707e','#89949b','#acb4b6'][z],z*3);}
  // Back and side ropes. Front ropes are layered over the athletes.
@@ -1933,7 +1936,15 @@ function core(clip,grip){
  const outside=clip==='dive',x=outside?156:25,dy=outside?30:6,spin=clip==='moon'?-360:clip==='flip450'?450:clip==='senton'?180:0;
  return[F(.2,R(85,-38,22,'crouch',-1),R(x,dy,0,'flat',-1),'','Launch'),F(.45,R(58,-18,45,clip==='frog'?'spread':'tuck',-1,spin*.52),R(x,dy,0,'flat',-1),'','Flight'),F(.7,R(x,dy,12,clip==='dropkick'?'kick':clip==='divingelbow'?'elbow':'pin',-1,spin),'','Descent'),F(.84,R(x-8,dy,0,'kneel',-1),R(x+10,dy,0,'flat',-1),'body','Impact')].map(q=>({...q,d:q.d||flat}));}
  case'earlyCover':return coverChoreo(R(-20,0,0,'guard'),flat,true).filter(q=>q.t<1);
- case'cover':case'cradle':case'backslide':case'bridge':return[F(.28,R(-10,3,0,'kneel'),flat,'leg','Cover setup'),F(.58,R(10,6,0,clip==='bridge'?'bridge':'pin'),R(18,7,0,clip==='cradle'?'tuck':'flat',-1),'leg','Hook leg'),F(.82,R(10,6,0,'pin'),flat,'leg','Hold shoulders')];
+ case'cradle':return [
+ F(.25,R(-14,3,0,'headlock',1),R(14,5,0,'crouch',-1),'head','Catch the head and near leg'),
+ F(.55,R(-4,4,0,'tuck',1,24),R(8,6,0,'tuck',-1,-28),'leg','Roll into a tight small package'),
+ F(.84,R(-4,4,0,'sideDown',1,8),R(8,6,0,'tuck',-1,0),'leg','Fold knees towards shoulders')];
+ case'backslide':return [
+ F(.25,R(-14,3,0,'grab',-1),R(9,5,0,'grab',1),'arm','Interlock arms back to back'),
+ F(.55,R(-9,4,0,'crouch',-1),R(4,6,6,'inverted',1,-35),'arm','Pull opponent over the back'),
+ F(.84,R(-8,4,0,'kneel',-1),R(7,6,0,'flat',1),'arm','Hold both shoulders with hooked arms')];
+ case'cover':case'bridge':return[F(.28,R(-10,3,0,'kneel'),flat,'leg','Cover setup'),F(.58,R(10,6,0,clip==='bridge'?'bridge':'pin'),R(18,7,0,'flat',-1),'leg','Hook leg'),F(.82,R(10,6,0,'pin'),flat,'leg','Hold shoulders')];
  case'kickout':return[F(.24,R(9,5,0,'pin'),R(16,7,0,'flat',-1),'leg','Cover'),F(.48,R(-4,4,7,'fall'),R(17,6,0,'bridge',-1),'','Shoulder up'),F(.76,R(-24,5,0,'kneel'),R(24,7,0,'seated',-1),'','Separate')];
  case'armbar':case'ankle':case'crab':case'figure4':case'sleeper':case'rest':return[F(.26,R(-10,3,0,'kneel'),flat,g,'Secure hold'),F(.58,R(clip==='ankle'||clip==='crab'?38:-4,5,0,clip==='crab'?'crouch':clip==='sleeper'?'kneel':'seated'),R(12,7,0,clip==='sleeper'?'seated':'flat',-1),clip==='ankle'||clip==='crab'||clip==='figure4'?'leg':clip==='sleeper'?'head':'arm','Apply pressure'),F(.84,R(clip==='ankle'?38:-5,5,0,'seated'),flat,g,'Hold')];
  case'groundstrike':return[F(.25,R(-8,5,0,'kneel'),flat,'','Set base'),F(.57,R(0,6,7,'elbow'),flat,'strike','Ground contact'),F(.78,R(-11,5,0,'kneel'),flat,'','Recover')];
@@ -3527,12 +3538,12 @@ function contourSegment(a,b,width,kind,tones,far=false,bulk=1){
  // A lit plane and a narrow shaded plane follow the bone, not the
  // screen axes. Keep them inside the contour even on thin forearms.
  const lit=far?tones.base:tones.light,dark=far?tones.deep:tones.shadow;
- const sign=nx<0?-1:1;
+ const weight=lightPlaneWeight(nx,ny);
  const band=(side,color,amount)=>{
   const q=[[.13,.46],[.34,.78],[.64,.63],[.87,.35]];
   poly([...q.map(([t,k])=>point(t,side*r*k)),...q.slice().reverse().map(([t,k])=>point(t,side*r*k*amount))].map(p=>[p.x,p.y]),color);
  };
- band(sign,dark,.36);band(-sign,lit,.40);
+ band(1,blendLightColour(dark,lit,weight),.38);band(-1,blendLightColour(lit,dark,weight),.38);
 }
 function skinLimb(pts,width,tones,far,bulk){
  contourSegment(pts[0],pts[1],width,'upper',tones,far,bulk);
@@ -3576,8 +3587,10 @@ function refereeSignalPose(v){
  if(kind==='pin'&&count){const swing=slap<.55?slap/.55:Math.max(0,1-(slap-.55)/.45);ex=lean+8;ey=shoulder-6+Math.round(13*swing);hx=lean+14;hy=Math.round(-22+21*swing);}
  else if(kind==='submission'||kind==='tap'){ex=lean+9;ey=shoulder+3;hx=lean+15;hy=kind==='tap'?-23:-8;}
  else if(kind==='escape'||kind==='break'||kind==='floorCount'){ex=lean+9;ey=shoulder-5;hx=lean+14;hy=shoulder-13;}
+ else if(kind==='dq_warning'){ex=lean+10;ey=shoulder-3;hx=lean+17;hy=shoulder-11;}
+ else if(kind==='dq_verdict'||kind==='submission_stop'||kind==='submission_verbal'){ex=lean+11;ey=shoulder-7;hx=lean+17;hy=shoulder-15;}
  return {hip:p(0,hip),shoulder:p(lean,shoulder),head:p(lean,shoulder-9),
-  arms:[[p(lean-5,shoulder+2),p(check?-8:-7,hip-5),p(check?-10:-9,hip-1)],[p(lean+5,shoulder+2),p(ex,ey),p(hx,hy)]],
+  arms:[['dq_verdict','submission_stop','submission_verbal'].includes(kind)?[p(lean-5,shoulder+2),p(lean-11,shoulder-7),p(lean-17,shoulder-15)]:[p(lean-5,shoulder+2),p(check?-8:-7,hip-5),p(check?-10:-9,hip-1)],[p(lean+5,shoulder+2),p(ex,ey),p(hx,hy)]],
   legs:check?[[p(-2,hip),p(-9,-3),p(-15,-1)],[p(3,hip),p(9,-2),p(2,-1)]]:[[p(-3,hip),p(-5,-7),p(-5,-1)],[p(3,hip),p(5,-7),p(5,-1)]],
   ground:V(x,y),r:{face}};
 }
@@ -3641,12 +3654,114 @@ function wrestlingCloth(s,p,gear,trim,cut,covered,details){
 // Corner managers use the same articulated contour and lighting tools as
 // wrestlers. Their clothes are drawn in body-local coordinates and their
 // ground anchor remains fixed when applying individual visual stature.
-function manager(s,look){
+// Ground shadows use the resolved skeleton, not the sprite's airborne origin.
+// A few nested ellipses keep the soft edge cheap at both canvas resolutions.
+function contactShadowSpec(s,look=null){
+ const ground=s.ground,z=Math.max(0,s.r?.z||0),air=clamp(z/30);
+ const feet=s.legs.map(l=>l[2]),body=[s.hip,s.shoulder,s.head];
+ const span=Math.max(...body.map(p=>p.x))-Math.min(...body.map(p=>p.x));
+ const rise=Math.max(...body.map(p=>p.y))-Math.min(...body.map(p=>p.y));
+ const flat=clamp((span-rise*.45-2)/15),low=clamp((25-rise)/20);
+ const build=clamp(look?.build||((look?.physique?.hip||9.5)/9.5),.78,1.42);
+ const footX=(feet[0].x+feet[1].x)/2,bodyX=(s.hip.x+s.shoulder.x+s.head.x)/3;
+ const bodyWeight=Math.max(flat,low*.55)*(1-air);
+ const groundedX=mix(footX,bodyX,bodyWeight);
+ const x=mix(clamp(groundedX,ground.x-22,ground.x+22),ground.x,air);
+ const spread=clamp(Math.abs(feet[0].x-feet[1].x)*.26,0,5);
+ return {x,y:ground.y+1.5,rx:8*build+spread*(1-flat)+flat*(8+span*.18)+air*4,
+  ry:3.1+low*1.1+flat*1.4+air*1.8,alpha:(.30+flat*.10+low*.035)*(1-air*.63),air,flat};
+}
+function paintContactShadow(s,look=null){
+ const q=contactShadowSpec(s,look);
+ ctx.save();
+ // Ring shadows cannot paint over the vertical apron or outside the mat.
+ if(arenaZone({x:s.ground.x-240,y:s.ground.y-146})==='ring'){
+  ctx.beginPath();[point(280,151),point(690,151),point(690,413),point(280,413)].forEach(([x,y],i)=>i?ctx.lineTo(x,y):ctx.moveTo(x,y));ctx.closePath();ctx.clip();
+ }
+ const ink='#111522';
+ for(const [scale,weight] of [[1.28,.18],[1,.29],[.76,.42],[.49,.32]]){
+  ctx.globalAlpha=q.alpha*weight;ellipse(q.x,q.y,q.rx*scale,q.ry*scale,ink);
+ }
+ // Small foot contacts make planted stances heavier without following
+ // raised boots or adding a hard shadow to a prone body.
+ if(q.air<.08&&q.flat<.55){
+  ctx.globalAlpha=.10*(1-q.flat)*(1-q.air);
+  for(const leg of s.legs){const f=leg[2];if(Math.abs(f.y+3-s.ground.y)<4)ellipse(f.x,s.ground.y+.5,3.2,1.4,ink);}
+ }
+ ctx.restore();
+}
+// Restrained shadows from the overhead rig: only projected onto the mat,
+// beneath the ropes and every participant.
+// Static venue lighting in world coordinates, before actors and incident
+// overlays. Venue colours are intentionally low saturation.
+const arenaLightProfiles={
+ warehouse:{ambient:.28,edge:.18,key:.14,tint:'255,230,193',fill:'159,180,191'},
+ club:{ambient:.30,edge:.16,key:.12,tint:'236,222,255',fill:'175,168,210'},
+ ballroom:{ambient:.24,edge:.13,key:.15,tint:'255,239,209',fill:'179,190,206'},
+ arena:{ambient:.20,edge:.09,key:.19,tint:'241,249,255',fill:'196,218,234'}
+};
+function arenaLightProfile(match){
+ const base=arenaLightProfiles[venueProfile(match).kind]||arenaLightProfiles.ballroom;
+ const reach=clamp(Number(match?.p?.reach??57)/100);
+ return {...base,key:base.key*(.85+reach*.25),edge:base.edge*(1.12-reach*.20)};
+}
+// The centre spill keeps the aisle readable; the far seats and sides
+// recede. Applied before the platform so it never darkens the canvas.
+function paintArenaAmbient(match){
+ const p=arenaLightProfile(match);
+ ctx.save();ctx.translate(240,132);ctx.scale(1,.76);
+ const g=ctx.createRadialGradient(0,0,40,0,0,265);
+ g.addColorStop(0,'rgba(10,14,25,.015)');
+ g.addColorStop(.52,'rgba(10,14,25,'+(p.ambient*.42)+')');
+ g.addColorStop(1,'rgba(10,14,25,'+p.ambient+')');
+ ctx.fillStyle=g;ctx.fillRect(-240,-132/.76,W,H/.76);
+ ctx.restore();
+}
+// Elliptical overhead pool and cool fill. The gradient lives on the mat
+// plane, not the camera or viewport; ropes and wrestlers stay crisp.
+function paintMatLighting(match){
+ const p=arenaLightProfile(match);
+ ctx.save();ctx.beginPath();
+ [point(280,151),point(690,151),point(690,413),point(280,413)].forEach(([x,y],i)=>i?ctx.lineTo(x,y):ctx.moveTo(x,y));
+ ctx.closePath();ctx.clip();
+ ctx.translate(232,139);ctx.scale(1,.48);
+ const pool=ctx.createRadialGradient(0,0,8,0,0,174);
+ pool.addColorStop(0,'rgba('+p.tint+','+p.key+')');
+ pool.addColorStop(.46,'rgba('+p.tint+','+(p.key*.42)+')');
+ pool.addColorStop(.72,'rgba('+p.fill+',.035)');
+ pool.addColorStop(1,'rgba(17,23,36,'+p.edge+')');
+ ctx.fillStyle=pool;ctx.fillRect(-232,-139/.48,W,H/.48);
+ ctx.restore();
+}
+// Stable key direction: from above and camera-left. Blend the two
+// contour planes continuously so rotating limbs never flicker.
+function lightPlaneWeight(nx,ny){return clamp(.5+(-.55*nx-.83*ny)*.5);}
+function blendLightColour(a,b,t){
+ if(a===b)return a;
+ if(!/^#[0-9a-f]{6}$/i.test(a)||!/^#[0-9a-f]{6}$/i.test(b))return t<.5?a:b;
+ return '#'+[1,3,5].map(i=>Math.round(mix(parseInt(a.slice(i,i+2),16),parseInt(b.slice(i,i+2),16),t)).toString(16).padStart(2,'0')).join('');
+}
+function paintRingShadows(){
+ ctx.save();
+ ctx.beginPath();[point(280,151),point(690,151),point(690,413),point(280,413)].forEach(([x,y],i)=>i?ctx.lineTo(x,y):ctx.moveTo(x,y));ctx.closePath();ctx.clip();
+ const edges=[[286,157,684,157],[286,407,684,407],[286,157,286,407],[684,157,684,407]];
+ for(const [x1,y1,x2,y2] of edges){
+  const a=point(x1,y1),b=point(x2,y2);
+  ctx.globalAlpha=.045;line(...a,...b,'#101621',4);
+  ctx.globalAlpha=.055;line(...a,...b,'#101621',1);
+ }
+ for(const x of [280,690])for(const y of [151,413]){
+  const p=point(x+(x===280?5:-5),y+(y===151?5:-5));
+  ctx.globalAlpha=.12;ellipse(p[0],p[1],6,3,'#101621');
+ }
+ ctx.restore();
+}
+function manager(s,look,options={}){
  const p=look.physique||{shoulder:11,waist:10,hip:9.5,arm:4,leg:5,stature:1},cut=look.attire?.cut||'open',base=look.base||'#4b5968',trim=look.trim||'#d5cfc4';
  const jacket=clothTones(base,cut==='leather'?'leather':'matte'),skin=skinLighting(look.skin||'#c59a77'),trousers=clothTones('#34343c');
  const between=(a,b,t)=>V(mix(a.x,b.x,t),mix(a.y,b.y,t));
+ if(options.shadow!==false)paintContactShadow(s,look);
  ctx.save();ctx.translate(s.ground.x,s.ground.y);ctx.scale(1,p.stature||1);ctx.translate(-s.ground.x,-s.ground.y);
- ellipse(s.ground.x,s.ground.y+2,8*p.hip/9.5,3,'rgba(12,17,28,.38)');
  const leg=(l,far)=>{
   skinLimb(l,p.leg,trousers,far,1);
   const f=clothFrame(l[0],l[1]),g=clothFrame(l[1],l[2]);
@@ -3708,9 +3823,9 @@ function manager(s,look){
  }
  ctx.restore();
 }
-function referee(s){
+function referee(s,options={}){
  const between=(a,b,t)=>V(mix(a.x,b.x,t),mix(a.y,b.y,t));
- ellipse(s.ground.x,s.ground.y+2,9,3,'rgba(12,17,28,.38)');
+ if(options.shadow!==false)paintContactShadow(s);
  const leg=(l,far)=>{
   skinLimb(l,5.4,REF_TROUSERS,far,1);
   const trouser=clothFrame(l[0],l[1]);clothMark(trouser,.18,-1,.8,-1,far?'#333943':'#626b78',.65);
@@ -3751,7 +3866,7 @@ function wrestler(s,side,look=null,name=null,options={}){
  const tones=skinLighting(skin),details=look?.attire?.details||gearDetails(look?.id);
  const between=(a,b,t)=>V(mix(a.x,b.x,t),mix(a.y,b.y,t));
  const torso=(a,b,c,w)=>line(a.x,a.y,b.x,b.y,c,w);
- ellipse(s.ground.x,s.ground.y+3,Math.round(10*build),3,'rgba(12,17,28,.4)');
+ if(options.shadow!==false)paintContactShadow(s,look);
  const waist=between(s.hip,s.shoulder,.33),chest=between(s.hip,s.shoulder,.55),shoulderWidth=p.shoulder,waistWidth=p.waist;
  const drawLeg=(l,far)=>{
   const tone=far?tones.shadow:skin,boot=shade(gear,far?-38:-22),knee=l[1],foot=l[2];
@@ -3930,7 +4045,7 @@ function auditInBatches(){
  function batch(){try{const end=performance.now()+6;let result;do{result=job.next();if(result.done)return;}while(performance.now()<end);setTimeout(batch,0);}catch(e){fail(e);}}
  setTimeout(batch,0);
 }
-window.RingAnimationLab={descriptor,build,at,hitStopTime,hitStopActive,hitStopPlan,cuePlaybackTime,impactFX,paintImpactFX,audit,skeleton,contactSolve,resolveFrame,wrestler,manager,referee,refereeSignalPose,makePortraitHead,paintPortraitHead,presentationFrame,bridgePose,handoverStart,pinKind,pinFrames,impactCues,fatiguePose,matPose,outsideChoreo,topChoreo,arenaZone,environmentFrame,R,neutral,
+window.RingAnimationLab={descriptor,build,at,hitStopTime,hitStopActive,hitStopPlan,cuePlaybackTime,impactFX,paintImpactFX,audit,skeleton,contactSolve,resolveFrame,wrestler,manager,referee,contactShadowSpec,paintContactShadow,paintRingShadows,paintArenaAmbient,paintMatLighting,refereeSignalPose,makePortraitHead,paintPortraitHead,presentationFrame,bridgePose,handoverStart,pinKind,pinFrames,impactCues,fatiguePose,matPose,outsideChoreo,topChoreo,arenaZone,environmentFrame,R,neutral,
  // Shared scene painter for the four-person tag broadcast. Existing lab
  // playback keeps its own scene and animation loop.
  scene(match){M=match;audience=seating(M);},backdrop,frontRopes};
@@ -3944,7 +4059,8 @@ function draw(now){
  const fx=impactFX(anim,progress,!!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);paintImpactFX(fx,'mat');
  const lead=anim?.lead||'w';const arr=[{s:a,side:lead},{s:d,side:other(lead)}].sort((a,b)=>a.s.ground.y-b.s.ground.y);
  const inside=q=>arenaZone(q.s.r)==='ring';
- for(const q of arr.filter(inside))wrestler(q.s,q.side);paintImpactFX(fx,'ring');frontRopes();for(const q of arr.filter(q=>!inside(q)))wrestler(q.s,q.side);paintImpactFX(fx,'outside');
+ for(const q of arr)paintContactShadow(q.s);
+ for(const q of arr.filter(inside))wrestler(q.s,q.side,null,null,{shadow:false});paintImpactFX(fx,'ring');frontRopes();for(const q of arr.filter(q=>!inside(q)))wrestler(q.s,q.side,null,null,{shadow:false});paintImpactFX(fx,'outside');
  if(anim){$('stage').textContent=f.stage;$('elapsed').textContent=(anim.duration*progress/1000).toFixed(2)+' s';$('scrub').value=String(Math.round(progress*1000));$('contact').textContent=f.contact?'Contact target: '+f.contact+' · '+(f.contact==='strike'?'nearest limb distance ':'reach residual ')+err.toFixed(1)+' px (raw '+resolved.raw.toFixed(1)+')'+(err>2?' — review':''):'No active contact constraint';}
  if(playing)requestDraw();
 }

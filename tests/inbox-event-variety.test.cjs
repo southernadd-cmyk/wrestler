@@ -50,7 +50,10 @@ function career(seed,weeks=48){
  return {types:[...seen].sort(),subjects:Object.fromEntries([...subjects].map(([k,v])=>[k,[...v]])),occurrences:Object.fromEntries(occurrences),errors};
 }
 const runs=[11,23,37,58].map(seed=>career(seed)),types=new Set(runs.flatMap(r=>r.types));
-for(const seed of [11,23,37,58])assert.ok(career(seed,16).types.length>=8,'a season still needs a varied inbox');
+const seasons=[11,23,37,58].map(seed=>({seed,...career(seed,16)}));
+console.log('Inbox variety by seed (16 weeks): '+seasons.map(r=>r.seed+': '+r.types.length+' ['+r.types.join(', ')+']').join('; '));
+console.log('Inbox variety across four 48-week careers: '+types.size+' ['+[...types].sort().join(', ')+']');
+for(const r of seasons)assert.ok(r.types.length>=8,'seed '+r.seed+' needs a varied inbox: '+r.types.length+' types ['+r.types.join(', ')+']');
 for(const r of runs)assert.deepEqual(r.errors,[]);
 assert.ok(types.size>=25,'larger event catalog is not reachable in careers: '+[...types]);
 for(const type of ['hurt','favour','dive'])for(const r of runs)

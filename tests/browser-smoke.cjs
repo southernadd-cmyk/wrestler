@@ -304,13 +304,13 @@ async function journey(browser,name,viewport){
     return {win:bounds('.s-back>.win').width,scene:bounds('#afterTalk').width,
       decision:bounds('.s-back .decide2').width};
   });
-  // The original desktop split is deliberate while choices are visible.
+  // The current after-bell desktop split deliberately gives choices 3/5 of the width.
   // Together both panels must fill the window, not bunch up at its left edge.
   assert.ok(geom.scene+geom.decision>=geom.win*.90,
     name+': dialogue and choices crammed into a corner '+JSON.stringify(geom));
   if(viewport.width>=1181&&viewport.height>=600){
-    assert.ok(geom.scene>geom.decision*1.4,
-      name+': dialogue should have the wider desktop column '+JSON.stringify(geom));
+    assert.ok(geom.decision>geom.scene*1.4&&geom.decision<geom.scene*1.6,
+      name+': after-bell choices should occupy the wider 3:2 desktop column '+JSON.stringify(geom));
     assert.ok(geom.decision>=360,
       name+': decision column must remain usable '+JSON.stringify(geom));
   }
@@ -318,18 +318,39 @@ async function journey(browser,name,viewport){
   const consequences=page.locator('#tv .after-consequences');
   await consequences.waitFor();
   const doneGeom=await page.evaluate(()=>{
-    const rect=s=>document.querySelector(s).getBoundingClientRect();
-    return {win:rect('.s-after>.win').width,scene:rect('#afterTalk').width,
-      consequences:rect('.after-consequences').width};
+   const rect=s=>document.querySelector(s).getBoundingClientRect();
+   const scene=rect('#afterTalk'),cons=rect('.after-consequences'),win=rect('.s-after>.win');
+   return {win:win.width,scene:scene.width,consequences:cons.width,
+    sceneRight:scene.right,consLeft:cons.left,sceneBottom:scene.bottom,consTop:cons.top};
   });
-  assert.ok(doneGeom.scene>=doneGeom.win*.85,
-    name+': completed dialogue must fill the width '+JSON.stringify(doneGeom));
-  assert.ok(doneGeom.consequences>=doneGeom.win*.85,
-    name+': consequences panel must not float in a narrow column '+JSON.stringify(doneGeom));
-  const consHeight=await consequences.evaluate(el=>({height:el.getBoundingClientRect().height,
-    visible:el.clientHeight,content:el.scrollHeight,heading:el.querySelector('.section-h').getBoundingClientRect().height}));
-  assert.ok(consHeight.height>=150&&consHeight.visible>consHeight.heading+65,
-    name+': consequences too short to read '+JSON.stringify(consHeight));
+  // The completed scene uses the right-hand pane for consequences on desktop.
+  // On mobile and short displays, both panes stack at full width.
+  if(viewport.width>=901&&viewport.height>=600){
+   assert.ok(doneGeom.scene+doneGeom.consequences>=doneGeom.win*.90&&
+    doneGeom.consequences>doneGeom.scene*1.4&&doneGeom.consequences<doneGeom.scene*1.6&&
+    doneGeom.sceneRight<=doneGeom.consLeft+2,
+    name+': completed consequences must fill the right-hand pane '+JSON.stringify(doneGeom));
+  }else{
+   assert.ok(doneGeom.scene>=doneGeom.win*.85&&doneGeom.consequences>=doneGeom.win*.85&&
+    doneGeom.sceneBottom<=doneGeom.consTop+2,
+    name+': completed panes must stack at full width '+JSON.stringify(doneGeom));
+  }
+  const consHeight=await consequences.evaluate(el=>{
+    const panel=el.getBoundingClientRect(),heading=el.querySelector('.section-h').getBoundingClientRect();
+    const rows=[...el.querySelectorAll('.cons li')].map(li=>{const r=li.getBoundingClientRect();return {top:r.top,bottom:r.bottom,left:r.left,right:r.right,height:r.height};});
+    return {height:panel.height,visible:el.clientHeight,content:el.scrollHeight,heading:heading.height,
+      overflow:getComputedStyle(el).overflowY,horizontal:el.scrollWidth-el.clientWidth,
+      rowsFit:rows.length>0&&rows.every(r=>r.height>0&&r.top>=heading.bottom-1&&r.bottom<=panel.bottom+1&&r.left>=panel.left-1&&r.right<=panel.right+1)};
+  });
+  if(viewport.width>=901&&viewport.height>=600){
+   assert.ok(consHeight.height>=150&&consHeight.visible>consHeight.heading+65,
+     name+': desktop consequences too short to read '+JSON.stringify(consHeight));
+  }else{
+   // Stacked screens scroll as a whole; a short list should use its natural height.
+   // Every entry must fit inside the panel rather than needing a fixed blank minimum.
+   assert.ok(consHeight.content<=consHeight.visible+1&&consHeight.rowsFit&&consHeight.horizontal<=2,
+     name+': mobile consequences clipped or overflowing '+JSON.stringify(consHeight));
+  }
   assert.equal(await consequences.locator('.section-h').innerText(),'Consequences');
   assert.ok(await consequences.locator('.cons li').count()>0,
     name+': actual post-bell effects sit together with their heading');
@@ -360,19 +381,20 @@ async function journey(browser,name,viewport){
    G.save();window.OfficeUI.go('desk');
   });
   await page.locator('#continue').click();
-  const brief=page.locator('#tv .match-brief');
+  const brief=page.locator('#tv .match-desk-sheet');
   await brief.waitFor();
-  assert.match(await brief.innerText(),/Promoter.s booking/);
-  assert.match(await brief.innerText(),/Finish route/);
-  assert.match(await brief.innerText(),/Running order/);
-  assert.match(await brief.innerText(),/Finish\s*\n\s*Nothing extra needed/);
-  // Phase 4: exercise actual user controls on desktop and mobile.
-  const structureDisclosure=page.locator('#tv .structure-chooser');
-  await structureDisclosure.locator('summary').click();
+  if(viewport.width<=900){const details=brief.locator('.sheet-mobile');if(await details.isVisible()&&!(await details.evaluate(el=>el.open)))await details.locator('summary').click();}
+  assert.match(await brief.innerText(),/Booked by North Crown \(locked\)/);
+  assert.match(await brief.innerText(),/Titan wins clean/i);
+  assert.match(await brief.innerText(),/Finish:/);
+  assert.equal(await page.locator('#tv .desk-rail [aria-current="step"]').innerText(),'1 Structure');
+  // Structure selection is now the first visible stage, not a hidden disclosure.
   assert.equal(await page.locator('#tv .structure-option').count(),5);
   await page.locator('#tv [data-structure="kings_road"]').click();
+  await page.waitForFunction(()=>window.OfficeUI.night.plan.room?.structurePlanning===true);
   assert.equal(await page.evaluate(()=>window.OfficeUI.night.plan.room.structurePlanning),true);
   await page.locator('#tv [data-structurelead="f"]').click();
+  await page.waitForFunction(()=>window.OfficeUI.night.plan.room?.structure?.roles?.lead==='f');
   const chosen=await page.evaluate(()=>{
    const p=window.OfficeUI.night.plan;
    const saved=JSON.parse(localStorage.getItem('the-office-v23-match'));
@@ -384,24 +406,26 @@ async function journey(browser,name,viewport){
   assert.equal(chosen.lead,'f');
   assert.equal(chosen.saved.lead,'f');
   assert.equal(chosen.finish,'win_clean');
+  await page.locator('#tv .structure-change summary').click();
   await page.locator('#tv [data-structure="traditional"]').click();
   assert.equal(await page.evaluate(()=>window.OfficeUI.night.plan.structureChoice==null),true);
   assert.equal(await page.evaluate(()=>!!window.OfficeUI.night.plan.room.structurePlanning),false);
   const geometry=await page.evaluate(()=>{
-   const children=[...document.querySelectorAll('#tv .match-brief>div')];
+   const children=[...document.querySelectorAll('#tv .desk-rail > :is(button,span)')];
    return {view:innerWidth,cards:children.map(el=>{const r=el.getBoundingClientRect();return {left:r.left,right:r.right,width:r.width}}),
      stage:document.querySelector('#tv .stage')?.getBoundingClientRect().width};
   });
-  assert.equal(geometry.cards.length,4,name+': all four booked-plan facts should be present');
-  assert.ok(geometry.cards.every(r=>r.left>=-2&&r.right<=geometry.view+2&&r.width>=80),
+  assert.equal(geometry.cards.length,5,name+': all five planning stages should be present');
+  assert.ok(geometry.cards.every(r=>r.left>=-2&&r.right<=geometry.view+2&&r.width>0),
     name+': match brief overflows '+JSON.stringify(geometry));
   assert.ok(geometry.stage<=geometry.view+2,name+': backstage exceeds viewport');
   assert.equal(await page.evaluate(()=>window.OfficeGame.S.card[0].finish),'win_clean',
     name+': presentation must not alter booked finish');
   // Phase 5: selecting Traditional re-renders and closes the optional disclosure.
   // Reopen Advanced before making another structure selection.
-  await page.locator('#tv .structure-chooser summary').click();
+  await page.locator('#tv .structure-change summary').click();
   await page.locator('#tv [data-structure="kings_road"]').click();
+  await page.waitForFunction(()=>window.OfficeUI.night.plan.room?.structurePlanning===true);
   await page.locator('#tv [data-room="plan_technical"]').click();
   await page.locator('#tv [data-room="board_ok"]').click();
   let discussed=false;
@@ -418,8 +442,27 @@ async function journey(browser,name,viewport){
    await page.locator('#tv [data-room="'+id+'"]').click();
   }
   assert.equal(discussed,true,name+': at least one performed backstage structure discussion');
-  assert.match(await page.locator('#tv .structure-review').innerText(),/Dramatic structure versus booked result/);
-  assert.match(await page.locator('#tv .structure-review').innerText(),/Backstage agreement/);
+  // The compact planning desk now carries the review in the persistent
+  // match sheet and finish-review pane, rather than the old structure-review block.
+  assert.equal(await page.evaluate(()=>window.OfficeUI.night.plan.room.stage),'review');
+  const reviewed=await page.evaluate(()=>{
+   const r=window.OfficeUI.night.plan.room,v=window.OfficeRoom.view(r);
+   return {brief:v.structureBrief,decision:r.structureTalk?.decision,finish:window.OfficeGame.S.card[0].finish};
+  });
+  assert.equal(reviewed.decision,'open');
+  assert.equal(reviewed.finish,'win_clean');
+  assert.ok(reviewed.brief.discussion,'backstage agreement is recorded');
+  const reviewPane=page.locator('#tv .finish-review');
+  await reviewPane.waitFor();
+  assert.match(await reviewPane.innerText(),/Review the match/);
+  assert.match(await reviewPane.innerText(),/Agreed finish/);
+  const reviewSheet=page.locator('#tv .match-desk-sheet');
+  const sheetDetails=reviewSheet.locator('.sheet-mobile');
+  if(await sheetDetails.isVisible()&&!(await sheetDetails.evaluate(el=>el.open)))await sheetDetails.locator('summary').click();
+  assert.match(await reviewSheet.innerText(),/Titan wins clean/i);
+  assert.ok((await reviewSheet.innerText()).includes(reviewed.brief.label),'review shows the agreed structure');
+  assert.ok((await reviewSheet.innerText()).includes(reviewed.brief.discussion),'review shows the negotiated backstage agreement');
+  assert.equal(await reviewSheet.locator('.desk-objectives li').count(),4);
   await page.locator('#tv [data-room="review_ok"]').click();
   await page.locator('#tv [data-room="talk_none"]').click();
   const signedStructure=await page.evaluate(()=>{
@@ -461,7 +504,12 @@ async function journey(browser,name,viewport){
    if(!M.done||!M.final)throw new Error('Structured bout did not finish');
   });
   await page.locator('#tv [data-pause]').click();
-  assert.equal(await page.locator('#tv .structure-result-list li').count(),4);
+  // Optional sequence receipts have their own list. The final list is the
+  // four dramatic objectives, independent of how many sequences were agreed.
+  const objectives=page.locator('#tv .structure-result-list').last().locator('li');
+  await objectives.first().waitFor();
+  assert.equal(await objectives.count(),4);
+  for(const row of await objectives.allTextContents())assert.match(row,/Called:.*Performed:/);
   const recorded=await page.evaluate(()=>window.OfficeGame.S.history.find(h=>h.cid==='browser-phase3-1')?.structure);
   assert.equal(recorded?.id,'kings_road',name+': actual UI settlement persists performed structure');
   assert.equal(recorded.objectives.length,4);
@@ -536,11 +584,16 @@ async function responsiveAudit(browser,name,viewport){
   if(viewport.width<=720){
    const grid=await page.evaluate(()=>{
     const p=document.querySelector('#view .management-filters'),r=p.getBoundingClientRect();
-    const q=p.querySelector('label:first-child').getBoundingClientRect();
-    return {toolbar:r.width,query:q.width,queryLeft:q.left,toolbarLeft:r.left};
+    const bounds=selector=>{const b=p.querySelector(selector).getBoundingClientRect();return {left:b.left,right:b.right,top:b.top,bottom:b.bottom,width:b.width,height:b.height};};
+    const query=bounds('[data-scout-query]'),style=bounds('[data-scout-style]'),budget=bounds('[data-scout-budget]'),clear=bounds('[data-clear-scout]');
+    return {toolbar:r.width,query:query.width,queryLeft:query.left,toolbarLeft:r.left,controls:[query,style,budget,clear],
+     separate:query.bottom<=Math.min(style.top,budget.top)+1&&style.right<=budget.left+1&&Math.abs(style.top-budget.top)<=2&&clear.top>=Math.max(style.bottom,budget.bottom)-1,
+     contained:[query,style,budget,clear].every(b=>b.left>=r.left-1&&b.right<=r.right+1&&b.height>=44)};
    });
    assert.ok(grid.query>=grid.toolbar-32,
      name+': mobile search should occupy a full, readable row '+JSON.stringify(grid));
+   assert.ok(grid.separate&&grid.contained,
+     name+': mobile scouting controls must not overlap or be undersized '+JSON.stringify(grid));
    await page.evaluate(()=>window.OfficeUI.go('inbox'));
    const tabs=await page.locator('#view .office-filter-tabs button').evaluateAll(btns=>btns.map(el=>el.getBoundingClientRect().top));
    assert.ok(tabs.length===4&&Math.abs(tabs[0]-tabs[1])<2&&tabs[2]>tabs[0]+20&&Math.abs(tabs[2]-tabs[3])<2,
@@ -585,10 +638,13 @@ async function negotiationPrototypeAudit(browser,name,viewport){
   assert.ok(geometry.footer.bottom<=geometry.dialog.bottom+2,
     name+': negotiation signing actions extend below dialog '+JSON.stringify(geometry));
   assert.ok(geometry.overflow<=2,name+': negotiation creates page overflow '+JSON.stringify(geometry));
-  if(viewport.width<=720)assert.ok(geometry.aside.top>=geometry.main.top,
-    name+': phone should stack contract after conversation '+JSON.stringify(geometry));
-  else assert.ok(geometry.aside.left>=geometry.main.right-2,
-    name+': desktop contract should sit beside dialogue '+JSON.stringify(geometry));
+  // Phase 3 moved the contract and promoter context ahead of the conversation.
+  // Desktop uses a left-hand contract; phones put the collapsed terms above it.
+  if(viewport.width<=720)assert.ok(geometry.aside.bottom<=geometry.main.top+2,
+    name+': phone should stack contract before conversation without overlap '+JSON.stringify(geometry));
+  else assert.ok(geometry.aside.right<=geometry.main.left+2&&Math.abs(geometry.aside.top-geometry.main.top)<=2&&
+    geometry.main.width>geometry.aside.width&&geometry.aside.left>=geometry.dialog.left-1&&geometry.main.right<=geometry.dialog.right+1,
+    name+': desktop contract should sit left of dialogue without overlap '+JSON.stringify(geometry));
   if(viewport.width<=720){
    assert.equal(await page.locator('#modal .neg-terms').getAttribute('open'),null,
      name+': phone contract should start collapsed');

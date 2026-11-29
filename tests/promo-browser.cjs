@@ -92,20 +92,24 @@ async function coldWarm(browser,viewport){
    const stage=document.querySelector('.broadcast-redesign'),box=e=>{const r=e.getBoundingClientRect();return {top:r.top,bottom:r.bottom,left:r.left,right:r.right,height:r.height}};
    return {score:box(stage.querySelector('.crowd-broadcast')),conversation:box(stage.querySelector('.promo-conversation')),choices:box(stage.querySelector('.decide2')),view:innerWidth};
   });
-  assert.ok(broadcastGeometry.score.bottom<=broadcastGeometry.conversation.top+1&&broadcastGeometry.conversation.bottom<=broadcastGeometry.choices.top+1,'broadcast panels must not overlap '+JSON.stringify(broadcastGeometry));
+  const {score,conversation,choices:choiceBox}=broadcastGeometry;
+  const desktop=viewport.width>=901&&viewport.height>=600;
+  assert.ok(score.bottom<=Math.min(conversation.top,choiceBox.top)+1&&
+    (desktop?conversation.right<=choiceBox.left+1&&Math.abs(conversation.top-choiceBox.top)<=2:conversation.bottom<=choiceBox.top+1),
+    'broadcast panels must not overlap '+JSON.stringify(broadcastGeometry));
   assert.ok([broadcastGeometry.score,broadcastGeometry.conversation,broadcastGeometry.choices].every(r=>r.left>=-2&&r.right<=broadcastGeometry.view+2&&r.height>0),'promo panels fit the viewport '+JSON.stringify(broadcastGeometry));
-  if(viewport.width>=901){
+  if(desktop){
    const geometry=await page.evaluate(()=>{
     const stage=document.querySelector('.s-promo'),decision=stage.querySelector('.decide2'),win=stage.querySelector('.win');
     const r=stage.getBoundingClientRect(),buttons=[...decision.querySelectorAll('[data-mic]')];
     const nested=[...stage.querySelectorAll('.win,.wbody,.scene,.promo-context,.decide2,.sheetline')].filter(el=>/auto|scroll/.test(getComputedStyle(el).overflowY)&&el.scrollHeight>el.clientHeight+2);
     const conversation=stage.querySelector('.promo-conversation').getBoundingClientRect(),d=decision.getBoundingClientRect();
-    return {win:win.clientWidth,decision:decision.clientWidth,split:conversation.bottom<=d.top+2&&stage.querySelector('.crowd-broadcast').getBoundingClientRect().bottom<=conversation.top+2,buttons:buttons.length,nested:nested.length,
-     allVisible:buttons.every(b=>{const x=b.getBoundingClientRect();return x.top>=r.top-2&&x.bottom<=Math.min(r.bottom,innerHeight)+2}),horizontal:decision.scrollWidth-decision.clientWidth};
+    return {win:win.clientWidth,decision:decision.clientWidth,split:conversation.right<=d.left+2&&Math.abs(conversation.top-d.top)<=2,buttons:buttons.length,
+     accessible:buttons.every(b=>{const x=b.getBoundingClientRect();return x.left>=d.left-2&&x.right<=d.right+2&&x.height>0&&x.top>=d.top-2&&x.bottom<=d.top+decision.scrollHeight+2}),
+     paneFits:d.bottom<=Math.min(r.bottom,innerHeight)+2,scrollable:/auto|scroll/.test(getComputedStyle(decision).overflowY),horizontal:decision.scrollWidth-decision.clientWidth};
    });
-   assert.ok(geometry.split&&geometry.decision>=geometry.win*.9,'scoreboard, transcript, full-width choices '+JSON.stringify(geometry));
-   assert.equal(geometry.nested,0,'no independently scrolling promo panes');
-   assert.ok(geometry.buttons>0&&geometry.allVisible,'initial promo choices should fit without scrolling '+JSON.stringify(geometry));
+   assert.ok(geometry.split&&geometry.decision>=geometry.win*.43&&geometry.decision<=geometry.win*.53,'scoreboard above side-by-side transcript and choices '+JSON.stringify(geometry));
+   assert.ok(geometry.paneFits&&geometry.scrollable&&geometry.buttons>0&&geometry.accessible,'all promo choices accessible within the scrollable decision pane '+JSON.stringify(geometry));
    assert.ok(geometry.horizontal<=2,'decision pane must not overflow horizontally '+JSON.stringify(geometry));
   }
   assert.deepEqual([...requests].sort(),['rex','silas']);
