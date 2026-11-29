@@ -105,6 +105,19 @@
  // ---------------------------------------------------------------------------------------------
  // The night.
  const line=(M,at,text,kind='play',o={})=>{const l={t:Mx.fmt(at),text,kind,big:!!o.big,pause:o.pause||0,who:o.who!==undefined?o.who:['count','bell'].includes(kind)?null:'pbp'};if(o.ropeContact)l.ropeContact=o.ropeContact;if(o.stipCue)l.stipCue={...o.stipCue};M.queue.push(l);M.log.push(l);return l;};
+ // MF7: the overall result and the sequence of falls are separate commitments.
+ const FALL_PATTERNS={comeback:'Come from behind (2–1)',lead:'Lead, lose the second, then win (2–1)',sweep:'Win two straight (2–0)'};
+ const FALL_METHODS={cradle:'Small package',backslide:'Backslide',schoolboy:'Schoolboy',crossface:'Crossface submission',armbar:'Armbar submission'};
+ function normalizeFallPlan(plan){
+  const pattern=Object.hasOwn(FALL_PATTERNS,plan?.pattern)?plan.pattern:'comeback';
+  const methods=[0,1].map(i=>Object.hasOwn(FALL_METHODS,plan?.methods?.[i])?plan.methods[i]:'cradle');
+  return {pattern,methods};
+ }
+ function fallSpots(finish,plan){
+  const p=normalizeFallPlan(plan),winner=String(finish).startsWith('win')?'w':'f',loser=winner==='w'?'f':'w';
+  const order=p.pattern==='sweep'?[winner]:p.pattern==='lead'?[winner,loser]:[loser,winner];
+  return order.map((to,i)=>({at:order.length===1?.48:i===0?.42:.7,kind:'fall',to,method:p.methods[i]}));
+ }
  const originalCreate=Mx.create;
  Mx.create=function(o){
   const M=originalCreate.apply(this,arguments),k=o?.stip,S0=STIPS[k];
@@ -113,10 +126,10 @@
   M.crowd=Math.min(95,M.crowd+S0.crowd+((o.feudHeat||0)>=40?3:0));M.crowdStart=M.crowd;M.crowdPeak=Math.max(M.crowdPeak,M.crowd);
   line(M,0,S0.announce,'story',{who:'pbp',stipCue:{kind:'rules',stip:k}});
   // The moments a stipulation brings, at points along the match clock.
-  const won=String(o.finish||'').startsWith('win');
-  M.stipSpots=k==='falls'?[{at:.42,kind:'fall',to:won?'f':'w'},{at:.7,kind:'fall',to:won?'w':'f'}]:
+  if(k==='falls')M.fallPlan=normalizeFallPlan(o.sheet?.fallPlan);
+  M.stipSpots=k==='falls'?fallSpots(o.finish,M.fallPlan):
    [{at:.36+.08*hash(o.seed+'|a'),kind:k},{at:.6+.08*hash(o.seed+'|b'),kind:k}];
-  M.stipScore={w:0,f:0};
+  M.stipScore={w:0,f:0};if(k==='falls')M.fallLedger=[];
   return M;
  };
  const SPOT={
@@ -127,12 +140,19 @@
   submission:[(A,B)=>`${A} has ${B} stretched in the middle of the ring. The referee asks if they want to quit. ${B} screams no.`,
    (A,B)=>`${B} catches the rope and the referee calls for a break. ${A} must release, then drags ${B} back towards the centre.`]
  };
- function fireSpot(M,s){
-  s.done=true;const w=M.w,f=M.f,at=M.t;
+ function fireSpot(M,s,at=M.t){
+  if(s.done)return;
+  s.done=true;const w=M.w,f=M.f;
   if(s.kind==='fall'){
-   const A=s.to==='w'?w:f,B=s.to==='w'?f:w;M.stipScore[s.to]++;
-   line(M,at,`${A.short} catches ${B.short} with a sudden cradle!`,'play',{big:true,pause:1,stipCue:{kind:'fall_cradle',side:s.to}});
-   line(M,at,'ONE! TWO! THREE!','count',{big:true,pause:1,stipCue:{kind:'fall_count',side:s.to}});
+   if(M.stipScore.w>=2||M.stipScore.f>=2)return;
+   const A=s.to==='w'?w:f,B=s.to==='w'?f:w,method=Object.hasOwn(FALL_METHODS,s.method)?s.method:'cradle';
+   const submission=['crossface','armbar'].includes(method);
+   const detail={cradle:'a sudden small package',backslide:'a backslide',schoolboy:'a schoolboy',crossface:'a crossface',armbar:'an armbar'}[method];
+   line(M,at,`${A.short} catches ${B.short} with ${detail}!`,'play',{big:true,pause:1,stipCue:{kind:method==='cradle'?'fall_cradle':'fall_move',side:s.to,method}});
+   if(submission)line(M,at,`${B.short} taps!`,'count',{big:true,pause:1,stipCue:{kind:'submission_end',side:s.to}});
+   else line(M,at,'ONE! TWO! THREE!','count',{big:true,pause:1,stipCue:{kind:'fall_count',side:s.to}});
+   M.stipScore[s.to]++;
+   (M.fallLedger??=[]).push({side:s.to,method,at,score:{...M.stipScore}});
    line(M,at+2,`That’s a fall to ${A.short}. ${M.stipScore.w}–${M.stipScore.f}${M.stipScore.w===M.stipScore.f?'. All square, and one fall left.':'.'}`,'crowd',{big:true,pause:2,stipCue:{kind:'fall_score',side:s.to,score:{...M.stipScore}}});
    Mx.lift(M,5);M.bonus=(M.bonus||0)+3; // Successful falls are not near falls.
   }else{
@@ -213,17 +233,33 @@
     line(M,st().at,`${f.name} wins it by the bar. ${w.short} is going nowhere.`,'bell',{big:true});}]
   }
  };
+ function prepareFinalFalls(M,side,step){
+  M.stipScore??={w:0,f:0};
+  // For an off-script winner, retain the falls already earned, but never
+  // award a second fall to the booked loser before the actual final fall.
+  for(const spot of M.stipSpots||[])if(!spot.done){
+   if(M.stipScore[spot.to]>=1||M.stipScore[side]>=1&&spot.to===side){spot.done=true;continue;}
+   fireSpot(M,spot,step(4).at);step(2);
+  }
+  if(M.stipScore[side]===0){fireSpot(M,{kind:'fall',to:side,method:'cradle'},step(4).at);step(2);}
+  const leader=side==='w'?M.w:M.f;
+  line(M,step().at,M.stipScore.w===M.stipScore.f?'One fall each. This one decides it.':leader.short+' is one fall away from a straight-sets win.','story',{who:'colour'});
+ }
+ function recordFinalFall(M,side,method,step){
+  M.stipScore[side]++;
+  const at=step().at;
+  (M.fallLedger??=[]).push({side,method,at,score:{...M.stipScore}});
+  line(M,at,`Final falls: ${M.stipScore.w}–${M.stipScore.f}.`,'story',{who:'colour',stipCue:{kind:'final_score',score:{...M.stipScore}}});
+ }
  for(const [key,list] of Object.entries(Mx.FINISH_ROUTES||{}))for(const route of list){
   const run=route.run;
   route.run=function(M,w,f,step){
    const k=M.stip;
    if(k==='falls'){
-    // Any fall the clock did not reach is taken first; then the deciding fall, as booked.
-    for(const s of M.stipSpots||[])if(!s.done)fireSpot(M,s);
-    line(M,step().at,`One fall each. This one decides it.`,'story',{who:'colour'});
+    const side=key.startsWith('win')?'w':'f';
+    prepareFinalFalls(M,side,step);
     const completed=run.call(this,M,w,f,step);
-    M.stipScore[key.startsWith('win')?'w':'f']++;
-    line(M,step().at,`Final falls: ${M.stipScore.w}–${M.stipScore.f}.`,'story',{who:'colour',stipCue:{kind:'final_score',score:{...M.stipScore}}});
+    recordFinalFall(M,side,route.id,step);
     return completed;
    }
    const F=FINISH[k]?.[key];
@@ -263,5 +299,5 @@
   return out;
  });
 
- root.OfficeStips={STIPS,tasteOf,favourite,name,chance,FINISH};
+ root.OfficeStips={STIPS,tasteOf,favourite,name,chance,FINISH,FALL_PATTERNS,FALL_METHODS,normalizeFallPlan,fallSpots,prepareFinalFalls,recordFinalFall};
 })(typeof window!=='undefined'?window:globalThis);
