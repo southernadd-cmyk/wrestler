@@ -2232,6 +2232,9 @@ function at(anim,t){
  // Attach identity-specific proportions before reaction/IK and plant
  // targets. Never mutate the shared authored keyframes.
  if(anim.statures){f.a=sizedPose(f.a,anim.statures.a);f.d=sizedPose(f.d,anim.statures.d);}
+ if(anim.bodyWidths){
+  for(const side of ['a','d'])if(Number.isFinite(anim.bodyWidths[side]))f[side].bodyWidth=clamp(anim.bodyWidths[side],8,20);
+ }
  const sizedKey=k=>anim.statures?{...k,a:sizedPose(k.a,anim.statures.a),d:sizedPose(k.d,anim.statures.d)}:k;
  f.plants=plantedTargets(sizedKey(a),sizedKey(b),p);
  if(f.contact&&f.contact!=='strike'&&f.strength>0)f.grip=gripFor(anim,q===a?i-1:i);
@@ -2435,6 +2438,15 @@ function uprightPair(a,d){
  return a.r.z<2&&d.r.z<2&&a.hip.y-a.shoulder.y>9&&d.hip.y-d.shoulder.y>9&&Math.abs(a.hip.y-d.hip.y)<9;
 }
 function bodyGap(a,d){return Math.abs(a.hip.x-d.hip.x);}
+// Use painted torso width where available, with a conservative stature
+// fallback. The tighter contact envelope preserves intentional clinches;
+// unprofiled standard rigs retain the original separation exactly.
+function bodySeparation(a,d,base,contact=''){
+ if(matPose(a.r)||matPose(d.r))return base;
+ const width=r=>Number.isFinite(r.bodyWidth)?clamp(r.bodyWidth,8,20):12*poseStature(r);
+ const combined=(width(a.r)+width(d.r))/2;
+ return clamp(base+(combined-12)*(contact?contact==='strike'?.35:.20:.75),base-2,base+5);
+}
 function limitRoot(r,original,dx,dy){
  if(original.z>=5&&original.z<=21&&Math.abs(original.rot)<1){const p=arenaWorld(original);if(Math.abs(Math.abs(p.x-485)-205)<9){r.x=original.x;r.y=original.y;return;}}
  const zone=arenaZone(original),candidate=copy(original);candidate.x=clamp(original.x+dx,-224,224);candidate.y=clamp(original.y+dy,-125,110);
@@ -2466,7 +2478,7 @@ function refineGrip(f,clip,a,d,residual){
   limitRoot(u,ou,clamp(u.x-ou.x+dx*step*share,-maxU,maxU),clamp(u.y-ou.y+dy*step*share,-13,13));
   limitRoot(v,ov,clamp(v.x-ov.x-dx*step*(1-share),-maxV,maxV),clamp(v.y-ov.y-dy*step*(1-share),grounded?-7:-13,grounded?7:13));
   const aa=skeleton(reverse?v:u),dd=skeleton(reverse?u:v);
-  if(uprightPair(aa,dd)&&bodyGap(aa,dd)<10-.01)continue;
+  if(uprightPair(aa,dd)&&bodyGap(aa,dd)<bodySeparation(aa,dd,10,f.contact)-.01)continue;
   const err=contactSolve(reverse?dd:aa,reverse?aa:dd,f.contact,clip,weight,f.grip);
   if(err>=best.residual-.02||supportError(aa)>supports[0]+1e-7||supportError(dd)>supports[1]+1e-7||plants(aa,dd).some((v,i)=>v>before[i]+1e-7))continue;
   best.a=aa;best.d=dd;best.residual=err;
@@ -2482,6 +2494,7 @@ function resolveFrame(f,clip=''){
  // Bounded separation only for upright grounded bodies at the same depth.
  // Do not force space between legitimate mat holds, lifts or airborne moves.
  const separate=(min)=>{
+  min=bodySeparation(a,d,min,f.contact);
   if(!uprightPair(a,d)||bodyGap(a,d)>=min)return;
   const dir=a.hip.x===d.hip.x?(ar.face===1?-1:1):Math.sign(a.hip.x-d.hip.x),need=(min-bodyGap(a,d))/2;
   limitRoot(ar,f.a,clamp(ar.x-f.a.x+dir*need,-12,12),ar.y-f.a.y);
@@ -2515,7 +2528,7 @@ function resolveFrame(f,clip=''){
     limitRoot(U,ou,clamp(baseU.x-ou.x+cx*share,-maxU,maxU),clamp(baseU.y-ou.y+cy*share,-13,13));
     limitRoot(V,ov,clamp(baseV.x-ov.x-cx*(1-share),-maxV,maxV),clamp(baseV.y-ov.y-cy*(1-share),grounded?-7:-13,grounded?7:13));
     const aa=skeleton(reverse?V:U),dd=skeleton(reverse?U:V);
-    if(uprightPair(aa,dd)&&bodyGap(aa,dd)<10-.01)continue;
+    if(uprightPair(aa,dd)&&bodyGap(aa,dd)<bodySeparation(aa,dd,10,f.contact)-.01)continue;
     const actor=reverse?dd:aa,victim=reverse?aa:dd,err=contactSolve(actor,victim,f.contact,clip,weight,f.grip);
     if(err<best.residual-.05&&supportBottom(actor)<=actor.ground.y-Math.max(0,actor.r.z)+1.5){best={ar:reverse?V:U,dr:reverse?U:V,a:aa,d:dd,residual:err};}
    }
@@ -2534,7 +2547,7 @@ function resolveFrame(f,clip=''){
    let aa,dd;
    if(scale===1){aa=cloneRig(a);dd=cloneRig(d);}
    else{const x=copy(f.a),y=copy(f.d);limitRoot(x,f.a,(ar.x-f.a.x)*scale,(ar.y-f.a.y)*scale);limitRoot(y,f.d,(dr.x-f.d.x)*scale,(dr.y-f.d.y)*scale);aa=skeleton(x);dd=skeleton(y);}
-   if(uprightPair(aa,dd)&&bodyGap(aa,dd)<10-.01)continue;
+   if(uprightPair(aa,dd)&&bodyGap(aa,dd)<bodySeparation(aa,dd,10,f.contact)-.01)continue;
    const ac=reverse?dd:aa,vi=reverse?aa:dd,initial=contactPoints(ac,vi,'strike',clip);
    if(!ac.arms.some(l=>l[2]===initial.end)&&!ac.legs.some(l=>l[2]===initial.end))continue;
    strikeAim(ac,vi,clip,weight);
