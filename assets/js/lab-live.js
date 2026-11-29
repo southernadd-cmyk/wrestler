@@ -818,6 +818,11 @@ function stipulationLine(l,clock){
   if(!officialPin||officialPin.side!==side){officialClip(side,'hold',clock);officialPin={side,count:0};}
   refSignal=null;phase('Pin attempt');return 650;
  }
+ if(q.kind==='fall_move'){
+  const submission=['crossface','armbar'].includes(q.method);
+  const cue=submission?{kind:'sub_hold',side,moveId:q.method==='armbar'?'sm_armbar':'sm_crossface'}:{kind:q.method,side};
+  return bookedFinishClip(cue,clock)||null;
+ }
  if(q.kind==='fall_count'){
   if(!rigAnim)officialClip(side,'hold',clock);
   officialPin={side,count:3,finished:true};
