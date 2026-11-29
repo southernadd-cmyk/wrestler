@@ -1273,13 +1273,13 @@ function dive(M){
  // A special balcony stunt is not ordinary graph wrestling. It cannot
  // override a Safe layout, even when an old match flag requests one.
  if(M.planId==='safe')return;
- say(M,`${M.w.short} drives ${M.f.short} through the ropes. They spill towards the aisle, well away from the ring.`,'play',{pause:1});
- say(M,`${M.w.short} is climbing… not the turnbuckle. The balcony.`,'play',{pause:2,big:true});
+ say(M,`${M.w.short} drives ${M.f.short} through the ropes. They spill towards the aisle, well away from the ring.`,'play',{pause:1,balconyCue:{phase:'approach',side:'w'}});
+ say(M,`${M.w.short} is climbing… not the turnbuckle. The balcony.`,'play',{pause:2,big:true,balconyCue:{phase:'climb',side:'w'}});
  const botchP=(.12+(100-M.w.safe)*.004)*M.riskMul;
  M.spots++;
- if(M.r()<botchP){M.botches++;M.bonus-=35;lift(M,-4);mark(M,'botch',1);say(M,`${M.w.short} jumps… and comes up short. The front row scatters.`,'bad',{big:true,botchCue:{id:'balcony',side:'w',outside:true}});
+ if(M.r()<botchP){M.botches++;M.bonus-=35;lift(M,-4);mark(M,'botch',1);say(M,`${M.w.short} jumps… and comes up short. The front row scatters.`,'bad',{big:true,botchCue:{id:'balcony',side:'w',outside:true},balconyCue:{phase:'botched',side:'w'}});
   if(!M.injury&&M.r()<.55){M.injury=2+(M.r()<.4?1:0);M.injuryPart=rnd(M,PARTS);decide(M,'injury');}}
- else{M.spotHits++;M.bonus+=30;lift(M,16);mark(M,'big',1);M.adj.heat+=4;say(M,`${M.w.short} FLIES off the balcony and wipes out ${M.f.short}! Phones are out everywhere!`,'crowd',{big:true});}
+ else{M.spotHits++;M.bonus+=30;lift(M,16);mark(M,'big',1);M.adj.heat+=4;say(M,`${M.w.short} FLIES off the balcony and wipes out ${M.f.short}! Phones are out everywhere!`,'crowd',{big:true,balconyCue:{phase:'landed',side:'w'}});}
  Psy.get(M).position='outside';Psy.get(M).down=null;Graph.resetPhysical(M,'floor');
 }
 function nearfall(M){
