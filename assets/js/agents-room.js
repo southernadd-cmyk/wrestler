@@ -2510,7 +2510,7 @@
  }
  function begin(c,w,f,p,opts={}){
   const seed=String(c.id)+'|room|'+w.id+'|'+f.id+'|'+(c.eventAbs||0);
-  const lite=x=>({id:x.id,name:x.name,short:x.short,style:x.style,tier:x.tier||null,ring:x.ring||60,psych:x.psych||50,safe:x.safe||65,pro:x.pro||60,ego:x.ego||50,mic:x.mic||50,heat:x.heat||40,fatigue:x.fatigue||0,injury:x.injury||0,finisher:x.finisher,learned:(x.learned||[]).slice()});
+  const lite=x=>({id:x.id,name:x.name,short:x.short,style:x.style,tier:x.tier||null,ring:x.ring||60,psych:x.psych||50,safe:x.safe||65,pro:x.pro||60,ego:x.ego||50,mic:x.mic||50,heat:x.heat||40,fatigue:x.fatigue||0,injury:x.injury||0,finisher:x.finisher,sub:!!x.sub,learned:(x.learned||[]).slice()});
   const pid=p?.id&&NOTES[p.id]?p.id:'dock';
   const st={v:3,cid:c.id,seed,game:null,finish:c.finish,slot:c.slot,minutes:c.minutes||10,heat:Math.max(c.feudHeat||0,opts.heat||0),
    w:lite(w),f:lite(f),promoter:{id:pid,name:p?.name||'the promoter',voice:p?.voice||'The promoter',likes:p?.likes||null,tv:!!p?.tv},
@@ -2567,6 +2567,15 @@
    return {...c,hate};
   });
  }
+ function fallChoices(st){
+  if(st.contract?.stip!=='falls')return [];
+  const X=root.OfficeStips;if(!X?.normalizeFallPlan)return [];
+  const p=X.normalizeFallPlan(st.fallPlan);
+  const winner=nameOf(st,winSideOf(st)),loser=nameOf(st,other(winSideOf(st)));
+  const out=Object.entries(X.FALL_PATTERNS).map(([id,label])=>({id:'fall_pattern_'+id,label,selected:p.pattern===id,fallGroup:'Sequence',hint:(id==='sweep'?winner+' takes both falls.':id==='lead'?winner+' takes the first; '+loser+' levels it.':loser+' takes the first; '+winner+' levels it.')+' The booked result stays fixed.',tags:[]}));
+  for(let i=0;i<(p.pattern==='sweep'?1:2);i++)for(const [id,label] of Object.entries(X.FALL_METHODS))out.push({id:'fall_method_'+i+'_'+id,label,selected:p.methods[i]===id,fallGroup:i===0?'First fall':'Second fall',hint:'Agreed method for '+(i===0?'the first':'the second')+' fall.',tags:[]});
+  return out;
+ }
  function options(st){
   if(st.stage==='plan')return Object.entries(D.PLANS).map(([id,pl])=>{
    const best=D.STYLE_PLAN?.[st.w.style],foeBest=D.STYLE_PLAN?.[st.f.style],tags=[];
@@ -2581,6 +2590,7 @@
     hint:(ROUTE_CONDITION[c.route]||'No extra in-ring prerequisite.')+' The booked result does not change.',requirement:ROUTE_CONDITION[c.route]||null,
     tags:[...(c.additional?['Additional option']:c.by==='agent'?[AGENT+' recommends']:[]),...(ROUTE_CONDITION[c.route]?['Conditional finish']:[]),...c.hate.map(side=>nameOf(st,side)+' objects'),...(finishReach(st,c.route)?['Hard to set up in this layout']:[])],
     route:c.route,selected:st.board.finish?.route===c.route,...(c.route==='limb_finish'?{target:LIMB_WORDS[limbTarget(st)]}:{})}));
+   out.push(...fallChoices(st));
    for(const r of boardView(st))for(const c of r.cards)out.push({id:c.id,label:c.label,hint:r.name+': '+c.who+'’s idea.',tags:c.tags,slot:r.slot,selected:c.selected});
    out.push({id:'board_ok',label:'Agree the running order',hint:'Then deal with whatever comes up.',tags:[]});
    return out;
@@ -2642,6 +2652,12 @@
   const o=options(st).find(x=>x.id===id);
   if(!o)throw Error('Not an option backstage: '+id);
   if(st.stage==='board'){
+   if(o.fallGroup){
+    const p=root.OfficeStips.normalizeFallPlan(st.fallPlan);
+    if(id.startsWith('fall_pattern_'))p.pattern=id.slice(13);
+    else {const m=id.match(/^fall_method_([01])_(.+)$/);if(!m)throw Error('Invalid fall method');p.methods[+m[1]]=m[2];}
+    st.fallPlan=p;st.decided.push({stage:'board',situation:'falls',id,label:o.label,tags:[]});return st;
+   }
    if(id.startsWith('route_')){
     const c=finishCards(st)[+id.slice(6)];
     if(!c)throw Error('Unknown finish pitch: '+id);
@@ -2802,6 +2818,7 @@
   const signed={...base,v:4,method:planned>=3?'detailed':planned>=1?'landmarks':'live',focus:'authentic',decision:'agreed',signed:true,confirmed:true,disputed:false,issues:[],
    workerConsent:consent(st,'w'),opponentConsent:consent(st,'f'),finishRoute:st.lockRoute||st.board.finish?.route||null,note,
    limits:{ban:[...new Set(st.limits.ban)],banIds:[...new Set(st.limits.banIds)]},spice:st.spice,fx:{...st.fx},repStake:st.repStake,entrance:st.entrance.slice(),
+   ...(st.contract?.stip==='falls'?{fallPlan:root.OfficeStips.normalizeFallPlan(st.fallPlan)}:{}),
    game:st.game,leash:st.leash,talk:st.talk||'none',flags:{...st.flags},crowdMood:st.crowdMood||null,minutes:Math.max(5,st.minutes+(st.fx.minutes||0)),skipPromo:st.skipPromo,
    stunt:null,bonus:0,story:story(st),finishPreparation:finishPlan(st),negotiation:st.negotiation?JSON.parse(JSON.stringify(st.negotiation)):null,rehearsed:!!st.rehearsed,situations:st.queue.slice(),threads:(st.carry||[]).map(t=>({...t})),threadUsed:st.thread?.id||null,decided:st.decided.map(d=>({...d})),
    premise:(st.structurePlanning?'Four dramatic objectives with '+planned+' named '+(planned===1?'move':'moves'):'A running order of '+planned+' '+(planned===1?'move':'moves'))+'; '+st.queue.length+' things came up backstage'+(st.reworked?' and '+st.reworked+' '+(st.reworked===1?'beat was':'beats were')+' rewritten':'')+'.',
@@ -2823,6 +2840,7 @@
   if(st.game)out.push(D.PLANS[st.game].name);
   const fr=st.lockRoute||st.board.finish?.route;
   if(fr)out.push('Finish: '+(ROUTE_NAME[fr]||fr));
+  if(st.contract?.stip==='falls'){const X=root.OfficeStips,p=X.normalizeFallPlan(st.fallPlan);out.push('Falls: '+X.FALL_PATTERNS[p.pattern]+' · '+p.methods.slice(0,p.pattern==='sweep'?1:2).map(m=>X.FALL_METHODS[m]).join(' / '));}
   if(st.structurePlanning){
    out.push('Structure: '+(P.STRUCTURES.catalogue().find(x=>x.id===st.structure.id)?.label||st.structure.id));
    for(const obj of structureSlots(st)){const b=st.structureBoard?.[obj.id];if(b)out.push(obj.title+': '+(b.action?b.label:'call it in the ring'));}
@@ -2847,6 +2865,7 @@
    step:Math.min(done+1,total),total,options:options(st),log:st.log.slice(),agreed:agreed(st),
    board:st.stage==='board'?boardView(st):null,review:st.stage==='review'?boardView(st):null,
    finishes:st.stage==='board'?options(st).filter(o=>o.route):null,
+   fallChoices:st.stage==='board'?fallChoices(st):null,
    finishPlan:['board','review','curtain'].includes(st.stage)?finishPlan(st):null,
    story:st.stage==='plan'?null:{...story(st),verdict:verdict(st)},
    structureBrief:st.structurePlanning?structureReview(st):null,
