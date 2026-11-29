@@ -205,7 +205,9 @@ async function compactPlanning(browser,viewport){
   await page.locator('#tv [data-structure="traditional"]').click();
   const choice=page.locator('#tv [data-room]').first();await choice.waitFor();
   assert.equal(await page.locator('.match-desk-sheet').count(),1);
-  assert.equal(await page.locator('.desk-rail span').count(),5);
+  assert.equal(await page.locator('.desk-rail > :is(span,button)').count(),5);
+  assert.equal(await page.locator('.desk-rail button[data-planback="0"]').count(),1);
+  assert.match(await page.locator('.desk-rail [aria-current="step"]').innerText(),/Approach/);
   assert.equal(await page.locator('#roomTalk .dialogue-history').count(),0);
   assert.equal(await page.locator('#tv .structure-change').getAttribute('open'),null,'selected structure is collapsed');
   if(viewport.width>=901){
@@ -228,7 +230,13 @@ async function compactPlanning(browser,viewport){
   assert.equal(await page.locator('#tv [data-room="board_ok"]').count(),1);
   // Short laptop and phone use different scroll containers from the full desktop.
   await page.setViewportSize({width:viewport.width>=901?1024:390,height:480});
-  await clickPreservingScroll(page,page.locator('#tv .rorder-pick[aria-pressed="false"]').last(),'s-meeting','planning '+viewport.width);
+  const toggles=page.locator('#tv [data-spot-toggle]');
+  const toggle=toggles.last();
+  const optionsId=await toggle.getAttribute('aria-controls');
+  await toggle.click();
+  assert.equal(await toggle.getAttribute('aria-expanded'),'true');
+  const move=page.locator('#'+optionsId+' [data-room][aria-pressed="false"]').last();
+  await clickPreservingScroll(page,move,'s-meeting','planning '+viewport.width);
   await page.locator('#tv .runorder').waitFor();
   assert.equal(await page.evaluate(()=>window.OfficeGame.S.card[0].finish),'win_clean');
   console.log('PASS compact planning '+viewport.width+'px: structure options, board width and booked finish');
@@ -318,13 +326,16 @@ async function doubleClick(browser){
 }
 (async()=>{
  const browser=await chromium.launch({headless:true,args:['--no-sandbox']});
+ const failed=[];
+ const run=async(name,fn)=>{try{await fn();}catch(e){failed.push(name);console.error('FAIL '+name,e);}};
  try{
-  await compactPlanning(browser,{width:1366,height:768});
-  await compactPlanning(browser,{width:390,height:844});
-  await coldWarm(browser,{width:1366,height:768});
-  await coldWarm(browser,{width:390,height:844});
-  await failures(browser);
-  await interrupted(browser);
-  await doubleClick(browser);
+  await run('compact planning desktop',()=>compactPlanning(browser,{width:1366,height:768}));
+  await run('compact planning phone',()=>compactPlanning(browser,{width:390,height:844}));
+  await run('cold/warm desktop',()=>coldWarm(browser,{width:1366,height:768}));
+  await run('cold/warm phone',()=>coldWarm(browser,{width:390,height:844}));
+  await run('bank failures',()=>failures(browser));
+  await run('interrupted loading',()=>interrupted(browser));
+  await run('double-click',()=>doubleClick(browser));
+  if(failed.length)throw Error('Failed promo journeys: '+failed.join(', '));
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});
