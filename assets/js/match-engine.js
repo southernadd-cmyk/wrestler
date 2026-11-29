@@ -415,7 +415,7 @@ function gearPlan(o){
    const r=rules.find(([,re])=>re.test(line));if(!r)return;
    const kind=r[0],failed=ok===false;
    const persist=kind==='dog'?/sits at ringside/.test(line):kind==='pigeon'?/lighting rig/.test(line):['stone','flipchart','timer','cushion'].includes(kind)||kind==='notice'&&!failed||kind==='badger'&&/stuck/.test(line);
-   result[side]={kind,ok:ok??null,persist:!!persist};
+   result[side]={kind,ok:ok??null,persist:!!persist,line};
   };
   if(flag?.line&&['w','f'].includes(flag.side))classify(flag.line,flag.side,flag.ok);
   for(const line of o.sheet?.entrance||[]){const side=['w','f'].find(s=>line.startsWith(o[s].short+' '));if(side&&!result[side])classify(line,side,null);}
@@ -448,9 +448,9 @@ function entranceScriptPlan(o,props){
  ];
  const read=(side,line,ok)=>{
   const rule=special.find(([,re])=>re.test(line)),prop=props[side];
-  if(!rule&&!prop)return;
+  if(!rule&&prop?.line!==line)return;
   const failed=ok===false||ok==null&&/turns out|instead|nothing|stuck|wrong|fails|will not|does not|goes off|comes off|snaps|jams|mishears|stalls|nobody calls|cannot|halfway.*(?:locks|stops)|flickers/.test(line);
-  result[side]={kind:rule?.[0]||prop.kind,ok:ok??!failed};
+  result[side]={kind:rule?.[0]||prop.kind,ok:ok??!failed,line};
  };
  if(flag?.line&&['w','f'].includes(flag.side))read(flag.side,flag.line,flag.ok);
  for(const line of o.sheet?.entrance||[]){const side=['w','f'].find(s=>line.startsWith(o[s].short+' '));if(side&&!result[side])read(side,line,null);}
@@ -812,7 +812,8 @@ function lightingSet(M,cue,text,at=M.t){
 function lightingEntrance(M,side,text,kind,big=false){
  const cue=M.lightingPlan?.[side],prior=M.lightingState||'normal';
  if(cue)M.lightingState=cue;
- say(M,text,kind,{at:0,big,...(cue?{lightingCue:cue}:{})});
+ const story=M.entranceScripts?.[side]?.line;
+ say(M,story?text+' '+story:text,kind,{at:0,big,...(cue?{lightingCue:cue}:{})});
  if(cue==='smoke')lightingSet(M,prior,'The entrance smoke drifts away as '+M[side].short+' reaches the ring.',0);
  if(cue==='smoke_alarm')lightingSet(M,prior,'The smoke has cleared and the alarm has been reset. The referee can finally get the match started.',0);
  if(cue==='blackout')lightingSet(M,prior,'The lights come back up. '+M[side].short+' is already in the ring.',0);
