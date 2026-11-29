@@ -409,3 +409,23 @@ console.log('PASS pre-match integration: '+bouts+' matched generated-sheet bouts
   assert.equal(m.final.finishRoute,normal.final.finishRoute);
  }
 }
+
+// Gear presentation is match-local; a reported knock is not a new career injury.
+{
+ const baseline=signed('story',8,'win_clean','gear-baseline');
+ const data=JSON.parse(JSON.stringify(baseline));data.sheet.flags={...data.sheet.flags,gearChoice:'tracksuit',gearContrast:'tape',knockChoice:'strap',knockPart:'left knee'};
+ const m=create(data,12171);
+ assert.equal(m.gearPlan.gear,'tracksuit');
+ assert.equal(m.gearPlan.contrast,'tape');
+ assert.equal(m.gearPlan.part,'left knee');
+ assert.equal(m.injury,0);
+ const complete=play(m);
+ assert.ok(complete.log.some(l=>l.text.includes('strapped up tonight')));
+ const safe=JSON.parse(JSON.stringify(baseline));safe.sheet.flags={...safe.sheet.flags,knockChoice:'around',knockPart:'shoulder'};
+ const cautious=play(create(safe,12171));
+ assert.ok(cautious.log.some(l=>l.text.includes('agreed to work around it')));
+ assert.notEqual(cautious.final.finishRoute,'top_rope');
+ const selling=JSON.parse(JSON.stringify(baseline));selling.sheet.flags={...selling.sheet.flags,knockChoice:'sell',knockPart:'left knee'};
+ const planned=create(selling,12171);
+ assert.equal(planned.graph.targets.w,'left knee');
+}
