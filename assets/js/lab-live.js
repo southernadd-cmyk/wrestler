@@ -809,11 +809,15 @@ function promoPresentation(l,clock){
 }
 // Presentation-only authored beats for the four existing stipulations.
 function stipulationLine(l,clock){
- const q=l.stipCue;if(!q||q.kind==='submission_selected')return null;
+ const q=l.stipCue;if(!q||['submission_selected','hardcore_selected'].includes(q.kind))return null;
  if(q.kind==='rules'){if(q.stip==='falls')stipVisual.score={w:0,f:0};return 0;}
  if(q.kind==='final_score'){stipVisual.score={...q.score};return 0;}
  if(mode!=='live')return 0;
  const side=q.side,other=otherSide(side);
+ if(q.kind==='hardcore_cover'){
+  if(!officialPin||officialPin.side!==side){officialClip(side,'hold',clock);officialPin={side,count:0};}
+  refSignal=null;phase('Pin attempt');return 650;
+ }
  if(q.kind==='fall_count'){
   if(!rigAnim)officialClip(side,'hold',clock);
   officialPin={side,count:3,finished:true};
@@ -833,7 +837,7 @@ function stipulationLine(l,clock){
  const add=(t,a,d,stage,contact='')=>seq.push(F(t,a,d,stage,contact));
  let duration=2200,officiating=null,scene=null;
  const settle=(x,y,pose='guard',victim='guard')=>[R(x-40,y,pose,1),R(x+40,y,victim,-1)];
- const floor=['crowd_cover','bar_cover','stage_finish','merch_finish','aisle_finish','bar_finish'].includes(k);
+ const floor=['crowd_cover','bar_cover','stage_finish','merch_finish','aisle_finish','bar_finish'].includes(k)||(k==='anywhere_terminal'&&q.location!=='ring');
  if(k==='fall_score'){
   stipVisual.score={...q.score};add(1,...settle(485,284),'Separate for next fall');duration=950;officialPin=null;refSignal=null;
  }else if(k==='fall_cradle'){
@@ -848,6 +852,31 @@ function stipulationLine(l,clock){
   else add(1,R(474,y,'headlock'),R(495,y,'prone',-1),'Submission held','ground-head');
   duration=1800;officialPin=null;
   if(k==='submission_break')refSignal={kind:'break',at:clock+duration*.7/Number($('speed').value),span:600/Number($('speed').value)};
+ }else if(k==='anywhere_terminal'){
+  const locations={stage:[485,88],crowd:[115,340],ringside:[755,360],bar:[855,285],backstage:[485,42],merch:[840,388],aisle:[232,352],ring:[485,284]};
+  const [x,y]=locations[q.location]||locations.ring,dir=x<485?-1:1;
+  const a=(offset,pose,z=0)=>R(x-dir*offset,y,pose,dir,z),d=(offset,pose,z=0)=>R(x+dir*offset,y,pose,-dir,z);
+  if(q.location!=='ring'){
+   const edge=x<485?250:720,walkY=['stage','backstage'].includes(q.location)?115:370;
+   add(.22,R(edge,walkY,'run',dir),R(edge+dir*40,walkY,'sell',-dir),'Move towards '+q.location);
+  }
+  add(.40,a(52,'grab'),d(18,'guard'),'Reach '+q.location);
+  if(q.action==='slam'){
+   add(.62,a(20,'lift'),d(12,'spread',18),'Lift opponent');
+   add(.81,a(24,'kneel'),d(14,'flat'),'Slam onto the surface');
+  }else if(q.action==='strike'||q.action==='low'){
+   add(.63,a(12,q.action==='low'?'crouch':'punch'),d(12,'sell'),q.action==='low'?'Low blow':'Decisive strike',q.action==='strike'?'strike':'');
+   add(.82,a(26,'kneel'),d(14,'flat'),'Opponent falls');
+  }else if(q.action==='miss'){
+   add(.61,a(48,'guard'),d(25,'run'),'Opponent charges');
+   add(.78,a(35,'guard'),d(48,'fall'),'Missed charge into barricade');
+  }else{
+   add(.60,a(16,'grab'),d(12,'crouch'),q.action==='cradle'?'Catch the cradle':'Catch opponent off guard','upper-body');
+   add(.80,a(12,'pin'),d(14,'tuck'),'Fold into cover','leg');
+  }
+  add(1,a(12,'pin'),d(q.action==='miss'?30:14,'flat'),'Shoulders held down','leg');
+  duration=2800;officialPin={side,count:0};
+  scene=q.location==='ring'?null:{kind:q.location==='merch'?'merch_finish':q.location==='bar'?'bar_finish':'anywhere_'+q.location,side,x,y};
  }else if(floor){
   const loc={crowd_cover:[115,340],bar_cover:[855,285],stage_finish:[485,88],merch_finish:[840,388],aisle_finish:[232,352],bar_finish:[855,285]}[k],x=loc[0],y=loc[1],dir=x<485?-1:1;
   const a=(offset,pose,z=0)=>R(x-dir*offset,y,pose,dir,z),d=(offset,pose,z=0)=>R(x+dir*offset,y,pose,-dir,z);
@@ -897,7 +926,7 @@ function stipulationLine(l,clock){
   scene={kind:k,side,x,y};
   if(table&&!stipVisual.debris.some(b=>b.x===x&&b.y===y))stipVisual.debris.push({x,y});
  }else return null;
- officialPin=k==='fall_cradle'?{side,count:0}:null;
+ officialPin=k==='fall_cradle'||k==='anywhere_terminal'||k==='chair_miss'&&q.finish?{side,count:0}:null;
  if(k!=='submission_break')refSignal=null;
  const next={desc:{clip:'stipulation'},seq,duration,...(officiating?{officiating}:{})};
  if(k==='submission_leverage')next.ropeContact='leverageHold';
