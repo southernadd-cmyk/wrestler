@@ -175,7 +175,12 @@ assert.ok(gap(locked.arms[0][2],pt(8,0))<1e-7);
 assert.deepEqual(locked.arms[1],gripActor().arms[1],'solver does not switch to nearer arm');
 const wrist={desc:{clip:'wrist'},duration:1000,seq:[holdKey(0,leftD,'wrist'),holdKey(1,rightD,'wrist')]};
 assert.deepEqual(rig.at(wrist,1).grip,rig.at(wrist,0).grip,'target wrist stays selected');
+// Keep the existing full graph diagnostic, now split by real held
+// contact versus intentional acquisition/release gaps.
 const result=rig.audit();
+assert.equal(Object.values(result.contactBreakdown).reduce((sum,q)=>sum+q.samples,0),result.contactSamples);
+assert.equal(Object.values(result.contactBreakdown).reduce((sum,q)=>sum+q.review,0),result.contactReview);
+console.log('Contact breakdown: '+JSON.stringify(result.contactBreakdown));
 assert.equal(result.invalid,0,'non-finite authored or solved poses');
 assert.equal(result.missing.length,0,'unmapped nodes');
 assert.equal(result.covered,result.edges,'unmapped graph edges');
