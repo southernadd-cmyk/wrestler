@@ -1933,7 +1933,15 @@ function core(clip,grip){
  const outside=clip==='dive',x=outside?156:25,dy=outside?30:6,spin=clip==='moon'?-360:clip==='flip450'?450:clip==='senton'?180:0;
  return[F(.2,R(85,-38,22,'crouch',-1),R(x,dy,0,'flat',-1),'','Launch'),F(.45,R(58,-18,45,clip==='frog'?'spread':'tuck',-1,spin*.52),R(x,dy,0,'flat',-1),'','Flight'),F(.7,R(x,dy,12,clip==='dropkick'?'kick':clip==='divingelbow'?'elbow':'pin',-1,spin),'','Descent'),F(.84,R(x-8,dy,0,'kneel',-1),R(x+10,dy,0,'flat',-1),'body','Impact')].map(q=>({...q,d:q.d||flat}));}
  case'earlyCover':return coverChoreo(R(-20,0,0,'guard'),flat,true).filter(q=>q.t<1);
- case'cover':case'cradle':case'backslide':case'bridge':return[F(.28,R(-10,3,0,'kneel'),flat,'leg','Cover setup'),F(.58,R(10,6,0,clip==='bridge'?'bridge':'pin'),R(18,7,0,clip==='cradle'?'tuck':'flat',-1),'leg','Hook leg'),F(.82,R(10,6,0,'pin'),flat,'leg','Hold shoulders')];
+ case'cradle':return [
+ F(.25,R(-14,3,0,'headlock',1),R(14,5,0,'crouch',-1),'head','Catch the head and near leg'),
+ F(.55,R(-4,4,0,'tuck',1,24),R(8,6,0,'tuck',-1,-28),'leg','Roll into a tight small package'),
+ F(.84,R(-4,4,0,'sideDown',1,8),R(8,6,0,'tuck',-1,0),'leg','Fold knees towards shoulders')];
+ case'backslide':return [
+ F(.25,R(-14,3,0,'grab',-1),R(9,5,0,'grab',1),'arm','Interlock arms back to back'),
+ F(.55,R(-9,4,0,'crouch',-1),R(4,6,6,'inverted',1,-35),'arm','Pull opponent over the back'),
+ F(.84,R(-8,4,0,'kneel',-1),R(7,6,0,'flat',1),'arm','Hold both shoulders with hooked arms')];
+ case'cover':case'bridge':return[F(.28,R(-10,3,0,'kneel'),flat,'leg','Cover setup'),F(.58,R(10,6,0,clip==='bridge'?'bridge':'pin'),R(18,7,0,'flat',-1),'leg','Hook leg'),F(.82,R(10,6,0,'pin'),flat,'leg','Hold shoulders')];
  case'kickout':return[F(.24,R(9,5,0,'pin'),R(16,7,0,'flat',-1),'leg','Cover'),F(.48,R(-4,4,7,'fall'),R(17,6,0,'bridge',-1),'','Shoulder up'),F(.76,R(-24,5,0,'kneel'),R(24,7,0,'seated',-1),'','Separate')];
  case'armbar':case'ankle':case'crab':case'figure4':case'sleeper':case'rest':return[F(.26,R(-10,3,0,'kneel'),flat,g,'Secure hold'),F(.58,R(clip==='ankle'||clip==='crab'?38:-4,5,0,clip==='crab'?'crouch':clip==='sleeper'?'kneel':'seated'),R(12,7,0,clip==='sleeper'?'seated':'flat',-1),clip==='ankle'||clip==='crab'||clip==='figure4'?'leg':clip==='sleeper'?'head':'arm','Apply pressure'),F(.84,R(clip==='ankle'?38:-5,5,0,'seated'),flat,g,'Hold')];
  case'groundstrike':return[F(.25,R(-8,5,0,'kneel'),flat,'','Set base'),F(.57,R(0,6,7,'elbow'),flat,'strike','Ground contact'),F(.78,R(-11,5,0,'kneel'),flat,'','Recover')];
