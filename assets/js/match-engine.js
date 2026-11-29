@@ -1596,6 +1596,41 @@ function referee(M,side){
  M.dqCall={why:'cheap',side:'w',at:M.t};
 }
 const count3=(M,step)=>{say(M,'ONE!','count',{...step(),big:true,pause:1});say(M,'TWO!','count',{...step(),big:true,pause:2});say(M,'THREE!','count',{...step(),big:true});};
+// MF2: additional clean terminal methods are explicit signed alternatives.
+// Do not alter the legacy seeded fallback distribution for unsigned or old sheets.
+function cleanAlternatives(side){
+ const win=side==='w',winner=(w,f)=>win?w:f;
+ const inRing=M=>['w','f'].every(k=>M.graph?.physical?.locations?.[k]==='ring');
+ const upright=M=>inRing(M)&&M.story?.position==='standing'&&!M.story?.down;
+ const fresh=x=>win?!x.tiredW:!x.tiredF;
+ const reversals=x=>win?x.wRev:x.fRev;
+ const agile=(w,f)=>(D.PROFILES[winner(w,f).id]?.kg||85)<110;
+ const technical=(w,f)=>winner(w,f).style==='Technical';
+ const pin=(id,when,line,end)=>({id,plannedOnly:true,when,run(M,w,f,step){
+  const A=winner(w,f),B=win?f:w;
+  say(M,line(A,B),'play',{...step(),big:true,pause:1,finishCue:{kind:id,side}});
+  count3(M,step);
+  say(M,end(A,B),'bell',{...step(),big:true});
+ }});
+ return [
+  pin('small_package',(x,M)=>upright(M)&&fresh(x),
+   (A,B)=>A.short+' catches '+B.short+' coming forward and folds them into a small package!',
+   A=>A.name+' wins with a clean small package.'),
+  pin('backslide',(x,M)=>upright(M)&&fresh(x)&&reversals(x)>=1,
+   (A,B)=>A.short+' slips behind '+B.short+', hooks both arms and pulls them into a backslide!',
+   A=>A.name+' wins with the backslide.'),
+  pin('crucifix_pin',(x,M,w,f)=>upright(M)&&fresh(x)&&agile(w,f),
+   (A,B)=>A.short+' traps '+B.short+'’s arms, rolls through and holds both shoulders down in a crucifix!',
+   A=>A.name+' wins with a clean crucifix pin.'),
+  {id:'crossface_submission',plannedOnly:true,when:(x,M,w,f)=>inRing(M)&&fresh(x)&&technical(w,f),
+   run(M,w,f,step){
+    const A=winner(w,f),B=win?f:w;
+    say(M,A.short+' takes '+B.short+' down, traps the arm and locks in a crossface!','play',{...step(),big:true,pause:2,finishCue:{kind:'crossface_submission',side}});
+    say(M,B.short+' TAPS!','count',{...step(),big:true,finishCue:{kind:'submission_end',side}});
+    say(M,A.name+' wins by submission.','bell',{...step(),big:true});
+   }}
+ ];
+}
 const FINISH_ROUTES={
  win_clean:[
   {id:'finisher',when:()=>true,run(M,w,f,step){
@@ -1716,8 +1751,9 @@ FINISH_ROUTES.lose_dq=[
   say(M,'The bell goes at once.','bell',{...step(),pause:1});
   say(M,`${w.name} is disqualified. ${f.short} wins.`,'bell',{...step(),big:true});}}
 ];
-// Eighteen contracted routes plus the no-contest and the off-script double-cross make twenty; v0.3.22 adds
-// six booked disqualification routes, twenty-six in all.
+FINISH_ROUTES.win_clean.push(...cleanAlternatives('w'));
+FINISH_ROUTES.lose_clean.push(...cleanAlternatives('f'));
+// Contracted route count includes both sides; two additional unbooked outcomes.
 const FINISH_ROUTE_COUNT=Object.values(FINISH_ROUTES).reduce((n,l)=>n+l.length,0)+2;
 function pickFinishRoute(M){
  const list=FINISH_ROUTES[M.o.finish]||FINISH_ROUTES.win_clean,x=finishContext(M);
@@ -1727,7 +1763,7 @@ function pickFinishRoute(M){
  // Otherwise choose another legal route to the SAME contracted result.
  if(agreed&&legal(agreed)){M.r();return agreed;}
  if(agreed)M.finishRouteFallbackFrom=agreed.id;
- const ok=list.filter(legal);
+ const ok=list.filter(r=>!r.plannedOnly&&legal(r));
  // Specific routes earn more weight than the default, so the match so far shapes the ending.
  const weights=ok.map((r,i)=>i===0&&ok.length>1?.6:1.2);
  let n=M.r()*weights.reduce((a,b)=>a+b,0);
