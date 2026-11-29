@@ -80,3 +80,17 @@
 .beta-live-decision .decision-option>span{font-size:13px;line-height:1.2}
 @media(min-width:900px){#tv.beta-preview.is-decision .beta-desk{grid-template-rows:minmax(130px,1fr) minmax(240px,2fr)}}
 @media(max-width:899px){.beta-live-decision{scroll-margin-bottom:120px}}
+
+/* BV2: test configuration is a closed-by-default utility, not another desk panel. */
+.beta-test-setup{position:relative;flex:none}
+.beta-test-setup>summary{list-style:none;cursor:pointer;white-space:nowrap}
+.beta-test-setup>summary::-webkit-details-marker{display:none}
+.beta-test-setup[open]>summary{background:var(--gold-hi);color:var(--ink)}
+.beta-test-setup form{position:absolute;right:0;top:calc(100% + 5px);z-index:50;width:min(420px,calc(100vw - 24px));max-height:calc(100dvh - 85px);overflow:auto;box-sizing:border-box;padding:12px;background:var(--stone);color:var(--ink);border:2px solid var(--ink);box-shadow:0 5px 16px #0008;display:grid;gap:8px}
+.beta-test-setup h3{margin:0;font:23px/1 var(--jersey);color:var(--blood)}
+.beta-test-setup label{display:grid;gap:3px;font-size:13px;min-width:0}
+.beta-test-setup select,.beta-test-setup input{box-sizing:border-box;width:100%;min-width:0;font:inherit;padding:5px;border:1px solid var(--well-line);background:var(--deep);color:var(--white)}
+.beta-test-setup p{font-size:13px;line-height:1.25;margin:0}
+.beta-fixture-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+.beta-test-setup #setupError{color:var(--blood)}
+@media(max-width:650px){.beta-test-setup form{position:fixed;top:70px;left:8px;right:8px;width:auto;max-height:calc(100dvh - 88px)}}

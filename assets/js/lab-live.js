@@ -625,7 +625,7 @@ function betaPublish(){
  if(!M)return;
  const rows=betaLines;
  const av=after?A.view(after):null;
- const state={mode,active,paused,waiting,sound:sfx.enabled,soundStatus:$('sfxState').textContent,clock:$('clock').textContent,phase:$('phase').textContent,venue:$('venue').textContent,
+ const state={fixture:{promotion:M.p.name,venue:M.p.venue,finish:D.FINISHES[M.o.finish]?.name||M.o.finish,game:D.PLANS[M.o.plan.game]?.name||M.o.plan.game,runningOrder:E.structureReport(M)?'Four objectives tracked live':M.sheet?.signed?'Agreed beats tracked live':'Called in the ring',seed:M.o.seed,minutes:M.minutes},catalog:{workers:D.TALENT.map(w=>({id:w.id,name:w.name,division:D.divisionOf(w.id)})),opponents:D.FOES.map(w=>({id:w.id,name:w.name,division:D.divisionOf(w.id)})),promotions:D.PROMOS.map(p=>({id:p.id,name:p.name})),plans:Object.entries(D.PLANS).map(([id,p])=>({id,name:p.name||p.label||id}))},mode,active,paused,waiting,sound:sfx.enabled,soundStatus:$('sfxState').textContent,clock:$('clock').textContent,phase:$('phase').textContent,venue:$('venue').textContent,
  w:{name:M.w.name,short:M.w.short,path:world.w.look?.portraitPath,energy:M.wSt},f:{name:M.f.name,short:M.f.short,path:world.f.look?.portraitPath,energy:M.fSt},
  crowd:Math.round(M.crowd),rating:M.final?.stars??E.liveStars(M),action:$('action').textContent,detail:$('detail').textContent,control:$('control').textContent,rows,
  calls:Object.entries(E.CALLS).map(([id,o])=>({id,name:o.name,hint:o.hint,pending:id==='big'&&!!M.bigSpotRequest,enabled:mode==='live'&&E.canCall(M,id)})),
