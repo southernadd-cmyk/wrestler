@@ -104,7 +104,7 @@
 
  // ---------------------------------------------------------------------------------------------
  // The night.
- const line=(M,at,text,kind='play',o={})=>{const l={t:Mx.fmt(at),text,kind,big:!!o.big,pause:o.pause||0,who:o.who!==undefined?o.who:['count','bell'].includes(kind)?null:'pbp'};M.queue.push(l);M.log.push(l);return l;};
+ const line=(M,at,text,kind='play',o={})=>{const l={t:Mx.fmt(at),text,kind,big:!!o.big,pause:o.pause||0,who:o.who!==undefined?o.who:['count','bell'].includes(kind)?null:'pbp'};if(o.ropeContact)l.ropeContact=o.ropeContact;M.queue.push(l);M.log.push(l);return l;};
  const originalCreate=Mx.create;
  Mx.create=function(o){
   const M=originalCreate.apply(this,arguments),k=o?.stip,S0=STIPS[k];
@@ -163,7 +163,7 @@
     line(M,st().at,`${f.short} holds on, and holds on, and TAPS!`,'count',{big:true});
     line(M,st().at,`${w.name} makes ${f.short} quit.`,'bell',{big:true});}],
    win_dirty:['feet_on_ropes',(M,w,f,st)=>{
-    line(M,st().at,`${w.short} locks in a hold near the ropes and hooks both feet on the middle rope for leverage. The referee is on the wrong side.`,'play',{big:true,pause:2});
+    line(M,st().at,`${w.short} locks in a hold near the ropes and hooks both feet on the middle rope for leverage. The referee is on the wrong side.`,'play',{ropeContact:'leverageHold',big:true,pause:2});
     line(M,st().at,`${f.short} can't take any more. They tap!`,'count',{big:true});
     line(M,st().at,`${w.short} gets the submission, with a little help from the ropes.`,'bell',{big:true});}],
    lose_protected:['injury_gives',(M,w,f,st)=>{const hold=holdOf(f,'a sleeper');

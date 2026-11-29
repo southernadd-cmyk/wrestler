@@ -1315,7 +1315,7 @@ const FINISH_ROUTES={
    count3(M,step);say(M,`${w.short} steals it! ${M.crowd>=60?'The crowd let them have it.':'Scattered boos.'}`,'bell',{...step(),big:true});}},
   {id:'feet_on_ropes',when:()=>true,run(M,w,f,step){
    say(M,`${f.short} charges, and ${w.short} pulls them down into a cover near the ropes. The referee is checking the other side of the ring.`,'play',{...step(),pause:1});
-   say(M,`${w.short} puts both feet on the ropes for extra leverage!`,'play',{...step(),big:true,pause:1});
+   say(M,`${w.short} puts both feet on the ropes for extra leverage!`,'play',{...step(),ropeContact:'leveragePin',big:true,pause:1});
    say(M,'The referee turns back, sees shoulders down, and drops to count. Nobody sees the feet.','play',{...step(),pause:1});
    count3(M,step);say(M,`${w.short} steals it with the ropes! ${M.crowd>=60?'The crowd are furious.':'Boos ring out.'}`,'bell',{...step(),big:true});}},
   {id:'eye_poke',when:(x,M,w)=>['Brawl','Story'].includes(w.style),run(M,w,f,step){
@@ -1333,7 +1333,7 @@ const FINISH_ROUTES={
   {id:'rope_rollup',when:()=>true,run(M,w,f,step){
    say(M,`${w.short} hits ${the(w.finisher)}!`,'play',{...step(),big:true,pause:1});say(M,'Cover!','count',{...step(),pause:1});
    say(M,'ONE!','count',{...step(),big:true,pause:1});say(M,'TWO!','count',{...step(),big:true,pause:2});
-   say(M,`${f.short}’s foot is on the rope!`,'crowd',{...step(),big:true,pause:1});
+   say(M,`${f.short}’s foot is on the rope!`,'crowd',{...step(),ropeContact:'footBreak',big:true,pause:1});
    say(M,M.graph?.damage?.w>=3?`${w.short} argues with the referee, momentarily forgetting the injured ${Psy.get(M).target}. ${f.short} rolls up from behind with a handful of tights!`:`${w.short} argues with the referee and turns away for a second. ${f.short} takes advantage with a roll-up and a fistful of tights!`,'play',{...step(),big:true,pause:1});
    say(M,'ONE! TWO! THREE!','count',{...step(),big:true});
    say(M,`${w.name} was robbed, and everyone saw it.`,'bell',{...step(),big:true});}},

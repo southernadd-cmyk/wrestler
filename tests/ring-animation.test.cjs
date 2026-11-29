@@ -228,3 +228,11 @@ assert.equal(result.missing.length,0,'unmapped nodes');
 assert.equal(result.covered,result.edges,'unmapped graph edges');
 assert.ok(result.nodes>900&&result.edges>6000,'actual complete graph');
 console.log('PASS ring animation: '+result.nodes+' nodes, '+result.edges+' edges; '+result.contactReview+' / '+result.contactSamples+' contact samples exceed 2px (diagnostic, not a release gate).');
+for(const kind of ['leveragePin','leverageHold','footBreak'])for(const face of [1,-1])for(const size of [.9,1,1.12]){
+ const a=rig.R(-20*face,3,0,'guard',face),d=rig.R(20*face,4,0,'flat',-face);
+ const seq=[{t:0,a,d,contact:''},...rig.pinFrames(a,d,kind)],anim={seq,desc:{clip:'officialPin'},ropeContact:kind,statures:{a:size,d:size}};
+ for(const t of [.52,.77,1]){
+ const f=rig.at(anim,t),s=rig.resolveFrame(f,'officialPin'),single=kind==='footBreak',body=single?s.d:s.a,target=11+151*.45-(single?5:13);
+ for(const leg of single?[body.legs[1]]:body.legs)assert.ok(Math.abs(leg[2].y-target)<.01,JSON.stringify({t,kind,size,face,actual:leg[2].y,target}));
+ }
+}
