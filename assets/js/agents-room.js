@@ -228,7 +228,7 @@
   payoff:{Technical:['suplex','submission','neck'],Brawl:['power','suplex','neck'],Spectacle:['aerial','dive','springboard','lucha'],Story:['neck','suplex','aerial']}
  };
  const LIMIT={opening:.15,pressure:.4,reversal:.55,payoff:.8};
- const ROUTE_NAME={dq_repeat_punch_f:'Opponent ignores warning for closed-fist punches',dq_repeat_punch_w:'Ignore warning for closed-fist punches',dq_corner_break_f:'Opponent refuses the corner break',dq_corner_break_w:'Refuse the corner break',dq_eye_rake_f:'Opponent is caught raking the eyes',dq_eye_rake_w:'Get caught raking the eyes',dq_low_blow_w:'Deliberate low blow in front of the referee',dq_choke_f:'Opponent refuses to release a rope choke',hidden_low_blow_w:'Unseen low blow, then pin',fake_injury_w:'Feigned injury and cheap shot',hidden_choke_w:'Unseen illegal choke, then pin',hidden_low_blow_f:'Lose to an unseen low blow',rope_leverage_f:'Opponent steals it with feet on the ropes',missed_charge_f:'Miss a corner charge and get caught',showboat_f:'Celebrate too soon and get caught',small_package:'Clean small package',backslide:'Clean backslide',crucifix_pin:'Clean crucifix pin',crossface_submission:'Clean crossface submission',finisher:'Straight finisher, clean in the middle',reversal_finisher:'Counter their finisher into ours',top_rope:'Finish off the top rope',
+ const ROUTE_NAME={sub_crossface:'Crossface — tap out',sub_armbar:'Armbar — tap out',sub_ankle_lock:'Ankle lock — tap out',sub_verbal_crab:'Boston crab — verbal submission',sub_counter_armbar:'Counter into an armbar',sub_named:'Named submission finisher',sub_illegal_leverage:'Submission with illegal rope leverage',sub_cheap_shot_armbar:'Unseen cheap shot, then armbar',sub_cheap_shot_ankle:'Unseen cheap shot, then verbal submission',sub_sleeper_stoppage:'Sleeper — referee stoppage, no tap',sub_injured_limb:'Damaged limb — forced submission',sub_referee_stoppage:'Exhausted in a crossface — referee stoppage',sub_stolen_leverage:'Opponent uses illegal rope leverage',dq_repeat_punch_f:'Opponent ignores warning for closed-fist punches',dq_repeat_punch_w:'Ignore warning for closed-fist punches',dq_corner_break_f:'Opponent refuses the corner break',dq_corner_break_w:'Refuse the corner break',dq_eye_rake_f:'Opponent is caught raking the eyes',dq_eye_rake_w:'Get caught raking the eyes',dq_low_blow_w:'Deliberate low blow in front of the referee',dq_choke_f:'Opponent refuses to release a rope choke',hidden_low_blow_w:'Unseen low blow, then pin',fake_injury_w:'Feigned injury and cheap shot',hidden_choke_w:'Unseen illegal choke, then pin',hidden_low_blow_f:'Lose to an unseen low blow',rope_leverage_f:'Opponent steals it with feet on the ropes',missed_charge_f:'Miss a corner charge and get caught',showboat_f:'Celebrate too soon and get caught',small_package:'Clean small package',backslide:'Clean backslide',crucifix_pin:'Clean crucifix pin',crossface_submission:'Clean crossface submission',finisher:'Straight finisher, clean in the middle',reversal_finisher:'Counter their finisher into ours',top_rope:'Finish off the top rope',
   limb_finish:'Work the limb all night, then finish',strike_knockout:'Win a slugfest',outlasted:'Outlast them',
   tights:'A fistful of tights',feet_on_ropes:'Feet on the ropes',eye_poke:'Thumb in the eye, then roll them up',referee_bump:'Bump the referee',
   rope_rollup:'Foot on the rope, then get rolled up',slow_count:'Get robbed by a slow count',exhausted_cover:'Hit the finisher, too spent to cover',injury_gives:'The bad wheel gives way',
@@ -238,6 +238,8 @@
  // Static prerequisites must be checked when a finish is pitched, not only at the bell.
  // Dynamic damage, reversals and exhaustion remain things the wrestlers must earn.
  const ROUTE_STATIC={
+  sub_named:(w,f,st)=>!!(st.finish.startsWith('win')?w:f).sub,
+  sub_cheap_shot_armbar:w=>['Story','Brawl'].includes(w.style),sub_cheap_shot_ankle:w=>['Story','Brawl'].includes(w.style),
   dq_repeat_punch_f:(w,f,st)=>st.heat>=25,dq_repeat_punch_w:(w,f,st)=>st.heat>=25,
   dq_corner_break_f:(w,f,st)=>st.heat>=25,dq_corner_break_w:(w,f,st)=>st.heat>=25,
   dq_choke_f:(w,f,st)=>st.heat>=25,
@@ -260,6 +262,10 @@
  // events. If the condition is absent at the finish, the road agent calls an
  // audible to another legal method; the contracted winner does not change.
  const ROUTE_CONDITION={
+  sub_armbar:'Winner stamina at least 30; both in the ring.',sub_ankle_lock:'Winner stamina at least 30; both in the ring.',sub_verbal_crab:'Winner stamina at least 30; both in the ring.',
+  sub_counter_armbar:'Winner stamina at least 30 and one genuine reversal.',sub_named:'Winner has a named submission finisher; both in the ring.',
+  sub_cheap_shot_armbar:'Story or Brawl winner; winner stamina at least 30.',sub_cheap_shot_ankle:'Story or Brawl winner; winner stamina at least 30.',
+  sub_injured_limb:'Opponent stamina at least 30 and focused damage on your wrestler worth at least three.',sub_referee_stoppage:'Your wrestler stamina below 30.',sub_stolen_leverage:'Opponent stamina at least 30; both in the ring.',
   dq_repeat_punch_f:'Both upright in the ring; feud heat at least 25.',dq_repeat_punch_w:'Both upright in the ring; feud heat at least 25.',
   dq_corner_break_f:'Both upright in the ring; feud heat at least 25.',dq_corner_break_w:'Both upright in the ring; feud heat at least 25.',
   dq_choke_f:'Both upright in the ring; feud heat at least 25.',
@@ -315,14 +321,14 @@
  const appeal=(id,o)=>((o.learned||[]).includes(id)?6:0)+((D.PROFILES[o.id]?.signature||[]).includes(id)?4:0)+(A[id].styles?.includes(o.style)?1:0)+(A[id].crowd||0)*.4+(A[id].cost??1)*.3;
  // The engine catalogue is the authority for booked results; the room only filters static eligibility.
  function eligibleFinishRoutes(st){
-  return (MX.FINISH_ROUTES[st.finish]||[]).map(r=>r.id).filter(id=>!ROUTE_STATIC[id]||ROUTE_STATIC[id](st.w,st.f,st));
+  return MX.finishRoutesFor(st.finish,st.contract?.stip).map(r=>r.id).filter(id=>!ROUTE_STATIC[id]||ROUTE_STATIC[id](st.w,st.f,st));
  }
  // Three pitches for a slot: the performer's favourite, what the receiver would rather take,
  // and the road agent's sensible option.
  function pitches(st,slot,{allowAmbition=true}={}){
   const {w,f,seed}=st,S=SLOTS.find(x=>x.id===slot);
   if(slot==='finish'){
-   const all=eligibleFinishRoutes(st).filter(id=>!MX.FINISH_ROUTES[st.finish].find(r=>r.id===id)?.plannedOnly);
+   const all=eligibleFinishRoutes(st).filter(id=>!MX.finishRoutesFor(st.finish,st.contract?.stip).find(r=>r.id===id)?.plannedOnly);
    const wPick=all[1+Math.floor(rng(seed,'fin-w')*(all.length-1))]||all[0];
    const rest=all.filter(x=>x!==wPick&&x!==all[0]);
    const fPick=rest.length?pick(rest,seed,'fin-f'):null;
@@ -739,10 +745,10 @@
      {id:'slow',label:'“Make them wait for it.”',hint:'A cold start and a bigger finish.',fx:b,tags:tagsOf(st,b),run(st){log(st,'agent','Old school. Half of them will be at the bar, but the half that stay will remember it.');}},
      {id:'raffle',label:'“Free raffle tickets on the door.”',hint:'£20 buys a surprising amount of goodwill.',fx:c,tags:tagsOf(st,c),run(st){log(st,'agent','I’ve given out the tickets. A man asked what the prize was. I said “dignity”. He kept the ticket.');}}];}},
   {id:'tv',kind:'room',weight:3,when:x=>x.p.tv&&['win_clean','lose_clean'].includes(x.st.finish),
-   open(st){log(st,'agent',st.promoter.voice+' wants the finish in front of the hard camera. Straight finisher, nothing clever, and could everyone please face the right way.');},
+   open(st){log(st,'agent',st.promoter.voice+' wants the finish in front of the hard camera. '+(st.contract?.stip==='submission'?'Straight submission':'Straight finisher')+', nothing clever, and could everyone please face the right way.');},
    title:'Television wants the finish its way',ask:'Do they get it?',
    options(st){
-    const route=(MX.FINISH_ROUTES[st.finish]||[])[0]?.id,a={trust:2,route},b={trust:-2};
+    const route=eligibleFinishRoutes(st)[0],a={trust:2,route},b={trust:-2};
     return [
      {id:'tv_yes',label:'“Whatever the cameras want.”',hint:'The simplest finish, where the camera can see it.',fx:a,tags:tagsOf(st,a),run(st){log(st,'agent','Lovely. One thing fewer to argue about.');}},
      {id:'tv_no',label:'“We’ll finish it our way.”',hint:'You keep the choice. Television sulks.',fx:b,tags:tagsOf(st,b),run(st){log(st,'agent','I’ll tell the director. He’s nineteen. He’ll cope.');}},
@@ -2299,7 +2305,9 @@
   if(!n||c.impossible||c.conflict||banned(st,c.action))return false;
   if(route==='limb_finish')return finishWork(st,route,c.owner,c.action);
   if(route==='submission_defeat'||route==='injury_gives')return c.owner==='f'&&n.focus>0&&!n.reverse;
-  if(route==='backslide')return c.owner===winSideOf(st)&&!!n.reverse;
+  if(['backslide','sub_counter_armbar'].includes(route))return c.owner===winSideOf(st)&&!!n.reverse;
+  if(route==='sub_injured_limb')return c.owner==='f'&&n.focus>0&&!n.reverse;
+  if(route?.startsWith('sub_'))return c.owner===winSideOf(st)&&n.family==='submission';
   if(route==='crossface_submission')return c.owner===winSideOf(st)&&n.family==='submission';
   if(route==='reversal_finisher')return c.owner==='w'&&!!n.reverse;
   if(route==='finisher_reversed')return c.owner==='f'&&!!n.reverse;
@@ -2316,7 +2324,7 @@
    if(route==='limb_finish'&&n.part&&n.part!==target)return 0;
    return n.focus||0;
   }
-  if(['reversal_finisher','finisher_reversed','backslide'].includes(route))return 1;
+  if(['reversal_finisher','finisher_reversed','backslide','sub_counter_armbar'].includes(route))return 1;
   return 0;
  }
  // Optimistic capacity of the visible board, on one body part at a time.
@@ -2334,7 +2342,7 @@
  }
  function finishMetric(route){
   if(['limb_finish','submission_defeat','injury_gives'].includes(route))return {unit:'focused damage',required:route==='injury_gives'?3:4};
-  if(route==='backslide')return {unit:'reversals',required:1};
+  if(['backslide','sub_counter_armbar'].includes(route))return {unit:'reversals',required:1};
   if(['reversal_finisher','finisher_reversed'].includes(route))return {unit:'reversals',required:3};
   return null;
  }
@@ -2545,7 +2553,7 @@
   // Preserve the original pitch order and indices for existing saves. Additional methods
   // are manager choices, not invented wrestler pitches. Stipulations whose terminal
   // route is currently overridden retain their existing menu until the engine supports them.
-  const override=['submission','nodq','anywhere'].includes(st.contract?.stip);
+  const override=['nodq','anywhere'].includes(st.contract?.stip);
   const extra=override?[]:eligibleFinishRoutes(st).filter(route=>!pitched.some(c=>c.route===route))
    .map(route=>({by:'agent',additional:true,route,slot:'finish',owner:'either',label:ROUTE_NAME[route]||route}));
   return [...pitched,...extra].map(c=>{
