@@ -387,6 +387,7 @@ function liveObedienceDelta(M,id){
   offered:{},decision:null,outcome:'booked',refused:false,
   adj:{trust:0,heat:0,morale:0,rep:0,purseMul:1,otherTrust:0,loyal:0},
   queue:[],log:[],done:false,hints:{},reaction:reactions,prep:prep};
+ M.lightingPlan=lightingPlan(o);
  M.story=Psy.make(M);
  if(o.sheet?.signed)M.sheet=JSON.parse(JSON.stringify(o.sheet));
  Graph.init(M);
@@ -574,6 +575,7 @@ function simulate(M){
  if(M.stage==='finish')return finish(M);
  if(M.stage==='over'){M.done=true;return}
  if(M.stage==='live'&&!M.crowdOpeningDone){M.crowdOpeningDone=true;if(crowdOpening(M))return;}
+ if(M.stage==='live'&&lightingLive(M))return;
  tick(M);
 }
 // Signed backstage choices are staged incidents, not graph moves or
@@ -640,11 +642,49 @@ function crowdAfter(M,step){
  crowdBeat(M,'heckler','exit','He sits back down. No contact, just a look.',step().at);
  crowdReceipt(M,'heckler','stare','stare',at);
 }
+// Resolve the signed presentation plan once; do not change graph or RNG.
+function lightingPlan(o){
+ const sheet=o.sheet,power=sheet?.flags?.arenaPower||sheet?.decided?.findLast(d=>d.situation==='power')?.id;
+ const result={power:['on','torches','short'].includes(power)?power:null,w:null,f:null};
+ for(const line of [...(sheet?.entrance||[]),...(sheet?.stunt?.line?[sheet.stunt.line]:[])]){
+  const sides=['w','f'].filter(side=>o[side]?.short&&String(line).startsWith(o[side].short+' '));
+  if(sides.length!==1)continue;
+  if(/emerges through a wall of smoke\. So does the fire alarm/i.test(line))result[sides[0]]='smoke_alarm';
+  else if(/emerges through a wall of smoke/i.test(line))result[sides[0]]='smoke';
+  else if(/clicks their fingers and the hall goes black/i.test(line))result[sides[0]]='blackout';
+  else if(/clicks their fingers\. Off go the lights/i.test(line))result[sides[0]]='torch';
+ }
+ return result;
+}
+function lightingSet(M,cue,text,at=M.t){
+ M.lightingState=cue;
+ say(M,text,'story',{at,pause:2,lightingCue:cue});
+}
+function lightingEntrance(M,side,text,kind,big=false){
+ const cue=M.lightingPlan?.[side],prior=M.lightingState||'normal';
+ if(cue)M.lightingState=cue;
+ say(M,text,kind,{at:0,big,...(cue?{lightingCue:cue}:{})});
+ if(cue==='smoke')lightingSet(M,prior,'The entrance smoke drifts away as '+M[side].short+' reaches the ring.',0);
+ if(cue==='smoke_alarm')lightingSet(M,prior,'The smoke has cleared and the alarm has been reset. The referee can finally get the match started.',0);
+ if(cue==='blackout')lightingSet(M,prior,'The lights come back up. '+M[side].short+' is already in the ring.',0);
+ if(cue==='torch')say(M,'The main lights have failed. The crew aim their torches at the ring.','story',{at:0,pause:2});
+}
+function lightingLive(M){
+ if(M.lightingPlan?.power!=='on'||M.lightingState==='torch')return false;
+ const progress=M.lightingProgress||0,thresholds=[.3,.34,.65,.69];
+ if(progress>=thresholds.length||M.t<Math.ceil(M.len*thresholds[progress]/10)*10)return false;
+ M.lightingProgress=progress+1;
+ if(progress%2===0)lightingSet(M,'dim','The hall lights dip again. The ring is still visible; the wrestlers carry on.');
+ else lightingSet(M,'normal','The lights come back to full strength. The crowd give the caretaker a cheer.');
+ return true;
+}
 function entrances(M){
  const fh=M.f.heat,wh=M.w.heat;
- say(M,`${M.f.name} comes out first. ${fh>=60?'Boos rain down.':'A smattering of jeers.'}`,'play',{at:0});
+ if(M.lightingPlan?.power==='torches')lightingSet(M,'torch','The main lights are unreliable. The crew have set up the borrowed torches around the ring.',0);
+ lightingEntrance(M,'f',`${M.f.name} comes out first. ${fh>=60?'Boos rain down.':'A smattering of jeers.'}`,'play');
  const pop=wh<30?'Polite applause. Not many know the name yet.':wh<55?'A decent reaction.':wh<75?`A big pop for ${M.w.short}.`:`The roof comes off for ${M.w.short}!`;
- say(M,`Here comes ${M.w.name}. ${pop}`,wh>=75?'crowd':'play',{at:0,big:wh>=75});
+ lightingEntrance(M,'w',`Here comes ${M.w.name}. ${pop}`,wh>=75?'crowd':'play',wh>=75);
+ if(M.lightingPlan?.power==='short')say(M,'The road agent has shortened the layout because the lights are unreliable. Get to the finish before they fail.','story',{at:0});
  // Identity is read-only presentation: no additional random draw, stat or finish change.
  if(M.o.identity?.stable&&M.o.identity?.manager)
   say(M,`${M.w.short} represents ${M.o.identity.stable}. ${M.o.identity.manager} is calling the shots tonight.`,'story',{at:0,who:'colour'});
@@ -1559,6 +1599,7 @@ function finish(M){
   M.finishReceipt={v:1,finisher:named?(D.FINISHES[o.finish]?.win?'w':'f'):null,route:route.id};
  }
  M.finishReceipt??={v:1,finisher:null,route:M.finishRoute||null};
+ if(M.lightingState==='torch'||M.lightingState==='dim')lightingSet(M,'normal','After the bell, the venue crew bring up the house lights.',at);
  crowdAfter(M,step);
  M.t=at;M.stage='over';
  // The bell can interrupt an accepted order. Do not turn an unperformed
