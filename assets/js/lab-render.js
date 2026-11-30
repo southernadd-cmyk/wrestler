@@ -3274,6 +3274,35 @@ function applyReaction(anim,f,t){
 // Spend a little longer in the authored down pose on a free recovery
 // span, then catch up to the exact standing key. Do not retime the bout,
 // modify roots, delay impacts or change any grip or aerial trajectory.
+// A deliberate mat recovery should pass through a supported push-up
+// or a one-knee base, rather than blending straight from flat to upright.
+// Restrict this to named recovery beats; rolls, bridges and acrobatics
+// retain their own authored silhouettes.
+function recoveryAction(anim,f,a,b,r,lag){
+ if(anim.officiating||a.contact||b.contact||r<=0||r>=1||
+    anim.impacts?.some(c=>c.t>=a.t&&c.t<=b.t))return;
+ if(!/plant hand and rise|rise through one knee|one knee underneath|refuse to stay down|defender rises before mount|stand before walking|defender rises with rope support/i.test(b.stage||''))return;
+ if((b.t-a.t)*anim.duration<200)return;
+ for(const k of ['a','d']){
+  const u=a[k],v=b[k],pose=f[k];
+  if(!downPose(u)||v.z>.5||Math.abs(v.angles[0])>=35||Math.abs(v.rot)>15||
+     u.face!==v.face||arenaZone(u)!==arenaZone(v)||Math.hypot(u.x-v.x,u.y-v.y)>18)continue;
+  const condition=sellingProfile(anim.condition?.[k]);
+  const delay=condition?Math.min(.22,.12*condition.fatigue+.08*condition.hurt+(condition.region==='leg'||condition.region==='back'?.04*condition.hurt:0)):0;
+  const t=clamp(r-delay*Math.sin(Math.PI*r)**2);
+  const alreadyPosted=Math.abs(u.angles[0]-P.plantHand[0])<8&&Math.abs(u.angles[5]-P.plantHand[5])<20;
+  const upright=Math.abs(v.angles[0])<16&&!matPose(v);
+  if(!alreadyPosted||upright){
+   const middle={...u,angles:(upright&&alreadyPosted?P.halfKneel:P.plantHand).slice(),rot:0};
+   const pivot=upright&&alreadyPosted?.55:.42;
+   pose.angles=t<pivot?interpStaggered(u,middle,t/pivot,lag).angles:interpStaggered(middle,v,(t-pivot)/(1-pivot),lag).angles;
+  }
+  // Only the push-up portion requests a floor post. Roots, duration,
+  // elevation and destination remain exactly as authored.
+  const weight=alreadyPosted?Math.sin(Math.PI*clamp(t/.72))**2:Math.sin(Math.PI*clamp(t/.86))**2;
+  if(weight>.01){f.recoveryPost??={};f.recoveryPost[k]=weight;}
+ }
+}
 function sellRecovery(anim,f,a,b,r,lag){
  if(!anim.condition||anim.officiating||a.contact||b.contact||r<=0||r>=1)return;
  if(anim.impacts?.some(c=>c.t>=a.t&&c.t<=b.t))return;
@@ -3599,6 +3628,7 @@ function at(anim,t){
  }
  // Plant only a foot grounded at nearly the same point in both keys.
  sellRecovery(anim,f,a,b,r,lag);
+ recoveryAction(anim,f,a,b,r,lag);
  graphLocomotion(anim,f,a,b,r,p);
  approachWarp(anim,f,a,b,r,i);
  // Attach identity-specific proportions before reaction/IK and plant
@@ -3921,6 +3951,31 @@ function refineGrip(f,clip,a,d,residual){
  }
  return best;
 }
+// Reach the canvas with one free hand during a named recovery beat.
+// Never change the support plane or move a wrestler's root to force it.
+function applyRecoveryPost(f,a,d){
+ if(!f.recoveryPost||f.contact)return null;
+ const result={};
+ for(const k of ['a','d']){
+  const sk=k==='a'?a:d,weight=f.recoveryPost[k];
+  if(!weight||sk.r.z>.5||Math.abs(sk.r.rot)>18)continue;
+  const y=sk.ground.y-2.5;
+  const candidates=sk.arms.map(arm=>{
+   const lengths=limbLengths(arm),reach=lengths[0]+lengths[1],dy=y-arm[0].y;
+   const dx=Math.sqrt(Math.max(0,(reach-.1)**2-dy*dy));
+   const target=V(clamp(arm[2].x,arm[0].x-dx,arm[0].x+dx),y);
+   return{arm,lengths,reach,dy,target,gap:Math.hypot(arm[2].x-target.x,arm[2].y-target.y)};
+  }).sort((x,y)=>x.gap-y.gap);
+  for(const c of candidates){
+   if(Math.abs(c.dy)>=c.reach-.1||c.gap>18*poseStature(sk.r))continue;
+   const saved=c.arm.slice(),plane=supportError(sk);
+   const error=aimLimb(c.arm,c.target,...c.lengths,weight,Math.PI);
+   if(error>c.gap+1e-7||supportError(sk)>plane+1e-7){c.arm[1]=saved[1];c.arm[2]=saved[2];continue;}
+   result[k]={error,weight};break;
+  }
+ }
+ return Object.keys(result).length?result:null;
+}
 function resolveFrame(f,clip=''){
  clip=f.contactClip||clip;
  let ar=copy(f.a),dr=copy(f.d),a=skeleton(ar),d=skeleton(dr);
@@ -3948,7 +4003,8 @@ function resolveFrame(f,clip=''){
    }
   }
   const environmentSupport=applyEnvironmentSupport(f,a,d);
-  return{a,d,environmentSupport,raw:null,residual:null,shift:Math.max(Math.hypot(ar.x-f.a.x,ar.y-f.a.y),Math.hypot(dr.x-f.d.x,dr.y-f.d.y))};}
+  const recoveryPost=environmentSupport?null:applyRecoveryPost(f,a,d);
+  return{a,d,environmentSupport,recoveryPost,raw:null,residual:null,shift:Math.max(Math.hypot(ar.x-f.a.x,ar.y-f.a.y),Math.hypot(dr.x-f.d.x,dr.y-f.d.y))};}
  const p=contactPoints(actor(),victim(),f.contact,clip,f.grip),dx=p.target.x-p.end.x,dy=p.target.y-p.end.y,len=Math.hypot(dx,dy);
  const need=Math.max(0,len-(p.strike?1:14.5*poseStature(actor().r)));
  const cap=p.strike?12:15;
