@@ -70,3 +70,52 @@ function run(r,T){let n=0;while(!T.done&&n++<2500){r.OfficeTagMatch.next(T);if(T
  assert.ok(planned>0&&delivered/planned>baseline/Math.max(1,scored),'the agreed finisher is at the finish more often than by chance ('+delivered+'/'+planned+' v '+baseline+'/'+scored+')');
  console.log('PASS tag rhythm ('+quick+' quick v '+long+' long tags) and agreed finisher ('+delivered+'/'+planned+' delivered v '+baseline+'/'+scored+' unplanned)');
 }
+
+// D4: each member's preparation, your stablemate in the corner, and the rival corner.
+{
+ const {r,G,B,c}=booked(91),s=G.S;
+ const kit=G.W('kit');kit.training='ring';kit.intensity='hard';kit.prep={ring:1};const base=kit.fatigue||0;
+ const third=s.free.find(w=>!c.aMembers.includes(w.id));assert.equal(G.sign(third.id),null,'a third stablemate signs');
+ const P=B.planFor(s,c.id);assert.ok(P.corners.some(x=>x.id===third.id&&!x.refuse),'the stablemate can stand in the corner');
+ const res=B.plan(s,c.id,{game:'story',leash:'script',talk:'none',starter:'kit',tags:'normal',finisher:null,corner:third.id});
+ assert.equal(res.plan.corner,third.id);
+ const T=B.start(s,c.id);
+ assert.equal(T.people.kit.worker.fatigue,Math.min(100,base+15),'hard training adds 15 fatigue at the bell, as in singles');
+ assert.ok(T.prep.kit.ring>1,'the member’s training focus feeds their preparation');
+ let n=0;while(!T.done&&n++<2500){r.OfficeTagMatch.next(T);if(T.M.decision)r.OfficeTagMatch.resolve(T,T.M.decision.options[0].id);}
+ assert.ok(T.events.some(e=>e.id==='corner_support'&&e.second===third.id),'the second walks out in the corner');
+ assert.ok(T.log.some(l=>l.text.includes(third.short+' is in ')),'commentary names the second');
+ const before=Object.fromEntries(c.aMembers.map(id=>[id,G.W(id).morale])),secondFatigue=G.W(third.id).fatigue||0;
+ const out=G.atomicSettlement(()=>B.settle(s,c.id));
+ assert.ok(out.consequences.some(l=>/corner/.test(l.text)&&/Bond \+4, morale \+2/.test(l.text)),'the corner settles with the shared support rule');
+ assert.equal(G.W(third.id).fatigue,Math.min(100,secondFatigue+2),'standing in the corner costs the second 2 fatigue');
+ for(const id of c.aMembers){
+  const key=[id,third.id].sort().join('|');
+  assert.ok((s.bonds?.pairs?.[key]?.score||0)>=4||Object.keys(s.bonds?.done||{}).some(k=>k.includes(c.id+':corner')),'the bond with '+id+' moves');
+ }
+ assert.deepEqual(check(r,G.S,'tag corner'),[]);
+ console.log('PASS D4 preparation per member and your stablemate in the corner (announce, crowd, bonds, morale, fatigue)');
+}
+{
+ // A stablemate who cannot stand one partner refuses the corner.
+ const {r,G,B,c}=booked(17),s=G.S;
+ const third=s.free.find(w=>!c.aMembers.includes(w.id));G.sign(third.id);
+ s.bonds??={pairs:{},done:{}};s.bonds.pairs??={};s.bonds.pairs[[c.aMembers[0],third.id].sort().join('|')]={score:-50,since:G.abs(),history:[],betrayed:false};
+ const x=B.planFor(s,c.id).corners.find(x=>x.id===third.id);
+ assert.ok(x?.refuse,'a bad bond refuses the corner');
+ assert.equal(B.plan(s,c.id,{game:'story',leash:'script',talk:'none',starter:c.aMembers[0],tags:'normal',corner:third.id}).plan.corner,null,'a refused second is not placed in the corner');
+ // The rival stable's corner: attached to tag matches, never someone already in the match.
+ let attached=0,fired=0;
+ for(const seed of [3,11,17,36,43,91,101,202,303,404,505,606]){
+  const b=booked(seed);if(!b.B.pending(b.G.S).some(x=>x.id===b.c.id))continue; // cancelled before its date
+  const T=b.B.start(b.G.S,b.c.id),k=T.M.rivalCorner;
+  if(!k)continue;attached++;
+  if(k.second)assert.ok(!b.c.participants.includes(k.second.id),'the rival second is not one of the four in the match');
+  let n=0;while(!T.done&&n++<2500){b.r.OfficeTagMatch.next(T);if(T.M.decision)b.r.OfficeTagMatch.resolve(T,T.M.decision.options[0].id);}
+  if(T.M.rivalCorner.fired)fired++;
+  const out=b.G.atomicSettlement(()=>b.B.settle(b.G.S,b.c.id));
+  assert.ok(Array.isArray(out.consequences));
+ }
+ assert.ok(attached>0,'rival corners come out for tag matches ('+attached+')');
+ console.log('PASS D4 corner refusals and the rival corner ('+attached+' attached, '+fired+' fired)');
+}

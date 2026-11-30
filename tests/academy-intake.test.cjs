@@ -5,7 +5,12 @@ const assert=require('node:assert/strict'),vm=require('node:vm');
 const {script}=require('./_source.cjs');
 const store=new Map(),root={addEventListener(){}};
 const storage={getItem:k=>store.get(k)||null,setItem:(k,v)=>store.set(k,String(v)),removeItem:k=>store.delete(k)};
-vm.runInNewContext(script.slice(0,script.indexOf('/* THE OFFICE — interface v3')),{window:root,localStorage:storage,JSON,console});
+// A fixed clock and seeded random numbers, as tests/_world.cjs uses: the career seed
+// comes from Date.now(), and about 4% of seeds have an AI stable release the hired
+// rookie at the season's end, which this test does not set out to check.
+let seedState=1;const math=Object.create(Math);math.random=()=>{seedState=(Math.imul(seedState,1664525)+1013904223)>>>0;return seedState/4294967296;};
+const FixedDate=class extends Date{static now(){return 1700000000000;}};
+vm.runInNewContext(script.slice(0,script.indexOf('/* THE OFFICE — interface v3')),{window:root,localStorage:storage,JSON,console,Date:FixedDate,Math:math});
 const {OfficeGame:G,OfficeAcademy:A,OfficePortraits:P,OfficeData:D,OfficeWorldV4:V}=root;
 assert.equal(A.REGISTER.length,120);
 assert.equal(new Set(A.REGISTER.map(w=>w.id)).size,120);
