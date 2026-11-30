@@ -5019,14 +5019,21 @@ function stretchHandover(anim){
 let anim=null,progress=0,playing=false,last=0;
 // The workshop is inspector-only. All mutations are confined to a clone
 // of the composed sequence, never core poses, graph nodes or saved games.
-let editorOriginal=null,editorHistory=[],editorIndex=0;
+let editorOriginal=null,editorHistory=[],editorFuture=[],editorIndex=0,editorExported=null;
 const editorClone=o=>JSON.parse(JSON.stringify(o));
 const editorFields=[['x','Root X',-320,320],['y','Root Y',-140,140],['z','Height',0,100],['rot','Rotation',-720,720],['face','Facing',-1,1],
  ...['Torso','Left shoulder','Left elbow','Right shoulder','Right elbow','Left hip','Left knee','Right hip','Right knee'].map((name,i)=>[i,name,-360,360])];
 const editorOpen=()=>$('poseEditor')?.open;
+function editorDraftState(){
+ if(!anim||!editorOriginal)return 'No clip selected.';
+ const current=JSON.stringify(anim.seq);
+ if(current===JSON.stringify(editorOriginal))return 'Original composed clip.';
+ if(current===editorExported)return 'Draft JSON prepared · copy it before switching clips.';
+ return 'Draft edited · export before switching clips.';
+}
 function editorResetForClip(){
  if(!$('poseEditor'))return;
- editorOriginal=anim?editorClone(anim.seq):null;editorHistory=[];editorIndex=0;
+ editorOriginal=anim?editorClone(anim.seq):null;editorHistory=[];editorFuture=[];editorIndex=0;editorExported=null;
  if(anim)anim.seq=editorClone(anim.seq);
  $('editExportLabel').hidden=true;$('editJSON').value='';
  editorSync();
@@ -5040,7 +5047,9 @@ function editorSync(){
  keys.value=String(editorIndex);
  for(const id of ['editKey','editActor','editExport','editReset'])$(id).disabled=!has;
  $('editPrevious').disabled=!has||editorIndex===0;$('editNext').disabled=!has||editorIndex===seq.length-1;
- $('editUndo').disabled=!editorHistory.length;
+ $('editUndo').disabled=!editorHistory.length;$('editRedo').disabled=!editorFuture.length;
+ $('editFrameBack').disabled=!has;$('editFrameForward').disabled=!has;
+ $('editDraftState').textContent=editorDraftState();
  $('editInsert').disabled=!has||!!anim?.officiating;
  $('editDelete').disabled=!has||!!anim?.officiating||editorIndex===0||editorIndex===seq.length-1||!!seq[editorIndex]?.aerialImpact;
  $('editTime').disabled=$('editDelete').disabled;
@@ -5061,13 +5070,15 @@ function editorSync(){
 }
 function editorRemember(){
  if(!anim)return;
- editorHistory.push({seq:editorClone(anim.seq),index:editorIndex});
+ editorFuture=[];editorHistory.push({seq:editorClone(anim.seq),index:editorIndex});
  if(editorHistory.length>40)editorHistory.shift();
 }
-function editorSeek(){
+function inspectorPauseAt(t){
  if(!anim)return;
- progress=anim.seq[editorIndex].t;playing=false;last=0;$('pause').textContent='Resume';requestDraw();
+ progress=clamp(t);playing=false;last=0;$('pause').textContent='Resume';requestDraw();
 }
+function editorSeek(){if(anim)inspectorPauseAt(anim.seq[editorIndex].t);}
+function editorStep(dir){if(anim)inspectorPauseAt(progress+dir*(1000/30)/Math.max(1,anim.duration));}
 function editorRefresh(seek=false){
  if(!anim)return;
  gripSelections.delete(anim);anim.impacts=impactCues(anim,anim.to);
@@ -5076,9 +5087,11 @@ function editorRefresh(seek=false){
 }
 function wireEditor(){
  if(!$('poseEditor'))return;
- $('poseEditor').addEventListener('toggle',()=>{if(editorOpen()){editorSync();editorSeek();}requestDraw();});
+ $('poseEditor').addEventListener('toggle',()=>{if(editorOpen()){editorSync();inspectorPauseAt(progress);}requestDraw();});
  $('editKey').onchange=()=>{editorIndex=Number($('editKey').value);editorSync();editorSeek();};
- $('editActor').onchange=editorSync;
+ $('editActor').onchange=()=>{editorSync();requestDraw();};
+ $('editFrameBack').onclick=()=>editorStep(-1);
+ $('editFrameForward').onclick=()=>editorStep(1);
  $('editPrevious').onclick=()=>{editorIndex=Math.max(0,editorIndex-1);editorSync();editorSeek();};
  $('editNext').onclick=()=>{editorIndex=Math.min(anim.seq.length-1,editorIndex+1);editorSync();editorSeek();};
  $('editTime').onchange=()=>{
@@ -5096,11 +5109,13 @@ function wireEditor(){
   editorRemember();editorIndex=seq.findIndex(q=>q.t>t);seq.splice(editorIndex,0,p);editorRefresh(true);
  };
  $('editDelete').onclick=()=>{if(!anim||$('editDelete').disabled)return;editorRemember();anim.seq.splice(editorIndex,1);editorIndex=Math.max(0,editorIndex-1);editorRefresh(true);};
- $('editUndo').onclick=()=>{if(!anim||!editorHistory.length)return;const old=editorHistory.pop();anim.seq=old.seq;editorIndex=old.index;editorRefresh(true);};
+ $('editUndo').onclick=()=>{if(!anim||!editorHistory.length)return;editorFuture.push({seq:editorClone(anim.seq),index:editorIndex});const old=editorHistory.pop();anim.seq=old.seq;editorIndex=old.index;editorRefresh(true);};
+ $('editRedo').onclick=()=>{if(!anim||!editorFuture.length)return;editorHistory.push({seq:editorClone(anim.seq),index:editorIndex});const next=editorFuture.pop();anim.seq=next.seq;editorIndex=next.index;editorRefresh(true);};
  $('editReset').onclick=()=>{if(!anim||!editorOriginal)return;editorRemember();anim.seq=editorClone(editorOriginal);editorIndex=0;editorRefresh(true);};
  $('editExport').onclick=()=>{
   if(!anim)return;
   $('editJSON').value=JSON.stringify({format:'office-composed-animation-draft-v1',from:anim.from?.id||null,to:anim.to?.id||null,lead:anim.lead,clip:anim.desc.clip,duration:anim.duration,officiating:anim.officiating||null,seq:anim.seq},null,2);
+  editorExported=JSON.stringify(anim.seq);$('editDraftState').textContent=editorDraftState();
   $('editExportLabel').hidden=false;$('editJSON').focus();$('editJSON').select();
  };
  for(const id of ['editSkeleton','editContact','editRaw'])$(id).onchange=requestDraw;
@@ -5141,13 +5156,31 @@ function select(){requestDraw();const edge=$('mode').value==='edge',from=edge?A[
 }
 function advance(d){const el=$('to');if(!el.options.length)return;el.selectedIndex=(el.selectedIndex+d+el.options.length)%el.options.length;select()}
 if(!live&&!auditOnly){$('filter').oninput=refreshSources;$('mode').onchange=refreshSources;$('from').onchange=refreshTargets;$('to').onchange=select;$('lead').onchange=select;$('prev').onclick=()=>advance(-1);$('next').onclick=()=>advance(1);
-$('play').onclick=()=>{if(anim){progress=0;playing=true;last=0;$('pause').textContent='Pause';requestDraw();}};$('pause').onclick=()=>{if(!anim)return;if(!playing&&progress>=1)progress=0;playing=!playing;last=0;$('pause').textContent=playing?'Pause':'Resume';requestDraw();};$('scrub').oninput=()=>{playing=false;progress=Number($('scrub').value)/1000;last=0;requestDraw();};
+$('play').onclick=()=>{if(anim){progress=0;playing=true;last=0;$('pause').textContent='Pause';requestDraw();}};$('pause').onclick=()=>{if(!anim)return;if(!playing&&progress>=1)progress=0;playing=!playing;last=0;$('pause').textContent=playing?'Pause':'Resume';requestDraw();};$('scrub').oninput=()=>inspectorPauseAt(Number($('scrub').value)/1000);
+}
+function showAuditReview(items){
+ const list=$('auditReview');if(!list)return;
+ list.replaceChildren();
+ if(!items.length){list.textContent='No sampled edge exceeded the 2 px review threshold.';return;}
+ for(const item of items){
+  const btn=document.createElement('button');btn.type='button';
+  btn.textContent=title(A[item.from])+' → '+title(A[item.to])+' · '+item.residual.toFixed(1)+' px at '+Math.round(item.t*100)+'%';
+  btn.title=item.from+' → '+item.to+' · '+item.contact;
+  btn.onclick=()=>{
+   if(anim&&editorOriginal&&JSON.stringify(anim.seq)!==JSON.stringify(editorOriginal)&&JSON.stringify(anim.seq)!==editorExported){$('auditNotice').textContent='Export or reset the current draft before opening another edge.';return;}
+   $('auditNotice').textContent='Showing the sampled baseline frame (not a live-match outcome).';
+   $('filter').value='';$('mode').value='edge';$('lead').value='w';refreshSources();
+   $('from').value=item.from;refreshTargets();$('to').value=item.to;select();
+   $('poseEditor').open=true;inspectorPauseAt(item.t);
+   $('scrub').focus();$('arena').scrollIntoView({block:'nearest'});
+  };list.append(btn);
+ }
 }
 function* auditSteps(){
  let custom=0,shared=0,edges=0,covered=0,invalid=0,contactSamples=0,contactReview=0,rawReview=0,contactEdges=0,maxShift=0,missing=[];
- const contactBreakdown={};
- for(const n of nodes){const d=descriptor(n),clip=build(null,n);if(clip){if(d.custom)custom++;else shared++;}else missing.push(n.id);for(const [id] of n.next){edges++;const b=build(n,A[id]);if(!b)continue;covered++;let edgeReview=false;for(const t of [0,.25,.5,.75,1]){const f=at(b,t);if([f.a,f.d].some(r=>![r.x,r.y,r.z,r.rot,...r.angles].every(Number.isFinite)))invalid++;const resolved=resolveFrame(f,b.desc.clip);if([resolved.a,resolved.d].some(sk=>![sk.hip,sk.shoulder,sk.head,...sk.arms.flat(),...sk.legs.flat()].every(p=>Number.isFinite(p.x)&&Number.isFinite(p.y))))invalid++;if(f.contact){contactSamples++;const category=(f.contact==='strike'?'strike':'grip')+((f.strength??1)>.85?'Engaged':'Transition'),group=contactBreakdown[category]||(contactBreakdown[category]={samples:0,review:0});group.samples++;if(resolved.residual>2)group.review++;if(resolved.raw>2)rawReview++;maxShift=Math.max(maxShift,resolved.shift);if(resolved.residual>2){contactReview++;edgeReview=true;}}}if(edgeReview)contactEdges++;}yield;}
- if(!auditOnly){$('nodeCount').textContent=nodes.length;$('edgeCount').textContent=edges;$('customCount').textContent=custom;$('sharedCount').textContent=shared;$('coveredCount').textContent=covered;$('missingCount').textContent=edges-covered;
+ const contactBreakdown={},reviewItems=[];
+ for(const n of nodes){const d=descriptor(n),clip=build(null,n);if(clip){if(d.custom)custom++;else shared++;}else missing.push(n.id);for(const [id] of n.next){edges++;const b=build(n,A[id]);if(!b)continue;covered++;let edgeReview=false,worst=null;for(const t of [0,.25,.5,.75,1]){const f=at(b,t);if([f.a,f.d].some(r=>![r.x,r.y,r.z,r.rot,...r.angles].every(Number.isFinite)))invalid++;const resolved=resolveFrame(f,b.desc.clip);if([resolved.a,resolved.d].some(sk=>![sk.hip,sk.shoulder,sk.head,...sk.arms.flat(),...sk.legs.flat()].every(p=>Number.isFinite(p.x)&&Number.isFinite(p.y))))invalid++;if(f.contact){contactSamples++;const category=(f.contact==='strike'?'strike':'grip')+((f.strength??1)>.85?'Engaged':'Transition'),group=contactBreakdown[category]||(contactBreakdown[category]={samples:0,review:0});group.samples++;if(resolved.residual>2)group.review++;if(resolved.raw>2)rawReview++;maxShift=Math.max(maxShift,resolved.shift);if(resolved.residual>2){contactReview++;edgeReview=true;if(!auditOnly&&(!worst||resolved.residual>worst.residual))worst={from:n.id,to:id,t,residual:resolved.residual,contact:f.contact};}}}if(edgeReview)contactEdges++;if(worst){reviewItems.push(worst);reviewItems.sort((a,b)=>b.residual-a.residual);if(reviewItems.length>12)reviewItems.pop();}}yield;}
+ if(!auditOnly){showAuditReview(reviewItems);$('nodeCount').textContent=nodes.length;$('edgeCount').textContent=edges;$('customCount').textContent=custom;$('sharedCount').textContent=shared;$('coveredCount').textContent=covered;$('missingCount').textContent=edges-covered;
  $('coverageText').textContent=custom+' custom-node mappings, '+shared+' shared-node mappings. '+covered+' of '+edges+' authored edges compose a clip. '+invalid+' non-finite sampled poses. '+contactReview+' of '+contactSamples+' sampled contact poses exceed 2 px after bounded correction (before correction: '+rawReview+'; '+contactEdges+' edges need review). '+(missing.length?'Unmapped nodes: '+missing.join(', '):'No unmapped graph nodes.')+' Visual quality is not assessed by this check.';}
  return{nodes:nodes.length,edges,custom,shared,covered,invalid,contactSamples,contactReview,rawReview,contactEdges,maxShift,missing,contactBreakdown};
 }
