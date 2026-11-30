@@ -4282,6 +4282,13 @@ function presentationFrame(x,y,pose,face,step=0,z=0,gait=null,stature){
  const gesture=Math.max(0,Math.min(1,gait?.gesture??1)),wave=Math.sin(gesture*Math.PI*4);
  const arm=(i,a,b)=>{r.angles[i]=a;r.angles[i+1]=b;};
  switch(pose){
+  // Transport stunts use the same articulated wrestler, not a replacement sprite.
+  case 'scooterRide':r.angles[0]=-4;arm(1,-18,-10);arm(3,112,-28);r.angles[5]=-7;r.angles[6]=7;r.angles[7]=8;r.angles[8]=-8;break;
+  case 'bikeRide':r.angles[0]=9;arm(1,-93,8);arm(3,93,-8);r.angles[5]=-17;r.angles[6]=22;r.angles[7]=28;r.angles[8]=-24;break;
+  case 'palletRide':r.angles[0]=8;arm(1,-100,-12);arm(3,100,12);r.angles[5]=-22;r.angles[6]=25;r.angles[7]=18;r.angles[8]=-22;break;
+  case 'ponyRide':r.angles[0]=5;arm(1,75,-30);arm(3,80,-30);r.angles[5]=-40;r.angles[6]=48;r.angles[7]=40;r.angles[8]=-48;break;
+  case 'litterRide':r.angles[0]=-10;arm(1,-18,-65);arm(3,142,-12);r.angles[5]=75;r.angles[6]=-75;r.angles[7]=82;r.angles[8]=-82;break;
+  case 'transportPush':r.angles[0]=15;arm(1,65,-12);arm(3,75,-18);break;
   case 'offer':arm(3,87,0);arm(1,-12,-8);break;
   case 'raisehand':arm(3,156,-6);break;
   case 'clap':arm(1,48+wave*13,35);arm(3,105-wave*13,-34);break;
