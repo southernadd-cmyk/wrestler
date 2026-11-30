@@ -3030,6 +3030,36 @@ function landingSpring(age,life,delay=0){
  if(p<.55)return 1.35*Math.exp(-1.3*p)*Math.sin(Math.PI*p/.55)**2;
  return -.18*Math.sin(Math.PI*(p-.55)/.45)**2;
 }
+// Acute selling follows the actual landed move, not the most damaged
+// body part from the match condition snapshot. Unknown attacks retain the
+// generic reaction rather than guessing a target.
+function acuteSellRegion(anim,c){
+ const id=String(anim.to?.counterOf||anim.to?.id||anim.desc?.clip||'').toLowerCase();
+ if(/leg_kick|knee_stomp|ankle_stomp|calf_kick|thigh_kick|leg_stomp|dragon_screw|shin_kick/.test(id))return 'leg';
+ if(/arm_stomp|arm_elbow|arm_kick|shoulder_stomp|wrist_stomp|armbreaker/.test(id))return 'arm';
+ if(/back_rake|lower_back|backbreaker/.test(id))return 'back';
+ if(/body_shot|body_kick|gut|rib|abdominal|atomic_drop|chop|corner_shoulders|shoulder_thrust|spear/.test(id))return 'body';
+ if(/headbutt|superkick|jaw|face|enzuigiri|neckbreaker|ddt|piledriver|brainbuster|uppercut|forearm|elbow|lariat|clothesline|open_slap|big_boot|head_kick/.test(id))return 'head';
+ return c.kind==='landing'?'back':'general';
+}
+// A finite secondary balance check follows a heavier standing impact.
+// Keep the root trajectory and cue timestamps; the knees and free arms
+// sell loss and recovery of balance, not an uncommanded travelling step.
+function staggerSell(r,age,life,power,edge,region,condition){
+ if(!standingPlant(r)||power<.5)return;
+ const u=age/life;
+ if(u<=.16||u>=1)return;
+ const t=(u-.16)/.84,amount=Math.sin(Math.PI*t)**2*power*edge;
+ const sway=Math.sin(2*Math.PI*t)*amount;
+ const leg=region==='leg',sign=condition?.region==='leg'&&condition.side===1?-1:1;
+ const bend=(leg?18:11)*amount;
+ r.angles[0]+=sway*(leg?7:5)*sign;
+ r.angles[5]-=bend*.4*(leg&&sign<0?.55:1);
+ r.angles[6]+=bend*(leg&&sign<0?.55:1);
+ r.angles[7]+=bend*.4*(leg&&sign>0?.55:1);
+ r.angles[8]-=bend*(leg&&sign>0?.55:1);
+ r.angles[1]-=5*sway;r.angles[3]-=5*sway;
+}
 function applyReaction(anim,f,t){
  // A locked grip, pin or airborne pose is never changed by selling.
  if(f.contact||anim.officiating)return f;
@@ -3040,7 +3070,8 @@ function applyReaction(anim,f,t){
  }
  for(const c of anim.impacts||[]){
   const q=sellingProfile(condition?.[c.victim]),age=(t-c.t)*anim.duration;
-  const extra=q?Math.min(.65,q.fatigue*.35+q.hurt*.3):0,life=380*(1+extra);
+  const region=acuteSellRegion(anim,c),extra=q?Math.min(.65,q.fatigue*.35+q.hurt*.3):0;
+  const life=(c.kind==='strike'&&c.power>=.5?490:380)*(1+extra);
   if(age<0||age>life)continue;
   const r=f[c.victim],envelope=Math.sin(Math.PI*clamp(age/life))*c.power*edge*(1+extra*.35);
   if(c.kind==='landing'&&r.z<2&&Math.abs(r.angles[0])>=48){
@@ -3052,7 +3083,21 @@ function applyReaction(anim,f,t){
    r.angles[1]-=13*arms;r.angles[3]+=13*arms;
    r.angles[2]+=7*arms;r.angles[4]-=7*arms;
   }else if(c.kind==='strike'&&r.z<2&&Math.abs(r.angles[0])<75){
-   r.angles[0]+=13*envelope;r.angles[1]-=15*envelope;r.angles[3]+=15*envelope;
+   // Head blows rock the head/upper body back; body blows fold the
+   // torso; limb strikes favour protective movement over generic recoil.
+   const upright=standingPlant(r),bend=region==='body'?23:region==='head'?-13:region==='back'?17:region==='leg'?9:13;
+   r.angles[0]+= (upright?bend:13)*envelope;
+   r.angles[1]-=(region==='body'?8:15)*envelope;r.angles[3]+=(region==='body'?8:15)*envelope;
+   if(upright){
+    staggerSell(r,age,life,c.power,edge,region,q);
+    if(region!=='general'){
+     const side=q?.region===region?q.side:0;
+     // A delayed protective clutch follows recoil, even for a fresh
+     // wrestler. No new injury or damage is written to the match.
+     const guard=Math.sin(Math.PI*clamp((age/life-.18)/.82))**2*c.power*edge;
+     clutchPose(r,{region,side},guard*.68);
+    }
+   }
    if(q&&extra>0&&Math.abs(r.rot)<25&&Math.abs(r.angles[0])<37){
     // A stagger is expressed through stance and torso, not by dragging
     // the wrestler across the mat or changing the move's endpoint.
@@ -3073,10 +3118,20 @@ function sellRecovery(anim,f,a,b,r,lag){
  for(const side of ['a','d']){
   const from=a[side],to=b[side],q=sellingProfile(anim.condition[side]);
   if(!q||!downPose(from)||to.z>0.5||Math.abs(to.angles[0])>=37||Math.abs(to.rot)>=25||arenaZone(from)!==arenaZone(to))continue;
-  const delay=Math.min(.22,.13*q.fatigue+.1*q.hurt);
+  const delay=Math.min(.28,.13*q.fatigue+.1*q.hurt+(q.region==='leg'||q.region==='back'?.055*q.hurt:0));
   if(delay<=0)continue;
   const slow=clamp(r-delay*Math.sin(Math.PI*r)**2);
-  f[side].angles=interpStaggered(from,to,slow,lag).angles;
+  const pose=f[side];pose.angles=interpStaggered(from,to,slow,lag).angles;
+  // Late recovery: protect a damaged limb as the wrestler finds their
+  // feet. Vanish exactly at the destination so the next move can begin.
+  const guard=ease(clamp((r-.55)/.25))*Math.sin(Math.PI*r)**2*q.hurt;
+  if(guard>0&&Math.abs(pose.angles[0])<35&&Math.abs(pose.rot)<15&&pose.z<.5){
+   if(q.region==='leg'||q.region==='back'){
+    pose.angles[5]-=5*guard;pose.angles[6]+=9*guard;
+    pose.angles[7]+=5*guard;pose.angles[8]-=9*guard;
+   }
+   if(q.region!=='general')clutchPose(pose,q,guard*.75);
+  }
  }
 }
 // Overlapping action: hips and legs lead each key, the torso follows, then
