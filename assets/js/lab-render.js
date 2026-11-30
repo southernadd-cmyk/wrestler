@@ -4329,6 +4329,14 @@ function presentationFrame(x,y,pose,face,step=0,z=0,gait=null,stature){
   case 'coatStuck':r.angles[0]=12;arm(1,62,34);arm(3,98,-34);break;
   case 'salute':arm(3,150,-50);arm(1,-10,-5);break;
   case 'waistbandFix':r.angles[0]=15;arm(1,-20,-48);arm(3,20,48);r.angles[5]=-15;r.angles[7]=15;break;
+  case 'propCarry':arm(3,35,-30);arm(1,-15,-8);break;
+  case 'propSpeak':arm(3,145,-64);arm(1,-10,-15);break;
+  case 'propListen':arm(3,160,-45);arm(1,-15,-8);r.angles[0]=-7;break;
+  case 'propSearch':r.angles[0]=22;arm(1,-57,-24);arm(3,70,-25);break;
+  case 'propRead':r.angles[0]=12;arm(1,62,42);arm(3,64,-42);break;
+  case 'propTear':r.angles[0]=6;arm(1,-65-wave*18,-30);arm(3,65+wave*18,30);break;
+  case 'propScatter':arm(1,-150,-12);arm(3,150,12);break;
+  case 'propDrink':r.angles[0]=-8;arm(1,36,-30);arm(3,152,-60);r.angles[5]=-58;r.angles[7]=58;r.angles[6]=75;r.angles[8]=-75;break;
   case 'offer':arm(3,87,0);arm(1,-12,-8);break;
   case 'raisehand':arm(3,156,-6);break;
   case 'clap':arm(1,48+wave*13,35);arm(3,105-wave*13,-34);break;
