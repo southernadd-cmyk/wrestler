@@ -62,10 +62,13 @@
    const held=C.title(s,pid),title=!!held&&(held.holder===id||rival.champion&&titleReady);
    const roll=hash([s.careerSeed,'tag-offer',when,pid,id,rival.id].join('|'));
    const win=row.score>=rival.score||roll%100>=48;
+   // The same booked finishes and proportions as a singles offer, from the offer's own seed:
+   // a win is clean or dirty (55:45), a loss protected or clean (50:50).
+   const style=Math.floor(roll/100)%100,finish=win?(style<55?'win_clean':'win_dirty'):(style<50?'lose_protected':'lose_clean');
    const purse=Math.round((150+p.reach*3+Math.min(220,own.record.matches*20)+(title?180:0))/10)*10;
    out.push({key:[when,pid,id,rival.id].join(':'),pid,week:when,a:id,b:rival.id,aName:own.name,bName:rival.name,
     aMembers:own.members.slice(),bMembers:rival.members.slice(),participants:[...own.members,...rival.members],
-    winner:win?id:rival.id,finish:win?'win_clean':'lose_clean',title,minutes:title?14:10,slot:title?'main':row.slot,purse,seed:roll});
+    winner:win?id:rival.id,finish,title,minutes:title?14:10,slot:title?'main':row.slot,purse,seed:roll});
   }
   return out;
  }

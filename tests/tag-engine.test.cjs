@@ -74,3 +74,40 @@ function run(r,T){let n=0;while(!T.done&&n++<2000){r.OfficeTagMatch.next(T);if(T
  assert.equal(leashFor(90),'script','one big ego keeps the team on the script');
  console.log('PASS C3 tag matches use the shared default plan: style from the starter, free leash only when both partners earn it');
 }
+
+// C4: tag bookings use the singles finish catalogue, and DQs never move the belts.
+{
+ const counts={};
+ for(const seed of [3,11,17,36,43,91,901,4242,5150,7712,9301,1234,777,2024,31337,6]){
+  const r=boot(seed),G=r.OfficeGame,B=r.OfficeTagBookings;
+  if(G.sign('kit')||G.sign('sol'))continue;
+  const t=r.OfficeTagTeams.create(G.S,'kit','sol','Our Pair').team;
+  for(const o of B.offers(G.S,t.id)){
+   counts[o.finish]=(counts[o.finish]||0)+1;
+   assert.equal(!!r.OfficeData.FINISHES[o.finish].win,o.winner===t.id,'the booked finish agrees with the booked winner');
+  }
+ }
+ for(const f of ['win_clean','win_dirty','lose_protected','lose_clean'])assert.ok(counts[f]>0,'tag offers include '+f+' ('+JSON.stringify(counts)+')');
+ for(const [finish,side] of [['win_dq','w'],['lose_dq','f'],['win_dirty','w']]){
+  let seen=0;
+  for(const seed of [3,11,36,901]){
+   const r=boot(),fx={...fixture(r,seed),finish},T=run(r,r.OfficeTagMatch.create(fx));
+   if(T.final.outcome!=='booked')continue;seen++;
+   assert.equal(T.final.winnerSide,side,finish+' gives the booked side the win at seed '+seed);
+   if(finish.endsWith('_dq'))assert.equal(T.final.finish,'dq',finish+' is read as a disqualification at seed '+seed);
+   else{assert.ok(['pinfall','submission'].includes(T.final.finish));assert.ok(Object.values(T.final.legalAtBell).includes(T.final.scorer),'a legal wrestler scores the dirty win');}
+  }
+  assert.ok(seen>0,finish+' delivered as booked at least once');
+ }
+ // A disqualification in a tag title match retains the belts, as in singles.
+ {
+  const r=boot(43),G=r.OfficeGame,C=r.OfficeTagCircuit,s=G.S,pid=C.PROMOTIONS[0],held=C.title(s,pid);
+  assert.ok(held,'a tag champion exists');
+  const champ=s.tagTeams.teams.find(t=>t.id===held.holder),rival=s.tagTeams.teams.find(t=>t.id!==champ.id&&t.owner!==champ.owner&&C.rank(s,pid).some(x=>x.id===t.id));
+  const m={id:'dq-test',pid,week:G.abs(),a:rival.id,b:champ.id,aMembers:rival.members.slice(),bMembers:champ.members.slice(),participants:[...rival.members,...champ.members],title:true,winner:rival.id,finish:'dq',minutes:12,slot:'main'};
+  const res=C.record(s,m,{stars:3,condition:{}});
+  assert.equal(res.titleChanged,false,'a DQ win does not transfer the tag titles');
+  assert.equal(C.title(s,pid).holder,champ.id);
+ }
+ console.log('PASS C4 tag finishes: clean, dirty, protected and booked DQ finishes; DQ never moves the belts '+JSON.stringify(counts));
+}
