@@ -44,6 +44,9 @@
   const s=root.OfficeGame.S;if(!s)return;
   const f=form.elements,result=form.dataset.ttForm==='create'?
    T.create(s,f.first.value,f.second.value,f.teamName.value):T.rename(s,form.dataset.team,f.teamName.value);
+  // A new partnership gets a first look from the tag promoters, as a team would on
+  // arrival; later offers come in the normal weekly round.
+  if(form.dataset.ttForm==='create'&&result?.team)root.OfficeTagBookings?.makeOffers(s,root.OfficeGame.rand,{only:result.team.id});
   complete(result,form.dataset.ttForm==='create'?'Partnership formed.':'Team name updated.');
  });
  document.addEventListener('click',e=>{

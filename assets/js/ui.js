@@ -941,6 +941,8 @@ function renderOffers(){
  const list=!s.roster.length?`<div class="empty">You need someone under contract before you can take bookings.<br><button class="btn sm" data-go="scouting">Free agents</button></div>`
   :offers.length?`<div class="well"><table class="grid"><thead><tr><th>Show</th><th>Promoter</th><th>Match</th><th>Slot and finish</th><th class="n">Purse</th></tr></thead><tbody>${rows}</tbody></table></div>`
   :`<div class="empty">No offers left this week. Press Continue to move on.</div>`;
+ // Tag teams get offers in the same weekly round; they are listed here with the singles offers.
+ const tagOffers=window.OfficeTagMatchUI?.offersSection(s)||'';
  let detail='<div class="empty">Select an offer.</div>';
  const o=offers.find(x=>x.id===selOffer);
  if(o&&s.roster.length){
@@ -961,7 +963,7 @@ function renderOffers(){
  }).join(''):'';
  paint('s-offers'+phonePane(route.id,o?.id),
   win('Bookings this week',ledger,{area:'ledger',h:'h3',cls:'quiet phone-overview',body:'tight'})+
-  win('Offers',phoneList(list,cards),{area:'list',keep:'offers',cls:'phone-master',note:'Promoters decide the finish. You can haggle the terms.'})+
+  win('Offers',phoneList(list,cards)+tagOffers,{area:'list',keep:'offers',cls:'phone-master',note:'Promoters decide the finish. You can haggle the terms.'})+
   win('Offer',detail,{area:'detail',h:'h3',keep:'offer',cls:'phone-inspector',actions:phoneBack('offers','Offers')})
  );
 }

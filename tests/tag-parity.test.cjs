@@ -5,16 +5,19 @@
 const assert=require('node:assert/strict');
 const {engine,check}=require('./_world.cjs');
 const json=x=>JSON.parse(JSON.stringify(x));
+// Tag offers come in the weekly round; a new team gets a first look on forming.
+function firstOffer(r,s,id){const B=r.OfficeTagBookings;for(let i=0;i<10;i++){B.makeOffers(s,r.OfficeGame.rand,{only:id});const o=B.offers(s,id)[0];if(o)return o;}return null;}
+function reach(G,week){while(G.abs()<week)G.endWeek();}
 function boot(seed){const {root:r}=engine(seed,null,{features:{tagTeams:true}});r.OfficeGame.fresh();r.OfficeGame.S.cash=100000;return r;}
 function run(r,T){let n=0;while(!T.done&&n++<1500){r.OfficeTagMatch.next(T);if(T.M.decision)r.OfficeTagMatch.resolve(T,T.M.decision.options[0].id);}return T;}
 
 function playTag(seed){
  const r=boot(seed),G=r.OfficeGame,B=r.OfficeTagBookings;
  assert.equal(G.sign('kit'),null);assert.equal(G.sign('sol'),null);
- const t=r.OfficeTagTeams.create(G.S,'kit','sol','Our Pair').team,offer=B.offers(G.S,t.id)[0];
+ const t=r.OfficeTagTeams.create(G.S,'kit','sol','Our Pair').team,offer=firstOffer(r,G.S,t.id);
  assert.ok(offer,'a tag offer exists at seed '+seed);
  const c=B.book(G.S,offer.key).booking;
- G.endWeek();
+ reach(G,c.week);
  const live=run(r,B.start(G.S,c.id));
  return {r,G,B,c,live};
 }

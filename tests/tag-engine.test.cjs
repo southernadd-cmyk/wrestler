@@ -3,6 +3,9 @@
 const assert=require('node:assert/strict');
 const {engine}=require('./_world.cjs');
 const json=x=>JSON.parse(JSON.stringify(x));
+// Tag offers come in the weekly round; a new team gets a first look on forming.
+function firstOffer(r,s,id){const B=r.OfficeTagBookings;for(let i=0;i<10;i++){B.makeOffers(s,r.OfficeGame.rand,{only:id});const o=B.offers(s,id)[0];if(o)return o;}return null;}
+function reach(G,week){while(G.abs()<week)G.endWeek();}
 function boot(seed=43){const {root:r}=engine(seed,null,{features:{tagTeams:true}});r.OfficeGame.fresh();r.OfficeGame.S.cash=100000;return r;}
 function fixture(r,seed){
  const s=r.OfficeGame.S,[a,b]=s.tagTeams.teams;
@@ -64,8 +67,8 @@ function run(r,T){let n=0;while(!T.done&&n++<2000){r.OfficeTagMatch.next(T);if(T
   assert.equal(G.sign('kit'),null);assert.equal(G.sign('sol'),null);
   for(const id of ['kit','sol']){const w=G.W(id);w.psych=80;w.ego=50;}
   G.W('kit').ego=kitEgo;
-  const t=r.OfficeTagTeams.create(G.S,'kit','sol','Our Pair').team,o=B.offers(G.S,t.id)[0],c=B.book(G.S,o.key).booking;
-  G.endWeek();const T=B.start(G.S,c.id),starter=G.W(c.aMembers[0]);
+  const t=r.OfficeTagTeams.create(G.S,'kit','sol','Our Pair').team,o=firstOffer(r,G.S,t.id),c=B.book(G.S,o.key).booking;
+  reach(G,c.week);const T=B.start(G.S,c.id),starter=G.W(c.aMembers[0]);
   assert.equal(T.M.planId,r.OfficeData.STYLE_PLAN[starter.style],'style plan follows the starting wrestler');
   assert.deepEqual(JSON.parse(JSON.stringify(G.defaultPlan([starter]))).game,T.M.planId);
   return T.M.leash;
@@ -82,6 +85,7 @@ function run(r,T){let n=0;while(!T.done&&n++<2000){r.OfficeTagMatch.next(T);if(T
   const r=boot(seed),G=r.OfficeGame,B=r.OfficeTagBookings;
   if(G.sign('kit')||G.sign('sol'))continue;
   const t=r.OfficeTagTeams.create(G.S,'kit','sol','Our Pair').team;
+  firstOffer(r,G.S,t.id);
   for(const o of B.offers(G.S,t.id)){
    counts[o.finish]=(counts[o.finish]||0)+1;
    assert.equal(!!r.OfficeData.FINISHES[o.finish].win,o.winner===t.id,'the booked finish agrees with the booked winner');

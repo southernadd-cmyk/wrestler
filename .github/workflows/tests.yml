@@ -74,6 +74,7 @@ jobs:
             add tests/tag-match.test.cjs
             add tests/tag-parity.test.cjs
             add tests/tag-engine.test.cjs
+            add tests/tag-offers.test.cjs
           }
           if [[ "$EVENT_NAME" == "workflow_dispatch" || "$EVENT_NAME" == "schedule" || "$REF_TYPE" == "tag" || "$FULL_REFACTOR" == "true" ]]; then
             echo "mode=full" >> "$GITHUB_OUTPUT"
