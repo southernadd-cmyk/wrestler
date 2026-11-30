@@ -1560,7 +1560,7 @@ function backdrop(now,mood=null,env=null){
  faceRect(410,50,560,142,'#59515a');worldLine(410,50,410,142,'#939099',2);worldLine(560,50,560,142,'#939099',2);
  label(v.venue,240,42,v.light,8);
 
- if(mode==='entrance'&&!skipEntrance&&['w','f'].some(side=>M?.entranceProps?.[side]?.kind==='carpet'&&world[side].visible)){faceRect(467,50,501,142,'#8b3944');faceRect(235,105,484,122,'#8b3944');faceRect(235,115,265,385,'#8b3944');}
+ if(mode==='entrance'&&!skipEntrance&&['w','f'].some(side=>M?.entranceProps?.[side]?.kind==='carpet'&&world[side].visible)){const short=['w','f'].some(side=>M?.entranceScripts?.[side]?.kind==='carpet'&&M.entranceScripts[side].ok===false&&world[side].visible);faceRect(467,50,501,142,'#8b3944');faceRect(235,105,484,122,'#8b3944');faceRect(235,115,265,short?290:385,'#8b3944');}
  // Venue-specific seating retains the reach/heat/feud/slot attendance formula.
  const entrant=mode==='entrance'&&litEntrant&&world[litEntrant],stunt=entrant&&M?.entranceScripts?.[litEntrant],progress=entrant?.entranceTrack?Math.max(0,Math.min(1,(now-entrant.start)/entrant.duration)):0;
  const evacuating=stunt?.kind==='smoke'&&stunt.ok===false&&!skipEntrance&&progress>.32&&progress<.65;
@@ -1780,6 +1780,7 @@ function entranceObject(k,x,y,ok=true,phase=0){
   sign(k==='jury'?'GUILTY':k==='scorecards'?(ok===false?'BUS 42':'9.5'):k==='notice'?'SEIZED':k==='hymn'?(ok===false?'104':'12'):k==='flipchart'?(ok===false?'QUIZ':'PLAN'):ok===false?'THANKS':'READY',k==='notice'?'#da6a61':paper);if(k==='flipchart'||k==='hymn'){line(x-5,y,x-8,y+10,metal,2);line(x+5,y,x+8,y+10,metal,2);}break;
  case 'stop_go':ellipse(x,y-7,7,7,ok===false?'#bd4149':phase<.35?'#bd4149':'#48905d');label(ok===false||phase<.35?'STOP':'GO',x,y-5,'#f5eee0',5);rect(x-1,y,2,12,metal);break;
  case 'clay_belt':rect(x-12,y-3,24,6,'#875c48');ellipse(x,y,5,5,gold);if(ok===false)line(x-1,y-5,x+1,y+5,dark,2);break;
+ case 'cushion':ellipse(x,y-2,8,4,'#583b55');ellipse(x,y-3,7,3,'#80536e');break;
  case 'stone':ellipse(x,y-7,9,9,'#74787d');ellipse(x-2,y-10,5,4,'#a1a2a0');break;
  case 'masks':case 'badger':ellipse(x,y-4,6,5,k==='badger'?'#dedede':'#ad3c4c');rect(x-4,y-6,8,3,dark);rect(x-3,y-5,2,1,paper);rect(x+1,y-5,2,1,paper);break;
  case 'stickers':case 'flapjacks':case 'shirts':rect(x-7,y-4,14,7,k==='flapjacks'?'#c18a55':paper);for(let i=0;i<3;i++)rect(x-5+i*4,y-4,3,3,k==='flapjacks'?'#99643e':'#7d5770');break;
@@ -2159,7 +2160,7 @@ function paintRemainingEntrance(a,frame,q,p){
   else if(!ok&&k==='hod'&&p<.96){const v=helper(265,388,'kneel',1);entranceObject(k,sx-10,sy+2,false,p);for(let i=0;i<3;i++)rect(v.x+i*5,v.y+3,4,3,'#aa715d');}
  }else if(k==='scales'){
   const [x,y]=point(250,245);entranceObject(k,x,y,ok,p);rect(x-6,y-6,12,4,'#333941');
-  if(p>.47&&p<.75)label(ok?'126':p<.56?'0':'ERR',x,y-3,'#e1e5d5',5);
+  if(p>.47&&p<.75){const kg=a.look?.physique?.kg;label(ok?(Number.isFinite(kg)?String(Math.round(kg)):'KG'):p<.56?'0':'ERR',x,y-3,'#e1e5d5',5);}
  }else if(k==='flipchart'){
   const [x,y]=point(265,379);entranceObject(k,x,y,ok,p);
   if(p<.78)rect(x-10,y-14,20,12,'#65636c');else textSign(x,y-3,ok?'PLAN':'QUIZ 9');
@@ -2276,11 +2277,11 @@ function paintPersistentEntranceProps(){
  for(const side of ['w','f']){
   const q=M.entranceProps?.[side];if(!q?.persist||q.kind==='badger'||(mode==='entrance'&&(!world[side].visible||world[side].walk||world[side].entranceTrack)))continue;
   if(q.kind==='pigeon'){entranceObject('pigeon',290,15,q.ok);continue;}
-  const p=side==='w'?point(265,379):point(710,311);
+  const p=['stone','timer'].includes(q.kind)?point(280,388,5):q.kind==='flipchart'?point(265,379):side==='w'?point(265,379):point(710,311);
   if(q.kind==='dog')entranceObject('dog',p[0]-12,p[1]+8,q.ok);
   else if(q.kind==='cushion'){const corner=side==='w'?point(687,156,5):point(280,156,5);ellipse(corner[0],corner[1],8,3,'#80536e');}
   else if(q.kind==='notice'){const corner=side==='w'?point(687,156,18):point(280,156,18);entranceObject('notice',corner[0],corner[1],q.ok);}
-  else entranceObject(q.kind,p[0],p[1],q.ok);
+  else entranceObject(q.kind,p[0],p[1],M.entranceScripts?.[side]?.ok??q.ok);
  }
 }
 // Draw real belt art at logical TV scale with a readable pixel-art fallback.
