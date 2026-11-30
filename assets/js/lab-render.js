@@ -3034,7 +3034,9 @@ function landingSpring(age,life,delay=0){
 // body part from the match condition snapshot. Unknown attacks retain the
 // generic reaction rather than guessing a target.
 function acuteSellRegion(anim,c){
- const id=String(anim.to?.counterOf||anim.to?.id||anim.desc?.clip||'').toLowerCase();
+ // A counter may land a different attack than the attempted move.
+ const id=String(anim.to?.id||anim.desc?.clip||'').toLowerCase();
+ if(anim.to?.counterOf)return c.kind==='landing'?'back':'general';
  if(/leg_kick|knee_stomp|ankle_stomp|calf_kick|thigh_kick|leg_stomp|dragon_screw|shin_kick/.test(id))return 'leg';
  if(/arm_stomp|arm_elbow|arm_kick|shoulder_stomp|wrist_stomp|armbreaker/.test(id))return 'arm';
  if(/back_rake|lower_back|backbreaker/.test(id))return 'back';
