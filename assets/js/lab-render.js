@@ -2838,11 +2838,15 @@ function topChoreo(anim,event=null,lead=anim.lead){
     Ff(.76,crash,perch('climbStep',true,5),'','Attacker crashes on canvas','d',{kind:'landing',victim:'a',power}),
     Ff(1,recover,guard,'','Defender regains control','d')];duration=1900;
   }else{
-   const lift=pointBetween(q,landingD,.25,flip,35,spin*.3,-face),mid=pointBetween(p,landing,.42,load,30,spin*.38);
+   // Delay the lifted wrestler's inward travel until the lifter leaves
+   // the turnbuckle. Keep the pair together without shifting the planted
+   // wrestler off the corner or extending the global contact solver.
+   const [loadTravel,loadHeight,flightTravel,flightHeight]=({sp_avalanche_german:[.18,32,.50,32],sp_hurricanrana:[.14,35,.55,35],sp_powerbomb:[.06,35,.55,38],sp_spider:[.18,29,.55,38],sp_super_ddt:[.14,26,.55,32],sp_super_arm_drag:[.22,35,.50,38]})[id]||[.25,35,.55,38];
+   const lift=pointBetween(q,landingD,loadTravel,flip,loadHeight,spin*.3,-face),mid=pointBetween(p,landing,.42,load,30,spin*.38);
    const loaded=perch(load);if(id==='sp_superplex'){const v=contactPolish2.super;loaded.angles[0]=v[0];lift.x+=face*v[1];lift.y+=v[2];}if(id==='sp_super_arm_drag'){const v=contactPolish2.arm;loaded.angles[0]=v[0];lift.x+=face*v[1];lift.y+=v[2];}
    seq=[Ff(.16,p,q,grip,'Secure grip on turnbuckle'),
     Ff(.34,loaded,lift,grip,'Load elevated opponent'),
-    Ff(.55,mid,pointBetween(q,landingD,.55,flip,38,spin*.7,-face),grip,'Both leave turnbuckle'),
+    Ff(.55,mid,pointBetween(q,landingD,flightTravel,flip,flightHeight,spin*.7,-face),grip,'Both leave turnbuckle'),
     Ff(.71,pointBetween(p,landing,.83,land,13,spin*.85),pointBetween(q,landingD,.88,'fall',15,spin,-face),'','Rotate towards mat'),
     Ff(.84,at(landing,land),landingD,'','Avalanche landing','a',{kind:'landing',victim:'d',power:.98}),
     Ff(1,at(landing,land),landingD,'','Both recover on mat')];duration=2200;
