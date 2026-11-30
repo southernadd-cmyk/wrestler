@@ -437,7 +437,7 @@ function wrestlerLook(worker,side,state=null,engine=window.OfficeMatch,preview='
  const get=(key,fallback)=>portraits?.OPTIONS?.[key]?.find(([id])=>id===look?.[key])?.[1]||fallback;
  let profile=worker.profile||window.OfficeData?.PROFILES?.[worker.id];try{if(!profile)profile=engine?.scout(worker,worker,'story',0)?.you;}catch(_){}
  const {portrait,band}=ringAge(model,state,preview),authoredHair=!!worker.appearance?.hairColor||!!portraits?.curatedLooks?.[worker.id]||['mara','rex','lyra','brick'].includes(worker.id),covered=(worker.division||window.OfficeData?.divisionOf?.(worker.id))==='women',attire=ringAttire(worker,look,covered),physique=agePhysique(wrestlerPhysique(worker,profile,covered),band);
- return {id:worker.id,physique,attire,trim:attire.trim,base:attire.base||get('gearColor',side==='w'?'#b89955':'#82505c'),skin:get('complexion','#c99273'),hair:ageFallbackHair(authoredHair||!portrait?get('hairColor','#3c2b29'):worker.id==='red'?'#ac5a33':'#40332d',band),hairStyle:authoredHair||!portrait?look?.hair||'crop':'crop',authoredHair,authoredMask:!!worker.appearance?.headwear||!!portraits?.curatedLooks?.[worker.id]||['mara','rex','lyra','brick'].includes(worker.id),beard:look?.beard,mask:(authoredHair||!portrait||!!worker.appearance?.headwear)&&look?.headwear==='mask',presentation:look?.presentation,covered,build:Math.max(.78,Math.min(1.42,Math.sqrt(physique.kg/85))),face:look?.face,gearStyle:look?.gear,headwear:look?.headwear,accessory:look?.accessory,scars:look?.scars,portraitPath:portrait?.fileUrl||null,ageBand:band,skinSource:'appearance palette'};
+ return {id:worker.id,physique,attire,trim:attire.trim,base:attire.base||get('gearColor',side==='w'?'#b89955':'#82505c'),skin:get('complexion','#c99273'),hair:ageFallbackHair(authoredHair||!portrait?get('hairColor','#3c2b29'):worker.id==='red'?'#ac5a33':'#40332d',band),hairStyle:(worker.appearance?.hair||authoredHair||!portrait)?look?.hair||'crop':'crop',authoredHair,authoredHairStyle:!!worker.appearance?.hair||authoredHair,authoredMask:!!worker.appearance?.headwear||!!portraits?.curatedLooks?.[worker.id]||['mara','rex','lyra','brick'].includes(worker.id),beard:look?.beard,mask:(authoredHair||!portrait||!!worker.appearance?.headwear)&&look?.headwear==='mask',presentation:look?.presentation,covered,build:Math.max(.78,Math.min(1.42,Math.sqrt(physique.kg/85))),face:look?.face,gearStyle:look?.gear,headwear:look?.headwear,accessory:look?.accessory,scars:look?.scars,portraitPath:portrait?.fileUrl||null,ageBand:band,skinSource:'appearance palette'};
 }
 // The manager's portrait identity is the same key used by the roster UI.
 function managerLook(side,identity={},teamId=null,state=null,preview='actual'){
@@ -3694,23 +3694,30 @@ function makePortraitHead(pixels){
 // Front portrait pixels cannot simply be mirrored to show a rear head.
 // Keep the known hairstyle/mask and sample a crown swatch once, at load,
 // for people whose portrait provides the only reliable hair colour.
+// Long styles extend to the shoulders/back, not just the nape.
+const rearHairLengths={long:21,waves:15,braids:23,ponytail:22};
+function rearHairLength(style,profile){
+ const base=rearHairLengths[style];if(!base)return 0;
+ const sampled=Number.isFinite(profile?.length)?profile.length:0;
+ return Math.max(base,Math.min(26,sampled));
+}
 function portraitRearProfile(pixels,look,profile=null){
- // A real foreground swatch from the original canvas takes precedence
- // over the old cropped-head histogram. Never use arbitrary generated
- // colours for portrait-backed characters without authored hair.
- const known=look?.authoredHair===true,valid=profile&&/^#[0-9a-f]{6}$/i.test(profile.hair||'');
- if(look?.hairStyle==='bald'&&known)return {style:'bald'};
- if(profile?.style==='bald'&&!known)return {style:'bald'};
- if(!valid)return null;
- const c=[1,3,5].map(i=>parseInt(profile.hair.slice(i,i+2),16));
- const vivid=Math.max(...c)-Math.min(...c)>38&&(c[2]>c[0]+15||c[1]>c[0]+18);
- if(vivid){
-  // Only trust unusual dye colours if the portrait shows a coherent
-  // hair region rather than a few coloured background pixels.
-  if(profile.confidence!=='high')return null;
-  if(look?.id==='red'&&!known)return null;
+ const known=look?.authoredHair===true,styleKnown=look?.authoredHairStyle??known,valid=profile&&/^#[0-9a-f]{6}$/i.test(profile.hair||'');
+ if(look?.hairStyle==='bald'&&styleKnown)return {style:'bald'};
+ if(profile?.style==='bald'&&!styleKnown)return {style:'bald'};
+ const result={};
+ if(valid){
+  const c=[1,3,5].map(i=>parseInt(profile.hair.slice(i,i+2),16));
+  const vivid=Math.max(...c)-Math.min(...c)>38&&(c[2]>c[0]+15||c[1]>c[0]+18);
+  if(!vivid||profile.confidence==='high'&&(look?.id!=='red'||known))result.hair=profile.hair;
  }
- return {hair:profile.hair};
+ // Preserve authored hairstyles. Infer loose long hair only from
+ // coherent portrait hair below both sides of the face.
+ if(profile?.lengthConfidence==='high'&&Number.isFinite(profile.length)&&profile.length>=15){
+  if(!styleKnown)result.style='long';
+  if(!styleKnown||rearHairLengths[look?.hairStyle])result.length=Math.min(26,profile.length);
+ }
+ return Object.keys(result).length?result:null;
 }
 // Presentation-only direction: use the actual resolved floor depth, not
 // the left/right mirror flag. Flat grounded bumps retain their authored
@@ -3730,11 +3737,6 @@ function paintRearHead(s,look=null,side='w',manager=false){
  const style=look?.rearProfile?.style||look?.hairStyle||'crop',mask=look?.mask,gear=look?.base||(side==='w'?'#b99447':'#4f769e'),edge='#24222a';
  const theta=Math.atan2(s.head.x-s.shoulder.x,-(s.head.y-s.shoulder.y)),p=look?.physique;
  ctx.save();ctx.translate(Math.round(s.head.x),Math.round(s.head.y));ctx.rotate(theta);ctx.scale(s.r.face*(p?.headWidth||16)/16,(p?.headHeight||18)/18);
- // Long styles extend down over the neck, behind the ears.
- if(['long','waves','braids','ponytail'].includes(style)){
-  if(style==='ponytail'){ellipse(0,6,2.5,5,hair);line(0,2,0,5,shade(hair,-20),1.5);}
-  else{ellipse(0,2,6,8.5,edge);ellipse(0,2,5.4,8,hair);}
- }
  ellipse(0,0,6,7.1,edge);ellipse(0,.6,5.1,6.1,tones.base);
  ellipse(-5,0,1.15,1.8,tones.shadow);ellipse(5,0,1.15,1.8,tones.mid);
  if(mask){
@@ -3747,9 +3749,36 @@ function paintRearHead(s,look=null,side='w',manager=false){
   if(buzz){line(-3,-3,3,-3,shade(hair,22),.7);}
   else{line(-3,-4,2,-5,shade(hair,25),.75);line(-2,-1,3,-2,shade(hair,13),.7);}
   if(['mohawk','topknot','spikes'].includes(style)){rect(-1.5,-9,3,5,hair);if(style==='topknot')ellipse(0,-8,3,2.4,hair);}
-  if(style==='braids')for(const x of [-3,0,3])line(x,-2,x,8,shade(hair,-24),.8);
+
  }else ellipse(-1,-2,3.4,3.5,tones.mid);
- line(-2,5,2,5,tones.shadow,.65);ctx.restore();
+ line(-2,5,2,5,tones.shadow,.65);
+ // Paint the hair AFTER the scalp/neck, otherwise skin shows through.
+ const length=rearHairLength(style,look?.rearProfile),hi=shade(hair,23),low=shade(hair,-24);
+ if(length){
+  const top=mask?4:-5;
+  if(style==='long'||style==='waves'){
+   const w=style==='waves'?6.8:7.1;
+   const shape=[[-5.5,top],[-w,2],[-w-.5,9],[-w, length*.78],[-w*.66,length-1],[-w*.26,length],[0,length-.7],[w*.32,length],[w*.78,length-1],[w+.3,length*.76],[w+.6,9],[w,2],[5.5,top]];
+   poly(shape.map(([x,y])=>[x*1.05,y]),edge);poly(shape,hair);
+   if(!mask)ellipse(0,-1.8,5.7,5.4,hair);
+   for(const [i,x] of [-5,-3,0,3,5].entries()){
+    if(style==='waves'){line(x,top+3,x+(i%2?1:-1),7,i%2?hi:low,.7);line(x+(i%2?1:-1),7,x,12,i%2?hi:low,.7);line(x,12,x+(i%2?-1:1),length-2,i%2?hi:low,.7);}
+    else line(x,top+3,x*.83,length-2,i%2?hi:low,.65);
+   }
+  }else if(style==='ponytail'){
+   poly([[-2.5,2],[2.5,2],[4.1,9],[3.3,length*.74],[.5,length],[-2.4,length-1],[-3.4,9]],edge);
+   poly([[-2,3],[2,3],[3.4,9],[2.7,length*.74],[.5,length-.8],[-1.8,length-1.5],[-2.8,9]],hair);
+   line(-1,7,-.7,length-2,hi,.8);line(2,8,1.3,length-3,low,.7);
+   rect(-2.6,2,5.2,2,look?.trim||'#727079');
+  }else{
+   for(const [i,x] of [-4,-1.4,1.4,4].entries()){
+    const y=length-(i===0||i===3?1:0);
+    line(x,top+2,x*1.25,y,edge,3.5);line(x,top+2,x*1.25,y-1,hair,2.6);
+    for(let t=5;t<y-1;t+=3){const u=x*(1+.25*t/y);line(u-1,t,u+1,t+1,hi,.65);line(u+1,t+1,u-1,t+2,low,.65);}
+   }
+  }
+ }
+ ctx.restore();
 }
 function paintPortraitHead(s,look){
  if(!look?.portraitHead)return false;
