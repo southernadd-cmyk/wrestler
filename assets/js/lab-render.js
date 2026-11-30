@@ -431,13 +431,41 @@ function ageFallbackHair(hex,band){
  const values=[1,3,5].map((k,i)=>Math.round(parseInt(hex.slice(k,k+2),16)*(1-amount)+grey[i]*amount));
  return '#'+values.map(v=>v.toString(16).padStart(2,'0')).join('');
 }
+// Hair silhouettes checked against the displayed middle-age portraits,
+// not the original randomly generated portrait-studio fallback. Explicit
+// player appearance settings still take precedence. The swatch is only a
+// fallback: the actual age portrait supplies the colour when reliable.
+const RING_PORTRAIT_HAIR={
+ juno:['long','#302634'],sol:['waves','#302833'],dee:['crop','#29232d'],kit:['spikes','#a84f27'],
+ dax:['waves','#b7823e'],val:['long','#292331'],cal:['buzz','#814b35'],
+ imani:['curly','#272432'],otis:['waves','#74412e'],kira:['long','#29347c'],
+ ezra:['swept','#9a6943'],red:['buzz','#ac5a33'],roxy:['ponytail','#8c431d'],
+ silas:['long','#30272e'],night:['long','#372c40'],rev:['swept','#77706c'],
+ malik:['buzz','#302629'],dean:['waves','#332a32'],nova:['swept','#d1a45c'],
+ ace:['ponytail','#6b4d37'],magnus:['long','#49343c'],tori:['long','#e0bb83']
+};
+function ringPortraitHair(worker){
+ const verified=RING_PORTRAIT_HAIR[worker.id];
+ if(verified)return {style:verified[0],color:verified[1]};
+ // Academy register is the authored artwork brief for the rookie portraits.
+ // Only use unambiguous length/shape clues; "long face" is not hair.
+ const face=window.OfficeAcademyRegister?.find(x=>x.id===worker.id)?.face?.toLowerCase()||'';
+ if(/ponytail|shoulder-length.*tied|mid-length hair tied back/.test(face))return {style:'ponytail'};
+ if(/shoulder-length.*waves/.test(face))return {style:'waves'};
+ if(/low braids/.test(face))return {style:'braids'};
+ if(/high bun|high knots|space buns/.test(face))return {style:'topknot'};
+ if(/\b(?:afro|buzzed|crew cut)\b/.test(face))return {style:/afro/.test(face)?'afro':'buzz'};
+ if(/\b(?:short|cropped|close|tight)\b[^,]{0,26}\b(?:curls|coils|curly|ringlets)\b/.test(face))return {style:'curly'};
+ return null;
+}
 function wrestlerLook(worker,side,state=null,engine=window.OfficeMatch,preview='actual'){
  const portraits=window.OfficePortraits,model={...worker,key:'wrestler:'+worker.id,type:'wrestler'};
  let look=null;try{look=portraits?.getLook(model);}catch(_){}
  const get=(key,fallback)=>portraits?.OPTIONS?.[key]?.find(([id])=>id===look?.[key])?.[1]||fallback;
  let profile=worker.profile||window.OfficeData?.PROFILES?.[worker.id];try{if(!profile)profile=engine?.scout(worker,worker,'story',0)?.you;}catch(_){}
+ const hairIdentity=ringPortraitHair(worker);
  const {portrait,band}=ringAge(model,state,preview),authoredHair=!!worker.appearance?.hairColor||!!portraits?.curatedLooks?.[worker.id]||['mara','rex','lyra','brick'].includes(worker.id),covered=(worker.division||window.OfficeData?.divisionOf?.(worker.id))==='women',attire=ringAttire(worker,look,covered),physique=agePhysique(wrestlerPhysique(worker,profile,covered),band);
- return {id:worker.id,physique,attire,trim:attire.trim,base:attire.base||get('gearColor',side==='w'?'#b89955':'#82505c'),skin:get('complexion','#c99273'),hair:ageFallbackHair(authoredHair||!portrait?get('hairColor','#3c2b29'):worker.id==='red'?'#ac5a33':'#40332d',band),hairStyle:(worker.appearance?.hair||authoredHair||!portrait)?look?.hair||'crop':'crop',authoredHair,authoredHairStyle:!!worker.appearance?.hair||authoredHair,authoredMask:!!worker.appearance?.headwear||!!portraits?.curatedLooks?.[worker.id]||['mara','rex','lyra','brick'].includes(worker.id),beard:look?.beard,mask:(authoredHair||!portrait||!!worker.appearance?.headwear)&&look?.headwear==='mask',presentation:look?.presentation,covered,build:Math.max(.78,Math.min(1.42,Math.sqrt(physique.kg/85))),face:look?.face,gearStyle:look?.gear,headwear:look?.headwear,accessory:look?.accessory,scars:look?.scars,portraitPath:portrait?.fileUrl||null,ageBand:band,skinSource:'appearance palette'};
+ return {id:worker.id,physique,attire,trim:attire.trim,base:attire.base||get('gearColor',side==='w'?'#b89955':'#82505c'),skin:get('complexion','#c99273'),hair:ageFallbackHair(worker.appearance?.hairColor?get('hairColor','#3c2b29'):hairIdentity?.color||(authoredHair||!portrait?get('hairColor','#3c2b29'):'#40332d'),band),hairStyle:worker.appearance?.hair?look?.hair||'crop':hairIdentity?.style||(authoredHair||!portrait?look?.hair||'crop':'crop'),authoredHair,explicitHairColor:!!worker.appearance?.hairColor,authoredHairStyle:!!worker.appearance?.hair||!!hairIdentity?.style||authoredHair,authoredMask:!!worker.appearance?.headwear||!!portraits?.curatedLooks?.[worker.id]||['mara','rex','lyra','brick'].includes(worker.id),beard:look?.beard,mask:(authoredHair||!portrait||!!worker.appearance?.headwear)&&look?.headwear==='mask',presentation:look?.presentation,covered,build:Math.max(.78,Math.min(1.42,Math.sqrt(physique.kg/85))),face:look?.face,gearStyle:look?.gear,headwear:look?.headwear,accessory:look?.accessory,scars:look?.scars,portraitPath:portrait?.fileUrl||null,ageBand:band,skinSource:'appearance palette'};
 }
 // The manager's portrait identity is the same key used by the roster UI.
 function managerLook(side,identity={},teamId=null,state=null,preview='actual'){
@@ -3718,7 +3746,7 @@ function portraitRearProfile(pixels,look,profile=null){
  if(look?.hairStyle==='bald'&&styleKnown)return {style:'bald'};
  if(profile?.style==='bald'&&!styleKnown)return {style:'bald'};
  const result={};
- if(valid){
+ if(valid&&!look?.explicitHairColor){
   const c=[1,3,5].map(i=>parseInt(profile.hair.slice(i,i+2),16));
   const vivid=Math.max(...c)-Math.min(...c)>38&&(c[2]>c[0]+15||c[1]>c[0]+18);
   if(!vivid||profile.confidence==='high'&&(look?.id!=='red'||known))result.hair=profile.hair;
