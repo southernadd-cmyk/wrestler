@@ -4320,6 +4320,15 @@ function presentationFrame(x,y,pose,face,step=0,z=0,gait=null,stature){
   case 'seatedCrowd':r.angles[0]=5;r.angles[5]=-65;r.angles[6]=85;r.angles[7]=65;r.angles[8]=-85;break;
   case 'congaDance':{const bounce=Math.sin(gesture*Math.PI*32+(gait?.phase||0)*.4);r.angles[0]=bounce*8;arm(1,78,15);arm(3,82,-15);r.angles[5]=-30+bounce*30;r.angles[6]=30-bounce*15;r.angles[7]=30+bounce*30;r.angles[8]=-30-bounce*15;break;}
   case 'choirSing':r.angles[0]=wave*3;arm(1,55,38);arm(3,72,-38);break;
+  case 'chainCarry':arm(3,38,-24);arm(1,-14,-9);break;
+  case 'chainTug':r.angles[0]=-22;arm(1,-65,-25);arm(3,90,-15);r.angles[5]=-35;r.angles[6]=35;r.angles[7]=35;r.angles[8]=-35;break;
+  case 'badgerWaddle':{const t=Math.sin((gait?.phase||0)*.7);r.angles[0]=t*9;arm(1,-40,-12);arm(3,40,12);r.angles[5]=-28+t*17;r.angles[7]=28+t*17;r.angles[6]=25;r.angles[8]=-25;break;}
+  case 'maskLift':r.angles[0]=-5;arm(1,-148,-30);arm(3,148,30);break;
+  case 'maskStuck':r.angles[0]=Math.sin(gesture*Math.PI*16)*10;arm(1,-142,-25);arm(3,142,25);break;
+  case 'coatTurn':r.angles[0]=wave*12;arm(1,-104,-40);arm(3,104,40);break;
+  case 'coatStuck':r.angles[0]=12;arm(1,62,34);arm(3,98,-34);break;
+  case 'salute':arm(3,150,-50);arm(1,-10,-5);break;
+  case 'waistbandFix':r.angles[0]=15;arm(1,-20,-48);arm(3,20,48);r.angles[5]=-15;r.angles[7]=15;break;
   case 'offer':arm(3,87,0);arm(1,-12,-8);break;
   case 'raisehand':arm(3,156,-6);break;
   case 'clap':arm(1,48+wave*13,35);arm(3,105-wave*13,-34);break;
