@@ -461,7 +461,8 @@ function entranceScriptPlan(o,props){
   const costumeFailure=kind==='chain'&&/catches on the curtain rail/.test(line)||kind==='brown_trunks'&&/not been kind to the elastic/.test(line)||kind==='coat'&&/one sleeve sticks/i.test(line)||kind==='badger'&&/is stuck/.test(line)||kind==='hi_vis'&&/tripping/.test(line);
   const costumeSuccess=kind==='chain'&&/does nothing with it/.test(line);
   const handheldFailure=kind==='mic'&&/microphone was off/.test(line)||kind==='letter'&&/raffle bucket/.test(line)||kind==='phone'&&/keeps ringing/.test(line)||kind==='deck'&&/pockets the lot/.test(line)||kind==='script'&&/laminated/.test(line)||kind==='contract'&&/bouncy-castle/.test(line)||kind==='intro_card'&&/do not read this line aloud/.test(line)||kind==='clipboard'&&/eleven hazards/.test(line)||kind==='masks'&&/first four seconds/.test(line)||kind==='stickers'&&/Beleive/.test(line)||kind==='flapjacks'&&/rock hard/.test(line)||kind==='watering'&&/not pleased/.test(line)||kind==='flask'&&/It is soup/.test(line);
-  result[side]={kind,ok:ok??(costumeSuccess||!(failed||lightingFailure||costumeFailure||handheldFailure)),line};
+  const handheldSuccess=kind==='intro_card'&&/every figure exact/.test(line);
+  result[side]={kind,ok:ok??(costumeSuccess||handheldSuccess||!(failed||lightingFailure||costumeFailure||handheldFailure||kind==='diagram'&&/holiday photos/.test(line))),line};
  };
  if(flag?.line&&['w','f'].includes(flag.side))read(flag.side,flag.line,flag.ok);
  for(const line of o.sheet?.entrance||[]){const side=['w','f'].find(s=>line.startsWith(o[s].short+' '));if(side&&!result[side])read(side,line,null);}
