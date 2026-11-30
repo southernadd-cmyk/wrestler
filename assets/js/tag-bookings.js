@@ -173,10 +173,13 @@
     {minutes,evidence:{...(base.evidence||{}),stamina:{f:q.stamina},injured:{...(base.evidence?.injured||{}),f:q.injury?(q.injuryPart||'body'):false}},
      foeHurt:!!q.injury,foeInjuryPart:q.injuryPart||null};
   }
+  // Cheating from the apron is the team's dirty work, read by promises like a singles cheap shot.
+  const cheated=side=>(r.events||e.events||[]).some(x=>x.id==='illegal_interference'&&x.side===side);
+  if(cheated('w')||cheated('f'))base.evidence={...(base.evidence||{}),dirty:{...(base.evidence?.dirty||{}),w:!!(base.evidence?.dirty?.w||cheated('w')),f:!!(base.evidence?.dirty?.f||cheated('f'))}};
   return {...base,stars:r.stars,crowd:r.crowd,minutes:r.minutes,outcome:r.outcome,botches:base.botches??r.botches??0,
    adj:{purseMul:1,rep:0,heat:0,trust:0,morale:0,...(base.adj||{}),purseMul:r.purseMul??base.adj?.purseMul??1},
    log:copy(e.log),scorer:r.scorer,loser:r.loser,finishRoute:r.route,members};
  }
  const mutationError=(s,id)=>(s.tagBookings?.fixtures||[]).some(c=>c.status==='signed'&&[c.a,c.b].includes(id))?'Cancel or complete this team’s signed tag booking first.':null;
- root.OfficeTagBookings={state,pending,reserved,offers,book,cancel,reconcile,start,settle,mutationError,results,played,week};
+ root.OfficeTagBookings={state,pending,reserved,offers,book,cancel,reconcile,start,settle,mutationError,results,played,week,resultOf};
 })(typeof window!=='undefined'?window:globalThis);

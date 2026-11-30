@@ -12,6 +12,19 @@
  const PERSONAL_GRAPH=['damage','targets','selling','pacedRest','pacedBrawl','pacedOutlast','signatures'];
  const legal=(T,side)=>T.people[T.legal[side]];
  const partner=(T,side)=>T.people[T.sides[side].members.find(id=>id!==T.legal[side])];
+ // Team moments are decided from the bout's own seed and the event count, never the
+ // engine's random stream, so singles-engine sequences and save/resume stay exact.
+ function roll(T,key){let h=2166136261;for(const c of String(T.M.o.seed)+'|'+T.serial+'|'+key){h^=c.charCodeAt(0);h=Math.imul(h,16777619);}return (h>>>0)/4294967296;}
+ function cheer(T,n){const M=T.M;M.crowd=clamp((M.crowd||0)+n);M.crowdPeak=Math.max(M.crowdPeak||0,M.crowd);}
+ function warn(p){p.warnings=(p.warnings||0)+1;}
+ // Authored two-person moves by the pair's style. Only words: the effect is the same
+ // bounded stamina and damage for each, applied to the wrestler actually hit.
+ const TANDEM={
+  Technical:['a perfectly timed double suplex','a double hip toss that lands in unison'],
+  Brawl:['a double clothesline that turns the opponent inside out','stereo forearms that drop the opponent in the corner'],
+  Spectacle:['a double dropkick','a springboard-assisted cutter'],
+  Story:['a double shoulder block','a double-team neckbreaker']
+ };
  function create(o){
   if(!o?.teams||o.teams.length!==2||o.teams[0].id===o.teams[1].id||o.teams.some(t=>!t.id||t.members?.length!==2)||
      new Set(o.teams.flatMap(t=>t.members.map(w=>w.id))).size!==4)throw Error('A tag match needs four different wrestlers.');
@@ -97,10 +110,15 @@
  function tagStep(T){
   const M=T.M;
   if(T.approach){
-   const a=T.approach,side=a.side,p=legal(T,side),q=partner(T,side);
+   const a=T.approach,side=a.side,p=legal(T,side),q=partner(T,side),g=M.graph;
    if(a.from!==p.worker.id||a.to!==q.worker.id||p.location!=='corner')throw Error('The legal tag position was lost.');
    rest(T,4);M.t+=4;remember(T,'w');remember(T,'f');
    p.tagsOut++;p.location='apron';q.tagsIn++;q.enteredAt=M.t;q.location='ring';
+   // A hot tag with the advantage: both partners can hit one tandem move on a
+   // standing opponent before the outgoing partner leaves the ring.
+   const o=other(side),opp=legal(T,o),hadControl=M.story.control===side&&M.story.position==='standing'&&!M.story.down;
+   const teamwork=hadControl&&p.stamina>=15&&q.stamina>=25&&!q.injury&&!p.injury&&
+    roll(T,'double:'+side)<.25+(p.worker.style===q.worker.style?.15:0);
    const before={...T.legal};T.legal[side]=q.worker.id;bind(T,side);
    Graph.resetPhysical(M);M.graph.node=null;M.graph.consecutive=0;M.graph.lastTags=[];
    // Pair-specific setups and finishing evidence cannot be inherited by a
@@ -118,7 +136,18 @@
    if(side==='f'&&E.storyTarget)M.story.target=E.storyTarget(M);
    T.requests[side]=null;T.approach=null;
    const e=receipt(T,'tag_contact',{side,from:p.worker.id,to:q.worker.id,before,after:{...T.legal},corner:side,refereeSaw:true});
-   return frame(T,'tag_contact',[p.worker.short+' reaches the corner. Contact! '+q.worker.short+' is legal; '+p.worker.short+' steps onto the apron.'],[e]);
+   const contact=p.worker.short+' reaches the corner. Contact! '+q.worker.short+' is legal; '+p.worker.short+' steps onto the apron.';
+   if(!teamwork)return frame(T,'tag_contact',[contact],[e]);
+   const list=TANDEM[q.worker.style]||TANDEM.Story,move=list[Math.floor(roll(T,'move:'+side)*list.length)%list.length];
+   opp.stamina=Math.max(0,opp.stamina-6);M[o+'St']=opp.stamina;
+   opp.graph.damage=(opp.graph.damage||0)+1;M.graph.damage??={};M.graph.damage[o]=opp.graph.damage;
+   p.stamina=Math.max(0,p.stamina-2);q.stamina=Math.max(0,q.stamina-2);M[side+'St']=q.stamina;
+   warn(p);cheer(T,3);M.story.control=side;
+   g.matchDamage=Object.values(T.people).reduce((n,x)=>n+(Number(x.graph?.damage)||0),0);
+   const d=receipt(T,'double_team',{side,by:[p.worker.id,q.worker.id],on:opp.worker.id,move,refereeWarned:true});
+   return frame(T,'double_team',[contact.replace(p.worker.short+' steps onto the apron.',p.worker.short+' is not leaving just yet.'),
+    {t:E.fmt(M.t),kind:'crowd',big:true,text:p.worker.short+' and '+q.worker.short+' hit '+opp.worker.short+' with '+move+'!'},
+    {t:E.fmt(M.t),kind:'story',text:'The referee counts '+p.worker.short+' out of the ring. '+q.worker.short+' has the advantage.'}],[e,d]);
   }
   for(const side of ['w','f'])if(T.requests[side]&&canApproach(T,side)){
    const p=legal(T,side),q=partner(T,side);
@@ -128,6 +157,47 @@
    return frame(T,'tag_approach',[p.worker.short+' creates some space and heads for '+q.worker.short+' in the tag corner.'],[e]);
   }
   return null;
+ }
+ // On a big, earned near-fall the covered wrestler's partner may break up the count
+ // instead of the kick-out. The engine's cover and count lines stay; only the escape
+ // changes, so the commentary never contradicts itself.
+ function partnerSave(T,lines,events){
+  const M=T.M,at=lines.findIndex(l=>l?.textureId==='earned-nearfall-kickout');
+  if(at<0||!lines.some(l=>l?.textureId==='earned-nearfall-cover'))return null;
+  const attacker=M.story?.control;if(!['w','f'].includes(attacker))return null;
+  const side=other(attacker),p=legal(T,side),q=partner(T,side),cover=legal(T,attacker);
+  if(q.location!=='apron'||q.injury||q.stamina<20)return null;
+  const chance=Math.min(.8,.3+(p.stamina<35?.25:0)+((p.graph.damage||0)>=3?.15:0)+(M.t>M.len*.6?.1:0));
+  if(roll(T,'save:'+side)>=chance)return null;
+  lines[at]={...lines[at],kind:'crowd',big:true,textureId:'tag-partner-save',text:q.worker.short+' storms in and breaks up the count!'};
+  const ref={t:lines[at].t,kind:'story',who:'colour',text:'The referee sends '+q.worker.short+' back to the apron. '+p.worker.short+' survives because a partner was there.'};
+  if(lines[at+1]?.who==='colour'&&lines[at+1]?.kind==='story')lines[at+1]=ref;else lines.splice(at+1,0,ref);
+  q.stamina=Math.max(0,q.stamina-3);q.saves=(q.saves||0)+1;warn(q);cheer(T,2);
+  const e=receipt(T,'partner_save',{side,saver:q.worker.id,defender:p.worker.id,attacker:cover.worker.id,refereeWarned:true});
+  events.push(e);return e;
+ }
+ // A cheap shot from the apron by the partner of the side losing the exchange. Your
+ // team does it only when its plan allows cheating (a free leash, fired-up talk or a
+ // booked dirty win); a rival only with an ego of 60 or more. The referee may warn, but the tag
+ // layer never decides the result: disqualification stays with the engine.
+ function willingToCheat(T,side,q){
+  const M=T.M;
+  if(side==='w')return M.leash==='free'||M.talk==='fire'||M.o.finish==='win_dirty';
+  return (q.worker.ego||0)>=60;
+ }
+ function interfere(T,lines,events){
+  const M=T.M,control=M.story?.control;if(!['w','f'].includes(control)||M.stage!=='live'||M.t<M.len*.4||M.t>M.len-20)return null;
+  const side=other(control),q=partner(T,side),victim=legal(T,control);
+  if(q.location!=='apron'||q.injury||q.stamina<15||(q.cheapShots||0)>=2||M.t-(q.lastCheap??-999)<120)return null;
+  if(!willingToCheat(T,side,q)||roll(T,'cheap:'+side)>=.05)return null;
+  const seen=roll(T,'ref:'+side)<.35;
+  victim.stamina=Math.max(0,victim.stamina-4);M[control+'St']=victim.stamina;
+  q.cheapShots=(q.cheapShots||0)+1;q.lastCheap=M.t;q.stamina=Math.max(0,q.stamina-1);
+  if(seen)warn(q);
+  M.story.control=side;cheer(T,1);
+  lines.push({t:E.fmt(M.t),kind:'bad',big:false,text:q.worker.short+' reaches through the ropes and catches '+victim.worker.short+' with a cheap shot!'+(seen?' The referee saw it and warns '+q.worker.short+'.':' The referee was looking the other way.')});
+  const e=receipt(T,'illegal_interference',{side,by:q.worker.id,on:victim.worker.id,refereeSaw:seen});
+  events.push(e);return e;
  }
  function finalise(T){
   const M=T.M,r=M.final;
@@ -139,7 +209,7 @@
    // (never a pinfall that could move the belts), whichever route delivered it.
    finish:M.outcome==='nc'?'nc':M.outcome==='dq'||root.OfficeOutcome?.interpret({finish:M.o.finish},{outcome:M.outcome}).disqualification?'dq':/countout|count_out/.test(M.finishRoute||'')?'countout':(/submission|limb_finish/.test(M.finishRoute||'')||((side==='w'?M.w:M.f)?.sub&&M.finishReceipt?.finisher===side))?'submission':'pinfall',
    route:M.finishRoute,legalAtBell:{...T.legal},scorer:side?T.legal[side]:null,loser:side?T.legal[other(side)]:null,
-   condition:Object.fromEntries(Object.entries(T.people).map(([id,p])=>[id,{stamina:Math.round(p.stamina),damage:p.graph.damage||0,injury:p.injury,injuryPart:p.injuryPart,activeSeconds:p.activeSeconds,restSeconds:p.restSeconds,tagsIn:p.tagsIn,tagsOut:p.tagsOut}])),
+   condition:Object.fromEntries(Object.entries(T.people).map(([id,p])=>[id,{stamina:Math.round(p.stamina),damage:p.graph.damage||0,injury:p.injury,injuryPart:p.injuryPart,activeSeconds:p.activeSeconds,restSeconds:p.restSeconds,tagsIn:p.tagsIn,tagsOut:p.tagsOut,saves:p.saves||0,warnings:p.warnings||0,cheapShots:p.cheapShots||0}])),
    callsUsed:clone(M.callsUsed),events:clone(T.events),log:clone(T.log),purseMul:M.adj.purseMul};
   T.done=true;M.done=true;T.requests={w:null,f:null};
  }
@@ -153,6 +223,7 @@
   const first=E.next(M),lines=[...(first?[first]:[]),...M.queue.splice(0)];
   const dt=Math.max(0,M.t-at);rest(T,dt);remember(T,'w');remember(T,'f');
   const events=M.graph.events.filter(e=>!seen.has(e)).map(e=>{e.participants={...T.legal};return receipt(T,e.id,{...clone(e),graph:true});});
+  if(!entrance){partnerSave(T,lines,events);if(!M.final&&!M.decision)interfere(T,lines,events);}
   if(entrance)return frame(T,'entrance',[
    T.sides.f.name+': '+T.sides.f.members.map(id=>T.people[id].worker.name).join(' and ')+'.',
    T.sides.w.name+': '+T.sides.w.members.map(id=>T.people[id].worker.name).join(' and ')+'.',

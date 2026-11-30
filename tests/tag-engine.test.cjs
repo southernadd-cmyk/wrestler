@@ -111,3 +111,72 @@ function run(r,T){let n=0;while(!T.done&&n++<2000){r.OfficeTagMatch.next(T);if(T
  }
  console.log('PASS C4 tag finishes: clean, dirty, protected and booked DQ finishes; DQ never moves the belts '+JSON.stringify(counts));
 }
+
+// C5: partner saves and hot-tag double-teams are witnessed team moments with real costs.
+{
+ let saves=0,doubles=0;
+ for(const seed of [3,11,36,901,7712,9301,4242,5150,17,91,1234,777]){
+  const r=boot(),T=r.OfficeTagMatch.create(fixture(r,seed));let n=0;
+  const allLines=[];
+  while(!T.done&&n++<2500){
+   const legalBefore={...T.legal},people=json(T.people),f=r.OfficeTagMatch.next(T);
+   if(T.M.decision)r.OfficeTagMatch.resolve(T,T.M.decision.options[0].id);
+   for(const e of f?.events||[]){
+    if(e.id==='partner_save'){
+     saves++;
+     const side=e.side,members=T.sides[side].members;
+     assert.ok(members.includes(e.saver)&&members.includes(e.defender)&&e.saver!==e.defender,'the defender’s own partner makes the save');
+     assert.equal(legalBefore[side],e.defender,'the save protects the legal wrestler');
+     assert.equal(people[e.saver].location,'apron','the saver came from the apron');
+     assert.ok(T.people[e.saver].stamina<=people[e.saver].stamina,'a save costs the saver');
+     const at=f.lines.findIndex(l=>l.textureId==='tag-partner-save');
+     assert.ok(at>0&&!f.lines.some(l=>l.textureId==='earned-nearfall-kickout'),'the save replaces the kick-out line');
+    }
+    if(e.id==='double_team'){
+     doubles++;
+     assert.deepEqual(json(e.by).sort(),json(T.sides[e.side].members).sort(),'both partners take part');
+     assert.ok(T.sides[e.side==='w'?'f':'w'].members.includes(e.on),'the opponent is hit');
+     assert.ok((T.people[e.on].graph.damage||0)>(people[e.on].graph.damage||0),'the double-team lands damage');
+     assert.equal(T.M.story.control,e.side,'the fresh partner keeps the advantage');
+    }
+   }
+   allLines.push(...(f?.lines||[]));
+  }
+  for(const [id,c] of Object.entries(T.final.condition))assert.equal(c.saves,T.events.filter(e=>e.id==='partner_save'&&e.saver===id).length,'final record counts '+id+'’s saves');
+ }
+ assert.ok(saves>0&&doubles>0,'saves ('+saves+') and double-teams ('+doubles+') happen in seeded bouts');
+ // Same seed, same moments, including across a save/restore.
+ const a=run(boot(),(()=>{const r=boot();return r.OfficeTagMatch.create(fixture(r,4242));})());
+ const r2=boot();let T=r2.OfficeTagMatch.create(fixture(r2,4242)),n=0;
+ while(!T.done&&n++<2500){r2.OfficeTagMatch.next(T);if(T.M.decision)r2.OfficeTagMatch.resolve(T,T.M.decision.options[0].id);if(n%9===0)T=r2.OfficeTagMatch.restore(json(T));}
+ assert.deepEqual(json(T.events.filter(e=>['partner_save','double_team'].includes(e.id))),json(a.events.filter(e=>['partner_save','double_team'].includes(e.id))),'team moments are deterministic across restore');
+ console.log('PASS C5 partner saves ('+saves+') and double-teams ('+doubles+'): right people, real costs, replaced kick-outs, deterministic resume');
+}
+
+// C5: illegal interference from the apron, only when the plan or ego allows it.
+{
+ let mine=0;
+ for(const seed of [3,11,36,901,7712,9301,4242,5150,17,91,1234,777,2024,6,8,13]){
+  const r=boot(),fx={...fixture(r,seed),finish:'win_dirty'},T=run(r,r.OfficeTagMatch.create(fx));
+  const shots=T.events.filter(e=>e.id==='illegal_interference');
+  for(const e of shots){
+   const members=T.sides[e.side].members;
+   assert.ok(members.includes(e.by),'the cheat comes from the side’s own partner');
+   assert.ok(T.sides[e.side==='w'?'f':'w'].members.includes(e.on),'an opponent is hit');
+   if(e.side==='w')mine++;
+  }
+  for(const id of Object.keys(T.people))assert.ok(shots.filter(e=>e.by===id).length<=2,'at most two cheap shots each');
+  if(T.final.outcome==='booked')assert.equal(T.final.winnerSide,'w','interference never overturns the booked result');
+  if(shots.some(e=>e.side==='w')){
+   const fin=r.OfficeTagBookings.resultOf({participants:[...T.sides.w.members,...T.sides.f.members],aMembers:T.sides.w.members},T);
+   assert.equal(fin.evidence?.dirty?.w,true,'apron cheating is the team’s dirty work in settlement');
+  }
+ }
+ assert.ok(mine>0,'a team booked to win dirty cheats from the apron sometimes ('+mine+')');
+ // A clean, scripted team never cheats.
+ for(const seed of [3,11,36,901,7712,9301]){
+  const r=boot(),T=run(r,r.OfficeTagMatch.create({...fixture(r,seed),finish:'win_clean'}));
+  assert.equal(T.events.filter(e=>e.id==='illegal_interference'&&e.side==='w').length,0,'no unagreed cheating by your team at seed '+seed);
+ }
+ console.log('PASS C5 illegal interference: only with a dirty plan or a big ego, right people, capped, never decides the result, counts as dirty work ('+mine+' by your team)');
+}
