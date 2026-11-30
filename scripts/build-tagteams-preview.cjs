@@ -10,6 +10,7 @@ run('tests/tag-match.test.cjs');
 run('tests/tag-parity.test.cjs');
 run('tests/tag-engine.test.cjs');
 run('tests/tag-offers.test.cjs');
+run('tests/tag-plan.test.cjs');
 run('tests/save-integrity.test.cjs');
 const out=path.join(root,'tagteams-preview');
 fs.rmSync(out,{recursive:true,force:true});fs.mkdirSync(out);

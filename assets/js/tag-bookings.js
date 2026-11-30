@@ -197,14 +197,51 @@
   }
   b.fixtures=b.fixtures.filter(c=>c.status==='signed'||c.week>=abs(s)-16);
  }
+ // The team meeting before the bell: the same engine plan a singles meeting agrees
+ // (game plan, leash, talk) plus who starts, how often to tag and who finishes.
+ // Wrestlers have a say: a big ego will not take the fall or sit out the start
+ // quietly. Insisting costs morale and cooperation in the match.
+ const TAG_STYLES=['quick','normal','long'];
+ function planFor(s,id){
+  const c=(s.tagBookings?.fixtures||[]).find(c=>c.id===id&&c.status==='signed');if(!c)return null;
+  const members=c.aMembers.map(m=>G.W(m)).filter(Boolean),base=G.defaultPlan(members);
+  return {fixture:c,members,base,freeLeash:base.leash==='free',winning:!!D.FINISHES[c.finish]?.win,
+   games:Object.keys(D.PLANS),styles:TAG_STYLES.slice(),current:c.plan||null};
+ }
+ function objections(s,c,choice){
+  const out=[],ws=Object.fromEntries(c.aMembers.map(m=>[m,G.W(m)]));
+  const losing=!D.FINISHES[c.finish]?.win,other=id=>c.aMembers.find(m=>m!==id);
+  if(losing&&choice.finisher&&(ws[choice.finisher]?.ego||0)>=70)
+   out.push({id:choice.finisher,kind:'fall',reason:ws[choice.finisher].short+' will not take the fall. Ask the partner, or insist.'});
+  const bench=other(choice.starter),b=ws[bench],a=ws[choice.starter];
+  if(b&&a&&(b.ego||0)>=75&&(b.heat||0)>(a.heat||0))
+   out.push({id:bench,kind:'start',reason:b.short+' expects to start: the crowd came to see them.'});
+  return out;
+ }
+ function plan(s,id,choice,{insist=false}={}){
+  const P=planFor(s,id);if(!P)return {error:'That tag match is no longer signed.'};
+  const c=P.fixture;if(s.tagBookings.active?.cid===id)return {error:'The match has started; the plan is set.'};
+  const pick={game:P.games.includes(choice.game)?choice.game:P.base.game,
+   leash:choice.leash==='free'&&P.freeLeash?'free':'script',talk:['none','calm','fire'].includes(choice.talk)?choice.talk:'none',
+   starter:c.aMembers.includes(choice.starter)?choice.starter:c.aMembers[0],tags:TAG_STYLES.includes(choice.tags)?choice.tags:'normal',
+   finisher:c.aMembers.includes(choice.finisher)?choice.finisher:null};
+  const against=objections(s,c,pick);
+  if(against.length&&!insist)return {objections:against,plan:pick};
+  for(const x of against){const w=G.W(x.id);if(w)w.morale=clamp((w.morale||50)-4);}
+  c.plan={...pick,overruled:against.map(x=>x.id),objections:against,agreedAt:abs(s)};
+  G.save();return {plan:c.plan};
+ }
  function start(s,id){
   reconcile(s);const b=state(s),c=b.fixtures.find(c=>c.id===id&&c.status==='signed'&&c.week===abs(s));
   if(!c)throw Error('That tag booking is not due or its wrestlers are unavailable.');
   if(b.active){if(b.active.cid!==id)throw Error('Complete the other tag match first.');b.active.engine=E.restore(b.active.engine);return b.active.engine;}
-  const teams=[['a','aMembers'],['b','bMembers']].map(([key,members])=>({id:c[key],name:c[key+'Name'],members:c[members].map(id=>copy(C.worker(s,id)))}));
+  const order=(ids,first)=>first&&ids.includes(first)?[first,...ids.filter(x=>x!==first)]:ids;
+  const teams=[['a','aMembers'],['b','bMembers']].map(([key,members])=>({id:c[key],name:c[key+'Name'],
+   members:order(c[members],key==='a'?c.plan?.starter:null).map(id=>copy(C.worker(s,id)))}));
   const engine=E.create({cid:c.id,seed:c.seed,p:copy(s.promoters.find(p=>p.id===c.pid)),teams,finish:c.finish,minutes:c.minutes,slot:c.slot,
    // The same unagreed plan as a singles match: the starter's style, a free leash only if both partners have earned it.
-   identity:copy(s.identity),plan:G.defaultPlan(teams[0].members)});
+   identity:copy(s.identity),plan:c.plan?{game:c.plan.game,leash:c.plan.leash,talk:c.plan.talk}:G.defaultPlan(teams[0].members),
+   tagPlan:c.plan?{tags:c.plan.tags,finisher:c.plan.finisher,overruled:c.plan.overruled||[]}:null});
   b.active={cid:id,engine};weekOf(s,b);G.save();return engine;
  }
  function settle(s,id){
@@ -276,5 +313,5 @@
    log:copy(e.log),scorer:r.scorer,loser:r.loser,finishRoute:r.route,members};
  }
  const mutationError=(s,id)=>(s.tagBookings?.fixtures||[]).some(c=>c.status==='signed'&&[c.a,c.b].includes(id))?'Cancel or complete this team’s signed tag booking first.':null;
- root.OfficeTagBookings={state,pending,reserved,offers,makeOffers,candidates,teamFee,isTagOffer,profile,book,cancel,reconcile,start,settle,mutationError,results,played,week,resultOf};
+ root.OfficeTagBookings={state,pending,reserved,offers,makeOffers,candidates,teamFee,isTagOffer,profile,planFor,plan,book,cancel,reconcile,start,settle,mutationError,results,played,week,resultOf};
 })(typeof window!=='undefined'?window:globalThis);

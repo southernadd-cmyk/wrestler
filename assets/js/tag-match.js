@@ -38,7 +38,11 @@
     injury:0,injuryPart:null,workingHurt:false,graph:{damage:0,targets:side==='w'?M.graph.targets.w:M.graph.targets.f},
     activeSeconds:0,restSeconds:0,tagsIn:0,tagsOut:0,enteredAt:0,location:w.id===T.legal[side]?'ring':'apron'};
   }
-  pairProfiles(T);bind(T,'w');bind(T,'f');saveRng(T);return T;
+  // The team plan: tag rhythm and who finishes. An overruled partner works resentful.
+  T.style={w:o.tagPlan?.tags||'normal',f:'normal'};T.finisher=o.tagPlan?.finisher||null;
+  pairProfiles(T);
+  for(const id of o.tagPlan?.overruled||[])if(T.people[id]?.cooperation)T.people[id].cooperation.resent=true;
+  bind(T,'w');bind(T,'f');saveRng(T);return T;
  }
  function pairProfiles(T){
   T.pairFits??={};
@@ -100,11 +104,20 @@
   T.requests[side]={from:T.legal[side],to:partner(T,side).worker.id,at:T.M.t,lastDenied:T.M.t};
   saveRng(T);return true;
  }
+ // When partners call for a tag: quick tags keep both fresh, long stints build a
+ // story around one wrestler. Times in seconds in the ring; stamina below which to tag.
+ const RHYTHM={quick:{min:40,tired:70,max:70},normal:{min:65,tired:55,max:105},long:{min:90,tired:40,max:150}};
  function autoTags(T){
+  const M=T.M,closing=M.t>=M.len-75;
   for(const side of ['w','f']){
-   const p=legal(T,side),q=partner(T,side);
-   if(T.auto[side]&&!T.requests[side]&&T.M.t-p.enteredAt>=65&&
-      (p.stamina<55||T.M.t-p.enteredAt>=105||p.injury)&&q.stamina>p.stamina-8)requestTag(T,side);
+   const p=legal(T,side),q=partner(T,side),r=RHYTHM[T.style?.[side]]||RHYTHM.normal;
+   if(!T.auto[side]||T.requests[side])continue;
+   // Near the end, work to have the agreed finisher legal, and keep them in.
+   if(side==='w'&&closing&&T.finisher){
+    if(p.worker.id!==T.finisher&&q.worker.id===T.finisher&&!q.injury)requestTag(T,side);
+    continue;
+   }
+   if(M.t-p.enteredAt>=r.min&&(p.stamina<r.tired||M.t-p.enteredAt>=r.max||p.injury)&&q.stamina>p.stamina-8)requestTag(T,side);
   }
  }
  function tagStep(T){
@@ -210,7 +223,9 @@
    finish:M.outcome==='nc'?'nc':M.outcome==='dq'||root.OfficeOutcome?.interpret({finish:M.o.finish},{outcome:M.outcome}).disqualification?'dq':/countout|count_out/.test(M.finishRoute||'')?'countout':(/submission|limb_finish/.test(M.finishRoute||'')||((side==='w'?M.w:M.f)?.sub&&M.finishReceipt?.finisher===side))?'submission':'pinfall',
    route:M.finishRoute,legalAtBell:{...T.legal},scorer:side?T.legal[side]:null,loser:side?T.legal[other(side)]:null,
    condition:Object.fromEntries(Object.entries(T.people).map(([id,p])=>[id,{stamina:Math.round(p.stamina),damage:p.graph.damage||0,injury:p.injury,injuryPart:p.injuryPart,activeSeconds:p.activeSeconds,restSeconds:p.restSeconds,tagsIn:p.tagsIn,tagsOut:p.tagsOut,saves:p.saves||0,warnings:p.warnings||0,cheapShots:p.cheapShots||0}])),
-   callsUsed:clone(M.callsUsed),events:clone(T.events),log:clone(T.log),purseMul:M.adj.purseMul};
+   callsUsed:clone(M.callsUsed),events:clone(T.events),log:clone(T.log),purseMul:M.adj.purseMul,
+   // Whether the agreed finisher was the one who scored (a win) or took the fall (a loss).
+   finisherPlanned:T.finisher||null,finisherDelivered:T.finisher&&side?(side==='w'?T.legal.w===T.finisher:T.legal.w===T.finisher):null};
   T.done=true;M.done=true;T.requests={w:null,f:null};
  }
  function next(T){
