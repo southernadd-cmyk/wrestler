@@ -4289,6 +4289,30 @@ function presentationFrame(x,y,pose,face,step=0,z=0,gait=null,stature){
   case 'ponyRide':r.angles[0]=5;arm(1,75,-30);arm(3,80,-30);r.angles[5]=-40;r.angles[6]=48;r.angles[7]=40;r.angles[8]=-48;break;
   case 'litterRide':r.angles[0]=-10;arm(1,-18,-65);arm(3,142,-12);r.angles[5]=75;r.angles[6]=-75;r.angles[7]=82;r.angles[8]=-82;break;
   case 'transportPush':r.angles[0]=15;arm(1,65,-12);arm(3,75,-18);break;
+  // Entrance stunts: feet and hands use the same articulated rig as match moves.
+  case 'ropeMount':r.angles[0]=9;arm(1,145,22);arm(3,158,10);r.angles[5]=-35;r.angles[6]=55;r.angles[7]=35;r.angles[8]=-55;break;
+  case 'ropeSlide':r.angles[0]=-5;arm(1,148,20);arm(3,163,8);r.angles[5]=-18;r.angles[6]=30;r.angles[7]=19;r.angles[8]=-28;break;
+  case 'ropeCheck':r.angles[0]=17;arm(1,75,22);arm(3,138,-30);r.angles[5]=-15;r.angles[6]=24;r.angles[7]=18;r.angles[8]=-24;break;
+  case 'abseilStep':{
+   const stride=Math.sin(gesture*Math.PI*22);
+   r.angles[0]=-28;arm(1,70,20);arm(3,125,-20);
+   r.angles[5]=-52+stride*19;r.angles[6]=65-stride*16;r.angles[7]=-40-stride*19;r.angles[8]=52+stride*16;break;}
+  case 'climbWave':r.angles[0]=-10;arm(1,135,12);arm(3,155+wave*18,-15);r.angles[5]=-45;r.angles[6]=62;r.angles[7]=40;r.angles[8]=-58;break;
+  case 'climbStuck':r.angles[0]=8;arm(1,155,12);arm(3,140+wave*14,-15);r.angles[5]=-42;r.angles[6]=66;r.angles[7]=38;r.angles[8]=-57;break;
+  case 'wallReach':case 'wallTraverse':{
+   const stride=Math.sin(gesture*Math.PI*20);
+   r.angles[0]=0;arm(1,-146+stride*22,-10);arm(3,146+stride*22,10);
+   r.angles[5]=-35-stride*14;r.angles[6]=62;r.angles[7]=35-stride*14;r.angles[8]=-62;break;}
+  case 'ladderClimb':{
+   const stride=Math.sin(gesture*Math.PI*24);
+   r.angles[0]=10;arm(1,-130+stride*18,-15);arm(3,130+stride*18,15);
+   r.angles[5]=-30+stride*24;r.angles[6]=60;r.angles[7]=30+stride*24;r.angles[8]=-60;break;}
+  case 'climbDrop':r.angles[0]=4;arm(1,-95,-20);arm(3,95,20);r.angles[5]=-25;r.angles[6]=38;r.angles[7]=25;r.angles[8]=-38;break;
+  case 'climbLand':r.angles[0]=25;arm(1,-60,-30);arm(3,60,30);r.angles[5]=-50;r.angles[6]=85;r.angles[7]=50;r.angles[8]=-85;break;
+  case 'entranceRoll':{
+   const t=Math.max(0,Math.min(1,(gesture-.65)/.09));
+   r.rot=360*t*r.face;r.angles[0]=35;arm(1,-50,-80);arm(3,50,80);
+   r.angles[5]=-75;r.angles[6]=130;r.angles[7]=75;r.angles[8]=-130;break;}
   case 'offer':arm(3,87,0);arm(1,-12,-8);break;
   case 'raisehand':arm(3,156,-6);break;
   case 'clap':arm(1,48+wave*13,35);arm(3,105-wave*13,-34);break;
