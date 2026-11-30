@@ -22,7 +22,7 @@ function run(r,T){let n=0;while(!T.done&&n++<2500){r.OfficeTagMatch.next(T);if(T
     assert.ok(o.eventAbs===now?o.expiresAbs===now:[now,now+1].includes(o.expiresAbs),'expires like a singles offer: today’s today, others within a week');
     assert.equal(o.a,t.id);assert.equal(o.participants.length,4);
     assert.ok(C.PROMOTIONS.includes(o.pid),'from a promotion with a tag division');
-    assert.ok(G.S.offers.some(x=>x.id===o.id&&x.format==='tag'&&x.wid===null&&x.rid===null),'the tag offer sits in the shared offer list');
+    assert.ok(G.S.offers.some(x=>x.id===o.id&&x.format==='tag'&&x.wid===null&&x.rid===x.b),'the tag offer sits in the shared offer list');
     const fee=Math.round(o.aMembers.reduce((n,id)=>n+G.purse({pid:o.pid,slot:o.slot,finish:o.finish,boost:o.boost},C.worker(G.S,id))*.7,0)/10)*10;
     assert.equal(o.purse,fee,'the team fee is 70% of each member’s singles fee');
    }
@@ -102,4 +102,61 @@ function run(r,T){let n=0;while(!T.done&&n++<2500){r.OfficeTagMatch.next(T);if(T
  G.release('sol');assert.ok(!s.offers.some(x=>x.format==='tag'&&x.participants.includes('sol')),'a released wrestler’s tag offers are withdrawn');
  assert.deepEqual(check(r,G.S,'one offer list'),[]);
  console.log('PASS one offer list: shared cap untouched, candidates, team fee, title sweep, shared booking, release withdraws');
+}
+
+// D2b: tag offers are negotiated through the same layers as singles offers, as a team.
+{
+ function talkThrough(G,o,wid,topic,args){
+  for(const arg of args){
+   let r=G.talkMove(o.id,wid,'ask:'+topic);if(r.error)return {error:r.error};
+   r=G.talkMove(o.id,wid,'arg:'+arg);if(r.error)return {error:r.error};
+   if(r.talk?.proposal&&r.talk.step!=='done')r=G.talkMove(o.id,wid,'reply:accept');
+   if(r.talk?.step==='done')return r;
+  }
+  return {error:'no verdict'};
+ }
+ let feeRaised=0,protectedLoss=0,opened=0;
+ for(const seed of [3,11,17,36,43,91,101,202,303,404]){
+  const r=boot(seed),G=r.OfficeGame,B=r.OfficeTagBookings,s=G.S,t=team(r);
+  for(const id of ['kit','sol']){G.W(id).heat=75;G.W(id).pro=85;}
+  let o=null;for(let i=0;i<8&&!o;i++){G.endWeek();o=s.offers.find(x=>x.format==='tag'&&B.offers(s,t.id).some(y=>y.id===x.id));}
+  if(!o)continue;
+  s.focus=2;
+  assert.ok(G.meeting(o.id,'kit').error,'one partner cannot negotiate the team’s offer');
+  const m=G.meeting(o.id,t.id);assert.ok(!m.error,'the team opens the meeting: '+(m.error||''));opened++;
+  assert.ok(m.talk.log[0].text.includes(o.aName)&&m.talk.log[0].text.includes(o.bName),'the booker names both teams');
+  assert.ok(G.talkMove(o.id,t.id,'ask:stip:ladder').error,'no stipulation asks for tag matches yet');
+  const before=G.purse(o,null),focus=s.focus;
+  const res=talkThrough(G,o,t.id,'fee',['crowd']);
+  if(!res.error){
+   assert.equal(s.focus,focus-1,'the haggle uses one management meeting');
+   if(['agreed','counter'].includes(res.talk.verdict)&&G.purse(o,null)>before)feeRaised++;
+  }
+  // A clean loss can be negotiated into a protected one, and the signed winner follows it.
+  const lose=s.offers.find(x=>x.format==='tag'&&x.id!==o.id&&B.offers(s,t.id).some(y=>y.id===x.id))||null;
+  if(lose&&s.focus>0){
+   lose.finish='lose_clean';
+   const pr=talkThrough(G,lose,t.id,'protect',['reliability']);
+   if(!pr.error&&lose.finish==='lose_protected'){
+    assert.equal(G.book(lose.id,t.id),null,'the negotiated offer signs');
+    const c=s.tagBookings.fixtures.at(-1);
+    assert.equal(c.finish,'lose_protected');assert.equal(c.winner,c.b,'the protected loss still goes to the opponents');
+    protectedLoss++;
+   }
+  }
+  assert.deepEqual(check(r,G.S,'tag negotiation '+seed),[]);
+ }
+ assert.ok(opened>=5,'tag meetings open ('+opened+')');
+ assert.ok(feeRaised>0,'a fee haggle can raise the team fee ('+feeRaised+')');
+ assert.ok(protectedLoss>0,'a protected loss can be negotiated and signed ('+protectedLoss+')');
+ // A team feud counts for stipulation odds exactly as a singles feud does.
+ {
+  const r=boot(43),G=r.OfficeGame,s=G.S,t=team(r);G.endWeek();
+  const rival=s.tagTeams.teams.find(x=>x.owner!=='player');
+  s.feuds[t.id+':'+rival.id]={wid:t.id,rid:rival.id,format:'tag',heat:60,matches:2,closed:false,since:G.abs()};
+  assert.equal(G.feud(t.id,rival.id).heat,60,'the team feud is found by the two team ids the negotiation uses');
+  assert.equal(G.W(t.id).name,t.name,'the team resolves to its negotiating profile');
+  assert.equal(G.F(rival.id).name,rival.name,'the opposing team resolves too');
+ }
+ console.log('PASS tag negotiation: team opens the meeting, booker names both teams, fee haggles ('+feeRaised+') and protected losses ('+protectedLoss+') through the shared layers, no tag stipulations yet');
 }

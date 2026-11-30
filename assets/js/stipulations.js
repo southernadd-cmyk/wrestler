@@ -39,6 +39,7 @@
  G.talkMove=function(oid,wid,move){
   const s=G.S,o=s?.offers.find(x=>x.id===oid);
   if(typeof move==='string'&&move.startsWith('ask:stip:')){
+   if(o?.format==='tag')return {error:'Tag matches do not take stipulations yet.'};
    const kind=move.slice(9),found=G.meeting(oid,wid);if(found.error)return found;
    const t=found.talk,w=G.W(wid),p=G.P(o.pid);
    if(t.step!=='start')return {error:'Choose what you want to negotiate.'};

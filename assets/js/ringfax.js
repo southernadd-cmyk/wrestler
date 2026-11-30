@@ -467,7 +467,7 @@
   const confirmed=[...(s?.card||[]),...(s?.futureBookings||[])].map(o=>({...o,rfKind:'BOOKED'}));
   const known=new Set(confirmed.map(o=>o.id).filter(Boolean));
   const offered=(s?.offers||[]).filter(o=>!known.has(o.id)).map(o=>({...o,rfKind:'OFFER'}));
-  return [...confirmed,...offered].filter(o=>o.pid&&o.rid).sort((a,b)=>
+  return [...confirmed,...offered].filter(o=>o.pid&&o.rid&&o.format!=='tag').sort((a,b)=>
    (a.eventAbs??0)-(b.eventAbs??0)||String(a.pid).localeCompare(String(b.pid))||
    String(a.rid).localeCompare(String(b.rid)));
  }

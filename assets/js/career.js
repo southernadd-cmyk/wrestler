@@ -256,7 +256,9 @@ function hasSave(){try{return !!JSON.parse(localStorage.getItem(STORE)||localSto
 function wipe(){try{localStorage.removeItem(STORE)}catch(e){}}
 
 /* ---------- lookups ---------- */
-const W=id=>S.roster.find(w=>w.id===id);
+// A tag team's id resolves to the team's negotiating profile, so the negotiation
+// layers read one team the way they read one wrestler. Wrestler ids never clash.
+const W=id=>S.roster.find(w=>w.id===id)||root.OfficeTagBookings?.profile(S,id)||undefined;
 // Personal state survives a contract; market price and contract obligations do not.
 const PERSONAL_FIELDS=['age','ceiling','ring','mic','psych','safe','heat','morale','loyal','fatigue',
  'injury','injurySince','wear','niggle','nigglePart','relapse','retireWarned',
@@ -285,7 +287,7 @@ function personnel(s,id){
   const free=s.free.find(w=>w.id===id);if(free)Object.assign(free,personalRecord(merged));
   return personnel(s,id);
  }
- const F=id=>personnel(S,id);
+ const F=id=>personnel(S,id)||root.OfficeTagBookings?.profile(S,id)||undefined;
 const P=id=>S.promoters.find(p=>p.id===id);
 const feudKey=(wid,rid)=>wid+':'+rid;
 const feud=(wid,rid)=>S.feuds[feudKey(wid,rid)];
@@ -632,7 +634,8 @@ function makeOffers(){
   if(rand()<.52){const delay=2+Math.floor(rand()*2);S.offers.push(genOffer(p,delay));}
  }
  for(const fd of Object.values(S.feuds)){
-  if(fd.closed||W(fd.rid)||S.worldV4?.contracts[fd.rid]?.owner==='retired')continue;const w=W(fd.wid);if(!w||w.injury||D.divisionOf(w)!==D.divisionOf(fd.rid))continue;
+  // Team feuds bring tag rematches (tag-bookings.js), never a singles offer.
+  if(fd.format==='tag'||fd.closed||W(fd.rid)||S.worldV4?.contracts[fd.rid]?.owner==='retired')continue;const w=W(fd.wid);if(!w||w.injury||D.divisionOf(w)!==D.divisionOf(fd.rid))continue;
   if(fd.heat>=70&&fd.matches>=2&&ps.length){const p=ps.slice().sort((a,b)=>b.reach-a.reach)[0];S.offers.unshift({...genOffer(p,2),rid:fd.rid,wid:fd.wid,slot:'main',tag:'Blow-off',finish:rand()<.55?'win_clean':'lose_clean',boost:1.4});}
   else if(fd.heat>=40&&rand()<.6&&ps.length){const p=one(ps),base=genOffer(p,1);S.offers.unshift({...base,rid:fd.rid,wid:fd.wid,slot:D.SLOT_ORDER[Math.min(3,D.SLOT_ORDER.indexOf(base.slot)+1)],tag:'Rematch',boost:1.15});}
  }
@@ -682,9 +685,12 @@ function purse(o,w){
 }
 /* Explicit promoter conversation; no one-shot dice roll and no reaction-time mechanic. */
 function meeting(oid,wid){
- const o=S.offers.find(x=>x.id===oid),w=W(wid);if(!o||!w||!availableAt(w,o.eventAbs))return {error:'Choose a wrestler available on the event date.'};
+ const o=S.offers.find(x=>x.id===oid),w=W(wid),tag=isTagOffer(o);
+ // A tag offer is negotiated by the team it was made for, while both partners can work the date.
+ if(tag&&(!w||w.id!==o.a||!offerCandidates(o).length))return {error:'Both partners must be free on the event date.'};
+ if(!tag&&(!o||!w||!availableAt(w,o.eventAbs)))return {error:'Choose a wrestler available on the event date.'};
  if(o.wid&&o.wid!==wid)return {error:'This offer is reserved for another wrestler.'};
- if(D.divisionOf(w)!==D.divisionOf(o.rid))return {error:`This is a ${D.DIVISIONS[D.divisionOf(o.rid)].name.toLowerCase()} match.`};
+ if(!tag&&D.divisionOf(w)!==D.divisionOf(o.rid))return {error:`This is a ${D.DIVISIONS[D.divisionOf(o.rid)].name.toLowerCase()} match.`};
  if(o.talk&&o.talk.wid!==wid)return {error:`These negotiated terms belong to ${W(o.talk.wid)?.name||'another wrestler'}.`};
  const p=P(o.pid);
  if(!o.talk){o.talk={wid,step:'start',topic:null,turns:0,original:{slot:o.slot,finish:o.finish,bump:o.bump||1,fee:purse(o,w)},log:[{who:p.voice,text:`${w.name} versus ${F(o.rid).name}. ${D.SLOTS[o.slot].name}, ${D.FINISHES[o.finish].name.toLowerCase()}, ${money(purse(o,w))}. That's the offer.`}]};save()}

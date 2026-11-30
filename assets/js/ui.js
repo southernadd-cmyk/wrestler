@@ -896,6 +896,8 @@ function fitNotes(o,w){
  return `<ul class="notes">${notes.map(([k,t])=>`<li class="${k}">${esc(t)}</li>`).join('')}</ul>`;
 }
 function offerPick(o){
+ // A tag offer is taken, and negotiated, by the team it was made for.
+ if(G.isTagOffer(o)){const team=G.offerCandidates(o).length?G.W(o.a):null;if(team)pick[o.id]=team.id;return {options:team?[team]:[],sel:team};}
  const s=S(),p=G.P(o.pid);
  const div=D.divisionOf(o.rid);
  const options=G.offerCandidates(o);
@@ -1122,7 +1124,7 @@ function renderPrivateMeeting(id){
 /* v0.3.22 stipulations */
 function stipName(k){return window.OfficeStips?.STIPS[k]?.name||''}
 function stipAsks(o,w,oid,wid){
- const X=window.OfficeStips;if(!X||o.stip||o.programme)return '';
+ const X=window.OfficeStips;if(!X||o.stip||o.programme||G.isTagOffer(o))return '';
  const p=G.P(o.pid);
  return `<p class="stip-ask">Or ask for a stipulation. ${esc(p.voice)} has opinions.</p><div class="stip-grid">${Object.entries(X.STIPS).map(([k,x])=>{const t=X.tasteOf(p,k),fit=x.fit[w.style]||0;
   return `<button class="choice" data-talkaction="ask:stip:${k}" data-oid="${oid}" data-wid="${wid}"><b>${esc(x.name)}</b><span>${esc(x.hint)}${t>=8?' '+esc(p.voice)+' likes these.':t<=-8?' '+esc(p.voice)+' does not.':''}${fit>=4?' Suits '+esc(w.short)+'.':fit<0?' Not '+esc(w.short)+'’s kind of match.':''}</span></button>`}).join('')}</div>`;
