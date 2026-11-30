@@ -383,6 +383,7 @@ function entranceTrack(side,q){
  case 'coat':return ok?path(hall,aisle,P(.51,250,245,'coatTurn'),P(.63,250,245,'coatTurn'),P(.73,250,345,'taunt'),floor,steps):path(hall,aisle,P(.51,250,245,'coatTurn'),P(.67,250,245,'coatStuck'),P(.80,250,375,'wave'),steps);
  case 'brown_trunks':return ok?path(hall,aisle,P(.55,250,245,'salute'),P(.66,250,245,'salute'),floor,steps):path(hall,aisle,P(.50,250,220,'waistbandFix'),P(.59,250,220,'waistbandFix'),P(.74,250,365,'stand'),steps);
  case 'hi_vis':return ok?path(hall,P(.36,250,113,'point'),P(.52,250,245,'point'),P(.69,250,350,'openhands'),floor,steps):path(hall,aisle,P(.61,250,350,'point'),P(.78,302,388,'down'),P(.84,302,388,'kneel'),P(.92,302,388,'stand'));
+ case 'ordinary':return path(hall,aisle,floor,steps);
  case 'mic':return path(P(.16,484,95,'offer'),P(.28,484,95,'propSpeak'),P(.46,484,95,'propSpeak'),P(.59,484,95,ok?'offer':'openhands'),P(.70,250,113),P(.84,250,405),steps);
  case 'phone':return ok?path(P(.18,484,113,'propListen'),P(.39,250,113,'propListen'),P(.66,250,365,'propListen'),P(.80,302,388,'stand'),P(.88,445,235,'offer'),P(.94,445,235,'offer')):path(hall,P(.35,250,113,'propSearch'),P(.52,250,240,'propSearch'),P(.66,250,240,'point'),floor,steps);
  case 'letter':return path(hall,aisle,P(.68,250,365,'propCarry'),floor,steps);
@@ -2018,7 +2019,7 @@ function paintHandheldTransfer(poses,clock){
    if(!target||state==='entrant')draw(k,h,ok,p);
    else if(state==='give')draw(k,lerp(h,target,(meeting-.81)/.05),ok,p);
    else if(state==='recipient'){draw(k,target,ok,p);if(ok){rect(target.x-6,target.y-11,12,8,'#e9e1cc');line(target.x-4,target.y-8,target.x+4,target.y-8,'#6d665e');}}
-   else raffle(k,ok,p);
+   else if(meeting<.96){const dest={x:bucket[0],y:bucket[1]-5};draw(k,lerp(target,dest,(meeting-.91)/.05),ok,p);}else raffle(k,ok,p);
    continue;
   }
   if(p>=1&&k!=='phone')continue;
@@ -2053,7 +2054,7 @@ function paintHandheldEntrance(a,frame,q,p){
   else if(p<.63){for(let i=0;i<8;i++){const t=(p-.43)/.2;rect(h.x+(i-3.5)*t*8,h.y+(i%3-2)*t*7+t*t*12,3,3,'#e7dfc4');}}
  }else if(k==='deck'){
   if(p<.45||!ok&&p>.74)entranceObject(k,h.x,h.y,ok,p);
-  if(p>=.43&&p<.74){const [x,y]=point(ok?188:ok?188:160,235);const helper=rig.presentationFrame(x,y,ok?'offer':'run',1,0,0,{gesture:p},ok?.80:.6);rig.manager(helper,{...managerLook(a.side),base:'#74695e',portraitHead:null},{shadow:false});const hand=helper.arms[1][2];entranceObject(k,hand.x,hand.y,ok,p);if(ok&&p>.52){rect(hand.x-3,hand.y-9,7,10,'#e7dfc4');label('Q♥',hand.x,hand.y-3,'#a34749',5);}}
+  if(p>=.43&&p<.74){const [x,y]=point(ok?188:Math.max(110,188-(p-.43)*230),235);const helper=rig.presentationFrame(x,y,ok?'offer':'run',1,0,0,{gesture:p},ok?.80:.6);rig.manager(helper,{...managerLook(a.side),base:'#74695e',portraitHead:null},{shadow:false});const hand=helper.arms[1][2];entranceObject(k,hand.x,hand.y,ok,p);if(ok&&p>.52){rect(hand.x-3,hand.y-9,7,10,'#e7dfc4');label('Q♥',hand.x,hand.y-3,'#a34749',5);}}
  }else if(k==='clipboard'){
   entranceObject(k,h.x,h.y,ok,p);
   if(p>.46){const [x,y]=point(221,210);line(x-8,y,x+13,y+6,'#242b33',2);rect(x-3,y-1,6,4,'#b3b2a9');if(!ok)label('11',h.x,h.y-3,'#a04747',5);}
