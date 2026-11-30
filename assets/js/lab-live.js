@@ -312,7 +312,7 @@ function entranceTrack(side,q){
  const end=side==='w'?[356,345]:[613,220],k=q.kind,ok=q.ok;
  const P=(t,x,y,pose='stand',z=0)=>({t,x,y,pose,z});
  const start=P(0,484,29),hall=P(.18,484,113),aisle=P(.4,250,113),floor=P(.78,250,405),steps=P(.88,302,388),finish=P(1,...end);
- const path=(...keys)=>[start,...keys,finish];
+ const path=(...keys)=>[/Ride$/.test(keys[0]?.pose||'')?{...start,pose:keys[0].pose,z:keys[0].z}:start,...keys,finish];
  const pause=(pose='point')=>path(P(.18,484,113),P(.36,250,113),P(.57,250,220,pose),P(.68,250,220,pose),P(.87,302,388));
  switch(k){
  case 'fire_doors':return [P(0,920,100),P(.25,798,113),P(.60,732,335),P(.83,695,383),finish];
@@ -1404,6 +1404,7 @@ function start(production=null){
  M=E.create({w,f,p,seed,slot:c.slot,feudHeat:c.feudHeat,finish:c.finish,minutes:Number($('minutes').value),plan:{game,leash:'script',talk:'none'},identity:{manager:'Ring Lab',stable:'Test Stable'},...(sheet?{sheet}:{})});
  if($('rivalCorner').value==='auto')window.OfficeRivalCorner.attach(M,c);
  preview=incident.preview($('entranceIncident').value,c,w,f,p);
+ if(stunt&&sheet?.flags?.entranceStunt&&!M.entranceScripts?.[sheet.flags.entranceStunt.side])preview.push(sheet.flags.entranceStunt.line);
  }
  setupChampionship(production,w,f,p);
  setupCorners();
@@ -1740,7 +1741,7 @@ function transportState(a,now){
  const p=a.entranceTrack?Math.max(0,Math.min(1,(now-a.start)/a.duration)):1,k=q.kind,ok=q.ok!==false;
  const end=ok?{scooter:[.77,250,385],bmx:[.78,250,385],pallet:[.78,250,385],pony:[.78,250,375],litter:[.79,250,390]}[k]:{scooter:[.79,250,385],bmx:[.49,250,245],pallet:[.70,282,405],pony:[.66,220,245],litter:[.76,250,385]}[k];
  const parked=p>=end[0],v=parked?point(end[1],end[2]):point(a.x,a.y);
- const face=parked?1:a.face||1;
+ const face=parked?(k==='pallet'&&!ok?1:-1):a.face||1;
  return {k,ok,p,x:v[0]+(!ok&&k==='scooter'&&p>.59&&!parked?face*9:0),y:v[1],face,parked,travel:a.travel||0,lowered:k==='litter'&&!ok&&p>=.67?Math.min(1,(p-.67)/.09):0};
 }
 function paintTransport(a,q,now){
