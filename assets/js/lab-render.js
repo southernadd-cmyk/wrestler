@@ -436,6 +436,7 @@ function ageFallbackHair(hex,band){
 // player appearance settings still take precedence. The swatch is only a
 // fallback: the actual age portrait supplies the colour when reliable.
 const RING_PORTRAIT_HAIR={
+ lyra:['long','#161925'],
  juno:['long','#302634'],sol:['waves','#302833'],dee:['crop','#29232d'],kit:['spikes','#a84f27'],
  dax:['waves','#b7823e'],val:['long','#292331'],cal:['buzz','#814b35'],
  imani:['curly','#272432'],otis:['waves','#74412e'],kira:['long','#29347c'],
@@ -3763,7 +3764,11 @@ function portraitRearProfile(pixels,look,profile=null){
  if(look?.hairStyle==='bald'&&styleKnown)return {style:'bald'};
  if(profile?.style==='bald'&&!styleKnown)return {style:'bald'};
  const result={};
- if(valid&&!look?.explicitHairColor){
+ // Lyra's black hair is a confirmed identity trait. The crown sampler
+ // can confuse her mask or warm portrait shading with hair; do not let
+ // that overwrite her black swatch. Explicit appearance edits still win.
+ if(look?.id==='lyra'&&!look.explicitHairColor)result.hair='#161925';
+ else if(valid&&!look?.explicitHairColor){
   const c=[1,3,5].map(i=>parseInt(profile.hair.slice(i,i+2),16));
   const vivid=Math.max(...c)-Math.min(...c)>38&&(c[2]>c[0]+15||c[1]>c[0]+18);
   if(!vivid||profile.confidence==='high'&&(look?.id!=='red'||known))result.hair=profile.hair;
