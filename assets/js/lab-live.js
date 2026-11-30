@@ -2,7 +2,7 @@
 // Presentation-only locomotion. Preserve every waypoint and its allotted
 // time; ease into/out of sharp turns instead of rounding through scenery.
 const gaitStride=pose=>pose==='run'?28:19;
-const gaitPose=pose=>['stand','run','guard','wave','chainCarry','badgerWaddle'].includes(pose);
+const gaitPose=pose=>['stand','run','guard','wave','chainCarry','badgerWaddle','propCarry','propHeavy','propShoulder','trainWalk','skipBounce'].includes(pose);
 function sharpTurns(path,lengths){
  return path.map((p,i)=>{
   if(i===0||i===path.length-1)return false;
@@ -2137,6 +2137,104 @@ function paintCostumeEntrance(a,frame,q,p){
   if(!ok&&p>.72&&p<.90){const [xx,yy]=point(302,388);rect(xx-6,yy-4,12,3,'#b8aa55');}
  }
 }
+const remainingKinds=new Set(['pencil','globe','scales','hod','flipchart','shirts','boxes','banner','bar_cart','deckchair','skip_rope','scorecards','spanner','measure','padlock','stone','cushion','notice','timer','bell_intro','foghorn','whistle','bell','flint','clock','static','foam','tellies','ice','inspection','chair','ladder','gavel','clapper','stopwatch','count_steps','bag','dog','pigeon','encore','handshakes']);
+function paintRemainingEntrance(a,frame,q,p){
+ const k=q.kind,ok=(M.entranceScripts?.[a.side]?.ok??q.ok)!==false,h=frame.arms[1][2],l=frame.arms[0][2],g=frame.ground;
+ const at=(kind,x,y,z=0)=>{const v=point(x,y,z);entranceObject(kind,...v,ok,p);};
+ const held=(kind=k)=>entranceObject(kind,h.x,h.y,ok,p);
+ const helper=(x,y,pose,face=1,scale=.85)=>{
+  const v=point(x,y),sk=rig.presentationFrame(...v,pose,face,0,0,{gesture:p,phase:p*30,weight:0},scale);
+  rig.manager(sk,{...managerLook(a.side),base:'#696b70',portraitHead:null},{shadow:false});return sk.arms[1][2];
+ };
+ const [cx,cy]=point(484,95),[sx,sy]=point(302,388);
+ const textSign=(x,y,words)=>{rect(x-12,y-9,24,10,'#eee2c6');label(words,x,y-2,'#33343b',5);};
+ if(k==='pencil'){
+  if(p<.79)held();
+  else {entranceObject('pencil',sx-14,sy+4,ok,p);if(!ok&&p<.94){line(h.x,h.y,sx+5,sy-18,'#d4c096',1);textSign(sx-22,sy+3,'GAP');}}
+  if(ok&&p>.4&&p<.6){const v=helper(184,210,'offer',1,.6);rect(v.x-2,v.y-3,4,4,'#e2dbcd');}
+ }else if(k==='globe'||k==='hod'){
+  const stop=k==='globe'?.63:.80,shoulder=frame.shoulder;
+  if(p<stop)entranceObject(k,shoulder.x+7,shoulder.y-2,ok,p);
+  else if(!ok&&k==='globe'&&p<.83){const v=helper(184,270,'offer',1,.6);entranceObject(k,v.x,v.y,false,p);rect(h.x-3,h.y-3,6,4,'#79a66b');}
+  else if(!ok&&k==='hod'&&p<.96){const v=helper(265,388,'kneel',1);entranceObject(k,sx-10,sy+2,false,p);for(let i=0;i<3;i++)rect(v.x+i*5,v.y+3,4,3,'#aa715d');}
+ }else if(k==='scales'){
+  const [x,y]=point(250,245);entranceObject(k,x,y,ok,p);rect(x-6,y-6,12,4,'#333941');
+  if(p>.47&&p<.75)label(ok?'126':p<.56?'0':'ERR',x,y-3,'#e1e5d5',5);
+ }else if(k==='flipchart'){
+  const [x,y]=point(265,379);entranceObject(k,x,y,ok,p);
+  if(p<.78)rect(x-10,y-14,20,12,'#65636c');else textSign(x,y-3,ok?'PLAN':'QUIZ 9');
+ }else if(k==='shirts'){
+  const v=helper(185,220,'offer',1);entranceObject(k,v.x,v.y,ok,p);if(p>.47&&p<.75){textSign(v.x,v.y-8,ok?String(M?.[a.side]?.short||'').slice(0,6):'OTHER');if(ok)rect(h.x-3,h.y-3,6,3,'#c7c99a');}
+ }else if(k==='boxes'){
+  if(p<.24)entranceObject(k,cx,cy+3,ok,p);
+  else for(let i=0;i<9;i++){const t=Math.min(1,(p-.24)*4),x=cx+(i-4)*5*t,y=cy+5+(i%3)*4+t*4;rect(x-3,y-4,6,5,ok?'#ae895d':'#aa895c');if(!ok&&i%2===0){rect(x-2,y-5,4,6,'#b3c2ba');rect(x-1,y-3,2,3,'#dca456');}}
+ }else if(k==='banner'){
+  const u=helper(452,95,'raisehand',1),v=helper(516,95,'raisehand',-1);
+  if(p<.26||!ok){rect(Math.min(u.x,v.x),Math.min(u.y,v.y)-4,Math.abs(u.x-v.x)+2,14,'#d3bd8b');label('GO!',cx,Math.min(u.y,v.y)+5,'#645369',7);}
+  else if(p<.6){for(let i=0;i<12;i++){const t=(p-.26)/.34;rect(cx+(i-6)*6*t,cy-20+(i%4)*3+t*t*18,2,2,'#dcbf75');}}
+ }else if(k==='bar_cart'){
+  const v=p<.55?{x:g.x+10,y:g.y}: {x:point(250,245)[0]+10,y:point(250,245)[1]};
+  ctx.save();ctx.translate(v.x,v.y);if(!ok&&p>.54&&p<.74)ctx.rotate((p-.54)*Math.PI*8);entranceObject(k,0,0,ok,p);ctx.restore();
+  if(p>.50&&p<.75){const u=helper(184,245,'offer',1);rect(u.x-2,u.y-5,4,5,'#e8a65a');}
+ }else if(k==='deckchair'){
+  if(p<.48||!ok&&p<.87){entranceObject(k,g.x,g.y-2,ok,p);line(frame.hip.x-6,frame.hip.y,frame.hip.x+6,frame.hip.y,'#b69d79',2);
+   if(!ok&&p>.35){helper(a.x-28,a.y,'propHeavy',1);helper(a.x+28,a.y,'propHeavy',-1);}}
+ }else if(k==='skip_rope'){
+  if(ok||p<.54)entranceObject(k,(h.x+l.x)/2,Math.max(h.y,l.y),ok,p);
+  else if(p<.78)for(let i=0;i<11;i++){const [x,y]=point(188+i*5,245+i%4*7);rect(x,y,3,2,'#e8dcc2');}
+ }else if(k==='scorecards'){
+  for(let i=0;i<3;i++){const v=helper(183,318+i*28,'raisehand',1);if(p>.58)textSign(v.x,v.y,ok?['9','9','9.5'][i]:['6','7','BUS 42'][i]);}
+ }else if(k==='spanner'||k==='measure'||k==='padlock'){
+  if(k==='measure'&&p>.43){const next=p<.61?[690,151]:p<.74?[690,413]:p<.88?[280,413]:[280,151];const [x,y]=point(...next,7);line(h.x,h.y,x,y,'#dfb55b',1);}
+  else held();
+  if(!ok&&k==='spanner'&&p>.62){const u=point(280,413,21),v=point(690,413,21);line(...u,(u[0]+v[0])/2,(u[1]+v[1])/2+9,'#c6bbaf',2);line((u[0]+v[0])/2,(u[1]+v[1])/2+9,...v,'#c6bbaf',2);}
+  if(!ok&&k==='padlock'&&p>.70){const v=helper(250,388,'offer',1);line(v.x-4,v.y-5,v.x+4,v.y+4,'#a4abb0',2);line(v.x+4,v.y-5,v.x-4,v.y+4,'#a4abb0',2);}
+  if(!ok&&k==='measure'&&p>.72)helper(305,151,'separate',1);
+ }else if(k==='stone'||k==='timer'){
+  if(p<.78)entranceObject(k,(h.x+l.x)/2,(h.y+l.y)/2,ok,p);else at(k,280,388,5);
+  if(!ok&&k==='stone'&&p>.8){rect(sx-21,sy-4,13,5,'#b56853');line(sx-20,sy-4,sx-7,sy-9,'#aab3b7',2);}
+ }else if(k==='cushion'||k==='notice'){
+  if(p<.84)held();else{const v=point(a.side==='w'?687:280,156,k==='notice'&&ok?18:5);entranceObject(k,...v,ok,p);}
+ }else if(k==='clock'){
+  at(k,516,95);if(p<.48){rect(h.x-2,h.y-5,4,6,'#e1d7bf');if(!ok&&p>.28)textSign(cx+14,cy-18,'JAM');}
+ }else if(k==='static'||k==='foam'||k==='tellies'){
+  at(k,516,95);if(k==='static'&&p>.24&&p<.56&&ok)for(let i=0;i<5;i++)line(frame.head.x+(i-2)*2,frame.head.y-5,frame.head.x+(i-2)*3,frame.head.y-13,'#beb6a0',1);
+  if(k==='static'&&!ok&&p>.32&&p<.54)helper(540,95,'propTwist',-1);
+  if(k==='foam'&&ok&&p>.2&&p<.56)for(let i=0;i<6;i++)ellipse(cx+15+Math.sin(i*2)*3,cy-5-i*4,4,3,'#eee9dd');
+  if(k==='tellies'&&!ok&&p>.2&&p<.65){rect(cx+25,cy-7,7,5,'#467b59');rect(cx+28,cy-5,1,1,'#e9e5d5');}
+ }else if(k==='ice'){
+  at(k,484,95);if(p>.34&&p<.54){if(ok){for(let i=0;i<5;i++)rect(frame.head.x+(i-2)*3,frame.head.y+5+i%2*4,1,2,'#b8dce7');}else{const v=helper(520,95,'offer',-1);rect(v.x-2,v.y-7,4,9,'#c1c29e');}}
+ }else if(k==='inspection'){
+  if(p<.53){const v=helper(520,95,'offer',-1);if(!ok&&p>.3)rect(v.x-2,v.y-2,4,3,'#d6e5ce');}
+ }else if(k==='chair'||k==='ladder'){
+  if(k==='chair'&&p<.56)entranceObject(k,cx,cy,ok,p);
+  if(k==='chair'&&!ok&&p>.42&&p<.65)helper(516,95,'offer',-1);
+  if(k==='ladder'&&p>.39&&p<(ok?.78:.67)){at(k,250,245);}
+  if(k==='ladder'&&!ok&&p>.64&&p<.85){const v=helper(215,245,'propCarry',1);entranceObject(k,v.x,v.y+8,ok,p);}
+ }else if(k==='bell_intro'||k==='foghorn'||k==='bell'||k==='whistle'||k==='flint'||k==='gavel'||k==='clapper'){
+  if(k==='bell_intro'&&p<.45){const v=helper(516,95,'propTwist',-1);entranceObject('bell',v.x,v.y,ok,p);if(!ok)textSign(v.x,v.y-10,'DING');}
+  else if(k==='foghorn'&&p<.42){const v=helper(516,95,'propSpeak',-1);entranceObject('bugle',v.x,v.y,ok,p);if(ok)line(v.x-11,v.y-8,v.x-17,v.y-10,'#e1c57b');}
+  else if(k==='flint'&&p<.55){held();if(!ok&&p>.42){const v=helper(452,95,'offer',1);rect(v.x-1,v.y-4,3,5,'#c99459');}}
+  else if(k==='clapper'&&p<.49){const v=helper(516,95,'offer',-1);entranceObject(k,v.x,v.y,ok,p);if(!ok&&p>.28)line(v.x,v.y,h.x,h.y,'#c6ad8e',2);}
+  else if(k==='gavel'&&!ok&&p>.32&&p<.56){rect(cx+20+(p-.32)*50,cy-18+(p-.32)*55,6,3,'#68452e');}
+  else if(p<.66&&k!=='bell_intro'&&k!=='foghorn')held();
+ }else if(k==='stopwatch'||k==='count_steps'){
+  if(p<.92){const v=helper(184,245,'raisehand',1);const n=Math.round(p*(k==='count_steps'?38:/forty-two/.test(q.line||'')?42:41));textSign(v.x,v.y,ok?String(n):p>.55?'AGAIN':String(n+2));}
+  if(!ok&&/conga/.test(q.line||'')&&p>.45&&p<.66)for(let i=0;i<4;i++)helper(200+i*45,245,'congaDance',1);
+ }else if(k==='bag'){
+  if(p<.78)entranceObject(k,frame.shoulder.x+6,frame.shoulder.y+2,ok,p);
+  if(!ok&&p>.2&&p<.56){const v=helper(815,113,'offer',-1);textSign(v.x,v.y,'£6');}
+ }else if(k==='dog'){
+  const [x,y]=!ok&&p>.48?point(184,245):[g.x+12,g.y];if(!ok&&p>.48&&/rolls over/.test(q.line||'')){ctx.save();ctx.translate(x,y-4);ctx.rotate(Math.PI);entranceObject(k,0,0,ok,p);ctx.restore();}else entranceObject(k,x,y,ok,p);
+ }else if(k==='pigeon'){
+  if(p<.22)held();else if(p<.7){const t=(p-.22)/.48;entranceObject(k,cx+Math.sin(t*Math.PI*2)*38+t*(ok?100:48),cy-25-t*45,ok,p);}else if(!ok)entranceObject(k,290,15,false,p);
+ }else if(k==='encore'){
+  if(p>.24&&p<.56&&ok){for(let i=0;i<3;i++)helper(184,150+i*35,'clap',1);}
+ }else if(k==='handshakes'){
+  for(let i=0;i<4;i++)helper(183,180+i*48,'offer',1);
+  if(!ok&&p>.72)helper(260,345,'point',-1);
+ }
+}
 function paintEntranceExtras(a,frame,now){
  const prop=M?.entranceProps?.[a.side],script=M?.entranceScripts?.[a.side],q=prop||script;if(!q)return;
  const k=q.kind;if(transportKinds.has(k))return;const progress=Math.max(0,Math.min(1,(now-a.start)/Math.max(1,a.duration))),walking=mode==='entrance'&&!skipEntrance&&(a.walk||a.entranceTrack)&&progress<1;
@@ -2144,6 +2242,7 @@ function paintEntranceExtras(a,frame,now){
  if(costumeKinds.has(k)){paintCostumeEntrance(a,frame,q,progress);return;}
  if(handheldKinds.has(k)){paintHandheldEntrance(a,frame,q,progress);return;}
  if(stagedGroups.has(k)&&a.entranceTrack){paintGroupEntrance(a,frame,q,progress);return;}
+ if(remainingKinds.has(script?.kind||k)){paintRemainingEntrance(a,frame,script||q,progress);return;}
  const [x,y]=[frame.ground.x,frame.ground.y],hand=frame.arms[1][2];
  if(k==='fairy'){
   line(frame.hip.x,frame.hip.y,frame.shoulder.x,frame.shoulder.y,k==='hi_vis'?'#d3df50':k==='coat'?'#7c6d8a':'#344c59',9);
@@ -2175,7 +2274,7 @@ function paintEntranceExtras(a,frame,now){
 function paintPersistentEntranceProps(){
  if(!M)return;
  for(const side of ['w','f']){
-  const q=M.entranceProps?.[side];if(!q?.persist||q.kind==='badger'||(mode==='entrance'&&(!world[side].visible||world[side].walk)))continue;
+  const q=M.entranceProps?.[side];if(!q?.persist||q.kind==='badger'||(mode==='entrance'&&(!world[side].visible||world[side].walk||world[side].entranceTrack)))continue;
   if(q.kind==='pigeon'){entranceObject('pigeon',290,15,q.ok);continue;}
   const p=side==='w'?point(265,379):point(710,311);
   if(q.kind==='dog')entranceObject('dog',p[0]-12,p[1]+8,q.ok);
