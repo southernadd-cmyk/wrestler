@@ -9,7 +9,7 @@
  const period=n=>'S'+(Math.floor((n-1)/16)+1)+' W'+((n-1)%16+1);
  const money=n=>'£'+n;
  const $=id=>document.getElementById(id);
- const corner={w:{ring:[115,186],apron:[96,195],inside:[170,156]},f:{ring:[357,88],apron:[377,82],inside:[302,140]}};
+ const corner={w:{ring:[118,186],apron:[99,195],inside:[170,156]},f:{ring:[344,88],apron:[364,82],inside:[302,140]}};
  let session=null;
  function bookingPanel(s,id){
   const fixtures=(s.tagBookings?.fixtures||[]).filter(c=>c.a===id&&c.status==='signed');
@@ -185,17 +185,17 @@
    else if(c.anim.officiating?.kind==='pin'&&t>.35&&t<.73)pin={victim:resolved.d,count:t>.54?2:1,slap:(t*6)%1};
   }
   if(c?.kind==='entrance'){
-   const stage=t<.5?'f':'w',local=t<.5?t*2:(t-.5)*2;
+   const stage=t<.5?'f':'w';
    if(s.entranceSide!==stage){s.entranceSide=stage;s.audio.entrance(stage,2200);}
    for(const side of ['f','w'])for(const [i,id] of s.T.sides[side].members.entries()){
     const end=id===s.T.legal[side]?(side==='w'?[205,146]:[273,146]):corner[side].apron;
-    const u=side==='f'?Math.min(1,t*2):Math.max(0,(t-.5)*2),pt=blend([240+i*12,30],end,u);
+    const u=side==='f'?Math.min(1,t*2):Math.max(0,(t-.5)*2);
     poses[id]=u<1?travelPose(s,id,[240+i*12,30],end,u,side==='w'?1:-1):pose(s,id,end,'stand');
    }
    if(t>=1){s.audio.endEntrance();s.audio.bell(false);}
   }
   if(c?.kind==='tag_approach'||c?.kind==='tag_contact'){
-   const e=c.event,home=corner[e.side],out=e.from,inc=e.to,face=e.side==='w'?-1:1,u=t*t*(3-2*t);
+   const e=c.event,home=corner[e.side],out=e.from,inc=e.to,face=e.side==='w'?-1:1;
    if(c.kind==='tag_approach'){
     const moving=travelPose(s,out,xy(c.from[out]),home.ring,t,face);
     poses[out]=t>.76?blendPose(s,out,moving,pose(s,out,xy(moving.r),'offer',face),(t-.76)/.24):moving;
@@ -237,7 +237,8 @@
   const list=Object.entries(poses).map(([id,p])=>({id,p})).sort((a,b)=>a.p.ground.y-b.p.ground.y);
   const apron=id=>{const zone=r.arenaZone(poses[id].r);return zone!=='ring';};
   for(const {id,p} of list.filter(q=>!apron(q.id))){const a=s.actors[id];r.wrestler(p,a.side,a.look);}
-  const ref=pin?r.refereeSignalPose({x:pin.victim.shoulder.x+25,y:pin.victim.ground.y+12,kind:'pin',check:true,count:pin.count,slap:pin.slap}):r.presentationFrame(c?.kind?.startsWith('tag_')?240:254,174,'stand',1);
+  const tagging=c?.kind==='tag_approach'||c?.kind==='tag_contact',refHome=tagging?corner[c.event.side].inside:null;
+  const ref=pin?r.refereeSignalPose({x:pin.victim.shoulder.x+25,y:pin.victim.ground.y+12,kind:'pin',check:true,count:pin.count,slap:pin.slap}):r.presentationFrame(refHome?refHome[0]+(c.event.side==='w'?32:-32):254,refHome?refHome[1]+12:174,'stand',tagging&&c.event.side==='w'?-1:1);
   r.referee(ref);r.frontRopes();
   for(const {id,p} of list.filter(q=>apron(q.id))){const a=s.actors[id];r.wrestler(p,a.side,a.look);}
   for(const [id,p] of Object.entries(poses))s.actors[id].pose=p.r;
