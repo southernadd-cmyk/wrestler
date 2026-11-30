@@ -214,16 +214,16 @@ function sampleHairLength(head,hair,skin){
   return dist(p,face)>38&&shades.some(col=>dist(p,col)<36);
  };
  const trace=(lo,hi)=>{
-  let last=-1,run=0,rows=0,gap=0;
+  let first=-1,last=-1,rows=0,gap=0;
   for(let y=7;y<HEAD_H-1;y++){
    let n=0;for(let x=lo;x<=hi;x++)if(matching(x,y))n++;
-   if(n>=2){last=y;run++;rows++;gap=0;}
-   else if(++gap>2){if(last>=0)break;run=0;gap=0;}
+   if(n>=2){if(first<0)first=y;last=y;rows++;gap=0;}
+   else if(++gap>2){if(last>=0)break;gap=0;}
   }
-  return {last,run,rows};
+  return {first,last,rows};
  };
  const left=trace(3,11),right=trace(24,32),bottom=Math.min(left.last,right.last);
- if(bottom<31||left.rows<18||right.rows<18)return null;
+ if(bottom<31||left.first>14||right.first>14||left.rows<18||right.rows<18)return null;
  return {length:Math.round(15+(bottom-31)*.8),lengthConfidence:'high'};
 }
 function samplePortrait(img,path){
