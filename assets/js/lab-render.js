@@ -3331,6 +3331,18 @@ function supportBottom(s){
   ...s.arms.flat().map(p=>p.y+2.5),...s.legs.flat().map(p=>p.y+3));
 }
 function nearestHand(s,target){return s.arms.reduce((a,b)=>Math.hypot(a[0].x-target.x,a[0].y-target.y)<Math.hypot(b[0].x-target.x,b[0].y-target.y)?a:b)}
+// Presentation handovers use the existing two-bone solver, without
+// changing the skeleton's limb lengths or the simulation's positions.
+function presentationHandContact(a,b,weight=1){
+ if(!a||!b)return null;
+ const u=a.arms[1],v=b.arms[1],ra=limbLengths(u).reduce((n,x)=>n+x,0),rb=limbLengths(v).reduce((n,x)=>n+x,0);
+ const dx=v[0].x-u[0].x,dy=v[0].y-u[0].y,d=Math.hypot(dx,dy);
+ if(d>ra+rb-.1)return null;
+ const lo=Math.max(0,d-rb+.05),hi=Math.min(d,ra-.05),along=clamp(d*.5,lo,hi),t=d>1e-6?along/d:.5;
+ const target=V(u[0].x+dx*t,u[0].y+dy*t);
+ for(const arm of [u,v]){const h=arm[2],w=clamp(weight,0,1);solveArm(arm,V(mix(h.x,target.x,w),mix(h.y,target.y,w)));}
+ return {x:(u[2].x+v[2].x)/2,y:(u[2].y+v[2].y)/2,residual:Math.hypot(u[2].x-v[2].x,u[2].y-v[2].y)};
+}
 function solveArm(arm,target){
  const [l1,l2]=limbLengths(arm);
  const a=arm[0],dx=target.x-a.x,dy=target.y-a.y,raw=Math.hypot(dx,dy),fallback=l1||1,d=clamp(raw,Math.max(.001,Math.abs(l1-l2)),l1+l2),
@@ -4467,7 +4479,7 @@ function auditInBatches(){
  function batch(){try{const end=performance.now()+6;let result;do{result=job.next();if(result.done)return;}while(performance.now()<end);setTimeout(batch,0);}catch(e){fail(e);}}
  setTimeout(batch,0);
 }
-window.RingAnimationLab={descriptor,build,at,hitStopTime,hitStopActive,hitStopPlan,cuePlaybackTime,impactFX,paintImpactFX,audit,skeleton,contactSolve,resolveFrame,wrestler,manager,referee,contactShadowSpec,paintContactShadow,paintRingShadows,paintArenaAmbient,paintMatLighting,paintCRT,setCRT,crtOn,refereeSignalPose,makePortraitHead,paintPortraitHead,portraitRearProfile,actionHeadView,stageRingExchange,botchClip,balconyClip,presentationFrame,bridgePose,handoverStart,pinKind,pinFrames,impactCues,fatiguePose,matPose,outsideChoreo,topChoreo,arenaZone,environmentFrame,R,neutral};
+window.RingAnimationLab={descriptor,build,at,hitStopTime,hitStopActive,hitStopPlan,cuePlaybackTime,impactFX,paintImpactFX,audit,skeleton,contactSolve,resolveFrame,wrestler,manager,referee,contactShadowSpec,paintContactShadow,paintRingShadows,paintArenaAmbient,paintMatLighting,paintCRT,setCRT,crtOn,refereeSignalPose,makePortraitHead,paintPortraitHead,portraitRearProfile,actionHeadView,stageRingExchange,botchClip,balconyClip,presentationFrame,presentationHandContact,bridgePose,handoverStart,pinKind,pinFrames,impactCues,fatiguePose,matPose,outsideChoreo,topChoreo,arenaZone,environmentFrame,R,neutral};
 let drawRequest=null;
 function requestDraw(){if(!document.hidden&&drawRequest===null)drawRequest=requestAnimationFrame(draw);}
 function draw(now){

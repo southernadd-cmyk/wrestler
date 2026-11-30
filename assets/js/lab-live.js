@@ -222,7 +222,19 @@ function move(side,x,y,pose='stand',duration=450,waypoints=[]){
  a.distance=a.lengths.reduce((sum,n)=>sum+n,0);a.screenDistance=a.screenLengths.reduce((sum,n)=>sum+n,0);a.travel=0;a.walk=a.distance>12;a.pose=pose;
 }
 let entranceCues={w:'normal',f:'normal'};
-function entranceMs(){return skipEntrance?250:sfx.enabled?12000:2800;}
+// Keep ordinary silent entrances short. Stunts need readable beats even
+// without music; compute the duration once per entrant, not per frame.
+function entranceDuration(q,sound,skip,meeting=false){
+ if(skip)return 250;
+ if(sound)return 12000;
+ if(meeting)return 8500;
+ if(!q)return 2800;
+ if(['rope_descent','abseil','wall_bars','deckchair','bar_cart','trainees','conga','jury','mic','phone','letter','contract','intro_card','spanner','measure','encore','crowd_entry','bell_intro','human_steps'].includes(q.kind))return 8000;
+ return 5500;
+}
+function entranceMs(side=litEntrant){
+ return entranceDuration(M?.entranceScripts?.[side],sfx.enabled,skipEntrance,side==='w'&&['w','f'].some(s=>M?.entranceScripts?.[s]?.kind==='letter'));
+}
 function entranceSide(l){if(mode!=='entrance'||l.t!=='00:00')return null;if(l.text.startsWith(M.f.name+' comes out first.'))return 'f';if(l.text.startsWith('Here comes '+M.w.name+'.'))return 'w';return null;}
 function cornerHome(side,i=0){return side==='w'?[249-i*32,350+i*21]:[732+i*36,344+i*25];}
 function cornerRoute(side){return [[side==='w'?193:786,113],[side==='w'?193:786,337]];}
@@ -271,7 +283,7 @@ function setupCorners(){
 function escort(side){
  Object.values(cornerActors).filter(a=>a.teamSide===side&&a.manager).forEach((a,i)=>{
   Object.assign(a,{x:484+(i?18:-18),y:38+i*13,tx:484,ty:38});
-  move(a.side,...cornerHome(side,a.cornerIndex),'stand',entranceMs()-120,cornerRoute(side));
+  move(a.side,...cornerHome(side,a.cornerIndex),'stand',entranceMs(side)-120,cornerRoute(side));
  });
 }
 function leaveCorner(a){if(!a?.visible)return;a.leaving=true;move(a.side,484,28,'stand',2200,[[a.teamSide==='w'?193:786,337],[a.teamSide==='w'?193:786,113],[484,113]]);}
@@ -414,13 +426,13 @@ function entranceTrack(side,q){
  case 'brown_trunks':return ok?path(hall,aisle,P(.55,250,245,'salute'),P(.66,250,245,'salute'),floor,steps):path(hall,aisle,P(.50,250,220,'waistbandFix'),P(.59,250,220,'waistbandFix'),P(.74,250,365,'stand'),steps);
  case 'hi_vis':return ok?path(hall,P(.36,250,113,'point'),P(.52,250,245,'point'),P(.69,250,350,'openhands'),floor,steps):path(hall,aisle,P(.61,250,350,'point'),P(.78,302,388,'down'),P(.84,302,388,'kneel'),P(.92,302,388,'stand'));
  case 'ordinary':return path(hall,aisle,floor,steps);
- case 'mic':return path(P(.16,484,95,'offer'),P(.28,484,95,'propSpeak'),P(.46,484,95,'propSpeak'),P(.59,484,95,ok?'offer':'openhands'),P(.70,250,113),P(.84,250,405),steps);
- case 'phone':return ok?path(P(.18,484,113,'propListen'),P(.39,250,113,'propListen'),P(.66,250,365,'propListen'),P(.80,302,388,'stand'),P(.88,445,235,'offer'),P(.94,445,235,'offer')):path(hall,P(.35,250,113,'propSearch'),P(.52,250,240,'propSearch'),P(.66,250,240,'point'),floor,steps);
+ case 'mic':return path(P(.16,484,95,'offer'),P(.27,484,95,'offer'),P(.34,484,95,'propSpeak'),P(.48,484,95,'propSpeak'),P(.53,484,95,'offer'),P(.62,484,95,'offer'),P(.72,250,113),P(.84,250,405),steps);
+ case 'phone':return ok?path(P(.18,484,113,'propListen'),P(.39,250,113,'propListen'),P(.60,250,365,'propListen'),P(.70,302,388,'stand'),P(.82,440,214,'offer'),P(.94,440,214,'offer')):path(hall,P(.35,250,113,'propSearch'),P(.52,250,240,'propSearch'),P(.66,250,240,'point'),floor,steps);
  case 'letter':return path(hall,aisle,P(.68,250,365,'propCarry'),floor,steps);
  case 'notebook':return path(hall,aisle,P(.52,250,245,'propRead'),P(.65,250,245,'propRead'),P(.78,250,385,ok?'taunt':'openhands'),steps);
  case 'deck':return path(hall,P(.35,250,113),P(.48,210,235,'offer'),P(.58,210,235,'offer'),P(.72,250,345,ok?'groupBow':'propSearch'),steps);
  case 'script':return path(P(.14,484,95,'propRead'),P(.28,484,95,'propTear'),P(.43,484,95,ok?'propScatter':'propTear'),P(.57,484,95,ok?'celebrate':'point'),P(.70,250,113),P(.84,250,405),steps);
- case 'contract':case 'intro_card':return path(P(.16,484,95,'offer'),P(.29,484,95,'offer'),P(.48,250,113,'stand'),P(.68,250,345,ok?'wave':'point'),steps);
+ case 'contract':case 'intro_card':return path(P(.14,484,95,'offer'),P(.30,484,95,'offer'),P(.48,250,113,'stand'),P(.68,250,345,ok?'wave':'point'),steps);
  case 'diagram':return path(P(.16,484,95,'propRead'),P(.32,484,95,'raisehand'),P(.48,484,95,ok?'raisehand':'point'),P(.62,250,113),P(.83,250,405),steps);
  case 'clipboard':return ok?path(hall,aisle,P(.51,220,210,'kneel'),P(.62,220,210,'propRead'),P(.82,302,388,'offer'),P(.92,302,388,'stand')):path(hall,aisle,P(.49,220,200,'propRead'),P(.63,220,285,'kneel'),P(.79,302,388,'propRead'),P(.92,302,388,'stand'));
  case 'flask':return path(hall,aisle,P(.62,250,350),P(.75,302,388,'seatedCrowd'),P(.85,302,388,'propDrink'),P(.94,302,388,'stand'));
@@ -436,8 +448,8 @@ function entranceTrack(side,q){
  }
 }
 function letterMeetingTrack(keys,recipient){
- const end=keys.at(-1),x=recipient.tx-25,y=recipient.ty+20;
- return [...keys.slice(0,-1).map(k=>({...k,t:k.t*.76})),{t:.80,x,y,pose:'offer',z:0},{t:.90,x,y,pose:'offer',z:0},end];
+ const end=keys.at(-1),[rx,ry]=point(recipient.tx,recipient.ty),[x,y]=unproject(rx-23,ry+2);
+ return [...keys.slice(0,-1).map(k=>({...k,t:k.t*.70})),{t:.79,x,y,pose:'offer',z:0},{t:.92,x,y,pose:'offer',z:0},end];
 }
 function scriptedEntranceFrame(a,now){
  const keys=a.entranceTrack,p=Math.max(0,Math.min(1,(now-a.start)/a.duration));let i=0;
@@ -493,9 +505,9 @@ function championshipBeat(kind){
 }
 function enterRing(side){
  litEntrant=skipEntrance?null:side;
- escort(side);const q=M.entranceScripts?.[side];if(!skipEntrance)sfx.entrance(side,entranceMs()/Number($('speed').value),entranceCues[side]);
+ const duration=entranceMs(side);escort(side);const q=M.entranceScripts?.[side];if(!skipEntrance)sfx.entrance(side,duration/Number($('speed').value),entranceCues[side]);
  const a=world[side];Object.assign(a,{x:484,y:29,tx:484,ty:29});
- move(side,side==='w'?356:613,side==='w'?345:220,'stand',entranceMs()-200,[[484,113],[250,113],[250,405],[302,388]]);
+ move(side,side==='w'?356:613,side==='w'?345:220,'stand',duration-200,[[484,113],[250,113],[250,405],[302,388]]);
  const opponent=otherSide(side),copyBooked=M.entranceScripts?.[opponent]?.kind==='copy_walk';
  if(!skipEntrance&&(q||copyBooked||side==='w'&&M.entranceScripts?.f?.kind==='letter')){
   const script=q||{kind:'ordinary',ok:true};
@@ -1119,7 +1131,7 @@ function lineFrame(l){
  }
  if(l.kind==='bell'&&l.bellCue&&(mode==='entrance'||mode==='live')){ringVisual.bell=l.bellCue;if(l.bellCue==='broken_pan')ringVisual.panBroken=true;bellSignal={at:clock,final:mode!=='entrance'};}
  const side=entranceSide(l);
- if(side){entered++;enterRing(side);phase('Entrances');crowdPulse={...(cue||{kind:'cheer',power:.49,span:1150}),at:clock,span:Math.min(2500,entranceMs())/Number($('speed').value)};const musicCue=entranceCues[side],title=sfx.themeTitle(side,musicCue);if(title&&sfx.enabled&&!skipEntrance)log(t,'Entrance audio · '+title,'event');}
+ if(side){entered++;enterRing(side);phase('Entrances');crowdPulse={...(cue||{kind:'cheer',power:.49,span:1150}),at:clock,span:Math.min(2500,entranceMs(side))/Number($('speed').value)};const musicCue=entranceCues[side],title=sfx.themeTitle(side,musicCue);if(title&&sfx.enabled&&!skipEntrance)log(t,'Entrance audio · '+title,'event');}
  // Audio follows the same sampled crowd reaction as the sprites.
  if(mode==='entrance'&&l.kind==='bell'){$('skipEntrances').disabled=true;sfx.endEntrance();sfx.bell(false,l.bellCue);mode='live';move('w',427,290,'guard');move('f',541,290,'guard');phase('Wrestling');}
  const crowdDelay=(mode==='entrance'||mode==='live'||mode==='result')?crowdIncidentLine(l,clock):0;
@@ -1384,7 +1396,7 @@ function process(){
    if(skipEntrance){championship.stage='stored';move('ref',484,235,'stand');}
    else{buffer.unshift(...['take','show','carryOut','store'].map(beat=>({kind:'beltBeat',beat})),frame);return championshipBeat('collect');}
   }
-  if(Number.isFinite(frame.crowd))crowdLevel=frame.crowd;if(frame.condition)visualCondition=frame.condition;const entrance=entranceSide(frame.l),officialDelay=lineFrame(frame.l);return entrance?entranceMs():mode==='entrance'?Math.max(650,officialDelay):frame.l.kind==='bell'?1000:Math.max(officialDelay,550+Math.min(1000,(frame.l.pause||0)*250));}
+  if(Number.isFinite(frame.crowd))crowdLevel=frame.crowd;if(frame.condition)visualCondition=frame.condition;const entrance=entranceSide(frame.l),officialDelay=lineFrame(frame.l);return entrance?entranceMs(entrance):mode==='entrance'?Math.max(650,officialDelay):frame.l.kind==='bell'?1000:Math.max(officialDelay,550+Math.min(1000,(frame.l.pause||0)*250));}
  case 'decision':choice(M.decision.prompt||M.decision.title||'Ringside decision',M.decision.options,id=>{if(betaCareerPlay)betaJournal.push(['d',id]);E.resolve(M,id);},['home','protect','cut','job','stop'],M.decision.body,M.decision.id);return 700;
  case 'debrief':case 'afterStart':{
   if(championship&&!championship.post){
@@ -1692,11 +1704,17 @@ function presentationPose(a,now){
  let presentation=a.pose,heading=face;
  if(mode==='entrance'&&!skipEntrance){
   const entrant=world.w,meeting=entrant.visible?Math.max(0,Math.min(1,(now-entrant.start)/entrant.duration)):0;
-  if(meeting>=.80&&meeting<.96&&['w','f'].includes(a.side)){
+  if(meeting>=.79&&meeting<.94&&['w','f'].includes(a.side)){
    const giver=['w','f'].find(side=>M.entranceScripts?.[side]?.kind==='letter');
-   if(giver){const receiver=giver==='w'?'f':'w';heading=world[a.side==='w'?'f':'w'].x>=a.x?1:-1;presentation=a.side===receiver&&meeting>=.86&&M.entranceScripts[giver].ok!==false?'propRead':'offer';}
+   if(giver){const receiver=giver==='w'?'f':'w';heading=world[a.side==='w'?'f':'w'].x>=a.x?1:-1;presentation=a.side===receiver&&meeting>=.88&&M.entranceScripts[giver].ok!==false?'propRead':'offer';}
   }
-  if(a.side==='ref'){const giver=['w','f'].find(side=>{const e=world[side],q=M.entranceScripts?.[side];return e.visible&&q?.kind==='phone'&&q.ok!==false&&(now-e.start)/e.duration>=.86;});if(giver){heading=world[giver].x>=a.x?1:-1;presentation='offer';}}
+  if(['w','f'].includes(a.side)&&['mic','contract','intro_card'].includes(M.entranceScripts?.[a.side]?.kind)&&k<.63)heading=1;
+ if(a.side==='ref'){const giver=['w','f'].find(side=>{const e=world[side],q=M.entranceScripts?.[side];return e.visible&&q?.kind==='phone'&&q.ok!==false&&(now-e.start)/e.duration>=.82;});if(giver){heading=world[giver].x>=a.x?1:-1;presentation='offer';}}
+ }
+ if(mode==='entrance'&&!skipEntrance&&['w','f'].includes(a.side)&&M.entranceScripts?.[a.side]?.kind==='phone'&&M.entranceScripts[a.side].ok!==false&&k>=.82&&k<.94){heading=world.ref.x>=a.x?1:-1;presentation='offer';}
+ if(championship&&['take','give'].includes(championship.stage)){
+  const side=championship.stage==='take'?championship.holder:championship.recipient;
+  if(a.side===side||a.side==='ref'){const target=a.side==='ref'?world[side]:world.ref;heading=target.x>=a.x?1:-1;presentation='offer';}
  }
  let sk=rig.presentationFrame(x,y,presentation,heading,0,a.entranceTrack?a.entranceZ||0:a.pose==='top'?19:a.pose==='aerial'||a.pose==='dropkick'?Math.round(hit*14):0,{phase,weight,gesture:k,depthRatio},presentationStature(a));
  if((mode==='entrance'||mode==='live'||mode==='after'||mode==='result')&&visualCondition[a.side]&&['stand','guard','run'].includes(a.pose)){
@@ -2053,49 +2071,76 @@ function paintLiveCostume(frame,side){
 const handheldKinds=new Set(['mic','phone','letter','notebook','deck','script','contract','intro_card','diagram','clipboard','flask','stickers','masks','flapjacks','watering']);
 function handheldPhase(kind,ok,p){
  if(kind==='mic')return p<.20?'announcer':p<.27?'take':p<.53?'entrant':p<.60?'give':'announcer';
- if(kind==='phone')return !ok?'bucket':p<.86?'entrant':p<.93?'give':'ref';
- if(kind==='letter')return p<.81?'entrant':p<.86?'give':p<.91?'recipient':ok?'recipient':'bucket';
+ if(kind==='phone')return !ok?'bucket':p<.83?'entrant':p<.93?'give':'ref';
+ if(kind==='letter')return p<.80?'entrant':p<.88?'give':p<.92?'recipient':ok?'recipient':'bucket';
  if(kind==='contract'||kind==='intro_card')return p<.18?'entrant':p<.27?'give':'announcer';
  return 'entrant';
 }
-function paintHandheldTransfer(poses,clock){
- if(mode!=='entrance'||skipEntrance||!M)return;
- const clamp=p=>Math.max(0,Math.min(1,p)),lerp=(a,b,t)=>({x:a.x+(b.x-a.x)*clamp(t),y:a.y+(b.y-a.y)*clamp(t)});
- const hand=(side)=>poses.get(world[side])?.arms[1][2];
- const bucket=point(199,285),draw=(k,h,ok,p)=>{if(h)entranceObject(k,h.x,h.y,ok,p);};
- const raffle=(k,ok,p)=>{rect(bucket[0]-7,bucket[1]-9,14,10,'#785c42');ellipse(bucket[0],bucket[1]-9,7,3,'#c4ab84');draw(k,{x:bucket[0],y:bucket[1]-5},ok,p);};
+// Prepare contact constraints before painting either actor; the prop
+// follows its current owner's actual hand, never a long interpolated flight.
+function transferWindow(p,lo,hi){
+ const u=Math.max(0,Math.min(1,(p-lo)/(hi-lo)));
+ return {weight:Math.min(1,u*3,(1-u)*3),received:u>=.5};
+}
+function contactTransfer(a,b,p,lo,hi){
+ const {weight,received}=transferWindow(p,lo,hi);
+ if(weight>0)rig.presentationHandContact(a,b,weight);
+ return (received?b:a)?.arms[1][2];
+}
+function prepareHandheldTransfers(poses,clock){
+ const transfers=[];
+ if(mode!=='entrance'||skipEntrance||!M||championship?.pre)return transfers;
+ const clamp=p=>Math.max(0,Math.min(1,p));
  for(const side of ['f','w']){
   const q=M.entranceScripts?.[side],a=world[side],frame=poses.get(a);
   if(!frame||!q||!['letter','phone','mic','contract','intro_card'].includes(q.kind))continue;
-  const k=q.kind,ok=q.ok!==false,other=side==='w'?'f':'w',h=hand(side),p=clamp((clock-a.start)/a.duration);
+  const k=q.kind,ok=q.ok!==false,other=side==='w'?'f':'w',p=clamp((clock-a.start)/Math.max(1,a.duration)),hand=()=>frame.arms[1][2];
+  const item={kind:k,ok,p,side};
   if(k==='letter'){
-   const active=world.w,meeting=active.visible?clamp((clock-active.start)/active.duration):0;
-   const state=handheldPhase(k,ok,meeting),target=hand(other);
-   if(!target||state==='entrant')draw(k,h,ok,p);
-   else if(state==='give')draw(k,lerp(h,target,(meeting-.81)/.05),ok,p);
-   else if(state==='recipient'){draw(k,target,ok,p);if(ok){rect(target.x-6,target.y-11,12,8,'#e9e1cc');line(target.x-4,target.y-8,target.x+4,target.y-8,'#6d665e');}}
-   else if(meeting<.96){const dest={x:bucket[0],y:bucket[1]-5};draw(k,lerp(target,dest,(meeting-.91)/.05),ok,p);}else raffle(k,ok,p);
-   continue;
+   const active=world.w,meeting=active.visible?clamp((clock-active.start)/Math.max(1,active.duration)):0,receiver=poses.get(world[other]);
+   const state=handheldPhase(k,ok,meeting);item.meeting=meeting;
+   if(!receiver||state==='entrant')item.hand=hand();
+   else if(state==='give')item.hand=contactTransfer(frame,receiver,meeting,.80,.88);
+   else if(state==='recipient'){item.hand=receiver.arms[1][2];item.read=ok;}
+   else{item.bucket=true;item.throwFrom=receiver.arms[1][2];}
+  }else if(k==='phone'){
+   const state=handheldPhase(k,ok,p),ref=poses.get(world.ref);
+   if(state==='bucket')item.bucket=true;
+   else if(!ref||state==='entrant')item.hand=hand();
+   else if(state==='give')item.hand=contactTransfer(frame,ref,p,.83,.93);
+   else item.hand=ref.arms[1][2];
+  }else{
+   if(p>=.75)continue;
+   const state=handheldPhase(k,ok,p),[x,y]=point(524,95);
+   const speaker=rig.presentationFrame(x,y,state==='announcer'?'propSpeak':'offer',-1,0,0,{gesture:p},.9);
+   item.speaker=speaker;
+   if(state==='entrant')item.hand=hand();
+   else if(state==='take')item.hand=contactTransfer(speaker,frame,p,.20,.27);
+   else if(state==='give')item.hand=contactTransfer(frame,speaker,p,k==='mic'?.53:.18,k==='mic'?.60:.27);
+   else item.hand=speaker.arms[1][2];
+   item.micOff=!ok&&k==='mic'&&state==='entrant';
   }
-  if(p>=1&&k!=='phone')continue;
-  const state=handheldPhase(k,ok,p);
-  if(k==='phone'){
-   if(state==='bucket'){raffle(k,ok,p);if(p<.70){for(const d of [-8,8])line(bucket[0]+d,bucket[1]-14,bucket[0]+d*1.5,bucket[1]-20,'#f1d895');}}
-   else if(state==='entrant')draw(k,h,ok,p);
-   else if(state==='give'&&hand('ref'))draw(k,lerp(h,hand('ref'),(p-.86)/.07),ok,p);
-   else draw(k,hand('ref')||h,ok,p);
-   continue;
+  transfers.push(item);
+ }
+ return transfers;
+}
+function paintHandheldTransfer(transfers){
+ const bucket=point(199,285);
+ for(const item of transfers){
+  const {kind:k,ok,p,side,speaker}=item;
+  if(speaker){
+   rig.manager(speaker,{...managerLook(side),base:'#46505d',portraitHead:null},{shadow:false});
+   if(item.micOff){const dest=speaker.arms[1][2];rect(dest.x-2,dest.y+4,4,2,'#ae4949');}
   }
-  // A presentation-only announcer at the curtain: never a match actor.
-  const [x,y]=point(524,95);
-  const speaker=rig.presentationFrame(x,y,state==='announcer'?'propSpeak':'offer',-1,0,0,{gesture:p},.9);
-  rig.manager(speaker,{...managerLook(side),base:'#46505d',portraitHead:null},{shadow:false});
-  const dest=speaker.arms[1][2];
-  if(state==='entrant')draw(k,h,ok,p);
-  else if(state==='take')draw(k,lerp(dest,h,(p-.20)/.07),ok,p);
-  else if(state==='give')draw(k,lerp(h,dest,k==='mic'?(p-.53)/.07:(p-.18)/.09),ok,p);
-  else draw(k,dest,ok,p);
-  if(!ok&&k==='mic'&&state==='entrant'){rect(dest.x-2,dest.y+4,4,2,'#ae4949');}
+  if(item.bucket){
+   rect(bucket[0]-7,bucket[1]-9,14,10,'#785c42');ellipse(bucket[0],bucket[1]-9,7,3,'#c4ab84');
+   if(k==='letter'&&item.meeting<.97&&item.throwFrom){const u=Math.max(0,Math.min(1,(item.meeting-.92)/.05)),h=item.throwFrom;entranceObject(k,h.x+(bucket[0]-h.x)*u,h.y+(bucket[1]-5-h.y)*u-Math.sin(u*Math.PI)*18,ok,p);}
+   else entranceObject(k,bucket[0],bucket[1]-5,ok,p);
+   if(k==='phone'&&p<.70)for(const d of [-8,8])line(bucket[0]+d,bucket[1]-14,bucket[0]+d*1.5,bucket[1]-20,'#f1d895');
+  }else if(item.hand){
+   const h=item.hand;entranceObject(k,h.x,h.y,ok,p);
+   if(item.read){rect(h.x-6,h.y-11,12,8,'#e9e1cc');line(h.x-4,h.y-8,h.x+4,h.y-8,'#6d665e');}
+  }
  }
 }
 function paintHandheldEntrance(a,frame,q,p){
@@ -2377,8 +2422,9 @@ function paintBeltTransfer(poses,clock){
  const side=b.stage==='take'?b.holder:b.recipient;
  const a=beltAnchor(poses.get(world[side]),side),r=beltAnchor(poses.get(world.ref),'ref');
  if(!a||!r)return;
- const ref=world.ref,k=Math.max(0,Math.min(1,(clock-ref.start)/ref.duration)),t=k*k*(3-2*k),u=b.stage==='take'?t:1-t;
- paintChampionship(a.x+(r.x-a.x)*u,a.y+(r.y-a.y)*u);
+ const ref=world.ref,k=Math.max(0,Math.min(1,(clock-ref.start)/ref.duration)),received=k>=.5;
+ const h=b.stage==='take'?(received?r:a):(received?a:r);
+ paintChampionship(h.x,h.y);
 }
 function paintActorBelt(a,frame){
  const b=championship;if(!b)return;
@@ -2708,6 +2754,11 @@ function draw(now){
  const graphActive=mode==='live'&&rigAnim;
  const poses=new Map();
  for(const a of arr){if(!a.visible||(graphActive&&!a.teamSide&&!a.spectator))continue;const s=presentationPose(a,clock);poses.set(a,s);rig.paintContactShadow(s,a.look);}
+ const handheldTransfers=prepareHandheldTransfers(poses,clock);
+ if(championship&&['take','give'].includes(championship.stage)){
+  const side=championship.stage==='take'?championship.holder:championship.recipient,ref=world.ref,p=Math.max(0,Math.min(1,(clock-ref.start)/Math.max(1,ref.duration)));
+  const a=poses.get(world[side]),b=poses.get(ref);rig.presentationHandContact(a,b,transferWindow(p,0,1).weight);
+ }
  const officialPose=graphActive?rig.refereeSignalPose(official):null;
  if(graphActive){
   const lead=world[rigLead],foe=world[otherSide(rigLead)],a=graphResolved.a,d=graphResolved.d;
@@ -2729,7 +2780,7 @@ function draw(now){
  paintPersistentEntranceProps();
  paintEntranceVenue(clock);
  if(championship?.stage==='stored'){const p=point(752,269,5);paintChampionship(p[0],p[1]);}
- paintHandheldTransfer(poses,clock);
+ paintHandheldTransfer(handheldTransfers);
  paintBeltTransfer(poses,clock);
  if(speech&&world[speech.side].visible&&!world[speech.side].leaving){const a=world[speech.side],p=point(a.x,a.y);const x=Math.max(78,Math.min(298,p[0]-52)),y=Math.max(50,p[1]-59);rect(x,y,104,14,'#14223c');rect(x,y,104,1,'#f1ce76');label(M[speech.side].short+' SPEAKS',x+52,y+10,'#f1ce76',8);}
  ctx.restore();
