@@ -445,6 +445,7 @@ function entranceScriptPlan(o,props){
   ['blackout_torch',/clicks their fingers\. Off go the lights/],
   ['blackout',/hall plunged into darkness|clicks their fingers and the hall goes black/],
   ['smoke',/emerges through a wall of smoke/],
+  ['brown_trunks',/comes out in the brown trunks/],
   ['handshakes',/shakes hands with the (?:entire )?front row/],
   ['icecream',/ice cream van parked|enters to the van’s chime/],
   ['crowd_entry',/stands up in row F|goes to stand up from row F/]
@@ -457,7 +458,9 @@ function entranceScriptPlan(o,props){
   // Older sheets can lack the explicit success flag; these lighting
   // failure stories have unambiguous authored wording.
   const lightingFailure=kind==='blackout_torch'||kind==='smoke'&&/fire alarm/.test(line)||kind==='blackout'&&/come back on early/.test(line)||kind==='sunrise'&&/dimmer goes straight to full/.test(line)||kind==='projector'&&/road-safety cartoon/.test(line)||kind==='stars'&&/lamp tips over/.test(line)||kind==='orange_torches'&&/batteries die/.test(line)||kind==='beat_lights'&&/flickering lights/.test(line)||kind==='fairy'&&/only one sleeve/i.test(line);
-  result[side]={kind,ok:ok??!(failed||lightingFailure),line};
+  const costumeFailure=kind==='chain'&&/catches on the curtain rail/.test(line)||kind==='brown_trunks'&&/not been kind to the elastic/.test(line)||kind==='coat'&&/one sleeve sticks/i.test(line)||kind==='badger'&&/is stuck/.test(line)||kind==='hi_vis'&&/tripping/.test(line);
+  const costumeSuccess=kind==='chain'&&/does nothing with it/.test(line);
+  result[side]={kind,ok:ok??(costumeSuccess||!(failed||lightingFailure||costumeFailure)),line};
  };
  if(flag?.line&&['w','f'].includes(flag.side))read(flag.side,flag.line,flag.ok);
  for(const line of o.sheet?.entrance||[]){const side=['w','f'].find(s=>line.startsWith(o[s].short+' '));if(side&&!result[side])read(side,line,null);}
