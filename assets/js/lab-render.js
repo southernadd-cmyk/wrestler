@@ -3106,6 +3106,13 @@ function contactAt(anim,a,b,p){
 }
 // Grounded anticipation and follow-through between authored keys only.
 // Do not bend a locked grip, aerial trajectory, or blocked attempt.
+// Use roster mass only as a visual modifier. Missing profiles retain the
+// neutral rig, and the authored root, elevation and key times are untouched.
+function massScale(kg){return Number.isFinite(kg)&&kg>0?clamp(Math.sqrt(kg/85),.78,1.42):1;}
+function visualLoad(anim,owner){
+ const other=owner==='a'?'d':'a',a=anim.bodyMasses?.[owner],d=anim.bodyMasses?.[other];
+ return Number.isFinite(a)&&a>0&&Number.isFinite(d)&&d>0?clamp(Math.sqrt(d/a),.75,1.40):1;
+}
 function weightAction(anim,f,a,b,r){
  if(anim.officiating||anim.to?.blockOf||!anim.impacts?.length||r<=0||r>=1)return f;
  const before=anim.impacts.find(c=>c.t===b.t),after=anim.impacts.find(c=>c.t===a.t);
@@ -3114,11 +3121,46 @@ function weightAction(anim,f,a,b,r){
  const owner=lift?(b.owner||'a'):cue.owner,pose=f[owner];
  if(!pose||pose.z>2||Math.abs(pose.angles[0])>30||Math.abs(pose.rot)>18||arenaZone(pose)!=='ring')return f;
  if((a.contact&&a.contact!=='strike')||(b.contact&&b.contact!=='strike'&&!lift))return f;
- const amount=Math.sin(Math.PI*r)**2*cue.power*(f.contact?1-clamp(f.strength):1);
+ const effort=lift?visualLoad(anim,owner):massScale(anim.bodyMasses?.[owner]);
+ const amount=Math.sin(Math.PI*r)**2*cue.power*(f.contact?1-clamp(f.strength):1)*effort;
  const anticipate=!!(before||lift);
  pose.angles[0]+=(anticipate?-10:7)*amount;
  pose.angles[5]-=9*amount;pose.angles[6]+=14*amount;
  pose.angles[7]+=9*amount;pose.angles[8]-=14*amount;
+ return f;
+}
+// During a sustained rising lift, the carrier flexes the legs and
+// counter-leans against the projected load. Do not invent a lift, change
+// its height, or apply this overlay to a falling/landing performer.
+function liftLoadAction(anim,f,a,b,r){
+ if(!anim.bodyMasses||anim.officiating||anim.to?.blockOf||r<=0||r>=1||
+    !['upper-body','body-clinch','rear-waist','front-facelock','body','leg'].includes(f.contact)||
+    (f.strength??1)<.65||anim.impacts?.some(c=>c.t>=a.t&&c.t<=b.t))return f;
+ const owner=f.owner==='d'?'d':'a',other=owner==='a'?'d':'a',p=f[owner],q=f[other];
+ if(!Number.isFinite(anim.bodyMasses[owner])||!Number.isFinite(anim.bodyMasses[other])||
+    p.z>.5||q.z<5||b[other].z-a[other].z<3||
+    Math.abs(p.angles[0])>30||Math.abs(p.rot)>15||arenaZone(p)!=='ring'||arenaZone(q)!=='ring'||matPose(p))return f;
+ const actor=skeleton(p),victim=skeleton(q);
+ const feetX=(actor.legs[0][2].x+actor.legs[1][2].x)*.5;
+ // Approximate the combined centre of mass in the rendered plane.
+ // Counter-lean only a few degrees, with flexion absorbing the load.
+ const load=visualLoad(anim,owner),ratio=clamp(anim.bodyMasses[other]/Math.max(1,anim.bodyMasses[owner]+anim.bodyMasses[other]),.2,.75);
+ const offset=((victim.hip.x+victim.shoulder.x)*.5-feetX)*ratio;
+ const envelope=Math.sin(Math.PI*r)**2*ease(clamp((q.z-5)/8))*ease(clamp(((f.strength??1)-.65)/.35));
+ if(envelope<=0)return f;
+ const before=contactSolve(actor,victim,f.contact,f.contactClip||anim.desc.clip,1,f.grip);
+ const bend=7*load*envelope,lean=clamp(-offset*p.face*.32,-6,6)*envelope;
+ // Keep the free overlay only if the same locked grip is still reachable
+ // and neither body penetrates its support plane. Smaller candidates first
+ // are unnecessary: choose the strongest valid visual correction.
+ for(const scale of [1,.5]){
+  const candidate={...p,angles:p.angles.slice()},j=candidate.angles;
+  j[0]+=lean*scale;j[5]-=bend*.5*scale;j[6]+=bend*scale;j[7]+=bend*.5*scale;j[8]-=bend*scale;
+  const ca=skeleton(candidate),cv=skeleton(q);
+  const err=contactSolve(ca,cv,f.contact,f.contactClip||anim.desc.clip,1,f.grip);
+  if(err>before+1e-7||supportError(ca)>supportError(actor)+1e-7||supportError(cv)>supportError(victim)+1e-7)continue;
+  f[owner]=candidate;break;
+ }
  return f;
 }
 // Select anatomical limbs once at acquisition, not after each root
@@ -3162,15 +3204,15 @@ function gaitLeg(phase,offset,span,height,lift,direction,bendSign){
  const hip=Math.atan2(x,y)/deg-knee*.5;
  return {hip,knee,recovery:stance?0:Math.sin(Math.PI*u)**2};
 }
-function gaitAngles(r,phase,weight,running=false,travelDirection=1,depthRatio=0,guarded=false,stature=1){
+function gaitAngles(r,phase,weight,running=false,travelDirection=1,depthRatio=0,guarded=false,stature=1,kg){
  const size=poseStature({stature}),horizontal=Math.sqrt(Math.max(0,1-clamp(depthRatio)**2));
  const span=(running?28:19)*.25*horizontal/size;
  const height=Math.sqrt(Math.max(1,15.7**2-span**2));
- const lift=(running?5:3.6)*(1+.15*clamp(depthRatio));
+ const mass=massScale(kg),lift=(running?5:3.6)*(1+.15*clamp(depthRatio))/Math.sqrt(mass);
  const l=gaitLeg(phase,0,span,height,lift,travelDirection,1),q=gaitLeg(phase,.5,span,height,lift,travelDirection,-1);
  const swing=-travelDirection*Math.cos(phase)*(.55+.45*horizontal);
- const arm=running?31:19,base=guarded?34:running?24:12,bend=guarded?57:running?49:16;
- const targets={0:(running?19:5)*travelDirection+Math.sin(phase*2)*(running?2.5:1.5),
+ const arm=(running?31:19)/Math.sqrt(mass),base=guarded?34:running?24:12,bend=guarded?57:running?49:16;
+ const targets={0:(running?19:5)*travelDirection*(.8+.2*mass)+Math.sin(phase*2)*(running?2.5:1.5)/mass,
   1:-base+arm*swing,2:-bend-(running?13:7)*l.recovery,
   3:base-arm*swing,4:bend+(running?13:7)*q.recovery,
   5:l.hip,6:l.knee,7:q.hip,8:q.knee};
@@ -3194,7 +3236,7 @@ function graphLocomotion(anim,f,a,b,r,p){
   const phase=(distance*p/(running?28:19))*Math.PI*2;
   const ramp=Math.min(1,distance*p/5,distance*(1-p)/5);
   const direction=Math.abs(dx)>Math.abs(dy)*.35&&dx*u.face<0?-1:1;
-  gaitAngles(pose,phase,ramp*ramp*(3-2*ramp),running,direction,Math.abs(dy)/distance,true,anim.statures?.[side]);
+  gaitAngles(pose,phase,ramp*ramp*(3-2*ramp),running,direction,Math.abs(dy)/distance,true,anim.statures?.[side],anim.bodyMasses?.[side]);
  }
 }
 // Translate safe open-ring clips as a pair, preserving their contact
@@ -3319,7 +3361,7 @@ function at(anim,t){
  }
  f.plants=plantedTargets(sizedKey(a),sizedKey(b),p);
  if(f.contact&&f.contact!=='strike'&&f.strength>0)f.grip=gripFor(anim,q===a?i-1:i);
- return applyReaction(anim,weightAction(anim,f,a,b,r),t);
+ return applyReaction(anim,liftLoadAction(anim,weightAction(anim,f,a,b,r),a,b,r),t);
 }
 // Hit-stop: freeze the pose briefly on each strong impact. The clip's total
 // duration is unchanged (motion between impacts is played slightly faster),
@@ -4526,7 +4568,7 @@ function presentationFrame(x,y,pose,face,step=0,z=0,gait=null,stature){
  if(gait&&gait.weight>0){
   // One cycle per travelled stride, with alternating recovery knees and
   // arm swing. Fade into the actual stance at either end of the path.
-  gaitAngles(r,gait.phase,gait.weight,pose==='run',gait.direction??1,gait.depthRatio??0,pose==='guard',stature);
+  gaitAngles(r,gait.phase,gait.weight,pose==='run',gait.direction??1,gait.depthRatio??0,pose==='guard',stature,gait.kg);
  }else if(step){r.angles[5]=step*9;r.angles[6]=Math.max(0,-step)*9;r.angles[7]=-step*9;r.angles[8]=-Math.max(0,step)*9;r.angles[1]=-17-step*7;r.angles[3]=17-step*7;}
  // Distinct post-match gestures use the same skeleton and sprite painter.
  const gesture=Math.max(0,Math.min(1,gait?.gesture??1)),wave=Math.sin(gesture*Math.PI*4);

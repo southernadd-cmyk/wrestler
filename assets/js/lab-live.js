@@ -584,6 +584,7 @@ function setRigStatures(anim,lead){
  anim.statures={a:a?.stature,d:d?.stature};
  const width=p=>Number.isFinite(p?.shoulder)&&Number.isFinite(p?.hip)?(p.shoulder+p.hip)/2:undefined;
  anim.bodyWidths={a:width(a),d:width(d)};
+ anim.bodyMasses={a:a?.kg,d:d?.kg};
 }
 function rigFrameAt(now){
  return rig.at(rigAnim,rig.hitStopTime(rigAnim,rigProgress(now)));
@@ -1719,7 +1720,7 @@ function presentationPose(a,now){
   const side=championship.stage==='take'?championship.holder:championship.recipient;
   if(a.side===side||a.side==='ref'){const target=a.side==='ref'?world[side]:world.ref;heading=target.x>=a.x?1:-1;presentation='offer';}
  }
- let sk=rig.presentationFrame(x,y,presentation,heading,0,a.entranceTrack?a.entranceZ||0:a.pose==='top'?19:a.pose==='aerial'||a.pose==='dropkick'?Math.round(hit*14):0,{phase,weight,gesture:k,depthRatio},presentationStature(a));
+ let sk=rig.presentationFrame(x,y,presentation,heading,0,a.entranceTrack?a.entranceZ||0:a.pose==='top'?19:a.pose==='aerial'||a.pose==='dropkick'?Math.round(hit*14):0,{phase,weight,gesture:k,depthRatio,kg:a.look?.physique?.kg},presentationStature(a));
  if((mode==='entrance'||mode==='live'||mode==='after'||mode==='result')&&visualCondition[a.side]&&['stand','guard','run'].includes(a.pose)){
   const r={...sk.r,angles:sk.r.angles.slice()};
   rig.fatiguePose(r,visualCondition[a.side],walking?.7:1,walking?phase:now*.006,walking);sk=rig.skeleton(r);
