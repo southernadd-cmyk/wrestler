@@ -61,23 +61,26 @@ function syncMobileMode(after){
  mobileMode=after;txt('mobileNarration',after?'Conversation':'Commentary');txt('mobileControls',after?'Decisions':'Match info');
  selectMobilePanel(after?'controls':'narration');
 }
-// One instance of every control: move secondary controls on phones and
-// restore their exact desktop positions when rotating/resizing.
+// One instance of every control: move commentary and secondary controls on
+// phones. The TV iframe stays mounted when rotating/resizing.
 const mobileViewport=window.matchMedia('(max-width:899px), (orientation:landscape) and (max-height:500px) and (pointer:coarse)');
 function setMobileMenu(open){
  $('tv').classList.toggle('mobile-menu-open',open);$('mobileMenu').setAttribute('aria-expanded',String(open));
  if(!open)$('testSetup').open=false;
 }
 function placeMobileControls(){
- const extras=$('mobileExtras'),transport=$('betaTransport'),head=$('transportExtras'),foot=$('broadcastFoot'),layout=$('layoutPanel');
+ const extras=$('mobileExtras'),transport=$('betaTransport'),head=$('transportExtras'),foot=$('broadcastFoot'),layout=$('layoutPanel'),narration=$('betaNarration'),desk=$('betaDesk'),main=$('betaMain'),broadcast=$('betaBroadcast');
  if(mobileViewport.matches){
+  desk.insertBefore(narration,$('betaControls'));
+  broadcast.append(transport);
   extras.append(head,foot);$('matchControls').insertBefore(layout,$('mobileFixtureDetails').nextSibling);
  }else{
-  transport.insertBefore(head,transport.firstElementChild);transport.before(layout);transport.after(foot);setMobileMenu(false);
+  main.prepend(narration);main.append(layout,transport);
+  transport.insertBefore(head,transport.firstElementChild);broadcast.append(foot);setMobileMenu(false);
  }
 }
 function launch(next){if(careerMode&&!careerSnapshot)return;showResult(null);setMobileMenu(false);moment=next;current=null;mobileMode=null;mobileDecisionPending=false;fixtureDetails=null;txt('fixtureVenue','Preparing venue…');txt('fixtureMeta',careerPlay?matchMeta():careerMode?'Career replay · preparing…':fixture.minutes+' min · Seed '+fixture.seed+' · Test');callsKey='';choicesKey='';afterKey='';archiveKey='';layoutKey='';$('layoutTrack').replaceChildren();txt('layoutCount','Preparing layout…');$('lineFace').hidden=true;$('lineSpeaker').hidden=true;$('archive').replaceChildren();$('afterTalk').replaceChildren();$('calls').replaceChildren();$('afterOptions').replaceChildren();$('liveOptions').replaceChildren();$('liveDecision').hidden=true;$('tv').classList.remove('is-decision');$('pause').disabled=false;$('seek').disabled=false;txt('lineText','Preparing the ring footage…');$('betaError').hidden=true;txt('notice',previewNotice());txt('sound',soundOn?'Sound: on':'Sound: off');$('sound').setAttribute('aria-pressed',String(soundOn));showCRT();renderMode(next==='after');const query=new URLSearchParams({view:'match',beta:'1',rev:'bv-vl5-crt-settings-1',...fixture,sfx:soundOn?'1':'0',crt:crtOn?'1':'0',speed:'1'});frame.src='ring-animation-lab.html?'+query.toString();}
-function renderMode(after){syncMobileMode(after);$('matchTab').setAttribute('aria-pressed',String(!after));$('afterTab').setAttribute('aria-pressed',String(after));$('matchTab').classList.toggle('on',!after);$('afterTab').classList.toggle('on',after);$('tv').classList.toggle('is-after',after);const desk=$('controlHeading').closest('.beta-desk'),controls=$('controlHeading').closest('.beta-controls'),narration=$('watchHeading').closest('.beta-narration'),first=after?controls:narration;if(desk.firstElementChild!==first)desk.insertBefore(first,desk.firstElementChild);$('callDock').hidden=after;$('layoutPanel').hidden=after;$('matchControls').hidden=after;$('afterControls').hidden=!after;$('matchComments').hidden=after;$('afterTalk').hidden=!after;$('momentum').hidden=after;if(fixtureDetails)showFixture(fixtureDetails,after);else txt('stripTitle',careerPlay?'Preparing the ring…':careerMode?'Preparing career replay…':'Preparing test match…');txt('watchHeading',after?'After the bell':'Live commentary');txt('narrationNote',after?'Post-match conversation':'Commentary booth');txt('controlHeading',after?'After the bell decisions':'Ringside');txt('liveLabel',after?'AFTER THE BELL':'LIVE');}
+function renderMode(after){syncMobileMode(after);$('matchTab').setAttribute('aria-pressed',String(!after));$('afterTab').setAttribute('aria-pressed',String(after));$('matchTab').classList.toggle('on',!after);$('afterTab').classList.toggle('on',after);$('tv').classList.toggle('is-after',after);$('callDock').hidden=after;$('layoutPanel').hidden=after;$('matchControls').hidden=after;$('afterControls').hidden=!after;$('matchComments').hidden=after;$('afterTalk').hidden=!after;$('momentum').hidden=after;if(fixtureDetails)showFixture(fixtureDetails,after);else txt('stripTitle',careerPlay?'Preparing the ring…':careerMode?'Preparing career replay…':'Preparing test match…');txt('watchHeading',after?'After the bell':'Live commentary');txt('narrationNote',after?'Post-match conversation':'Commentary booth');txt('controlHeading',after?'After the bell decisions':'Ringside');txt('liveLabel',after?'AFTER THE BELL':'LIVE');}
 function archive(){
  if(!current)return;const rows=current.rows||[],key=JSON.stringify([filter,rows]);if(key===archiveKey)return;archiveKey=key;
  const frag=document.createDocumentFragment(),latest=rows.at(-1);
