@@ -429,7 +429,7 @@ function entranceScriptPlan(o,props){
   ['fire_doors',/fire doors as every car|walks in through the fire doors/],
   ['rope_descent',/slides down the PE climbing rope|swings a leg over the balcony rail/],
   ['sunrise',/caretaker eases the lights up|dimmer goes straight to full/],
-  ['encore',/enters, bows(?: grandly)? and exits/],
+  ['encore',/enters, bows(?: grandly)?,? and exits/],
   ['bell_intro',/steps through the curtain.*(?:ring of the bell|rings the bell)/],
   ['phone_torches',/sky of phone torches|calls for phone torches/],
   ['copy_walk',/perfect copy of the opponent’s entrance|copies the opponent’s entrance/],
