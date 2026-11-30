@@ -4277,9 +4277,45 @@ function wrestlerBone(a,b,width,kind,tones,far=false,bulk=1){
   patch([...q.map(([t,k])=>[t,side*k*.82]),...q.slice().reverse().map(([t,k])=>[t,side*k*.22])],plane);
  }
 }
-function wrestlerJoint(v,r,tones,far){
- ellipse(v.x,v.y,r,r,'#24222a');
- ellipse(v.x,v.y,Math.max(.6,r-.5),Math.max(.6,r-.5),far?tones.shadow:tones.mid);
+// AM1: derive the visible joint from the final (including IK-corrected)
+// bone directions, not the authored angles. Keep all contact anchors intact.
+// A rounded, directional bridge hides the circular hinge effect while flexion
+// compresses the inner side and leaves a lit outer joint surface.
+function wrestlerJoint(limb,r,tones,far,kind='elbow'){
+ const [a,v,b]=limb,unit=(x,y)=>{const n=Math.hypot(x,y)||1;return V(x/n,y/n)};
+ const u=unit(v.x-a.x,v.y-a.y),w=unit(b.x-v.x,b.y-v.y);
+ const dot=clamp(u.x*w.x+u.y*w.y,-1,1),bend=(1-dot)*.5;
+ const cross=u.x*w.y-u.y*w.x;
+ // Use the incoming direction at a fully folded joint, where the bisector
+ // degenerates. All widths remain within the original joint radius.
+ const sum=V(u.x+w.x,u.y+w.y),axis=Math.hypot(sum.x,sum.y)>.15?unit(sum.x,sum.y):u;
+ const n=V(-axis.y,axis.x),outer=cross>=0?-1:1;
+ const length=r*(1-.20*bend),width=r*(.84+.12*bend);
+ const pt=(t,k)=>[v.x+axis.x*t*length+n.x*k*width,v.y+axis.y*t*length+n.y*k*width];
+ const shape=[[-1,0],[-.72,-.70],[0,-1],[.72,-.70],[1,0],[.72,.70],[0,1],[-.72,.70]];
+ poly(shape.map(([t,k])=>pt(t,k)),'#24222a');
+ poly(shape.map(([t,k])=>pt(t*.83,k*.79)),far?tones.shadow:tones.base);
+ const highlight=lightPlaneWeight(n.x*outer,n.y*outer);
+ poly([pt(-.50,outer*.25),pt(-.27,outer*.69),pt(.30,outer*.69),pt(.58,outer*.19),pt(.10,0)],far?tones.base:blendLightColour(tones.mid,tones.light,highlight));
+ if(bend>.15){
+  const inner=-outer;
+  poly([pt(-.33,inner*.49),pt(.03,inner*.78),pt(.43,inner*.45),pt(.08,inner*.22)],far?tones.deep:tones.shadow);
+ }
+ if(kind==='knee'&&!far){
+  // A small pad face follows the joint, rather than a screen-aligned dot.
+  poly([pt(-.53,-.36),pt(-.53,.36),pt(.12,.47),pt(.38,0),pt(.12,-.47)],tones.mid);
+ }
+}
+function wrestlerShoulder(s,limb,r,tones,far){
+ const [a,b]=limb,f=clothFrame(a,b);
+ // Deltoid joins the torso and upper arm; the cap remains centred at the
+ // existing shoulder anchor and follows the arm when raised or extended.
+ const patch=(q,c)=>poly(q.map(([t,k])=>{const p=f(t,k*r);return [p.x,p.y]}),c);
+ const q=[[-.14,-.43],[.02,-.86],[.20,-.86],[.40,-.47],[.44,0],[.40,.47],[.20,.86],[.02,.86],[-.14,.43]];
+ patch(q,'#24222a');
+ patch(q.map(([t,k])=>[.13+(t-.13)*.84,k*.78]),far?tones.shadow:tones.base);
+ const dx=b.x-a.x,dy=b.y-a.y,len=Math.hypot(dx,dy)||1,light=lightPlaneWeight(-dy/len,dx/len);
+ patch([[.02,-.39],[.15,-.64],[.30,-.41],[.32,.03],[.10,.11]],far?tones.base:blendLightColour(tones.mid,tones.light,light));
 }
 function wrestlerHand(elbow,hand,arm,tones,far,glove,trim){
  const f=clothFrame(elbow,hand),length=Math.hypot(hand.x-elbow.x,hand.y-elbow.y)||1,r=arm*.5,scale=r/length,colors=glove?clothTones(trim,'leather'):tones;
@@ -4348,8 +4384,7 @@ function wrestler(s,side,look=null,name=null,options={}){
    clothMark(f,.23,-leg*.32,.23,leg*.32,far?shade(trim,-24):trim,.65);
   }
   const pad=clothTones(shade(gear,-10),details.material),kf=clothFrame(l[0],knee);
-  wrestlerJoint(knee,leg*.49,pad,far);
-  const k=kf(.90,0);ellipse(k.x,k.y,leg*.28,leg*.24,far?pad.base:pad.light);
+  wrestlerJoint(l,leg*.49,pad,far,'knee');
   if(details.pad==='panel')clothMark(kf,.98,-leg*.26,.98,leg*.26,far?shade(trim,-35):trim,.8);
   const cuff=between(knee,foot,.34),bt=clothTones(boot,'leather');
   wrestlerBone(cuff,foot,leg,'boot',bt,far,1);
@@ -4364,10 +4399,10 @@ function wrestler(s,side,look=null,name=null,options={}){
  const drawArm=(a,far)=>{
   const hand=a[2],elbow=a[1],wrist=between(elbow,hand,.70);
   const bulk=p.type==='power'?1.20:p.type==='stocky'?1.10:p.type==='lean'?.91:1;
-  wrestlerJoint(a[0],arm*.54,tones,far);
   wrestlerBone(a[0],elbow,arm*1.10,'bicep',tones,far,bulk);
+  wrestlerShoulder(s,a,arm*.54,tones,far);
   wrestlerBone(elbow,hand,arm*.94,'forearm',tones,far,1);
-  wrestlerJoint(elbow,arm*.32,tones,far);
+  wrestlerJoint(a,arm*.36,tones,far);
   const taped=wristStyle==='tape'||wristStyle==='leftTape'&&far,glove=wristStyle==='gloves';
   const cuff=taped?'#e3dfd4':wristStyle==='wrap'?'#292630':far?shade(gear,-25):trim;
   wrestlerBone(wrist,hand,arm*.77,'boot',clothTones(cuff),far,1);
