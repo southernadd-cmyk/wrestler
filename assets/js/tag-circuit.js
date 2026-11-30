@@ -89,7 +89,7 @@
   for(const pid of PROMOTIONS){
    const p=c.promotions[pid];
    for(const t of s.tagTeams.teams.filter(t=>valid(s,t))){
-    if(!p.standings[t.id])p.standings[t.id]={score:t.owner==='player'?18:Math.round(clamp(average(s,t,'heat',50)*.35+average(s,t,'psych')*.28+average(s,t,'ring')*.12+t.members.filter(id=>D.STYLE_PLAN[worker(s,id)?.style]===D.PROMOS.find(p=>p.id===pid).likes).length*3,24,65)),matches:0,wins:0,losses:0,draws:0};
+    standing(s,pid,t);
    }
    if(!p.title.holder){
     const held=new Set(PROMOTIONS.filter(x=>x!==pid).map(x=>c.promotions[x].title.holder).filter(Boolean));
@@ -138,6 +138,12 @@
   return out;
  }
  function forecast(s,week=abs(s)+1){return root.OfficeTerritory.circuitPlan(s,s.territory,week).tags||[];}
+ // A team's place on a promotion's ladder, created on first appearance: player teams
+ // start at the foot; rival teams from their skill, heat and the booker's taste.
+ function standing(s,pid,t){
+  const p=state(s).promotions[pid];
+  return p.standings[t.id]??={score:t.owner==='player'?18:Math.round(clamp(average(s,t,'heat',50)*.35+average(s,t,'psych')*.28+average(s,t,'ring')*.12+t.members.filter(id=>D.STYLE_PLAN[worker(s,id)?.style]===D.PROMOS.find(p=>p.id===pid).likes).length*3,24,65)),matches:0,wins:0,losses:0,draws:0};
+ }
  function record(s,m,details){
   const c=state(s),week=m.week,a=team(s,m.a),b=team(s,m.b),stars=details.stars;
    const held=title(s,m.pid),titleMatch=m.title&&held&&[m.a,m.b].includes(held.holder);
@@ -147,7 +153,8 @@
     if(m.winner&&['pinfall','submission'].includes(m.finish)&&m.winner!==held.holder){changeTitle(s,m.pid,m.winner,week,'match');titleChanged=true;}
    }
    for(const t of [a,b]){
-    const r=c.promotions[m.pid].standings[t.id],win=m.winner===t.id,draw=m.winner===null;
+    // A team formed this week can work before the weekly ladder registration.
+    const r=standing(s,m.pid,t),win=m.winner===t.id,draw=m.winner===null;
     r.matches++;r.wins+=win?1:0;r.losses+=!win&&!draw?1:0;r.draws+=draw?1:0;r.lastAt=week;
     r.score=clamp(r.score+(draw?0:win?5:-2)+Math.max(0,stars-3));
     t.record.matches++;t.record.wins+=win?1:0;t.record.losses=(t.record.losses||0)+(!win&&!draw?1:0);t.record.draws=(t.record.draws||0)+(draw?1:0);
