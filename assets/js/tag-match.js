@@ -44,6 +44,8 @@
   if(side==='w')p.workingHurt=!!M.workingHurt;
   if(side==='w')p.cooperation={comply:M.comply,listen:M.listen,resent:M.resent,offScript:M.offScript};
   for(const key of PERSONAL_GRAPH)if(g[key]?.[side]!==undefined)p.graph[key]=clone(g[key][side]);
+  // Damage worked across the whole match, for the rating, not just the legal pair.
+  g.matchDamage=Object.values(T.people).reduce((n,x)=>n+(Number(x.graph?.damage)||0),0);
  }
  function bind(T,side){
   const M=T.M,p=legal(T,side);M[side]=p.worker;M[side+'St']=p.stamina;
@@ -104,6 +106,10 @@
    // Pair-specific setups and finishing evidence cannot be inherited by a
    // different legal wrestler. The complete, identity-stamped tape remains
    // in T.events; personal damage and selling remain in T.people.
+   // The rating still judges the whole match: archive this pairing's events,
+   // stamped with their segment, so sequences never link across two pairings.
+   const seg=T.segment=(T.segment||0)+1;
+   M.graph.archive=[...(M.graph.archive||[]),...M.graph.events.map(e=>({...clone(e),seg}))].slice(-400);
    M.graph.events=[];M.story.focusHits=0;
    // A hold, run-up or signature chain cannot cross two different people.
    M.story.position='standing';M.story.down=null;M.story.control='neutral';

@@ -559,16 +559,20 @@ function talkReaction(w,talk){
  return null;
 }
 function phaseFor(frac,M){const ends=Psy.PHASE_ENDS[M?.planId]||Psy.PHASE_ENDS.story;return PHASES.find((p,i)=>frac<ends[i])||PHASES[4]}
+// The whole match's witnessed actions. A tag match archives each legal pairing's
+// events (stamped with its segment) when the legal wrestlers change; a singles
+// match has no archive, so this is exactly graph.events.
+function matchEvents(M){const g=M.graph||{};return g.archive?.length?[...g.archive,...(g.events||[])]:(g.events||[]);}
 // Grade observed, mechanically connected offence and actual dramatic payoffs.
 // Never infer good wrestling from spot counts, named moves alone or the match plan.
 function constructionOf(M){
- const g=M.graph||{},actions=(g.events||[]).filter(e=>Graph.A[e.id]&&e.preControl);
+ const g=M.graph||{},actions=matchEvents(M).filter(e=>Graph.A[e.id]&&e.preControl);
  let linkedPairs=0,threeBeatSequences=0,staleRepetitions=0,lastLinked=false;
  for(let i=0;i<actions.length;i++){
   const event=actions[i],prev=actions[i-1];
   const linked=!!(prev&&prev.control===event.preControl&&
    prev.preControl===prev.control&&event.preControl===event.control&&
-   event.t>=prev.t&&event.t-prev.t<=30&&
+   event.t>=prev.t&&event.t-prev.t<=30&&prev.seg===event.seg&&
    Graph.A[prev.id].next.some(([to])=>to===event.id));
   if(linked){linkedPairs++;if(lastLinked)threeBeatSequences++;}
   lastLinked=linked;
@@ -580,7 +584,7 @@ function constructionOf(M){
  const hopeIndex=history.findIndex((x,i)=>i>pressureIndex&&['hope','denial'].includes(x));
  const comeback=history.findIndex((x,i)=>i>hopeIndex&&['comeback','resurgence'].includes(x));
  const earnedComeback=pressureIndex>=0&&hopeIndex>pressureIndex&&comeback>hopeIndex;
- const workedDamage=(g.damage?.w||0)+(g.damage?.f||0);
+ const workedDamage=Number.isFinite(g.matchDamage)?g.matchDamage:(g.damage?.w||0)+(g.damage?.f||0);
  const focusedWork=workedDamage>=3;
  const opportunities=Math.max(1,actions.length-1);
  // Ratios make longer matches no more valuable than shorter, well-built ones.
@@ -600,7 +604,7 @@ function constructionOf(M){
 // the bounded score is proportional to ringcraft and safe execution.
 function spectacularExecutionOf(M){
  let sum=0;const credited=new Set();
- for(const e of M.graph?.events||[]){
+ for(const e of matchEvents(M)){
   const n=Graph.A[e.id];
   if(!n?.risk||n.reverse||n.blockOf||
      !['aerial','springboard','dive','lucha','corner','outside','superplex'].includes(n.family))

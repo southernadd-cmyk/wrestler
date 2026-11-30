@@ -1,0 +1,40 @@
+'use strict';
+// Phase C: the tag match engine judges and resolves the whole four-person match.
+const assert=require('node:assert/strict');
+const {engine}=require('./_world.cjs');
+const json=x=>JSON.parse(JSON.stringify(x));
+function boot(seed=43){const {root:r}=engine(seed,null,{features:{tagTeams:true}});r.OfficeGame.fresh();r.OfficeGame.S.cash=100000;return r;}
+function fixture(r,seed){
+ const s=r.OfficeGame.S,[a,b]=s.tagTeams.teams;
+ return {cid:'engine-'+seed,seed,p:json(s.promoters[0]),slot:'main',minutes:14,finish:'win_clean',
+  teams:[a,b].map(t=>({id:t.id,name:t.name,members:t.members.map(id=>({...r.OfficeTagCircuit.worker(s,id),fatigue:30}))}))};
+}
+function run(r,T){let n=0;while(!T.done&&n++<2000){r.OfficeTagMatch.next(T);if(T.M.decision)r.OfficeTagMatch.resolve(T,T.M.decision.options[0].id);}return T;}
+
+// C1: the rating sees every pairing's work; sequences never link across a tag.
+{
+ let tagged=0,widened=0;
+ for(const seed of [3,11,36,901,7712,9301,4242,5150]){
+  const r=boot(),E=r.OfficeMatch,T=run(r,r.OfficeTagMatch.create(fixture(r,seed))),g=T.M.graph;
+  assert.ok(T.done,'bout completes at seed '+seed);
+  const tags=T.events.filter(e=>e.id==='tag_contact').length;
+  assert.equal(T.segment||0,tags,'one segment per tag at seed '+seed);
+  assert.ok((g.archive||[]).every(e=>Number.isInteger(e.seg)&&e.seg>=1&&e.seg<=tags),'archived events carry their pairing at seed '+seed);
+  if(!tags)continue;
+  tagged++;
+  const isAction=e=>r.OfficeMatch.GRAPH.A[e.id]&&e.preControl;
+  const all=[...g.archive,...g.events].filter(isAction),c=T.M.final.psychology.construction;
+  assert.equal(c.actions,all.length,'construction grades every action in the match at seed '+seed);
+  if(c.actions>g.events.filter(isAction).length)widened++;
+  // Recount links with the segment rule: never across a tag.
+  let links=0;for(let i=1;i<all.length;i++){const p=all[i-1],e=all[i];
+   if(p.seg===e.seg&&p.control===e.preControl&&p.preControl===p.control&&e.preControl===e.control&&e.t>=p.t&&e.t-p.t<=30&&
+      r.OfficeMatch.GRAPH.A[p.id].next.some(([to])=>to===e.id))links++;}
+  assert.equal(c.linkedPairs,links,'linked pairs respect tag boundaries at seed '+seed);
+  const damage=Object.values(T.people).reduce((n,p)=>n+(p.graph.damage||0),0);
+  assert.equal(c.workedDamage,damage,'worked damage covers all four wrestlers at seed '+seed);
+ }
+ assert.ok(tagged>=4,'most seeded bouts include tags ('+tagged+')');
+ assert.ok(widened>=tagged-1,'the rating now sees earlier pairings, not only the last one');
+ console.log('PASS C1 whole-match rating: '+tagged+' tagged bouts, archive per tag, no cross-tag links, four-person damage');
+}
