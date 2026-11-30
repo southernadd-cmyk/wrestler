@@ -87,7 +87,7 @@
  const originalEnd=G.endWeek;
  G.endWeek=function(...args){
   const r=originalEnd.apply(this,args);
-  try{for(const o of G.S?.offers||[])if(o.tag==='Blow-off'&&o.stip===undefined){const p=G.P(o.pid),fav=favourite(p);o.stip=hash(o.id+'|stip')<.7&&!(['nodq','anywhere'].includes(fav)&&isDQ(o.finish))?fav:null;}}catch(e){G.reportError('stipulations/weekly',e)}
+  try{for(const o of G.S?.offers||[])if(o.tag==='Blow-off'&&o.format!=='tag'&&o.stip===undefined){const p=G.P(o.pid),fav=favourite(p);o.stip=hash(o.id+'|stip')<.7&&!(['nodq','anywhere'].includes(fav)&&isDQ(o.finish))?fav:null;}}catch(e){G.reportError('stipulations/weekly',e)}
   return r;
  };
  // Signing carries the stipulation onto the contract. Two out of three falls runs five minutes longer.

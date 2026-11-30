@@ -15,8 +15,16 @@
   if(b.version!==1||!Array.isArray(b.fixtures))throw Error('Unsupported tag booking save.');
   b.results??=(s.tagCircuit?.results||[]).filter(r=>r.player).map(compact).slice(0,40);
   for(const r of b.results)ledger(s,r);
+  if(Array.isArray(b.offers)){
+   for(const o of b.offers)if(!s.offers.some(x=>x.id===o.id))s.offers.push(asListed(o));
+   delete b.offers;
+  }
   return b;
  }
+ const isTagOffer=o=>o?.format==='tag';
+ // The shape a tag offer has in the shared offer list. Singles fields that name one
+ // wrestler are empty; the team, its opponents and the dates carry the offer.
+ const asListed=o=>({...o,format:'tag',wid:null,rid:null,key:o.id,title:o.title===true?{pid:o.pid,div:'tags'}:o.title||null});
  const results=s=>s.tagBookings?.results||(s.tagCircuit?.results||[]).filter(r=>r.player);
  const played=s=>(s.tagTeams?.teams||[]).filter(t=>t.owner==='player').reduce((n,t)=>n+(t.record.matches||0),0);
  function compact(r){const {events,...rest}=copy(r);rest.log=(rest.log||[]).slice(-90);return rest;}
@@ -58,12 +66,16 @@
   // than one singles match but less than two separate ones.
   return Math.round(members.reduce((n,id)=>n+(G.purse(o,C.worker(s,id))||0)*.7,0)/10)*10;
  }
+ // The fee for a tag offer as it stands, including any negotiated change.
+ const teamFee=(s,o)=>tagPurse(s,{pid:o.pid,slot:o.slot,finish:o.finish,boost:o.boost,bump:o.bump},o.aMembers);
  function stillValid(s,o){
   const own=team(s,o.a),rival=team(s,o.b);
   return !!own&&!!rival&&own.owner==='player'&&own.status==='active'&&rival.owner!=='player'&&rival.status==='active'&&
    own.members.join('|')===o.aMembers.join('|')&&rival.members.join('|')===o.bMembers.join('|')&&
    !(s.promoters.find(p=>p.id===o.pid)?.blacklist>0);
  }
+ // Both teams can still work the date, with every other commitment counted.
+ const free=(s,o)=>{const taken=busy(s,o.week);return ready(s,team(s,o.a),o.week,taken)&&ready(s,team(s,o.b),o.week,taken);};
  function makeOffer(s,b,own,pid,delay,rand,{rival:forced=null,slot:forcedSlot=null,tag=null,title=false,finish:forcedFinish=null,boost=1}={}){
   const now=abs(s),when=now+delay,taken=busy(s,when),p=s.promoters.find(p=>p.id===pid);
   if(!p||p.blacklist>0||!ready(s,own,when,taken))return null;
@@ -78,22 +90,21 @@
   // The singles booker's rule: trust and reputation decide whether you are booked to win.
   const pw=.28+p.trust/300+s.rep/400;
   const finish=forcedFinish||(rand()<pw?(rand()<.55?'win_clean':'win_dirty'):(rand()<.5?'lose_protected':'lose_clean'));
-  const slot=forcedSlot||row.slot;
-  const opp=team(s,rival.id);
-  const o={id:'tag-offer-'+(b.nextOffer=(b.nextOffer||0)+1),pid,eventAbs:when,expiresAbs:now+(delay?1:0),week:when,
+  const slot=forcedSlot||row.slot,opp=team(s,rival.id);
+  // The winner follows the finish when the offer is signed, so a negotiated or
+  // promoter-changed finish can never disagree with it.
+  return asListed({id:'tag-offer-'+(b.nextOffer=(b.nextOffer||0)+1),pid,eventAbs:when,expiresAbs:now+(delay?1:0),week:when,
    a:own.id,b:opp.id,aName:own.name,bName:opp.name,aMembers:own.members.slice(),bMembers:opp.members.slice(),
-   participants:[...own.members,...opp.members],winner:D.FINISHES[finish].win?own.id:opp.id,finish,title,tag,blowoff:tag==='Blow-off',
-   minutes:D.SLOTS[slot].mins+(tag==='Blow-off'?5:0),slot,boost,seed:Math.floor(rand()*4294967296)>>>0};
-  // Like a singles fee, the team fee is worked out when the offer is read or signed.
-  o.key=o.id;
-  return o;
+   participants:[...own.members,...opp.members],finish,title:title?{pid,div:'tags'}:null,tag,blowoff:tag==='Blow-off',
+   minutes:D.SLOTS[slot].mins+(tag==='Blow-off'?5:0),slot,boost,haggled:false,seed:Math.floor(rand()*4294967296)>>>0});
  }
  function makeOffers(s,rand=G.rand,{only=null}={}){
   if(!s?.tagTeams||!s.tagCircuit)return;
   const b=state(s),now=abs(s);
-  b.offers=(b.offers||[]).filter(o=>o.eventAbs>=now&&o.expiresAbs>=now&&stillValid(s,o));
-  const open=(id,pid,kind)=>b.offers.some(o=>o.a===id&&(!pid||o.pid===pid)&&(!kind||o.tag===kind));
-  const add=o=>{if(o&&!b.offers.some(x=>x.a===o.a&&x.b===o.b&&x.eventAbs===o.eventAbs))b.offers.push(o);};
+  s.offers=s.offers.filter(o=>!isTagOffer(o)||o.eventAbs>=now&&o.expiresAbs>=now&&stillValid(s,o));
+  const mine=()=>s.offers.filter(isTagOffer);
+  const open=(id,pid,kind)=>mine().some(o=>o.a===id&&(!pid||o.pid===pid)&&(!kind||o.tag===kind));
+  const add=o=>{if(o&&!mine().some(x=>x.a===o.a&&x.b===o.b&&x.eventAbs===o.eventAbs))s.offers.push(o);};
   for(const own of s.tagTeams.teams.filter(t=>t.owner==='player'&&t.status==='active'&&(!only||t.id===only))){
    for(const pid of C.PROMOTIONS){
     const row=C.rank(s,pid).find(r=>r.id===own.id),held=C.title(s,pid);
@@ -125,23 +136,28 @@
      add(first([1,2,3],{rival:rival.id,slot:D.SLOT_ORDER[Math.min(3,D.SLOT_ORDER.indexOf(row?.slot||'mid')+1)],tag:'Rematch',boost:1.15}));}
    }
   }
-  b.offers=b.offers.sort((x,y)=>x.expiresAbs-y.expiresAbs||x.eventAbs-y.eventAbs).slice(0,MAX_OFFERS);
+  // At most six tag offers on the table, soonest reply first, beside the singles cap.
+  const keep=new Set(mine().sort((x,y)=>x.expiresAbs-y.expiresAbs||x.eventAbs-y.eventAbs).slice(0,MAX_OFFERS).map(o=>o.id));
+  s.offers=s.offers.filter(o=>!isTagOffer(o)||keep.has(o.id));
  }
+ // Your team's tag offers that can be signed now, with the fee as it stands.
  function offers(s,id){
   const now=abs(s);
-  // Only offers that can be signed now: all four people must still be free on the date.
-  const free=o=>{const taken=busy(s,o.week);return ready(s,team(s,o.a),o.week,taken)&&ready(s,team(s,o.b),o.week,taken);};
-  return (s.tagBookings?.offers||[]).filter(o=>(!id||o.a===id)&&o.eventAbs>=now&&o.expiresAbs>=now&&stillValid(s,o)&&free(o))
-   .map(o=>({...o,purse:tagPurse(s,o,o.aMembers)}));
+  return (s.offers||[]).filter(o=>isTagOffer(o)&&(!id||o.a===id)&&o.eventAbs>=now&&o.expiresAbs>=now&&stillValid(s,o)&&free(s,o))
+   .map(o=>({...o,purse:teamFee(s,o)}));
+ }
+ // Who can take a tag offer: the team's two members, while the date still works.
+ function candidates(s,o){
+  if(!isTagOffer(o)||o.eventAbs<abs(s)||o.expiresAbs<abs(s)||!stillValid(s,o)||!free(s,o))return [];
+  return s.roster.filter(w=>o.aMembers.includes(w.id));
  }
  function book(s,key){
   const offer=offers(s).find(o=>o.key===key||o.id===key);
-  if(!offer)return {error:'This tag offer is no longer available.'};
-  const taken=busy(s,offer.week);
-  if(!ready(s,team(s,offer.a),offer.week,taken)||!ready(s,team(s,offer.b),offer.week,taken))
-   return {error:'This tag date is no longer available. Check all four wrestlers’ commitments.'};
-  const b=state(s),c={...copy(offer),id:'player-tag-'+b.nextId++,status:'signed',format:'tag'};
-  b.offers=b.offers.filter(o=>o.id!==offer.id);
+  if(!offer)return {error:'This tag date is no longer available. Check all four wrestlers’ commitments.'};
+  const b=state(s),c={...copy(offer),id:'player-tag-'+b.nextId++,status:'signed',format:'tag',
+   winner:D.FINISHES[offer.finish]?.win?offer.a:offer.b,purse:teamFee(s,offer)};
+  delete c.talk;delete c.key;
+  s.offers=s.offers.filter(o=>o.id!==offer.id);
   if(offer.pid==='union')s.goals.union=true;
   b.fixtures.push(c);G.save();return {booking:c};
  }
@@ -247,5 +263,5 @@
    log:copy(e.log),scorer:r.scorer,loser:r.loser,finishRoute:r.route,members};
  }
  const mutationError=(s,id)=>(s.tagBookings?.fixtures||[]).some(c=>c.status==='signed'&&[c.a,c.b].includes(id))?'Cancel or complete this team’s signed tag booking first.':null;
- root.OfficeTagBookings={state,pending,reserved,offers,makeOffers,book,cancel,reconcile,start,settle,mutationError,results,played,week,resultOf};
+ root.OfficeTagBookings={state,pending,reserved,offers,makeOffers,candidates,teamFee,isTagOffer,book,cancel,reconcile,start,settle,mutationError,results,played,week,resultOf};
 })(typeof window!=='undefined'?window:globalThis);

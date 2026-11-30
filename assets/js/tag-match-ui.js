@@ -4,7 +4,7 @@
  // Off unless a build opts in (window.OfficeFeatures.tagTeams). Every career hook
  // reaches these modules through optional calls, so an unregistered module is inert.
  if(!root.OfficeFeatures?.tagTeams)return;
- const B=root.OfficeTagBookings,E=root.OfficeTagMatch,G=root.OfficeGame,D=root.OfficeData;
+ const C=root.OfficeTagCircuit,B=root.OfficeTagBookings,E=root.OfficeTagMatch,G=root.OfficeGame,D=root.OfficeData;
  const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
  const period=n=>'S'+(Math.floor((n-1)/16)+1)+' W'+((n-1)%16+1);
  const money=n=>'£'+n;
@@ -270,13 +270,36 @@
   const rows=B.results(s);if(!rows.length)return '';
   return '<section class="tt-tag-results"><h3 class="section-h">Tag results</h3>'+rows.map(r=>'<details class="tt-date"><summary><b>'+esc(r.aName)+' v '+esc(r.bName)+'</b> · '+period(r.week)+' · '+r.stars+' stars</summary><p>'+esc(r.winner?(r.winner===r.a?r.aName:r.bName)+' won by '+r.finish:'No contest')+' · '+esc(D.PROMOS.find(p=>p.id===r.pid).name)+' · Team purse '+money(r.purse)+(r.titleChanged?' · New tag champions':'')+'</p><ul>'+r.participants.map(id=>{const p=r.condition[id],w=root.OfficeTagCircuit.worker(s,id);return '<li>'+esc(w?.name||id)+': '+(p.activeSeconds/60).toFixed(1)+' min legal · Stamina '+p.stamina+' · Fatigue +'+p.fatigueGain+(p.injury?' · Injured':'')+'</li>';}).join('')+'</ul><ol class="tt-tag-report">'+(r.log||[]).map(l=>'<li><b>'+esc(l.t)+'</b> '+esc(l.text)+'</li>').join('')+'</ol></details>').join('')+'</section>';
  }
- // Tag offers on the Offers screen, beside singles offers: one panel per player team.
- function offersSection(s){
-  const teams=(s.tagTeams?.teams||[]).filter(t=>t.owner==='player'&&t.status==='active');
-  if(!teams.length)return '';
-  return '<h3 class="section-h">Tag team offers</h3>'+teams.map(t=>'<div class="tt-offer-team"><b>'+esc(t.name)+'</b>'+bookingPanel(s,t.id)+'</div>').join('');
+ // A tag offer in the shared Offers screen: the same row, phone card and detail
+ // panel as a singles offer, naming the two teams instead of two wrestlers.
+ const promoName=pid=>D.PROMOS.find(p=>p.id===pid)?.name||pid;
+ const names=(s,ids)=>ids.map(id=>esc(C.worker(s,id)?.name||id)).join(' &amp; ');
+ const fee=(s,o)=>money(G.purse(o,null));
+ const when=(o,now)=>o.eventAbs===now?'This week':o.expiresAbs>now?'Reply by '+period(o.expiresAbs):'';
+ function offerRow(s,o,selected,bookable){
+  const now=G.abs(),p=G.P(o.pid);
+  return '<tr class="pick'+(bookable?'':' unbookable')+'" data-selo="'+esc(o.id)+'" data-selected="'+selected+'"><td><button class="row-pick" data-selo="'+esc(o.id)+'" aria-pressed="'+selected+'" aria-label="Review '+esc(p.name)+' tag offer">'+period(o.eventAbs)+'<br><span class="dim">'+when(o,now)+'</span></button></td>'+
+   '<td class="wrap"><b>'+esc(p.name)+'</b> <span class="tag">Tag</span>'+(o.tag?' <span class="tag hot">'+esc(o.tag)+'</span>':'')+'</td>'+
+   '<td class="wrap offer-match"><b>'+esc(o.aName)+'</b>'+(bookable?'':'<br><span class="dim">Both partners must be free on the date.</span>')+'<br><span class="vs-line">v '+esc(o.bName)+'</span></td>'+
+   '<td>'+esc(D.SLOTS[o.slot]?.name||o.slot)+'<br>'+esc(D.FINISHES[o.finish]?.name||o.finish)+'</td><td class="n">'+(bookable?fee(s,o):'<span class="dim">–</span>')+'</td></tr>';
  }
- root.OfficeTagMatchUI={mount,dispose,bookingPanel,offersSection,fixtures,results};
+ function offerCard(s,o,bookable){
+  const now=G.abs();
+  return '<article class="phone-card'+(bookable?'':' unbookable')+'"><span class="phone-card-line"><b>'+esc(promoName(o.pid))+' · Tag</b><span>'+(o.eventAbs===now?'This week':period(o.eventAbs))+'</span></span>'+
+   '<span>'+esc(o.aName)+' v '+esc(o.bName)+' · '+esc(D.SLOTS[o.slot]?.name||o.slot)+'</span><span class="phone-card-line"><small>'+esc(D.FINISHES[o.finish]?.name||o.finish)+'</small><b>'+(bookable?fee(s,o):'Unavailable')+'</b></span>'+
+   '<div class="record-actions"><button class="btn sm" data-selo="'+esc(o.id)+'">Review offer</button></div></article>';
+ }
+ function offerDetail(s,o,face,bookable){
+  const now=G.abs(),p=G.P(o.pid),b=C.belt(o.pid);
+  const side=(ids,name)=>'<div class="side"><div class="row" style="gap:6px;flex-wrap:nowrap">'+ids.map(id=>{const w=C.worker(s,id);return w?face('wrestler',w.id,w.name,'portrait'):'';}).join('')+'</div><b>'+esc(name)+'</b><span class="dim">'+names(s,ids)+'</span></div>';
+  return '<div class="row" style="flex-wrap:nowrap;gap:12px">'+face('booker',p.id,p.voice,'portrait')+'<div><div style="font:30px/.9 var(--jersey);color:var(--blood)">'+esc(p.name)+'</div><div class="dim">'+esc(p.desc)+', '+esc(p.venue)+'. Booker '+esc(p.voice)+'. Tag team offer.</div></div></div>'+
+   '<div class="well matchup" style="margin-top:10px">'+side(o.aMembers,o.aName)+'<div class="vs">v</div>'+side(o.bMembers,o.bName)+'</div>'+
+   (o.title&&b?'<div class="title-line"><span class="belt-badge"><img class="belt-img" src="'+esc(b.img)+'" alt="" loading="lazy"><span>'+esc(b.name)+'</span></span><small>'+(o.tag==='Title defence'?'Your team defends the belts.':'A shot at the champions.')+' The promoter has already decided the result.</small></div>':'')+
+   '<dl class="kv"><dt>Show</dt><dd>'+period(o.eventAbs)+'</dd><dt>Slot</dt><dd>'+esc(D.SLOTS[o.slot]?.name||o.slot)+', '+o.minutes+' minutes</dd><dt>Finish</dt><dd>'+esc(D.FINISHES[o.finish]?.name||o.finish)+'</dd><dt>Reply by</dt><dd>'+(o.expiresAbs<=now?'This week':period(o.expiresAbs))+'</dd></dl>'+
+   (bookable?'<div class="row" style="justify-content:space-between;margin-top:10px"><span class="purse">'+fee(s,o)+' <small class="dim">for the team</small></span><button class="btn go" style="min-height:44px;min-width:170px" data-book="'+esc(o.id)+'">Sign for '+esc(o.aName)+'</button></div>'
+    :'<p class="bad" style="margin-top:10px">'+esc(o.aName)+' cannot take this date: both partners and both opponents must be free.</p>');
+ }
+ root.OfficeTagMatchUI={mount,dispose,bookingPanel,offerRow,offerCard,offerDetail,fixtures,results};
  if(typeof document==='undefined')return;
  document.addEventListener('click',e=>{
   const b=e.target.closest('[data-tag-book],[data-tag-cancel]');if(!b)return;

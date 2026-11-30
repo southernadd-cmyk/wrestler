@@ -937,15 +937,15 @@ function renderOffers(){
  const offers=s.offers.slice().sort((a,b)=>can(b)-can(a)||a.eventAbs-b.eventAbs||a.expiresAbs-b.expiresAbs);
  if(offers.some(o=>o.id===route.id))selOffer=route.id;
  if(!selOffer||!offers.some(o=>o.id===selOffer))selOffer=(offers.find(can)||offers[0])?.id||null;
- const rows=offers.map(o=>{const p=G.P(o.pid),f=G.F(o.rid),{sel}=offerPick(o);return `<tr class="pick${sel?'':' unbookable'}" data-selo="${o.id}" data-selected="${o.id===selOffer}"><td><button class="row-pick" data-selo="${o.id}" aria-pressed="${o.id===selOffer}" aria-label="Review ${esc(p.name)} booking offer">${weekLabel(o.eventAbs)}<br><span class="dim">${o.eventAbs===G.abs()?'This week':o.expiresAbs>G.abs()?`Reply by ${weekLabel(o.expiresAbs)}`:''}</span></button></td><td class="wrap"><b>${esc(p.name)}</b>${o.tag?` <span class="tag hot">${esc(o.tag)}</span>`:''}${o.stip?` <span class="tag">${esc(window.OfficeStips.STIPS[o.stip].short)}</span>`:''}</td><td class="wrap offer-match">${offerWho(o,sel)}${sel?'':'<br><span class="dim">No one in your stable can take this booking.</span>'}<br><span class="vs-line">v ${recordLink('w',f.id,f.name)}</span></td><td>${o.programme?`${o.programme.beats.length} matches<br><span class="dim">${esc(window.OfficeProgrammes?.TYPE_NAME[o.programme.type]||'Programme')}</span>`:`${esc(D.SLOTS[o.slot].name)}<br>${finishTag(o.finish)}`}</td><td class="n">${sel?money(o.programme?window.OfficeProgrammes.totalPurse(o,sel):G.purse(o,sel)):'<span class="dim">–</span>'}</td></tr>`}).join('');
+ const T=window.OfficeTagMatchUI;
+ const rows=offers.map(o=>{if(G.isTagOffer(o))return T.offerRow(s,o,o.id===selOffer,can(o));const p=G.P(o.pid),f=G.F(o.rid),{sel}=offerPick(o);return `<tr class="pick${sel?'':' unbookable'}" data-selo="${o.id}" data-selected="${o.id===selOffer}"><td><button class="row-pick" data-selo="${o.id}" aria-pressed="${o.id===selOffer}" aria-label="Review ${esc(p.name)} booking offer">${weekLabel(o.eventAbs)}<br><span class="dim">${o.eventAbs===G.abs()?'This week':o.expiresAbs>G.abs()?`Reply by ${weekLabel(o.expiresAbs)}`:''}</span></button></td><td class="wrap"><b>${esc(p.name)}</b>${o.tag?` <span class="tag hot">${esc(o.tag)}</span>`:''}${o.stip?` <span class="tag">${esc(window.OfficeStips.STIPS[o.stip].short)}</span>`:''}</td><td class="wrap offer-match">${offerWho(o,sel)}${sel?'':'<br><span class="dim">No one in your stable can take this booking.</span>'}<br><span class="vs-line">v ${recordLink('w',f.id,f.name)}</span></td><td>${o.programme?`${o.programme.beats.length} matches<br><span class="dim">${esc(window.OfficeProgrammes?.TYPE_NAME[o.programme.type]||'Programme')}</span>`:`${esc(D.SLOTS[o.slot].name)}<br>${finishTag(o.finish)}`}</td><td class="n">${sel?money(o.programme?window.OfficeProgrammes.totalPurse(o,sel):G.purse(o,sel)):'<span class="dim">–</span>'}</td></tr>`}).join('');
  const list=!s.roster.length?`<div class="empty">You need someone under contract before you can take bookings.<br><button class="btn sm" data-go="scouting">Free agents</button></div>`
   :offers.length?`<div class="well"><table class="grid"><thead><tr><th>Show</th><th>Promoter</th><th>Match</th><th>Slot and finish</th><th class="n">Purse</th></tr></thead><tbody>${rows}</tbody></table></div>`
   :`<div class="empty">No offers left this week. Press Continue to move on.</div>`;
- // Tag teams get offers in the same weekly round; they are listed here with the singles offers.
- const tagOffers=window.OfficeTagMatchUI?.offersSection(s)||'';
  let detail='<div class="empty">Select an offer.</div>';
  const o=offers.find(x=>x.id===selOffer);
- if(o&&s.roster.length){
+ if(o&&s.roster.length&&G.isTagOffer(o))detail=T.offerDetail(s,o,face,can(o));
+ else if(o&&s.roster.length){
   const p=G.P(o.pid),f=G.F(o.rid),{options,sel}=offerPick(o),negotiated=o.talk?.step==='done';
   const mins=D.SLOTS[o.slot].mins+(o.tag==='Blow-off'?5:0);
   detail=`<div class="row" style="flex-wrap:nowrap;gap:12px">${face('booker',p.id,p.voice,'portrait')}<div><div style="font:30px/.9 var(--jersey);color:var(--blood)">${esc(p.name)}</div><div class="dim">${esc(p.desc)}, ${esc(p.venue)}. Booker ${esc(p.voice)}.</div><div style="font-size:14px">Trust ${bar(p.trust,p.trust<30?'danger':p.trust>=65?'':'warn')} ${p.trust}</div></div></div>
@@ -958,12 +958,13 @@ function renderOffers(){
   :`<p class="bad" style="margin-top:10px">${(()=>{const w=s.roster.find(w=>(!o.wid||w.id===o.wid)&&D.divisionOf(w)===D.divisionOf(o.rid));if(!w)return 'No wrestler in your stable is eligible for this division.';const dates=o.programme?o.programme.beats:[{at:o.eventAbs,rid:o.rid}];return esc(dates.map(b=>G.bookingConflict(w.id,b.rid,b.at)||(!G.availableAt(w,b.at)?w.short+' isn’t free on '+weekLabel(b.at)+'.':null)).find(Boolean)||'No suitable wrestler is free for every agreed date.');})()}</p>`}`;
  }
  const cards=s.roster.length?offers.map(o=>{
+  if(G.isTagOffer(o))return T.offerCard(s,o,can(o));
   const p=G.P(o.pid),f=G.F(o.rid),{sel}=offerPick(o);
   return `<article class="phone-card${sel?'':' unbookable'}"><span class="phone-card-line"><b>${esc(p.name)}</b><span>${o.eventAbs===G.abs()?'This week':weekLabel(o.eventAbs)}</span></span><span>${sel?recordLink('w',sel.id,sel.short)+' ':''}v ${recordLink('w',f.id,f.name)} · ${esc(D.SLOTS[o.slot].name)}</span><span class="phone-card-line"><small>${o.programme?`Programme, ${o.programme.beats.length} matches`:esc(D.FINISHES[o.finish].name)}</small><b>${sel?money(o.programme?window.OfficeProgrammes.totalPurse(o,sel):G.purse(o,sel)):'Unavailable'}</b></span><div class="record-actions"><button class="btn sm" data-selo="${o.id}">Review offer</button></div></article>`;
  }).join(''):'';
  paint('s-offers'+phonePane(route.id,o?.id),
   win('Bookings this week',ledger,{area:'ledger',h:'h3',cls:'quiet phone-overview',body:'tight'})+
-  win('Offers',phoneList(list,cards)+tagOffers,{area:'list',keep:'offers',cls:'phone-master',note:'Promoters decide the finish. You can haggle the terms.'})+
+  win('Offers',phoneList(list,cards),{area:'list',keep:'offers',cls:'phone-master',note:'Promoters decide the finish. You can haggle the terms.'})+
   win('Offer',detail,{area:'detail',h:'h3',keep:'offer',cls:'phone-inspector',actions:phoneBack('offers','Offers')})
  );
 }
