@@ -1,7 +1,7 @@
 (function(){'use strict';
 // Presentation-only locomotion. Preserve every waypoint and its allotted
 // time; ease into/out of sharp turns instead of rounding through scenery.
-const gaitStride=pose=>pose==='run'?28:19;
+const gaitStride=(pose,motion)=>(pose==='run'?28:19)*(motion?.stride||1);
 const gaitPose=pose=>['stand','run','guard','wave','chainCarry','badgerWaddle','propCarry','propHeavy','propShoulder','trainWalk','skipBounce','stiffMarch','shoulderRoll'].includes(pose);
 function sharpTurns(path,lengths){
  return path.map((p,i)=>{
@@ -25,7 +25,7 @@ function sampleWalkPath(a,k){
   depthRatio:a.screenDepthRatios?.[i]??Math.abs(q[1]-p[1])/Math.max(1,a.lengths[i]),
   turnDistance:Math.min(turnIn?along:Infinity,turnOut?a.screenLengths[i]-along:Infinity)};
 }
-function gaitPhase(a){return ((a.gaitOffset||0)+(a.travel||0)/gaitStride(a.pose))*Math.PI*2;}
+function gaitPhase(a){return ((a.gaitOffset||0)+(a.travel||0)/gaitStride(a.pose,a.look?.motion))*Math.PI*2;}
 window.OfficeRingLabLocomotion={sharpTurns,sampleWalkPath,gaitPhase};
 window.OfficeRingLabLive=function bootLive(rig,fail){
 const $=id=>document.getElementById(id),{wrestlerLook,managerLook,presentationStature,ringAge,applyPortraitCloth,cameraEnvelope,pinCameraStrength,namedFinishCue,broadcastBounds,broadcastFocus,broadcastPrediction,broadcastCamera,crowdFlashPoint,drawCrowdFlash,softenEnvironment,venueProfile,venueSeats,spectatorRandom,seating,crowdMood,crowdPose,crowdMix,crowdCue,venueArchitecture,shadeVenue,paintSpectator,environmentShape,environmentPaint}=window.OfficeRingLabShared;
@@ -585,6 +585,7 @@ function setRigStatures(anim,lead){
  const width=p=>Number.isFinite(p?.shoulder)&&Number.isFinite(p?.hip)?(p.shoulder+p.hip)/2:undefined;
  anim.bodyWidths={a:width(a),d:width(d)};
  anim.bodyMasses={a:a?.kg,d:d?.kg};
+ anim.motions={a:world[lead]?.look?.motion,d:world[otherSide(lead)]?.look?.motion};
 }
 function rigFrameAt(now){
  return rig.at(rigAnim,rig.hitStopTime(rigAnim,rigProgress(now)));
@@ -1730,7 +1731,7 @@ function presentationPose(a,now){
   const side=championship.stage==='take'?championship.holder:championship.recipient;
   if(a.side===side||a.side==='ref'){const target=a.side==='ref'?world[side]:world.ref;heading=target.x>=a.x?1:-1;presentation='offer';}
  }
- let sk=rig.presentationFrame(x,y,presentation,heading,0,a.entranceTrack?a.entranceZ||0:a.pose==='top'?19:a.pose==='aerial'||a.pose==='dropkick'?Math.round(hit*14):0,{phase,weight,gesture:k,depthRatio,kg:a.look?.physique?.kg},presentationStature(a));
+ let sk=rig.presentationFrame(x,y,presentation,heading,0,a.entranceTrack?a.entranceZ||0:a.pose==='top'?19:a.pose==='aerial'||a.pose==='dropkick'?Math.round(hit*14):0,{phase,weight,gesture:k,depthRatio,kg:a.look?.physique?.kg,motion:a.look?.motion,idlePhase:now*.004,idleWeight:walking?0:Math.max(0,Math.min(1,(k-.85)/.15))},presentationStature(a));
  if((mode==='entrance'||mode==='live'||mode==='after'||mode==='result')&&visualCondition[a.side]&&['stand','guard','run'].includes(a.pose)){
   const r={...sk.r,angles:sk.r.angles.slice()};
   rig.fatiguePose(r,visualCondition[a.side],walking?.7:1,walking?phase:now*.006,walking);sk=rig.skeleton(r);
