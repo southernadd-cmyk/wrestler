@@ -2866,10 +2866,10 @@ function environmentSupportKey(anim,key){
  if(!key||key.contact||anim.officiating)return null;
  const stage=key.stage||'',id=anim.to?.id||'';
  if(/balcony|gallery|ladder|cage|wall bars/i.test(stage))return null;
- if(/hands on apron|brace hands on apron|lean on apron|step up while opponent braces/i.test(stage))return {kind:'apron',sides:['a','d']};
+ if(/hands on apron|brace hands on apron|lean on apron|step up while opponent braces/i.test(stage))return {kind:'apron',sides:/lean on apron/i.test(stage)?['a']:['a','d']};
  if(/defender rises with rope support|release hold and show hands/i.test(stage)&&id==='rope_break')return {kind:'rope',level:5,sides:['d']};
- if(/grip (?:side|top )?rope|grip ropes|reach for ropes|touch middle rope|climb (?:to|as)|step (?:on|onto|down to) (?:the )?(?:bottom|lower|middle|top) (?:rope|strand)|pull up to middle rope|transfer weight onto middle strand|hooks rope and refuses lift/i.test(stage)){
-  const level=/middle|top rope|top strand/i.test(stage)?(/middle/i.test(stage)?21:21):/bottom|lower/i.test(stage)?13:null;
+ if(/grip (?:(?:side|top) )?rope|grip ropes|reach for ropes|touch middle rope|climb (?:to|as)|step (?:on|onto|down to) (?:the )?(?:bottom|lower|middle|top) (?:rope|strand)|pull up to middle rope|transfer weight onto middle strand|hooks rope and refuses lift/i.test(stage)){
+  const level=/middle|top rope|top strand/i.test(stage)?21:/bottom|lower/i.test(stage)?13:null;
   return {kind:'rope',level,sides:anim.topEnd&&/follow|opponent|both/i.test(stage)?['a','d']:['a']};
  }
  return null;
@@ -2880,7 +2880,7 @@ function environmentSupportAt(anim,a,b,p){
  const same=x&&y&&x.kind===y.kind&&x.level===y.level&&x.sides.join()===y.sides.join();
  if(same)return {...x,weight:1};
  const chosen=p<.5?x:y;
- return chosen?{...chosen,weight:Math.abs(2*p-1)}:null;
+ return chosen?{...chosen,weight:ease(Math.abs(2*p-1))}:null;
 }
 // The same projected boundaries as the actual scene painter. Select the
 // closest point on the relevant surface, not the actor's root position.
@@ -2948,7 +2948,10 @@ function environmentFrame(anim,frame,resolved,progress){
    const age=elapsed-q.t*anim.duration,w=damp(age,520);if(!w)continue;
    const sk=skeleton(q[(q.owner||'a')==='d'?'a':'d']),p=arenaWorld(sk.r);
    if(/barricade/.test(q.stage.toLowerCase())&&(/barricade|floor_counter|^dv_/.test(id)||clip.startsWith('ringsideFailure:'))){
-    out.rail={key:p.x<485?'left':'right',focus:clamp((p.y-135)/345,.08,.92),amount:(p.x<485?1:-1)*8*w};
+    const left=p.x<485,railX=left?181:798,key=left?'left':'right';
+    const segment=[key,point(railX,135,3),point(railX,480,3)];
+    const hit=[sk.head,sk.shoulder,sk.hip].map(v=>surfaceProjection(v,segment)).sort((a,b)=>a.distance-b.distance)[0];
+    out.rail={key,focus:clamp(hit.focus,.08,.92),amount:(left?1:-1)*8*w};
    }else if(/steps/.test(q.stage.toLowerCase())&&id==='os_steps')out.steps=3*w;
    else if(/post|corner action|turnbuckle impact/.test(q.stage.toLowerCase())){
     out.post={key:(p.x<485?'left':'right')+'-'+(p.y<282?'back':'front'),amount:2.4*w};
