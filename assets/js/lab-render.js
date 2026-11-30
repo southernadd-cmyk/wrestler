@@ -4315,6 +4315,11 @@ function presentationFrame(x,y,pose,face,step=0,z=0,gait=null,stature){
    r.angles[5]=-75;r.angles[6]=130;r.angles[7]=75;r.angles[8]=-130;break;}
   case 'smokeCough':r.angles[0]=28;arm(1,135,-62);arm(3,-58,-36);r.angles[5]=-20;r.angles[6]=32;r.angles[7]=14;r.angles[8]=-22;break;
   case 'ropeCaught':r.angles[0]=13;arm(1,-96,-15);arm(3,104,15);r.angles[5]=-8;r.angles[6]=12;r.angles[7]=93;r.angles[8]=-70;break;
+  case 'whistleCall':arm(3,145,-60);arm(1,-30,-15);break;
+  case 'groupBow':r.angles[0]=55;arm(1,-12,10);arm(3,15,-10);r.angles[5]=-10;r.angles[7]=10;break;
+  case 'seatedCrowd':r.angles[0]=5;r.angles[5]=-65;r.angles[6]=85;r.angles[7]=65;r.angles[8]=-85;break;
+  case 'congaDance':{const bounce=Math.sin(gesture*Math.PI*32+(gait?.phase||0)*.4);r.angles[0]=bounce*8;arm(1,78,15);arm(3,82,-15);r.angles[5]=-30+bounce*30;r.angles[6]=30-bounce*15;r.angles[7]=30+bounce*30;r.angles[8]=-30-bounce*15;break;}
+  case 'choirSing':r.angles[0]=wave*3;arm(1,55,38);arm(3,72,-38);break;
   case 'offer':arm(3,87,0);arm(1,-12,-8);break;
   case 'raisehand':arm(3,156,-6);break;
   case 'clap':arm(1,48+wave*13,35);arm(3,105-wave*13,-34);break;
