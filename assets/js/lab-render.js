@@ -2727,7 +2727,7 @@ function topChoreo(anim,event=null,lead=anim.lead){
  }else if(id==='springboard_rise'){
   const v=at(target,'flat'),v0=downPose(d)?v:at(target,'sell');
    seq=[Ff(.14,R(target.x-face*15,target.y-2,0,downPose(d)?'guard':'chop',face),v0,downPose(d)?'':'strike',downPose(d)?'Leave opponent grounded':'Send opponent down'),
-    Ff(.30,approach('ropeBrace'),v,'','Grip side rope'),
+    Ff(.30,approach('ropeBrace',12),v,'','Grip side rope'),
     Ff(.49,perch('climbStep',false,5),v,'','Step onto bottom strand'),
     Ff(.68,perch('climbPull',false,13),v,'','Transfer weight onto middle strand'),
     Ff(.86,perch('ropeCrouch',false,13),v,'','Compress middle rope'),
@@ -2838,7 +2838,7 @@ function topChoreo(anim,event=null,lead=anim.lead){
   const follow=false,v=at(target,'flat');
   const v0=follow?approach('sell',7):downPose(d)?at(target,'flat'):at(target,'sell'),v1=follow?perch('climbStep',true,5):v,v2=follow?perch('climbPull',true,13):v;
   seq=[Ff(.15,follow?approach('grab',32):R(target.x-face*15,target.y-2,0,downPose(d)?'guard':'chop',face),v0,follow||downPose(d)?'':'strike',follow?'Approach occupied turnbuckle':downPose(d)?'Leave opponent grounded':'Knock opponent down'),
-   Ff(.32,approach('ropeBrace'),v1,'','Grip ropes at corner'),
+   Ff(.32,approach('ropeBrace',12),v1,'','Grip ropes at corner'),
    Ff(.48,perch('climbStep',false,5),v2,'','Step on bottom rope'),
    Ff(.65,perch('climbPull',false,13),v,'','Pull up to middle rope'),
    Ff(.83,perch('ropeCrouch'),v,'','Plant boots and balance'),
@@ -2973,16 +2973,21 @@ function applyEnvironmentSupport(f,a,d){
   if(near>46||r.z>21.5||Math.abs(r.rot)>28||support.kind==='apron'&&r.z>5)continue;
   if(matPose(r)&&!(support.kind==='rope'&&support.level===5))continue;
   const level=support.kind==='apron'?0:support.level??(r.z>=9?21:r.z>=4?13:21);
-  const segments=environmentSegments(support.kind,level);
-  const candidates=sk.arms.flatMap(arm=>segments.map(segment=>({arm,...surfaceProjection(arm[2],segment)}))).sort((x,y)=>x.distance-y.distance);
+  const levels=support.kind==='apron'?[0]:support.level===5?[5]:[level,...[21,13,5].filter(z=>z!==level)];
+  const candidates=sk.arms.flatMap(arm=>levels.flatMap(z=>environmentSegments(support.kind,z).flatMap(segment=>{
+   const hand=surfaceProjection(arm[2],segment),shoulder=surfaceProjection(arm[0],segment);
+   // Prefer the authored hand position, but test the nearest reachable
+   // point to the shoulder when that position is outside the arm arc.
+   return [hand,shoulder].map(c=>({...c,arm,level:z,distance:Math.hypot(arm[2].x-c.target.x,arm[2].y-c.target.y),penalty:z===level?0:4}));
+  }))).sort((x,y)=>x.distance+x.penalty-y.distance-y.penalty);
   for(const c of candidates){
    const arm=c.arm,lengths=limbLengths(arm),reach=lengths[0]+lengths[1],dist=Math.hypot(arm[0].x-c.target.x,arm[0].y-c.target.y);
-   if(c.distance>12||dist>=reach-.05)continue;
-   const saved=arm.slice(),plane=supportError(sk),weight=support.weight*ease(clamp((reach-dist)/(reach*.15)))*ease(clamp((12-c.distance)/5));
+   if(c.distance>27*poseStature(r)||dist>=reach-.05)continue;
+   const saved=arm.slice(),plane=supportError(sk),weight=support.weight*ease(clamp((reach-dist)/(reach*.06)));
    if(weight<=0)continue;
    const err=aimLimb(arm,c.target,...lengths,weight,Math.PI);
    if(err>=c.distance-1e-7||supportError(sk)>plane+1e-7){arm[1]=saved[1];arm[2]=saved[2];continue;}
-   if(!best||err<best.error)best={kind:support.kind,key:c.key,focus:c.focus,level,weight,error:err};
+   if(!best||err<best.error)best={kind:support.kind,key:c.key,focus:c.focus,level:c.level,weight,error:err};
    break;
   }
  }
