@@ -442,7 +442,9 @@ function entranceScriptPlan(o,props){
   ['count_steps',/counts each step|thirty-eight counted steps/],
   ['stars',/colander stars/],['abseil',/climbing wall/],
   ['statues',/freezes every ten steps|freezes mid-aisle/],
+  ['blackout_torch',/clicks their fingers\. Off go the lights/],
   ['blackout',/hall plunged into darkness|clicks their fingers and the hall goes black/],
+  ['smoke',/emerges through a wall of smoke/],
   ['handshakes',/shakes hands with the (?:entire )?front row/],
   ['icecream',/ice cream van parked|enters to the van’s chime/],
   ['crowd_entry',/stands up in row F|goes to stand up from row F/]
@@ -451,7 +453,11 @@ function entranceScriptPlan(o,props){
   const rule=special.find(([,re])=>re.test(line)),prop=props[side];
   if(!rule&&prop?.line!==line)return;
   const failed=ok===false||ok==null&&/turns out|instead|nothing|stuck|wrong|fails|will not|does not|goes off|comes off|snaps|jams|mishears|stalls|nobody calls|cannot|halfway.*(?:locks|stops)|flickers/.test(line);
-  result[side]={kind:rule?.[0]||prop.kind,ok:ok??!failed,line};
+  const kind=rule?.[0]||prop.kind;
+  // Older sheets can lack the explicit success flag; these lighting
+  // failure stories have unambiguous authored wording.
+  const lightingFailure=kind==='blackout_torch'||kind==='smoke'&&/fire alarm/.test(line)||kind==='blackout'&&/come back on early/.test(line)||kind==='sunrise'&&/dimmer goes straight to full/.test(line)||kind==='projector'&&/road-safety cartoon/.test(line)||kind==='stars'&&/lamp tips over/.test(line)||kind==='orange_torches'&&/batteries die/.test(line)||kind==='beat_lights'&&/flickering lights/.test(line)||kind==='fairy'&&/only one sleeve/i.test(line);
+  result[side]={kind,ok:ok??!(failed||lightingFailure),line};
  };
  if(flag?.line&&['w','f'].includes(flag.side))read(flag.side,flag.line,flag.ok);
  for(const line of o.sheet?.entrance||[]){const side=['w','f'].find(s=>line.startsWith(o[s].short+' '));if(side&&!result[side])read(side,line,null);}
