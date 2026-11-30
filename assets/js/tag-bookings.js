@@ -22,9 +22,22 @@
   return b;
  }
  const isTagOffer=o=>o?.format==='tag';
+ // A team as the negotiation layers see one wrestler: both partners' average
+ // drawing power and professionalism, the lead's style, the better tier, the
+ // bigger ego and the longer injury. Rebuilt on every read; nothing is stored.
+ const TIER=['Rookie','Prospect','Veteran','Star'];
+ function profile(s,id){
+  if(typeof id!=='string'||!id.startsWith('tt-'))return null;
+  const t=s?.tagTeams?.teams.find(t=>t.id===id);if(!t)return null;
+  const ws=t.members.map(m=>C.worker(s,m)).filter(Boolean);if(!ws.length)return null;
+  const avg=k=>Math.round(ws.reduce((n,w)=>n+(Number(w[k])||0),0)/ws.length),max=k=>Math.max(...ws.map(w=>Number(w[k])||0));
+  return {id:t.id,name:t.name,short:t.name,team:true,members:t.members.slice(),owner:t.owner,
+   heat:avg('heat'),pro:avg('pro'),psych:avg('psych'),ring:avg('ring'),safe:avg('safe'),mic:avg('mic'),morale:avg('morale'),fatigue:avg('fatigue'),
+   ego:max('ego'),injury:max('injury'),style:ws[0].style,tier:ws.map(w=>w.tier).sort((a,b)=>TIER.indexOf(b)-TIER.indexOf(a))[0]};
+ }
  // The shape a tag offer has in the shared offer list. Singles fields that name one
  // wrestler are empty; the team, its opponents and the dates carry the offer.
- const asListed=o=>({...o,format:'tag',wid:null,rid:null,key:o.id,title:o.title===true?{pid:o.pid,div:'tags'}:o.title||null});
+ const asListed=o=>({...o,format:'tag',wid:null,rid:o.b,key:o.id,title:o.title===true?{pid:o.pid,div:'tags'}:o.title||null});
  const results=s=>s.tagBookings?.results||(s.tagCircuit?.results||[]).filter(r=>r.player);
  const played=s=>(s.tagTeams?.teams||[]).filter(t=>t.owner==='player').reduce((n,t)=>n+(t.record.matches||0),0);
  function compact(r){const {events,...rest}=copy(r);rest.log=(rest.log||[]).slice(-90);return rest;}
@@ -263,5 +276,5 @@
    log:copy(e.log),scorer:r.scorer,loser:r.loser,finishRoute:r.route,members};
  }
  const mutationError=(s,id)=>(s.tagBookings?.fixtures||[]).some(c=>c.status==='signed'&&[c.a,c.b].includes(id))?'Cancel or complete this team’s signed tag booking first.':null;
- root.OfficeTagBookings={state,pending,reserved,offers,makeOffers,candidates,teamFee,isTagOffer,book,cancel,reconcile,start,settle,mutationError,results,played,week,resultOf};
+ root.OfficeTagBookings={state,pending,reserved,offers,makeOffers,candidates,teamFee,isTagOffer,profile,book,cancel,reconcile,start,settle,mutationError,results,played,week,resultOf};
 })(typeof window!=='undefined'?window:globalThis);
