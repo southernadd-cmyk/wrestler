@@ -4313,6 +4313,8 @@ function presentationFrame(x,y,pose,face,step=0,z=0,gait=null,stature){
    const t=Math.max(0,Math.min(1,(gesture-.65)/.09));
    r.rot=360*t*r.face;r.angles[0]=35;arm(1,-50,-80);arm(3,50,80);
    r.angles[5]=-75;r.angles[6]=130;r.angles[7]=75;r.angles[8]=-130;break;}
+  case 'smokeCough':r.angles[0]=28;arm(1,135,-62);arm(3,-58,-36);r.angles[5]=-20;r.angles[6]=32;r.angles[7]=14;r.angles[8]=-22;break;
+  case 'ropeCaught':r.angles[0]=13;arm(1,-96,-15);arm(3,104,15);r.angles[5]=-8;r.angles[6]=12;r.angles[7]=93;r.angles[8]=-70;break;
   case 'offer':arm(3,87,0);arm(1,-12,-8);break;
   case 'raisehand':arm(3,156,-6);break;
   case 'clap':arm(1,48+wave*13,35);arm(3,105-wave*13,-34);break;
