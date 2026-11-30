@@ -631,7 +631,17 @@ function eventFrame(e){
  if(n){
   const next=rig.build(rigPrevious,n,lead);
   if(next){
-   if(rigAnim){rig.handoverStart(next,rigFrameAt(now),rigLead!==lead);}
+   if(rigAnim){
+    let previous=rigFrameAt(now);
+    // Start free grounded exchanges from the displayed roots rather than
+    // the pre-separation authored coordinates. Held, aerial, and official
+    // transitions retain their original handover contract.
+    if(!previous.contact&&!previous.ropeContact&&!rigAnim.officiating&&['a','d'].every(k=>previous[k].z<.5&&Math.abs(previous[k].rot)<15&&Math.abs(previous[k].angles[0])<35&&!rig.matPose(previous[k])&&rig.arenaZone(previous[k])==='ring')){
+     const shown=rig.resolveFrame(previous,rigAnim.desc.clip);
+     previous={...previous,a:{...previous.a,x:shown.a.r.x,y:shown.a.r.y},d:{...previous.d,x:shown.d.r.x,y:shown.d.r.y}};
+    }
+    rig.handoverStart(next,previous,rigLead!==lead);
+   }
    else{rig.handoverStart(next,{a:capturePresentation(lead,now),d:capturePresentation(lead==='w'?'f':'w',now),contact:'',strength:0},false);}
    rig.outsideChoreo(next,e,lead);rig.topChoreo(next,e,lead);rig.stageRingExchange(next,totalEvents);
    rigAnim=next;rigStart=now;rigPausedAt=paused?now:null;rigDuration=rigAnim.duration/Number($('speed').value);rigLead=lead;
