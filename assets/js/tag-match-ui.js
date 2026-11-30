@@ -28,8 +28,41 @@
   session.T.M.rState=session.T.M.r.getState();
   const ok=G.save();if($('tag-save'))$('tag-save').textContent=ok?'Progress saved':'Save failed — keep this page open and export your career.';
  }
+ // The team meeting before the bell, shown until a plan is agreed.
+ const RHYTHM_TEXT={quick:['Quick tags','Tag often to keep both fresh. Fewer long stories in the ring.'],
+  normal:['Normal','Tag when tired or after a fair stint.'],long:['Long stints','Leave one partner in longer to build sympathy. Tiring.']};
+ const TALK_TEXT={none:['Say nothing','Let them work their own match.'],calm:['Keep them calm','Steadier, less likely to lose their heads.'],
+  fire:['Fire them up','More aggression, and a referee who may lose patience.']};
+ function renderPlan(id,draft=null,against=[]){
+  const P=B.planFor(G.S,id);if(!P){$('view').innerHTML='<div class="screen s-full"><section class="win"><h2>Tag booking unavailable</h2><button class="btn" data-go="tagteams">Back to tag teams</button></section></div>';return;}
+  const c=P.fixture,d=draft||{game:P.base.game,leash:P.base.leash,talk:'none',starter:c.aMembers[0],tags:'normal',finisher:null};
+  const radio=(name,value,label,hint,on,disabled=false)=>'<label class="tt-choice"><input type="radio" name="'+name+'" value="'+esc(value)+'"'+(on?' checked':'')+(disabled?' disabled':'')+'><b>'+esc(label)+'</b><span>'+esc(hint)+'</span></label>';
+  const who=m=>esc(G.W(m)?.name||m);
+  $('view').innerHTML='<div class="screen s-full"><section class="win"><h2 class="tbar">Team meeting · '+esc(c.aName)+' v '+esc(c.bName)+'</h2>'+
+   '<p class="tt-read">'+esc(D.PROMOS.find(p=>p.id===c.pid)?.name)+' · '+period(c.week)+' · booked finish: <b>'+esc(D.FINISHES[c.finish]?.name||c.finish)+'</b>. The promoter decided the result; you decide how the team gets there.</p>'+
+   '<form id="tt-plan" class="tt-plan">'+
+   '<fieldset><legend>Game plan</legend>'+P.games.map(g=>radio('game',g,D.PLANS[g]?.name||g,g===P.base.game?'Suits this team':'',d.game===g)).join('')+'</fieldset>'+
+   '<fieldset><legend>Leash</legend>'+radio('leash','script','Stick to the plan','They follow your calls.',d.leash!=='free')+
+    radio('leash','free','Free to improvise',P.freeLeash?'Both have earned your trust.':'Only for trusted veterans: both need psychology 75 and ego under 75.',d.leash==='free',!P.freeLeash)+'</fieldset>'+
+   '<fieldset><legend>Before they go out</legend>'+Object.entries(TALK_TEXT).map(([k,[l,h]])=>radio('talk',k,l,h,d.talk===k)).join('')+'</fieldset>'+
+   '<fieldset><legend>Who starts</legend>'+c.aMembers.map(m=>radio('starter',m,G.W(m)?.name||m,'',d.starter===m)).join('')+'</fieldset>'+
+   '<fieldset><legend>Tag rhythm</legend>'+Object.entries(RHYTHM_TEXT).map(([k,[l,h]])=>radio('tags',k,l,h,d.tags===k)).join('')+'</fieldset>'+
+   '<fieldset><legend>'+(P.winning?'Who scores the winning fall':'Who takes the fall')+'</legend>'+radio('finisher','','No preference','Whoever is legal at the end.',!d.finisher)+
+    c.aMembers.map(m=>radio('finisher',m,G.W(m)?.name||m,'',d.finisher===m)).join('')+'</fieldset>'+
+   (against.length?'<div class="tt-objections" role="alert"><h3>Objections</h3><ul>'+against.map(x=>'<li>'+esc(x.reason)+'</li>').join('')+'</ul><p class="dim">Insisting costs each of them 4 morale, and they work the match resentful.</p>'+
+    '<button type="button" class="btn" data-tt-plan="insist">Insist</button> <button type="button" class="btn" data-tt-plan="change">Change the plan</button></div>':'')+
+   '<div class="row" style="margin-top:10px"><button type="submit" class="btn go">Agree the plan</button> <button type="button" class="btn" data-go="tagteams">Back</button></div></form></section></div>';
+  const read=()=>{const f=new FormData($('tt-plan'));return {game:f.get('game'),leash:f.get('leash'),talk:f.get('talk'),starter:f.get('starter'),tags:f.get('tags'),finisher:f.get('finisher')||null};};
+  const agree=insist=>{const r=B.plan(G.S,id,read(),{insist});if(r.error){toast(r.error);return;}if(r.objections)return renderPlan(id,r.plan,r.objections);mount(id);};
+  $('tt-plan').onsubmit=e=>{e.preventDefault();agree(false);};
+  for(const b of document.querySelectorAll('[data-tt-plan]'))b.onclick=()=>b.dataset.ttPlan==='insist'?agree(true):renderPlan(id,read(),[]);
+ }
+ const toast=m=>{const t=document.querySelector('#toast');if(t){t.textContent=m;t.hidden=false;}};
  function mount(id){
   dispose();let T;
+  // No match is built until the team has agreed a plan.
+  const fixture=G.S.tagBookings?.fixtures.find(c=>c.id===id);
+  if(fixture&&!fixture.plan&&G.S.tagBookings?.active?.cid!==id&&!(G.pending().length)){renderPlan(id);return;}
   if(G.pending().length&&!G.S.tagBookings?.active){$('view').innerHTML='<div class="screen s-full"><section class="win"><h2>Before match night</h2><p>Reply to the outstanding inbox decisions before starting your tag match.</p><button class="btn go" data-go="inbox">Review inbox</button></section></div>';return;}
   try{T=B.start(G.S,id);}catch(error){$('view').innerHTML='<div class="screen s-full"><section class="win"><h2>Tag booking unavailable</h2><p>'+esc(error.message)+'</p><button class="btn" data-go="tagteams">Back to tag teams</button></section></div>';return;}
   const c=G.S.tagBookings.fixtures.find(c=>c.id===id);
@@ -152,6 +185,11 @@
  }
  // The same consequence lines a singles result reports, read back from the history
  // entry after a reload so the box never invents or drops one.
+ function planNote(settled){
+  const f=session?.T?.final;if(!f?.finisherPlanned)return '';
+  const name=G.W(f.finisherPlanned)?.short||f.finisherPlanned,won=f.winnerSide==='w';
+  return '<p class="tt-read">'+(f.finisherDelivered?'As agreed, '+esc(name)+(won?' scored the winning fall.':' took the fall.'):'The plan was for '+esc(name)+(won?' to score the fall':' to take the fall')+', but the finish came another way.')+'</p>';
+ }
  function consequences(settled){
   const lines=settled.consequences||G.S.history.find(h=>h.cid===settled.result?.id)?.notes?.map(text=>({text,tone:0}))||[];
   return lines.length?'<ul class="tag-consequences">'+lines.map(l=>'<li class="'+(l.tone>0?'up':l.tone<0?'down':'')+'">'+esc(l.text)+'</li>').join('')+'</ul>':'';
@@ -159,7 +197,7 @@
  function complete(){
   const s=session;if(!s||s.settled)return;
   try{const settled=G.atomicSettlement(()=>B.settle(G.S,s.id));s.settled=true;s.paused=true;s.clip=null;s.audio.bell(true);if(s.T.final.winnerSide)s.audio.victory(s.T.final.winnerSide);
-   const r=settled.result;$('tag-result').hidden=false;$('tag-result').innerHTML='<h3>Full time · '+r.stars+' stars</h3><p>'+esc(r.winner?(r.winner===r.a?r.aName:r.bName)+' win by '+r.finish:'No contest')+(r.titleChanged?' · New tag champions':'')+'.</p><p>Team purse paid: <b>'+money(r.purse)+'</b></p>'+consequences(settled)+'<button class="btn go" data-go="tagteams">Return to tag teams</button><button class="btn" data-go="tagpyramid" data-id="'+r.pid+'">View tag pyramid</button>';
+   const r=settled.result;$('tag-result').hidden=false;$('tag-result').innerHTML='<h3>Full time · '+r.stars+' stars</h3><p>'+esc(r.winner?(r.winner===r.a?r.aName:r.bName)+' win by '+r.finish:'No contest')+(r.titleChanged?' · New tag champions':'')+'.</p><p>Team purse paid: <b>'+money(r.purse)+'</b></p>'+planNote(settled)+consequences(settled)+'<button class="btn go" data-go="tagteams">Return to tag teams</button><button class="btn" data-go="tagpyramid" data-id="'+r.pid+'">View tag pyramid</button>';
    $('tag-save').textContent=G.saveStatus().ok?'Result saved':'Save failed — export your career before closing this page.';
    $('tag-phase').textContent='Full time';$('tag-decision').replaceChildren();root.OfficeUI.refreshChrome();controls();drawOnce();
   }catch(error){s.paused=true;$('tag-decision').innerHTML='<p role="alert">'+esc(error.message)+' The result has not been paid. Return to the tag screen and resume to retry.</p>';controls();}
