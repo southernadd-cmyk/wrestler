@@ -5019,14 +5019,21 @@ function stretchHandover(anim){
 let anim=null,progress=0,playing=false,last=0;
 // The workshop is inspector-only. All mutations are confined to a clone
 // of the composed sequence, never core poses, graph nodes or saved games.
-let editorOriginal=null,editorHistory=[],editorFuture=[],editorIndex=0;
+let editorOriginal=null,editorHistory=[],editorFuture=[],editorIndex=0,editorExported=null;
 const editorClone=o=>JSON.parse(JSON.stringify(o));
 const editorFields=[['x','Root X',-320,320],['y','Root Y',-140,140],['z','Height',0,100],['rot','Rotation',-720,720],['face','Facing',-1,1],
  ...['Torso','Left shoulder','Left elbow','Right shoulder','Right elbow','Left hip','Left knee','Right hip','Right knee'].map((name,i)=>[i,name,-360,360])];
 const editorOpen=()=>$('poseEditor')?.open;
+function editorDraftState(){
+ if(!anim||!editorOriginal)return 'No clip selected.';
+ const current=JSON.stringify(anim.seq);
+ if(current===JSON.stringify(editorOriginal))return 'Original composed clip.';
+ if(current===editorExported)return 'Draft JSON prepared · copy it before switching clips.';
+ return 'Draft edited · export before switching clips.';
+}
 function editorResetForClip(){
  if(!$('poseEditor'))return;
- editorOriginal=anim?editorClone(anim.seq):null;editorHistory=[];editorFuture=[];editorIndex=0;
+ editorOriginal=anim?editorClone(anim.seq):null;editorHistory=[];editorFuture=[];editorIndex=0;editorExported=null;
  if(anim)anim.seq=editorClone(anim.seq);
  $('editExportLabel').hidden=true;$('editJSON').value='';
  editorSync();
@@ -5042,7 +5049,7 @@ function editorSync(){
  $('editPrevious').disabled=!has||editorIndex===0;$('editNext').disabled=!has||editorIndex===seq.length-1;
  $('editUndo').disabled=!editorHistory.length;$('editRedo').disabled=!editorFuture.length;
  $('editFrameBack').disabled=!has;$('editFrameForward').disabled=!has;
- $('editDraftState').textContent=has?(editorHistory.length?'Draft edited · export before switching clips.':'Original composed clip.'):'No clip selected.';
+ $('editDraftState').textContent=editorDraftState();
  $('editInsert').disabled=!has||!!anim?.officiating;
  $('editDelete').disabled=!has||!!anim?.officiating||editorIndex===0||editorIndex===seq.length-1||!!seq[editorIndex]?.aerialImpact;
  $('editTime').disabled=$('editDelete').disabled;
@@ -5108,6 +5115,7 @@ function wireEditor(){
  $('editExport').onclick=()=>{
   if(!anim)return;
   $('editJSON').value=JSON.stringify({format:'office-composed-animation-draft-v1',from:anim.from?.id||null,to:anim.to?.id||null,lead:anim.lead,clip:anim.desc.clip,duration:anim.duration,officiating:anim.officiating||null,seq:anim.seq},null,2);
+  editorExported=JSON.stringify(anim.seq);$('editDraftState').textContent=editorDraftState();
   $('editExportLabel').hidden=false;$('editJSON').focus();$('editJSON').select();
  };
  for(const id of ['editSkeleton','editContact','editRaw'])$(id).onchange=requestDraw;
@@ -5159,7 +5167,7 @@ function showAuditReview(items){
   btn.textContent=title(A[item.from])+' → '+title(A[item.to])+' · '+item.residual.toFixed(1)+' px at '+Math.round(item.t*100)+'%';
   btn.title=item.from+' → '+item.to+' · '+item.contact;
   btn.onclick=()=>{
-   if(editorHistory.length){$('auditNotice').textContent='Export or reset the current draft before opening another edge.';return;}
+   if(anim&&editorOriginal&&JSON.stringify(anim.seq)!==JSON.stringify(editorOriginal)&&JSON.stringify(anim.seq)!==editorExported){$('auditNotice').textContent='Export or reset the current draft before opening another edge.';return;}
    $('auditNotice').textContent='Showing the sampled baseline frame (not a live-match outcome).';
    $('filter').value='';$('mode').value='edge';$('lead').value='w';refreshSources();
    $('from').value=item.from;refreshTargets();$('to').value=item.to;select();
