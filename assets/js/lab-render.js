@@ -3141,15 +3141,32 @@ function gripFor(anim,index){
  cache.keys.set(start,grip);return grip;
 }
 // Distance-driven gait shared by presentation routes and free graph motion.
-function gaitAngles(r,phase,weight,running=false,travelDirection=1,depthRatio=0,guarded=false){
- const swing=travelDirection*Math.sin(phase),amp=(running?48:31)*(1-.30*depthRatio);
- const leftRecovery=Math.max(0,Math.cos(phase)),rightRecovery=Math.max(0,-Math.cos(phase));
+// A stance foot sweeps backwards at the same horizontal speed as the
+// advancing root; the other ankle follows a lifted recovery arc. Solve the
+// two equal-length leg bones analytically, rather than swinging hip presets.
+// Pure distance phase is deterministic when seeking or changing playback speed.
+function gaitLeg(phase,offset,span,height,lift,direction,bendSign){
+ const t=((phase/(Math.PI*2)+offset)%1+1)%1;
+ const stance=t<.5,u=stance?t*2:(t-.5)*2;
+ const x=direction*span*(stance?1-2*u:-1+2*ease(u));
+ const y=height-(stance?0:lift*Math.sin(Math.PI*u)**2);
+ const d=clamp(Math.hypot(x,y),.1,15.99);
+ const knee=bendSign*2*Math.acos(d/16)/deg;
+ const hip=Math.atan2(x,y)/deg-knee*.5;
+ return {hip,knee,recovery:stance?0:Math.sin(Math.PI*u)**2};
+}
+function gaitAngles(r,phase,weight,running=false,travelDirection=1,depthRatio=0,guarded=false,stature=1){
+ const size=poseStature({stature}),horizontal=Math.sqrt(Math.max(0,1-clamp(depthRatio)**2));
+ const span=(running?28:19)*.25*horizontal/size;
+ const height=Math.sqrt(Math.max(1,15.7**2-span**2));
+ const lift=(running?5:3.6)*(1+.15*clamp(depthRatio));
+ const l=gaitLeg(phase,0,span,height,lift,travelDirection,1),q=gaitLeg(phase,.5,span,height,lift,travelDirection,-1);
+ const swing=-travelDirection*Math.cos(phase)*(.55+.45*horizontal);
  const arm=running?31:19,base=guarded?34:running?24:12,bend=guarded?57:running?49:16;
  const targets={0:(running?19:5)*travelDirection+Math.sin(phase*2)*(running?2.5:1.5),
-  1:-base+arm*swing,2:-bend-(running?13:7)*leftRecovery,
-  3:base-arm*swing,4:bend+(running?13:7)*rightRecovery,
-  5:-amp*swing,6:(running?12:5)+leftRecovery*(running?67:40),
-  7:amp*swing,8:-(running?12:5)-rightRecovery*(running?67:40)};
+  1:-base+arm*swing,2:-bend-(running?13:7)*l.recovery,
+  3:base-arm*swing,4:bend+(running?13:7)*q.recovery,
+  5:l.hip,6:l.knee,7:q.hip,8:q.knee};
  for(const [i,a] of Object.entries(targets))r.angles[i]=mix(r.angles[i],a,weight);
 }
 // Add steps only to free upright travelling spans, never to contact,
@@ -3164,13 +3181,13 @@ function graphLocomotion(anim,f,a,b,r,p){
   const travel=b.travel&&arenaZone(u)==='floor'&&arenaZone(v)==='floor'&&u.z<1&&v.z<1&&Math.abs(u.angles[0])<35&&Math.abs(v.angles[0])<35;
   if(!travel&&(!standingPlant(u)||!standingPlant(v)||u.face!==v.face))continue;
   const dx=v.x-u.x,dy=v.y-u.y,distance=Math.hypot(dx,dy);
-  if(distance<9)continue;
+  if(distance<6)continue;
   const span=(b.t-a.t)*anim.duration;
   const running=!travel&&(/run|charge|sprint|rebound/.test(stage)||distance/Math.max(span,1)>.115);
   const phase=(distance*p/(running?28:19))*Math.PI*2;
   const ramp=Math.min(1,distance*p/5,distance*(1-p)/5);
   const direction=Math.abs(dx)>Math.abs(dy)*.35&&dx*u.face<0?-1:1;
-  gaitAngles(pose,phase,ramp*ramp*(3-2*ramp)*.88,running,direction,Math.abs(dy)/distance,true);
+  gaitAngles(pose,phase,ramp*ramp*(3-2*ramp),running,direction,Math.abs(dy)/distance,true,anim.statures?.[side]);
  }
 }
 // Translate safe open-ring clips as a pair, preserving their contact
@@ -4451,7 +4468,7 @@ function presentationFrame(x,y,pose,face,step=0,z=0,gait=null,stature){
  if(gait&&gait.weight>0){
   // One cycle per travelled stride, with alternating recovery knees and
   // arm swing. Fade into the actual stance at either end of the path.
-  gaitAngles(r,gait.phase,gait.weight,pose==='run',gait.direction??1,gait.depthRatio??0,pose==='guard');
+  gaitAngles(r,gait.phase,gait.weight,pose==='run',gait.direction??1,gait.depthRatio??0,pose==='guard',stature);
  }else if(step){r.angles[5]=step*9;r.angles[6]=Math.max(0,-step)*9;r.angles[7]=-step*9;r.angles[8]=-Math.max(0,step)*9;r.angles[1]=-17-step*7;r.angles[3]=17-step*7;}
  // Distinct post-match gestures use the same skeleton and sprite painter.
  const gesture=Math.max(0,Math.min(1,gait?.gesture??1)),wave=Math.sin(gesture*Math.PI*4);
