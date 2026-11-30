@@ -2,7 +2,7 @@
 // Presentation-only locomotion. Preserve every waypoint and its allotted
 // time; ease into/out of sharp turns instead of rounding through scenery.
 const gaitStride=pose=>pose==='run'?28:19;
-const gaitPose=pose=>['stand','run','guard','wave'].includes(pose);
+const gaitPose=pose=>['stand','run','guard','wave','chainCarry','badgerWaddle'].includes(pose);
 function sharpTurns(path,lengths){
  return path.map((p,i)=>{
   if(i===0||i===path.length-1)return false;
@@ -378,6 +378,11 @@ function entranceTrack(side,q){
  case 'cards':case 'hymn':case 'standard':case 'crier':case 'handbell':case 'bugle':return path(hall,P(.35,250,113),P(.58,250,250,ok?'stand':'point'),floor,steps);
  case 'witness':return path(hall,aisle,P(.50,250,240,'offer'),P(.68,250,240,ok?'celebrate':'openhands'),floor,steps);
  case 'stop_go':return ok?path(hall,P(.36,250,113),P(.48,250,113,'stand'),P(.68,250,340),steps):path(hall,P(.35,250,113),P(.56,250,113,'point'),P(.69,220,250),P(.82,250,405),steps);
+ case 'chain':return ok?path(P(.18,484,113,'chainCarry'),P(.38,250,113,'chainCarry'),P(.68,250,350,'chainCarry'),P(.81,250,385,'chainCarry'),steps):path(P(.12,484,75,'chainCarry'),P(.25,484,75,'chainTug'),P(.43,484,75,'chainTug'),P(.53,484,75,'offer'),P(.68,250,113,'chainCarry'),P(.83,250,405,'chainCarry'),steps);
+ case 'badger':return ok?path(P(.16,484,113,'badgerWaddle'),P(.37,250,113,'badgerWaddle'),P(.50,250,245,'badgerWaddle'),P(.59,250,245,'maskLift'),P(.68,250,245,'raisehand'),P(.82,250,405),steps):path(P(.16,484,113,'badgerWaddle'),P(.37,250,113,'badgerWaddle'),P(.52,250,245,'maskLift'),P(.64,250,245,'maskStuck'),P(.81,250,405,'badgerWaddle'),steps);
+ case 'coat':return ok?path(hall,aisle,P(.51,250,245,'coatTurn'),P(.63,250,245,'coatTurn'),P(.73,250,345,'taunt'),floor,steps):path(hall,aisle,P(.51,250,245,'coatTurn'),P(.67,250,245,'coatStuck'),P(.80,250,375,'wave'),steps);
+ case 'brown_trunks':return ok?path(hall,aisle,P(.55,250,245,'salute'),P(.66,250,245,'salute'),floor,steps):path(hall,aisle,P(.50,250,220,'waistbandFix'),P(.59,250,220,'waistbandFix'),P(.74,250,365,'stand'),steps);
+ case 'hi_vis':return ok?path(hall,P(.36,250,113,'point'),P(.52,250,245,'point'),P(.69,250,350,'openhands'),floor,steps):path(hall,aisle,P(.61,250,350,'point'),P(.78,302,388,'down'),P(.84,302,388,'kneel'),P(.92,302,388,'stand'));
  case 'carpet':return path(hall,aisle,P(.68,250,330,ok?'wave':'point'),floor,steps);
  default:return pause(['mic','witness','contract','notebook','intro_card'].includes(k)?'talk':ok?'offer':'point');
  }
@@ -1949,15 +1954,65 @@ function paintTransport(a,q,now){
  ctx.restore();
 }
 const floorEntranceProps=new Set(['bar_cart','stone','pallet','pony','static','tellies','steps','boxes','deckchair','scales','chair','ladder','bmx','litter','scooter','dog']);
+// Costume overlays follow the rig's actual joints, including live match moves.
+function paintBadgerHead(x,y,face=1){
+ ellipse(x,y-1,10,9,'#33373d');ellipse(x-7,y-8,3,3,'#555961');ellipse(x+7,y-8,3,3,'#555961');
+ ellipse(x,y,7,8,'#d8d8d2');poly([[x-7,y-7],[x-3,y-8],[x+2,y+5],[x-2,y+6]],'#363940');
+ poly([[x+3,y-8],[x+7,y-7],[x+2,y+6],[x-2,y+5]],'#363940');rect(x-4,y-2,2,2,'#15191e');rect(x+2,y-2,2,2,'#15191e');
+ ellipse(x+face*2,y+5,4,3,'#a7a8a7');ellipse(x+face*3,y+4,2,2,'#22252b');
+}
+function paintBadgerSuit(frame){
+ const grey='#777c80',dark='#44494e';
+ for(const arm of frame.arms){line(arm[0].x,arm[0].y,arm[1].x,arm[1].y,grey,8);line(arm[1].x,arm[1].y,arm[2].x,arm[2].y,dark,7);}
+ for(const leg of frame.legs){line(leg[0].x,leg[0].y,leg[1].x,leg[1].y,grey,9);line(leg[1].x,leg[1].y,leg[2].x,leg[2].y,dark,8);}
+ line(frame.hip.x,frame.hip.y,frame.shoulder.x,frame.shoulder.y,grey,15);
+ line(frame.hip.x,frame.hip.y,frame.shoulder.x,frame.shoulder.y,'#bcbeba',7);
+ paintBadgerHead(frame.head.x,frame.head.y,frame.r.face||1);
+}
+function paintLiveCostume(frame,side){
+ const q=M?.entranceProps?.[side],s=M?.entranceScripts?.[side];
+ if(q?.kind==='badger'&&(q.persist||s?.ok===false)&&M.t<120)paintBadgerSuit(frame);
+}
+const costumeKinds=new Set(['chain','badger','coat','brown_trunks','hi_vis']);
+function paintCostumeEntrance(a,frame,q,p){
+ const k=q.kind,ok=(M.entranceScripts?.[a.side]?.ok??q.ok)!==false,hand=frame.arms[1][2];
+ const [x,y]=[frame.ground.x,frame.ground.y];
+ if(k==='chain'){
+  const snag=!ok&&p>.12&&p<.53,anchor=point(484,75,35);
+  const end=snag?anchor:[hand.x-5,hand.y+14];
+  for(let i=0;i<10;i++){const t=i/9,xx=hand.x+(end[0]-hand.x)*t,yy=hand.y+(end[1]-hand.y)*t+(snag?Math.sin(t*Math.PI)*2:Math.sin(t*Math.PI)*5);ellipse(xx,yy,i%2?2:1.5,i%2?1.5:2,'#c3c6c5');ellipse(xx,yy,.8,.8,'#515960');}
+  if(snag){rect(anchor[0]-6,anchor[1]-2,12,3,'#9fa6ab');if(p>.30){const h=rig.presentationFrame(anchor[0]+15,y,'offer',-1,0,0,{gesture:p},.84);rig.manager(h,{...managerLook(a.side),base:'#687779',portraitHead:null},{shadow:false});}}
+ }else if(k==='badger'){
+  if(!ok||p<.60)paintBadgerSuit(frame);
+  else if(p<.80)paintBadgerHead(hand.x,hand.y,frame.r.face||1);
+  else {const [px,py]=point(250,245);paintBadgerHead(px-12,py-5);}
+ }else if(k==='coat'){
+  if(p>.92)return;
+  const own=a.look?.base||'#6d587a',opp=world[otherSide(a.side)]?.look?.base||'#34598f';
+  const left=p<.52?opp:own,right=p<.63?opp:ok?own:opp;
+  const hip=frame.hip,sh=frame.shoulder;
+  poly([[sh.x-7,sh.y-2],[sh.x,sh.y],[hip.x,hip.y+8],[hip.x-8,hip.y+8]],left);
+  poly([[sh.x,sh.y],[sh.x+7,sh.y-2],[hip.x+8,hip.y+8],[hip.x,hip.y+8]],right);
+  frame.arms.forEach((arm,i)=>{const c=i?right:left;line(arm[0].x,arm[0].y,arm[1].x,arm[1].y,c,7);line(arm[1].x,arm[1].y,arm[2].x,arm[2].y,c,6);line(arm[0].x,arm[0].y,arm[1].x,arm[1].y,'#c4c2bc',1);});
+  for(const d of [-5,-2,2,5])line(sh.x+d,sh.y+2,hip.x+d,hip.y+6,'rgba(225,222,216,.38)',1);
+  if(!ok&&p>.55&&p<.70)line(frame.arms[0][2].x,frame.arms[0][2].y,frame.arms[1][1].x,frame.arms[1][1].y,opp,5);
+ }else if(k==='brown_trunks'){
+  if(!ok&&p>.40&&p<.76){const hip=frame.hip;line(hip.x-5,hip.y-3,hip.x+5,hip.y-1,'#d3b692',2);line(hip.x+3,hip.y-2,hip.x+7,hip.y+1,'#d3b692',1);}
+  if(ok&&p>.38&&p<.75){for(let i=0;i<3;i++){const [xx,yy]=point(186,215+i*37);const h=rig.presentationFrame(xx,yy,'salute',1,0,0,{gesture:p},.78);rig.manager(h,{...managerLook(a.side),base:'#746e66',portraitHead:null},{shadow:false});}}
+ }else if(k==='hi_vis'){
+  line(frame.hip.x,frame.hip.y,frame.shoulder.x,frame.shoulder.y,'#c8d83d',10);
+  for(const t of [.26,.66]){const xx=frame.hip.x+(frame.shoulder.x-frame.hip.x)*t,yy=frame.hip.y+(frame.shoulder.y-frame.hip.y)*t;line(xx-5,yy,xx+5,yy,'#e3e6d9',2);}
+  if(!ok&&p>.72&&p<.90){const [xx,yy]=point(302,388);rect(xx-6,yy-4,12,3,'#b8aa55');}
+ }
+}
 function paintEntranceExtras(a,frame,now){
  const prop=M?.entranceProps?.[a.side],script=M?.entranceScripts?.[a.side],q=prop||script;if(!q)return;
  const k=q.kind;if(transportKinds.has(k))return;const progress=Math.max(0,Math.min(1,(now-a.start)/Math.max(1,a.duration))),walking=mode==='entrance'&&!skipEntrance&&(a.walk||a.entranceTrack)&&progress<1;
- const stuck=k==='badger'&&q.persist&&mode==='live'&&M.t<120;
- if(stuck){entranceObject('badger',frame.head.x,frame.head.y+4,q.ok);return;}
  if(!walking)return;
+ if(costumeKinds.has(k)){paintCostumeEntrance(a,frame,q,progress);return;}
  if(stagedGroups.has(k)&&a.entranceTrack){paintGroupEntrance(a,frame,q,progress);return;}
  const [x,y]=[frame.ground.x,frame.ground.y],hand=frame.arms[1][2];
- if(k==='hi_vis'||k==='coat'||k==='fairy'){
+ if(k==='fairy'){
   line(frame.hip.x,frame.hip.y,frame.shoulder.x,frame.shoulder.y,k==='hi_vis'?'#d3df50':k==='coat'?'#7c6d8a':'#344c59',9);
   if(k==='fairy'){
    const ok=(M.entranceScripts?.[a.side]?.ok??q.ok)!==false,glow=reducedMotion()?.8:ok?.78+.22*Math.sin(progress*Math.PI*12)**2:.65+.22*Math.sin(progress*Math.PI*2)**2;
@@ -1968,8 +2023,7 @@ function paintEntranceExtras(a,frame,now){
    }
    if(ok)for(let j=0;j<4;j++){const t=j/4;for(const d of [-3,3])bulb(frame.shoulder.x+(frame.hip.x-frame.shoulder.x)*t+d,frame.shoulder.y+(frame.hip.y-frame.shoulder.y)*t);}
   }
- }else if(k==='badger')entranceObject(k,frame.head.x,frame.head.y+4,q.ok);
- else if(k==='umbrella')entranceObject(k,x,y-41,q.ok);
+ }else if(k==='umbrella')entranceObject(k,x,y-41,q.ok);
  else if(k==='pigeon')entranceObject(k,x+15+Math.sin(progress*8)*12,y-40,q.ok);
  else if(floorEntranceProps.has(k)){const ride=['scooter','bmx','pony','litter','pallet'].includes(k)&&progress<.8&&!(q.ok===false&&progress>.55);entranceObject(k,ride?x:x+18,y+1,q.ok,progress);}
  else if(k!=='carpet'&&k!=='inspection'&&k!=='double'&&k!=='children'&&k!=='trainees'&&k!=='pawns'&&k!=='choir'&&k!=='conga'&&k!=='witness')entranceObject(k,hand.x+3,hand.y,q.ok,progress);
@@ -2047,7 +2101,7 @@ function actor(a,now,frame){
  const transport=transportState(a,now);if(transport)paintTransport(a,transport,now);
  const climbing=climbingState(a,now);if(climbing)paintClimbingAttachment(frame,climbing);
  paintMatchWrestler(frame,a.side,a.look,M?.[a.side]?.name||M?.[a.side]?.short||a.side,{talk:a.pose==='talk'||a.pose.startsWith('mic'),shadow:false});
- paintEntranceExtras(a,frame,now);paintActorBelt(a,frame);
+ paintEntranceExtras(a,frame,now);if(mode==='live'||mode==='entrance'&&(!a.entranceTrack||skipEntrance))paintLiveCostume(frame,a.side);paintActorBelt(a,frame);
 }
 function updateActor(a,now){
  if(!a.visible)return;
@@ -2355,7 +2409,7 @@ function draw(now){
  else for(const a of arr.filter(a=>(a.teamSide||a.spectator)&&behind(a)))paintActor(a);
  if(mode==='live'&&rigAnim){
  const frame=graphFrame,resolved=graphResolved,items=[{s:resolved.a,side:rigLead},{s:resolved.d,side:rigLead==='w'?'f':'w'}].sort((a,b)=>a.s.ground.y-b.s.ground.y);
- const ref=official,paint=q=>q.ref?drawOfficial(q.ref,officialPose):(paintMatchWrestler(q.s,q.side,world[q.side].look,M[q.side].name||M[q.side].short,{shadow:false}),M.entranceProps?.[q.side]?.kind==='badger'&&M.entranceProps[q.side].persist&&M.t<120&&entranceObject('badger',q.s.head.x,q.s.head.y+4,false));
+ const ref=official,paint=q=>q.ref?drawOfficial(q.ref,officialPose):(paintMatchWrestler(q.s,q.side,world[q.side].look,M[q.side].name||M[q.side].short,{shadow:false}),paintLiveCostume(q.s,q.side));
  items.push({ref,s:{ground:{x:ref.x,y:ref.y}}});items.sort((a,b)=>a.s.ground.y-b.s.ground.y);
  const inRing=q=>q.ref?!q.ref.outside:rig.arenaZone(q.s.r)==='ring';
  for(const q of items.filter(inRing))paint(q);rig.paintImpactFX(fx,'ring');frontRopes();for(const q of items.filter(q=>!inRing(q)))paint(q);rig.paintImpactFX(fx,'outside');for(const a of arr.filter(a=>(a.teamSide||a.spectator)&&!behind(a)))paintActor(a);
