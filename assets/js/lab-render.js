@@ -4366,6 +4366,16 @@ function presentationFrame(x,y,pose,face,step=0,z=0,gait=null,stature){
   case 'propTear':r.angles[0]=6;arm(1,-65-wave*18,-30);arm(3,65+wave*18,30);break;
   case 'propScatter':arm(1,-150,-12);arm(3,150,12);break;
   case 'propDrink':r.angles[0]=-8;arm(1,36,-30);arm(3,152,-60);r.angles[5]=-58;r.angles[7]=58;r.angles[6]=75;r.angles[8]=-75;break;
+  case 'propTwist':r.angles[0]=8;arm(1,72+wave*12,30);arm(3,92-wave*16,-36);break;
+  case 'propMeasure':arm(1,-85,0);arm(3,85,0);break;
+  case 'propHeavy':r.angles[0]=12;arm(1,60,40);arm(3,60,-40);break;
+  case 'propShoulder':r.angles[0]=-6;arm(3,135,-38);arm(1,-10,0);break;
+  case 'propPat':r.angles[0]=15;arm(3,70+wave*15,-20);break;
+  case 'propDip':r.angles[0]=72;arm(1,35,25);arm(3,40,-25);r.angles[5]=-55;r.angles[6]=85;r.angles[7]=55;r.angles[8]=-85;break;
+  case 'trainWalk':{const t=Math.sin(gait?.phase||gesture*30);arm(1,45+t*35,75);arm(3,45-t*35,-75);break;}
+  case 'chairBound':r.angles[0]=-12;arm(1,-22,35);arm(3,22,-35);r.angles[5]=-65;r.angles[6]=80;r.angles[7]=65;r.angles[8]=-80;break;
+  case 'skipBounce':{const t=Math.sin(gesture*Math.PI*22);arm(1,-55,20);arm(3,55,-20);r.angles[5]=-12;r.angles[7]=12;r.angles[6]=16+Math.abs(t)*25;r.angles[8]=-16-Math.abs(t)*25;r.z+=Math.abs(t)*7;break;}
+  case 'scoreBridge':r.rot=90*face;r.angles[0]=-35;arm(1,-150,-20);arm(3,150,20);r.angles[5]=-70;r.angles[6]=115;r.angles[7]=-70;r.angles[8]=115;break;
   case 'offer':arm(3,87,0);arm(1,-12,-8);break;
   case 'raisehand':arm(3,156,-6);break;
   case 'clap':arm(1,48+wave*13,35);arm(3,105-wave*13,-34);break;
