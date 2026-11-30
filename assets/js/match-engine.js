@@ -442,7 +442,9 @@ function entranceScriptPlan(o,props){
   ['count_steps',/counts each step|thirty-eight counted steps/],
   ['stars',/colander stars/],['abseil',/climbing wall/],
   ['statues',/freezes every ten steps|freezes mid-aisle/],
+  ['blackout_torch',/clicks their fingers\. Off go the lights/],
   ['blackout',/hall plunged into darkness|clicks their fingers and the hall goes black/],
+  ['smoke',/emerges through a wall of smoke/],
   ['handshakes',/shakes hands with the (?:entire )?front row/],
   ['icecream',/ice cream van parked|enters to the van’s chime/],
   ['crowd_entry',/stands up in row F|goes to stand up from row F/]
