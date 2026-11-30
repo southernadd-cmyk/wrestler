@@ -1778,10 +1778,10 @@ function groupPlan(kind,ok,p,keys,line=''){
  const follower=(i,lag=.045,pose='stand',extra={})=>{const t=p-i*lag;if(t<0)return;const q=sample(t);add(q.x,q.y,pose,{face:q.face,...extra});};
  const ahead=(i,pose='stand',extra={})=>{const q=sample(Math.min(.83,p+.055*(i+1)));add(q.x,q.y,pose,{face:q.face,...extra});};
  if(kind==='jury'){
-  for(let i=0;i<12;i++){const y=150+i*19,raised=p>.28+i*.028;add(i%2?191:310,y,raised?'raisehand':'seatedCrowd',{scale:.78,prop:raised?'juryCard':null,upside:!ok&&i%2===0,house:!ok&&i===5,face:i%2?1:-1,stationary:true});}
+  for(let i=0;i<12;i++){const y=150+i*19,raised=p>.28+i*.028;add(i%2?192:169,y,raised?'raisehand':'seatedCrowd',{scale:.78,prop:raised?'juryCard':null,upside:!ok&&i%2===0,house:!ok&&i===5,face:i%2?1:-1,stationary:true});}
  }else if(kind==='children'){
   for(let i=0;i<8;i++){const y=150+Math.floor(i/2)*49,near=Math.abs(lead.y-y)<45&&lead.x<320;const tackle=!ok&&p>.48&&p<.68&&i>=2&&i<6;
-   add(tackle?250+(i%2?12:-12):i%2?195:310,y,tackle?'grapple':near?'groupBow':'stand',{scale:.56,face:i%2?1:-1,stationary:true});}
+   add(tackle?250+(i%2?10:-10):i%2?195:265,y,tackle?'grapple':near?'groupBow':'stand',{scale:.56,face:i%2?1:-1,stationary:true});}
  }else if(kind==='trainees'){
   for(let i=0;i<5;i++){
    const t=ok?.48:.44,second=!ok&&p>=.65,late=!ok&&i===4&&!second;
@@ -1794,7 +1794,7 @@ function groupPlan(kind,ok,p,keys,line=''){
   for(let i=0;i<8;i++){
    if(!ok&&p>.43){const q=sample(.43);add(q.x+(i%2?27:-27),q.y+(Math.floor(i/2)-1)*25,'talk',{prop:'pawn',stationary:true});}
    else if(ok&&p>.69){const q=sample(.69);add(q.x+(i%2?35:-35),q.y-Math.floor(i/2)*30,'stand',{prop:'pawn',stationary:true});}
-   else{const q=sample(Math.min(.69,p+.035*(i+1)));add(q.x+(i%2?11:-11),q.y,'stand',{prop:'pawn',face:q.face});}
+   else{const q=sample(Math.min(.69,p+.035*(i+1)));add(q.x+(i%2?11:-11),q.y-Math.floor(i/2)*9,'stand',{prop:'pawn',face:q.face});}
   }
  }else if(kind==='conga'){
   // Compact representative line, with the tail turning towards the bar on failure.
@@ -1819,7 +1819,7 @@ function groupPlan(kind,ok,p,keys,line=''){
  }else if(kind==='steps'||kind==='clay_belt'){
   const q=sample(Math.min(.81,p+.035)),failed=kind==='steps'&&!ok&&p>.55;
   const u=failed?Math.min(1,(p-.55)/.35):0,x=failed?485-235*Math.cos(u*Math.PI*2):q.x,y=failed?290+105*Math.sin(u*Math.PI*2):q.y;
-  for(let i=0;i<4;i++)add(x+(i%2?17:-17),y+(i<2?-9:9),p>.79&&kind==='clay_belt'&&!ok?'kneel':'grapple',{face:i%2?-1:1,stationary:p>.79&&kind==='clay_belt',groupProp:i===0?kind:null,propX:x,propY:y});
+  for(let i=0;i<4;i++)add(x+(i%2?17:-17),y+(i<2?-9:9),p>.79&&(kind==='clay_belt'&&!ok||kind==='steps'&&ok)?'kneel':'grapple',{face:i%2?-1:1,stationary:p>.79&&kind==='clay_belt',groupProp:i===0?kind:null,propX:x,propY:y});
  }else if(kind==='invoice'){
   for(let i=0;i<2;i++){const q=sample(Math.min(.78,p+.06+i*.08));add(q.x,q.y,'offer',{prop:'invoice',face:q.face,snag:!ok&&p>.47});}
  }else if(kind==='witness'){
