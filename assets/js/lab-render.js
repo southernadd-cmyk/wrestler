@@ -3872,9 +3872,10 @@ function refereeSignalPose(v){
   legs:check?[[p(-2,hip),p(-9,-3),p(-15,-1)],[p(3,hip),p(9,-2),p(2,-1)]]:[[p(-3,hip),p(-5,-7),p(-5,-1)],[p(3,hip),p(5,-7),p(5,-1)]],
   ground:V(x,y),r:{face,refView:view}};
 }
-function refereeHead(s){
+function refereeHead(s,staticHair=false){
  const theta=Math.atan2(s.head.x-s.shoulder.x,-(s.head.y-s.shoulder.y));
  ctx.save();ctx.translate(s.head.x,s.head.y);ctx.rotate(theta);ctx.scale(s.r.face,1);
+ const spikes=()=>{if(!staticHair)return;poly([[-6,-7],[-8,-14],[-4,-11],[-4,-17],[-1,-12],[1,-18],[3,-12],[6,-16],[5,-10],[8,-13],[6,-6]],'#302b30');for(let i=0;i<4;i++)line(-5+i*3,-9,-6+i*3,-13-i%2*2,'#6a5c51',.8);};
  // Rear head: no eyes, nose or mouth. The ears and exposed nape
  // preserve the same identity and silhouette as the front artwork.
  if(s.r.refView==='back'){
@@ -3884,7 +3885,7 @@ function refereeHead(s){
   poly([[-6,-5],[-4,-9],[3,-10],[6,-7],[5,1],[3,4],[-3,4],[-5,1]],'#302b30');
   poly([[-4,-6],[-2,-8],[3,-8],[4,-5],[2,-2],[-3,-1]],'#40373a');
   line(-4,-6,2,-8,'#6a5c51',.8);line(-3,-3,2,-5,'#51463f',.7);line(-2,3,2,3,'#24222a',.8);
-  line(-2,6,2,6,REF_SKIN.shadow,.7);ctx.restore();return;
+  line(-2,6,2,6,REF_SKIN.shadow,.7);spikes();ctx.restore();return;
  }
  // Shaped jaw, ears, swept dark hair, brows, eyes, nose and mouth.
  poly([[-6,-6],[-4,-9],[3,-9],[6,-6],[6,1],[4,6],[1,8],[-3,7],[-6,3]],'#29272c');
@@ -3898,7 +3899,7 @@ function refereeHead(s){
  line(-3,-.5,-1,-.5,'#f0ded0',.8);line(1,-.5,3,-.5,'#f0ded0',.8);
  rect(-2,-1,1,1,'#352a28');rect(2,-1,1,1,'#352a28');
  line(0,0,1,2,REF_SKIN.shadow,.8);line(-1,4,2,4,'#704a3c',.75);
- ctx.restore();
+ spikes();ctx.restore();
 }
 // Seams and folds follow bones, not screen axes.
 function clothFrame(a,b){
@@ -4213,7 +4214,7 @@ function referee(s,options={}){
  }
  leg(s.legs[1],false);arm(s.arms[1],false);
  contourSegment(s.shoulder,s.head,4.8,'lower',REF_SKIN,false,1);
- refereeHead(s);
+ refereeHead(s,options.staticHair===true);
 }
 function wrestler(s,side,look=null,name=null,options={}){
  const gear=look?.base||(side==='w'?'#b99447':'#4f769e'),skin=look?.skin||(side==='w'?'#c99976':'#b47c5c'),hair=look?.hair||(side==='w'?'#443026':'#27242a'),edge='#24222a';
@@ -4366,6 +4367,9 @@ function presentationFrame(x,y,pose,face,step=0,z=0,gait=null,stature){
   case 'propTear':r.angles[0]=6;arm(1,-65-wave*18,-30);arm(3,65+wave*18,30);break;
   case 'propScatter':arm(1,-150,-12);arm(3,150,12);break;
   case 'propDrink':r.angles[0]=-8;arm(1,36,-30);arm(3,152,-60);r.angles[5]=-58;r.angles[7]=58;r.angles[6]=75;r.angles[8]=-75;break;
+  case 'coatShed':arm(1,-125-wave*12,-25);arm(3,125+wave*12,25);r.angles[0]=wave*8;break;
+  case 'stiffMarch':{const t=Math.sin(gait?.phase||gesture*30);r.angles[0]=0;arm(1,-12,0);arm(3,12,0);r.angles[5]=-18+t*28;r.angles[6]=5;r.angles[7]=18-t*28;r.angles[8]=-5;break;}
+  case 'shoulderRoll':r.angles[0]=wave*9;arm(1,-30-wave*28,-20);arm(3,30+wave*28,20);break;
   case 'propTwist':r.angles[0]=8;arm(1,72+wave*12,30);arm(3,92-wave*16,-36);break;
   case 'propMeasure':arm(1,-85,0);arm(3,85,0);break;
   case 'propHeavy':r.angles[0]=12;arm(1,60,40);arm(3,60,-40);break;
