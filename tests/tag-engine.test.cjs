@@ -38,3 +38,21 @@ function run(r,T){let n=0;while(!T.done&&n++<2000){r.OfficeTagMatch.next(T);if(T
  assert.ok(widened>=tagged-1,'the rating now sees earlier pairings, not only the last one');
  console.log('PASS C1 whole-match rating: '+tagged+' tagged bouts, archive per tag, no cross-tag links, four-person damage');
 }
+
+// C2: each legal opponent is worked over for their own weakness.
+{
+ let retargeted=0,changed=0;
+ for(const seed of [3,11,36,901,7712,9301,4242,5150]){
+  // Opposing partners with different weaknesses: a technician (knee) and a brawler (ribs).
+  const r=boot(),fx=fixture(r,seed);fx.teams[1].members[0].style='Technical';fx.teams[1].members[1].style='Brawl';
+  for(const m of fx.teams[1].members)m.sub=false;
+  const T=r.OfficeTagMatch.create(fx);let n=0;
+  while(!T.done&&n++<2000){
+   const before=T.legal.f,was=T.M.story?.target;r.OfficeTagMatch.next(T);if(T.M.decision)r.OfficeTagMatch.resolve(T,T.M.decision.options[0].id);
+   if(!T.done&&T.legal.f!==before){assert.equal(T.M.story.target,r.OfficeMatch.storyTarget(T.M),'target follows the new legal opponent at seed '+seed);retargeted++;if(T.M.story.target!==was)changed++;}
+  }
+ }
+ assert.ok(retargeted>0,'opponents tagged during the seeded bouts');
+ assert.ok(changed>0,'some tags bring in an opponent with a different weakness');
+ console.log('PASS C2 story target follows each legal opponent ('+retargeted+' opponent tags, '+changed+' new targets)');
+}

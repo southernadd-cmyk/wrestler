@@ -113,6 +113,9 @@
    M.graph.events=[];M.story.focusHits=0;
    // A hold, run-up or signature chain cannot cross two different people.
    M.story.position='standing';M.story.down=null;M.story.control='neutral';
+   // Your side works over the opponent in front of them: a new legal opponent
+   // gets their own target, chosen by the same rule as the opening one.
+   if(side==='f'&&E.storyTarget)M.story.target=E.storyTarget(M);
    T.requests[side]=null;T.approach=null;
    const e=receipt(T,'tag_contact',{side,from:p.worker.id,to:q.worker.id,before,after:{...T.legal},corner:side,refereeSaw:true});
    return frame(T,'tag_contact',[p.worker.short+' reaches the corner. Contact! '+q.worker.short+' is legal; '+p.worker.short+' steps onto the apron.'],[e]);
