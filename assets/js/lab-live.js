@@ -386,13 +386,16 @@ function beltRecipient(){
 function championshipBeat(kind){
  const b=championship;if(!b)return 0;
  const owner=b.holder,recipient=b.recipient;
- const approach=(side)=>{const a=world[side],x=side==='w'?440:528;move(side,x,290,'offer',650);move('ref',x+(side==='w'?38:-38),290,'offer',650);};
+ const routeOut=[[674,388],[720,405],[780,305]],routeIn=[[780,305],[720,405],[674,388]];
+ const approach=(side)=>{const x=side==='w'?440:528;move(side,x,290,'offer',650);move('ref',x+(side==='w'?38:-38),290,'offer',650);};
  switch(kind){
  case 'collect': b.stage='entrant';approach(owner);phase('Championship');setStatus('The referee approaches the champion',b.art.name);return 750;
  case 'take':b.stage='take';move(owner,world[owner].tx,290,'offer',700);move('ref',world.ref.tx,290,'offer',700);return 750;
  case 'show':b.stage='ref';move('ref',484,255,b.onLine?'raisehand':'stand',650);move(owner,owner==='w'?356:613,owner==='w'?345:220,'stand',650);setStatus(b.onLine?'The referee displays the championship':'The referee takes the championship for safekeeping',b.art.name);return 950;
- case 'store':b.stage='stored';move('ref',484,235,'stand',350);return 400;
- case 'retrieve':b.stage='ref';move('ref',484,255,'stand',600);setStatus('The referee retrieves the championship',b.art.name);return 650;
+ case 'carryOut':b.stage='ref';move('ref',780,266,'stand',1500,routeOut);return 1550;
+ case 'store':b.stage='stored';move('ref',484,235,'stand',1500,routeIn);return 1550;
+ case 'retrieve':b.stage='stored';move('ref',780,266,'stand',1500,routeOut);phase('Championship');setStatus('The referee retrieves the championship',b.art.name);return 1550;
+ case 'carryIn':b.stage='ref';move('ref',484,255,'stand',1500,routeIn);return 1550;
  case 'present':b.stage='ref';approach(recipient);return 750;
  case 'give':b.stage='give';move(recipient,world[recipient].tx,290,'offer',700);move('ref',world.ref.tx,290,'offer',700);setStatus(b.onLine&&recipient!==owner?'The new champion receives the belt':M.graph?.outcome?.winner===recipient?'The champion receives the belt':'The belt returns to its rightful champion',b.art.name);return 750;
  case 'celebrate':b.stage='awarded';move(recipient,world[recipient].tx,290,M.graph?.outcome?.winner===recipient?'raisehand':'stand',650);move('ref',484,235,'stand',650);return 900;
@@ -1275,15 +1278,15 @@ function process(){
  case 'line':{
   if(championship&&!championship.pre&&mode==='entrance'&&frame.l.kind==='bell'){
    championship.pre=true;
-   if(skipEntrance)championship.stage='stored';
-   else{buffer.unshift(...['take','show','store'].map(beat=>({kind:'beltBeat',beat})),frame);return championshipBeat('collect');}
+   if(skipEntrance){championship.stage='stored';move('ref',484,235,'stand');}
+   else{buffer.unshift(...['take','show','carryOut','store'].map(beat=>({kind:'beltBeat',beat})),frame);return championshipBeat('collect');}
   }
   if(Number.isFinite(frame.crowd))crowdLevel=frame.crowd;if(frame.condition)visualCondition=frame.condition;const entrance=entranceSide(frame.l),officialDelay=lineFrame(frame.l);return entrance?entranceMs():mode==='entrance'?Math.max(650,officialDelay):frame.l.kind==='bell'?1000:Math.max(officialDelay,550+Math.min(1000,(frame.l.pause||0)*250));}
  case 'decision':choice(M.decision.prompt||M.decision.title||'Ringside decision',M.decision.options,id=>{if(betaCareerPlay)betaJournal.push(['d',id]);E.resolve(M,id);},['home','protect','cut','job','stop'],M.decision.body,M.decision.id);return 700;
  case 'debrief':case 'afterStart':{
   if(championship&&!championship.post){
    championship.post=true;championship.recipient=beltRecipient();
-   buffer.unshift(...['present','give','celebrate'].map(beat=>({kind:'beltBeat',beat})),frame);
+   buffer.unshift(...['carryIn','present','give','celebrate'].map(beat=>({kind:'beltBeat',beat})),frame);
    return championshipBeat('retrieve');
   }
   if(frame.kind==='debrief'){debrief();return 0;}return afterStart();
@@ -1301,7 +1304,7 @@ function schedule(delay){clearTimeout(timer);timerDue=0;if(!active||paused||wait
 function settleEntranceActors(){for(const a of Object.values(world)){if(a.visible){a.x=a.fromX=a.tx;a.y=a.fromY=a.ty;a.path=null;a.walk=false;a.start=0;a.duration=1;a.handoff=null;a.entranceTrack=null;a.entranceZ=0;a.pose=a.side==='w'||a.side==='f'?'stand':a.pose;if(a.leaving&&a.spectator){a.visible=false;a.leaving=false;}}}}
 function skipEntrances(){
  if(!active||mode!=='entrance')return;
- skipEntrance=true;if(championship&&championship.pre){championship.stage='stored';buffer=buffer.filter(frame=>frame.kind!=='beltBeat');}$('skipEntrances').disabled=true;clearTimeout(timer);timerDue=0;sfx.endEntrance();settleEntranceActors();
+ skipEntrance=true;if(championship&&championship.pre){championship.stage='stored';buffer=buffer.filter(frame=>frame.kind!=='beltBeat');move('ref',484,235,'stand');}$('skipEntrances').disabled=true;clearTimeout(timer);timerDue=0;sfx.endEntrance();settleEntranceActors();
  // Consume the real engine's entrance narration, not its match events.
  // Bound the loop so malformed engine output cannot lock the interface.
  try{let limit=150;while(mode==='entrance'&&active&&!waiting&&limit--){process();if(mode==='entrance')settleEntranceActors();}
@@ -2062,7 +2065,7 @@ function draw(now){
  paintBalcony(clock,true);
  paintStipObjects(clock,graphResolved,true);
  paintPersistentEntranceProps();
- if(championship?.stage==='stored'){const p=point(740,260,9);paintChampionship(p[0],p[1]);}
+ if(championship?.stage==='stored'){const p=point(752,269,5);paintChampionship(p[0],p[1]);}
  paintBeltTransfer(poses,clock);
  if(speech&&world[speech.side].visible&&!world[speech.side].leaving){const a=world[speech.side],p=point(a.x,a.y);const x=Math.max(78,Math.min(298,p[0]-52)),y=Math.max(50,p[1]-59);rect(x,y,104,14,'#14223c');rect(x,y,104,1,'#f1ce76');label(M[speech.side].short+' SPEAKS',x+52,y+10,'#f1ce76',8);}
  ctx.restore();
