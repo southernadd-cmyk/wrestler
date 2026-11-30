@@ -3239,6 +3239,36 @@ function graphLocomotion(anim,f,a,b,r,p){
   gaitAngles(pose,phase,ramp*ramp*(3-2*ramp),running,direction,Math.abs(dy)/distance,true,anim.statures?.[side],anim.bodyMasses?.[side]);
  }
 }
+// Motion warping for a free opening approach into a grounded hold/strike.
+// Arrive just before the authored setup key, then settle into its exact
+// stance. Never retime the key, hit cue, or a protected surface transition.
+function approachWarp(anim,f,a,b,r,index){
+ if(index!==1||!anim.liveHandover||!anim.to||anim.officiating||anim.to.blockOf||anim.to.counterOf||anim.to.reverse||
+    anim.outsideEnd||anim.topEnd||anim.groundEnd||a.contact||!b.contact||r<=0||r>=1||
+    anim.impacts?.some(c=>c.t>=a.t&&c.t<b.t))return;
+ if(/rope|corner|turnbuckle|apron|springboard|outside|floor|dive|aerial|top_|crowd|taunt|stall|climb/.test(anim.to.id+' '+anim.desc.clip))return;
+ if(!['a','d'].every(k=>standingPlant(a[k])&&standingPlant(b[k])&&a[k].face===b[k].face))return;
+ const span=(b.t-a.t)*anim.duration;
+ const distance=Math.max(...['a','d'].map(k=>Math.hypot(b[k].x-a[k].x,b[k].y-a[k].y)));
+ // Only substantial approaches with time for at least one readable step.
+ if(distance<15||span<220)return;
+ // Retain the original travel at either endpoint. A mild advance is
+ // blended in and out; no teleport, change of path, or new event.
+ const normal=ease(r),arrival=.86,travel=ease(clamp(r/arrival)),advance=mix(normal,travel,.78);
+ for(const k of ['a','d']){
+  const u=a[k],v=b[k],pose=f[k],dx=v.x-u.x,dy=v.y-u.y,dist=Math.hypot(dx,dy);
+  if(dist<8)continue;
+  pose.x=mix(u.x,v.x,advance);pose.y=mix(u.y,v.y,advance);
+  const running=dist/Math.max(1,span*arrival)>.115,dir=Math.abs(dx)>Math.abs(dy)*.35&&dx*u.face<0?-1:1;
+  const stride=running?28:19,phase=dist*advance/stride*Math.PI*2;
+  // Fade feet back to the authored setup as contact is established.
+  // The arms stay entirely authored so the grip acquisition is unchanged.
+  const ramp=ease(clamp(dist*advance/4))*ease(clamp((1-r)/.34));
+  const gait={...pose,angles:pose.angles.slice()};
+  gaitAngles(gait,phase,ramp,running,dir,Math.abs(dy)/dist,true,anim.statures?.[k],anim.bodyMasses?.[k]);
+  for(const j of [5,6,7,8])pose.angles[j]=gait.angles[j];
+ }
+}
 // Translate safe open-ring clips as a pair, preserving their contact
 // geometry and real handover. Held exchanges inherit the previous
 // location, while free exchanges gradually travel across the canvas.
@@ -3348,6 +3378,7 @@ function at(anim,t){
  // Plant only a foot grounded at nearly the same point in both keys.
  sellRecovery(anim,f,a,b,r,lag);
  graphLocomotion(anim,f,a,b,r,p);
+ approachWarp(anim,f,a,b,r,i);
  // Attach identity-specific proportions before reaction/IK and plant
  // targets. Never mutate the shared authored keyframes.
  if(anim.statures){f.a=sizedPose(f.a,anim.statures.a);f.d=sizedPose(f.d,anim.statures.d);}
