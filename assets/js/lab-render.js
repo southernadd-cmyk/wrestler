@@ -459,6 +459,24 @@ function ringPortraitHair(worker){
  if(/\b(?:short|cropped|close|tight)\b[^,]{0,26}\b(?:curls|coils|curly|ringlets)\b/.test(face))return {style:'curly'};
  return null;
 }
+// Presentation identity, derived from the existing roster rather than
+// new gameplay attributes. A stable ID variation distinguishes workers
+// within the same style. No random changes on a render or a save reload.
+function wrestlerMotion(worker,band='middle'){
+ const style=String(worker?.style||'').toLowerCase();
+ const presets={brawl:[1.02,.88,1.12,7,1.08],technical:[.91,.92,.84,10,.78],spectacle:[1.10,1.18,1.18,-5,1.20],story:[.98,1.02,1.02,1,1]};
+ const [stride,lift,swing,guard,energy]=presets[style]||presets.story;
+ const stat=(key)=>Number.isFinite(worker?.[key])?Math.max(0,Math.min(100,worker[key])):50;
+ let hash=0;for(const c of String(worker?.id||''))hash=(Math.imul(hash,31)+c.charCodeAt(0))>>>0;
+ const variation=worker?.id?((hash%101)/100-.5):0;
+ const age=band==='old'?.90:band==='young'?1.04:1;
+ const composure=(stat('ring')+stat('psych'))/200,flair=stat('ego')/100;
+ return {stride:Math.max(.85,Math.min(1.14,stride*age+variation*.055)),
+  lift:lift*age,swing:swing*(.88+flair*.24)*age,
+  guard:guard+(composure-.5)*6,energy:energy*age*(1.12-composure*.24),
+  bias:variation*5,phase:(hash%360)*Math.PI/180};
+}
+function motionStride(running,motion){return (running?28:19)*(motion?.stride||1);}
 function wrestlerLook(worker,side,state=null,engine=window.OfficeMatch,preview='actual'){
  const portraits=window.OfficePortraits,model={...worker,key:'wrestler:'+worker.id,type:'wrestler'};
  let look=null;try{look=portraits?.getLook(model);}catch(_){}
@@ -466,7 +484,7 @@ function wrestlerLook(worker,side,state=null,engine=window.OfficeMatch,preview='
  let profile=worker.profile||window.OfficeData?.PROFILES?.[worker.id];try{if(!profile)profile=engine?.scout(worker,worker,'story',0)?.you;}catch(_){}
  const hairIdentity=ringPortraitHair(worker);
  const {portrait,band}=ringAge(model,state,preview),authoredHair=!!worker.appearance?.hairColor||!!portraits?.curatedLooks?.[worker.id]||['mara','rex','lyra','brick'].includes(worker.id),covered=(worker.division||window.OfficeData?.divisionOf?.(worker.id))==='women',attire=ringAttire(worker,look,covered),physique=agePhysique(wrestlerPhysique(worker,profile,covered),band);
- return {id:worker.id,physique,attire,trim:attire.trim,base:attire.base||get('gearColor',side==='w'?'#b89955':'#82505c'),skin:get('complexion','#c99273'),hair:ageFallbackHair(worker.appearance?.hairColor?get('hairColor','#3c2b29'):hairIdentity?.color||(authoredHair||!portrait?get('hairColor','#3c2b29'):'#40332d'),band),hairStyle:worker.appearance?.hair?look?.hair||'crop':hairIdentity?.style||(authoredHair||!portrait?look?.hair||'crop':'crop'),authoredHair,explicitHairColor:!!worker.appearance?.hairColor,authoredHairStyle:!!worker.appearance?.hair||!!hairIdentity?.style||authoredHair,authoredMask:!!worker.appearance?.headwear||!!portraits?.curatedLooks?.[worker.id]||['mara','rex','lyra','brick'].includes(worker.id),beard:look?.beard,mask:(authoredHair||!portrait||!!worker.appearance?.headwear)&&look?.headwear==='mask',presentation:look?.presentation,covered,build:Math.max(.78,Math.min(1.42,Math.sqrt(physique.kg/85))),face:look?.face,gearStyle:look?.gear,headwear:look?.headwear,accessory:look?.accessory,scars:look?.scars,portraitPath:portrait?.fileUrl||null,ageBand:band,skinSource:'appearance palette'};
+ return {id:worker.id,physique,motion:wrestlerMotion(worker,band),attire,trim:attire.trim,base:attire.base||get('gearColor',side==='w'?'#b89955':'#82505c'),skin:get('complexion','#c99273'),hair:ageFallbackHair(worker.appearance?.hairColor?get('hairColor','#3c2b29'):hairIdentity?.color||(authoredHair||!portrait?get('hairColor','#3c2b29'):'#40332d'),band),hairStyle:worker.appearance?.hair?look?.hair||'crop':hairIdentity?.style||(authoredHair||!portrait?look?.hair||'crop':'crop'),authoredHair,explicitHairColor:!!worker.appearance?.hairColor,authoredHairStyle:!!worker.appearance?.hair||!!hairIdentity?.style||authoredHair,authoredMask:!!worker.appearance?.headwear||!!portraits?.curatedLooks?.[worker.id]||['mara','rex','lyra','brick'].includes(worker.id),beard:look?.beard,mask:(authoredHair||!portrait||!!worker.appearance?.headwear)&&look?.headwear==='mask',presentation:look?.presentation,covered,build:Math.max(.78,Math.min(1.42,Math.sqrt(physique.kg/85))),face:look?.face,gearStyle:look?.gear,headwear:look?.headwear,accessory:look?.accessory,scars:look?.scars,portraitPath:portrait?.fileUrl||null,ageBand:band,skinSource:'appearance palette'};
 }
 // The manager's portrait identity is the same key used by the roster UI.
 function managerLook(side,identity={},teamId=null,state=null,preview='actual'){
@@ -475,7 +493,7 @@ function managerLook(side,identity={},teamId=null,state=null,preview='actual'){
  const {portrait,band}=key?ringAge({key},state,preview):{portrait:null,band:'middle'},chosen=MANAGER_ATTIRE[side==='w'?key:teamId];
  return {physique:agePhysique(managerPhysique(side==='w'?key:teamId),band,true),attire:{cut:chosen?.[0]||'open',accessory:chosen?.[3]||null,authored:!!chosen},trim:chosen?.[2]||null,skin:'#c59a77',base:chosen?.[1]||(side==='w'?'#4b5968':'#59454c'),hair:ageFallbackHair('#40332d',band),hairStyle:'crop',build:.92,covered:true,portraitKey:key,portraitPath:portrait?.fileUrl||null,ageBand:band,skinSource:'appearance palette'};
 }
-window.OfficeRingLabShared=Object.freeze({wrestlerLook,managerLook,wrestlerPhysique,managerPhysique,presentationStature,ringAge,agePhysique,academyAttire,applyPortraitCloth,cameraEnvelope,pinCameraStrength,namedFinishCue,cameraTransform,broadcastBounds,broadcastFocus,broadcastPrediction,broadcastCamera,crowdFlashPoint,drawCrowdFlash,softenEnvironment,venueProfile,venueSeats,spectatorRandom,seating,crowdMood,crowdPose,crowdMix,crowdCue,venueArchitecture,shadeVenue,paintSpectator,environmentShape,environmentPaint});
+window.OfficeRingLabShared=Object.freeze({wrestlerLook,managerLook,wrestlerPhysique,wrestlerMotion,motionStride,managerPhysique,presentationStature,ringAge,agePhysique,academyAttire,applyPortraitCloth,cameraEnvelope,pinCameraStrength,namedFinishCue,cameraTransform,broadcastBounds,broadcastFocus,broadcastPrediction,broadcastCamera,crowdFlashPoint,drawCrowdFlash,softenEnvironment,venueProfile,venueSeats,spectatorRandom,seating,crowdMood,crowdPose,crowdMix,crowdCue,venueArchitecture,shadeVenue,paintSpectator,environmentShape,environmentPaint});
 window.OfficeRingLabRender=function boot(live,fail,auditOnly=false){
 const E=window.OfficeMatch,G=E.GRAPH,A=G.A,nodes=Object.values(A),canvas=$('arena'),ctx=canvas.getContext('2d');ctx.imageSmoothingEnabled=false;
 let M={p:{id:'crown',name:'North Crown',reach:57},crowd:55},audience=seating(M);
@@ -3333,15 +3351,15 @@ function gaitLeg(phase,offset,span,height,lift,direction,bendSign){
  const hip=Math.atan2(x,y)/deg-knee*.5;
  return {hip,knee,recovery:stance?0:Math.sin(Math.PI*u)**2};
 }
-function gaitAngles(r,phase,weight,running=false,travelDirection=1,depthRatio=0,guarded=false,stature=1,kg){
+function gaitAngles(r,phase,weight,running=false,travelDirection=1,depthRatio=0,guarded=false,stature=1,kg,motion){
  const size=poseStature({stature}),horizontal=Math.sqrt(Math.max(0,1-clamp(depthRatio)**2));
- const span=(running?28:19)*.25*horizontal/size;
+ const span=motionStride(running,motion)*.25*horizontal/size;
  const height=Math.sqrt(Math.max(1,15.7**2-span**2));
- const mass=massScale(kg),lift=(running?5:3.6)*(1+.15*clamp(depthRatio))/Math.sqrt(mass);
+ const mass=massScale(kg),lift=(running?5:3.6)*(1+.15*clamp(depthRatio))/Math.sqrt(mass)*(motion?.lift||1);
  const l=gaitLeg(phase,0,span,height,lift,travelDirection,1),q=gaitLeg(phase,.5,span,height,lift,travelDirection,-1);
  const swing=-travelDirection*Math.cos(phase)*(.55+.45*horizontal);
- const arm=(running?31:19)/Math.sqrt(mass),base=guarded?34:running?24:12,bend=guarded?57:running?49:16;
- const targets={0:(running?19:5)*travelDirection*(.8+.2*mass)+Math.sin(phase*2)*(running?2.5:1.5)/mass,
+ const arm=(running?31:19)/Math.sqrt(mass)*(motion?.swing||1),base=(guarded?34:running?24:12)+(guarded?(motion?.guard||0):0),bend=guarded?57:running?49:16;
+ const targets={0:(running?19:5)*travelDirection*(.8+.2*mass)+Math.sin(phase*2)*(running?2.5:1.5)/mass*(motion?.energy||1)+(motion?.bias||0)*.5,
   1:-base+arm*swing,2:-bend-(running?13:7)*l.recovery,
   3:base-arm*swing,4:bend+(running?13:7)*q.recovery,
   5:l.hip,6:l.knee,7:q.hip,8:q.knee};
@@ -3362,10 +3380,10 @@ function graphLocomotion(anim,f,a,b,r,p){
   if(distance<6)continue;
   const span=(b.t-a.t)*anim.duration;
   const running=!travel&&(/run|charge|sprint|rebound/.test(stage)||distance/Math.max(span,1)>.115);
-  const phase=(distance*p/(running?28:19))*Math.PI*2;
+  const phase=(distance*p/motionStride(running,anim.motions?.[side]))*Math.PI*2;
   const ramp=Math.min(1,distance*p/5,distance*(1-p)/5);
   const direction=Math.abs(dx)>Math.abs(dy)*.35&&dx*u.face<0?-1:1;
-  gaitAngles(pose,phase,ramp*ramp*(3-2*ramp),running,direction,Math.abs(dy)/distance,true,anim.statures?.[side],anim.bodyMasses?.[side]);
+  gaitAngles(pose,phase,ramp*ramp*(3-2*ramp),running,direction,Math.abs(dy)/distance,true,anim.statures?.[side],anim.bodyMasses?.[side],anim.motions?.[side]);
  }
 }
 // Motion warping for a free opening approach into a grounded hold/strike.
@@ -3389,12 +3407,12 @@ function approachWarp(anim,f,a,b,r,index){
   if(dist<8)continue;
   pose.x=mix(u.x,v.x,advance);pose.y=mix(u.y,v.y,advance);
   const running=dist/Math.max(1,span*arrival)>.115,dir=Math.abs(dx)>Math.abs(dy)*.35&&dx*u.face<0?-1:1;
-  const stride=running?28:19,phase=dist*advance/stride*Math.PI*2;
+  const stride=motionStride(running,anim.motions?.[k]),phase=dist*advance/stride*Math.PI*2;
   // Fade feet back to the authored setup as contact is established.
   // The arms stay entirely authored so the grip acquisition is unchanged.
   const ramp=ease(clamp(dist*advance/4))*ease(clamp((1-r)/.34));
   const gait={...pose,angles:pose.angles.slice()};
-  gaitAngles(gait,phase,ramp,running,dir,Math.abs(dy)/dist,true,anim.statures?.[k],anim.bodyMasses?.[k]);
+  gaitAngles(gait,phase,ramp,running,dir,Math.abs(dy)/dist,true,anim.statures?.[k],anim.bodyMasses?.[k],anim.motions?.[k]);
   for(const j of [5,6,7,8])pose.angles[j]=gait.angles[j];
  }
 }
@@ -4730,8 +4748,17 @@ function presentationFrame(x,y,pose,face,step=0,z=0,gait=null,stature){
  if(gait&&gait.weight>0){
   // One cycle per travelled stride, with alternating recovery knees and
   // arm swing. Fade into the actual stance at either end of the path.
-  gaitAngles(r,gait.phase,gait.weight,pose==='run',gait.direction??1,gait.depthRatio??0,pose==='guard',stature,gait.kg);
+  gaitAngles(r,gait.phase,gait.weight,pose==='run',gait.direction??1,gait.depthRatio??0,pose==='guard',stature,gait.kg,gait.motion);
  }else if(step){r.angles[5]=step*9;r.angles[6]=Math.max(0,-step)*9;r.angles[7]=-step*9;r.angles[8]=-Math.max(0,step)*9;r.angles[1]=-17-step*7;r.angles[3]=17-step*7;}
+ // Restrict individual idle mannerisms to plain, free standing guards.
+ // Authored entrance props, stunts, officiating and gestures win.
+ if(gait?.motion&&gait.weight<=0&&pose==='guard'&&z===0){
+  const m=gait.motion,amount=ease(clamp(gait.idleWeight??0)),pulse=Math.sin((gait.idlePhase||0)+m.phase);
+  r.angles[0]+=(m.bias+pulse*1.8*m.energy)*amount;
+  r.angles[1]-=(m.guard+pulse*3*m.energy)*amount;
+  r.angles[3]+=(m.guard-pulse*3*m.energy)*amount;
+  r.angles[2]-=m.guard*.45*amount;r.angles[4]+=m.guard*.45*amount;
+ }
  // Distinct post-match gestures use the same skeleton and sprite painter.
  const gesture=Math.max(0,Math.min(1,gait?.gesture??1)),wave=Math.sin(gesture*Math.PI*4);
  const arm=(i,a,b)=>{r.angles[i]=a;r.angles[i+1]=b;};
