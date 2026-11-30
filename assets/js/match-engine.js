@@ -370,8 +370,34 @@ function gearPlan(o){
 }
 // Derive the visual prop from the signed, already-resolved entrance story.
  // Legacy sheets use their recorded narration; no second random roll.
+ // A legacy sheet stores the exact resolved story, including every
+ // substitution of the wrestler's short name. Match the canonical
+ // catalogue at runtime (the room module loads after this script).
+ // Explicit signed flags remain authoritative; never roll again.
+ function authoredEntranceOutcome(o,side,line){
+  const room=root.OfficeRoom,name=o[side]?.short;
+  if(!room||typeof name!=='string'||!name||typeof line!=='string')return null;
+  const events=[...Object.values(room.DAFT||{}),...Object.values(room.DAFT_OWN||{}),...Object.values(room.DAFT_MORE||{}).flat()];
+  const results=new Set();
+  for(const event of events)for(const ok of [true,false]){
+   const template=ok?event?.yes:event?.no;
+   if(typeof template==='string'&&template.replaceAll('{W}',()=>name)===line)results.add(ok);
+  }
+  return results.size===1?[...results][0]:null;
+ }
+ function selectedEntranceStories(o){
+  const chosen={},flag=o.sheet?.flags?.entranceStunt;
+  if(typeof flag?.line==='string'&&['w','f'].includes(flag.side)){
+   chosen[flag.side]={line:flag.line,ok:typeof flag.ok==='boolean'?flag.ok:authoredEntranceOutcome(o,flag.side,flag.line)};
+  }
+  for(const line of o.sheet?.entrance||[]){
+   const matches=['w','f'].filter(side=>!chosen[side]&&authoredEntranceOutcome(o,side,line)!==null);
+   if(matches.length===1){const side=matches[0];chosen[side]={line,ok:authoredEntranceOutcome(o,side,line)};}
+  }
+  return chosen;
+ }
  function entrancePropPlan(o){
-  const result={},flag=o.sheet?.flags?.entranceStunt;
+  const result={},selected=selectedEntranceStories(o);
   const rules=[
    ['jury',/bingo jury|women from the bingo/],['clock',/clocking-in machine/],
    ['cards',/cue cards/],['clay_belt',/pottery class/],['bar_cart',/tiny bar|wheels the bar/],
@@ -418,13 +444,13 @@ function gearPlan(o){
    const persist=kind==='dog'?/sits at ringside/.test(line):kind==='pigeon'?/lighting rig/.test(line):['stone','flipchart','timer','cushion'].includes(kind)||kind==='notice'&&!failed||kind==='badger'&&/stuck/.test(line);
    result[side]={kind,ok:ok??null,persist:!!persist,line};
   };
-  if(flag?.line&&['w','f'].includes(flag.side))classify(flag.line,flag.side,flag.ok);
-  for(const line of o.sheet?.entrance||[]){const side=['w','f'].find(s=>line.startsWith(o[s].short+' '));if(side&&!result[side])classify(line,side,null);}
+  for(const [side,story] of Object.entries(selected))classify(story.line,side,story.ok);
+  for(const line of o.sheet?.entrance||[]){const side=['w','f'].find(s=>line.startsWith(o[s].short+' '));if(side&&!selected[side]&&!result[side])classify(line,side,null);}
   return result;
  }
 // Choreography is derived from the signed story, never rerolled.
 function entranceScriptPlan(o,props){
- const result={},flag=o.sheet?.flags?.entranceStunt;
+ const result={},selected=selectedEntranceStories(o);
  const special=[
   ['fire_doors',/fire doors as every car|walks in through the fire doors/],
   ['rope_descent',/slides down the PE climbing rope|swings a leg over the balcony rail/],
@@ -464,8 +490,8 @@ function entranceScriptPlan(o,props){
   const handheldSuccess=kind==='intro_card'&&/every figure exact/.test(line);
   result[side]={kind,ok:ok??(costumeSuccess||handheldSuccess||!(failed||lightingFailure||costumeFailure||handheldFailure||kind==='diagram'&&/holiday photos/.test(line))),line};
  };
- if(flag?.line&&['w','f'].includes(flag.side))read(flag.side,flag.line,flag.ok);
- for(const line of o.sheet?.entrance||[]){const side=['w','f'].find(s=>line.startsWith(o[s].short+' '));if(side&&!result[side])read(side,line,null);}
+ for(const [side,story] of Object.entries(selected))read(side,story.line,story.ok);
+ for(const line of o.sheet?.entrance||[]){const side=['w','f'].find(s=>line.startsWith(o[s].short+' '));if(side&&!selected[side]&&!result[side])read(side,line,null);}
  return result;
 }
 // Existing fatigue and crowd changes are already settled by the promo engine.
@@ -2162,7 +2188,12 @@ function phaseName(M){return M.stage==='entrance'?'Entrances':M.stage==='live'?M
 
 root.OfficeMatch={create,next,lift,call,canCall,bigSpotPriority,bigSpotDeadline,bigSpotWeight,livePsychology,liveObedienceDelta,resolve,CALLS,FINISH_ROUTES,FINISH_ROUTE_COUNT,STIP_FINISH_ROUTES,finishRoutesFor,totalFinishRouteCount,liveStars,starText,fmt,phaseName,PHASES,_stars:stars,_starParts:starParts,_construction:constructionOf,_earnedPlanQuality:earnedPlanQuality,GRAPH:Graph,scout:Graph.scout,structureReport:M=>root.OfficeSheets?.DIRECTOR?.report(M)||null,structureAssessment,note:(M,line,who)=>say(M,line,'story',who?{who}:{}),restore(M){M.r=mulberry(M.rState??M.o.seed);
  M.gearPlan??=gearPlan(M.o);M.ringPlan??=ringPlan(M.o);M.lightingPlan??=lightingPlan(M.o);
- M.entranceProps??=entrancePropPlan(M.o);M.entranceScripts??=entranceScriptPlan(M.o,M.entranceProps);M.promoContract??=promoContractPlan(M.o);
+ // Rebuild derived entrance plans from the immutable signed sheet.
+ // Old checkpoints may already contain the obsolete guessed outcome.
+ // This changes presentation only, not RNG, match progress or decisions.
+ if(M.o?.sheet&&root.OfficeRoom){M.entranceProps=entrancePropPlan(M.o);M.entranceScripts=entranceScriptPlan(M.o,M.entranceProps);}
+ else{M.entranceProps??=entrancePropPlan(M.o);M.entranceScripts??=entranceScriptPlan(M.o,M.entranceProps);}
+ M.promoContract??=promoContractPlan(M.o);
  // Reconnect the outstanding layout call to its ledger entry after JSON restoration.
  if(M.layoutReturn){const q=M.layoutReturn;const linked=M.ringsideEvidence?.findLast(e=>e.id==='sheet'&&e.at===q.at&&e.from===q.from);if(linked)M.layoutReturn=linked;else{(M.ringsideEvidence??=[]).push(q);}}
  if(root.OfficeSheets?.DIRECTOR?.active(M)&&!M.structureSpoken){
