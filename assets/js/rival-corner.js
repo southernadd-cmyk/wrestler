@@ -33,7 +33,7 @@
  }
  // Everyone already booked on this night, so nobody is in two places.
  function busy(c){
-  const s=G.S,ids=new Set([c.wid,c.rid]),when=c.eventAbs??G.abs();
+  const s=G.S,ids=new Set([c.wid,c.rid,...(c.participants||[])]),when=c.eventAbs??G.abs();
   for(const k of [...(s?.card||[]),...(s?.futureBookings||[])])if(k.id!==c.id&&k.eventAbs===when){ids.add(k.wid);ids.add(k.rid);}
   return ids;
  }

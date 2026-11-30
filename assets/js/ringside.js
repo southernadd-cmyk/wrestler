@@ -79,11 +79,18 @@
    if(qi>=0&&li>=0){M.queue.splice(qi,0,line);M.log.splice(li,0,line);return;}}
   M.queue.push(line);M.log.push(line);
  }
+ // Standing in a corner: the crowd lift on the way out, and what it means afterwards.
+ // Shared with tag matches, where a stablemate stands in the team's corner.
+ function supportLift(M,x){const d=2+x.heat/25;Mx.lift(M,d);M.crowdPeak=Math.max(M.crowdPeak||0,M.crowd);return Math.round(d);}
+ function supportSettle(ws,x,cid,lift,add){
+  for(const w of ws){root.OfficeBonds?.shift?.(w.id,x.id,4,'support','Stood in their corner.',cid+':corner');w.morale=clamp(w.morale+2);}
+  add(x.short+' was in '+ws.map(w=>w.short).join(' and ')+'’s corner'+(lift>=4?' and the crowd loved it':'')+'. Bond +4, morale +2.',1);
+ }
  function announce(M){
   const k=M.sheet.corner,x=G.W(k.id);k.announced=true;if(!x)return;
   const pop=x.heat>=70?' The crowd cheer for '+x.short+' as well.':x.heat<35?'':' A few people recognise '+x.short+'.';
   push(M,say(M,x.short+' walks out in '+M.w.short+'’s corner.'+pop,'story',{who:'pbp'}),true);
-  if(k.job==='support'){const d=2+x.heat/25;Mx.lift(M,d);M.crowdPeak=Math.max(M.crowdPeak||0,M.crowd);k.lift=Math.round(d);}
+  if(k.job==='support')k.lift=supportLift(M,x);
   if(k.job!=='support'&&root.OfficeSheets&&M.f)push(M,say(M,M.f.short+' keeps glancing at '+x.short+' on the floor.','story',{who:'colour'}),true);
  }
  function fire(M){
@@ -146,8 +153,7 @@
   const bond=(a,b,d,kind,text)=>root.OfficeBonds?.shift?.(a,b,d,kind,text,c.id+':corner');
   x.fatigue=clamp(x.fatigue+(k.job==='runin'?5:2));
   if(k.job==='support'){
-   bond(w.id,x.id,4,'support','Stood in their corner.');w.morale=clamp(w.morale+2);
-   add(x.short+' was in '+w.short+'’s corner'+(k.lift>=4?' and the crowd loved it':'')+'. Bond +4, morale +2.',1);
+   supportSettle([w],x,c.id,k.lift,add);
   }else if(!k.fired){
    add('The bell came before '+x.short+' could do the job.',0);
   }else if(k.ok){
@@ -174,5 +180,5 @@
 
  // The strip draws the corner's beat with its own name.
  if(Sheets?.STRIP_NAME)Sheets.STRIP_NAME.corner='Ringside';
- root.OfficeRingside={state,JOBS,seconds,options,parse,attach,settle};
+ root.OfficeRingside={state,JOBS,seconds,options,parse,attach,settle,supportLift,supportSettle};
 })(typeof window!=='undefined'?window:globalThis);

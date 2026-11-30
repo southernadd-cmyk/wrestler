@@ -40,6 +40,8 @@
   }
   // The team plan: tag rhythm and who finishes. An overruled partner works resentful.
   T.style={w:o.tagPlan?.tags||'normal',f:'normal'};T.finisher=o.tagPlan?.finisher||null;
+  // Each member's own training preparation, and a stablemate in the team's corner.
+  T.prep=o.preparations||{};T.corner=o.corner?.id?{...o.corner,announced:false,lift:0}:null;
   pairProfiles(T);
   for(const id of o.tagPlan?.overruled||[])if(T.people[id]?.cooperation)T.people[id].cooperation.resent=true;
   bind(T,'w');bind(T,'f');saveRng(T);return T;
@@ -47,7 +49,7 @@
  function pairProfiles(T){
   T.pairFits??={};
   for(const wid of T.sides.w.members)for(const fid of T.sides.f.members){
-   const probe=E.create({...T.M.o,w:clone(T.people[wid].worker),f:clone(T.people[fid].worker)});
+   const probe=E.create({...T.M.o,w:clone(T.people[wid].worker),f:clone(T.people[fid].worker),preparation:T.prep?.[wid]||T.M.o.preparation});
    T.pairFits[wid+'|'+fid]=probe.fit;
    T.people[wid].cooperation??={comply:probe.comply,listen:probe.listen,resent:probe.resent,offScript:null};
   }
@@ -238,6 +240,14 @@
   const first=E.next(M),lines=[...(first?[first]:[]),...M.queue.splice(0)];
   const dt=Math.max(0,M.t-at);rest(T,dt);remember(T,'w');remember(T,'f');
   const events=M.graph.events.filter(e=>!seen.has(e)).map(e=>{e.participants={...T.legal};return receipt(T,e.id,{...clone(e),graph:true});});
+  if(!entrance&&T.corner&&!T.corner.announced){
+   // The second walks out once the bell has gone, as a singles corner does.
+   T.corner.announced=true;
+   const pop=T.corner.heat>=70?' The crowd cheer for '+T.corner.short+' as well.':T.corner.heat<35?'':' A few people recognise '+T.corner.short+'.';
+   T.corner.lift=root.OfficeRingside?.supportLift(M,T.corner)||0;
+   lines.unshift({t:E.fmt(M.t),kind:'story',who:'pbp',text:T.corner.short+' is in '+T.sides.w.name+'’s corner.'+pop});
+   events.push(receipt(T,'corner_support',{side:'w',second:T.corner.id,lift:T.corner.lift}));
+  }
   if(!entrance){partnerSave(T,lines,events);if(!M.final&&!M.decision)interfere(T,lines,events);}
   if(entrance)return frame(T,'entrance',[
    T.sides.f.name+': '+T.sides.f.members.map(id=>T.people[id].worker.name).join(' and ')+'.',

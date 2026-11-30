@@ -1927,9 +1927,7 @@ function openBetaVisionCareer(snapshot){
 }
 function bell(betaPlay=matchDisplay==='beta'){
  const c=current(),w=G.W(c.wid),f=G.F(c.rid),p=G.P(c.pid),P=night.plan;
- const trainingFatigue=w.training==='rest'?0:w.training==='promo'?0:w.program?.type==='camp'?8:w.intensity==='hard'?15:w.intensity==='standard'?5:0;
- const preparation={...w.prep};const focus=D.TRAINING[w.training]?.stat;
- if(focus&&!w.injury){preparation[focus]=(preparation[focus]||0)+(w.intensity==='hard'?2:w.intensity==='standard'?1.5:.6);}
+ const {trainingFatigue,preparation}=G.matchPreparation(w);
  const signed=window.OfficeSigning&&night.signing?.cid===c.id?OfficeSigning.result(night.signing):null;
  const segRes=window.OfficeSegments&&night.segment?.cid===c.id&&night.segment.type!=='duel'&&night.seg?.cid===c.id?OfficeSegments.result(night.seg):null;
  const promoRes=signed||segRes||(P.sheet?.skipPromo?null:night.promo?.v>=4?OfficeMic.result(night.promo):night.promo?.v===2?OfficeStory.Graph.result(night.promo):null);
