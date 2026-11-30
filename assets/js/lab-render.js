@@ -1851,8 +1851,8 @@ function core(clip,grip){
   if(type==='vertical')return[gripFrame,F(.38,R(-10,0,0,'crouch'),R(4,1,4,'tuck',-1),g,'Load'),F(.50,R(-10,0,0,'lift'),R(1,1,30,'inverted',-1),g,'Lift to vertical'),F(.64,R(-10,0,0,'lift'),R(1,1,34,'inverted',-1),g,'Hang straight up'),F(.77,R(-11,2,0,'fall',1,-20),R(8,3,18,'inverted',-1,-90),'','Fall back'),F(.88,R(-12,4,0,'flat'),R(23,8,0,'flat',-1),'','Landing')];
   if(type==='delayed')return[gripFrame,F(.30,R(-10,0,0,'crouch'),R(4,1,4,'tuck',-1),g,'Load'),F(.42,R(-10,0,0,'lift'),R(1,1,32,'inverted',-1),g,'Lift to vertical'),F(.56,R(-13,0,0,'lift',1,-6),R(-2,1,34,'inverted',-1,-6),g,'Hold it up'),F(.70,R(-8,0,0,'lift',1,6),R(3,1,34,'inverted',-1,6),g,'Still holding'),F(.84,R(-12,4,0,'bridge'),R(23,8,0,'flat',-1),'','Drop')];
   if(type==='fisherman')return[gripFrame,F(.40,R(-10,0,0,'crouch'),R(4,1,4,'tuck',-1,20),g,'Hook the leg'),F(.54,R(-10,0,0,'overhead'),R(0,1,30,'flat',-1),g,'Lift across the shoulders'),F(.66,R(-11,2,0,'bridge',1,-10),R(10,3,16,'flat',-1,-60),'','Roll over'),F(.80,R(-12,4,0,'bridge'),R(18,8,0,'flat',-1),'','Bridge'),F(.92,R(-12,4,0,'bridge'),R(20,8,0,'flat',-1),'','Hold the bridge')];
-  if(type==='german')return[gripFrame,F(.40,R(10,0,0,'crouch',-1),R(-2,1,3,'tuck',-1),g,'Lock the waist'),F(.52,R(10,0,0,'lift',-1,15),R(-1,1,22,'fall',-1,-40),g,'Lift'),F(.64,R(8,2,0,'bridge',-1,-20),R(-8,2,26,'inverted',-1,-140),g,'Arch back'),F(.78,R(5,4,0,'bridge',-1),R(-25,8,0,'flat',-1),'','Bridge')];
-  if(type==='germanRelease')return[gripFrame,F(.40,R(10,0,0,'crouch',-1),R(-2,1,3,'tuck',-1),g,'Lock the waist'),F(.50,R(10,0,0,'lift',-1,10),R(-1,1,24,'fall',-1,-50),g,'Lift'),F(.60,R(8,0,0,'crouch',-1,-10),R(-14,1,30,'inverted',-1,-150),'','Release mid-arc'),F(.74,R(8,0,0,'guard',-1),R(-32,8,0,'flat',-1),'','Crash down'),F(.86,R(8,0,0,'guard',-1),R(-30,8,0,'sideDown',-1),'','Roll away')];
+  if(type==='german')return[F(.23,R(-10,0,0,'waist',1),R(2,1,0,'grab',1),g,'Establish rear waist contact'),F(.40,R(-10,0,0,'crouch',1),R(2,1,3,'tuck',1),g,'Lock the waist'),F(.52,R(-10,0,0,'lift',1,-15),R(1,1,22,'fall',1,40),g,'Lift'),F(.64,R(-8,2,0,'bridge',1,20),R(8,2,26,'inverted',1,140),g,'Arch back'),F(.78,R(-5,4,0,'bridge',1),R(25,8,0,'flat',1),'','Bridge')];
+  if(type==='germanRelease')return[F(.23,R(-10,0,0,'waist',1),R(2,1,0,'grab',1),g,'Establish rear waist contact'),F(.40,R(-10,0,0,'crouch',1),R(2,1,3,'tuck',1),g,'Lock the waist'),F(.50,R(-10,0,0,'lift',1,-10),R(1,1,24,'fall',1,50),g,'Lift'),F(.60,R(-8,0,0,'crouch',1,10),R(14,1,30,'inverted',1,150),'','Release mid-arc'),F(.74,R(-8,0,0,'guard',1),R(32,8,0,'flat',1),'','Crash down'),F(.86,R(-8,0,0,'guard',1),R(30,8,0,'sideDown',1),'','Roll away')];
   return throws(type);
  };
  const throws=(type)=>{
@@ -1956,7 +1956,8 @@ function core(clip,grip){
  case'frontFacelock':return[F(.18,R(-14,0,0,'grab'),R(9,2,0,'guard',-1),'upper-body','Reach over from the front'),F(.41,R(-8,0,0,'headlock'),R(5,2,0,'crouch',-1),'front-facelock','Pull head forwards beneath arm'),F(.75,R(-9,0,0,'grab'),R(5,2,0,'crouch',-1),'front-facelock','Brace front facelock')];
  case'waist':return[F(.18,R(-14,0,0,'grab'),R(5,2,0,'guard',1),'','Close in behind'),F(.40,R(-10,0,0,'waist'),R(5,2,0,'grab',1),'rear-waist','Join hands around waist'),F(.72,R(-10,0,0,'waist'),R(5,2,0,'crouch',1),'rear-waist','Brace against widened stance')];
  case'goBehind':return[F(.16,R(-15,0,0,'grab'),R(10,2,0,'grab',-1),'upper-body','Engage from front'),F(.34,R(-2,-5,0,'crouch'),R(10,2,0,'grab',-1),'','Duck under arm'),F(.51,R(16,-9,0,'run',-1),R(8,2,0,'guard',-1),'','Circle behind on the far side'),F(.70,R(19,0,0,'waist',-1),R(5,2,0,'guard',-1),'rear-waist','Catch waist from behind'),F(.87,R(19,0,0,'waist',-1),R(5,2,0,'crouch',-1),'rear-waist','Establish rear control')];
- case'lock':case'wrist':case'wringer':case'hammer':return[gripFrame,F(.63,R(-9,0,0,clip==='hammer'?'waist':clip==='wrist'||clip==='wringer'?'wrist':'grab'),R(9,2,0,'grab',clip==='hammer'?1:-1),grip||g,'Control')];
+ case'hammer':return[F(.18,R(-13,0,0,'grab',1),R(4,2,0,'guard',1),'','Step behind arm'),F(.36,R(-10,0,0,'wrist',1),R(4,2,0,'grab',1),'wrist','Fold wrist behind back'),F(.72,R(-9,0,0,'waist',1),R(4,2,0,'grab',1),'wrist','Control')];
+ case'lock':case'wrist':case'wringer':return[gripFrame,F(.63,R(-9,0,0,clip==='hammer'?'waist':clip==='wrist'||clip==='wringer'?'wrist':'grab'),R(9,2,0,'grab',clip==='hammer'?1:-1),grip||g,'Control')];
  case'cleanBreak':case'cornerBreak':case'ropeBreak':return breakFrames(clip,clip==='cornerBreak'?R(58,-20,0,'guard'):c.a,clip==='cornerBreak'?R(90,-32,0,'guard',-1):clip==='ropeBreak'?flat:c.d,grip).slice(0,-1);
  case'break':case'escape':case'block':return[gripFrame,F(.48,R(-9,0,0,clip==='block'?'crouch':'sell'),R(7,3,0,clip==='block'?'grab':'elbow',-1),'wrist','Interrupt / escape'),F(.75,R(-29,-1,0,'sell'),R(24,5,0,'guard',-1),'','Release')];
  case'jab':return hit('punch');case'bodyshot':return hit('punch').map((f,i)=>i===1?{...f,a:R(-8,1,0,'punch'),d:R(9,3,0,'sell',-1)}:f);
@@ -2837,11 +2838,15 @@ function topChoreo(anim,event=null,lead=anim.lead){
     Ff(.76,crash,perch('climbStep',true,5),'','Attacker crashes on canvas','d',{kind:'landing',victim:'a',power}),
     Ff(1,recover,guard,'','Defender regains control','d')];duration=1900;
   }else{
-   const lift=pointBetween(q,landingD,.25,flip,35,spin*.3,-face),mid=pointBetween(p,landing,.42,load,30,spin*.38);
+   // Delay the lifted wrestler's inward travel until the lifter leaves
+   // the turnbuckle. Keep the pair together without shifting the planted
+   // wrestler off the corner or extending the global contact solver.
+   const [loadTravel,loadHeight,flightTravel,flightHeight]=({sp_avalanche_german:[.18,32,.50,32],sp_hurricanrana:[.14,35,.55,35],sp_powerbomb:[.06,35,.55,38],sp_spider:[.18,29,.55,38],sp_super_ddt:[.14,26,.55,32],sp_super_arm_drag:[.22,35,.50,38]})[id]||[.25,35,.55,38];
+   const lift=pointBetween(q,landingD,loadTravel,flip,loadHeight,spin*.3,-face),mid=pointBetween(p,landing,.42,load,30,spin*.38);
    const loaded=perch(load);if(id==='sp_superplex'){const v=contactPolish2.super;loaded.angles[0]=v[0];lift.x+=face*v[1];lift.y+=v[2];}if(id==='sp_super_arm_drag'){const v=contactPolish2.arm;loaded.angles[0]=v[0];lift.x+=face*v[1];lift.y+=v[2];}
    seq=[Ff(.16,p,q,grip,'Secure grip on turnbuckle'),
     Ff(.34,loaded,lift,grip,'Load elevated opponent'),
-    Ff(.55,mid,pointBetween(q,landingD,.55,flip,38,spin*.7,-face),grip,'Both leave turnbuckle'),
+    Ff(.55,mid,pointBetween(q,landingD,flightTravel,flip,flightHeight,spin*.7,-face),grip,'Both leave turnbuckle'),
     Ff(.71,pointBetween(p,landing,.83,land,13,spin*.85),pointBetween(q,landingD,.88,'fall',15,spin,-face),'','Rotate towards mat'),
     Ff(.84,at(landing,land),landingD,'','Avalanche landing','a',{kind:'landing',victim:'d',power:.98}),
     Ff(1,at(landing,land),landingD,'','Both recover on mat')];duration=2200;
@@ -3031,7 +3036,7 @@ function build(from,to,lead='w'){
    officiating:{kind:'pin',owner,counts:pin==='cover'?0:pin==='early'?1:2,begin:to.id==='near_kickout'?.18:.46,end:to.id==='near_kickout'?.48:.72,escape:pin!=='cover'}};
  }
  // Runtime block outcomes never display a landed version of the attempted move.
- const last=frames.at(-1),covered=/^(coverage|ropeCoverage|comboCoverage|defence):/.test(desc.clip)||['militaryPress','gorillaPress','ddt','snapDDT','neckbreaker','rollingNeckbreaker','headlock','frontFacelock','waist','goBehind','headlockTakeover','armdrag','hipthrow','chainHipToss','hurricanrana','taunt','crowdPose','cleanBreak','cornerBreak','ropeBreak'].includes(desc.clip);
+ const last=frames.at(-1),covered=['standing_switch','ch_dragon_screw','sx_german','sx_german_release'].includes(to.id)||/^(coverage|ropeCoverage|comboCoverage|defence):/.test(desc.clip)||['militaryPress','gorillaPress','ddt','snapDDT','neckbreaker','rollingNeckbreaker','headlock','frontFacelock','waist','goBehind','headlockTakeover','armdrag','hipthrow','chainHipToss','hurricanrana','taunt','crowdPose','cleanBreak','cornerBreak','ropeBreak'].includes(desc.clip);
  if(covered){const keep=(r,fallback,down)=>down?(matPose(r)&&r.z<=2?copy(r):atPose(r,'flat')):r.z<=2?copy(r):fallback;
   const downA=reversed?to.down==='d':to.down==='a',downD=reversed?to.down==='a':to.down==='d';
   end.a=keep(last.a,end.a,downA);end.d=keep(last.d,end.d,downD);
