@@ -2084,7 +2084,7 @@ function contactTransfer(a,b,p,lo,hi){
 }
 function prepareHandheldTransfers(poses,clock){
  const transfers=[];
- if(mode!=='entrance'||skipEntrance||!M)return transfers;
+ if(mode!=='entrance'||skipEntrance||!M||championship?.pre)return transfers;
  const clamp=p=>Math.max(0,Math.min(1,p));
  for(const side of ['f','w']){
   const q=M.entranceScripts?.[side],a=world[side],frame=poses.get(a);
@@ -2103,8 +2103,7 @@ function prepareHandheldTransfers(poses,clock){
    if(state==='bucket')item.bucket=true;
    else if(!ref||state==='entrant')item.hand=hand();
    else if(state==='give')item.hand=contactTransfer(frame,ref,p,.83,.93);
-   else if(p<.99)item.hand=ref.arms[1][2];
-   else item.hand={x:point(738,253,4)[0]+10,y:point(738,253,4)[1]};
+   else item.hand=ref.arms[1][2];
   }else{
    if(p>=.75)continue;
    const state=handheldPhase(k,ok,p),[x,y]=point(524,95);
