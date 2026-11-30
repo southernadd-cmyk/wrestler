@@ -2,6 +2,9 @@
 const assert=require('node:assert/strict');
 const {engine,check}=require('./_world.cjs');
 const json=x=>JSON.parse(JSON.stringify(x));
+// Tag offers come in the weekly round; a new team gets a first look on forming.
+function firstOffer(r,s,id){const B=r.OfficeTagBookings;for(let i=0;i<10;i++){B.makeOffers(s,r.OfficeGame.rand,{only:id});const o=B.offers(s,id)[0];if(o)return o;}return null;}
+function reach(G,week){while(G.abs()<week)G.endWeek();}
 function boot(seed=43){const {root:r}=engine(seed,null,{features:{tagTeams:true}});r.OfficeGame.fresh();r.OfficeGame.S.cash=100000;return r;}
 function fixture(r,seed=901){
  const s=r.OfficeGame.S,[a,b]=s.tagTeams.teams;
@@ -55,7 +58,7 @@ console.log('PASS six full bouts: seeded save/resume, legal action provenance, f
 {
  const r=boot(),G=r.OfficeGame,B=r.OfficeTagBookings,s=G.S;
  assert.equal(G.sign('kit'),null);assert.equal(G.sign('sol'),null);
- const t=r.OfficeTagTeams.create(s,'kit','sol','Our Pair').team,before=JSON.stringify(s),offer=B.offers(s,t.id)[0];
+ const t=r.OfficeTagTeams.create(s,'kit','sol','Our Pair').team;firstOffer(r,s,t.id);const before=JSON.stringify(s),offer=B.offers(s,t.id)[0];
  assert.ok(offer);assert.equal(JSON.stringify(s),before,'tag offers are read-only');
  const c=B.book(s,offer.key).booking;
  for(const id of c.aMembers)assert.ok(!G.availableAt(G.W(id),c.week),'reserves both player partners');
@@ -63,7 +66,7 @@ console.log('PASS six full bouts: seeded save/resume, legal action provenance, f
  assert.ok(r.OfficeTagTeams.split(s,t.id).error,'signed team cannot disappear');
  const circuit=r.OfficeBooking.decide(s,s.territory,c.week);
  assert.ok(![...circuit.bill.flatMap(m=>[m.a.id,m.b.id]),...circuit.tags.flatMap(m=>m.participants)].some(id=>c.participants.includes(id)),'all four reserved from AI singles and tags');
- G.endWeek();assert.equal(B.pending(G.S).length,1);
+ reach(G,c.week);assert.equal(B.pending(G.S).length,1);
  const unchanged=JSON.stringify(G.S);assert.throws(()=>G.endWeek(),/tag matches/);assert.equal(JSON.stringify(G.S),unchanged,'unfinished tags block charges and time advancement');
  let live=B.start(G.S,c.id);r.OfficeTagMatch.next(live);G.save();G.load();live=B.start(G.S,c.id);run(r,live);
  const cash=G.S.cash,stats=Object.fromEntries(c.participants.map(id=>[id,r.OfficeTagCircuit.worker(G.S,id).matches||0]));
@@ -79,7 +82,7 @@ console.log('PASS six full bouts: seeded save/resume, legal action provenance, f
 }
 {
  const r=boot(13),G=r.OfficeGame,B=r.OfficeTagBookings,s=G.S;G.sign('kit');G.sign('sol');
- const t=r.OfficeTagTeams.create(s,'kit','sol','Pair').team,c=B.book(s,B.offers(s,t.id)[0].key).booking;
+ const t=r.OfficeTagTeams.create(s,'kit','sol','Pair').team,c=B.book(s,firstOffer(r,s,t.id).key).booking;
  s.roster.find(w=>w.id==='sol').injury=4;G.save();assert.equal(c.status,'cancelled','unavailability cancels future tag date');
  assert.ok(!B.reserved(s,c.week).includes('kit'));
  console.log('PASS future injury cancellation releases all four reservations');

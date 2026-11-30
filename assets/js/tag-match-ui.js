@@ -14,8 +14,10 @@
  function bookingPanel(s,id){
   const fixtures=(s.tagBookings?.fixtures||[]).filter(c=>c.a===id&&c.status==='signed');
   const offers=B.offers(s,id);
-  const signed=fixtures.map(c=>'<article class="tt-date"><b>'+esc(c.aName)+' v '+esc(c.bName)+'</b><span>'+esc(D.PROMOS.find(p=>p.id===c.pid)?.name)+' · '+period(c.week)+' · '+c.minutes+' min · '+money(c.purse)+' for the team</span><span>Booked finish: '+(c.winner===c.a?'clean win':'clean defeat')+(c.title?' · Tag title match':'')+'</span><div class="tt-actions">'+(c.week===(s.season-1)*16+s.week?'<button class="btn go" data-go="tagmatch" data-id="'+esc(c.id)+'">'+(s.tagBookings.active?.cid===c.id?'Resume tag match':'Play tag match')+'</button>':'<span>Signed for next week</span>')+(!s.tagBookings.active||s.tagBookings.active.cid!==c.id?'<button class="btn" data-tag-cancel="'+esc(c.id)+'">Withdraw (−6 trust)</button>':'')+'</div></article>').join('');
-  return '<section class="tt-dates"><h4>Tag bookings</h4>'+signed+(offers.length?offers.map(o=>'<article class="tt-date"><b>'+esc(D.PROMOS.find(p=>p.id===o.pid).name)+' · '+period(o.week)+'</b><span>v '+esc(o.bName)+' · '+o.minutes+' min · '+money(o.purse)+' for the team</span><span>Booked finish: '+(o.winner===o.a?'clean win':'clean defeat')+(o.title?' · Tag title match':'')+'</span><button class="btn" data-tag-book="'+esc(o.key)+'">Accept tag booking</button></article>').join(''):!fixtures.length?'<p class="tt-read">No tag date available next week. Both partners need to be fit and free; rival teams must be free too.</p>':'')+'</section>';
+  const now=(s.season-1)*16+s.week;
+  const terms=x=>'Booked finish: '+esc(D.FINISHES[x.finish]?.name||x.finish)+(x.title?' · Tag title match':'')+(x.tag&&!x.title?' · '+esc(x.tag):'');
+  const signed=fixtures.map(c=>'<article class="tt-date"><b>'+esc(c.aName)+' v '+esc(c.bName)+'</b><span>'+esc(D.PROMOS.find(p=>p.id===c.pid)?.name)+' · '+period(c.week)+' · '+esc(D.SLOTS[c.slot]?.name||c.slot)+' · '+c.minutes+' min · '+money(c.purse)+' for the team</span><span>'+terms(c)+'</span><div class="tt-actions">'+(c.week===now?'<button class="btn go" data-go="tagmatch" data-id="'+esc(c.id)+'">'+(s.tagBookings.active?.cid===c.id?'Resume tag match':'Play tag match')+'</button>':'<span>Signed for '+esc(period(c.week))+'</span>')+(!s.tagBookings.active||s.tagBookings.active.cid!==c.id?'<button class="btn" data-tag-cancel="'+esc(c.id)+'">Withdraw (−6 trust)</button>':'')+'</div></article>').join('');
+  return '<section class="tt-dates"><h4>Tag bookings</h4>'+signed+(offers.length?offers.map(o=>'<article class="tt-date"><b>'+esc(D.PROMOS.find(p=>p.id===o.pid).name)+' · '+period(o.week)+'</b><span>v '+esc(o.bName)+' · '+esc(D.SLOTS[o.slot]?.name||o.slot)+' · '+o.minutes+' min · '+money(o.purse)+' for the team</span><span>'+terms(o)+'</span><span class="tt-read">'+(o.expiresAbs<=now?'Reply this week.':'Reply by '+esc(period(o.expiresAbs))+'.')+'</span><button class="btn" data-tag-book="'+esc(o.key)+'">Accept tag booking</button></article>').join(''):!fixtures.length?'<p class="tt-read">No tag offers at the moment. Promoters make offers in the weekly round; both partners need to be fit and free on the date.</p>':'')+'</section>';
  }
  function dispose(){
   if(!session)return;
@@ -268,12 +270,18 @@
   const rows=B.results(s);if(!rows.length)return '';
   return '<section class="tt-tag-results"><h3 class="section-h">Tag results</h3>'+rows.map(r=>'<details class="tt-date"><summary><b>'+esc(r.aName)+' v '+esc(r.bName)+'</b> · '+period(r.week)+' · '+r.stars+' stars</summary><p>'+esc(r.winner?(r.winner===r.a?r.aName:r.bName)+' won by '+r.finish:'No contest')+' · '+esc(D.PROMOS.find(p=>p.id===r.pid).name)+' · Team purse '+money(r.purse)+(r.titleChanged?' · New tag champions':'')+'</p><ul>'+r.participants.map(id=>{const p=r.condition[id],w=root.OfficeTagCircuit.worker(s,id);return '<li>'+esc(w?.name||id)+': '+(p.activeSeconds/60).toFixed(1)+' min legal · Stamina '+p.stamina+' · Fatigue +'+p.fatigueGain+(p.injury?' · Injured':'')+'</li>';}).join('')+'</ul><ol class="tt-tag-report">'+(r.log||[]).map(l=>'<li><b>'+esc(l.t)+'</b> '+esc(l.text)+'</li>').join('')+'</ol></details>').join('')+'</section>';
  }
- root.OfficeTagMatchUI={mount,dispose,bookingPanel,fixtures,results};
+ // Tag offers on the Offers screen, beside singles offers: one panel per player team.
+ function offersSection(s){
+  const teams=(s.tagTeams?.teams||[]).filter(t=>t.owner==='player'&&t.status==='active');
+  if(!teams.length)return '';
+  return '<h3 class="section-h">Tag team offers</h3>'+teams.map(t=>'<div class="tt-offer-team"><b>'+esc(t.name)+'</b>'+bookingPanel(s,t.id)+'</div>').join('');
+ }
+ root.OfficeTagMatchUI={mount,dispose,bookingPanel,offersSection,fixtures,results};
  if(typeof document==='undefined')return;
  document.addEventListener('click',e=>{
   const b=e.target.closest('[data-tag-book],[data-tag-cancel]');if(!b)return;
   const result=b.dataset.tagBook?B.book(G.S,b.dataset.tagBook):B.cancel(G.S,b.dataset.tagCancel);
-  root.OfficeUI.go('tagteams');const out=$('tagteam-feedback');if(out)out.textContent=result.error||(b.dataset.tagBook?'Tag match signed for next week. All four wrestlers are reserved.':'Tag booking cancelled. Promoter trust −6.');
+  root.OfficeUI.go('tagteams');const out=$('tagteam-feedback');if(out)out.textContent=result.error||(b.dataset.tagBook?'Tag match signed for '+period(result.booking.week)+'. All four wrestlers are reserved.':'Tag booking cancelled. Promoter trust −6.');
  });
  document.addEventListener('visibilitychange',()=>{if(!session)return;session.last=0;session.audio.run(!document.hidden&&!session.paused);if(document.hidden){cancelAnimationFrame(session.raf);session.raf=0;save();}else{drawOnce();if(!session.paused)wake();}});
  root.addEventListener('pagehide',()=>{if(session){save();session.audio.run(false);}});
