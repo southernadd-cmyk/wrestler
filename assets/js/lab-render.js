@@ -3290,16 +3290,17 @@ function recoveryAction(anim,f,a,b,r,lag){
   const condition=sellingProfile(anim.condition?.[k]);
   const delay=condition?Math.min(.22,.12*condition.fatigue+.08*condition.hurt+(condition.region==='leg'||condition.region==='back'?.04*condition.hurt:0)):0;
   const t=clamp(r-delay*Math.sin(Math.PI*r)**2);
-  const alreadyPosted=Math.abs(u.angles[0]-P.plantHand[0])<8&&Math.abs(u.angles[5]-P.plantHand[5])<20;
-  const upright=Math.abs(v.angles[0])<16&&!matPose(v);
-  if(!alreadyPosted||upright){
-   const middle={...u,angles:(upright&&alreadyPosted?P.halfKneel:P.plantHand).slice(),rot:0};
-   const pivot=upright&&alreadyPosted?.55:.42;
-   pose.angles=t<pivot?interpStaggered(u,middle,t/pivot,lag).angles:interpStaggered(middle,v,(t-pivot)/(1-pivot),lag).angles;
-  }
+  // Lower the shoulders into arm reach with deeply flexed knees,
+  // rather than asking a standing-height arm to touch the canvas.
+  const post={...u,angles:[68,-28,-40,18,85,-80,130,75,-125],rot:0};
+  const upright=Math.abs(v.angles[0])<16&&!matPose(v),pivot=.34;
+  const knee={...u,angles:P.halfKneel.slice(),rot:0};
+  if(t<pivot)pose.angles=interpStaggered(u,post,t/pivot,lag).angles;
+  else if(upright&&t<.70)pose.angles=interpStaggered(post,knee,(t-pivot)/(.70-pivot),lag).angles;
+  else pose.angles=interpStaggered(upright?knee:post,v,(t-(upright?.70:pivot))/(1-(upright?.70:pivot)),lag).angles;
   // Only the push-up portion requests a floor post. Roots, duration,
   // elevation and destination remain exactly as authored.
-  const weight=alreadyPosted?Math.sin(Math.PI*clamp(t/.72))**2:Math.sin(Math.PI*clamp(t/.86))**2;
+  const weight=Math.sin(Math.PI*clamp(t/.68))**2;
   if(weight>.01){f.recoveryPost??={};f.recoveryPost[k]=weight;}
  }
 }
