@@ -4885,12 +4885,121 @@ function stretchHandover(anim){
  anim.duration=N;anim.handoverStretch=Math.round(extra);
 }
 let anim=null,progress=0,playing=false,last=0;
+// The workshop is inspector-only. All mutations are confined to a clone
+// of the composed sequence, never core poses, graph nodes or saved games.
+let editorOriginal=null,editorHistory=[],editorIndex=0;
+const editorClone=o=>JSON.parse(JSON.stringify(o));
+const editorFields=[['x','Root X',-320,320],['y','Root Y',-140,140],['z','Height',0,100],['rot','Rotation',-720,720],['face','Facing',-1,1],
+ ...['Torso','Left shoulder','Left elbow','Right shoulder','Right elbow','Left hip','Left knee','Right hip','Right knee'].map((name,i)=>[i,name,-360,360])];
+const editorOpen=()=>$('poseEditor')?.open;
+function editorResetForClip(){
+ if(!$('poseEditor'))return;
+ editorOriginal=anim?editorClone(anim.seq):null;editorHistory=[];editorIndex=0;
+ if(anim)anim.seq=editorClone(anim.seq);
+ $('editExportLabel').hidden=true;$('editJSON').value='';
+ editorSync();
+}
+function editorSync(){
+ if(!$('poseEditor'))return;
+ const keys=$('editKey'),seq=anim?.seq||[],has=seq.length>0;
+ editorIndex=clamp(editorIndex,0,Math.max(0,seq.length-1));
+ keys.replaceChildren();
+ seq.forEach((q,i)=>{const o=document.createElement('option');o.value=String(i);o.textContent=(i+1)+' · '+(q.t*100).toFixed(1)+'% · '+(q.stage||'Key');keys.append(o);});
+ keys.value=String(editorIndex);
+ for(const id of ['editKey','editActor','editExport','editReset'])$(id).disabled=!has;
+ $('editPrevious').disabled=!has||editorIndex===0;$('editNext').disabled=!has||editorIndex===seq.length-1;
+ $('editUndo').disabled=!editorHistory.length;
+ $('editInsert').disabled=!has||!!anim?.officiating;
+ $('editDelete').disabled=!has||!!anim?.officiating||editorIndex===0||editorIndex===seq.length-1||!!seq[editorIndex]?.aerialImpact;
+ $('editTime').disabled=$('editDelete').disabled;
+ const fields=$('editFields');fields.replaceChildren();
+ if(!has){$('editReadout').textContent='Select a mapped move.';return;}
+ const key=seq[editorIndex],side=$('editActor').value,pose=key[side];
+ $('editTime').value=(key.t*100).toFixed(3);
+ for(const [prop,name,min,max] of editorFields){
+  const label=document.createElement('label'),input=document.createElement('input');label.textContent=name;input.type='number';input.min=min;input.max=max;input.step=prop==='face'?2:1;
+  input.value=String(typeof prop==='number'?pose.angles[prop]:pose[prop]);
+  input.addEventListener('change',()=>{
+   if(input.value.trim()===''||!Number.isFinite(Number(input.value))){editorSync();return;}
+   editorRemember();let v=clamp(Number(input.value),min,max);if(prop==='face')v=v<0?-1:1;
+   const p=anim.seq[editorIndex][side];if(typeof prop==='number')p.angles[prop]=v;else p[prop]=v;
+   editorRefresh(true);
+  });label.append(input);fields.append(label);
+ }
+}
+function editorRemember(){
+ if(!anim)return;
+ editorHistory.push({seq:editorClone(anim.seq),index:editorIndex});
+ if(editorHistory.length>40)editorHistory.shift();
+}
+function editorSeek(){
+ if(!anim)return;
+ progress=anim.seq[editorIndex].t;playing=false;last=0;$('pause').textContent='Resume';requestDraw();
+}
+function editorRefresh(seek=false){
+ if(!anim)return;
+ gripSelections.delete(anim);anim.impacts=impactCues(anim,anim.to);
+ $('editExportLabel').hidden=true;$('editJSON').value='';
+ editorSync();if(seek)editorSeek();else requestDraw();
+}
+function wireEditor(){
+ if(!$('poseEditor'))return;
+ $('poseEditor').addEventListener('toggle',()=>{if(editorOpen()){editorSync();editorSeek();}requestDraw();});
+ $('editKey').onchange=()=>{editorIndex=Number($('editKey').value);editorSync();editorSeek();};
+ $('editActor').onchange=editorSync;
+ $('editPrevious').onclick=()=>{editorIndex=Math.max(0,editorIndex-1);editorSync();editorSeek();};
+ $('editNext').onclick=()=>{editorIndex=Math.min(anim.seq.length-1,editorIndex+1);editorSync();editorSeek();};
+ $('editTime').onchange=()=>{
+  if(!anim||$('editTime').disabled)return;
+  const v=$('editTime').value;if(!v.trim()||!Number.isFinite(Number(v))){editorSync();return;}
+  const seq=anim.seq,i=editorIndex,lo=seq[i-1].t+.001,hi=seq[i+1].t-.001;
+  if(lo>hi){editorSync();return;}
+  editorRemember();seq[i].t=clamp(Number(v)/100,lo,hi);editorRefresh(true);
+ };
+ $('editInsert').onclick=()=>{
+  if(!anim||anim.officiating)return;
+  const t=clamp(progress),seq=anim.seq;
+  if(t<.001||t>.999||seq.some(q=>Math.abs(q.t-t)<.001)){ $('editReadout').textContent='Move the playhead between existing keys first.';return;}
+  const f=at(anim,t),p={t,a:copy(f.a),d:copy(f.d),contact:f.contact,owner:f.owner,strength:f.strength,contactClip:f.contactClip,stage:'Draft key'};
+  editorRemember();editorIndex=seq.findIndex(q=>q.t>t);seq.splice(editorIndex,0,p);editorRefresh(true);
+ };
+ $('editDelete').onclick=()=>{if(!anim||$('editDelete').disabled)return;editorRemember();anim.seq.splice(editorIndex,1);editorIndex=Math.max(0,editorIndex-1);editorRefresh(true);};
+ $('editUndo').onclick=()=>{if(!anim||!editorHistory.length)return;const old=editorHistory.pop();anim.seq=old.seq;editorIndex=old.index;editorRefresh(true);};
+ $('editReset').onclick=()=>{if(!anim||!editorOriginal)return;editorRemember();anim.seq=editorClone(editorOriginal);editorIndex=0;editorRefresh(true);};
+ $('editExport').onclick=()=>{
+  if(!anim)return;
+  $('editJSON').value=JSON.stringify({format:'office-composed-animation-draft-v1',from:anim.from?.id||null,to:anim.to?.id||null,lead:anim.lead,clip:anim.desc.clip,duration:anim.duration,officiating:anim.officiating||null,seq:anim.seq},null,2);
+  $('editExportLabel').hidden=false;$('editJSON').focus();$('editJSON').select();
+ };
+ for(const id of ['editSkeleton','editContact','editRaw'])$(id).onchange=requestDraw;
+}
+function paintEditorOverlay(f,resolved,clip){
+ if(!editorOpen())return;
+ const actor=$('editActor').value,raw=skeleton(f[actor]),shown=resolved[actor];
+ ctx.save();ctx.lineWidth=1;
+ const path=(p,q,color)=>{ctx.strokeStyle=color;ctx.beginPath();ctx.moveTo(p.x,p.y);ctx.lineTo(q.x,q.y);ctx.stroke();};
+ const dot=(p,color)=>{ctx.fillStyle=color;ctx.beginPath();ctx.arc(p.x,p.y,2.5,0,Math.PI*2);ctx.fill();};
+ const bones=(sk,color)=>{
+  path(sk.hip,sk.shoulder,color);path(sk.shoulder,sk.head,color);
+  for(const limb of [...sk.arms,...sk.legs]){path(limb[0],limb[1],color);path(limb[1],limb[2],color);limb.forEach(p=>dot(p,color));}
+  dot(sk.hip,color);dot(sk.shoulder,color);dot(sk.head,color);
+ };
+ if($('editRaw').checked)bones(raw,'#f098ba');
+ if($('editSkeleton').checked)bones(shown,'#80efff');
+ if($('editContact').checked&&f.contact){
+  const a=f.owner==='d'?resolved.d:resolved.a,d=f.owner==='d'?resolved.a:resolved.d;
+  const p=contactPoints(a,d,f.contact,f.contactClip||clip,f.grip),end=p.strike?p.end:p.arm[2];
+  path(end,p.target,'#ffcf68');dot(end,'#ffcf68');dot(p.target,'#ff785e');
+ }
+ ctx.restore();
+ $('editReadout').textContent='Cyan: solved skeleton · Pink: raw pose · Gold/red: contact gap. '+(f.contact?'Residual '+Number(resolved.residual).toFixed(2)+' px · root correction '+Number(resolved.shift).toFixed(2)+' px.':'No active contact.');
+}
 function fillSelect(el,values,preferred){el.replaceChildren();for(const n of values){const o=document.createElement('option');o.value=n.id;o.textContent=title(n)+' · '+n.id;el.append(o)}if(values.some(n=>n.id===preferred))el.value=preferred}
 function match(n,q){return (n.id+' '+title(n)).toLowerCase().includes(q)}
 function refreshSources(){const q=$('filter').value.trim().toLowerCase(),edge=$('mode').value==='edge',old=$('from').value;let list=edge?nodes.filter(n=>n.next.length&&(!q||match(n,q)||n.next.some(([id])=>match(A[id],q)))):nodes;fillSelect($('from'),list,old||'lockup');$('from').disabled=!edge;refreshTargets()}
 function refreshTargets(){const q=$('filter').value.trim().toLowerCase(),edge=$('mode').value==='edge',from=A[$('from').value],old=$('to').value;let list=edge?(from?.next||[]).map(([id])=>A[id]):nodes;if(q){const filtered=list.filter(n=>match(n,q));if(filtered.length||!edge)list=filtered}fillSelect($('to'),list,old||'sx_vertical');select()}
 function select(){requestDraw();const edge=$('mode').value==='edge',from=edge?A[$('from').value]:null,to=A[$('to').value];playing=false;progress=0;last=0;
- anim=to&&(!edge||from?.next.some(([id])=>id===to.id))?build(from,to,$('lead').value):null;if(anim)anim.impacts=impactCues(anim,to);$('pause').textContent='Pause';$('play').disabled=!anim;$('pause').disabled=!anim;$('scrub').disabled=!anim;
+ anim=to&&(!edge||from?.next.some(([id])=>id===to.id))?build(from,to,$('lead').value):null;if(anim)anim.impacts=impactCues(anim,to);editorResetForClip();$('pause').textContent='Pause';$('play').disabled=!anim;$('pause').disabled=!anim;$('scrub').disabled=!anim;
  if(!to){$('clipName').textContent='No matching nodes';$('kind').textContent='Change the filter';$('state').textContent='';$('line').textContent='';return}
  $('clipName').textContent=(from?title(from)+' → ':'')+title(to);
  const lead=$('lead').value==='w'?'Gold':'Blue',defender=lead==='Gold'?'Blue':'Gold';$('line').textContent=to.lines[0].replaceAll('{A}',lead).replaceAll('{D}',defender).replaceAll('{W}','Gold').replaceAll('{F}','Blue');
@@ -4924,7 +5033,7 @@ function requestDraw(){if(!document.hidden&&drawRequest===null)drawRequest=reque
 function draw(now){
  drawRequest=null;if(document.hidden)return;
  if(playing&&anim){if(last)progress+=Math.min(80,now-last)*Number($('speed').value)/anim.duration;last=now;if(progress>=1){if($('loop').checked)progress=0;else{progress=1;playing=false;$('pause').textContent='Resume'}}}
- const poseProgress=anim?hitStopTime(anim,progress):progress;
+ const poseProgress=anim&&!(editorOpen()&&!playing)?hitStopTime(anim,progress):progress;
  const f=anim?at(anim,poseProgress):neutral(),resolved=resolveFrame(f,anim?.desc.clip),{a,d,residual:err}=resolved;backdrop(now,null,softenEnvironment(environmentFrame(anim,f,resolved,poseProgress)));
  const fx=impactFX(anim,progress,!!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);paintImpactFX(fx,'mat');
  a.r={...a.r,actorView:actionHeadView(a,d.ground)};d.r={...d.r,actorView:actionHeadView(d,a.ground)};
@@ -4933,6 +5042,7 @@ function draw(now){
  for(const q of arr)paintContactShadow(q.s);
  for(const q of arr.filter(inside))wrestler(q.s,q.side,null,null,{shadow:false});paintImpactFX(fx,'ring');frontRopes();for(const q of arr.filter(q=>!inside(q)))wrestler(q.s,q.side,null,null,{shadow:false});paintImpactFX(fx,'outside');
  paintCRT();
+ if(anim)paintEditorOverlay(f,resolved,anim.desc.clip);
  if(anim){$('stage').textContent=f.stage;$('elapsed').textContent=(anim.duration*progress/1000).toFixed(2)+' s';$('scrub').value=String(Math.round(progress*1000));$('contact').textContent=f.contact?'Contact target: '+f.contact+' · '+(f.contact==='strike'?'nearest limb distance ':'reach residual ')+err.toFixed(1)+' px (raw '+resolved.raw.toFixed(1)+')'+(err>2?' — review':''):'No active contact constraint';}
  if(playing)requestDraw();
 }
@@ -4944,7 +5054,7 @@ setCRT(new URLSearchParams(window.location.search).get('crt')!=='0');
 if(live){window.OfficeRingLabLive(window.RingAnimationLab,fail);return;}
 document.addEventListener('visibilitychange',()=>{last=0;if(document.hidden){if(drawRequest!==null)cancelAnimationFrame(drawRequest);drawRequest=null;}else requestDraw();});
 const crtToggle=$('crt');if(crtToggle){crtToggle.checked=crtOn();crtToggle.addEventListener('change',()=>{setCRT(crtToggle.checked);window.parent.postMessage({type:'ring-crt',on:crtOn()},'*');requestDraw();});}
-refreshSources();requestDraw();requestAnimationFrame(auditInBatches);
+wireEditor();refreshSources();requestDraw();requestAnimationFrame(auditInBatches);
 };
 
 })();
