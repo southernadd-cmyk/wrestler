@@ -22,6 +22,7 @@ function sampleWalkPath(a,k){
  const along=a.screenLengths[i]*t;
  return {x:p[0]+(q[0]-p[0])*t,y:p[1]+(q[1]-p[1])*t,travel:travel+along,
   face:Math.abs(q[0]-p[0])>1?(q[0]>p[0]?1:-1):a.face,
+  depthRatio:a.screenDepthRatios?.[i]??Math.abs(q[1]-p[1])/Math.max(1,a.lengths[i]),
   turnDistance:Math.min(turnIn?along:Infinity,turnOut?a.screenLengths[i]-along:Infinity)};
 }
 function gaitPhase(a){return ((a.gaitOffset||0)+(a.travel||0)/gaitStride(a.pose))*Math.PI*2;}
@@ -213,13 +214,14 @@ function move(side,x,y,pose='stand',duration=450,waypoints=[]){
  // Carry the phase of the last displayed gait across consecutive paths,
  // including a walk-to-run change. Standstill/gesture paths start fresh.
  a.gaitOffset=a.walk&&gaitPose(a.pose)&&gaitPose(pose)?((gaitPhase(a)/(Math.PI*2))%1+1)%1:0;
- a.turnDistance=Infinity;
+ a.turnDistance=Infinity;a.depthRatio=0;
  a.visible=true;a.fromX=a.x;a.fromY=a.y;a.tx=x;a.ty=y;a.start=now;a.duration=duration/Number($('speed').value);
  a.path=[[a.x,a.y],...waypoints,[x,y]].filter((p,i,all)=>i===0||p[0]!==all[i-1][0]||p[1]!==all[i-1][1]);
  a.lengths=a.path.slice(1).map((p,i)=>Math.hypot(p[0]-a.path[i][0],p[1]-a.path[i][1]));
  a.screenLengths=a.path.slice(1).map((p,i)=>{const v=point(...p),u=point(...a.path[i]);return Math.hypot(v[0]-u[0],v[1]-u[1]);});
+ a.screenDepthRatios=a.path.slice(1).map((p,i)=>{const v=point(...p),u=point(...a.path[i]);return Math.abs(v[1]-u[1])/Math.max(1e-6,a.screenLengths[i]);});
  a.turns=sharpTurns(a.path,a.lengths);
- a.distance=a.lengths.reduce((sum,n)=>sum+n,0);a.screenDistance=a.screenLengths.reduce((sum,n)=>sum+n,0);a.travel=0;a.walk=a.distance>12;a.pose=pose;
+ a.distance=a.lengths.reduce((sum,n)=>sum+n,0);a.screenDistance=a.screenLengths.reduce((sum,n)=>sum+n,0);a.travel=0;a.walk=a.screenDistance>=5;a.pose=pose;
 }
 let entranceCues={w:'normal',f:'normal'};
 // Keep ordinary silent entrances short. Stunts need readable beats even
@@ -1699,8 +1701,9 @@ function presentationPose(a,now){
  const fade=walking?Math.min(1,travel/6,Math.max(0,total-travel)/6,(a.turnDistance??Infinity)/5):0;
  const weight=fade*fade*(3-2*fade);
  const hit=Math.sin(Math.PI*k);
- const segment=a.path?.length>1?point(...a.path.at(-1)):null,start=a.path?.length>1?point(...a.path[0]):null;
- const depthRatio=segment&&start?Math.abs(segment[1]-start[1])/Math.max(1,Math.hypot(segment[0]-start[0],segment[1]-start[1])):0;
+ // The current segment, not the route's net direction, controls foot
+ // travel. A route around a corner can have very different local headings.
+ const depthRatio=walking?(a.depthRatio??0):0;
  let presentation=a.pose,heading=face;
  if(mode==='entrance'&&!skipEntrance){
   const entrant=world.w,meeting=entrant.visible?Math.max(0,Math.min(1,(now-entrant.start)/entrant.duration)):0;
