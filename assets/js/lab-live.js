@@ -1711,6 +1711,11 @@ function presentationPose(a,now){
   if(['w','f'].includes(a.side)&&['mic','contract','intro_card'].includes(M.entranceScripts?.[a.side]?.kind)&&k<.63)heading=1;
  if(a.side==='ref'){const giver=['w','f'].find(side=>{const e=world[side],q=M.entranceScripts?.[side];return e.visible&&q?.kind==='phone'&&q.ok!==false&&(now-e.start)/e.duration>=.82;});if(giver){heading=world[giver].x>=a.x?1:-1;presentation='offer';}}
  }
+ if(mode==='entrance'&&!skipEntrance&&['w','f'].includes(a.side)&&M.entranceScripts?.[a.side]?.kind==='phone'&&M.entranceScripts[a.side].ok!==false&&k>=.82&&k<.94){heading=world.ref.x>=a.x?1:-1;presentation='offer';}
+ if(championship&&['take','give'].includes(championship.stage)){
+  const side=championship.stage==='take'?championship.holder:championship.recipient;
+  if(a.side===side||a.side==='ref'){const target=a.side==='ref'?world[side]:world.ref;heading=target.x>=a.x?1:-1;presentation='offer';}
+ }
  let sk=rig.presentationFrame(x,y,presentation,heading,0,a.entranceTrack?a.entranceZ||0:a.pose==='top'?19:a.pose==='aerial'||a.pose==='dropkick'?Math.round(hit*14):0,{phase,weight,gesture:k,depthRatio},presentationStature(a));
  if((mode==='entrance'||mode==='live'||mode==='after'||mode==='result')&&visualCondition[a.side]&&['stand','guard','run'].includes(a.pose)){
   const r={...sk.r,angles:sk.r.angles.slice()};
