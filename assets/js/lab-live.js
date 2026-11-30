@@ -1644,7 +1644,16 @@ function presentationPose(a,now){
  const hit=Math.sin(Math.PI*k);
  const segment=a.path?.length>1?point(...a.path.at(-1)):null,start=a.path?.length>1?point(...a.path[0]):null;
  const depthRatio=segment&&start?Math.abs(segment[1]-start[1])/Math.max(1,Math.hypot(segment[0]-start[0],segment[1]-start[1])):0;
- let sk=rig.presentationFrame(x,y,a.pose,face,0,a.entranceTrack?a.entranceZ||0:a.pose==='top'?19:a.pose==='aerial'||a.pose==='dropkick'?Math.round(hit*14):0,{phase,weight,gesture:k,depthRatio},presentationStature(a));
+ let presentation=a.pose,heading=face;
+ if(mode==='entrance'&&!skipEntrance){
+  const entrant=world.w,meeting=entrant.visible?Math.max(0,Math.min(1,(now-entrant.start)/entrant.duration)):0;
+  if(meeting>=.80&&meeting<.96&&['w','f'].includes(a.side)){
+   const giver=['w','f'].find(side=>M.entranceScripts?.[side]?.kind==='letter');
+   if(giver){const receiver=giver==='w'?'f':'w';heading=world[a.side==='w'?'f':'w'].x>=a.x?1:-1;presentation=a.side===receiver&&meeting>=.86&&M.entranceScripts[giver].ok!==false?'propRead':'offer';}
+  }
+  if(a.side==='ref'){const giver=['w','f'].find(side=>{const e=world[side],q=M.entranceScripts?.[side];return e.visible&&q?.kind==='phone'&&q.ok!==false&&(now-e.start)/e.duration>=.86;});if(giver){heading=world[giver].x>=a.x?1:-1;presentation='offer';}}
+ }
+ let sk=rig.presentationFrame(x,y,presentation,heading,0,a.entranceTrack?a.entranceZ||0:a.pose==='top'?19:a.pose==='aerial'||a.pose==='dropkick'?Math.round(hit*14):0,{phase,weight,gesture:k,depthRatio},presentationStature(a));
  if((mode==='entrance'||mode==='live'||mode==='after'||mode==='result')&&visualCondition[a.side]&&['stand','guard','run'].includes(a.pose)){
   const r={...sk.r,angles:sk.r.angles.slice()};
   rig.fatiguePose(r,visualCondition[a.side],walking?.7:1,walking?phase:now*.006,walking);sk=rig.skeleton(r);
@@ -2066,6 +2075,8 @@ function paintHandheldEntrance(a,frame,q,p){
   const count=k==='masks'&&!ok?(p>.28?6:0):Math.min(6,Math.floor(Math.max(0,p-.30)*13));
   for(let i=0;i<count;i++){const [x,y]=point(184,155+i*35);if(k==='watering'){for(let j=0;j<3;j++)ellipse(x+j*3,y-12-j*2,1,1,'#8ac6d8');}else entranceObject(k,x,y-12,ok,p);}
   if(k==='stickers'&&!ok&&p>.48&&p<.74)label('BELEIVE',h.x,h.y-9,'#e9dbbc',5);
+ }else if(k==='diagram'&&!ok&&p>.23&&p<.58){
+  const [x,y]=point(484,78);rect(x-20,y-46,40,23,'#dad9c8');rect(x-18,y-44,36,19,'#7a9bc2');rect(x-18,y-34,36,9,'#bca478');ellipse(x+8,y-39,4,4,'#f1ce71');label('TENERIFE',x,y-27,'#505252',5);
  }else entranceObject(k,h.x,h.y,ok,p);
 }
 const costumeKinds=new Set(['chain','badger','coat','brown_trunks','hi_vis']);
