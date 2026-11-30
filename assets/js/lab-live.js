@@ -317,9 +317,15 @@ function entranceTrack(side,q){
  switch(k){
  case 'fire_doors':return [P(0,920,100),P(.25,798,113),P(.60,732,335),P(.83,695,383),finish];
  case 'crowd_entry':return [P(0,99,180,'kneel'),P(.18,99,180,'stand'),P(.36,181,210,ok?'aerial':'point',ok?14:0),P(.58,250,260),P(.84,302,388),finish];
- case 'rope_descent':case 'abseil':
-  return ok?path(P(.12,250,160,'grapple',75),P(.42,250,220,'grapple',40),P(.62,250,300,'kneel',0),P(.84,302,388)):path(P(.12,250,160,'grapple',75),P(.38,250,220,'grapple',50),P(.60,250,220,'grapple',50),P(.80,250,345,'kneel'),P(.91,302,388));
- case 'wall_bars':return ok?path(P(.12,250,113,'grapple',38),P(.63,250,330,'grapple',38),P(.79,290,388,'aerial',12)):path(P(.12,250,113,'grapple',38),P(.42,250,210,'grapple',38),P(.62,250,210,'point',38),P(.78,250,345,'kneel'),P(.9,302,388));
+ case 'rope_descent':
+  return ok?[P(0,223,345,'ropeMount',84),P(.16,223,345,'ropeSlide',76),P(.43,223,345,'ropeSlide',35),P(.57,223,345,'ropeSlide',7),P(.65,223,345,'climbLand',0),P(.74,249,365,'entranceRoll',0),P(.82,260,385,'stand'),steps,finish]:
+   [P(0,223,345,'ropeMount',84),P(.15,223,345,'ropeCheck',84),P(.28,223,345,'ropeCheck',84),P(.40,192,345,'stand',84),P(.63,253,345,'run',0),P(.82,250,405,'run'),steps,finish];
+ case 'abseil':
+  return ok?[P(0,222,342,'climbWave',79),P(.14,222,342,'climbWave',79),P(.36,222,342,'abseilStep',49),P(.56,222,342,'abseilStep',19),P(.67,222,342,'climbLand',0),P(.75,222,342,'wave'),P(.83,250,405),steps,finish]:
+   [P(0,222,342,'climbWave',79),P(.28,222,342,'abseilStep',40),P(.43,222,342,'climbStuck',40),P(.59,222,342,'climbStuck',40),P(.70,222,342,'ladderClimb',19),P(.79,222,342,'ladderClimb',0),P(.87,250,405),steps,finish];
+ case 'wall_bars':
+  return ok?[P(0,224,190,'wallReach',30),P(.18,224,215,'wallTraverse',30),P(.60,224,354,'wallTraverse',30),P(.72,264,383,'climbDrop',23),P(.80,290,388,'climbLand',0),P(.88,302,388),finish]:
+   [P(0,224,190,'wallReach',30),P(.36,224,265,'wallTraverse',30),P(.49,224,265,'climbStuck',30),P(.61,224,265,'climbStuck',30),P(.77,224,265,'ladderClimb',0),P(.84,250,405),steps,finish];
  case 'diagonal':return ok?path(P(.25,335,113),P(.68,250,345),steps):path(P(.25,335,113),P(.43,760,255,'point'),P(.60,760,255,'point'),P(.86,695,388));
  case 'bag':return [P(0,914,100),P(.3,798,113,ok?'stand':'point'),P(.55,732,240),P(.85,695,388),finish];
  case 'encore':return path(P(.14,484,113,'openhands'),P(.26,484,113,'kneel'),P(.40,484,29),P(.54,484,29,ok?'celebrate':'stand'),P(.66,250,113),P(.88,302,388));
@@ -411,7 +417,7 @@ function enterRing(side){
  escort(side);const q=M.entranceScripts?.[side];if(!skipEntrance)sfx.entrance(side,entranceMs()/Number($('speed').value),entranceCues[side]);
  const a=world[side];Object.assign(a,{x:484,y:29,tx:484,ty:29});
  move(side,side==='w'?356:613,side==='w'?345:220,'stand',entranceMs()-200,[[484,113],[250,113],[250,405],[302,388]]);
- if(q&&!skipEntrance){a.entranceTrack=entranceTrack(side,q);a.entranceZ=0;a.path=null;a.x=a.entranceTrack[0].x;a.y=a.entranceTrack[0].y;}
+ if(q&&!skipEntrance){a.entranceTrack=entranceTrack(side,q);a.entranceZ=a.entranceTrack[0].z;a.pose=a.entranceTrack[0].pose;a.path=null;a.x=a.entranceTrack[0].x;a.y=a.entranceTrack[0].y;}
 }
 function exitRing(side){for(const a of Object.values(cornerActors))if(a.teamSide===side&&!a.leaving)leaveCorner(a);const a=world[side];if(!a.visible||a.leaving)return;a.leaving=true;move(side,484,28,'stand',2200,[[302,388],[250,405],[250,113],[484,113]]);}
 function winner(){const actual=M.graph?.outcome?.winner;if(actual==='w'||actual==='f')return actual;if(M.outcome==='nc')return null;if(M.outcome==='double')return 'w';if(M.outcome==='dq')return 'f';return D.FINISHES[c.finish]?.win?'w':'f';}
@@ -1478,7 +1484,7 @@ function backdrop(now,mood=null,env=null){
  rect(233,2,14,28,'#0a0c12');rect(a[0]-4,30,b[0]-a[0]+8,4,v.trim);
  faceRect(410,50,560,142,'#59515a');worldLine(410,50,410,142,'#939099',2);worldLine(560,50,560,142,'#939099',2);
  label(v.venue,240,42,v.light,8);
- if(mode==='entrance'&&!skipEntrance){for(const side of ['w','f']){const a=world[side],q=M?.entranceScripts?.[side];if(!a.entranceTrack||!q)continue;const [x,y]=point(a.x,a.y);if(['abseil','rope_descent'].includes(q.kind)){line(x,5,x,y-(a.entranceZ||0)-15,'#bfb9a6',2);if(!q.ok&&a.entranceZ>10)entranceObject('ladder',x+12,y);}if(q.kind==='wall_bars'){for(let j=0;j<12;j++)line(x-13,30+j*8,x+13,30+j*8,'#a89270',2);}}}
+
  if(mode==='entrance'&&!skipEntrance&&['w','f'].some(side=>M?.entranceProps?.[side]?.kind==='carpet'&&world[side].visible)){faceRect(467,50,501,142,'#8b3944');faceRect(235,105,484,122,'#8b3944');faceRect(235,115,265,385,'#8b3944');}
  // Venue-specific seating retains the reach/heat/feud/slot attendance formula.
  audience.seats.forEach(({x,y},i)=>{
@@ -1579,7 +1585,7 @@ function presentationActorView(a,s,walking){
 }
 function presentationPose(a,now){
  const [x,y]=point(a.x,a.y),k=Math.max(0,Math.min(1,(now-a.start)/a.duration)),other=world[(a.teamSide||a.side)==='w'?'f':'w'];
- const transportPose=/Ride$|^transportPush$/.test(a.pose),walking=a.walk&&k<1&&(gaitPose(a.pose)||a.pose==='transportPush'),face=mode==='after'&&a.afterFace!=null?a.afterFace:(walking||transportPose)?a.face:a.incidentFace!=null?a.incidentFace:a.teamSide?(a.teamSide==='w'?1:-1):other.x>=a.x?1:-1;
+ const transportPose=/Ride$|^transportPush$|^climb|^rope|^abseil|^wall|^ladderClimb$|^entranceRoll$/.test(a.pose),walking=a.walk&&k<1&&(gaitPose(a.pose)||a.pose==='transportPush'),face=mode==='after'&&a.afterFace!=null?a.afterFace:(walking||transportPose)?a.face:a.incidentFace!=null?a.incidentFace:a.teamSide?(a.teamSide==='w'?1:-1):other.x>=a.x?1:-1;
  const total=a.screenDistance||0,travel=a.travel||0,phase=gaitPhase(a);
  const fade=walking?Math.min(1,travel/6,Math.max(0,total-travel)/6,(a.turnDistance??Infinity)/5):0;
  const weight=fade*fade*(3-2*fade);
@@ -1736,6 +1742,63 @@ const entranceGroups={jury:4,clay_belt:4,pawns:4,trainees:5,umbrella:1,stopwatch
 const transportKinds=new Set(['scooter','bmx','pallet','pony','litter']);
 // Screen-space transport stays on the floor, while the wrestler's rig is raised
 // to its seat/footboard. Park it at the actual dismount or breakdown location.
+const climbingKinds=new Set(['rope_descent','abseil','wall_bars']);
+function climbingState(a,now){
+ const q=M?.entranceScripts?.[a.side];
+ if(!q||!climbingKinds.has(q.kind)||mode!=='entrance'||skipEntrance||!a.visible||!a.entranceTrack)return null;
+ return {kind:q.kind,ok:q.ok!==false,p:Math.max(0,Math.min(1,(now-a.start)/a.duration))};
+}
+function paintClimbingScenery(a,q){
+ const {kind,ok,p}=q,wood='#a99270',steel='#aab5bd';
+ if(kind==='rope_descent'){
+  const [x,y]=point(223,345),top=y-84;
+  rect(x-25,top-7,50,8,'#5d5961');line(x-25,top-8,x+25,top-8,steel,2);
+  for(let i=-24;i<=24;i+=8)line(x+i,top-7,x+i,top-32,steel,2);
+  line(x-25,top-32,x+25,top-32,steel,2);
+  if(!ok){
+   const start=point(192,345,84),end=point(253,345);
+   for(let i=0;i<12;i++){const t=i/12,u=(i+1)/12,xx=start[0]+(end[0]-start[0])*t,yy=start[1]+(end[1]-start[1])*t;line(xx-5,yy, start[0]+(end[0]-start[0])*u+5,yy,wood,3);}
+   line(start[0]-8,start[1]-11,end[0]-8,end[1]-11,steel,2);
+   if(p<.40){const hand=point(223,345,84);line(hand[0]+10,hand[1]-30,hand[0]+16,hand[1]+6,'#c7bea9',2);}
+  }else if(p>.65)line(x,top-30,x,y-5,'#c7bea9',2);
+ }else if(kind==='abseil'){
+  const [x,y]=point(222,342),left=x-23,top=y-113;
+  rect(left,top,46,113,'#59616c');rect(left+2,top+2,42,109,'#687480');
+  for(let i=0;i<12;i++){const xx=left+5+(i*17)%34,yy=top+9+i*8;rect(xx,yy,5,3,['#baa86a','#93648b','#657f92','#b07a5d'][i%4]);}
+  rect(x-5,top-2,10,4,steel);
+  if(p>.79)line(x,top,x,y-4,'#d5c8ad',1);
+ }else{
+  // Fixed wall-bar panels follow the aisle; the apparatus never follows the wrestler.
+  for(let i=0;i<7;i++){
+   const [x,y]=point(224,190+i*27);const left=x-19,top=y-65;
+   rect(left,top,38,64,'#535760');line(left+2,top,left+2,y,wood,3);line(left+35,top,left+35,y,wood,3);
+   for(let j=0;j<7;j++)line(left+3,top+7+j*8,left+34,top+7+j*8,wood,2);
+  }
+  if(!ok){const [x,y]=point(224,265);line(x+12,y-65,x+12,y-20,'#ad7d6b',3);line(x+12,y-20,x+26,y-20,'#ad7d6b',3);}
+ }
+ if(!ok&&kind!=='rope_descent'){
+  const start=kind==='abseil'?.43:.49,finish=kind==='abseil'?.79:.77;
+  if(p>=start&&p<=finish+.05){
+   const [x,y]=point(kind==='abseil'?222:224,kind==='abseil'?342:265),height=kind==='abseil'?55:45;
+   const slide=Math.min(1,(p-start)/.10),xx=x+(1-slide)*24;
+   line(xx-9,y,xx-5,y-height,steel,2);line(xx+9,y,xx+5,y-height,steel,2);
+   for(let j=0;j<Math.floor(height/7);j++)line(xx-8+j*.4,y-5-j*7,xx+8-j*.4,y-5-j*7,steel,2);
+   const helper=rig.presentationFrame(x+20,y+3,p<start+.10?'transportPush':'point',-1,0,0,{phase:p*30,weight:p<start+.10?.7:0,gesture:p},.88);
+   rig.manager(helper,{...managerLook(a.side),base:'#74808a',portraitHead:null},{shadow:false});
+  }
+ }
+}
+function paintClimbingAttachment(frame,q){
+ const {kind,ok,p}=q;
+ if(kind==='rope_descent'&&ok&&p<.65){
+  const [x,y]=point(223,345,114),hand=frame.arms[1][2];line(x,y,hand.x,hand.y,'#d3c7b0',2);
+  line(hand.x,hand.y,frame.hip.x,frame.hip.y+3,'#b9ad94',2);
+ }else if(kind==='abseil'&&p<(ok?.67:.59)){
+  const [x,y]=point(222,342,113);line(x,y,frame.hip.x,frame.hip.y,'#d5c8ad',2);
+  line(frame.hip.x-5,frame.hip.y,frame.hip.x+5,frame.hip.y,'#283344',3);
+  line(frame.hip.x,frame.hip.y,frame.arms[1][2].x,frame.arms[1][2].y,'#d5c8ad',1);
+ }
+}
 function transportState(a,now){
  const q=M?.entranceScripts?.[a.side];if(!q||!transportKinds.has(q.kind)||mode!=='entrance'||skipEntrance||!a.visible)return null;
  const p=a.entranceTrack?Math.max(0,Math.min(1,(now-a.start)/a.duration)):1,k=q.kind,ok=q.ok!==false;
@@ -1858,6 +1921,7 @@ function actor(a,now,frame){
  return;
 }
  const transport=transportState(a,now);if(transport)paintTransport(a,transport,now);
+ const climbing=climbingState(a,now);if(climbing)paintClimbingAttachment(frame,climbing);
  paintMatchWrestler(frame,a.side,a.look,M?.[a.side]?.name||M?.[a.side]?.short||a.side,{talk:a.pose==='talk'||a.pose.startsWith('mic'),shadow:false});
  paintEntranceExtras(a,frame,now);paintActorBelt(a,frame);
 }
@@ -2090,7 +2154,7 @@ function draw(now){
  // remain logical 480x272. The transition inspector is unchanged.
  ctx.setTransform(canvas.width/W,0,0,canvas.height/H,0,0);
  const shake=impactShake(clock);if(shake[0]||shake[1]){ctx.fillStyle='#080e1e';ctx.fillRect(0,0,W,H);}ctx.save();ctx.translate(shake[0]+camera.x,shake[1]+camera.y);ctx.scale(camera.zoom,camera.zoom);
- backdrop(clock,mood,softenEnvironment(rig.environmentFrame(rigAnim,graphFrame,graphResolved,graphFrame?rig.hitStopTime(rigAnim,rigProgress(clock)):0)));paintBalcony(clock,false);paintStipObjects(clock,graphResolved,false);rig.paintImpactFX(fx,'mat');if(nearFlash)drawCrowdFlash(ctx,rect,nearFlash.spot,clock-nearFlash.at,reducedMotion());
+ backdrop(clock,mood,softenEnvironment(rig.environmentFrame(rigAnim,graphFrame,graphResolved,graphFrame?rig.hitStopTime(rigAnim,rigProgress(clock)):0)));for(const side of ['w','f']){const a=world[side],q=climbingState(a,clock);if(q)paintClimbingScenery(a,q);}paintBalcony(clock,false);paintStipObjects(clock,graphResolved,false);rig.paintImpactFX(fx,'mat');if(nearFlash)drawCrowdFlash(ctx,rect,nearFlash.spot,clock-nearFlash.at,reducedMotion());
  if(active&&!paused&&!waiting&&sfx.enabled)sfx.mixCrowd(crowdMix(audience,mood,clock),clock);
  const arr=Object.values(world).sort((a,b)=>a.y-b.y);
  const behind=a=>a.y<ring.t,inside=a=>a.y>=ring.t&&a.y<=ring.b+4&&a.x>=ring.l-8&&a.x<=ring.r+8;
