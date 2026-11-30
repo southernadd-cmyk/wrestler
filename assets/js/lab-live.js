@@ -2693,6 +2693,13 @@ function draw(now){
  ctx.setTransform(canvas.width/W,0,0,canvas.height/H,0,0);
  const shake=impactShake(clock);if(shake[0]||shake[1]){ctx.fillStyle='#080e1e';ctx.fillRect(0,0,W,H);}ctx.save();ctx.translate(shake[0]+camera.x,shake[1]+camera.y);ctx.scale(camera.zoom,camera.zoom);
  backdrop(clock,mood,softenEnvironment(rig.environmentFrame(rigAnim,graphFrame,graphResolved,graphFrame?rig.hitStopTime(rigAnim,rigProgress(clock)):0)));for(const side of ['w','f']){const a=world[side],q=climbingState(a,clock);if(q)paintClimbingScenery(a,q);}paintBalcony(clock,false);paintStipObjects(clock,graphResolved,false);rig.paintImpactFX(fx,'mat');if(nearFlash)drawCrowdFlash(ctx,rect,nearFlash.spot,clock-nearFlash.at,reducedMotion());
+ // Audio follows the same timeline sampled by the entrance renderer.
+ // The failed fire-door alarm carries into wrestling, including skipped
+ // entrances/restored matches, but ceases at the closing bell.
+ const soundSide=mode==='entrance'&&!skipEntrance?litEntrant:null,soundActor=soundSide&&world[soundSide],soundScript=soundSide&&M?.entranceScripts?.[soundSide];
+ const soundProgress=soundActor?Math.max(0,Math.min(1,(clock-soundActor.start)/Math.max(1,soundActor.duration))):0;
+ const alarm=['entrance','live'].includes(mode)&&['w','f'].some(side=>{const q=M?.entranceScripts?.[side],a=world[side];return q?.kind==='fire_doors'&&q.ok===false&&(mode==='live'||a.visible&&(skipEntrance||(clock-a.start)/Math.max(1,a.duration)>=.23));});
+ sfx.tickEntranceEffects({side:soundSide,script:soundScript,progress:soundProgress,alarm,clock,speed:Number($('speed').value),playing:active&&!paused&&!waiting&&!document.hidden});
  if(active&&!paused&&!waiting&&sfx.enabled)sfx.mixCrowd(crowdMix(audience,mood,clock),clock);
  const arr=Object.values(world).sort((a,b)=>a.y-b.y);
  const behind=a=>a.y<ring.t,inside=a=>a.y>=ring.t&&a.y<=ring.b+4&&a.x>=ring.l-8&&a.x<=ring.r+8;
@@ -2736,7 +2743,7 @@ function draw(now){
  const graphMoving=graphFrame&&clock<rigStart+rigDuration;
  const signalMoving=refSignal&&clock<refSignal.at+refSignal.span+(refSignal.escapeSpan||0);
  if(bellSignal&&clock-bellSignal.at>=950)bellSignal=null;
- if(active&&!paused&&!waiting&&(moving||graphMoving||signalMoving||bellSignal||nearFlash||cameraPulses.length>0||mood.wave>0||(graphFrame&&refTrack?.moving)||sfx.crowdActive))requestDraw();
+ if(active&&!paused&&!waiting&&(moving||graphMoving||signalMoving||bellSignal||nearFlash||cameraPulses.length>0||mood.wave>0||(graphFrame&&refTrack?.moving)||sfx.crowdActive||alarm&&sfx.enabled))requestDraw();
 }
 requestDraw();
 };
