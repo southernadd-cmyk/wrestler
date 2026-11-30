@@ -2,7 +2,7 @@
 // Presentation-only locomotion. Preserve every waypoint and its allotted
 // time; ease into/out of sharp turns instead of rounding through scenery.
 const gaitStride=pose=>pose==='run'?28:19;
-const gaitPose=pose=>['stand','run','guard','wave','chainCarry','badgerWaddle'].includes(pose);
+const gaitPose=pose=>['stand','run','guard','wave','chainCarry','badgerWaddle','propCarry','propHeavy','propShoulder','trainWalk','skipBounce'].includes(pose);
 function sharpTurns(path,lengths){
  return path.map((p,i)=>{
   if(i===0||i===path.length-1)return false;
@@ -327,14 +327,14 @@ function entranceTrack(side,q){
   return ok?[P(0,224,190,'wallReach',30),P(.18,224,215,'wallTraverse',30),P(.60,224,354,'wallTraverse',30),P(.72,264,383,'climbDrop',23),P(.80,290,388,'climbLand',0),P(.88,302,388),finish]:
    [P(0,224,190,'wallReach',30),P(.36,224,265,'wallTraverse',30),P(.49,224,265,'climbStuck',30),P(.61,224,265,'climbStuck',30),P(.77,224,265,'ladderClimb',0),P(.84,250,405),steps,finish];
  case 'diagonal':return ok?path(P(.25,335,113),P(.68,250,345),steps):path(P(.25,335,113),P(.43,760,255,'point'),P(.60,760,255,'point'),P(.86,695,388));
- case 'bag':return [P(0,914,100),P(.3,798,113,ok?'stand':'point'),P(.55,732,240),P(.85,695,388),finish];
+ case 'bag':return ok?[P(0,914,100,'propShoulder'),P(.3,798,113,'propShoulder'),P(.55,732,240,'propShoulder'),P(.85,695,388,'propCarry'),finish]:[P(0,914,100,'propShoulder'),P(.22,798,113,'point'),P(.42,798,113,'offer'),P(.55,798,113,'offer'),P(.85,695,388),finish];
  case 'encore':return path(P(.14,484,113,'openhands'),P(.26,484,113,'kneel'),P(.40,484,29),P(.54,484,29,ok?'celebrate':'stand'),P(.66,250,113),P(.88,302,388));
  case 'blackout':return ok?path(P(.12,484,113,'point'),P(.48,250,405,'run'),P(.66,...end,'stand'),P(.88,...end,'celebrate')):
   path(P(.12,484,113,'point'),P(.32,250,113,'run'),P(.47,302,388,'ropeCaught'),P(.67,302,388,'ropeCaught'),P(.81,330,373,'stand'),P(.9,...end,'stand'));
  case 'blackout_torch':return path(P(.12,484,113,'point'),P(.26,484,113,'openhands'),P(.48,250,113,'stand'),P(.7,250,355,'stand'),steps);
  case 'smoke':return ok?path(P(.16,484,113,'stand'),P(.30,484,113,'celebrate'),P(.52,250,113),P(.76,250,385),steps):
   path(P(.14,484,113,'stand'),P(.27,484,113,'smokeCough'),P(.41,484,65,'smokeCough'),P(.53,484,29,'stand'),P(.62,484,29,'stand'),P(.72,250,113,'run'),P(.86,302,388,'stand'));
- case 'statues':return path(P(.15,484,113),P(.30,484,113,'point'),P(.43,250,113),P(.60,250,113,'stand'),P(.72,250,300),P(.85,250,300,'wave'),steps);
+ case 'statues':return ok?path(P(.15,484,113),P(.30,484,113,'point'),P(.43,250,113),P(.60,250,113,'stand'),P(.72,250,300),P(.85,250,300,'wave'),steps):path(hall,aisle,P(.51,250,245,'stand'),P(.75,250,245,'stand'),P(.86,302,388));
  case 'handshakes':return path(hall,P(.3,250,113,'offer'),P(.42,200,200,'offer'),P(.55,200,270,'offer'),P(.70,200,330,ok?'wave':'openhands'),steps);
  case 'copy_walk':return path(P(.18,484,113,'taunt'),P(.4,250,113,'celebrate'),P(.65,250,310,ok?'taunt':'point'),steps);
  case 'phone_torches':return path(hall,aisle,P(.70,250,365,ok?'run':'kneel'),P(.87,302,388,ok?'aerial':'kneel',ok?23:0));
@@ -344,15 +344,34 @@ function entranceTrack(side,q){
  case 'pallet':return ok?path(P(.18,484,113,'palletRide',6),P(.36,250,113,'palletRide',6),P(.69,250,365,'palletRide',6),P(.78,250,385,'palletRide',6),P(.85,268,395,'stand'),steps):path(P(.18,484,113,'palletRide',6),P(.35,250,113,'palletRide',6),P(.62,250,405,'palletRide',6),P(.70,282,405,'down'),P(.78,268,405,'kneel'),P(.88,302,388,'stand'));
  case 'pony':return ok?path(P(.2,484,113,'ponyRide',12),P(.4,250,113,'ponyRide',12),P(.7,250,355,'ponyRide',12),P(.78,250,375,'ponyRide',12),P(.86,267,394,'stand'),steps):path(P(.18,484,113,'ponyRide',12),P(.36,250,113,'ponyRide',12),P(.52,220,245,'ponyRide',12),P(.66,220,245,'ponyRide',12),P(.76,244,255,'stand'),P(.88,302,388,'stand'));
  case 'litter':return ok?path(P(.2,484,113,'litterRide',17),P(.4,250,113,'litterRide',17),P(.7,250,370,'litterRide',17),P(.79,250,390,'litterRide',17),P(.85,267,395,'stand'),steps):path(P(.2,484,113,'litterRide',17),P(.4,250,113,'litterRide',17),P(.67,250,385,'litterRide',17),P(.76,250,385,'litterRide',3),P(.85,270,395,'stand'),steps);
- case 'bar_cart':return path(hall,aisle,P(.63,250,260,'offer'),P(.76,250,300,ok?'aerial':'point',ok?18:0),steps);
- case 'boxes':case 'banner':return path(P(.14,484,95,'run'),P(.25,484,113,ok?'aerial':'kneel',ok?8:0),P(.39,484,113,ok?'celebrate':'kneel'),P(.59,250,113),steps);
- case 'deckchair':return path(P(.12,484,95,'kneel'),P(.35,484,95,ok?'grapple':'kneel'),P(.56,250,113,ok?'stand':'kneel'),P(.8,250,405,ok?'stand':'kneel'),steps);
- case 'skip_rope':return path(hall,P(.35,250,113,'aerial',6),P(.55,250,250,ok?'aerial':'kneel',ok?7:0),P(.72,250,345,'aerial',6),steps);
- case 'scorecards':return path(hall,aisle,P(.64,250,350,'kneel'),P(.80,250,350,'down'),P(.92,302,388,'stand'));
- case 'spanner':case 'measure':case 'padlock':return path(hall,aisle,P(.61,250,350,'grapple'),P(.76,302,388,'kneel'),P(.9,302,388,ok?'point':'grapple'));
- case 'stone':case 'cushion':case 'notice':case 'timer':return path(hall,aisle,P(.64,250,350,'lift'),P(.81,302,388,ok?'offer':'kneel'),P(.93,302,388,'stand'));
- case 'bell_intro':case 'foghorn':case 'whistle':case 'bell':case 'flint':case 'clock':case 'static':case 'foam':case 'tellies':case 'ice':case 'inspection':case 'chair':case 'ladder':case 'diagram':case 'gavel':case 'clapper':
-  return path(P(.15,484,95,'grapple'),P(.35,484,95,ok?'celebrate':'point'),P(.54,250,113),P(.79,250,405),steps);
+ case 'bar_cart':return ok?path(P(.18,484,113,'transportPush'),P(.40,250,113,'transportPush'),P(.56,250,245,'offer'),P(.70,250,245,'aerial',18),P(.81,250,405),steps):path(P(.18,484,113,'transportPush'),P(.40,250,113,'transportPush'),P(.54,250,245,'transportPush'),P(.65,250,245,'chainTug'),P(.74,250,245,'offer'),steps);
+ case 'boxes':return ok?path(P(.14,484,75,'run'),P(.26,484,125,'run'),P(.42,250,113,'run'),floor,steps):path(P(.14,484,75,'run'),P(.26,484,112,'down'),P(.45,484,112,'kneel'),P(.60,484,112,'offer'),P(.73,250,113),steps);
+ case 'banner':return ok?path(P(.14,484,75,'run'),P(.26,484,125,'aerial',8),P(.43,250,113,'celebrate'),floor,steps):path(P(.14,484,75,'run'),P(.25,484,86,'chainTug'),P(.43,484,113,'kneel'),P(.58,250,113,'openhands'),floor,steps);
+ case 'deckchair':return ok?path(P(.12,484,95,'chairBound'),P(.36,484,95,'chairBound'),P(.49,484,95,'stand'),P(.63,250,113),floor,steps):path(P(.12,484,95,'chairBound'),P(.35,484,95,'chairBound'),P(.50,250,113,'chairBound',6),P(.76,250,405,'chairBound',6),P(.86,302,388,'stand'));
+ case 'skip_rope':return ok?path(P(.18,484,113,'skipBounce'),P(.40,250,113,'skipBounce'),P(.70,250,350,'skipBounce'),steps):path(P(.18,484,113,'skipBounce'),P(.40,250,113,'skipBounce'),P(.53,220,245,'skipBounce'),P(.64,220,245,'kneel'),P(.75,220,245,'offer'),steps);
+ case 'scorecards':return path(hall,aisle,P(.64,250,350,'kneel'),P(.77,250,350,'scoreBridge'),P(.86,250,350,ok?'propRead':'openhands'),steps);
+ case 'spanner':return ok?path(hall,aisle,P(.50,280,151,'propTwist'),P(.62,690,151,'propTwist'),P(.74,690,413,'propTwist'),P(.87,280,413,'propTwist')):path(hall,aisle,P(.60,280,413,'propTwist'),P(.74,280,413,'kneel'),P(.90,280,413,'propTwist'));
+ case 'measure':return ok?path(hall,aisle,P(.50,280,151,'propMeasure'),P(.61,690,151,'propMeasure'),P(.74,690,413,'propMeasure'),P(.88,280,413,'propMeasure')):path(hall,aisle,P(.55,280,151,'propMeasure'),P(.72,280,151,'point'),P(.88,280,151,'openhands'));
+ case 'padlock':return path(hall,aisle,P(.60,302,388,'kneel'),P(.75,302,388,'propTwist'),P(.90,302,388,ok?'raisehand':'offer'));
+ case 'stone':return path(P(.18,484,113,'propHeavy'),P(.40,250,113,'propHeavy'),P(.68,250,365,'propHeavy'),P(.81,280,388,'kneel'),P(.93,280,388,ok?'stand':'point'));
+ case 'cushion':{const [x,y]=side==='w'?[690,151]:[280,151];return path(hall,aisle,floor,P(.86,x,y,'offer'),P(.94,x,y,ok?'propPat':'openhands'));}
+ case 'notice':{const [x,y]=side==='w'?[690,151]:[280,151];return path(hall,aisle,P(.70,302,388),P(.84,x,y,'offer'),P(.94,x,y,ok?'seatedCrowd':'propSearch',ok?19:0));}
+ case 'timer':return path(hall,aisle,P(.64,250,350,'propCarry'),P(.78,280,388,'propTwist'),P(.90,280,388,ok?'offer':'point'));
+ case 'bell_intro':return path(P(.16,484,95,'stand'),P(.40,484,95,ok?'salute':'openhands'),P(.56,250,113),floor,steps);
+ case 'foghorn':return path(P(.16,484,95,'stand'),P(.30,484,95,ok?'taunt':'point'),P(.50,250,113),floor,steps);
+ case 'whistle':return ok?path(P(.18,484,113,'whistleCall'),P(.40,250,113,'trainWalk'),P(.70,250,370,'trainWalk'),steps):path(P(.20,484,95,'propListen'),P(.42,484,95,'openhands'),P(.58,250,113,'groupBow'),P(.78,250,350,'wave'),steps);
+ case 'bell':return path(P(.16,484,95,'raisehand'),P(.37,484,95,'raisehand'),P(.55,250,113,ok?'taunt':'point'),floor,steps);
+ case 'flint':return path(P(.16,484,95,'propTwist'),P(.40,484,95,ok?'raisehand':'propTwist'),P(.54,484,95,ok?'celebrate':'offer'),P(.70,250,113),steps);
+ case 'clock':return path(P(.15,484,95,'offer'),P(.28,484,95,'offer'),P(.48,484,95,ok?'stand':'propTwist'),P(.60,250,113),floor,steps);
+ case 'static':return path(P(.16,484,95,'offer'),P(.42,484,95,ok?'raisehand':'propSearch'),P(.57,250,113),floor,steps);
+ case 'foam':return path(P(.16,484,95,'propTwist'),P(.40,484,95,ok?'celebrate':'propRead'),P(.56,250,113,ok?'wave':'point'),floor,steps);
+ case 'tellies':return path(P(.18,484,95,'stand'),P(.35,484,113,ok?'taunt':'point'),P(.51,250,113),floor,steps);
+ case 'ice':return path(P(.14,484,95,'kneel'),P(.36,484,95,'propDip'),P(.48,484,95,ok?'raisehand':'offer'),P(.63,250,113),floor,steps);
+ case 'inspection':return path(P(.16,484,95,'separate'),P(.32,484,95,'separate'),P(.49,484,95,ok?'raisehand':'offer'),P(.64,250,113),floor,steps);
+ case 'chair':return path(P(.14,484,95,'seatedCrowd'),P(.43,484,95,'seatedCrowd'),P(.56,484,95,ok?'stand':'offer'),P(.69,250,113),steps);
+ case 'ladder':return path(hall,aisle,P(.53,250,245,'ladderClimb',12),P(.66,250,245,'propSpeak',22),P(.76,250,245,ok?'wave':'propSpeak'),steps);
+ case 'gavel':return path(P(.16,484,95,'raisehand'),P(.35,484,95,ok?'propTwist':'openhands'),P(.55,250,113),floor,steps);
+ case 'clapper':return path(P(.18,484,95,'offer'),P(.34,484,95,ok?'celebrate':'chainTug'),P(.47,484,95,ok?'wave':'offer'),P(.62,250,113),floor,steps);
  case 'sunrise':return ok?path(hall,aisle,P(.60,250,270),floor,steps):path(hall,P(.33,250,113,'point'),P(.45,250,113,'stand'),P(.61,250,260,'stand'),floor,steps);
  case 'projector':return ok?path(hall,aisle,P(.61,250,270,'stand'),floor,steps):path(hall,P(.36,250,113,'point'),P(.53,250,113,'openhands'),P(.71,250,345),steps);
  case 'stars':return ok?path(hall,aisle,P(.62,250,270,'wave'),floor,steps):path(hall,P(.38,250,113,'point'),P(.51,250,113,'openhands'),P(.73,250,345),steps);
@@ -360,9 +379,10 @@ function entranceTrack(side,q){
  case 'orange_torches':return path(hall,aisle,P(.61,250,270,ok?'wave':'point'),floor,steps);
  case 'fairy':return ok?path(P(.15,484,113,'run'),P(.34,250,113,'run'),P(.64,250,365,'run'),P(.79,302,388,'celebrate'),steps):path(P(.15,484,113,'run'),P(.36,250,113,'run'),P(.52,250,230,'point'),P(.75,250,375,'run'),steps);
  case 'silent_walk':case 'icecream':return path(hall,aisle,P(.60,250,270),floor,steps);
- case 'stopwatch':case 'count_steps':return ok?path(hall,aisle,floor,steps):path(P(.18,484,113),P(.34,250,113,'point'),P(.49,484,29),P(.65,250,113),steps);
+ case 'stopwatch':return ok?path(hall,aisle,floor,steps):/conga/.test(q.line||'')?path(hall,aisle,P(.52,250,245,'stand'),P(.65,250,245,'point'),floor,steps):path(hall,P(.30,250,113),P(.45,250,350,'propListen'),P(.57,484,29,'run'),P(.73,250,113,'run'),steps);
+ case 'count_steps':return ok?path(hall,aisle,P(.66,250,350,'stand'),steps):path(hall,aisle,P(.55,200,270,'propSearch'),P(.65,200,270,'point'),P(.80,250,405),steps);
  case 'compass':return ok?path(hall,aisle,floor,steps):path(P(.2,484,113),P(.4,760,255,'point'),P(.58,760,255,'point'),P(.86,695,388));
- case 'dog':return ok?path(hall,aisle,floor,steps):path(hall,aisle,P(.58,250,210,'point'),P(.72,250,210,'kneel'),steps);
+ case 'dog':return ok?path(hall,aisle,floor,steps):path(hall,aisle,P(.53,200,245,'point'),P(.70,200,245,'kneel'),floor,steps);
  case 'pigeon':return path(P(.15,484,113,'raisehand'),P(.29,484,113,'wave'),P(.54,250,113),steps);
  case 'double':return path(P(.20,484,29,'stand'),P(.38,484,113,'stand'),P(.58,250,113,ok?'wave':'point'),P(.80,250,405),steps);
  case 'jury':return path(hall,aisle,P(.55,250,245,'stand'),P(.70,250,345,ok?'taunt':'point'),steps);
@@ -395,6 +415,12 @@ function entranceTrack(side,q){
  case 'clipboard':return ok?path(hall,aisle,P(.51,220,210,'kneel'),P(.62,220,210,'propRead'),P(.82,302,388,'offer'),P(.92,302,388,'stand')):path(hall,aisle,P(.49,220,200,'propRead'),P(.63,220,285,'kneel'),P(.79,302,388,'propRead'),P(.92,302,388,'stand'));
  case 'flask':return path(hall,aisle,P(.62,250,350),P(.75,302,388,'seatedCrowd'),P(.85,302,388,'propDrink'),P(.94,302,388,'stand'));
  case 'stickers':case 'masks':case 'flapjacks':case 'watering':return path(hall,P(.32,250,113,'offer'),P(.48,200,200,'offer'),P(.60,200,270,ok?'offer':'openhands'),P(.75,200,330,ok?'offer':'wave'),steps);
+ case 'pencil':return path(P(.18,484,113,'propCarry'),P(.40,250,113,'propCarry'),P(.65,250,350,'propCarry'),P(.80,302,388,ok?'offer':'propMeasure'),P(.92,302,388,'stand'));
+ case 'globe':return path(P(.18,484,113,'propShoulder'),P(.40,250,113,'propShoulder'),P(.56,250,245,ok?'propShoulder':'propRead'),P(.72,200,270,ok?'wave':'offer'),floor,steps);
+ case 'scales':return path(hall,aisle,P(.53,250,245,'stand'),P(.70,250,245,ok?'celebrate':'kneel'),P(.83,250,405),steps);
+ case 'hod':return path(P(.18,484,113,'propShoulder'),P(.40,250,113,'propShoulder'),P(.68,250,350,'propShoulder'),P(.80,302,388,ok?'offer':'kneel'),P(.93,302,388,'stand'));
+ case 'flipchart':return path(hall,aisle,P(.65,250,350),P(.80,265,379,'offer'),P(.92,265,379,ok?'point':'propRead'));
+ case 'shirts':return path(hall,aisle,P(.52,200,240,'offer'),P(.68,200,270,ok?'offer':'openhands'),floor,steps);
  case 'carpet':return path(hall,aisle,P(.68,250,330,ok?'wave':'point'),floor,steps);
  default:return pause(['mic','witness','contract','notebook','intro_card'].includes(k)?'talk':ok?'offer':'point');
  }
@@ -1534,7 +1560,7 @@ function backdrop(now,mood=null,env=null){
  faceRect(410,50,560,142,'#59515a');worldLine(410,50,410,142,'#939099',2);worldLine(560,50,560,142,'#939099',2);
  label(v.venue,240,42,v.light,8);
 
- if(mode==='entrance'&&!skipEntrance&&['w','f'].some(side=>M?.entranceProps?.[side]?.kind==='carpet'&&world[side].visible)){faceRect(467,50,501,142,'#8b3944');faceRect(235,105,484,122,'#8b3944');faceRect(235,115,265,385,'#8b3944');}
+ if(mode==='entrance'&&!skipEntrance&&['w','f'].some(side=>M?.entranceProps?.[side]?.kind==='carpet'&&world[side].visible)){const short=['w','f'].some(side=>M?.entranceScripts?.[side]?.kind==='carpet'&&M.entranceScripts[side].ok===false&&world[side].visible);faceRect(467,50,501,142,'#8b3944');faceRect(235,105,484,122,'#8b3944');faceRect(235,115,265,short?290:385,'#8b3944');}
  // Venue-specific seating retains the reach/heat/feud/slot attendance formula.
  const entrant=mode==='entrance'&&litEntrant&&world[litEntrant],stunt=entrant&&M?.entranceScripts?.[litEntrant],progress=entrant?.entranceTrack?Math.max(0,Math.min(1,(now-entrant.start)/entrant.duration)):0;
  const evacuating=stunt?.kind==='smoke'&&stunt.ok===false&&!skipEntrance&&progress>.32&&progress<.65;
@@ -1754,6 +1780,7 @@ function entranceObject(k,x,y,ok=true,phase=0){
   sign(k==='jury'?'GUILTY':k==='scorecards'?(ok===false?'BUS 42':'9.5'):k==='notice'?'SEIZED':k==='hymn'?(ok===false?'104':'12'):k==='flipchart'?(ok===false?'QUIZ':'PLAN'):ok===false?'THANKS':'READY',k==='notice'?'#da6a61':paper);if(k==='flipchart'||k==='hymn'){line(x-5,y,x-8,y+10,metal,2);line(x+5,y,x+8,y+10,metal,2);}break;
  case 'stop_go':ellipse(x,y-7,7,7,ok===false?'#bd4149':phase<.35?'#bd4149':'#48905d');label(ok===false||phase<.35?'STOP':'GO',x,y-5,'#f5eee0',5);rect(x-1,y,2,12,metal);break;
  case 'clay_belt':rect(x-12,y-3,24,6,'#875c48');ellipse(x,y,5,5,gold);if(ok===false)line(x-1,y-5,x+1,y+5,dark,2);break;
+ case 'cushion':ellipse(x,y-2,8,4,'#583b55');ellipse(x,y-3,7,3,'#80536e');break;
  case 'stone':ellipse(x,y-7,9,9,'#74787d');ellipse(x-2,y-10,5,4,'#a1a2a0');break;
  case 'masks':case 'badger':ellipse(x,y-4,6,5,k==='badger'?'#dedede':'#ad3c4c');rect(x-4,y-6,8,3,dark);rect(x-3,y-5,2,1,paper);rect(x+1,y-5,2,1,paper);break;
  case 'stickers':case 'flapjacks':case 'shirts':rect(x-7,y-4,14,7,k==='flapjacks'?'#c18a55':paper);for(let i=0;i<3;i++)rect(x-5+i*4,y-4,3,3,k==='flapjacks'?'#99643e':'#7d5770');break;
@@ -2111,6 +2138,104 @@ function paintCostumeEntrance(a,frame,q,p){
   if(!ok&&p>.72&&p<.90){const [xx,yy]=point(302,388);rect(xx-6,yy-4,12,3,'#b8aa55');}
  }
 }
+const remainingKinds=new Set(['pencil','globe','scales','hod','flipchart','shirts','boxes','banner','bar_cart','deckchair','skip_rope','scorecards','spanner','measure','padlock','stone','cushion','notice','timer','bell_intro','foghorn','whistle','bell','flint','clock','static','foam','tellies','ice','inspection','chair','ladder','gavel','clapper','stopwatch','count_steps','bag','dog','pigeon','encore','handshakes']);
+function paintRemainingEntrance(a,frame,q,p){
+ const k=q.kind,ok=(M.entranceScripts?.[a.side]?.ok??q.ok)!==false,h=frame.arms[1][2],l=frame.arms[0][2],g=frame.ground;
+ const at=(kind,x,y,z=0)=>{const v=point(x,y,z);entranceObject(kind,...v,ok,p);};
+ const held=(kind=k)=>entranceObject(kind,h.x,h.y,ok,p);
+ const helper=(x,y,pose,face=1,scale=.85)=>{
+  const v=point(x,y),sk=rig.presentationFrame(...v,pose,face,0,0,{gesture:p,phase:p*30,weight:0},scale);
+  rig.manager(sk,{...managerLook(a.side),base:'#696b70',portraitHead:null},{shadow:false});return sk.arms[1][2];
+ };
+ const [cx,cy]=point(484,95),[sx,sy]=point(302,388);
+ const textSign=(x,y,words)=>{rect(x-12,y-9,24,10,'#eee2c6');label(words,x,y-2,'#33343b',5);};
+ if(k==='pencil'){
+  if(p<.79)held();
+  else {entranceObject('pencil',sx-14,sy+4,ok,p);if(!ok&&p<.94){line(h.x,h.y,sx+5,sy-18,'#d4c096',1);textSign(sx-22,sy+3,'GAP');}}
+  if(ok&&p>.4&&p<.6){const v=helper(184,210,'offer',1,.6);rect(v.x-2,v.y-3,4,4,'#e2dbcd');}
+ }else if(k==='globe'||k==='hod'){
+  const stop=k==='globe'?.63:.80,shoulder=frame.shoulder;
+  if(p<stop)entranceObject(k,shoulder.x+7,shoulder.y-2,ok,p);
+  else if(!ok&&k==='globe'&&p<.83){const v=helper(184,270,'offer',1,.6);entranceObject(k,v.x,v.y,false,p);rect(h.x-3,h.y-3,6,4,'#79a66b');}
+  else if(!ok&&k==='hod'&&p<.96){const v=helper(265,388,'kneel',1);entranceObject(k,sx-10,sy+2,false,p);for(let i=0;i<3;i++)rect(v.x+i*5,v.y+3,4,3,'#aa715d');}
+ }else if(k==='scales'){
+  const [x,y]=point(250,245);entranceObject(k,x,y,ok,p);rect(x-6,y-6,12,4,'#333941');
+  if(p>.47&&p<.75){const kg=a.look?.physique?.kg;label(ok?(Number.isFinite(kg)?String(Math.round(kg)):'KG'):p<.56?'0':'ERR',x,y-3,'#e1e5d5',5);}
+ }else if(k==='flipchart'){
+  const [x,y]=point(265,379);entranceObject(k,x,y,ok,p);
+  if(p<.78)rect(x-10,y-14,20,12,'#65636c');else textSign(x,y-3,ok?'PLAN':'QUIZ 9');
+ }else if(k==='shirts'){
+  const v=helper(185,220,'offer',1);entranceObject(k,v.x,v.y,ok,p);if(p>.47&&p<.75){textSign(v.x,v.y-8,ok?String(M?.[a.side]?.short||'').slice(0,6):'OTHER');if(ok)rect(h.x-3,h.y-3,6,3,'#c7c99a');}
+ }else if(k==='boxes'){
+  if(p<.24)entranceObject(k,cx,cy+3,ok,p);
+  else for(let i=0;i<9;i++){const t=Math.min(1,(p-.24)*4),x=cx+(i-4)*5*t,y=cy+5+(i%3)*4+t*4;rect(x-3,y-4,6,5,ok?'#ae895d':'#aa895c');if(!ok&&i%2===0){rect(x-2,y-5,4,6,'#b3c2ba');rect(x-1,y-3,2,3,'#dca456');}}
+ }else if(k==='banner'){
+  const u=helper(452,95,'raisehand',1),v=helper(516,95,'raisehand',-1);
+  if(p<.26||!ok){rect(Math.min(u.x,v.x),Math.min(u.y,v.y)-4,Math.abs(u.x-v.x)+2,14,'#d3bd8b');label('GO!',cx,Math.min(u.y,v.y)+5,'#645369',7);}
+  else if(p<.6){for(let i=0;i<12;i++){const t=(p-.26)/.34;rect(cx+(i-6)*6*t,cy-20+(i%4)*3+t*t*18,2,2,'#dcbf75');}}
+ }else if(k==='bar_cart'){
+  const v=p<.55?{x:g.x+10,y:g.y}: {x:point(250,245)[0]+10,y:point(250,245)[1]};
+  ctx.save();ctx.translate(v.x,v.y);if(!ok&&p>.54&&p<.74)ctx.rotate((p-.54)*Math.PI*8);entranceObject(k,0,0,ok,p);ctx.restore();
+  if(p>.50&&p<.75){const u=helper(184,245,'offer',1);rect(u.x-2,u.y-5,4,5,'#e8a65a');}
+ }else if(k==='deckchair'){
+  if(p<.48||!ok&&p<.87){entranceObject(k,g.x,g.y-2,ok,p);line(frame.hip.x-6,frame.hip.y,frame.hip.x+6,frame.hip.y,'#b69d79',2);
+   if(!ok&&p>.35){helper(a.x-28,a.y,'propHeavy',1);helper(a.x+28,a.y,'propHeavy',-1);}}
+ }else if(k==='skip_rope'){
+  if(ok||p<.54)entranceObject(k,(h.x+l.x)/2,Math.max(h.y,l.y),ok,p);
+  else if(p<.78)for(let i=0;i<11;i++){const [x,y]=point(188+i*5,245+i%4*7);rect(x,y,3,2,'#e8dcc2');}
+ }else if(k==='scorecards'){
+  for(let i=0;i<3;i++){const v=helper(183,318+i*28,'raisehand',1);if(p>.58)textSign(v.x,v.y,ok?['9','9','9.5'][i]:['6','7','BUS 42'][i]);}
+ }else if(k==='spanner'||k==='measure'||k==='padlock'){
+  if(k==='measure'&&p>.43){const next=p<.61?[690,151]:p<.74?[690,413]:p<.88?[280,413]:[280,151];const [x,y]=point(...next,7);line(h.x,h.y,x,y,'#dfb55b',1);}
+  else held();
+  if(!ok&&k==='spanner'&&p>.62){const u=point(280,413,21),v=point(690,413,21);line(...u,(u[0]+v[0])/2,(u[1]+v[1])/2+9,'#c6bbaf',2);line((u[0]+v[0])/2,(u[1]+v[1])/2+9,...v,'#c6bbaf',2);}
+  if(!ok&&k==='padlock'&&p>.70){const v=helper(250,388,'offer',1);line(v.x-4,v.y-5,v.x+4,v.y+4,'#a4abb0',2);line(v.x+4,v.y-5,v.x-4,v.y+4,'#a4abb0',2);}
+  if(!ok&&k==='measure'&&p>.72)helper(305,151,'separate',1);
+ }else if(k==='stone'||k==='timer'){
+  if(p<.78)entranceObject(k,(h.x+l.x)/2,(h.y+l.y)/2,ok,p);else at(k,280,388,5);
+  if(!ok&&k==='stone'&&p>.8){rect(sx-21,sy-4,13,5,'#b56853');line(sx-20,sy-4,sx-7,sy-9,'#aab3b7',2);}
+ }else if(k==='cushion'||k==='notice'){
+  if(p<.84)held();else{const v=point(a.side==='w'?687:280,156,k==='notice'&&ok?18:5);entranceObject(k,...v,ok,p);}
+ }else if(k==='clock'){
+  at(k,516,95);if(p<.48){rect(h.x-2,h.y-5,4,6,'#e1d7bf');if(!ok&&p>.28)textSign(cx+14,cy-18,'JAM');}
+ }else if(k==='static'||k==='foam'||k==='tellies'){
+  at(k,516,95);if(k==='static'&&p>.24&&p<.56&&ok)for(let i=0;i<5;i++)line(frame.head.x+(i-2)*2,frame.head.y-5,frame.head.x+(i-2)*3,frame.head.y-13,'#beb6a0',1);
+  if(k==='static'&&!ok&&p>.32&&p<.54)helper(540,95,'propTwist',-1);
+  if(k==='foam'&&ok&&p>.2&&p<.56)for(let i=0;i<6;i++)ellipse(cx+15+Math.sin(i*2)*3,cy-5-i*4,4,3,'#eee9dd');
+  if(k==='tellies'&&!ok&&p>.2&&p<.65){rect(cx+25,cy-7,7,5,'#467b59');rect(cx+28,cy-5,1,1,'#e9e5d5');}
+ }else if(k==='ice'){
+  at(k,484,95);if(p>.34&&p<.54){if(ok){for(let i=0;i<5;i++)rect(frame.head.x+(i-2)*3,frame.head.y+5+i%2*4,1,2,'#b8dce7');}else{const v=helper(520,95,'offer',-1);rect(v.x-2,v.y-7,4,9,'#c1c29e');}}
+ }else if(k==='inspection'){
+  if(p<.53){const v=helper(520,95,'offer',-1);if(!ok&&p>.3)rect(v.x-2,v.y-2,4,3,'#d6e5ce');}
+ }else if(k==='chair'||k==='ladder'){
+  if(k==='chair'&&p<.56)entranceObject(k,cx,cy,ok,p);
+  if(k==='chair'&&!ok&&p>.42&&p<.65)helper(516,95,'offer',-1);
+  if(k==='ladder'&&p>.39&&p<(ok?.78:.67)){at(k,250,245);}
+  if(k==='ladder'&&!ok&&p>.64&&p<.85){const v=helper(215,245,'propCarry',1);entranceObject(k,v.x,v.y+8,ok,p);}
+ }else if(k==='bell_intro'||k==='foghorn'||k==='bell'||k==='whistle'||k==='flint'||k==='gavel'||k==='clapper'){
+  if(k==='bell_intro'&&p<.45){const v=helper(516,95,'propTwist',-1);entranceObject('bell',v.x,v.y,ok,p);if(!ok)textSign(v.x,v.y-10,'DING');}
+  else if(k==='foghorn'&&p<.42){const v=helper(516,95,'propSpeak',-1);entranceObject('bugle',v.x,v.y,ok,p);if(ok)line(v.x-11,v.y-8,v.x-17,v.y-10,'#e1c57b');}
+  else if(k==='flint'&&p<.55){held();if(!ok&&p>.42){const v=helper(452,95,'offer',1);rect(v.x-1,v.y-4,3,5,'#c99459');}}
+  else if(k==='clapper'&&p<.49){const v=helper(516,95,'offer',-1);entranceObject(k,v.x,v.y,ok,p);if(!ok&&p>.28)line(v.x,v.y,h.x,h.y,'#c6ad8e',2);}
+  else if(k==='gavel'&&!ok&&p>.32&&p<.56){rect(cx+20+(p-.32)*50,cy-18+(p-.32)*55,6,3,'#68452e');}
+  else if(p<.66&&k!=='bell_intro'&&k!=='foghorn')held();
+ }else if(k==='stopwatch'||k==='count_steps'){
+  if(p<.92){const v=helper(184,245,'raisehand',1);const n=Math.round(p*(k==='count_steps'?38:/forty-two/.test(q.line||'')?42:41));textSign(v.x,v.y,ok?String(n):p>.55?'AGAIN':String(n+2));}
+  if(!ok&&/conga/.test(q.line||'')&&p>.45&&p<.66)for(let i=0;i<4;i++)helper(200+i*45,245,'congaDance',1);
+ }else if(k==='bag'){
+  if(p<.78)entranceObject(k,frame.shoulder.x+6,frame.shoulder.y+2,ok,p);
+  if(!ok&&p>.2&&p<.56){const v=helper(815,113,'offer',-1);textSign(v.x,v.y,'£6');}
+ }else if(k==='dog'){
+  const [x,y]=!ok&&p>.48?point(184,245):[g.x+12,g.y];if(!ok&&p>.48&&/rolls over/.test(q.line||'')){ctx.save();ctx.translate(x,y-4);ctx.rotate(Math.PI);entranceObject(k,0,0,ok,p);ctx.restore();}else entranceObject(k,x,y,ok,p);
+ }else if(k==='pigeon'){
+  if(p<.22)held();else if(p<.7){const t=(p-.22)/.48;entranceObject(k,cx+Math.sin(t*Math.PI*2)*38+t*(ok?100:48),cy-25-t*45,ok,p);}else if(!ok)entranceObject(k,290,15,false,p);
+ }else if(k==='encore'){
+  if(p>.24&&p<.56&&ok){for(let i=0;i<3;i++)helper(184,150+i*35,'clap',1);}
+ }else if(k==='handshakes'){
+  for(let i=0;i<4;i++)helper(183,180+i*48,'offer',1);
+  if(!ok&&p>.72)helper(260,345,'point',-1);
+ }
+}
 function paintEntranceExtras(a,frame,now){
  const prop=M?.entranceProps?.[a.side],script=M?.entranceScripts?.[a.side],q=prop||script;if(!q)return;
  const k=q.kind;if(transportKinds.has(k))return;const progress=Math.max(0,Math.min(1,(now-a.start)/Math.max(1,a.duration))),walking=mode==='entrance'&&!skipEntrance&&(a.walk||a.entranceTrack)&&progress<1;
@@ -2118,6 +2243,7 @@ function paintEntranceExtras(a,frame,now){
  if(costumeKinds.has(k)){paintCostumeEntrance(a,frame,q,progress);return;}
  if(handheldKinds.has(k)){paintHandheldEntrance(a,frame,q,progress);return;}
  if(stagedGroups.has(k)&&a.entranceTrack){paintGroupEntrance(a,frame,q,progress);return;}
+ if(remainingKinds.has(script?.kind||k)){paintRemainingEntrance(a,frame,script||q,progress);return;}
  const [x,y]=[frame.ground.x,frame.ground.y],hand=frame.arms[1][2];
  if(k==='fairy'){
   line(frame.hip.x,frame.hip.y,frame.shoulder.x,frame.shoulder.y,k==='hi_vis'?'#d3df50':k==='coat'?'#7c6d8a':'#344c59',9);
@@ -2149,13 +2275,13 @@ function paintEntranceExtras(a,frame,now){
 function paintPersistentEntranceProps(){
  if(!M)return;
  for(const side of ['w','f']){
-  const q=M.entranceProps?.[side];if(!q?.persist||q.kind==='badger'||(mode==='entrance'&&(!world[side].visible||world[side].walk)))continue;
+  const q=M.entranceProps?.[side];if(!q?.persist||q.kind==='badger'||(mode==='entrance'&&(!world[side].visible||world[side].walk||world[side].entranceTrack)))continue;
   if(q.kind==='pigeon'){entranceObject('pigeon',290,15,q.ok);continue;}
-  const p=side==='w'?point(265,379):point(710,311);
+  const p=['stone','timer'].includes(q.kind)?point(280,388,5):q.kind==='flipchart'?point(265,379):side==='w'?point(265,379):point(710,311);
   if(q.kind==='dog')entranceObject('dog',p[0]-12,p[1]+8,q.ok);
   else if(q.kind==='cushion'){const corner=side==='w'?point(687,156,5):point(280,156,5);ellipse(corner[0],corner[1],8,3,'#80536e');}
   else if(q.kind==='notice'){const corner=side==='w'?point(687,156,18):point(280,156,18);entranceObject('notice',corner[0],corner[1],q.ok);}
-  else entranceObject(q.kind,p[0],p[1],q.ok);
+  else entranceObject(q.kind,p[0],p[1],M.entranceScripts?.[side]?.ok??q.ok);
  }
 }
 // Draw real belt art at logical TV scale with a readable pixel-art fallback.
