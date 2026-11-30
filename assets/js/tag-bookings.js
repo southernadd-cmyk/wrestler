@@ -105,7 +105,8 @@
   if(b.active){if(b.active.cid!==id)throw Error('Complete the other tag match first.');b.active.engine=E.restore(b.active.engine);return b.active.engine;}
   const teams=[['a','aMembers'],['b','bMembers']].map(([key,members])=>({id:c[key],name:c[key+'Name'],members:c[members].map(id=>copy(C.worker(s,id)))}));
   const engine=E.create({cid:c.id,seed:c.seed,p:copy(s.promoters.find(p=>p.id===c.pid)),teams,finish:c.finish,minutes:c.minutes,slot:c.slot,
-   identity:copy(s.identity),plan:{game:'story',leash:'script',talk:'none'}});
+   // The same unagreed plan as a singles match: the starter's style, a free leash only if both partners have earned it.
+   identity:copy(s.identity),plan:G.defaultPlan(teams[0].members)});
   b.active={cid:id,engine};weekOf(s,b);G.save();return engine;
  }
  function settle(s,id){

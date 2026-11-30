@@ -56,3 +56,21 @@ function run(r,T){let n=0;while(!T.done&&n++<2000){r.OfficeTagMatch.next(T);if(T
  assert.ok(changed>0,'some tags bring in an opponent with a different weakness');
  console.log('PASS C2 story target follows each legal opponent ('+retargeted+' opponent tags, '+changed+' new targets)');
 }
+
+// C3: an unagreed tag match runs on the same default plan as a singles match.
+{
+ const leashFor=(kitEgo)=>{
+  const r=boot(),G=r.OfficeGame,B=r.OfficeTagBookings;
+  assert.equal(G.sign('kit'),null);assert.equal(G.sign('sol'),null);
+  for(const id of ['kit','sol']){const w=G.W(id);w.psych=80;w.ego=50;}
+  G.W('kit').ego=kitEgo;
+  const t=r.OfficeTagTeams.create(G.S,'kit','sol','Our Pair').team,o=B.offers(G.S,t.id)[0],c=B.book(G.S,o.key).booking;
+  G.endWeek();const T=B.start(G.S,c.id),starter=G.W(c.aMembers[0]);
+  assert.equal(T.M.planId,r.OfficeData.STYLE_PLAN[starter.style],'style plan follows the starting wrestler');
+  assert.deepEqual(JSON.parse(JSON.stringify(G.defaultPlan([starter]))).game,T.M.planId);
+  return T.M.leash;
+ };
+ assert.equal(leashFor(50),'free','two trusted veterans get a free leash, as a singles veteran would');
+ assert.equal(leashFor(90),'script','one big ego keeps the team on the script');
+ console.log('PASS C3 tag matches use the shared default plan: style from the starter, free leash only when both partners earn it');
+}

@@ -1332,7 +1332,7 @@ function prep(){
  const c=current();if(!c)return endNight();
  if(night.beta?.cid!==c.id)night.beta=null;
  const w=G.W(c.wid);
- night.plan=night.plan&&night.plan.cid===c.id?night.plan:{cid:c.id,game:D.STYLE_PLAN[w.style],leash:w.psych>=75&&w.ego<75?'free':'script',talk:'none',structureSelected:false};
+ night.plan=night.plan&&night.plan.cid===c.id?night.plan:{cid:c.id,...G.defaultPlan([w]),structureSelected:false};
  return showMeeting();
 }
 
