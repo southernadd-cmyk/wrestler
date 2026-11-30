@@ -200,11 +200,38 @@ function samplePortraitHair(data,skin){
  return {hair,confidence};
 
 }
+// Use the already background-masked head, not the lower clothing swatch.
+// Require hair-coloured strands on both sides connected to the crown;
+// a beard, short fringe or isolated shoulder pixel cannot qualify.
+function sampleHairLength(head,hair,skin){
+ if(!Array.isArray(head)||head.length!==HEAD_W*HEAD_H||!hair?.hair||hair.confidence!=='high'||!/^#[0-9a-f]{6}$/i.test(skin||''))return null;
+ const rgb=hex=>[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16));
+ const c=rgb(hair.hair),face=rgb(skin),dist=(a,b)=>Math.hypot(...a.map((v,i)=>v-b[i]));
+ const shades=[.65,.82,1,1.15,1.3].map(k=>c.map(v=>Math.min(255,v*k)));
+ const matching=(x,y)=>{
+  const v=head[y*HEAD_W+x];if(v<0||!Number.isFinite(v))return false;
+  const p=[v>>16&255,v>>8&255,v&255];
+  return dist(p,face)>38&&shades.some(col=>dist(p,col)<36);
+ };
+ const trace=(lo,hi)=>{
+  let first=-1,last=-1,rows=0,gap=0;
+  for(let y=7;y<HEAD_H-1;y++){
+   let n=0;for(let x=lo;x<=hi;x++)if(matching(x,y))n++;
+   if(n>=2){if(first<0)first=y;last=y;rows++;gap=0;}
+   else if(++gap>2){if(last>=0)break;gap=0;}
+  }
+  return {first,last,rows};
+ };
+ const left=trace(3,11),right=trace(24,32),bottom=Math.min(left.last,right.last);
+ if(bottom<31||left.first>14||right.first>14||left.rows<18||right.rows<18)return null;
+ return {length:Math.round(15+(bottom-31)*.8),lengthConfidence:'high'};
+}
 function samplePortrait(img,path){
  const c=document.createElement('canvas');c.width=72;c.height=90;const g=c.getContext('2d',{willReadFrequently:true});g.imageSmoothingEnabled=false;g.drawImage(img,0,0,72,90);
  const data=g.getImageData(0,0,72,90).data;
  const skin=sampleSkinPixels(data,path);
- return {skin,head:portraitHeadPixels(data,path),cloth:portraitCloth(data,skin),hair:samplePortraitHair(data,skin)};
+ const head=portraitHeadPixels(data,path),hair=samplePortraitHair(data,skin),length=sampleHairLength(head,hair,skin);
+ return {skin,head,cloth:portraitCloth(data,skin),hair:hair&&length?{...hair,...length}:hair};
 }
-root.OfficeRingPortraitSample={samplePortrait,sampleSkinPixels,portraitHeadPixels,portraitCloth,samplePortraitHair};
+root.OfficeRingPortraitSample={samplePortrait,sampleSkinPixels,portraitHeadPixels,portraitCloth,samplePortraitHair,sampleHairLength};
 })(typeof window!=='undefined'?window:globalThis);

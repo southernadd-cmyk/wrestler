@@ -174,6 +174,8 @@ function say(M,text,kind='play',opt={}){
  if(opt.lightingCue)line.lightingCue=opt.lightingCue;
  if(opt.ringCue)line.ringCue={...opt.ringCue};
  if(opt.promoCue)line.promoCue={...opt.promoCue};
+ if(opt.botchCue)line.botchCue={...opt.botchCue};
+ if(opt.balconyCue)line.balconyCue={...opt.balconyCue};
  if(kind==='bell'&&M.ringPlan?.bell)line.bellCue=M.ringPlan.bell;
  if(opt.actionId)line.actionId=opt.actionId;
  if(opt.textureId)line.textureId=opt.textureId;

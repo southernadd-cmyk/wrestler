@@ -370,8 +370,34 @@ function gearPlan(o){
 }
 // Derive the visual prop from the signed, already-resolved entrance story.
  // Legacy sheets use their recorded narration; no second random roll.
+ // A legacy sheet stores the exact resolved story, including every
+ // substitution of the wrestler's short name. Match the canonical
+ // catalogue at runtime (the room module loads after this script).
+ // Explicit signed flags remain authoritative; never roll again.
+ function authoredEntranceOutcome(o,side,line){
+  const room=root.OfficeRoom,name=o[side]?.short;
+  if(!room||typeof name!=='string'||!name||typeof line!=='string')return null;
+  const events=[...Object.values(room.DAFT||{}),...Object.values(room.DAFT_OWN||{}),...Object.values(room.DAFT_MORE||{}).flat()];
+  const results=new Set();
+  for(const event of events)for(const ok of [true,false]){
+   const template=ok?event?.yes:event?.no;
+   if(typeof template==='string'&&template.replaceAll('{W}',()=>name)===line)results.add(ok);
+  }
+  return results.size===1?[...results][0]:null;
+ }
+ function selectedEntranceStories(o){
+  const chosen={},flag=o.sheet?.flags?.entranceStunt;
+  if(typeof flag?.line==='string'&&['w','f'].includes(flag.side)){
+   chosen[flag.side]={line:flag.line,ok:typeof flag.ok==='boolean'?flag.ok:authoredEntranceOutcome(o,flag.side,flag.line)};
+  }
+  for(const line of o.sheet?.entrance||[]){
+   const matches=['w','f'].filter(side=>!chosen[side]&&authoredEntranceOutcome(o,side,line)!==null);
+   if(matches.length===1){const side=matches[0];chosen[side]={line,ok:authoredEntranceOutcome(o,side,line)};}
+  }
+  return chosen;
+ }
  function entrancePropPlan(o){
-  const result={},flag=o.sheet?.flags?.entranceStunt;
+  const result={},selected=selectedEntranceStories(o);
   const rules=[
    ['jury',/bingo jury|women from the bingo/],['clock',/clocking-in machine/],
    ['cards',/cue cards/],['clay_belt',/pottery class/],['bar_cart',/tiny bar|wheels the bar/],
@@ -397,7 +423,7 @@ function gearPlan(o){
    ['coat',/pinstripe coat|turn the coat inside out/],['skip_rope',/skips (?:rope|down the aisle)/],
    ['scorecards',/scorecards read|front row holds up nine/],['clipboard',/clipboard/],
    ['fairy',/fairy-light jacket|jacket of cyan fairy lights/],['timer',/sand timer/],['contract',/clause fourteen/],
-   ['gavel',/“All rise”/],['hod',/old hod|walks out with the hod/],['notebook',/little black notebook/],
+   ['gavel',/“All rise”/],['hod',/old hod|walks out with the hod/],['notebook',/(?:little|small) black notebook/],
    ['stop_go',/stop-go board/],['flipchart',/flipchart/],['bugle',/Legion bugler/],
    ['carpet',/red carpet/],['crier',/town crier/],['chair',/folding chair/],
    ['ice',/bucket of ice/],['bmx',/nephew’s BMX/],['badger',/leisure centre badger/],
@@ -418,18 +444,18 @@ function gearPlan(o){
    const persist=kind==='dog'?/sits at ringside/.test(line):kind==='pigeon'?/lighting rig/.test(line):['stone','flipchart','timer','cushion'].includes(kind)||kind==='notice'&&!failed||kind==='badger'&&/stuck/.test(line);
    result[side]={kind,ok:ok??null,persist:!!persist,line};
   };
-  if(flag?.line&&['w','f'].includes(flag.side))classify(flag.line,flag.side,flag.ok);
-  for(const line of o.sheet?.entrance||[]){const side=['w','f'].find(s=>line.startsWith(o[s].short+' '));if(side&&!result[side])classify(line,side,null);}
+  for(const [side,story] of Object.entries(selected))classify(story.line,side,story.ok);
+  for(const line of o.sheet?.entrance||[]){const side=['w','f'].find(s=>line.startsWith(o[s].short+' '));if(side&&!selected[side]&&!result[side])classify(line,side,null);}
   return result;
  }
 // Choreography is derived from the signed story, never rerolled.
 function entranceScriptPlan(o,props){
- const result={},flag=o.sheet?.flags?.entranceStunt;
+ const result={},selected=selectedEntranceStories(o);
  const special=[
   ['fire_doors',/fire doors as every car|walks in through the fire doors/],
   ['rope_descent',/slides down the PE climbing rope|swings a leg over the balcony rail/],
   ['sunrise',/caretaker eases the lights up|dimmer goes straight to full/],
-  ['encore',/enters, bows(?: grandly)? and exits/],
+  ['encore',/enters, bows(?: grandly)?,? and exits/],
   ['bell_intro',/steps through the curtain.*(?:ring of the bell|rings the bell)/],
   ['phone_torches',/sky of phone torches|calls for phone torches/],
   ['copy_walk',/perfect copy of the opponent’s entrance|copies the opponent’s entrance/],
@@ -442,7 +468,10 @@ function entranceScriptPlan(o,props){
   ['count_steps',/counts each step|thirty-eight counted steps/],
   ['stars',/colander stars/],['abseil',/climbing wall/],
   ['statues',/freezes every ten steps|freezes mid-aisle/],
+  ['blackout_torch',/clicks their fingers\. Off go the lights/],
   ['blackout',/hall plunged into darkness|clicks their fingers and the hall goes black/],
+  ['smoke',/emerges through a wall of smoke/],
+  ['brown_trunks',/comes out in the brown trunks/],
   ['handshakes',/shakes hands with the (?:entire )?front row/],
   ['icecream',/ice cream van parked|enters to the van’s chime/],
   ['crowd_entry',/stands up in row F|goes to stand up from row F/]
@@ -451,10 +480,18 @@ function entranceScriptPlan(o,props){
   const rule=special.find(([,re])=>re.test(line)),prop=props[side];
   if(!rule&&prop?.line!==line)return;
   const failed=ok===false||ok==null&&/turns out|instead|nothing|stuck|wrong|fails|will not|does not|goes off|comes off|snaps|jams|mishears|stalls|nobody calls|cannot|halfway.*(?:locks|stops)|flickers/.test(line);
-  result[side]={kind:rule?.[0]||prop.kind,ok:ok??!failed,line};
+  const kind=rule?.[0]||prop.kind;
+  // Older sheets can lack the explicit success flag; these lighting
+  // failure stories have unambiguous authored wording.
+  const lightingFailure=kind==='blackout_torch'||kind==='smoke'&&/fire alarm/.test(line)||kind==='blackout'&&/come back on early/.test(line)||kind==='sunrise'&&/dimmer goes straight to full/.test(line)||kind==='projector'&&/road-safety cartoon/.test(line)||kind==='stars'&&/lamp tips over/.test(line)||kind==='orange_torches'&&/batteries die/.test(line)||kind==='beat_lights'&&/flickering lights/.test(line)||kind==='fairy'&&/only one sleeve/i.test(line);
+  const costumeFailure=kind==='chain'&&/catches on the curtain rail/.test(line)||kind==='brown_trunks'&&/not been kind to the elastic/.test(line)||kind==='coat'&&/one sleeve sticks/i.test(line)||kind==='badger'&&/is stuck/.test(line)||kind==='hi_vis'&&/tripping/.test(line);
+  const costumeSuccess=kind==='chain'&&/does nothing with it/.test(line);
+  const handheldFailure=kind==='mic'&&/microphone was off/.test(line)||kind==='letter'&&/raffle bucket/.test(line)||kind==='phone'&&/keeps ringing/.test(line)||kind==='deck'&&/pockets the lot/.test(line)||kind==='script'&&/laminated/.test(line)||kind==='contract'&&/bouncy-castle/.test(line)||kind==='intro_card'&&/do not read this line aloud/.test(line)||kind==='clipboard'&&/eleven hazards/.test(line)||kind==='masks'&&/first four seconds/.test(line)||kind==='stickers'&&/Beleive/.test(line)||kind==='flapjacks'&&/rock hard/.test(line)||kind==='watering'&&/not pleased/.test(line)||kind==='flask'&&/It is soup/.test(line);
+  const handheldSuccess=kind==='intro_card'&&/every figure exact/.test(line);
+  result[side]={kind,ok:ok??(costumeSuccess||handheldSuccess||!(failed||lightingFailure||costumeFailure||handheldFailure||kind==='diagram'&&/holiday photos/.test(line))),line};
  };
- if(flag?.line&&['w','f'].includes(flag.side))read(flag.side,flag.line,flag.ok);
- for(const line of o.sheet?.entrance||[]){const side=['w','f'].find(s=>line.startsWith(o[s].short+' '));if(side&&!result[side])read(side,line,null);}
+ for(const [side,story] of Object.entries(selected))read(side,story.line,story.ok);
+ for(const line of o.sheet?.entrance||[]){const side=['w','f'].find(s=>line.startsWith(o[s].short+' '));if(side&&!selected[side]&&!result[side])read(side,line,null);}
  return result;
 }
 // Existing fatigue and crowd changes are already settled by the promo engine.
@@ -1247,7 +1284,7 @@ function spot(M,big,forced){
  if(M.r()<botchP){
   attempt.outcome='botched';M.botches++;M.bonus-=big?30:20;
   lift(M,-(big?9:6));mark(M,'botch',yours);
-  say(M,`${chosen.move.charAt(0).toUpperCase()+chosen.move.slice(1)}… and it’s gone wrong. That looked nasty.`,'bad',{big:true});
+  say(M,`${chosen.move.charAt(0).toUpperCase()+chosen.move.slice(1)}… and it’s gone wrong. That looked nasty.`,'bad',{big:true,botchCue:{id:chosen.id,side,outside}});
   const hurtYours=yours?M.r()<.55:M.r()<.45;
   const injP=(.1+(100-A.safe)/350)*(big?1.4:1);
   if(M.r()<injP){
@@ -1273,13 +1310,13 @@ function dive(M){
  // A special balcony stunt is not ordinary graph wrestling. It cannot
  // override a Safe layout, even when an old match flag requests one.
  if(M.planId==='safe')return;
- say(M,`${M.w.short} drives ${M.f.short} through the ropes. They spill towards the aisle, well away from the ring.`,'play',{pause:1});
- say(M,`${M.w.short} is climbing… not the turnbuckle. The balcony.`,'play',{pause:2,big:true});
+ say(M,`${M.w.short} drives ${M.f.short} through the ropes. They spill towards the aisle, well away from the ring.`,'play',{pause:1,balconyCue:{phase:'approach',side:'w'}});
+ say(M,`${M.w.short} is climbing… not the turnbuckle. The balcony.`,'play',{pause:2,big:true,balconyCue:{phase:'climb',side:'w'}});
  const botchP=(.12+(100-M.w.safe)*.004)*M.riskMul;
  M.spots++;
- if(M.r()<botchP){M.botches++;M.bonus-=35;lift(M,-4);mark(M,'botch',1);say(M,`${M.w.short} jumps… and comes up short. The front row scatters.`,'bad',{big:true});
+ if(M.r()<botchP){M.botches++;M.bonus-=35;lift(M,-4);mark(M,'botch',1);say(M,`${M.w.short} jumps… and comes up short. The front row scatters.`,'bad',{big:true,botchCue:{id:'balcony',side:'w',outside:true},balconyCue:{phase:'botched',side:'w'}});
   if(!M.injury&&M.r()<.55){M.injury=2+(M.r()<.4?1:0);M.injuryPart=rnd(M,PARTS);decide(M,'injury');}}
- else{M.spotHits++;M.bonus+=30;lift(M,16);mark(M,'big',1);M.adj.heat+=4;say(M,`${M.w.short} FLIES off the balcony and wipes out ${M.f.short}! Phones are out everywhere!`,'crowd',{big:true});}
+ else{M.spotHits++;M.bonus+=30;lift(M,16);mark(M,'big',1);M.adj.heat+=4;say(M,`${M.w.short} FLIES off the balcony and wipes out ${M.f.short}! Phones are out everywhere!`,'crowd',{big:true,balconyCue:{phase:'landed',side:'w'}});}
  Psy.get(M).position='outside';Psy.get(M).down=null;Graph.resetPhysical(M,'floor');
 }
 function nearfall(M){
@@ -2151,7 +2188,12 @@ function phaseName(M){return M.stage==='entrance'?'Entrances':M.stage==='live'?M
 
 root.OfficeMatch={create,next,lift,call,canCall,bigSpotPriority,bigSpotDeadline,bigSpotWeight,livePsychology,liveObedienceDelta,resolve,CALLS,FINISH_ROUTES,FINISH_ROUTE_COUNT,STIP_FINISH_ROUTES,finishRoutesFor,totalFinishRouteCount,liveStars,starText,fmt,phaseName,PHASES,_stars:stars,_starParts:starParts,_construction:constructionOf,_earnedPlanQuality:earnedPlanQuality,GRAPH:Graph,scout:Graph.scout,structureReport:M=>root.OfficeSheets?.DIRECTOR?.report(M)||null,structureAssessment,note:(M,line,who)=>say(M,line,'story',who?{who}:{}),restore(M){M.r=mulberry(M.rState??M.o.seed);
  M.gearPlan??=gearPlan(M.o);M.ringPlan??=ringPlan(M.o);M.lightingPlan??=lightingPlan(M.o);
- M.entranceProps??=entrancePropPlan(M.o);M.entranceScripts??=entranceScriptPlan(M.o,M.entranceProps);M.promoContract??=promoContractPlan(M.o);
+ // Rebuild derived entrance plans from the immutable signed sheet.
+ // Old checkpoints may already contain the obsolete guessed outcome.
+ // This changes presentation only, not RNG, match progress or decisions.
+ if(M.o?.sheet&&root.OfficeRoom){M.entranceProps=entrancePropPlan(M.o);M.entranceScripts=entranceScriptPlan(M.o,M.entranceProps);}
+ else{M.entranceProps??=entrancePropPlan(M.o);M.entranceScripts??=entranceScriptPlan(M.o,M.entranceProps);}
+ M.promoContract??=promoContractPlan(M.o);
  // Reconnect the outstanding layout call to its ledger entry after JSON restoration.
  if(M.layoutReturn){const q=M.layoutReturn;const linked=M.ringsideEvidence?.findLast(e=>e.id==='sheet'&&e.at===q.at&&e.from===q.from);if(linked)M.layoutReturn=linked;else{(M.ringsideEvidence??=[]).push(q);}}
  if(root.OfficeSheets?.DIRECTOR?.active(M)&&!M.structureSpoken){

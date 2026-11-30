@@ -9,7 +9,7 @@
  const period=n=>'S'+(Math.floor((n-1)/16)+1)+' W'+((n-1)%16+1);
  const money=n=>'£'+n;
  const $=id=>document.getElementById(id);
- const corner={w:{ring:[115,186],apron:[96,195],inside:[170,156]},f:{ring:[357,88],apron:[377,82],inside:[302,140]}};
+ const corner={w:{ring:[118,186],apron:[99,195],inside:[170,156]},f:{ring:[344,88],apron:[364,82],inside:[302,140]}};
  let session=null;
  function bookingPanel(s,id){
   const fixtures=(s.tagBookings?.fixtures||[]).filter(c=>c.a===id&&c.status==='signed');
@@ -102,19 +102,34 @@
    const n=root.OfficeMatch.GRAPH.A[e.id];if(!n)return null;
    const lead=['w','f'].includes(e.preControl)?e.preControl:e.control==='f'?'f':'w';
    const ids={a:e.participants[lead],d:e.participants[lead==='w'?'f':'w']},anim=s.rig.build(s.previous,n,lead);if(!anim)return null;
-   const prev={a:s.actors[ids.a].pose,d:s.actors[ids.d].pose,contact:'',strength:0};
+   let prev={a:s.actors[ids.a].pose,d:s.actors[ids.d].pose,contact:'',strength:0};
+   const held=s.held;
+   if(held&&held.ids.a===ids.a&&held.ids.d===ids.d)prev={...held.frame,a:prev.a,d:prev.d};
+   else if(held&&held.ids.a===ids.d&&held.ids.d===ids.a)prev={...held.frame,a:prev.a,d:prev.d,owner:held.frame.owner==='d'?'a':'d'};
+   s.held=null;
    s.rig.handoverStart(anim,prev,false);s.rig.outsideChoreo(anim,e,lead);s.rig.topChoreo(anim,e,lead);
-   anim.statures={a:s.actors[ids.a].look.physique?.stature,d:s.actors[ids.d].look.physique?.stature};
+   s.rig.stageRingExchange(anim,e.seq||0);
+   const a=s.actors[ids.a].look,d=s.actors[ids.d].look;
+   anim.statures={a:a.physique?.stature,d:d.physique?.stature};
+   anim.bodyMasses={a:a.physique?.kg,d:d.physique?.kg};
+   anim.motions={a:a.motion,d:d.motion};
+   const width=l=>l.physique?(l.physique.shoulder+l.physique.hip)/2:undefined;
+   anim.bodyWidths={a:width(a),d:width(d)};
+   const condition=id=>{const p=s.T.people[id];return {stamina:p.stamina,damage:p.graph?.damage,hurt:!!p.injury,part:p.injuryPart};};
+   anim.condition={a:condition(ids.a),d:condition(ids.d)};
    anim.impacts=s.rig.impactCues(anim,n,e);s.previous=n;
    return {kind:'graph',event:e,anim,ids,duration:anim.duration};
   }
-  if(e.id==='tag_approach'||e.id==='tag_contact')return {kind:e.id,event:e,duration:e.id==='tag_contact'?1700:1400,from:copyPoses(s)};
+  if(e.id==='tag_approach'||e.id==='tag_contact'){
+   s.previous=null;s.held=null;
+   return {kind:e.id,event:e,duration:e.id==='tag_contact'?1900:1400,from:copyPoses(s)};
+  }
   return null;
  }
  function copyPoses(s){return Object.fromEntries(Object.entries(s.actors).map(([id,a])=>[id,JSON.parse(JSON.stringify(a.pose))]));}
  function nextUnit(){
   const s=session;if(!s||s.paused)return false;
-  while(s.queue.length){const item=s.queue.shift(),unit=item.kind==='event'?unitFor(s,item.event):item;if(unit){s.clip=unit;s.elapsed=0;controls();return true;}}
+  while(s.queue.length){const item=s.queue.shift(),unit=item.kind==='event'?unitFor(s,item.event):item.kind==='finish_pending'?finishUnit(s):item;if(unit){s.clip=unit;s.elapsed=0;controls();return true;}}
   s.displayLegal={...s.T.legal};controls();
   if(s.T.done){complete();return false;}
   if(s.T.M.decision){decision();return false;}
@@ -123,7 +138,7 @@
   $('tag-phase').textContent=f.kind==='entrance'?'Team entrances':f.kind==='tag_approach'?'Looking for the tag':f.kind==='tag_contact'?'A legal tag':root.OfficeMatch.phaseName(s.T.M);
   if(f.kind==='entrance')s.queue.push({kind:'entrance',duration:4400,from:copyPoses(s)});
   else for(const event of f.events)s.queue.push({kind:'event',event});
-  if(f.kind==='finish')s.queue.push(finishUnit(s));
+  if(f.kind==='finish')s.queue.push({kind:'finish_pending'});
   if(!s.queue.length)s.queue.push({kind:'hold',duration:Math.max(350,Math.min(1700,f.lines.length*400))});
   return nextUnit();
  }
@@ -147,51 +162,83 @@
    $('tag-phase').textContent='Full time';$('tag-decision').replaceChildren();root.OfficeUI.refreshChrome();controls();drawOnce();
   }catch(error){s.paused=true;$('tag-decision').innerHTML='<p role="alert">'+esc(error.message)+' The result has not been paid. Return to the tag screen and resume to retry.</p>';controls();}
  }
- function pose(s,id,xy,name='stand',face=null,step=0){const a=s.actors[id];return s.rig.presentationFrame(...xy,name,face??(a.side==='w'?1:-1),step,0,null,a.look.physique?.stature);}
+ function pose(s,id,xy,name='stand',face=null,step=0,gait=null){const a=s.actors[id];return s.rig.presentationFrame(...xy,name,face??(a.side==='w'?1:-1),step,0,gait?{...gait,motion:a.look.motion,kg:a.look.physique?.kg}:null,a.look.physique?.stature);}
  const blend=(a,b,t)=>[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t];
  const xy=r=>[240+r.x,146+r.y];
+ const smooth=t=>{t=Math.max(0,Math.min(1,t));return t*t*(3-2*t);};
+ function travelPose(s,id,from,to,t,face,name='run'){
+  const u=smooth(t),distance=Math.hypot(to[0]-from[0],to[1]-from[1]);
+  const motion=s.actors[id].look.motion,stride=root.OfficeRingLabShared.motionStride(name==='run',motion);
+  const weight=smooth(Math.min(1,distance*u/5,distance*(1-u)/5));
+  return pose(s,id,blend(from,to,u),name,face,0,{phase:distance*u/stride*Math.PI*2,weight,depthRatio:distance?Math.abs(to[1]-from[1])/distance:0,direction:(to[0]-from[0])*face<0?-1:1});
+ }
+ function blendPose(s,id,from,to,t){return s.rig.bridgePose(from.r,to.r,smooth(t));}
  function drawOnce(){
   const s=session;if(!s||!s.canvas.isConnected)return;
   const r=s.rig,c=s.clip,t=c?Math.min(1,s.elapsed/c.duration):1,poses={};
   for(const [id,a] of Object.entries(s.actors))poses[id]=r.skeleton(a.pose);
-  let resolved=null,pin=null;
+  let resolved=null,pin=null,environment=null;
   if(c?.anim){const f=r.at(c.anim,r.hitStopTime(c.anim,t));resolved=r.resolveFrame(f,c.anim.desc.clip);poses[c.ids.a]=resolved.a;poses[c.ids.d]=resolved.d;
+   environment=r.environmentFrame(c.anim,f,resolved,r.hitStopTime(c.anim,t));
+   if(t>=1&&c.kind==='graph')s.held={ids:{...c.ids},frame:f};
    if(c.kind==='finish_pin')pin={victim:resolved.d,count:Math.max(1,Math.min(3,Math.floor(t*4))),slap:(t*4)%1};
    else if(c.anim.officiating?.kind==='pin'&&t>.35&&t<.73)pin={victim:resolved.d,count:t>.54?2:1,slap:(t*6)%1};
   }
   if(c?.kind==='entrance'){
-   const stage=t<.5?'f':'w',local=t<.5?t*2:(t-.5)*2;
+   const stage=t<.5?'f':'w';
    if(s.entranceSide!==stage){s.entranceSide=stage;s.audio.entrance(stage,2200);}
    for(const side of ['f','w'])for(const [i,id] of s.T.sides[side].members.entries()){
     const end=id===s.T.legal[side]?(side==='w'?[205,146]:[273,146]):corner[side].apron;
-    const u=side==='f'?Math.min(1,t*2):Math.max(0,(t-.5)*2),pt=blend([240+i*12,30],end,u);
-    poses[id]=pose(s,id,pt,u<1?'run':'stand',side==='w'?1:-1,Math.sin(u*18));
+    const u=side==='f'?Math.min(1,t*2):Math.max(0,(t-.5)*2);
+    poses[id]=u<1?travelPose(s,id,[240+i*12,30],end,u,side==='w'?1:-1):pose(s,id,end,'stand');
    }
    if(t>=1){s.audio.endEntrance();s.audio.bell(false);}
   }
   if(c?.kind==='tag_approach'||c?.kind==='tag_contact'){
-   const e=c.event,home=corner[e.side],out=e.from,inc=e.to,face=e.side==='w'?-1:1,u=t*t*(3-2*t);
+   const e=c.event,home=corner[e.side],out=e.from,inc=e.to,face=e.side==='w'?-1:1;
    if(c.kind==='tag_approach'){
-    poses[out]=pose(s,out,blend(xy(c.from[out]),home.ring,u),t<1?'run':'offer',face,Math.sin(t*14));
-    poses[inc]=pose(s,inc,home.apron,'offer',-face);
+    const moving=travelPose(s,out,xy(c.from[out]),home.ring,t,face);
+    poses[out]=t>.76?blendPose(s,out,moving,pose(s,out,xy(moving.r),'offer',face),(t-.76)/.24):moving;
+    poses[inc]=blendPose(s,inc,r.skeleton(c.from[inc]),pose(s,inc,home.apron,'offer',-face),t);
    }else{
-    const contact=t<.58,leaving=Math.max(0,(t-.58)/.42);
-    poses[out]=pose(s,out,contact?home.ring:blend(home.ring,home.apron,leaving),contact?'offer':'stand',face);
-    poses[inc]=pose(s,inc,contact?home.apron:blend(home.apron,home.inside,leaving),contact?'offer':'run',-face,Math.sin(leaving*12));
-    if(contact&&t>.16){
-     // Meet both extended hands at the same contact point. No springy
-     // distance correction is carried into the incoming wrestler's path.
-     const a=poses[out],b=poses[inc],ah=a.arms[1][2],bh=b.arms[1][2],dx=(bh.x-ah.x)/2,dy=(bh.y-ah.y)/2;
-     const reach=Math.max(0,Math.min(1,(t-.16)/.12,(.58-t)/.1));
-     a.r.x+=dx*reach;a.r.y+=dy*reach;b.r.x-=dx*reach;b.r.y-=dy*reach;poses[out]=r.skeleton(a.r);poses[inc]=r.skeleton(b.r);
+    // One registered legal tag; hands meet at the shared reachable
+    // point, not by shifting bodies through the rope. Change the
+    // displayed legal identity at the contact beat, not after exit.
+    const meet=.27,release=.55,enter=smooth((t-release)/(1-release));
+    const fromOut=r.skeleton(c.from[out]),fromIn=r.skeleton(c.from[inc]);
+    const readyOut=pose(s,out,home.ring,'offer',face),readyIn=pose(s,inc,home.apron,'offer',-face);
+    if(t<=release){
+     const p=smooth(t/meet);
+     const outReady=pose(s,out,blend(xy(c.from[out]),home.ring,p),'offer',face);
+     const inReady=pose(s,inc,blend(xy(c.from[inc]),home.apron,p),'offer',-face);
+     poses[out]=blendPose(s,out,fromOut,outReady,p);poses[inc]=blendPose(s,inc,fromIn,inReady,p);
+     const contact=smooth((t-.12)/.15)*smooth((release-t)/.13);
+     if(contact>0)r.presentationHandContact(poses[out],poses[inc],contact);
+    }else{
+     // Stagger the rope crossings in depth: incoming wrestler enters
+     // as the outgoing wrestler ducks through to the apron.
+     const outU=smooth(enter/.74),inU=smooth((enter-.22)/.78);
+     const outMid=[home.ring[0]+(home.apron[0]-home.ring[0])*.5,home.ring[1]+(home.apron[1]-home.ring[1])*.5+7];
+     const inMid=[home.apron[0]+(home.inside[0]-home.apron[0])*.42,home.apron[1]+(home.inside[1]-home.apron[1])*.42-7];
+     const route=(a,b,c,u)=>u<.5?blend(a,b,u*2):blend(b,c,(u-.5)*2);
+     const op=route(home.ring,outMid,home.apron,outU),ip=route(home.apron,inMid,home.inside,inU);
+     const movingOut=pose(s,out,op,outU>.9?'stand':'guard',face);
+     const movingIn=travelPose(s,inc,home.apron,home.inside,inU,-face);
+     movingIn.r.x=ip[0]-240;movingIn.r.y=ip[1]-146;
+     const duck=(sk,k)=>{sk.r.angles[0]+=27*k;sk.r.angles[5]-=23*k;sk.r.angles[6]+=40*k;sk.r.angles[7]+=23*k;sk.r.angles[8]-=40*k;return r.skeleton(sk.r);};
+     poses[out]=duck(movingOut,Math.sin(Math.PI*outU));poses[inc]=duck(movingIn,Math.sin(Math.PI*inU));
+     if(enter<.16){const fade=enter/.16;poses[out]=blendPose(s,out,readyOut,poses[out],fade);poses[inc]=blendPose(s,inc,readyIn,poses[inc],fade);}
+     if(t>=1){poses[out]=pose(s,out,home.apron,'stand',-face);poses[inc]=pose(s,inc,home.inside,'guard',-face);}
     }
+    if(t>=meet&&s.displayLegal[e.side]!==inc){s.displayLegal={...s.displayLegal,[e.side]:inc};controls();}
    }
   }
-  const ctx=s.ctx;ctx.setTransform(2,0,0,2,0,0);r.backdrop(performance.now());
+  const ctx=s.ctx;ctx.setTransform(2,0,0,2,0,0);r.backdrop(performance.now(),null,root.OfficeRingLabShared.softenEnvironment(environment));
   const list=Object.entries(poses).map(([id,p])=>({id,p})).sort((a,b)=>a.p.ground.y-b.p.ground.y);
-  const apron=id=>!s.displayLegal||![s.displayLegal.w,s.displayLegal.f].includes(id);
+  const apron=id=>{const zone=r.arenaZone(poses[id].r);return zone!=='ring';};
   for(const {id,p} of list.filter(q=>!apron(q.id))){const a=s.actors[id];r.wrestler(p,a.side,a.look);}
-  const ref=pin?r.refereeSignalPose({x:pin.victim.shoulder.x+25,y:pin.victim.ground.y+12,kind:'pin',check:true,count:pin.count,slap:pin.slap}):r.presentationFrame(c?.kind?.startsWith('tag_')?240:254,174,'stand',1);
+  const tagging=c?.kind==='tag_approach'||c?.kind==='tag_contact',refHome=tagging?corner[c.event.side].inside:null;
+  const ref=pin?r.refereeSignalPose({x:pin.victim.shoulder.x+25,y:pin.victim.ground.y+12,kind:'pin',check:true,count:pin.count,slap:pin.slap}):r.presentationFrame(refHome?refHome[0]+(c.event.side==='w'?32:-32):254,refHome?refHome[1]+12:174,'stand',tagging&&c.event.side==='w'?-1:1);
   r.referee(ref);r.frontRopes();
   for(const {id,p} of list.filter(q=>apron(q.id))){const a=s.actors[id];r.wrestler(p,a.side,a.look);}
   for(const [id,p] of Object.entries(poses))s.actors[id].pose=p.r;
@@ -201,7 +248,7 @@
   const s=session;if(!s)return;s.raf=0;
   if(document.hidden||s.paused){s.last=0;drawOnce();return;}
   if(s.seek){
-   s.clip=null;s.queue=[];const until=performance.now()+12;let n=0;
+   s.clip=null;s.queue=[];s.held=null;s.previous=null;const until=performance.now()+12;let n=0;
    while(!s.T.done&&!s.T.M.decision&&performance.now()<until&&n++<35)E.next(s.T);
    save();renderLog();s.displayLegal={...s.T.legal};controls();
    if(s.T.M.decision){decision();drawOnce();return;}
