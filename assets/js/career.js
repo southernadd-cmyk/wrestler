@@ -293,6 +293,8 @@ const feud=(wid,rid)=>S.feuds[feudKey(wid,rid)];
 // contract carries sides.{w,f}.{teamId,name,members} and keeps wid/rid as each side's
 // featured member, so modules that only know wid/rid still read a real wrestler.
 const isTag=c=>c?.format==='tag'&&!!c.sides;
+// A tag offer sits in the same offer list as singles offers, made for one of your teams.
+const isTagOffer=o=>o?.format==='tag';
 const participantsOf=c=>isTag(c)?[...c.sides.w.members,...c.sides.f.members]:[c?.wid,c?.rid].filter(Boolean);
 const sideMembers=(c,side)=>isTag(c)?c.sides[side].members.slice():[side==='w'?c?.wid:c?.rid].filter(Boolean);
 function booked(wid){return S.card.some(c=>c.wid===wid)||(root.OfficeTagBookings?.reserved(S,abs())||[]).includes(wid)}
@@ -337,7 +339,7 @@ function reconcileOwnership(id,{outgoing=false,reason='Roster change'}={}){
   if(![...S.card,...S.futureBookings].some(x=>x.id===c.id))continue;
   root.OfficeGame?.unbook?.(c.id);
  }
- const removed=S.offers.filter(o=>(outgoing&&o.wid===id)||o.rid===id||
+ const removed=S.offers.filter(o=>(outgoing&&o.wid===id)||o.rid===id||(isTagOffer(o)&&o.participants?.includes(id))||
   (o.programme?.beats||[]).some(b=>b.rid===id)||(outgoing&&o.programme?.wid===id));
  if(removed.length){
   const ids=new Set(removed.map(o=>o.programme?.id).filter(Boolean));
@@ -375,7 +377,7 @@ function sign(id){
  snapshot(S.roster.at(-1));
  if(S.worldV4)root.OfficeWorldV4?.markPlayer(S,id);
  // Keep the original invitations but guarantee a suitable current-week offer after the first signing.
- if(firstSigning&&S.week===1&&!S.offers.some(o=>o.eventAbs===abs()&&D.divisionOf(o.rid)===D.divisionOf(w))){
+ if(firstSigning&&S.week===1&&!S.offers.some(o=>!isTagOffer(o)&&o.eventAbs===abs()&&D.divisionOf(o.rid)===D.divisionOf(w))){
   const promoter=S.promoters.find(eligible);
   if(promoter){const offer=genOffer(promoter,0);if(offer.rid)S.offers.push(offer);}
  }
@@ -643,10 +645,13 @@ function makeOffers(){
    finish:champion?(keep?(rand()<.6?'win_clean':'win_dirty'):'lose_clean'):(keep?'win_clean':(rand()<.5?'lose_protected':'lose_clean'))});
  }
  // Keep a reliable route to weekly income, but offer future trade-offs too.
- const today=S.offers.filter(o=>o.eventAbs===now).length;
+ const today=S.offers.filter(o=>!isTagOffer(o)&&o.eventAbs===now).length;
  for(let i=today;i<Math.min(3,ps.length);i++)S.offers.push(genOffer(one(ps),0));
- S.offers=S.offers.filter(o=>o.rid&&opponentReady(S,o.rid,o.eventAbs)).sort((a,b)=>a.expiresAbs-b.expiresAbs||a.eventAbs-b.eventAbs).slice(0,11);
- // Tag teams, when this build runs them, receive offers in the same weekly round.
+ // Singles offers keep their own filter and cap; tag offers in the list are the
+ // tag teams' and are renewed in the same round.
+ const tagOffers=S.offers.filter(isTagOffer);
+ S.offers=S.offers.filter(o=>!isTagOffer(o)&&o.rid&&opponentReady(S,o.rid,o.eventAbs)).sort((a,b)=>a.expiresAbs-b.expiresAbs||a.eventAbs-b.eventAbs).slice(0,11);
+ S.offers.push(...tagOffers);
  root.OfficeTagBookings?.makeOffers(S,rand);
 }
 
@@ -662,6 +667,8 @@ function genOffer(p,delay=0,requestedSlot){
  return {id:uid('o'),pid:p.id,rid:one(opponents)?.id??null,slot,finish,wid:null,tag:null,boost:1,haggled:false,eventAbs:abs()+delay,expiresAbs:abs()+(delay?1:0)};
 }
 function purse(o,w){
+ // A tag offer pays the team: every fee calculation, negotiation included, uses the team fee.
+ if(isTagOffer(o))return root.OfficeTagBookings?.teamFee(S,o)??0;
  const p=P(o.pid),s=D.SLOTS[o.slot],fin=D.FINISHES[o.finish];
  const tier={Star:1.5,Veteran:1.1,Prospect:1,Rookie:.8}[w?.tier]||1;
  // Reputation improves terms quickly in the early career, but national
@@ -736,6 +743,7 @@ function talkMove(oid,wid,move){
  save();return {talk:t,offer:o};
 }
 function book(oid,wid){
+ if(isTagOffer(S.offers.find(x=>x.id===oid))){const r=root.OfficeTagBookings?.book(S,oid);return r?.error||(r?null:'Tag teams are not available.');}
  const o=S.offers.find(x=>x.id===oid),w=W(wid);
  if(!o||!w)return 'Choose a wrestler.';if(!opponentReady(S,o.rid,o.eventAbs))return 'The opponent is unavailable.';if(!availableAt(w,o.eventAbs))return `${w.name} isn’t available on the offered date.`;if(o.expiresAbs<abs())return 'That offer has expired.';
  if(o.wid&&o.wid!==wid)return 'This offer is for a specific wrestler.';const conflict=bookingConflict(wid,o.rid,o.eventAbs);if(conflict)return conflict;if(D.divisionOf(w)!==D.divisionOf(o.rid))return `This is a ${D.DIVISIONS[D.divisionOf(o.rid)].name.toLowerCase()} match.`;if(o.talk&&o.talk.wid!==wid)return 'These terms were negotiated for a different wrestler.';
@@ -1310,6 +1318,8 @@ function ageRoster(){
 // Read-only office briefing: offers are alternatives, not guaranteed additive income.
 function offerCandidates(o){
  if(!o||!P(o.pid)||o.expiresAbs<abs()||o.eventAbs<abs())return [];
+ // A tag offer is for the team it was made for, while both partners can work the date.
+ if(isTagOffer(o))return root.OfficeTagBookings?.candidates(S,o)||[];
  const dates=o.programme?.beats?.length?o.programme.beats:[{at:o.eventAbs,rid:o.rid,title:o.title}];
  return S.roster.filter(w=>(!o.wid||o.wid===w.id)&&(!o.talk?.wid||o.talk.wid===w.id)&&(!o.programme?.wid||o.programme.wid===w.id)&&
   dates.every(b=>D.divisionOf(w)===D.divisionOf(b.rid)&&availableAt(w,b.at)&&opponentReady(S,b.rid,b.at)&&!bookingConflict(w.id,b.rid,b.at)&&
@@ -1361,5 +1371,5 @@ function applyRegisteredResult(c,fin){
  if(missing.length)throw new Error('Incomplete match settlement pipeline: '+missing.join(', '));
  return resultPipeline.apply(this,arguments);
 }
-root.OfficeGame={get S(){return S},set S(x){S=hydrate(x)},rand,defaultPlan,isTag,participantsOf,sideMembers,msg,fresh,normaliseIdentity,suggestIdentity,IDENTITY_ARCHIVE,setIdentity,load,save,saveStatus,atomicSettlement,reportError,systemErrors,resultRecorded,importCareer,recoverNight,hasSave,wipe,sign,signingForecast,release,setTraining,setIntensity,setSession,sessionOptions,sessionTip,trainingForecast,trainingAdvice,trainingReview,rehearsed,micLevel,MIC_STYLES,SESSION_CAP,startProgram,cancelProgram,COACHES,hireCoach,fireCoach,coachWage,checkIn,INTENSITY,trainingCost,trainingBill,monthStatus,circuitStatus,CIRCUIT_TARGETS,meeting,talkMove,makeOffers,purse,book,unbook,applyResult:applyRegisteredResult,registerResultStage,resultStageOrder,answer,pending,endWeek,goalList,W,F,P,feud,leave,available,availableAt,bookingConflict,reconcileOwnership,inCamp,booked,bookedAt,wages,OVERHEAD,money,projected,overhead,abs,eligible,clamp,ageRoster,retireChance,scoutBand,scoutWatch,personalRecord,personnel,updatePersonnel,matchFatigue,trainingWeekPlan,ageWorker,opponentReady,offerCandidates,officeBrief};
+root.OfficeGame={get S(){return S},set S(x){S=hydrate(x)},rand,defaultPlan,isTag,isTagOffer,participantsOf,sideMembers,msg,fresh,normaliseIdentity,suggestIdentity,IDENTITY_ARCHIVE,setIdentity,load,save,saveStatus,atomicSettlement,reportError,systemErrors,resultRecorded,importCareer,recoverNight,hasSave,wipe,sign,signingForecast,release,setTraining,setIntensity,setSession,sessionOptions,sessionTip,trainingForecast,trainingAdvice,trainingReview,rehearsed,micLevel,MIC_STYLES,SESSION_CAP,startProgram,cancelProgram,COACHES,hireCoach,fireCoach,coachWage,checkIn,INTENSITY,trainingCost,trainingBill,monthStatus,circuitStatus,CIRCUIT_TARGETS,meeting,talkMove,makeOffers,purse,book,unbook,applyResult:applyRegisteredResult,registerResultStage,resultStageOrder,answer,pending,endWeek,goalList,W,F,P,feud,leave,available,availableAt,bookingConflict,reconcileOwnership,inCamp,booked,bookedAt,wages,OVERHEAD,money,projected,overhead,abs,eligible,clamp,ageRoster,retireChance,scoutBand,scoutWatch,personalRecord,personnel,updatePersonnel,matchFatigue,trainingWeekPlan,ageWorker,opponentReady,offerCandidates,officeBrief};
 })(typeof window!=='undefined'?window:globalThis);

@@ -22,7 +22,7 @@ function run(r,T){let n=0;while(!T.done&&n++<2500){r.OfficeTagMatch.next(T);if(T
     assert.ok(o.eventAbs===now?o.expiresAbs===now:[now,now+1].includes(o.expiresAbs),'expires like a singles offer: today’s today, others within a week');
     assert.equal(o.a,t.id);assert.equal(o.participants.length,4);
     assert.ok(C.PROMOTIONS.includes(o.pid),'from a promotion with a tag division');
-    assert.equal(!!r.OfficeData.FINISHES[o.finish].win,o.winner===o.a,'the finish agrees with the booked winner');
+    assert.ok(G.S.offers.some(x=>x.id===o.id&&x.format==='tag'&&x.wid===null&&x.rid===null),'the tag offer sits in the shared offer list');
     const fee=Math.round(o.aMembers.reduce((n,id)=>n+G.purse({pid:o.pid,slot:o.slot,finish:o.finish,boost:o.boost},C.worker(G.S,id))*.7,0)/10)*10;
     assert.equal(o.purse,fee,'the team fee is 70% of each member’s singles fee');
    }
@@ -44,6 +44,7 @@ function run(r,T){let n=0;while(!T.done&&n++<2500){r.OfficeTagMatch.next(T);if(T
   let o=null;for(let i=0;i<8&&!o;i++){G.endWeek();o=B.offers(G.S,t.id).find(x=>x.eventAbs>G.abs());}
   if(!o)continue;
   const c=B.book(G.S,o.key).booking;assert.ok(c,'the future offer books');
+  assert.equal(c.winner,r.OfficeData.FINISHES[c.finish].win?c.a:c.b,'the winner follows the booked finish');
   assert.equal(c.week,o.eventAbs);assert.ok(!B.offers(G.S).some(x=>x.id===o.id),'a booked offer leaves the list');
   for(const id of c.aMembers)assert.ok(!G.availableAt(G.W(id),c.week),'both partners reserved on the date');
   assert.ok(G.availableAt(G.W('kit'),G.abs())||G.S.card.length||B.pending(G.S).length,'free this week if nothing else is booked');
@@ -63,15 +64,42 @@ function run(r,T){let n=0;while(!T.done&&n++<2500){r.OfficeTagMatch.next(T);if(T
  G.endWeek();
  const pid=C.PROMOTIONS[0],rival=C.rank(s,pid).find(x=>!x.owned&&!x.champion);
  s.feuds[t.id+':'+rival.id]={wid:t.id,rid:rival.id,format:'tag',heat:60,matches:1,closed:false,since:G.abs()};
- let rematch=null;for(let i=0;i<12&&!rematch;i++){s.tagBookings.offers=[];B.makeOffers(s,G.rand);rematch=B.offers(s,t.id).find(o=>o.tag==='Rematch');}
+ let rematch=null;for(let i=0;i<12&&!rematch;i++){s.offers=s.offers.filter(o=>o.format!=='tag');B.makeOffers(s,G.rand);rematch=B.offers(s,t.id).find(o=>o.tag==='Rematch');}
  assert.ok(rematch&&rematch.b===rival.id,'a hot team feud brings a rematch against that team');
- s.feuds[t.id+':'+rival.id].heat=75;s.feuds[t.id+':'+rival.id].matches=2;s.tagBookings.offers=[];B.makeOffers(s,G.rand);
+ s.feuds[t.id+':'+rival.id].heat=75;s.feuds[t.id+':'+rival.id].matches=2;s.offers=s.offers.filter(o=>o.format!=='tag');B.makeOffers(s,G.rand);
  const blowoff=B.offers(s,t.id).find(o=>o.tag==='Blow-off');
  assert.ok(blowoff&&blowoff.slot==='main'&&blowoff.blowoff,'a red-hot team feud brings a main-event blow-off');
  // Hand our team the belts: the promoter now offers title defences.
  const p=s.tagCircuit.promotions[pid];p.title={holder:t.id,since:G.abs(),defences:0,lastDefended:G.abs()};
- s.tagBookings.offers=[];B.makeOffers(s,G.rand);
+ s.offers=s.offers.filter(o=>o.format!=='tag');B.makeOffers(s,G.rand);
  const defence=B.offers(s,t.id).find(o=>o.tag==='Title defence');
  assert.ok(defence&&defence.title&&defence.slot==='main'&&defence.pid===pid,'champions are offered title defences');
  console.log('PASS team feuds bring rematches and blow-offs; champions get title-defence offers');
+}
+
+// D2a: one offer list. Tag offers use the shared helpers and survive the singles sweeps.
+{
+ const r=boot(17),G=r.OfficeGame,B=r.OfficeTagBookings,C=r.OfficeTagCircuit,s=G.S,t=team(r);
+ let o=null;for(let i=0;i<8&&!o;i++){G.endWeek();o=B.offers(s,t.id)[0];}
+ assert.ok(o,'a tag offer arrives');
+ const singles=s.offers.filter(x=>x.format!=='tag'),tags=s.offers.filter(x=>x.format==='tag');
+ assert.ok(singles.length<=11&&tags.length<=6,'singles keep their cap of 11; tag offers have their own cap of 6');
+ const listed=s.offers.find(x=>x.id===o.id);
+ assert.deepEqual(json(G.offerCandidates(listed).map(w=>w.id)).sort(),json(t.members).sort(),'the team’s two members can take the offer');
+ assert.equal(G.purse(listed,null),o.purse,'the shared fee rule gives the team fee');
+ // The singles title sweep leaves tag title offers alone.
+ const titled={...json(listed),id:'tag-title-check',title:{pid:o.pid,div:'tags'},tag:'Title match'};s.offers.push(titled);
+ r.OfficeTerritory.reconcileOrdinaryTitles?.();
+ assert.ok(s.offers.some(x=>x.id==='tag-title-check'),'singles title validity never removes a tag title offer');
+ s.offers=s.offers.filter(x=>x.id!=='tag-title-check');
+ // Signing through the shared book() creates the tag fixture.
+ const err=G.book(listed.id,null);assert.equal(err,null,'the shared book() signs a tag offer');
+ assert.ok(!s.offers.some(x=>x.id===listed.id),'the signed offer leaves the list');
+ const c=s.tagBookings.fixtures.at(-1);assert.equal(c.a,t.id);assert.equal(c.status,'signed');
+ // Releasing a member withdraws that team's tag offers.
+ let next=null;for(let i=0;i<30&&!next;i++){B.makeOffers(s,G.rand,{only:t.id});next=s.offers.find(x=>x.format==='tag'&&x.participants.includes('sol'));}
+ assert.ok(next,'the team has another tag offer before the release');
+ G.release('sol');assert.ok(!s.offers.some(x=>x.format==='tag'&&x.participants.includes('sol')),'a released wrestler’s tag offers are withdrawn');
+ assert.deepEqual(check(r,G.S,'one offer list'),[]);
+ console.log('PASS one offer list: shared cap untouched, candidates, team fee, title sweep, shared booking, release withdraws');
 }

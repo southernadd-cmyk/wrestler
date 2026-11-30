@@ -93,7 +93,8 @@ function reconcileOrdinaryTitles(){
   root.OfficeNegotiationCareer?.promoterCancelled?.(c.id,'The championship changed hands or the title booking became invalid.');
   G.msg({from:'Your road agent',subject:'Title booking cancelled by the promoter',kind:'info',body:[`${G.W(c.wid)?.name||'Your wrestler'} v ${G.F(c.rid)?.name||'the opponent'} is no longer a valid title match at ${G.P(c.pid)?.name||'the promotion'}.`,'The booker has withdrawn the signed match. No promoter trust penalty applies.']});count++;
  }
- const old=s.offers.length;s.offers=s.offers.filter(o=>!o.title||o.programme||titleValid(s,t,o));
+ // Tag title offers are checked by the tag circuit, not against the singles belts.
+ const old=s.offers.length;s.offers=s.offers.filter(o=>!o.title||o.programme||o.format==='tag'||titleValid(s,t,o));
  if(count||old!==s.offers.length)G.save();
  return count;
 }
