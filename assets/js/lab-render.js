@@ -3139,6 +3139,12 @@ function gripFor(anim,index){
  const p=contactPoints(actor,victim,type,start.contactClip||anim.desc.clip);
  const targetArm=victim.arms.findIndex(l=>l[2]===p.target),targetLeg=victim.legs.findIndex(l=>l[1]===p.target);
  const grip={type,arm:actor.arms.indexOf(p.arm),targetArm,targetLeg};
+ // Retain the defending hand for the lifetime of this grip, including
+ // handovers. Choosing the nearest hand every frame causes hand swapping.
+ if(['upper-body','head','front-facelock','wrist','arm'].includes(type)){
+  const target=type==='upper-body'?p.arm[0]:p.arm[1];
+  grip.replyArm=victim.arms.indexOf(nearestHand(victim,target));
+ }
  cache.keys.set(start,grip);return grip;
 }
 // Distance-driven gait shared by presentation routes and free graph motion.
@@ -3522,6 +3528,52 @@ function contactSolve(a,d,type,clip='',weight=1,grip=null){
  }
  return Math.hypot(p.arm[2].x-p.target.x,p.arm[2].y-p.target.y);
 }
+// A paired pose is a visual constraint, not a second move or a new game
+// outcome. Apply only after the primary contact and planted feet settle.
+function pairedGrip(f,clip,a,d,residual){
+ const type=f.contact,grip=f.grip,weight=f.strength??1;
+ if(!grip||!type||type==='strike'||weight<=.25||residual==null||residual>3)return;
+ const actor=f.owner==='d'?d:a,victim=f.owner==='d'?a:d;
+ const p=contactPoints(actor,victim,type,clip,grip);
+ if(!p.arm)return;
+ const influence=ease(clamp((weight-.25)/.75))*ease(clamp((3-residual)/2));
+ if(influence<=0)return;
+ // Preserve the primary contact and floor support. Reach fades before
+ // extension runs out, so an impossible secondary grip never drags a root.
+ const tryHand=(body,arm,target,amount)=>{
+  if(!arm||arm===p.arm)return;
+  const lengths=limbLengths(arm),reach=lengths[0]+lengths[1],dist=Math.hypot(target.x-arm[0].x,target.y-arm[0].y);
+  const w=amount*ease(clamp((reach-dist)/(reach*.20)))*ease(clamp((dist-Math.abs(lengths[0]-lengths[1]))/(reach*.12)));
+  if(w<=0)return;
+  const before=Math.hypot(arm[2].x-target.x,arm[2].y-target.y),saved=arm.slice(),support=supportError(body);
+  const err=aimLimb(arm,target,...lengths,w,Math.PI);
+  if(err>=before-1e-7||supportError(body)>support+1e-7||renderedContact(actor,victim,type,clip,grip)>residual+1e-7){
+   arm[1]=saved[1];arm[2]=saved[2];
+  }
+ };
+ // Collar-and-elbow lock-ups are mutual; in held wrist/head control,
+ // the defender braces against the controlling arm rather than punching
+ // the other wrestler. Restrict to actual standing hold choreography.
+ const move=clip.split(':').at(-1);
+ const mutual=type==='upper-body'&&move==='lock';
+ const brace=['head','front-facelock','wrist','arm'].includes(type)&&/^(headlock|frontFacelock|wrist|wringer|hammer)$/.test(move);
+ if((mutual||brace)&&uprightPair(actor,victim)&&actor.r.face!==victim.r.face&&Number.isInteger(grip.replyArm)){
+  const arm=victim.arms[grip.replyArm];
+  // A controlled wrist must stay exactly where the primary hand holds it.
+  if(arm&&(p.target!==arm[2]&&p.target!==arm[1])){
+   const target=mutual?p.arm[0]:p.arm[1];
+   tryHand(victim,arm,target,influence*(mutual?.90:.68));
+  }
+ }
+ // Once a victim is visibly lifted, let the free hand support the other
+ // end of the body. No new vertical motion, no change to impact/release,
+ // and no requirement that an unreachable support point be manufactured.
+ if(actor.r.z<2&&victim.r.z>=6&&!matPose(actor.r)&&['upper-body','body-clinch','rear-waist','front-facelock'].includes(type)){
+  const free=actor.arms.find(l=>l!==p.arm);
+  const target=type==='upper-body'||type==='front-facelock'?victim.hip:victim.shoulder;
+  tryHand(actor,free,target,influence*.90*ease(clamp((victim.r.z-6)/6)));
+ }
+}
 function uprightPair(a,d){
  return a.r.z<2&&d.r.z<2&&a.hip.y-a.shoulder.y>9&&d.hip.y-d.shoulder.y>9&&Math.abs(a.hip.y-d.hip.y)<9;
 }
@@ -3658,6 +3710,7 @@ function resolveFrame(f,clip=''){
  const refined=refineGrip(f,clip,a,d,residual);
  a=refined.a;d=refined.d;residual=refined.residual;ar=a.r;dr=d.r;
  residual=plantFeet(a,d,f,clip,residual);
+ pairedGrip(f,clip,a,d,residual);
  return{a,d,raw,residual,shift:Math.max(Math.hypot(ar.x-f.a.x,ar.y-f.a.y),Math.hypot(dr.x-f.d.x,dr.y-f.d.y))};
 }
 // Stateless, deterministic particles. Their origin is sampled once from
