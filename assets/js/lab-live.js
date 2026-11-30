@@ -1496,10 +1496,10 @@ function backdrop(now,mood=null,env=null){
 
  if(mode==='entrance'&&!skipEntrance&&['w','f'].some(side=>M?.entranceProps?.[side]?.kind==='carpet'&&world[side].visible)){faceRect(467,50,501,142,'#8b3944');faceRect(235,105,484,122,'#8b3944');faceRect(235,115,265,385,'#8b3944');}
  // Venue-specific seating retains the reach/heat/feud/slot attendance formula.
+ const entrant=mode==='entrance'&&litEntrant&&world[litEntrant],stunt=entrant&&M?.entranceScripts?.[litEntrant],progress=entrant?.entranceTrack?Math.max(0,Math.min(1,(now-entrant.start)/entrant.duration)):0;
+ const evacuating=stunt?.kind==='smoke'&&stunt.ok===false&&!skipEntrance&&progress>.32&&progress<.65;
  audience.seats.forEach(({x,y},i)=>{
   rect(x-6,y+3,12,11,'#171c26');
-  const entrant=mode==='entrance'&&litEntrant&&world[litEntrant],stunt=entrant&&M?.entranceScripts?.[litEntrant],progress=entrant?.entranceTrack?Math.max(0,Math.min(1,(now-entrant.start)/entrant.duration)):0;
-  const evacuating=stunt?.kind==='smoke'&&stunt.ok===false&&!skipEntrance&&progress>.32&&progress<.65;
   const vacated=evacuating&&((i*13)%17)/17<Math.min(1,(progress-.32)*8,(.65-progress)*10);
   if(audience.occupied.has(i)&&!vacated&&!Object.values(world).some(a=>a.spectator&&a.visible&&a.seat===i)){
    const b=mode==='live'?rigAnim?.balcony:null,landing=b?point(485+b.flank*305,350):null,progress=b?rigProgress(now):0;
@@ -1856,7 +1856,7 @@ function paintEntranceExtras(a,frame,now){
  if(k==='hi_vis'||k==='coat'||k==='fairy'){
   line(frame.hip.x,frame.hip.y,frame.shoulder.x,frame.shoulder.y,k==='hi_vis'?'#d3df50':k==='coat'?'#7c6d8a':'#344c59',9);
   if(k==='fairy'){
-   const ok=q.ok!==false,glow=reducedMotion()?.8:ok?.78+.22*Math.sin(progress*Math.PI*12)**2:.65+.22*Math.sin(progress*Math.PI*2)**2;
+   const ok=(M.entranceScripts?.[a.side]?.ok??q.ok)!==false,glow=reducedMotion()?.8:ok?.78+.22*Math.sin(progress*Math.PI*12)**2:.65+.22*Math.sin(progress*Math.PI*2)**2;
    const bulb=(x,y)=>{ellipse(x,y,3,3,'rgba(76,201,227,'+(.22*glow)+')');rect(x-1,y-1,2,2,'#9de9f0');};
    for(const [i,arm] of frame.arms.entries())if(ok||i===1){
     line(arm[0].x,arm[0].y,arm[1].x,arm[1].y,'#344c59',6);line(arm[1].x,arm[1].y,arm[2].x,arm[2].y,'#344c59',5);
@@ -2060,8 +2060,10 @@ function paintShowLighting(clock,camera,shake){
 // Screen-space lighting after the world and camera transform. No strobes.
 function paintArenaLighting(clock,camera,shake){
  paintShowLighting(clock,camera,shake);
- const a=mode==='entrance'&&litEntrant&&world[litEntrant]?.entranceTrack?world[litEntrant]:null;
- const q=a&&M.entranceScripts?.[a.side],p=a?Math.max(0,Math.min(1,(clock-a.start)/a.duration)):0;
+ const entrant=mode==='entrance'&&litEntrant?world[litEntrant]:null;
+ const script=entrant&&M.entranceScripts?.[entrant.side];
+ const a=entrant&&(entrant.entranceTrack||script?.kind==='blackout'&&arenaLighting==='blackout'||script?.kind==='smoke'&&['smoke','smoke_alarm'].includes(arenaLighting))?entrant:null;
+ const q=a&&script,p=a?Math.max(0,Math.min(1,(clock-a.start)/a.duration)):0;
  if(q&&!skipEntrance){
   const k=q.kind,ok=q.ok;ctx.save();
   const dark=(alpha)=>{ctx.fillStyle='rgba(8,12,22,'+Math.max(0,Math.min(.97,alpha))+')';ctx.fillRect(0,0,W,H);};
