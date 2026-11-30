@@ -62,10 +62,13 @@
    const held=C.title(s,pid),title=!!held&&(held.holder===id||rival.champion&&titleReady);
    const roll=hash([s.careerSeed,'tag-offer',when,pid,id,rival.id].join('|'));
    const win=row.score>=rival.score||roll%100>=48;
+   // The same booked finishes and proportions as a singles offer, from the offer's own seed:
+   // a win is clean or dirty (55:45), a loss protected or clean (50:50).
+   const style=Math.floor(roll/100)%100,finish=win?(style<55?'win_clean':'win_dirty'):(style<50?'lose_protected':'lose_clean');
    const purse=Math.round((150+p.reach*3+Math.min(220,own.record.matches*20)+(title?180:0))/10)*10;
    out.push({key:[when,pid,id,rival.id].join(':'),pid,week:when,a:id,b:rival.id,aName:own.name,bName:rival.name,
     aMembers:own.members.slice(),bMembers:rival.members.slice(),participants:[...own.members,...rival.members],
-    winner:win?id:rival.id,finish:win?'win_clean':'lose_clean',title,minutes:title?14:10,slot:title?'main':row.slot,purse,seed:roll});
+    winner:win?id:rival.id,finish,title,minutes:title?14:10,slot:title?'main':row.slot,purse,seed:roll});
   }
   return out;
  }
@@ -105,7 +108,8 @@
   if(b.active){if(b.active.cid!==id)throw Error('Complete the other tag match first.');b.active.engine=E.restore(b.active.engine);return b.active.engine;}
   const teams=[['a','aMembers'],['b','bMembers']].map(([key,members])=>({id:c[key],name:c[key+'Name'],members:c[members].map(id=>copy(C.worker(s,id)))}));
   const engine=E.create({cid:c.id,seed:c.seed,p:copy(s.promoters.find(p=>p.id===c.pid)),teams,finish:c.finish,minutes:c.minutes,slot:c.slot,
-   identity:copy(s.identity),plan:{game:'story',leash:'script',talk:'none'}});
+   // The same unagreed plan as a singles match: the starter's style, a free leash only if both partners have earned it.
+   identity:copy(s.identity),plan:G.defaultPlan(teams[0].members)});
   b.active={cid:id,engine};weekOf(s,b);G.save();return engine;
  }
  function settle(s,id){
@@ -169,10 +173,13 @@
     {minutes,evidence:{...(base.evidence||{}),stamina:{f:q.stamina},injured:{...(base.evidence?.injured||{}),f:q.injury?(q.injuryPart||'body'):false}},
      foeHurt:!!q.injury,foeInjuryPart:q.injuryPart||null};
   }
+  // Cheating from the apron is the team's dirty work, read by promises like a singles cheap shot.
+  const cheated=side=>(r.events||e.events||[]).some(x=>x.id==='illegal_interference'&&x.side===side);
+  if(cheated('w')||cheated('f'))base.evidence={...(base.evidence||{}),dirty:{...(base.evidence?.dirty||{}),w:!!(base.evidence?.dirty?.w||cheated('w')),f:!!(base.evidence?.dirty?.f||cheated('f'))}};
   return {...base,stars:r.stars,crowd:r.crowd,minutes:r.minutes,outcome:r.outcome,botches:base.botches??r.botches??0,
    adj:{purseMul:1,rep:0,heat:0,trust:0,morale:0,...(base.adj||{}),purseMul:r.purseMul??base.adj?.purseMul??1},
    log:copy(e.log),scorer:r.scorer,loser:r.loser,finishRoute:r.route,members};
  }
  const mutationError=(s,id)=>(s.tagBookings?.fixtures||[]).some(c=>c.status==='signed'&&[c.a,c.b].includes(id))?'Cancel or complete this team’s signed tag booking first.':null;
- root.OfficeTagBookings={state,pending,reserved,offers,book,cancel,reconcile,start,settle,mutationError,results,played,week};
+ root.OfficeTagBookings={state,pending,reserved,offers,book,cancel,reconcile,start,settle,mutationError,results,played,week,resultOf};
 })(typeof window!=='undefined'?window:globalThis);

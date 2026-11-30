@@ -48,8 +48,10 @@ const Psy=(function installPsychology(){
   brawl:[.09,.24,.60,.78,1.01],
   safe:[.18,.34,.63,.81,1.01]
  };
+ // The body part the player's wrestler works on, chosen from the opponent in the ring.
+ function storyTarget(M){return M.o.flags?.pushThrough?'lower back':M.f.style==='Technical'?'left knee':M.f.style==='Brawl'?'ribs':M.f.style==='Spectacle'?'lower back':M.f.sub?'left knee':'shoulder';}
  function make(M){
-  const target=M.o.flags?.pushThrough?'lower back':M.f.style==='Technical'?'left knee':M.f.style==='Brawl'?'ribs':M.f.style==='Spectacle'?'lower back':M.f.sub?'left knee':'shoulder';
+  const target=storyTarget(M);
   return {position:'standing',control:'neutral',down:null,target,phase:'',heatBeats:0,hopeSpots:0,focusHits:0,changes:0,beats:0,last:'',archetype:M.planId,recentBeats:[],matHolds:0};
  }
  function get(M){return M.story||(M.story=make(M))}
@@ -299,7 +301,7 @@ const Psy=(function installPsychology(){
   mark(M,'nf',side==='w');M.bonus+=late?8:4;
   return true;
  }
- return {PHASE_ENDS,make,get,phase,beat,recover,spotSetup,spotAfter,nearfall,earnedNearfall};
+ return {PHASE_ENDS,make,get,storyTarget,phase,beat,recover,spotSetup,spotAfter,nearfall,earnedNearfall};
 })();
 
 
@@ -559,16 +561,20 @@ function talkReaction(w,talk){
  return null;
 }
 function phaseFor(frac,M){const ends=Psy.PHASE_ENDS[M?.planId]||Psy.PHASE_ENDS.story;return PHASES.find((p,i)=>frac<ends[i])||PHASES[4]}
+// The whole match's witnessed actions. A tag match archives each legal pairing's
+// events (stamped with its segment) when the legal wrestlers change; a singles
+// match has no archive, so this is exactly graph.events.
+function matchEvents(M){const g=M.graph||{};return g.archive?.length?[...g.archive,...(g.events||[])]:(g.events||[]);}
 // Grade observed, mechanically connected offence and actual dramatic payoffs.
 // Never infer good wrestling from spot counts, named moves alone or the match plan.
 function constructionOf(M){
- const g=M.graph||{},actions=(g.events||[]).filter(e=>Graph.A[e.id]&&e.preControl);
+ const g=M.graph||{},actions=matchEvents(M).filter(e=>Graph.A[e.id]&&e.preControl);
  let linkedPairs=0,threeBeatSequences=0,staleRepetitions=0,lastLinked=false;
  for(let i=0;i<actions.length;i++){
   const event=actions[i],prev=actions[i-1];
   const linked=!!(prev&&prev.control===event.preControl&&
    prev.preControl===prev.control&&event.preControl===event.control&&
-   event.t>=prev.t&&event.t-prev.t<=30&&
+   event.t>=prev.t&&event.t-prev.t<=30&&prev.seg===event.seg&&
    Graph.A[prev.id].next.some(([to])=>to===event.id));
   if(linked){linkedPairs++;if(lastLinked)threeBeatSequences++;}
   lastLinked=linked;
@@ -580,7 +586,7 @@ function constructionOf(M){
  const hopeIndex=history.findIndex((x,i)=>i>pressureIndex&&['hope','denial'].includes(x));
  const comeback=history.findIndex((x,i)=>i>hopeIndex&&['comeback','resurgence'].includes(x));
  const earnedComeback=pressureIndex>=0&&hopeIndex>pressureIndex&&comeback>hopeIndex;
- const workedDamage=(g.damage?.w||0)+(g.damage?.f||0);
+ const workedDamage=Number.isFinite(g.matchDamage)?g.matchDamage:(g.damage?.w||0)+(g.damage?.f||0);
  const focusedWork=workedDamage>=3;
  const opportunities=Math.max(1,actions.length-1);
  // Ratios make longer matches no more valuable than shorter, well-built ones.
@@ -600,7 +606,7 @@ function constructionOf(M){
 // the bounded score is proportional to ringcraft and safe execution.
 function spectacularExecutionOf(M){
  let sum=0;const credited=new Set();
- for(const e of M.graph?.events||[]){
+ for(const e of matchEvents(M)){
   const n=Graph.A[e.id];
   if(!n?.risk||n.reverse||n.blockOf||
      !['aerial','springboard','dive','lucha','corner','outside','superplex'].includes(n.family))
@@ -2186,7 +2192,7 @@ function starText(s){const whole=Math.floor(s),frac=s-whole;return '★'.repeat(
 function liveStars(M){return stars(M,false)}
 function phaseName(M){return M.stage==='entrance'?'Entrances':M.stage==='live'?M.phase?.name||'Feeling out':M.stage==='finish'?'The finish':'Full time'}
 
-root.OfficeMatch={create,next,lift,call,canCall,bigSpotPriority,bigSpotDeadline,bigSpotWeight,livePsychology,liveObedienceDelta,resolve,CALLS,FINISH_ROUTES,FINISH_ROUTE_COUNT,STIP_FINISH_ROUTES,finishRoutesFor,totalFinishRouteCount,liveStars,starText,fmt,phaseName,PHASES,_stars:stars,_starParts:starParts,_construction:constructionOf,_earnedPlanQuality:earnedPlanQuality,GRAPH:Graph,scout:Graph.scout,structureReport:M=>root.OfficeSheets?.DIRECTOR?.report(M)||null,structureAssessment,note:(M,line,who)=>say(M,line,'story',who?{who}:{}),restore(M){M.r=mulberry(M.rState??M.o.seed);
+root.OfficeMatch={storyTarget:M=>Psy.storyTarget(M),create,next,lift,call,canCall,bigSpotPriority,bigSpotDeadline,bigSpotWeight,livePsychology,liveObedienceDelta,resolve,CALLS,FINISH_ROUTES,FINISH_ROUTE_COUNT,STIP_FINISH_ROUTES,finishRoutesFor,totalFinishRouteCount,liveStars,starText,fmt,phaseName,PHASES,_stars:stars,_starParts:starParts,_construction:constructionOf,_earnedPlanQuality:earnedPlanQuality,GRAPH:Graph,scout:Graph.scout,structureReport:M=>root.OfficeSheets?.DIRECTOR?.report(M)||null,structureAssessment,note:(M,line,who)=>say(M,line,'story',who?{who}:{}),restore(M){M.r=mulberry(M.rState??M.o.seed);
  M.gearPlan??=gearPlan(M.o);M.ringPlan??=ringPlan(M.o);M.lightingPlan??=lightingPlan(M.o);
  // Rebuild derived entrance plans from the immutable signed sheet.
  // Old checkpoints may already contain the obsolete guessed outcome.
