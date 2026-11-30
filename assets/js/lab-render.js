@@ -2635,6 +2635,12 @@ function outsideChoreo(anim,event=null,lead=anim.lead){
    routes[k]=route||[];
   }
   const path=[{...Ff(0,recover.a,recover.d,'','Recover footing'),travel:false}];
+  // A downed wrestler must finish standing before the first walking
+  // segment; otherwise gait eligibility rejects that entire segment.
+  if(walkKeys.some(k=>routes[k].length&&matPose(previous[k]))){
+   const ready=k=>routes[k].length?R(recover[k].x,recover[k].y,0,'guard',recover[k].face):copy(recover[k]);
+   path.push(Ff(0,ready('a'),ready('d'),'','Stand before walking'));
+  }
   const length=Math.max(...walkKeys.map(k=>routes[k].length));
   for(let i=0;i<length;i++){
    const prev=path.at(-1),p={};
@@ -2648,7 +2654,7 @@ function outsideChoreo(anim,event=null,lead=anim.lead){
   // Add real time in proportion to the distance travelled, including a
   // recovery beat for the wrestler who was knocked down by the steps.
   let time=0,prev=previous;
-  const timed=path.map((q,i)=>{const distance=Math.max(...walkKeys.map(k=>Math.hypot(q[k].x-prev[k].x,q[k].y-prev[k].y)));time+=i===0?280:Math.max(140,distance/.10);prev=q;return {...q,ms:time};});
+  const timed=path.map((q,i)=>{const distance=Math.max(...walkKeys.map(k=>Math.hypot(q[k].x-prev[k].x,q[k].y-prev[k].y)));time+=i===0?280:q.stage==='Stand before walking'?230:Math.max(140,distance/.10);prev=q;return {...q,ms:time};});
   const oldLead=approach.length?650:0,total=dur+oldLead+time;
   seq=[...approach.map(q=>({...q,t:q.t/(approach.at(-1).t||1)*oldLead/total})),...timed.map(q=>({...q,t:(oldLead+q.ms)/total})),...seq.map(q=>({...q,t:(oldLead+time+q.t*dur)/total}))];dur=total;
  }else if(approach.length){const end=approach.at(-1).t;seq=[...approach,...seq.map(q=>({...q,t:end+q.t*(1-end)}))];dur+=650;}
