@@ -46,8 +46,8 @@ window.OfficeRingLabAudio=function createSfx(getMatch){
  let ambient=null,clipError=false,clipBlocked=false,lastMix=null;const reactions=[];
  const entranceClips=new Map();let theme=null,themeSide=null,themeLength=0,themeError=false,themeTimer=null,themeEnded=false,quiet=false,victorySide=null;
  let effectsSide=null,effectsProgress=0,effectsPlayed=new Set(),alarmAt=-Infinity,noiseBuffer=null;
- const effectVoices=new Set();
- function cancelEffects(){for(const v of effectVoices){try{v.stop()}catch(_){}}effectVoices.clear();}
+ const effectVoices=new Set(),alarmVoices=new Set();
+ function cancelEffects(){for(const v of effectVoices){try{v.stop()}catch(_){}}effectVoices.clear();alarmVoices.clear();}
  function resetEntranceEffects(){cancelEffects();effectsSide=null;effectsProgress=0;effectsPlayed.clear();alarmAt=-Infinity;}
  function stopTheme(clear=true){
   if(themeTimer!==null){clearTimeout(themeTimer);themeTimer=null;}
@@ -200,7 +200,7 @@ window.OfficeRingLabAudio=function createSfx(getMatch){
    g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(Math.max(.0002,amp*volume),t+Math.min(.012,d*.25));
    g.gain.exponentialRampToValueAtTime(.0001,t+d);
    if(filter){node.connect(filter);filter.connect(g);}else node.connect(g);
-   g.connect(master);effectVoices.add(node);node.onended=()=>{effectVoices.delete(node);node.disconnect();filter?.disconnect();g.disconnect();};node.start(t);node.stop(t+d+.006);
+   g.connect(master);effectVoices.add(node);if(id==='alarm')alarmVoices.add(node);node.onended=()=>{effectVoices.delete(node);alarmVoices.delete(node);node.disconnect();filter?.disconnect();g.disconnect();};node.start(t);node.stop(t+d+.006);
   }
   function tone(f,d,amp=.22,type='sine',delay=0,end=f){const o=ac.createOscillator(),t=start+delay/rate;o.type=type;o.frequency.setValueAtTime(f,t);if(end!==f)o.frequency.exponentialRampToValueAtTime(end,t+Math.max(.025,d/rate));voice(o,amp,delay,d);}
   function noise(d,amp=.17,f=1200,delay=0,type='bandpass'){
@@ -261,7 +261,7 @@ window.OfficeRingLabAudio=function createSfx(getMatch){
    }
   }
   effectsProgress=p;
-  if(!alarm){alarmAt=-Infinity;return;}
+  if(!alarm){for(const v of alarmVoices){try{v.stop()}catch(_){}}alarmVoices.clear();alarmAt=-Infinity;return;}
   if(playing&&enabled&&running&&!quiet&&clock-alarmAt>=2400){effect('alarm',speed,.43);alarmAt=clock;}
  }
  function bell(final=false,cue='normal'){if(!enabled||!running||!ac)return;const start=ac.currentTime+.012;
