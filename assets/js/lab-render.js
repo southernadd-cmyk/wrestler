@@ -4228,6 +4228,78 @@ function referee(s,options={}){
  contourSegment(s.shoulder,s.head,4.8,'lower',REF_SKIN,false,1);
  refereeHead(s,options.staticHair===true);
 }
+// Paint-only contours: all anchors are supplied by the existing IK rig.
+function wrestlerBone(a,b,width,kind,tones,far=false,bulk=1){
+ const f=clothFrame(a,b),r=width*.5;
+ const profiles={
+  bicep:[[0,.74],[.16,1],[.38,1.06*bulk],[.60,.96*bulk],[.82,.76],[1,.64]],
+  forearm:[[0,.70],[.22,.91],[.47,.83],[.75,.61],[1,.53]],
+  thigh:[[0,.87],[.22,1.08*bulk],[.45,1.03*bulk],[.72,.84],[1,.65]],
+  calf:[[0,.67],[.20,.90],[.43,.95],[.69,.73],[1,.53]],
+  boot:[[0,.86],[.24,.96],[.58,.80],[1,.72]]
+ };
+ const profile=profiles[kind],patch=(q,c)=>poly(q.map(([t,n])=>{const v=f(t,n*r);return [v.x,v.y]}),c);
+ const outline=extra=>[...profile.map(([t,k])=>[t,k+extra]),...profile.slice().reverse().map(([t,k])=>[t,-k-extra])];
+ const dx=b.x-a.x,dy=b.y-a.y,len=Math.hypot(dx,dy)||1;
+ const light=lightPlaneWeight(-dy/len,dx/len),lit=far?tones.base:tones.light,dark=far?tones.deep:tones.shadow;
+ patch(outline(.48/Math.max(r,1)),'#24222a');
+ patch(outline(0),far?tones.shadow:tones.base);
+ for(const side of [-1,1]){
+  const plane=side===1?blendLightColour(dark,lit,light):blendLightColour(lit,dark,light),q=profile.slice(1,-1);
+  patch([...q.map(([t,k])=>[t,side*k*.82]),...q.slice().reverse().map(([t,k])=>[t,side*k*.22])],plane);
+ }
+}
+function wrestlerJoint(v,r,tones,far){
+ ellipse(v.x,v.y,r,r,'#24222a');
+ ellipse(v.x,v.y,Math.max(.6,r-.5),Math.max(.6,r-.5),far?tones.shadow:tones.mid);
+}
+function wrestlerHand(elbow,hand,arm,tones,far,glove,trim){
+ const f=clothFrame(elbow,hand),length=Math.hypot(hand.x-elbow.x,hand.y-elbow.y)||1,r=arm*.5,scale=r/length,colors=glove?clothTones(trim,'leather'):tones;
+ const patch=(q,c)=>poly(q.map(([t,n])=>{const v=f(1+t*scale,n*r);return [v.x,v.y]}),c);
+ const shape=[[-.73,-.53],[-.40,-.92],[.25,-.96],[.68,-.63],[.72,.47],[.38,.85],[-.23,.94],[-.40,1.10],[-.72,.55]];
+ patch(shape.map(([t,n])=>[t*1.15,n*1.13]),'#24222a');
+ patch(shape,far?colors.shadow:colors.base);
+ patch([[-.38,-.72],[.23,-.72],[.48,-.38],[-.10,-.26]],far?colors.base:colors.light);
+ patch([[-.22,.28],[.48,.22],[.37,.64],[-.27,.68]],colors.shadow);
+}
+function wrestlerTorso(s,p,tones,gear,trim,cut,covered,details){
+ const f=clothFrame(s.hip,s.shoulder),back=s.r.actorView==='back',stock=p.type==='stocky',power=p.type==='power',strong=power||p.type==='athletic';
+ const profile=[[0,p.hip*.48],[.15,p.hip*.52],[.34,p.waist*.5],[.53,p.waist*(stock?.54:.52)],[.72,p.shoulder*(stock?.45:.47)],[.89,p.shoulder*.51],[1,p.shoulder*.44]];
+ const width=t=>{let i=0;while(i<profile.length-2&&t>profile[i+1][0])i++;const [a,x]=profile[i],[b,y]=profile[i+1];return mix(x,y,clamp((t-a)/(b-a)));};
+ const patch=(q,c)=>poly(q.map(([t,n])=>{const v=f(t,n);return [v.x,v.y]}),c);
+ const region=(lo,hi,c,extra=0)=>{const ts=[lo,...profile.filter(([t])=>t>lo&&t<hi).map(([t])=>t),hi];patch([...ts.map(t=>[t,width(t)+extra]),...ts.slice().reverse().map(t=>[t,-width(t)-extra])],c);};
+ const local=(q,c)=>patch(q.map(([t,n])=>[t,n*width(t)]),c);
+ const fabric=clothTones(gear,details.material),dx=s.shoulder.x-s.hip.x,dy=s.shoulder.y-s.hip.y,len=Math.hypot(dx,dy)||1,light=lightPlaneWeight(-dy/len,dx/len);
+ region(0,1,'#24222a',.75);region(0,1,tones.base);
+ const plane=(lo,hi,tone)=>{for(const side of [-1,1])local([[lo,side*.92],[mix(lo,hi,.38),side*.95],[hi,side*.86],[hi,side*.46],[mix(lo,hi,.40),side*.51],[lo,side*.65]],side===1?blendLightColour(tone.shadow,tone.light,light):blendLightColour(tone.light,tone.shadow,light));};
+ const singlet=cut==='singlet',top=covered||cut==='twoPiece';
+ if(singlet){region(0,1,fabric.base);plane(.06,.94,fabric);}
+ else{
+  plane(.37,.98,tones);
+  if(!top){
+   for(const side of [-1,1]){
+    const lit=side===1?blendLightColour(tones.mid,tones.light,light):blendLightColour(tones.light,tones.mid,light);
+    if(back){
+     local([[.93,side*.12],[.93,side*.78],[.69,side*.68],[.52,side*.23]],lit);
+     local([[.69,side*.70],[.48,side*.82],[.39,side*.35],[.55,side*.32]],tones.shadow);
+    }else{
+     local([[.91,side*.10],[.90,side*.80],[.74,side*.74],[.68,side*.21]],lit);
+     local([[.69,side*.18],[.74,side*.73],[.65,side*.57],[.63,side*.19]],tones.shadow);
+     if(strong){
+      local([[.60,side*.12],[.61,side*.48],[.51,side*.45],[.49,side*.12]],tones.mid);
+      if(power)local([[.47,side*.12],[.48,side*.44],[.39,side*.40],[.38,side*.13]],tones.mid);
+     }else if(stock)local([[.58,side*.64],[.50,side*.77],[.39,side*.57],[.43,side*.24]],tones.mid);
+    }
+   }
+   if(back)local([[.93,-.06],[.93,.06],[.43,.05],[.43,-.05]],tones.shadow);
+  }else{
+   region(.58,1,fabric.base);plane(.61,.96,fabric);region(.58,.65,fabric.shadow);region(.88,.96,trim);
+  }
+  region(0,.35,fabric.base);plane(.04,.31,fabric);region(.32,.41,trim);
+ }
+ if(singlet)for(const side of [-1,1])local([[.49,side*.73],[.91,side*.75],[.98,side*.49],[.92,side*.45],[.52,side*.58]],trim);
+ wrestlingCloth(s,p,gear,trim,cut,covered,details);
+}
 function wrestler(s,side,look=null,name=null,options={}){
  const gear=look?.base||(side==='w'?'#b99447':'#4f769e'),skin=look?.skin||(side==='w'?'#c99976':'#b47c5c'),hair=look?.hair||(side==='w'?'#443026':'#27242a'),edge='#24222a';
  const build=clamp(look?.build||1,.78,1.42),p=look?.physique||wrestlerPhysique({}, {kg:85}),width=p.hip,leg=p.leg,arm=p.arm,covered=look?.covered===true||(!look?.portraitPath&&look?.presentation==='female'),cut=look?.attire?.cut||(covered?'twoPiece':'trunks'),full=covered||cut==='singlet'||cut==='twoPiece',trim=look?.trim||shade(gear,38),wristStyle=look?.attire?.wrist||'band';
@@ -4237,49 +4309,47 @@ function wrestler(s,side,look=null,name=null,options={}){
  if(options.shadow!==false)paintContactShadow(s,look);
  const waist=between(s.hip,s.shoulder,.33),chest=between(s.hip,s.shoulder,.55),shoulderWidth=p.shoulder,waistWidth=p.waist;
  const drawLeg=(l,far)=>{
-  const tone=far?tones.shadow:skin,boot=shade(gear,far?-38:-22),knee=l[1],foot=l[2];
-  const bulk=p.type==='power'||p.type==='stocky'?1.12:1;
-  if(cut==='tights'){const fabric=clothTones(gear,details.material);skinLimb(l,leg,fabric,far,bulk);const f=clothFrame(l[0],knee);clothMark(f,.18,leg*.25,.84,leg*.21,far?shade(trim,-25):trim,1);clothMark(f,.21,-leg*.24,.82,-leg*.20,fabric.light,.65);}
-  else skinLimb(l,leg,tones,far,bulk);
-  ellipse(knee.x,knee.y,leg*.48,leg*.46,edge);ellipse(knee.x,knee.y,leg*.37,leg*.35,shade(gear,far?-30:-10));
-  if(details.pad==='panel'){const f=clothFrame(l[0],knee);clothMark(f,.93,-leg*.22,.93,leg*.22,far?shade(trim,-35):trim,.8);}
-  const cuff=between(knee,foot,.33);torso(cuff,foot,edge,leg+2);torso(cuff,foot,boot,leg);
-  torso(cuff,between(knee,foot,.5),trim,leg);
-  // The sole follows the animated shin, including inverted and aerial poses.
-  const dx=foot.x-knee.x,dy=foot.y-knee.y,len=Math.hypot(dx,dy)||1,nx=-dy/len*s.r.face,ny=dx/len*s.r.face;
-  torso(V(foot.x-nx*1.5,foot.y-ny*1.5),V(foot.x+nx*3,foot.y+ny*3),edge,leg+1);
-  torso(V(foot.x,foot.y),V(foot.x+nx*2,foot.y+ny*2),boot,Math.max(2,leg-1));
+  const knee=l[1],foot=l[2],boot=shade(gear,far?-38:-22),fabric=clothTones(gear,details.material);
+  const bulk=p.type==='power'||p.type==='stocky'?1.14:p.type==='lean'?.92:1;
+  const legTones=cut==='tights'?fabric:tones;
+  wrestlerBone(l[0],knee,leg*1.10,'thigh',legTones,far,bulk);
+  wrestlerBone(knee,foot,leg*.93,'calf',legTones,far,1);
+  if(cut==='tights'){const f=clothFrame(l[0],knee);clothMark(f,.18,leg*.28,.84,leg*.21,far?shade(trim,-25):trim,1);clothMark(f,.21,-leg*.24,.82,-leg*.20,fabric.light,.65);}
+  else if(cut==='trunks'||cut==='singlet'||cut==='twoPiece'){
+   const f=clothFrame(l[0],knee);wrestlerBone(l[0],between(l[0],knee,.23),leg,'thigh',fabric,far,1);
+   clothMark(f,.23,-leg*.32,.23,leg*.32,far?shade(trim,-24):trim,.65);
+  }
+  const pad=clothTones(shade(gear,-10),details.material),kf=clothFrame(l[0],knee);
+  wrestlerJoint(knee,leg*.49,pad,far);
+  const k=kf(.90,0);ellipse(k.x,k.y,leg*.28,leg*.24,far?pad.base:pad.light);
+  if(details.pad==='panel')clothMark(kf,.98,-leg*.26,.98,leg*.26,far?shade(trim,-35):trim,.8);
+  const cuff=between(knee,foot,.34),bt=clothTones(boot,'leather');
+  wrestlerBone(cuff,foot,leg,'boot',bt,far,1);
+  const bf=clothFrame(cuff,foot);clothMark(bf,.06,-leg*.40,.06,leg*.40,far?shade(trim,-28):trim,1.15);
+  const dx=foot.x-knee.x,dy=foot.y-knee.y,len=Math.hypot(dx,dy)||1,nx=-dy/len*s.r.face,ny=dx/len*s.r.face,ux=dx/len,uy=dy/len;
+  const shoe=(q,c)=>poly(q.map(([a,b])=>[foot.x+nx*a+ux*b,foot.y+ny*a+uy*b]),c),w=leg*.5;
+  shoe([[-w,-1.5],[-w-.5,.9],[-w*.58,1.7],[w+1.8,1.7],[w+2.4,.7],[w+1.5,-.9],[w*.2,-1.7]],edge);
+  shoe([[-w+.3,-1],[-w+.25,.65],[w+1.55,.65],[w+1.8,.1],[w+1,-.7],[0,-1.35]],far?bt.shadow:bt.base);
+  shoe([[.1,-1],[w+1,-.6],[w+1.35,0],[.2,0]],far?bt.base:bt.light);
   bootDetails(knee,foot,leg,boot,trim,details.boot,far,s.r.face);
  };
  const drawArm=(a,far)=>{
-  const tone=far?tones.shadow:skin;
-  skinLimb(a,arm,tones,far,p.type==='power'?1.18:p.type==='stocky'?1.09:1);const hand=a[2],wrist=between(a[1],hand,.68);
+  const hand=a[2],elbow=a[1],wrist=between(elbow,hand,.70);
+  const bulk=p.type==='power'?1.20:p.type==='stocky'?1.10:p.type==='lean'?.91:1;
+  wrestlerJoint(a[0],arm*.54,tones,far);
+  wrestlerBone(a[0],elbow,arm*1.10,'bicep',tones,far,bulk);
+  wrestlerBone(elbow,hand,arm*.94,'forearm',tones,far,1);
+  wrestlerJoint(elbow,arm*.32,tones,far);
   const taped=wristStyle==='tape'||wristStyle==='leftTape'&&far,glove=wristStyle==='gloves';
-  torso(wrist,hand,taped?'#e3dfd4':wristStyle==='wrap'?'#292630':far?shade(gear,-25):trim,arm);
-  const wf=clothFrame(wrist,hand),wr=arm*.33;
+  const cuff=taped?'#e3dfd4':wristStyle==='wrap'?'#292630':far?shade(gear,-25):trim;
+  wrestlerBone(wrist,hand,arm*.77,'boot',clothTones(cuff),far,1);
+  const wf=clothFrame(wrist,hand),wr=arm*.32;
   if(taped||wristStyle==='wrap'){for(const t of [.23,.55,.79])clothMark(wf,t,-wr,t+.05,wr,taped?'#a9a69c':'#66616a',.65);}
   else clothMark(wf,.20,-wr,.20,wr,far?shade(trim,-38):shade(trim,28),.7);
-  ellipse(hand.x,hand.y,arm*.55,arm*.52,edge);ellipse(hand.x,hand.y,arm*.42,arm*.40,glove?trim:tone);if(!glove&&!far)ellipse(hand.x-.35,hand.y-.3,arm*.16,arm*.15,tones.light);
-  if(glove)clothMark(wf,.82,-wr*.65,.82,wr*.65,far?shade(trim,-32):shade(trim,38),.75);
+  wrestlerHand(elbow,hand,arm,tones,far,glove,trim);
  };
  drawLeg(s.legs[0],true);drawArm(s.arms[0],true);
- // Tapered shoulders and waist, not a single cylindrical body stroke.
- torsoPanel(s.hip,waist,width+2,waistWidth+2,edge);torsoPanel(waist,s.shoulder,waistWidth+2,shoulderWidth+3,edge);
- torsoPanel(s.hip,waist,width,waistWidth,skin);torsoPanel(waist,s.shoulder,waistWidth,shoulderWidth,skin);
- torsoPanel(s.hip,waist,width,waistWidth,gear);
- torsoPanel(waist,between(s.hip,s.shoulder,.41),waistWidth,waistWidth,trim);
- if(full){
-  if(cut==='singlet'){
-   torsoPanel(waist,s.shoulder,waistWidth,shoulderWidth,gear);
-   const dx=s.shoulder.x-s.hip.x,dy=s.shoulder.y-s.hip.y,len=Math.hypot(dx,dy)||1,nx=-dy/len,ny=dx/len;
-   for(const sign of [-1,1])torso(V(chest.x+nx*sign*width*.35,chest.y+ny*sign*width*.35),V(s.shoulder.x+nx*sign*width*.35,s.shoulder.y+ny*sign*width*.35),trim,1);
-  }else{
-   torsoPanel(chest,s.shoulder,width,shoulderWidth,gear);
-   torsoPanel(between(s.hip,s.shoulder,.85),s.shoulder,shoulderWidth-1,shoulderWidth,trim);
-  }
- }
- torsoAnatomy(s,p,tones,covered,cut,gear);
- wrestlingCloth(s,p,gear,trim,cut,covered,details);
+ wrestlerTorso(s,p,tones,gear,trim,cut,covered,details);
  const pattern=look?.attire?.pattern;
  if(pattern&&pattern!=='seam'&&s.r.actorView!=='back'){
   const a=full?between(s.hip,s.shoulder,.65):between(s.hip,s.shoulder,.20),dx=s.shoulder.x-s.hip.x,dy=s.shoulder.y-s.hip.y,len=Math.hypot(dx,dy)||1,nx=-dy/len,ny=dx/len,span=(full?shoulderWidth:waistWidth)*.32;
