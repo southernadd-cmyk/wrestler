@@ -2372,6 +2372,34 @@ function throwLanding(side,depth,face,stature=1){
  }
  return best;
 }
+// Route a walking root around the apron and the actual steel-step
+// footprint. Test the interpolated screen segment (not just its world
+// endpoints), because the arena projection is nonlinear.
+function ringsideRoute(from,to){
+ const step=r=>{const p=arenaWorld(r);return p.x>=242&&p.x<=284&&p.y>=383&&p.y<=434;};
+ const nodes=[copy(from),copy(to),...[ [250,130],[720,130],[250,452],[720,452],[230,375],[230,442],[245,375],[245,442] ].map(([x,y])=>arenaRoot(x,y,'neutral'))];
+ const clear=(a,b)=>{
+  const allowStep=step(a)||step(b);
+  const n=Math.max(12,Math.ceil(Math.hypot(b.x-a.x,b.y-a.y)/2));
+  for(let i=1;i<n;i++){const u=i/n,p={x:mix(a.x,b.x,u),y:mix(a.y,b.y,u)};
+   if(arenaZone(p)!=='floor'||(!allowStep&&step(p)))return false;
+  }
+  return true;
+ };
+ const dist=nodes.map(()=>Infinity),prev=nodes.map(()=>-1),used=new Set();dist[0]=0;
+ while(used.size<nodes.length){
+  let i=-1;for(let j=0;j<nodes.length;j++)if(!used.has(j)&&(i<0||dist[j]<dist[i]))i=j;
+  if(i<0||!Number.isFinite(dist[i])||i===1)break;
+  used.add(i);
+  for(let j=0;j<nodes.length;j++)if(!used.has(j)&&j!==i&&clear(nodes[i],nodes[j])){
+   const d=dist[i]+Math.hypot(nodes[j].x-nodes[i].x,nodes[j].y-nodes[i].y);
+   if(d<dist[j]){dist[j]=d;prev[j]=i;}
+  }
+ }
+ if(!Number.isFinite(dist[1]))return null;
+ const route=[];for(let i=1;i>0;i=prev[i])route.unshift(nodes[i]);
+ return route;
+}
 function outsideChoreo(anim,event=null,lead=anim.lead){
  const n=anim.to;if(!n||anim.officiating)return anim;
  const start=anim.seq[0],fromA=arenaZone(start.a),fromD=arenaZone(start.d),isOutside=n.zone==='outside'||n.id==='roll_inside'||n.id==='os_count_tease';
@@ -2581,13 +2609,10 @@ function outsideChoreo(anim,event=null,lead=anim.lead){
  const regular=!blocked&&!counter&&n.family!=='dive'&&!['outside_toss','os_ropes_backdrop','floor_regroup','roll_inside','os_count_tease','apron_stand'].includes(id)&&n.zone==='outside';
  if(regular){
   const crossNeeded=(key)=>arenaZone(start[key])==='ring'&&loc[key]!=='ring';
-  const changeSide=(key)=>{const p=arenaWorld(start[key]);return arenaZone(start[key])==='floor'&&p.y>=151&&p.y<=438&&Math.abs(p.x-485)>220&&Math.sign(p.x-485)!==side;};
   if(crossNeeded('a')||crossNeeded('d')){
    const p=(key,stage)=>crossNeeded(key)?at(stage===0?184:stage===1?213:248,depth+(key==='a'?-12:12),stage===2?'halfKneel':'tuck',side,stage===1?2:0):copy(start[key]);
    approach.push(Ff(.07,p('a',0),p('d',0),'','Lower beneath ropes'),Ff(.16,p('a',1),p('d',1),'','Cross apron'),Ff(.26,p('a',2),p('d',2),'','Step down to floor'));
-  }else if(changeSide('a')||changeSide('d')){
-   const p=(key,stage)=>{const q=arenaWorld(start[key]),i=key==='a'?0:1;if(!changeSide(key))return copy(start[key]);return arenaRoot(stage===0?q.x:stage===1?485:x(253+i*25),stage===1?459+i*13:455+i*11,'run',side);};
-   approach.push(Ff(.10,p('a',0),p('d',0),'','Reach front aisle'),Ff(.20,p('a',1),p('d',1),'','Move around ring'),Ff(.30,p('a',2),p('d',2),'','Reach opposite ringside'));
+
   }
  }
  // Steps occupy the front-left apron. Move around their footprint before
@@ -2597,26 +2622,39 @@ function outsideChoreo(anim,event=null,lead=anim.lead){
  const floorTravel=['a','d'].some(k=>arenaZone(previous[k])==='floor'&&Math.hypot(first[k].x-previous[k].x,first[k].y-previous[k].y)>13);
  if(floorTravel&&first){
   const walkKeys=['a','d'];
-  const stagePose=(k,stage)=>{
-   const r=previous[k],q=first[k],u=arenaWorld(r),v=arenaWorld(q);
-   if(arenaZone(r)!=='floor')return copy(r);
-   const left=u.x<485,steps=left&&u.y>=365&&u.x>=220&&u.x<=285;
-   const dest=arenaZone(q)==='apron'?{x:v.x<485?245:725,y:v.y}:arenaZone(q)==='ring'?{x:v.x<485?245:725,y:v.y}:v;
-   const sameSide=(dest.x<485)===left;
-   let p;
-   if(stage===0)return R(r.x,r.y,0,matPose(r)?'plantHand':'guard',r.face);
-   if(stage===1)p=steps?{x:218,y:u.y}:{x:u.x,y:u.y};
-   else if(stage===2)p=steps?{x:218,y:clamp(dest.y,330,370)}:!sameSide?{x:u.x,y:461}:{x:mix(u.x,dest.x,.48),y:mix(u.y,dest.y,.48)};
-   else if(stage===3)p=!sameSide?{x:dest.x,y:461}:steps&&dest.y>=390?{x:218,y:dest.y}:{x:dest.x,y:dest.y};
-   else p=dest;
-   const face=p.x>=u.x?1:-1;
-   return arenaRoot(p.x,p.y,stage===4?'guard':'neutral',face);
-  };
-  const path=[0,1,2,3,4].map(i=>({...Ff(0,stagePose('a',i),stagePose('d',i),'',i===0?'Recover footing':'Ringside footwork'),travel:i>0}));
+  const routes={},recover={};
+  for(const k of walkKeys){
+   const r=previous[k],q=first[k],v=arenaWorld(q);
+   recover[k]=copy(r);
+   if(arenaZone(r)!=='floor'||Math.hypot(q.x-r.x,q.y-r.y)<=13){routes[k]=[];continue;}
+   const dest=arenaZone(q)==='floor'?copy(q):arenaRoot(v.x<485?245:725,clamp(v.y,155,432),'guard',r.face);
+   recover[k]=R(r.x,r.y,0,matPose(r)?'plantHand':'guard',r.face);
+   const route=ringsideRoute(r,dest);
+   // A non-floor endpoint is still reached by the original authored
+   // crossing. Do not invent a shortcut through the apron.
+   routes[k]=route||[];
+  }
+  const path=[{...Ff(0,recover.a,recover.d,'','Recover footing'),travel:false}];
+  // A downed wrestler must finish standing before the first walking
+  // segment; otherwise gait eligibility rejects that entire segment.
+  if(walkKeys.some(k=>routes[k].length&&matPose(previous[k]))){
+   const ready=k=>routes[k].length?R(recover[k].x,recover[k].y,0,'guard',recover[k].face):copy(recover[k]);
+   path.push(Ff(0,ready('a'),ready('d'),'','Stand before walking'));
+  }
+  const length=Math.max(...walkKeys.map(k=>routes[k].length));
+  for(let i=0;i<length;i++){
+   const prev=path.at(-1),p={};
+   for(const k of walkKeys){
+    const q=routes[k][i];if(!q){p[k]=copy(prev[k]);continue;}
+    const dx=q.x-prev[k].x,dy=q.y-prev[k].y,face=Math.abs(dx)>Math.abs(dy)*.3?Math.sign(dx):prev[k].face;
+    p[k]=R(q.x,q.y,0,'guard',face);
+   }
+   path.push({...Ff(0,p.a,p.d,'','Ringside footwork'),travel:true});
+  }
   // Add real time in proportion to the distance travelled, including a
   // recovery beat for the wrestler who was knocked down by the steps.
   let time=0,prev=previous;
-  const timed=path.map((q,i)=>{const distance=Math.max(...walkKeys.map(k=>Math.hypot(q[k].x-prev[k].x,q[k].y-prev[k].y)));time+=i===0?280:Math.max(140,distance/.10);prev=q;return {...q,ms:time};});
+  const timed=path.map((q,i)=>{const distance=Math.max(...walkKeys.map(k=>Math.hypot(q[k].x-prev[k].x,q[k].y-prev[k].y)));time+=i===0?280:q.stage==='Stand before walking'?230:Math.max(140,distance/.10);prev=q;return {...q,ms:time};});
   const oldLead=approach.length?650:0,total=dur+oldLead+time;
   seq=[...approach.map(q=>({...q,t:q.t/(approach.at(-1).t||1)*oldLead/total})),...timed.map(q=>({...q,t:(oldLead+q.ms)/total})),...seq.map(q=>({...q,t:(oldLead+time+q.t*dur)/total}))];dur=total;
  }else if(approach.length){const end=approach.at(-1).t;seq=[...approach,...seq.map(q=>({...q,t:end+q.t*(1-end)}))];dur+=650;}
@@ -2632,7 +2670,11 @@ function outsideChoreo(anim,event=null,lead=anim.lead){
   }
  }
  seq.push(Ff(1,finishA,finishD,phys?.grip||'','Actual destination',rev?'d':'a'));
- anim.seq=[start,...seq];anim.duration=dur;anim.outsideEnd=true;return anim;
+ anim.seq=[start,...seq];anim.duration=dur;anim.outsideEnd=true;
+ // The final event-aware rebuild used to discard the handover stretch.
+ // Reapply it to the actual opening path, before impact cues are built.
+ if(anim.liveHandover)stretchHandover(anim);
+ return anim;
 }
 // The drawn ropes are at z=5,13,21 above the same projected canvas.
  // Pick the actual rope or corner, then keep the support point there
