@@ -1682,7 +1682,7 @@ const NAMED_FINISH_MOVES=Object.freeze({
  cleo:'sm_figure_four'
 });
 function namedFinishMove(worker,submission=!!worker?.sub,top=false){
- const valid=id=>{const n=Graph.A[id];return !!n&&!n.reverse&&!n.blockOf&&!n.counterOf&&(submission?n.family==='submission':top?n.family==='aerial':!['submission','pin','rest'].includes(n.family));};
+ const valid=id=>{const n=Graph.A[id];return !!n&&!n.reverse&&!n.blockOf&&!n.counterOf&&!n.nearfall&&(submission?n.family==='submission':top?n.family==='aerial':!['submission','pin','rest'].includes(n.family));};
  const authored=NAMED_FINISH_MOVES[worker?.id];
  const fallback=submission?'sm_crossface':top||worker?.style==='Spectacle'?'ar_frog':worker?.style==='Brawl'?'pw_scoop_powerslam':'nk_cutter';
  return [authored,...(D.PROFILES[worker?.id]?.signature||[]),fallback].find(valid)||fallback;
