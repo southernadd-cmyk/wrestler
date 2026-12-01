@@ -1243,7 +1243,7 @@ function powerDefenceFrames(n){
   // Release the body or leg grip only after lowering, not mid-descent.
   const retainLoad=bomb||id==='pw_argentine'||id==='pw_pumphandle';
   if(retainLoad){standA.angles=P.crouch.slice();standD.angles=P.tuck.slice();}
-  return [...opening,q(.61,standA,standD,retainLoad?loadGrip:grip,'Lower opponent; plant both feet'),q(.85,R(a0.x-dir*14,a0.y,0,'guard',dir),R(d0.x+dir*11,d0.y,0,'guard',-dir),'','Lift fails; both standing')];
+  return [...opening,...(id==='pw_military_press'?[q(.50,R(loadA.x,loadA.y,0,'carry',dir),R(loadD.x,loadD.y,2,'crouch',d0.face),'','Lower checked press before regripping')]:[]),q(.61,standA,standD,retainLoad?loadGrip:grip,'Lower opponent; plant both feet'),q(.85,R(a0.x-dir*14,a0.y,0,'guard',dir),R(d0.x+dir*11,d0.y,0,'guard',-dir),'','Lift fails; both standing')];
  }
  const center=clamp((loadA.x+loadD.x)/2,-58,58),depth=clamp(loadA.y,-24,22);
  // Escape down behind the attacker, not through a completed slam.
@@ -1339,7 +1339,7 @@ function submissionDefenceFrames(n,source=null){
  const clearD=atPose(shift(turn,side*(crab?18:leg?14:10),scissors?7:0),'sideDown'),clearA=atPose(shift(anchor,-side*7,0),crab?'halfKneel':rear?'seated':'kneel');
  const riseD=atPose(shift(clearD,side*5,0),'halfKneel'),riseA=atPose(shift(clearA,-side*7,0),'guard');
  const endA=atPose(riseA,'guard'),endD=atPose(riseD,'guard');endA.face=side;endD.face=-side;
- return [q(.18,a,d,grip,'Caught in '+name),...(['sm_muffler','sm_ankle_lock'].includes(id)?[q(.24,atPose(a,'crouch'),copy(d),'','Loosen leg grip before turning','d')]:[]),q(.36,anchor,turn,earlyRelease?'':grip,profile,earlyRelease?'d':'a'),q(.52,clearA,clearD,'','Break '+name+' grip','d'),q(.70,riseA,riseD,'','Plant hand and rise','d'),q(.88,fix(endA),fix(endD),'','Both back on feet','d')];
+ return [q(.18,a,d,grip,'Caught in '+name),...(['sm_muffler','sm_ankle_lock','sm_lion_tamer'].includes(id)?[q(.24,atPose(a,'crouch'),copy(d),'','Loosen leg grip before turning','d')]:[]),q(.36,anchor,turn,earlyRelease?'':grip,profile,earlyRelease?'d':'a'),q(.52,clearA,clearD,'','Break '+name+' grip','d'),q(.70,riseA,riseD,'','Plant hand and rise','d'),q(.88,fix(endA),fix(endD),'','Both back on feet','d')];
 }
 // A sidestepped running attack retains its own wind-up and missed
 // trajectory. No body contact or defender knockdown is authored.
@@ -1425,7 +1425,7 @@ function chainDefenceFrames(n){
   const aCatch=R(cx-dir*9,cy,0,'grab',dir),dCatch=R(cx+dir*9,cy,0,'wrist',-dir);
   const throwA=R(cx+dir*3,cy+3,14,'tuck',dir,dir*95),throwD=R(cx+dir*8,cy+4,0,'kneel',-dir);
   const landA=R(cx+dir*27,cy+7,0,'flat',dir),landD=R(cx+dir*6,cy+5,0,'kneel',dir);
-  return [...opening,q(.32,a1,d1,'',head?'Slip head free':screw?'Plant freed leg':wrist?'Turn through arm control':'Intercept position change','d'),q(.43,reach,step,'','Reach for exposed arm','d'),q(.54,aCatch,dCatch,'wrist','Defender catches wrist','d'),q(.66,throwA,throwD,'wrist','Counter arm drag','d'),q(.79,landA,landD,'','Arm drag landing','d'),q(.92,R(cx+dir*28,cy+7,0,'halfKneel',-dir),R(cx+dir*4,cy+4,0,'guard',dir),'','Recover facing','d')];
+  return [...opening,q(.32,a1,d1,'',head?'Slip head free':screw?'Plant freed leg':wrist?'Turn through arm control':'Intercept position change','d'),q(.43,reach,step,'','Reach for exposed arm','d'),...(id==='ch_hip_toss_chain'?[q(.49,copy(aCatch),copy(dCatch),'','Face opponent and gather exposed wrist','d')]:[]),q(.54,aCatch,dCatch,'wrist','Defender catches wrist','d'),q(.66,throwA,throwD,'wrist','Counter arm drag','d'),q(.79,landA,landD,'','Arm drag landing','d'),q(.92,R(cx+dir*28,cy+7,0,'halfKneel',-dir),R(cx+dir*4,cy+4,0,'guard',dir),'','Recover facing','d')];
  }
  // Sprawl, bridge or hop over the attempted leg trap before circling
  // behind; the final rear waist control is intentionally shared.
