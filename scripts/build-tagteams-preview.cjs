@@ -3,7 +3,7 @@
 const fs=require('node:fs'),path=require('node:path'),cp=require('node:child_process');
 const root=path.join(__dirname,'..');
 function run(...args){const r=cp.spawnSync(process.execPath,args,{cwd:root,stdio:'inherit'});if(r.status!==0)process.exit(r.status||1);}
-for(const p of ['assets/js/tag-teams.js','assets/js/tag-teams-ui.js','assets/js/tag-circuit.js','assets/js/tag-circuit-ui.js','assets/js/tag-match.js','assets/js/tag-bookings.js','assets/js/tag-after-bell.js','assets/js/tag-match-ui.js','assets/js/ring-portrait-sample.js','assets/js/tagteams-preview.js','assets/js/career.js','assets/js/ui.js','tests/tag-teams.test.cjs'])run('--check',p);
+for(const p of ['assets/js/tag-teams.js','assets/js/tag-teams-ui.js','assets/js/tag-circuit.js','assets/js/tag-circuit-ui.js','assets/js/tag-match.js','assets/js/tag-bookings.js','assets/js/tag-after-bell.js','assets/js/tag-feedback.js','assets/js/tag-match-ui.js','assets/js/ring-portrait-sample.js','assets/js/tagteams-preview.js','assets/js/career.js','assets/js/ui.js','tests/tag-teams.test.cjs'])run('--check',p);
 run('tests/tag-teams.test.cjs');
 run('tests/tag-circuit.test.cjs');
 run('tests/tag-match.test.cjs');
@@ -16,6 +16,7 @@ run('tests/tag-commentary.test.cjs');
 run('tests/tag-after-bell.test.cjs');
 run('tests/tag-beta.test.cjs');
 run('tests/tag-relationships.test.cjs');
+run('tests/tag-feedback.test.cjs');
 run('tests/save-integrity.test.cjs');
 const out=path.join(root,'tagteams-preview');
 fs.rmSync(out,{recursive:true,force:true});fs.mkdirSync(out);
