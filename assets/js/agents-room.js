@@ -2286,7 +2286,7 @@
    const cur=st.structureBoard?.[obj.id];
    const cards=structureCards(st,obj).map((c,i)=>({
     id:'objective_'+obj.id+'_'+i,label:c.label,by:c.by,
-    who:c.by==='agent'?AGENT:nameOf(st,c.by),performer:nameOf(st,c.owner),risk:!!c.risk,contribution:finishContribution(st,st.lockRoute||st.board.finish?.route,c),
+    who:c.by==='agent'?AGENT:nameOf(st,c.by),performer:nameOf(st,c.owner),comparison:moveComparison(c),risk:!!c.risk,contribution:finishContribution(st,st.lockRoute||st.board.finish?.route,c),
     selected:!!cur&&cur.action===c.action&&cur.owner===c.owner,
     tags:[...(c.by==='agent'?['Dennis’s suggestion']:['Wrestler’s suggestion']),
      ...(c.risk?['High risk']:[]),...(supportsFinish(st,routeOf(st),c)?['May support the finish']:[]),
@@ -2483,6 +2483,14 @@
  const positionDetail=n=>n.requires==='top'?'From the top rope':n.requires==='corner'?'In the corner':
   n.requires==='outside'?'At ringside':n.requires==='mat'?'On the mat':
   n.family==='springboard'?'Springboard':n.zone==='outside'?'Ends at ringside':null;
+ // Read-only comparisons from the graph, not predictions of a landed move.
+ function moveComparison(c){
+  const n=A[c.action];if(!n)return null;
+  const effort=MX.GRAPH.costOf(c.action),crowd=n.crowd;
+  return {effort:Number.isFinite(effort)?effort:null,crowd:Number.isFinite(crowd)?crowd:null,
+   part:!n.reverse&&n.part?({arm:'Arm / shoulder',leg:'Leg / knee',back:'Back',ribs:'Ribs',neck:'Head / neck'}[n.part]||n.part):null,
+   focus:!n.reverse&&n.focus>0?n.focus:null};
+ }
  function cardReasons(st,c){
   const n=A[c.action],out=[];if(!n||!['w','f'].includes(c.owner))return out;
   const o=who(st,c.owner),route=routeOf(st),theme=routeTheme(st,route);
@@ -2642,7 +2650,7 @@
   return SPINE.map(S=>{
    const cur=st.board[S.id];
    const cards=boardCards(st,S.id).map((c,i)=>({id:'slot_'+S.id+'_'+i,label:c.label,by:c.by,who:c.by==='agent'?AGENT:nameOf(st,c.by),
-    selected:!!cur&&cur.action===c.action&&cur.owner===c.owner,risk:!!c.risk,impossible:!!c.impossible,contribution:finishContribution(st,st.lockRoute||st.board.finish?.route,c),tags:slotTags(st,S,c)}));
+    performer:['w','f'].includes(c.owner)?nameOf(st,c.owner):null,comparison:moveComparison(c),selected:!!cur&&cur.action===c.action&&cur.owner===c.owner,risk:!!c.risk,impossible:!!c.impossible,contribution:finishContribution(st,st.lockRoute||st.board.finish?.route,c),tags:slotTags(st,S,c)}));
    cards.push({id:'slot_'+S.id+'_open',label:'Leave open',who:AGENT,selected:!cur?.action,tags:[]});
    return {slot:S.id,name:S.name,ask:fmt(st,S.ask.replace(/\{O\}/g,S.owner==='f'?'{F}':'{W}')),cards,current:cur?.label||null,actor:cur?.owner||S.owner,contribution:finishContribution(st,st.lockRoute||st.board.finish?.route,cur),window:st.base?.nodes?.find(n=>n.id===S.id)?.window};
   });
