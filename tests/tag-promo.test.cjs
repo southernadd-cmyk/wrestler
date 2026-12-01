@@ -1,0 +1,111 @@
+'use strict';
+// Phase D5: team promos. The singles duel between the two spokespeople, staged face to
+// face, with each partner interjecting in their own voice; the result feeds the tag
+// match and settlement.
+const assert=require('node:assert/strict');
+const {engine,check}=require('./_world.cjs');
+const {promoBanks}=require('./_source.cjs');
+const json=x=>JSON.parse(JSON.stringify(x));
+const PROMISE=/\b(?:I will win|I'll win|I’ll win|we will win|we'll win|we’ll win|I guarantee|we guarantee)\b|\bclean (?:fall|finish|win)\b/i;
+function booked(seed){
+ const {root:r}=engine(seed,null,{features:{tagTeams:true}});const G=r.OfficeGame,B=r.OfficeTagBookings;G.fresh();G.S.cash=100000;
+ assert.equal(G.sign('kit'),null);assert.equal(G.sign('sol'),null);
+ const t=r.OfficeTagTeams.create(G.S,'kit','sol','Our Pair').team;
+ let o=null;for(let i=0;i<10&&!o;i++){B.makeOffers(G.S,G.rand,{only:t.id});o=B.offers(G.S,t.id)[0];}
+ const c=B.book(G.S,o.key).booking;while(G.abs()<c.week)G.endWeek();
+ if(!B.pending(G.S).some(x=>x.id===c.id))return null; // cancelled before its date
+ return {r,G,B,TP:r.OfficeTagPromo,t,c};
+}
+function talk(TP,st,pick=0){let n=0;while(st.stage!=='done'&&n++<12){const ch=TP.choices(st);TP.choose(st,ch[Math.min(pick,ch.length-1)].id);}return TP.result(st);}
+
+// The promo itself.
+{
+ let promos=0,ours=0,theirs=0,own=0;
+ for(const seed of [43,17,91,11,36,101,202,303]){
+  const b=booked(seed);if(!b)continue;const {G,TP,c}=b;
+  const st=TP.begin(G.S,c.id,{banks:promoBanks(...TP.bankIds(c))}),res=talk(TP,st,seed%3);promos++;
+  assert.equal(res.format,'faceoff','a tag promo is staged face to face');
+  const sp=TP.speakers(c);assert.equal(res.team.speaker,sp.ours);assert.equal(res.team.theirSpeaker,sp.theirs);
+  const said=st.log.filter(e=>e.side==='wp'||e.side==='fp');
+  assert.ok(said.some(e=>e.side==='wp')&&said.some(e=>e.side==='fp'),'both partners speak at seed '+seed);
+  for(const e of said){assert.ok(!PROMISE.test(e.line),'an interjection never makes a promise: '+e.line);assert.ok(e.speaker,'every interjection is named');}
+  ours+=res.team.interjections.filter(x=>x.side==='wp').length;theirs+=res.team.interjections.filter(x=>x.side==='fp').length;own+=res.team.interjections.filter(x=>x.own).length;
+  assert.ok(res.dialogue.some(d=>d.speaker===G.W(sp.partner).name||d.speaker===st.team.wp.name),'the partner is in the recorded transcript');
+ }
+ assert.ok(promos>=5&&own>0,'partners speak in their own voices from their banks ('+own+' of '+(ours+theirs)+')');
+ console.log('PASS team promos: '+promos+' face-offs, both partners speak ('+ours+' ours, '+theirs+' theirs), '+own+' lines in their own voice, no promises');
+}
+
+// A big ego who is the better talker objects to being left off the microphone.
+{
+ const b=booked(43),{G,B,c}=b;
+ const [a,z]=c.aMembers;G.W(a).mic=40;G.W(z).mic=80;G.W(z).ego=82;
+ const first=B.plan(G.S,c.id,{game:'story',leash:'script',talk:'none',starter:a,tags:'normal',speaker:a});
+ assert.ok(first.objections?.some(x=>x.id===z&&x.kind==='mic'),'the better talker with a big ego wants the microphone');
+ const fine=B.plan(G.S,c.id,{game:'story',leash:'script',talk:'none',starter:z,tags:'normal',speaker:z});
+ assert.ok(fine.plan&&fine.plan.speaker===z,'giving them the microphone settles it');
+ assert.equal(b.TP.speakers(c).ours,z,'the agreed speaker talks for the team');
+ console.log('PASS who talks: consent and the agreed spokesperson');
+}
+
+// The result reaches the match and is settled: heat to the spokesperson, the team feud
+// moves, and a partner only shares the credit if they backed the speaker.
+{
+ let settled=0,shared=0;
+ for(const seed of [43,17,91,11,36]){
+  const b=booked(seed);if(!b)continue;const {r,G,B,TP,c}=b,s=G.S;
+  s.feuds[c.a+':'+c.b]={wid:c.a,rid:c.b,format:'tag',heat:30,matches:1,closed:false,since:G.abs()};
+  const st=TP.begin(s,c.id,{banks:promoBanks(...TP.bankIds(c))});const res=talk(TP,st,1);
+  assert.ok(B.promoDone(s,c.id,res).promo,'the promo is stored on the fixture');
+  const T=B.start(s,c.id);
+  assert.equal(T.M.o.promo?.team?.speaker,res.team.speaker,'the match is built with the team promo');
+  let n=0;while(!T.done&&n++<2500){r.OfficeTagMatch.next(T);if(T.M.decision)r.OfficeTagMatch.resolve(T,T.M.decision.options[0].id);}
+  const sp=G.W(res.team.speaker),pt=G.W(res.team.partner),before={sp:sp.heat,pt:pt.heat,feud:s.feuds[c.a+':'+c.b].heat};
+  G.atomicSettlement(()=>B.settle(s,c.id));settled++;
+  const h=s.history.find(h=>h.cid===c.id);
+  assert.ok(h.promo&&h.promo.quality===res.quality,'the promo is recorded with the match');
+  const gain=Math.max(0,Math.round((res.quality-35)/14));
+  assert.ok(sp.heat>=Math.min(100,before.sp+gain)-20,'the spokesperson takes the promo credit');
+  assert.equal(s.feuds[c.a+':'+c.b].segments,1,'the team feud records the promo');
+  const backed=res.team.interjections.filter(x=>x.side==='wp');
+  if(backed.length&&backed.every(x=>x.backed))shared++;
+  assert.deepEqual(check(r,G.S,'team promo '+seed),[]);
+ }
+ assert.ok(settled>=3,'team promos settle ('+settled+')');
+ console.log('PASS team promo result: reaches the match, recorded with it, credits the spokesperson, moves the team feud ('+settled+' settled, '+shared+' with a backing partner)');
+}
+
+// Skipping, and resuming a saved promo exactly.
+{
+ const b=booked(17),{G,B,TP,c}=b;
+ const banks=promoBanks(...TP.bankIds(c)),st=TP.begin(G.S,c.id,{banks});
+ TP.choose(st,TP.choices(st)[0].id);B.promoState(G.S,c.id,st);G.save();G.load();
+ const back=json(B.promoState(G.S,c.id));assert.deepEqual(back.log,json(st.log),'a saved promo resumes where it left off');
+ assert.deepEqual(json(B.promoDone(G.S,c.id,null).promo),{skipped:true});
+ const T=B.start(G.S,c.id);assert.equal(T.M.o.promo,null,'a skipped promo leaves the match without one');
+ console.log('PASS skipping a team promo, and resuming a saved one');
+}
+
+// Credit, exactly: with equal heat both partners get the same match heat, so the gap
+// between them is the promo credit. A backing partner shares half of it.
+{
+ let checked=0,backedRuns=0;
+ for(const seed of [43,17,91,11,36,101,202]){
+  const b=booked(seed);if(!b)continue;const {r,G,B,TP,c}=b,s=G.S;
+  for(const id of c.aMembers){const w=G.W(id);w.mic=72;w.heat=50;w.ego=40;}
+  B.plan(s,c.id,{game:'story',leash:'script',talk:'none',starter:c.aMembers[0],tags:'normal',speaker:c.aMembers[0]});
+  const st=TP.begin(s,c.id,{banks:promoBanks(...TP.bankIds(c))}),res=talk(TP,st,0);
+  B.promoDone(s,c.id,res);const T=B.start(s,c.id);
+  let n=0;while(!T.done&&n++<2500){r.OfficeTagMatch.next(T);if(T.M.decision)r.OfficeTagMatch.resolve(T,T.M.decision.options[0].id);}
+  const sp=G.W(res.team.speaker),pt=G.W(res.team.partner),hs=sp.heat,hp=pt.heat;
+  const out=G.atomicSettlement(()=>B.settle(s,c.id));
+  // The spokesperson also answers for their microphone promise, as a singles speaker does.
+  const v=out.consequences.map(l=>l.text).join(' '),promised=/never put it in doubt/.test(v)?1:/fulfilled in the ring/.test(v)?5:/fell apart/.test(v)?-1:0;
+  const full=Math.max(0,Math.round((res.quality-35)/14))+promised,share=Math.max(0,Math.round((res.quality-35)/28));
+  const said=res.team.interjections.filter(x=>x.side==='wp'),backed=said.length>0&&said.every(x=>x.backed);
+  if(backed)backedRuns++;
+  if(sp.heat<100&&pt.heat<100){assert.equal((sp.heat-hs)-(pt.heat-hp),full-(backed?share:0),'the promo credit gap at seed '+seed);checked++;}
+ }
+ assert.ok(checked>=3&&backedRuns>0,'exact credit checked ('+checked+', '+backedRuns+' with a backing partner)');
+ console.log('PASS promo credit: spokesperson full, backing partner half ('+checked+' checked, '+backedRuns+' backed)');
+}

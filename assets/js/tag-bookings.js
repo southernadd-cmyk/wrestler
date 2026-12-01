@@ -220,6 +220,9 @@
   const losing=!D.FINISHES[c.finish]?.win,other=id=>c.aMembers.find(m=>m!==id);
   if(losing&&choice.finisher&&(ws[choice.finisher]?.ego||0)>=70)
    out.push({id:choice.finisher,kind:'fall',reason:ws[choice.finisher].short+' will not take the fall. Ask the partner, or insist.'});
+  // The better talker with a big ego expects the microphone.
+  const silent=choice.speaker&&other(choice.speaker),q=ws[silent],v=ws[choice.speaker];
+  if(q&&v&&(q.ego||0)>=75&&(q.mic||0)>(v.mic||0))out.push({id:silent,kind:'mic',reason:q.short+' expects to do the talking: they are the better talker.'});
   const bench=other(choice.starter),b=ws[bench],a=ws[choice.starter];
   if(b&&a&&(b.ego||0)>=75&&(b.heat||0)>(a.heat||0))
    out.push({id:bench,kind:'start',reason:b.short+' expects to start: the crowd came to see them.'});
@@ -232,12 +235,21 @@
    leash:choice.leash==='free'&&P.freeLeash?'free':'script',talk:['none','calm','fire'].includes(choice.talk)?choice.talk:'none',
    starter:c.aMembers.includes(choice.starter)?choice.starter:c.aMembers[0],tags:TAG_STYLES.includes(choice.tags)?choice.tags:'normal',
    finisher:c.aMembers.includes(choice.finisher)?choice.finisher:null,
-   corner:P.corners.some(x=>x.id===choice.corner&&!x.refuse)?choice.corner:null};
+   corner:P.corners.some(x=>x.id===choice.corner&&!x.refuse)?choice.corner:null,
+   speaker:c.aMembers.includes(choice.speaker)?choice.speaker:null};
   const against=objections(s,c,pick);
   if(against.length&&!insist)return {objections:against,plan:pick};
   for(const x of against){const w=G.W(x.id);if(w)w.morale=clamp((w.morale||50)-4);}
   c.plan={...pick,overruled:against.map(x=>x.id),objections:against,agreedAt:abs(s)};
   G.save();return {plan:c.plan};
+ }
+ // The team promo before the bell: its progress and its result live on the fixture,
+ // so a reload resumes it. Skipping is allowed, as it is for singles.
+ function promoState(s,id,st){const c=(s.tagBookings?.fixtures||[]).find(c=>c.id===id&&c.status==='signed');if(!c)return null;
+  if(st!==undefined){c.promoState=st;G.save();}return c.promoState||null;}
+ function promoDone(s,id,result){
+  const c=(s.tagBookings?.fixtures||[]).find(c=>c.id===id&&c.status==='signed');if(!c)return {error:'That tag match is no longer signed.'};
+  c.promo=result?copy(result):{skipped:true};delete c.promoState;G.save();return {promo:c.promo};
  }
  function start(s,id){
   reconcile(s);const b=state(s),c=b.fixtures.find(c=>c.id===id&&c.status==='signed'&&c.week===abs(s));
@@ -256,6 +268,7 @@
    identity:copy(s.identity),plan:c.plan?{game:c.plan.game,leash:c.plan.leash,talk:c.plan.talk}:G.defaultPlan(teams[0].members),
    tagPlan:c.plan?{tags:c.plan.tags,finisher:c.plan.finisher,overruled:c.plan.overruled||[]}:null,
    preparation:preparations[teams[0].members[0].id]||null,preparations,
+   promo:c.promo&&!c.promo.skipped?copy(c.promo):null,
    corner:c.plan?.corner?(({id,short,heat})=>({id,short,heat}))(G.W(c.plan.corner)||{}):null});
   // The opposing stable may send someone to their corner, exactly as for a singles match.
   root.OfficeRivalCorner?.attach(engine.M,{...rivalContract(c,engine),eventAbs:c.week});
@@ -337,5 +350,5 @@
    log:copy(e.log),scorer:r.scorer,loser:r.loser,finishRoute:r.route,members};
  }
  const mutationError=(s,id)=>(s.tagBookings?.fixtures||[]).some(c=>c.status==='signed'&&[c.a,c.b].includes(id))?'Cancel or complete this team’s signed tag booking first.':null;
- root.OfficeTagBookings={state,pending,reserved,offers,makeOffers,candidates,teamFee,isTagOffer,profile,planFor,plan,book,cancel,reconcile,start,settle,mutationError,results,played,week,resultOf};
+ root.OfficeTagBookings={state,pending,reserved,offers,makeOffers,candidates,teamFee,isTagOffer,profile,planFor,plan,promoState,promoDone,book,cancel,reconcile,start,settle,mutationError,results,played,week,resultOf};
 })(typeof window!=='undefined'?window:globalThis);
