@@ -228,6 +228,15 @@
   // The better talker with a big ego expects the microphone.
   const silent=choice.speaker&&other(choice.speaker),q=ws[silent],v=ws[choice.speaker];
   if(q&&v&&(q.ego||0)>=75&&(q.mic||0)>(v.mic||0))out.push({id:silent,kind:'mic',reason:q.short+' expects to do the talking: they are the better talker.'});
+  // An agreed turn after the bell needs both partners, and ends the team. Neither of these
+  // can be insisted on: without the partner's consent it is not a story.
+  if(choice.turn){
+   const v=other(choice.turn),wv=ws[v],bond=s.bonds?.pairs?.[[choice.turn,v].sort().join('|')]?.score||0;
+   if(s.tagBookings.fixtures.some(x=>x.status==='signed'&&x.id!==c.id&&[x.a,x.b].includes(c.a)))
+    out.push({id:choice.turn,kind:'turn',firm:true,reason:'The team has other signed dates. Finish or cancel them before booking the break-up.'});
+   else if((wv?.ego||0)>=75)out.push({id:v,kind:'turn',firm:true,reason:wv.short+' will not be left lying so their partner gets the push.'});
+   else if(bond<=-35)out.push({id:v,kind:'turn',firm:true,reason:wv.short+' does not trust '+ws[choice.turn].short+' to keep it a story.'});
+  }
   const bench=other(choice.starter),b=ws[bench],a=ws[choice.starter];
   if(b&&a&&(b.ego||0)>=75&&(b.heat||0)>(a.heat||0))
    out.push({id:bench,kind:'start',reason:b.short+' expects to start: the crowd came to see them.'});
@@ -241,11 +250,14 @@
    starter:c.aMembers.includes(choice.starter)?choice.starter:c.aMembers[0],tags:TAG_STYLES.includes(choice.tags)?choice.tags:'normal',
    finisher:c.aMembers.includes(choice.finisher)?choice.finisher:null,
    corner:P.corners.some(x=>x.id===choice.corner&&!x.refuse)?choice.corner:null,
-   speaker:c.aMembers.includes(choice.speaker)?choice.speaker:null};
+   speaker:c.aMembers.includes(choice.speaker)?choice.speaker:null,
+   turn:root.OfficeTagAfter&&c.aMembers.includes(choice.turn)?choice.turn:null};
   const against=objections(s,c,pick);
   if(against.length&&!insist)return {objections:against,plan:pick};
-  for(const x of against){const w=G.W(x.id);if(w)w.morale=clamp((w.morale||50)-4);}
-  c.plan={...pick,overruled:against.map(x=>x.id),objections:against,agreedAt:abs(s)};
+  // Insisting overrules a preference, never a refused turn: the turn is dropped instead.
+  if(against.some(x=>x.firm))pick.turn=null;
+  for(const x of against.filter(x=>!x.firm)){const w=G.W(x.id);if(w)w.morale=clamp((w.morale||50)-4);}
+  c.plan={...pick,overruled:against.filter(x=>!x.firm).map(x=>x.id),objections:against,agreedAt:abs(s)};
   G.save();return {plan:c.plan};
  }
  // The team promo before the bell: its progress and its result live on the fixture,
