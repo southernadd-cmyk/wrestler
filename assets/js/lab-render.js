@@ -3113,6 +3113,68 @@ function build(from,to,lead='w'){
 function interp(a,b,t){return{x:mix(a.x,b.x,t),y:mix(a.y,b.y,t),z:mix(a.z,b.z,t),rot:mix(a.rot,b.rot,t),face:t<.5?a.face:b.face,angles:a.angles.map((v,i)=>mix(v,b.angles[i],t))}}
 // Impact cues are derived from authored contact/landing keyframes, not
 // from the engine event's arrival time. Never make a blocked move land.
+// MA3: identity-specific broadcast choreography. Never move roots, alter
+// authored contact poses or invent an impact. The gesture is inserted only
+// at a free, supported setup; otherwise use the existing setup's cadence.
+const FINISHER_GESTURES={
+ mara:0,rex:1,lyra:2,brick:3,juno:4,sol:5,dee:6,kit:7,
+ dax:3,val:1,nico:5,cal:6,imani:4,otis:7,kira:2,ezra:0,
+ red:1,roxy:5,silas:6,night:7,rev:3,malik:4,dean:0,rocco:1,
+ nova:4,ace:5,magnus:3,tori:2
+};
+const FINISHER_BEATS=[
+ {name:'Deliberate point',arms:[-30,-15,112,2],ms:420},
+ {name:'Clench and raise fists',arms:[-112,-67,112,67],ms:390},
+ {name:'One arm raised',arms:[-158,8,43,55],ms:310},
+ {name:'Spread arms',arms:[-125,5,125,-5],ms:480},
+ {name:'Set the wrists',arms:[-67,-99,67,99],ms:290},
+ {name:'Call to the crowd',arms:[-55,-45,158,-9],ms:440},
+ {name:'Draw elbows in',arms:[-33,-115,33,115],ms:260},
+ {name:'Sharp salute',arms:[-130,-72,42,45],ms:340}
+];
+function finisherIdentity(worker){
+ let hash=2166136261;
+ for(const ch of String(worker?.id||worker?.finisher||'unknown'))hash=Math.imul(hash^ch.charCodeAt(0),16777619)>>>0;
+ const beat=FINISHER_BEATS[FINISHER_GESTURES[worker?.id]??hash%FINISHER_BEATS.length];
+ return {...beat,ms:beat.ms+((hash>>>8)%5)*25};
+}
+function finisherChoreo(anim,worker,{submission=false,exhausted=false}={}){
+ if(!anim?.seq||anim.seq.length<2||!(anim.duration>0)||anim.officiating||anim.finisherBeat)return anim;
+ const beat=finisherIdentity(worker),old=anim.seq,D=anim.duration,cues=anim.impacts||[];
+ const firstImpact=cues.length?Math.min(...cues.map(c=>c.t)):1;
+ const free=k=>!k.contact&&!k.ropeContact&&!k.aerialImpact&&k.a.z<=1&&arenaZone(k.a)==='ring'&&!matPose(k.a)&&Math.abs(k.a.rot)<15&&Math.abs(k.a.angles[0])<30;
+ const perch=k=>!k.contact&&!k.aerialImpact&&k.a.z>=17&&k.a.z<=24&&/balance|perch|plant/i.test(k.stage||'')&&arenaZone(k.a)==='ring';
+ // Prefer a real rope perch for aerial finishers. For other moves prefer
+ // the actual displayed opening pose; never break a grip to perform a taunt.
+ let i=anim.topEnd?old.findIndex(k=>k.t<Math.min(.45,firstImpact)&&perch(k)):-1;
+ const perched=i>=0;
+ if(i<0)i=old.findIndex(k=>k.t<Math.min(.3,firstImpact)&&free(k));
+ const gesture=i>=0&&i<old.length-1;
+ const index=gesture?i:Math.min(1,old.length-2),extra=gesture?beat.ms:Math.round(beat.ms*.55);
+ const baseTime=old[index].t*D,tail=submission?0:exhausted?360:520,total=D+extra+tail;
+ // Existing poses and all impact times stay in their original order.
+ const shifted=t=>(t*D+(t>old[index].t?extra:0))/total;
+ const seq=[];
+ old.forEach((k,j)=>{
+  seq.push({...k,t:shifted(k.t)});
+  if(j!==index) return;
+  const plain={...k,a:copy(k.a),d:copy(k.d)};delete plain.aerialImpact;
+  if(gesture){
+   const a=copy(k.a),amount=perched?.30:.76;
+   for(let p=1;p<=4;p++)a.angles[p]=mix(a.angles[p],beat.arms[p-1],amount);
+   seq.push({...plain,a,t:(baseTime+extra*.48)/total,stage:beat.name});
+  }
+  seq.push({...plain,t:(baseTime+extra)/total,stage:gesture?'Ready for finisher':'Hold the setup'});
+ });
+ if(tail){
+  const end=seq.at(-1),hold={...end,a:copy(end.a),d:copy(end.d),t:1,stage:exhausted?'Both wrestlers sell the finish':'Opponent sells the finisher'};
+  delete hold.aerialImpact;seq.push(hold);
+ }
+ anim.seq=seq;anim.duration=total;
+ anim.impacts=cues.map(c=>({...c,t:shifted(c.t),power:Math.min(1,c.power*1.18+.05)}));
+ anim.finisherBeat={gesture:gesture?beat.name:'Measured setup',anticipation:(baseTime+extra)/total,impact:anim.impacts.length?anim.impacts.reduce((a,b)=>b.power>=a.power?b:a).t:(submission?1:Math.min(.85,(D+extra)/total)),submission};
+ return anim;
+}
 function impactCues(anim,n,e={}){
  if(anim.topEnd||/^(diveFailure|ringsideFailure):/.test(anim.desc.clip))return anim.seq.filter(q=>q.aerialImpact).map(q=>({...q.aerialImpact,t:q.t,owner:q.owner||'a'}));
  if(!n||n.blockOf||anim.officiating||n.family==='submission'||n.family==='rest'||n.family==='pin'||['aerialResolution','grappleResolution','strikeResolution','contactResolution'].some(k=>e[k]&&e[k]!=='landed'))return [];
@@ -5192,7 +5254,7 @@ function auditInBatches(){
  function batch(){try{const end=performance.now()+6;let result;do{result=job.next();if(result.done)return;}while(performance.now()<end);setTimeout(batch,0);}catch(e){fail(e);}}
  setTimeout(batch,0);
 }
-window.RingAnimationLab={descriptor,build,at,hitStopTime,hitStopActive,hitStopPlan,cuePlaybackTime,impactFX,paintImpactFX,audit,skeleton,contactSolve,resolveFrame,wrestler,manager,referee,contactShadowSpec,paintContactShadow,paintRingShadows,paintArenaAmbient,paintMatLighting,paintCRT,setCRT,crtOn,refereeSignalPose,makePortraitHead,paintPortraitHead,portraitRearProfile,actionHeadView,stageRingExchange,botchClip,balconyClip,presentationFrame,presentationHandContact,bridgePose,handoverStart,pinKind,pinFrames,impactCues,fatiguePose,matPose,outsideChoreo,topChoreo,arenaZone,environmentFrame,R,neutral};
+window.RingAnimationLab={descriptor,build,at,hitStopTime,hitStopActive,hitStopPlan,cuePlaybackTime,impactFX,paintImpactFX,audit,skeleton,contactSolve,resolveFrame,wrestler,manager,referee,contactShadowSpec,paintContactShadow,paintRingShadows,paintArenaAmbient,paintMatLighting,paintCRT,setCRT,crtOn,refereeSignalPose,makePortraitHead,paintPortraitHead,portraitRearProfile,actionHeadView,stageRingExchange,botchClip,balconyClip,presentationFrame,presentationHandContact,bridgePose,handoverStart,pinKind,pinFrames,impactCues,finisherChoreo,fatiguePose,matPose,outsideChoreo,topChoreo,arenaZone,environmentFrame,R,neutral};
 let drawRequest=null;
 function requestDraw(){if(!document.hidden&&drawRequest===null)drawRequest=requestAnimationFrame(draw);}
 function draw(now){
