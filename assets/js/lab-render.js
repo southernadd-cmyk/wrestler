@@ -2698,14 +2698,22 @@ function outsideChoreo(anim,event=null,lead=anim.lead){
  }else if(id==='ramp_approach'){
   seq=[Ff(.24,A(252,205,'grab'),D(278,217,'guard'),'upper-body','Steer along ringside aisle'),Ff(.49,A(252,113,'grab'),D(278,125,'guard'),'upper-body','Turn behind the ring'),Ff(.77,arenaRoot(466,88,'grab',1),arenaRoot(503,111,'sell',-1),'upper-body','Reach entrance ramp')];dur=2100;
  }else if(n.family==='dive'){
-  const apron=/apron_senton|cannonball/.test(id),spec=flightSpecs[id],launch=apron?213:150;
-  const [flight,spin,impact,land,standing,height]=spec;
+  const apron=/apron_senton|cannonball/.test(id),asai=id==='dv_asai',back=id==='dv_moonsault'||asai,spec=flightSpecs[id],launch=apron||asai?213:150;
+  const [flight,spin,impact,land,standing,height]=spec,poses=airSilhouettes[id]||[flight,flight,impact],peak=(/suicide/.test(id)?13:29)*height;
   const victim=D(270,depth,downPose(start.d)?'flat':'guard');
-  seq=[Ff(.18,A(apron?213:85,depth,apron?'crouch':'run'),victim,'','Approach launch point'),
-   Ff(.38,A(launch,depth,'crouch',apron?5:0),victim,'','Plant for dive'),
-   Ff(.56,A(220,depth,flight,(/suicide/.test(id)?13:29)*height,spin*.55),victim,'','Clear ropes in flight'),
+  const plant=A(launch,depth,asai?'ropeCrouch':apron?'ropeCrouch':'crouch',asai?13:apron?5:0);
+  if(back)plant.face=-plant.face;
+  const lift=A(mix(launch,220,.54),depth,poses[0],Math.max(8,peak*.66),spin*.19);
+  const arc=A(220,depth,poses[1],peak,spin*.55);
+  const extend=A(242,depth,poses[2],Math.max(8,peak*.57),spin*.82);
+  if(back){lift.face=-lift.face;arc.face=-arc.face;}
+  seq=[Ff(.18,A(apron||asai?213:85,depth,apron||asai?'ropeBalance':'run',asai?5:0),victim,'','Approach launch point'),
+   Ff(.38,plant,victim,'',asai?'Compress rope for Asai moonsault':apron?'Plant feet on apron':'Plant for dive'),
+   Ff(.47,lift,victim,'','Push off into flight'),
+   Ff(.56,arc,victim,'','Clear ropes in flight'),
+   Ff(.65,extend,victim,'','Extend toward ringside opponent'),
    Ff(.73,A(258,depth,impact,7,spin),D(270,depth,'fall',2),'body','Collide at ringside'),
-   Ff(.9,A(257,depth-8,land),D(286,depth+8,'flat'),'','Floor landing')];
+   {...Ff(.9,A(257,depth-8,land),D(286,depth+8,'flat'),'','Floor landing'),aerialImpact:{kind:'landing',victim:'d',power:id==='dv_suicide'?.82:.94}}];
   Object.assign(finishA,seq.at(-1).a);Object.assign(finishD,seq.at(-1).d);dur=1800;
  }else if(/barricade/.test(id)||id==='floor_counter'){
   const spear=id==='os_barricade_spear',owner=rev?'d':'a',pusher=rev?D:A,target=rev?A:D;
@@ -2825,6 +2833,66 @@ function topSite(a,d,spring=false){
  const p=arenaWorld(a),q=arenaWorld(d),high=a.z>=9? p : d.z>=9?q:p;
  const side=high.x<485?-1:1;
  return {side,y:spring?clamp(high.y,205,360):high.y>282?413:151,spring};
+}
+// MA8: technique-specific silhouettes along the existing flight path.
+// Rotations are expressed relative to the authored take-off direction;
+// the collision, support, and final physical destination keys are fixed.
+const airSilhouettes={
+ ar_headbutt:['spread','headbutt','headbutt'],
+ ar_frog:['spread','frogFold','frogExtend'],
+ ar_moonsault:['spread','tuck','frogExtend'],
+ ar_senton:['seated','tuck','flat'],
+ ar_knee:['run','knee','knee'],
+ ar_clothesline:['spread','lariatArm','chop'],
+ ar_axe:['overhead','overhead','grab'],
+ ar_fist:['spread','punch','punch'],
+ ar_legdrop:['tuck','seated','seated'],
+ ar_shooting_star:['spread','tuck','pin'],
+ ar_swanton:['spread','tuck','flat'],
+ ar_corkscrew:['tuck','tuck','pin'],
+ ar_450:['spread','tuck','pin'],
+ ar_stomp:['tuck','kneel','bootPlant'],
+ ar_elbow_point:['spread','elbow','elbow'],
+ ar_missile_low:['tuck','doublekick','doublekick'],
+ ar_splash:['spread','spread','flat'],
+ ar_cross_arm:['spread','flat','pin'],
+ sb_dropkick:['tuck','doublekick','doublekick'],
+ sb_moonsault:['spread','tuck','frogExtend'],
+ sb_elbow:['spread','elbow','elbow'],
+ sb_cutter:['spread','headlock','fall'],
+ sb_arm_drag:['spread','wrist','kneel'],
+ sb_clothesline:['spread','lariatArm','chop'],
+ dv_suicide:['spread','flat','pin'],
+ dv_plancha:['spread','flat','flat'],
+ dv_tope_con_hilo:['spread','tuck','flat'],
+ dv_moonsault:['spread','tuck','flat'],
+ dv_apron_senton:['seated','tuck','flat'],
+ dv_cannonball:['tuck','tuck','seated'],
+ dv_crossbody:['spread','flat','pin'],
+ dv_asai:['spread','tuck','flat'],
+ dv_somersault:['spread','tuck','pin']
+};
+function aerialFlightDetail(id,seq,launchLabel,peakLabel,descentLabel){
+ const poses=airSilhouettes[id];if(!poses)return seq;
+ const indices=[launchLabel,peakLabel,descentLabel].map(label=>seq.findIndex(k=>k.stage===label));
+ // Only free flight keys may be adjusted. Keep impact, rope support and
+ // held opponent poses intact; a blocked attempt never enters this path.
+ for(let i=0;i<indices.length;i++){
+  const index=indices[i],k=seq[index];
+  if(!k||k.contact||k.aerialImpact||k.a.z<5)continue;
+  seq[index]={...k,a:{...copy(k.a),angles:P[poses[i]].slice()}};
+ }
+ const i=indices[1],peak=seq[i],end=seq[indices[2]];
+ if(!peak||!end||end.t-peak.t<.09||peak.a.z<12||peak.contact||end.contact)return seq;
+ // Open out of the tuck before a rotating dive finishes its turn. The
+ // extra key follows the same arc and never introduces another landing.
+ const spin=flightSpecs[id]?.[1]||0;
+ if(Math.abs(spin)>=160){
+  const u=.58,at=mix(peak.t,end.t,u),a=interp(peak.a,end.a,u);
+  a.angles=P[poses[2]].slice();a.z=mix(peak.a.z,end.a.z,u);
+  seq.splice(i+1,0,{...peak,t:at,a,d:interp(peak.d,end.d,u),stage:'Open out of rotation before descent'});
+ }
+ return seq;
 }
 function topChoreo(anim,event=null,lead=anim.lead){
  const n=anim.to;if(!n||anim.officiating)return anim;
@@ -2963,7 +3031,8 @@ function topChoreo(anim,event=null,lead=anim.lead){
    Ff(.59,jump(.59,orig.id==='ar_frog'?'frogFold':fly,peak,spin*.62),evade,'','Missed flight trajectory'),
    Ff(.73,jump(.88,hit,standing?10:6,spin),evade,'','Target is clear'),
    Ff(.84,crash,endD,'','Attacker crashes onto empty canvas','d',{kind:'landing',victim:'a',power}),
-   Ff(1,recover,endD,'','Attacker sells missed landing','d')];duration=1900;
+   Ff(1,recover,endD,'','Attacker sells missed landing','d')];
+  aerialFlightDetail(orig.id,seq,'Launch; defender moves','Missed flight trajectory','Target is clear');duration=1900;
  }else if(id==='top_follow'){
   // The opponent climbs first; follow their ascent with staggered footing.
   // If already perched, do not bring them back down to repeat the climb.
@@ -3049,7 +3118,8 @@ function topChoreo(anim,event=null,lead=anim.lead){
    Ff(.59,jump(.59,orig.id==='ar_frog'?'frogFold':fly,heightPeak,spin*.62),miss?evade:standing?at(target,'guard'):recipient,'','Airborne rotation'),
    Ff(.73,jump(.88,orig.id==='ar_frog'?'frogExtend':hit,standing&&!miss?10:6,spin),miss?evade:standing?at(target,'sell'):recipient,miss?'':contact,miss?'Opponent rolls clear':'Approach impact'),
    Ff(.84,landing,endD,'',miss?'Missed dive — attacker lands alone':'Aerial landing',miss?'d':'a',{kind:'landing',victim:miss?'a':'d',power:miss?.86:.94}),
-   Ff(1,landing,endD,'',miss?'Defender recovers':'Hold landing pose',miss?'d':'a')];duration=1900;
+   Ff(1,landing,endD,'',miss?'Defender recovers':'Hold landing pose',miss?'d':'a')];
+  aerialFlightDetail(orig.id,seq,'Launch','Airborne rotation',miss?'Opponent rolls clear':'Approach impact');duration=1900;
  }
  // Authoritative physical locations win over preview defaults. In
  // particular a reversal changes the downed side, not who attempted it.
@@ -3315,7 +3385,7 @@ function signatureChoreo(anim,worker,profile,n,e){
  return finisherChoreo(anim,worker,{submission:n.family==='submission',signatureRank:rank});
 }
 function impactCues(anim,n,e={}){
- if(anim.topEnd||/^(diveFailure|ringsideFailure):/.test(anim.desc.clip))return anim.seq.filter(q=>q.aerialImpact).map(q=>({...q.aerialImpact,t:q.t,owner:q.owner||'a'}));
+ if(anim.topEnd||/^(diveFailure|ringsideFailure):/.test(anim.desc.clip)||n?.family==='dive'&&anim.seq.some(q=>q.aerialImpact))return anim.seq.filter(q=>q.aerialImpact).map(q=>({...q.aerialImpact,t:q.t,owner:q.owner||'a'}));
  if(!n||n.blockOf||anim.officiating||n.family==='submission'||n.family==='rest'||n.family==='pin'||['aerialResolution','grappleResolution','strikeResolution','contactResolution'].some(k=>e[k]&&e[k]!=='landed'))return [];
  if(n.counterOf&&A[n.counterOf]?.family==='ground'&&/rolls clear/.test(n.lines?.[0]||''))return [];
  const out=[],seq=anim.seq,heavy=/suplex|power|aerial|dive|neck|slam|bomb|piledriver|spinebuster|superplex/.test((n.family||'')+' '+n.id),ground=/ground|stomp|senton|splash|drop/.test((n.family||'')+' '+n.id);
