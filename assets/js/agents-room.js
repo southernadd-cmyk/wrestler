@@ -1726,16 +1726,16 @@
  // Make the actual preparation moves the main choice for each compatible phase.
  function finishLedCards(st,obj,permitted){
   const route=routeOf(st),metric=finishMetric(route);
-  if(!metric)return null;
+  if(!metric&&!['strike_knockout','top_rope'].includes(route))return null;
   const out=[];
   for(const side of permitted){
-   const remaining=structureFinishPool(st,obj,side).slice(),profiles=[];
+   const remaining=(metric?structureFinishPool(st,obj,side):structurePool(st,obj,side).filter(action=>supportsFinish(st,route,{action,owner:side}))).slice(),profiles=[];
    const profile=id=>{const n=A[id],p=n.counterOf?A[n.counterOf]:n;return [p.family,p.requires,p.part];};
    const score=id=>{const p=profile(id);return profiles.length?Math.min(...profiles.map(q=>Number(p[0]!==q[0])*2+Number(p[1]!==q[1])+Number(p[2]!==q[2]))):0;};
    while(remaining.length&&profiles.length<8){
     let j=0;for(let k=1;k<remaining.length;k++)if(score(remaining[k])>score(remaining[j]))j=k;
     const id=remaining.splice(j,1)[0],n=A[id];profiles.push(profile(id));
-    out.push({by:'agent',owner:side,action:id,label:n.counterOf?'Counter the '+name(n.counterOf):name(id),risk:!!n.risk,reason:n.reverse?'reversal_setup':'finish'});
+    out.push({by:'agent',owner:side,action:id,label:n.counterOf?'Counter the '+name(n.counterOf):name(id),risk:!!n.risk,reason:n.reverse?'reversal_setup':metric?.unit==='focused damage'?'finish':'route_setup'});
    }
   }
   return out.length?out:null;
@@ -2370,6 +2370,7 @@
   const n=A[c.action],out=[];if(!n||!['w','f'].includes(c.owner))return out;
   const o=who(st,c.owner),route=routeOf(st);
   if(c.reason==='reversal_setup')out.push('Conditional counter');
+  if(c.reason==='route_setup')out.push('Finish preparation');
   if(c.reason==='finish'||finishWork(st,route,c.owner,c.action))out.push(n.part?'Works the '+(LIMB_WORDS[n.part]||n.part):'Wears them down');
   if((D.PROFILES[o.id]?.signature||[]).includes(c.action))out.push('Signature move');
   if(c.reason==='variety')out.push('Different look');
