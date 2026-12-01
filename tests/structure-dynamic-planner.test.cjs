@@ -217,6 +217,20 @@ for(let i=0;i<ids.length;i++)for(const lead of ['w','f'])for(const plan of plans
  const rows=Room.view(st).board;
  const supporting=rows.filter(row=>row.cards.some(c=>c.contribution===1&&c.label.startsWith('Counter the ')));
  assert.ok(supporting.length>=1,'a reversal finish exposes at least one explicit counter');
+ assert.ok(supporting.some(row=>row.cards.filter(c=>c.contribution===1&&c.label.startsWith('Counter the ')).length>=2),
+  'reversal preparation offers a real choice within an objective');
+ for(const row of supporting){
+  const alternatives=row.cards.filter(c=>c.contribution===1&&c.label.startsWith('Counter the '));
+  const actions=new Set();
+  for(const card of alternatives){
+   Room.act(st,card.id);
+   const picked=st.structureBoard[row.slot],node=E.GRAPH.A[picked.action];
+   assert.equal(picked.owner,'w');
+   assert.ok(node.reverse&&node.counterOf);
+   actions.add(picked.action);
+  }
+  assert.equal(actions.size,alternatives.length,'counter alternatives are different real moves');
+ }
  for(const row of supporting){
   const card=Room.view(st).board.find(r=>r.slot===row.slot).cards.find(c=>c.contribution===1&&c.label.startsWith('Counter the '));
   Room.act(st,card.id);
@@ -227,6 +241,26 @@ for(let i=0;i<ids.length;i++)for(const lead of ['w','f'])for(const plan of plans
  assert.equal(Room.view(st).finishPlan.preparation.planned, supporting.length);
  for(const row of Room.view(st).board.filter(r=>r.actor==='f'))
   assert.ok(row.cards.every(c=>!c.contribution),'wrong performer cannot build our reversal finish');
+}
+// A limb finish offers multiple genuine ways to build the same target.
+{
+ const {st}=begin('classic_american','w','story',204);
+ const route=Room.options(st).find(o=>o.route==='limb_finish');
+ assert.ok(route,'limb finish must be selectable');
+ Room.act(st,route.id);
+ const rows=Room.view(st).board;
+ const row=rows.find(r=>r.cards.filter(c=>c.contribution>0).length>=2);
+ assert.ok(row,'focused damage offers more than one move in an objective');
+ const choices=row.cards.filter(c=>c.contribution>0),actions=new Set();
+ for(const card of choices){
+  Room.act(st,card.id);
+  const picked=st.structureBoard[row.slot],n=E.GRAPH.A[picked.action];
+  assert.equal(picked.owner,'w');
+  assert.ok(n.focus>0&&!n.reverse&&(!n.part||n.part==='leg'),'Spectacle limb finish works the actual target');
+  assert.equal(Room.view(st).board.find(r=>r.slot===row.slot).contribution,card.contribution);
+  actions.add(picked.action);
+ }
+ assert.equal(actions.size,choices.length,'damage alternatives are distinct real moves');
 }
 console.log('PASS Phase 2 editorial planner: '+signedCount+' signed structure/lead/plan layouts, '+
  played+' real finishes, save/review, restrictions and unchanged Phase 1 compatibility.');
