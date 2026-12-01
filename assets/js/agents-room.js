@@ -2480,10 +2480,9 @@
   return 'Possible counter: '+line.replace(/\{A\}/g,()=>nameOf(st,attacker))
    .replace(/\{D\}/g,()=>nameOf(st,defender)).replace(/[.!?]+$/,'');
  }
- const MOVE_DETAIL={strike:'Striking',running:'Running attack',fire:'Striking',aerial:'Top-rope attack',
-  springboard:'Springboard attack',lucha:'Acrobatic attack',chain:'Technical grappling',
-  ground:'Ground control',submission:'Submission hold',pin:'Pinning attempt',heel:'Rule-breaking tactic',
-  outside:'Ringside action',corner:'Corner attack',power:'Power move',suplex:'Suplex',rope:'Rope work'};
+ const positionDetail=n=>n.requires==='top'?'From the top rope':n.requires==='corner'?'In the corner':
+  n.requires==='outside'?'At ringside':n.requires==='mat'?'On the mat':
+  n.family==='springboard'?'Springboard':n.zone==='outside'?'Ends at ringside':null;
  function cardReasons(st,c){
   const n=A[c.action],out=[];if(!n||!['w','f'].includes(c.owner))return out;
   const o=who(st,c.owner),route=routeOf(st),theme=routeTheme(st,route);
@@ -2497,7 +2496,8 @@
   }
   if(c.reason==='route_setup'&&theme!=='freshness'||c.reason==='variety'){
    if(n.focus>0&&bodyWork)out.push(bodyWork);
-   else if(MOVE_DETAIL[n.family])out.push(MOVE_DETAIL[n.family]);
+   const position=positionDetail(n);if(position)out.push(position);
+   if(!n.reverse&&n.family==='heel')out.push('Rule-breaking tactic');
   }
   if(c.reason==='opposing_limb'||c.reason==='finish'||finishWork(st,route,c.owner,c.action))
    out.push(bodyWork||'Wears them down');
