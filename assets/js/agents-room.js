@@ -1684,6 +1684,36 @@
   const shown=new Set(cards.map(c=>A[c.action]?.family).filter(Boolean));
   const variety=structurePool(st,obj,lead).find(id=>A[id].name&&A[id].family&&!shown.has(A[id].family)&&!cards.some(c=>c.action===id));
   if(variety)cards.push({by:'agent',owner:lead,action:variety,label:name(variety),risk:!!A[variety].risk,reason:'variety'});
+  // Keep the existing suggestions and their order (including Dennis's first
+  // preparation pick). Append alternatives rather than replacing the ordinary
+  // moves: the player can choose a different way to earn the same condition.
+  for(const side of permitted){
+   const pool=structureFinishPool(st,obj,side);
+   if(!pool.length)continue;
+   const offered=cards.filter(c=>c.owner===side);
+   const setup=offered.filter(c=>pool.includes(c.action));
+   const candidates=pool.filter(id=>!offered.some(c=>c.action===id));
+   // For a reversal, diversify the opposing attempt; for damage, diversify
+   // the attack family and position while respecting the required target.
+   const profile=id=>{
+    const n=A[id],source=n.counterOf?A[n.counterOf]:n;
+    return [source.family||'',source.requires||'any',source.part||''];
+   };
+   const usedProfiles=setup.map(c=>profile(c.action));
+   for(let i=setup.length;i<4&&candidates.length;i++){
+    const diversity=id=>{
+     const p=profile(id);
+     return usedProfiles.length?Math.min(...usedProfiles.map(q=>
+      Number(p[0]!==q[0])*2+Number(p[1]!==q[1])+Number(p[2]!==q[2]))):0;
+    };
+    let best=0;
+    for(let j=1;j<candidates.length;j++)if(diversity(candidates[j])>diversity(candidates[best]))best=j;
+    const id=candidates.splice(best,1)[0],n=A[id];
+    cards.push({by:'agent',owner:side,action:id,label:n.counterOf?'Counter the '+name(n.counterOf):name(id),
+     risk:!!n.risk,reason:n.reverse?'reversal_setup':'finish'});
+    usedProfiles.push(profile(id));
+   }
+  }
   const used=new Set();
   return cards.filter(c=>{
    const k=c.owner+'|'+c.action;if(used.has(k))return false;used.add(k);return true;
