@@ -1243,7 +1243,7 @@ function powerDefenceFrames(n){
   // Release the body or leg grip only after lowering, not mid-descent.
   const retainLoad=bomb||id==='pw_argentine'||id==='pw_pumphandle'||id==='pw_spinebuster_running';
   if(retainLoad){standA.angles=P.crouch.slice();standD.angles=P.tuck.slice();}
-  return [...opening,...(id==='pw_military_press'?[q(.50,R(loadA.x,loadA.y,0,'carry',dir),R(loadD.x,loadD.y,2,'crouch',d0.face),'','Lower checked press before regripping')]:[]),q(.61,standA,standD,retainLoad?loadGrip:grip,'Lower opponent; plant both feet'),q(.85,R(a0.x-dir*14,a0.y,0,'guard',dir),R(d0.x+dir*11,d0.y,0,'guard',-dir),'','Lift fails; both standing')];
+  return [...opening,...(['pw_military_press','pw_gorilla_press'].includes(id)?[q(.50,R(loadA.x,loadA.y,0,'carry',dir),R(loadD.x,loadD.y,2,'crouch',d0.face),'','Lower checked press before regripping')]:[]),q(.61,standA,standD,retainLoad?loadGrip:grip,'Lower opponent; plant both feet'),q(.85,R(a0.x-dir*14,a0.y,0,'guard',dir),R(d0.x+dir*11,d0.y,0,'guard',-dir),'','Lift fails; both standing')];
  }
  const center=clamp((loadA.x+loadD.x)/2,-58,58),depth=clamp(loadA.y,-24,22);
  // Escape down behind the attacker, not through a completed slam.
@@ -3356,7 +3356,7 @@ function build(from,to,lead='w'){
    // Preserve the distinct roll-up posture while the referee counts.
    const contact=hold.contact||'leg',tail=pinFrames(hold.a,hold.d,'escape',contact);
    phases=[{...hold,t:.43,owner,stage:'Shoulders down'}, {...hold,t:.68,owner,stage:'Cover held'},
-    {...tail[2],t:.84,owner},{...tail[3],t:1,owner}];
+    ...(['rs_cover_rest','pn_victory_roll'].includes(to.id)?[{...hold,t:.74,a:copy(hold.a),d:{...copy(hold.d),rot:hold.d.rot+8},contact:'',owner,stage:'Release cover as shoulder rises'}]:[]),{...tail[2],t:.84,owner},{...tail[3],t:1,owner}];
   }
   const seq=[F(0,src.a,src.d,G.GRIP_ENTRY[from?.id]||'','Previous state'),...setup,...phases];
   return {from,to,lead,reversed,desc,seq,duration:pin==='cover'?1450:2250,
