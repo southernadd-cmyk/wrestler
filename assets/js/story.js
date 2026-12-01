@@ -933,11 +933,17 @@
   h.cid=c.id;
   const pr=fin?.promo;
   if(pr){
-   const fd=s.feuds[c.wid+':'+c.rid],w=G.W(c.wid);
+   // A team promo is credited to the spokesperson (not whoever was legal at the bell),
+   // and its feud is the team feud.
+   const team=G.isTag?.(c)&&pr.team?pr.team:null;
+   const fd=team?s.feuds[c.sides.w.teamId+':'+c.sides.f.teamId]:s.feuds[c.wid+':'+c.rid],w=G.W(team?team.speaker:c.wid);
    if(w){
     w.heat=clamp(w.heat+Math.max(0,Math.round((pr.quality-35)/14)));
     if(pr.v===2)w.morale=clamp(w.morale+(pr.moraleDelta||0));
    }
+   // A partner who backed the spokesperson all promo shares half the credit.
+   if(team?.partner){const pw=G.W(team.partner),said=(team.interjections||[]).filter(x=>x.side==='wp');
+    if(pw&&said.length&&said.every(x=>x.backed))pw.heat=clamp(pw.heat+Math.max(0,Math.round((pr.quality-35)/28)));}
    if(pr.v===2){
     const p=G.P(c.pid);
     if(p)p.trust=clamp(p.trust+(pr.trustDelta||0));

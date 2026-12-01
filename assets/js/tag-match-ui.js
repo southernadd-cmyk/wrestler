@@ -49,15 +49,39 @@
    '<fieldset><legend>Tag rhythm</legend>'+Object.entries(RHYTHM_TEXT).map(([k,[l,h]])=>radio('tags',k,l,h,d.tags===k)).join('')+'</fieldset>'+
    '<fieldset><legend>'+(P.winning?'Who scores the winning fall':'Who takes the fall')+'</legend>'+radio('finisher','','No preference','Whoever is legal at the end.',!d.finisher)+
     c.aMembers.map(m=>radio('finisher',m,G.W(m)?.name||m,'',d.finisher===m)).join('')+'</fieldset>'+
+   '<fieldset><legend>Who talks</legend>'+c.aMembers.map(m=>radio('speaker',m,G.W(m)?.name||m,'Microphone '+(G.W(m)?.mic??'–'),(d.speaker||root.OfficeTagPromo?.speakers(c).ours)===m)).join('')+'</fieldset>'+
    '<fieldset><legend>In the corner</legend>'+radio('corner','','Nobody','The team walks out alone.',!d.corner)+
     P.corners.map(x=>radio('corner',x.id,x.name,x.refuse||(x.heat>=70?'Popular: the crowd will notice.':'Cheers them on. Nothing illegal.'),d.corner===x.id,!!x.refuse)).join('')+'</fieldset>'+
    (against.length?'<div class="tt-objections" role="alert"><h3>Objections</h3><ul>'+against.map(x=>'<li>'+esc(x.reason)+'</li>').join('')+'</ul><p class="dim">Insisting costs each of them 4 morale, and they work the match resentful.</p>'+
     '<button type="button" class="btn" data-tt-plan="insist">Insist</button> <button type="button" class="btn" data-tt-plan="change">Change the plan</button></div>':'')+
    '<div class="row" style="margin-top:10px"><button type="submit" class="btn go">Agree the plan</button> <button type="button" class="btn" data-go="tagteams">Back</button></div></form></section></div>';
-  const read=()=>{const f=new FormData($('tt-plan'));return {game:f.get('game'),leash:f.get('leash'),talk:f.get('talk'),starter:f.get('starter'),tags:f.get('tags'),finisher:f.get('finisher')||null,corner:f.get('corner')||null};};
+  const read=()=>{const f=new FormData($('tt-plan'));return {game:f.get('game'),leash:f.get('leash'),talk:f.get('talk'),starter:f.get('starter'),tags:f.get('tags'),finisher:f.get('finisher')||null,corner:f.get('corner')||null,speaker:f.get('speaker')||null};};
   const agree=insist=>{const r=B.plan(G.S,id,read(),{insist});if(r.error){toast(r.error);return;}if(r.objections)return renderPlan(id,r.plan,r.objections);mount(id);};
   $('tt-plan').onsubmit=e=>{e.preventDefault();agree(false);};
   for(const b of document.querySelectorAll('[data-tt-plan]'))b.onclick=()=>b.dataset.ttPlan==='insist'?agree(true):renderPlan(id,read(),[]);
+ }
+ // The team promo: the singles duel between the spokespeople, all four in the ring.
+ function renderPromo(id,banks){
+  const TP=root.OfficeTagPromo,c=G.S.tagBookings?.fixtures.find(c=>c.id===id);if(!TP||!c)return mount(id);
+  let st=B.promoState(G.S,id);
+  if(!st){
+   if(banks===undefined){
+    $('view').innerHTML='<div class="screen s-full"><section class="win"><h2 class="tbar">Face-off · '+esc(c.aName)+' v '+esc(c.bName)+'</h2><p role="status">Preparing the microphone…</p></section></div>';
+    Promise.resolve(root.OfficePromoBanks?.load(TP.bankIds(c))||[]).catch(()=>[]).then(b=>{if(G.S.tagBookings?.fixtures.find(x=>x.id===id)===c)renderPromo(id,b||[]);});return;
+   }
+   st=TP.begin(G.S,id,{banks});B.promoState(G.S,id,st);
+  }
+  const v=TP.view(st),done=st.stage==='done';
+  const line=e=>'<li class="tt-line tt-'+esc(e.side||'')+'"><b>'+esc(e.speaker||'')+'</b> '+esc(e.line)+'</li>';
+  $('view').innerHTML='<div class="screen s-full"><section class="win"><h2 class="tbar">Face-off · '+esc(c.aName)+' v '+esc(c.bName)+'</h2>'+
+   '<p class="tt-read">All four in the ring. '+esc(st.team.speaker.name)+' talks for '+esc(c.aName)+'; '+esc(st.team.theirSpeaker.name)+' for '+esc(c.bName)+'. Partners may chip in.</p>'+
+   '<p><b>'+esc(v.name||'')+'</b> · The room: '+esc(v.meterWord||'')+'</p><ol class="tt-transcript">'+st.log.map(line).join('')+'</ol>'+
+   (done?'<p class="tt-read">'+esc(st.result?.reaction||'')+'</p><button class="btn go" id="tt-promo-done">To the ring</button>'
+    :'<div class="tt-choices">'+v.options.map(o=>'<button class="btn choice" data-tt-say="'+esc(o.id)+'"><b>'+esc(o.label)+'</b>'+(o.hint?'<span>'+esc(o.hint)+'</span>':'')+'</button>').join('')+'</div><button class="btn" id="tt-promo-skip">Skip the promo</button>')+
+   '</section></div>';
+  for(const b of document.querySelectorAll('[data-tt-say]'))b.onclick=()=>{TP.choose(st,b.dataset.ttSay);B.promoState(G.S,id,st);renderPromo(id);};
+  if($('tt-promo-done'))$('tt-promo-done').onclick=()=>{B.promoDone(G.S,id,TP.result(st));mount(id);};
+  if($('tt-promo-skip'))$('tt-promo-skip').onclick=()=>{B.promoDone(G.S,id,null);mount(id);};
  }
  const toast=m=>{const t=document.querySelector('#toast');if(t){t.textContent=m;t.hidden=false;}};
  function mount(id){
@@ -65,6 +89,7 @@
   // No match is built until the team has agreed a plan.
   const fixture=G.S.tagBookings?.fixtures.find(c=>c.id===id);
   if(fixture&&!fixture.plan&&G.S.tagBookings?.active?.cid!==id&&!(G.pending().length)){renderPlan(id);return;}
+  if(fixture&&fixture.plan&&!fixture.promo&&G.S.tagBookings?.active?.cid!==id&&!(G.pending().length)&&root.OfficeTagPromo){renderPromo(id);return;}
   if(G.pending().length&&!G.S.tagBookings?.active){$('view').innerHTML='<div class="screen s-full"><section class="win"><h2>Before match night</h2><p>Reply to the outstanding inbox decisions before starting your tag match.</p><button class="btn go" data-go="inbox">Review inbox</button></section></div>';return;}
   try{T=B.start(G.S,id);}catch(error){$('view').innerHTML='<div class="screen s-full"><section class="win"><h2>Tag booking unavailable</h2><p>'+esc(error.message)+'</p><button class="btn" data-go="tagteams">Back to tag teams</button></section></div>';return;}
   const c=G.S.tagBookings.fixtures.find(c=>c.id===id);

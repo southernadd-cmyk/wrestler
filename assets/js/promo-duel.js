@@ -309,7 +309,7 @@
    .replace(/\bI\b/g,n).replace(/\bmy\b/gi,n+'’s').replace(/\bme\b/gi,n).replace(/\bmine\b/gi,n+'’s');
  }
  const push=(st,side,line,kind,swing,clientVoice=false)=>{const text=clientVoice?clientClaim(st,line):String(line);
-  st.log.push({speaker:side==='w'?(st.speaker?st.speaker.name:st.w.name):side==='f'?st.f.name:side==='host'?'Interviewer':side==='crowd'?'Crowd':'',side,line:text.charAt(0).toUpperCase()+text.slice(1),kind,swing:swing||0});};
+  st.log.push({speaker:side==='w'?(st.speaker?st.speaker.name:st.w.name):side==='f'?st.f.name:side==='host'?'Interviewer':side==='crowd'?'Crowd':(st.team?.[side]?.name||''),side,line:text.charAt(0).toUpperCase()+text.slice(1),kind,swing:swing||0});};
  function begin(c,w,f,rival,sheet,p,opts={}){
   const m=opts?.mouth||null;
   // The mouthpiece's skill is what the room hears; the words are still about the wrestler.
@@ -1810,5 +1810,5 @@
    unresolved:st.round===0?((st.core.cases||[]).find(c=>c.continuation)?.reminder||null):st.core.case?.continuation?st.core.case.reminder:null};
  }
  const result=st=>st?.stage==='done'?st.result:null;
- root.OfficeMic={ROUNDS,PUSH,HOOK,FLUFF,CROWD,begin,choose,choices,view,result,clientClaim,meterWord,riskWord,openFit,answerFit,pushFit,arcFit,READ,ANSWER_FIT,reviewedOpponentVoice,reviewedFallbackClaim};
+ root.OfficeMic={ROUNDS,PUSH,HOOK,FLUFF,CROWD,begin,choose,choices,view,result,say:push,clientClaim,meterWord,riskWord,openFit,answerFit,pushFit,arcFit,READ,ANSWER_FIT,reviewedOpponentVoice,reviewedFallbackClaim};
 })(typeof window!=='undefined'?window:globalThis);

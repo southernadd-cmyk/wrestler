@@ -28,6 +28,8 @@
  };
  function selectFormat(c,w,f,m,p,core,seed){
   if(m)return 'mouthpiece';
+  // A contract may name its staging: a tag promo is all four wrestlers face to face.
+  if(c?.promoFormat&&FORMATS[c.promoFormat])return c.promoFormat;
   const heat=core.feudHeat||0,record=core.cases?.length||0;
   const pool=record||heat>=45?['faceoff','faceoff','callout','interview']:
     p?.tv?['interview','interview','address','callout','faceoff']:
