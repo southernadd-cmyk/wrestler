@@ -332,3 +332,24 @@ for(const kind of ['leveragePin','leverageHold','footBreak'])for(const face of [
  for(const [x,y,min=6] of [['st_leg_kick','st_side_kick',4],['st_side_kick','st_body_kick',4],['short_arm_lariat','st_ripcord',4],['rolling_elbow','st_rolling_koppu',4],['st_spinning_backfist','st_discus',6],['st_forearm','stiff_forearm'],['st_forearm','st_elbow_smash'],['stiff_forearm','st_elbow_smash'],['st_superkick','st_big_boot'],['st_roundhouse','st_spin_kick'],['st_mongolian','st_double_chop'],['st_chop','st_gut_punch']])
   assert.ok(apart(x,y)>=min,x+' and '+y+' look alike: '+apart(x,y).toFixed(1));
 }
+
+// MA3: named moves gain individual anticipation and selling without
+// changing the underlying contact or adding a fake impact.
+{
+ const ACT=vm.runInContext('window.OfficeMatch.GRAPH.A',context);
+ const make=()=>{const b=rig.build(null,ACT.pw_powerbomb);b.impacts=rig.impactCues(b,ACT.pw_powerbomb,{});return b;};
+ const plain=make(),a=make(),b=make(),before=JSON.stringify(plain.seq),cues=plain.impacts.map(c=>({...c}));
+ rig.finisherChoreo(a,{id:'rex'});rig.finisherChoreo(b,{id:'nikita'});
+ assert.ok(a.duration>plain.duration&&b.duration>plain.duration);
+ assert.notEqual(JSON.stringify(a.seq),JSON.stringify(b.seq),'individual powerbomb presentation');
+ assert.equal(JSON.stringify(plain.seq),before,'ordinary clip unchanged');
+ assert.equal(a.impacts.length,cues.length,'no invented impact');
+ for(let i=0;i<cues.length;i++){assert.equal(a.impacts[i].kind,cues[i].kind);assert.equal(a.impacts[i].victim,cues[i].victim);assert.ok(a.impacts[i].power>=cues[i].power);}
+ for(const k of plain.seq)assert.ok(a.seq.some(q=>q.stage===k.stage&&JSON.stringify(q.a)===JSON.stringify(k.a)&&JSON.stringify(q.d)===JSON.stringify(k.d)&&q.contact===k.contact),'authored key preserved '+k.stage);
+ assert.ok(a.seq.every((k,i)=>!i||k.t>a.seq[i-1].t),'strictly ordered keys');assert.equal(a.seq.at(-1).t,1);
+ const aerial=rig.build(null,ACT.ar_moonsault);aerial.impacts=rig.impactCues(aerial,ACT.ar_moonsault,{});rig.finisherChoreo(aerial,{id:'lyra'});
+ for(const t of [0,.2,.4,.6,.8,1]){const f=rig.at(aerial,t);assert.ok([f.a,f.d].every(p=>[p.x,p.y,p.z,p.rot,...p.angles].every(Number.isFinite)));}
+ const sub=rig.build(null,ACT.sm_crossface),hold=sub.seq.slice(1).filter(f=>f.contact&&f.t<1).at(-1);assert.ok(hold);
+ const terminal={desc:sub.desc,seq:sub.seq.filter(f=>f.t<=hold.t).map(f=>({...f,t:f.t/hold.t})),duration:1500,terminalSubmission:true};
+ rig.finisherChoreo(terminal,{id:'silas'},{submission:true});assert.equal(terminal.seq.at(-1).contact,hold.contact);assert.equal(terminal.impacts.length,0);assert.equal(terminal.seq.at(-1).t,1);
+}
