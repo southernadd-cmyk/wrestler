@@ -3138,9 +3138,11 @@ function finisherIdentity(worker){
  const beat=FINISHER_BEATS[FINISHER_GESTURES[worker?.id]??hash%FINISHER_BEATS.length];
  return {...beat,ms:beat.ms+((hash>>>8)%5)*25};
 }
-function finisherChoreo(anim,worker,{submission=false,exhausted=false}={}){
- if(!anim?.seq||anim.seq.length<2||!(anim.duration>0)||anim.officiating||anim.finisherBeat)return anim;
- const beat=finisherIdentity(worker),old=anim.seq,D=anim.duration,cues=anim.impacts||[];
+function finisherChoreo(anim,worker,{submission=false,exhausted=false,signatureRank=null}={}){
+ if(!anim?.seq||anim.seq.length<2||!(anim.duration>0)||anim.officiating||anim.finisherBeat||anim.signatureBeat)return anim;
+ const signature=Number.isInteger(signatureRank)&&signatureRank>=0;
+ const identity=finisherIdentity(worker),beat=signature?{...identity,ms:Math.round(identity.ms*(signatureRank===0?.52:.37))}:identity;
+ const old=anim.seq,D=anim.duration,cues=anim.impacts||[];
  const firstImpact=cues.length?Math.min(...cues.map(c=>c.t)):1;
  const free=k=>!k.contact&&!k.ropeContact&&!k.aerialImpact&&k.a.z<=1&&arenaZone(k.a)==='ring'&&!matPose(k.a)&&Math.abs(k.a.rot)<15&&Math.abs(k.a.angles[0])<30;
  const perch=k=>!k.contact&&!k.aerialImpact&&k.a.z>=17&&k.a.z<=24&&/balance|perch|plant/i.test(k.stage||'')&&arenaZone(k.a)==='ring';
@@ -3152,7 +3154,7 @@ function finisherChoreo(anim,worker,{submission=false,exhausted=false}={}){
  const gesture=i>=0&&i<old.length-1;
  const beforeImpact=old.findIndex(k=>k.t>=firstImpact);
  const index=gesture?i:Math.max(0,Math.min(1,old.length-2,beforeImpact<0?old.length-2:beforeImpact-1)),extra=gesture?beat.ms:Math.round(beat.ms*.55);
- const baseTime=old[index].t*D,tail=submission?0:exhausted?360:520,total=D+extra+tail;
+ const baseTime=old[index].t*D,tail=submission?0:signature?(cues.length?(signatureRank===0?180:100):0):exhausted?360:520,total=D+extra+tail;
  // Existing poses and all impact times stay in their original order.
  const shifted=t=>(t*D+(t>old[index].t?extra:0))/total;
  const seq=[];
@@ -3161,20 +3163,36 @@ function finisherChoreo(anim,worker,{submission=false,exhausted=false}={}){
   if(j!==index) return;
   const plain={...k,a:copy(k.a),d:copy(k.d)};delete plain.aerialImpact;
   if(gesture){
-   const a=copy(k.a),amount=perched?.30:.76;
+   const a=copy(k.a),amount=signature?(perched?.18:.44):(perched?.30:.76);
    for(let p=1;p<=4;p++)a.angles[p]=mix(a.angles[p],beat.arms[p-1],amount);
    seq.push({...plain,a,t:(baseTime+extra*.48)/total,stage:beat.name});
   }
-  seq.push({...plain,t:(baseTime+extra)/total,stage:gesture?'Ready for finisher':'Hold the setup'});
+  seq.push({...plain,t:(baseTime+extra)/total,stage:gesture?(signature?'Ready for trademark move':'Ready for finisher'):'Hold the setup'});
  });
  if(tail){
-  const end=seq.at(-1),hold={...end,a:copy(end.a),d:copy(end.d),t:1,stage:exhausted?'Both wrestlers sell the finish':'Opponent sells the finisher'};
+  const end=seq.at(-1),hold={...end,a:copy(end.a),d:copy(end.d),t:1,stage:signature?'Trademark move reaction':exhausted?'Both wrestlers sell the finish':'Opponent sells the finisher'};
   delete hold.aerialImpact;seq.push(hold);
  }
  anim.seq=seq;anim.duration=total;
- anim.impacts=cues.map(c=>({...c,t:shifted(c.t),power:Math.min(1,c.power*1.18+.05)}));
- anim.finisherBeat={gesture:gesture?beat.name:'Measured setup',anticipation:(baseTime+extra)/total,impact:anim.impacts.length?anim.impacts.reduce((a,b)=>b.power>=a.power?b:a).t:(submission?1:Math.min(.85,(D+extra)/total)),submission};
+ anim.impacts=cues.map(c=>({...c,t:shifted(c.t),power:Math.min(1,c.power*(signature?1.07:1.18)+(signature?.02:.05))}));
+ anim[signature?'signatureBeat':'finisherBeat']={gesture:gesture?beat.name:'Measured setup',anticipation:(baseTime+extra)/total,impact:anim.impacts.length?anim.impacts.reduce((a,b)=>b.power>=a.power?b:a).t:(submission?1:Math.min(.85,(D+extra)/total)),submission};
  return anim;
+}
+// MA4: the attacking worker must actually own this move. A counter,
+// block, botch, miss or escape is not a successful trademark execution.
+// Non-offensive signatures (e.g. arguing with the referee) stay unaltered.
+function signatureRank(worker,profile,n,e={}){
+ if(!n||!worker||n.id!==e.id||n.counterOf||n.blockOf||n.reverse||!n.family||
+    ['rest','heel','pin'].includes(n.family)||n.nearfall||n.zone==='outside'||
+    ['aerialResolution','grappleResolution','strikeResolution','contactResolution'].some(k=>e[k]&&e[k]!=='landed'))return -1;
+ return (profile?.signature||[]).indexOf(n.id);
+}
+function signatureChoreo(anim,worker,profile,n,e){
+ const rank=signatureRank(worker,profile,n,e);
+ if(rank<0||!anim||anim.officiating||anim.outsideEnd)return anim;
+ // Lower-key setup and reaction than the terminal move, and preserve the
+ // original end pose so the next graph action still starts legally.
+ return finisherChoreo(anim,worker,{submission:n.family==='submission',signatureRank:rank});
 }
 function impactCues(anim,n,e={}){
  if(anim.topEnd||/^(diveFailure|ringsideFailure):/.test(anim.desc.clip))return anim.seq.filter(q=>q.aerialImpact).map(q=>({...q.aerialImpact,t:q.t,owner:q.owner||'a'}));
@@ -5255,7 +5273,7 @@ function auditInBatches(){
  function batch(){try{const end=performance.now()+6;let result;do{result=job.next();if(result.done)return;}while(performance.now()<end);setTimeout(batch,0);}catch(e){fail(e);}}
  setTimeout(batch,0);
 }
-window.RingAnimationLab={descriptor,build,at,hitStopTime,hitStopActive,hitStopPlan,cuePlaybackTime,impactFX,paintImpactFX,audit,skeleton,contactSolve,resolveFrame,wrestler,manager,referee,contactShadowSpec,paintContactShadow,paintRingShadows,paintArenaAmbient,paintMatLighting,paintCRT,setCRT,crtOn,refereeSignalPose,makePortraitHead,paintPortraitHead,portraitRearProfile,actionHeadView,stageRingExchange,botchClip,balconyClip,presentationFrame,presentationHandContact,bridgePose,handoverStart,pinKind,pinFrames,impactCues,finisherChoreo,fatiguePose,matPose,outsideChoreo,topChoreo,arenaZone,environmentFrame,R,neutral};
+window.RingAnimationLab={descriptor,build,at,hitStopTime,hitStopActive,hitStopPlan,cuePlaybackTime,impactFX,paintImpactFX,audit,skeleton,contactSolve,resolveFrame,wrestler,manager,referee,contactShadowSpec,paintContactShadow,paintRingShadows,paintArenaAmbient,paintMatLighting,paintCRT,setCRT,crtOn,refereeSignalPose,makePortraitHead,paintPortraitHead,portraitRearProfile,actionHeadView,stageRingExchange,botchClip,balconyClip,presentationFrame,presentationHandContact,bridgePose,handoverStart,pinKind,pinFrames,impactCues,finisherChoreo,signatureRank,signatureChoreo,fatiguePose,matPose,outsideChoreo,topChoreo,arenaZone,environmentFrame,R,neutral};
 let drawRequest=null;
 function requestDraw(){if(!document.hidden&&drawRequest===null)drawRequest=requestAnimationFrame(draw);}
 function draw(now){
