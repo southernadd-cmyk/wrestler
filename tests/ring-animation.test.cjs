@@ -353,3 +353,19 @@ for(const kind of ['leveragePin','leverageHold','footBreak'])for(const face of [
  const terminal={desc:sub.desc,seq:sub.seq.filter(f=>f.t<=hold.t).map(f=>({...f,t:f.t/hold.t})),duration:1500,terminalSubmission:true};
  rig.finisherChoreo(terminal,{id:'silas'},{submission:true});assert.equal(terminal.seq.at(-1).contact,hold.contact);assert.equal(terminal.impacts.length,0);assert.equal(terminal.seq.at(-1).t,1);
 }
+
+// MA4: ownership, landed-result gating and the three presentation tiers.
+{
+ const A=vm.runInContext('window.OfficeMatch.GRAPH.A',context),n=A.pw_powerbomb,e={id:n.id,preControl:'w'},w={id:'rex'},profile={signature:[n.id]};
+ const make=()=>{const a=rig.build(null,n);a.impacts=rig.impactCues(a,n,e);return a;};
+ const ordinary=make(),signature=make(),finish=make(),before=JSON.stringify(ordinary.seq),end=JSON.stringify(ordinary.seq.at(-1));
+ rig.signatureChoreo(signature,w,profile,n,e);rig.finisherChoreo(finish,w);
+ assert.ok(signature.signatureBeat&&!signature.finisherBeat);assert.ok(signature.duration>ordinary.duration&&signature.duration<finish.duration);
+ assert.equal(JSON.stringify(signature.seq.at(-1).a),JSON.stringify(ordinary.seq.at(-1).a));assert.equal(JSON.stringify(signature.seq.at(-1).d),JSON.stringify(ordinary.seq.at(-1).d));
+ assert.equal(signature.seq.at(-1).contact,ordinary.seq.at(-1).contact);assert.equal(signature.impacts.length,ordinary.impacts.length);
+ const noOwnership=make(),failed=make();rig.signatureChoreo(noOwnership,{id:'lyra'},{signature:['ar_moonsault']},n,e);rig.signatureChoreo(failed,w,profile,n,{...e,grappleResolution:'blocked'});
+ assert.equal(JSON.stringify(noOwnership.seq),before);assert.equal(JSON.stringify(failed.seq),before);assert.ok(!noOwnership.signatureBeat&&!failed.signatureBeat);
+ assert.equal(rig.signatureRank(w,profile,{...n,reverse:true},e),-1);
+ assert.ok(signature.seq.every((k,i)=>!i||k.t>signature.seq[i-1].t));
+ for(const t of [0,.2,.4,.6,.8,1]){const q=rig.at(signature,t);assert.ok([q.a,q.d].every(p=>[p.x,p.y,p.z,p.rot,...p.angles].every(Number.isFinite)));}
+}
