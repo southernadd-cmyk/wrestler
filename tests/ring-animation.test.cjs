@@ -444,3 +444,15 @@ for(const kind of ['leveragePin','leverageHold','footBreak'])for(const face of [
  const octopus=rig.build(null,A.sm_octopus_rev),clear=octopus.seq.find(q=>q.stage==='Replant feet and step clear');
  assert.ok(clear&&clear.a.z===0&&clear.d.z===0&&!clear.contact,'octopus standing recovery');
 }
+
+// MA10: a prop reacts on the authored impact, not the preceding drive.
+{
+ const A=vm.runInContext('window.OfficeMatch.GRAPH.A',context);
+ const env=(a,t)=>{const f=rig.at(a,t);return rig.environmentFrame(a,f,rig.resolveFrame(f,a.desc.clip),t);};
+ for(const [id,drive,hit,prop] of [['os_steps','Drive into steps','Impact beside steps','steps'],['os_barricade','Drive into barricade','Barricade impact','rail']]){
+  const a=rig.build(null,A[id]),p=a.seq.find(k=>k.stage===drive),q=a.seq.find(k=>k.stage===hit);assert.ok(p&&q,id+' contact phases');
+  assert.ok(!env(a,p.t)[prop],id+' no premature prop impact');assert.ok(env(a,q.t)[prop],id+' prop reacts at contact');
+ }
+ const rope=rig.build(null,A.rope_run),load=rope.seq.find(k=>k.stage==='Load side rope');assert.ok(load);
+ assert.equal(env(rope,load.t).rope?.key,'right','whipped wrestler loads the right rope');
+}
