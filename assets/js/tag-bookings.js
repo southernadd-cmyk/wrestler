@@ -172,14 +172,19 @@
   delete c.talk;delete c.key;
   s.offers=s.offers.filter(o=>o.id!==offer.id);
   if(offer.pid==='union')s.goals.union=true;
-  b.fixtures.push(c);G.save();return {booking:c};
+  b.fixtures.push(c);
+  // Kept or broken, a tag deal goes on the promoter's record like a singles one.
+  root.OfficeNegotiationCareer?.tagSigned(offer,c);
+  G.save();return {booking:c};
  }
  function cancel(s,id){
   const b=state(s),c=b.fixtures.find(c=>c.id===id&&c.status==='signed');
   if(!c)return {error:'That tag booking is no longer active.'};
   if(b.active?.cid===id)return {error:'The match has started. Resume it to complete the booking.'};
   c.status='cancelled';c.reason='Withdrawn by the manager';
-  const p=s.promoters.find(p=>p.id===c.pid);p.trust=clamp(p.trust-6);G.save();return {booking:c};
+  const p=s.promoters.find(p=>p.id===c.pid);p.trust=clamp(p.trust-6);
+  root.OfficeNegotiationCareer?.cancelled(id);
+  G.save();return {booking:c};
  }
  function reconcile(s){
   if(!s?.tagBookings)return;
