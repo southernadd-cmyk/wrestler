@@ -1053,7 +1053,7 @@ const misc={
    run('a',Ff(.93,a(475,280,'guard'),d(520,302,'guard'),'','Return to centre'))];
   if(id==='rp_hangman')return [Ff(.20,a(640,280,'headlock'),near,'head','Draw head to rope'),Ff(.53,a(655,280,'kneel'),d(683,280,'fall',13,1),'head','Neck over top rope'),Ff(.68,a(649,280,'halfKneel'),d(673,282,'sell',5,1),'','Rebound away from top rope'),Ff(.83,a(640,280,'guard'),d(650,285,'sell'),'','Release neck from rope')];
   if(id==='rp_slingshot')return [Ff(.20,a(650,280,'grab'),d(668,280,'flat'),'leg','Take legs at ropes'),Ff(.49,a(652,280,'kneel'),d(683,280,'tuck',10,1),'leg','Slingshot into bottom rope'),Ff(.80,a(630,280,'seated'),d(658,282,'sideDown'),'','Recoil from rope')];
-  if(id==='rp_drop_kick_ropes')return [Ff(.18,a(560,280,'run'),d(682,280,'fall',5,1),'','Drape opponent on rope'),Ff(.35,a(613,280,'tuck',10),d(682,280,'fall',5,1),'','Leap and chamber both boots'),Ff(.51,a(642,280,'doublekick',14),d(682,280,'sell',5,1),'strike','Dropkick against middle rope'),Ff(.82,a(628,280,'sideDown'),d(650,281,'sell'),'','Both recoil')];
+  if(id==='rp_drop_kick_ropes')return [Ff(.18,a(560,280,'run'),d(682,280,'fall',5,1),'','Drape opponent on rope'),Ff(.35,a(613,280,'tuck',10),d(682,280,'fall',5,1),'','Leap and chamber both boots'),Ff(.51,a(642,280,'doublekick',16),d(682,280,'sell',5,1),'strike','Dropkick against middle rope'),Ff(.82,a(628,280,'sideDown'),d(650,281,'sell'),'','Both recoil')];
   if(id==='rp_tiger_feint')return [Ff(.19,a(650,280,'grab'),d(610,280,'guard',0,1),'','Take rope'),Ff(.49,a(686,280,'doublekick',12,-1,40),d(628,280,'sell',0,1),'','Swing feet through rope without contact'),Ff(.65,a(677,280,'tuck',8,-1,20),d(610,280,'guard',0,1),'','Retract legs through rope'),Ff(.84,a(657,280,'guard',0,-1),d(595,280,'sell',0,1),'','Return inside')];
   if(id==='rp_ropes_choke'||id==='rp_rope_hang')return [Ff(.18,a(641,280,'grab'),d(670,280,'guard',0,1),'upper-body','Position opponent at rope'),Ff(.45,a(652,280,id==='rp_rope_hang'?'wrist':'headlock'),d(683,280,id==='rp_rope_hang'?'spread':'fall',5,1),id==='rp_rope_hang'?'wrist':'head',id==='rp_rope_hang'?'Trap arms in ropes':'Pressure across middle rope'),Ff(.67,a(654,280,id==='rp_rope_hang'?'punch':'headlock'),d(683,280,'sell',5,1),id==='rp_rope_hang'?'strike':'head',id==='rp_rope_hang'?'Strike trapped opponent':'Referee counts'),Ff(.86,a(630,280,'guard'),d(657,280,'sell'),'','Release rope pressure')];
   if(id==='rp_rebound_lariat')return [run('a',Ff(.19,a(287,280,'ropeBrace',0,-1),opp,'','Hit side rope')),Ff(.25,a(287,280,'ropeBrace',0,1),opp,'','Turn at ropes'),run('a',Ff(.45,a(385,280,'run'),opp,'','Run off rope')),Ff(.64,a(477,280,'chop'),d(505,282,'sell'),'strike','Rebound lariat contact'),Ff(.84,a(525,280,'guard'),d(550,282,'flat'),'','Lariat landing')];
@@ -1217,6 +1217,10 @@ function powerDefenceFrames(n){
   a0.angles=P[id==='pw_military_press'?'grab':id==='pw_pumphandle'?'wrist':'kneel'].slice();
   if(id!=='pw_pumphandle')d0.angles=P.guard.slice();
  }
+ // A checked powerbomb begins bent forward, never already inverted.
+ if(id==='pw_powerbomb'||id==='pw_sitout'){
+  a0.x+=dir*4;d0.x-=dir*4;d0.angles=P.tuck.slice();
+ }
  const pre=first!==setup&&first!==lift?[q(.10,copy(first.a),copy(first.d),'','Approach '+name)]:[];
  for(const f of pre){f.a.z=0;f.d.z=Math.min(8,f.d.z);}
  const loadA=copy(lift.a),loadD=copy(lift.d);
@@ -1227,6 +1231,11 @@ function powerDefenceFrames(n){
  const standA=R(a0.x,a0.y,0,'crouch',a0.face),standD=R(d0.x,d0.y,0,leg?'halfKneel':'guard',d0.face);
  if(n.blockOf){
   standD.angles[5]=-35;standD.angles[6]=46;standD.angles[7]=-27;standD.angles[8]=38;
+  // Replant under the checked lateral load, then separate.
+  if(['pw_powerslam_corner','pw_tiltawhirl_slam','pw_side_slam'].includes(id)){
+   standA.x+=dir*4;standD.x-=dir*4;
+   standA.angles=P.grab.slice();standD.angles=P.crouch.slice();
+  }
   return [...opening,q(.61,standA,standD,grip,'Lower opponent; plant both feet'),q(.85,R(a0.x-dir*14,a0.y,0,'guard',dir),R(d0.x+dir*11,d0.y,0,'guard',-dir),'','Lift fails; both standing')];
  }
  const center=clamp((loadA.x+loadD.x)/2,-58,58),depth=clamp(loadA.y,-24,22);
@@ -2765,6 +2774,11 @@ function outsideChoreo(anim,event=null,lead=anim.lead){
   seq=[Ff(.22,A(213,y-12,ddt?'headlock':slam?'carry':'guard'),target,ddt?'front-facelock':slam?'upper-body':'','Set at apron edge'),
    Ff(.49,knee?A(polishShapes.os_apron_knee[0],y+polishShapes.os_apron_knee[1],polishShapes.os_apron_knee[5],polishShapes.os_apron_knee[2]):A(213,y-4,ddt?'bridge':slam?'lift':choke?'headlock':id.endsWith('kick')?'kick':'elbow'),knee?D(apronD?polishShapes.os_apron_knee[3]:242,y+polishShapes.os_apron_knee[4],polishShapes.os_apron_knee[6]):D(apronD?213:242,y+9,ddt?'inverted':slam?'flat':choke?'crouch':'sell',slam?19:ddt?9:0),ddt?'front-facelock':slam?'upper-body':choke?'head':'strike','Apron contact'),
    Ff(.77,A(213,y-12,ddt?'kneel':'guard'),D(apronD?213:257,y+14,ddt||slam||knee?'flat':'sell'),'','Recoil at edge')];
+  if(ddt){
+   // Align the held head without shifting the attacker off the apron.
+   const k=seq[1],p=copy(k.a);p.x-=side*2;p.y+=4;
+   if(arenaZone(p)===arenaZone(k.a))k.a=p;
+  }
   if(loc.a==='apron')Object.assign(finishA,seq.at(-1).a);if(apronD)Object.assign(finishD,seq.at(-1).d);dur=1700;
  }else if(id==='os_floor_piledriver'||id==='os_ramp_suplex'){
   const a=loc.area==='ramp'?arenaRoot(473,88,'crouch',1):A(253,depth-6,'crouch'),d=loc.area==='ramp'?arenaRoot(492,100,'tuck',-1):D(269,depth,'tuck'),piled=id.includes('piledriver');
