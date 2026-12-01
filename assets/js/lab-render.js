@@ -836,7 +836,7 @@ const individualMoves={
  pw_alabama:[[-10,0,0,'grab',1,0,6,2,0,'crouch',-1,0,'leg','Catch legs'],[-5,0,0,'carry',1,0,-4,1,25,'inverted',1,0,'leg','Load across back'],[8,5,0,'crouch',1,0,24,7,0,'flat',-1,0,'','Swing forward to mat']],
  pn_crucifix:[[-12,0,0,'grab',1,0,6,2,0,'guard',-1,0,'arm','Hook arm'],[0,4,11,'spread',1,90,5,3,4,'fall',-1,45,'arm','Wrap across shoulders'],[1,7,0,'flat',1,0,8,7,0,'tuck',-1,0,'arm','Crucifix cover']],
  pn_victory_roll:[[-12,0,0,'run',1,0,8,2,0,'guard',1,0,'','Approach behind'],[2,2,25,'seated',1,0,7,3,0,'guard',1,0,'leg','Sit on shoulders'],[16,7,0,'seated',1,0,8,7,0,'tuck',-1,0,'leg','Roll into cover']],
- pn_jackknife:[[-10,5,0,'kneel',1,0,8,7,0,'flat',-1,0,'','Approach feet'],[10,5,0,'crouch',-1,0,8,7,0,'tuck',-1,0,'leg','Fold legs over'],[9,6,0,'bridge',-1,0,8,7,0,'tuck',-1,0,'leg','Bridge over folded rival']],
+ pn_jackknife:[[-10,5,0,'kneel',1,0,8,7,0,'flat',-1,0,'','Approach feet'],[10,5,0,'bridge',-1,0,8,7,0,'tuck',-1,0,'leg','Fold legs over'],[9,6,0,'bridge',-1,0,8,7,0,'tuck',-1,0,'leg','Bridge over folded rival']],
  pn_magistral:[[-10,4,0,'wrist',1,0,7,5,0,'kneel',-1,0,'wrist','Thread arm'],[1,5,0,'tuck',1,170,8,5,0,'fall',-1,0,'ground-arm','Roll across back'],[2,7,0,'seated',-1,0,10,7,0,'tuck',-1,0,'ground-arm','Trap shoulders']],
  pn_bridge_rollup:[[-10,3,0,'waist',1,0,6,4,0,'crouch',1,0,'rear-waist','Rear hold'],[-5,5,0,'bridge',1,0,3,5,4,'tuck',1,120,'leg','Roll through'],[-6,7,0,'bridge',1,0,8,7,0,'flat',-1,0,'leg','Bridge pin']]
 };
@@ -1131,6 +1131,11 @@ function strikeDefenceFrames(n){
  const q=(t,a,d,c,stage,owner='d',clip)=>({...F(t,a,d,c,stage),owner,...(clip?{contactClip:clip}:{})});
  const guard=R(10,2,0,'guard',-1),outA=R(-28,0,0,'guard',1),outD=R(27,2,0,'guard',-1);
  const prep=wind.map((f,i)=>q(.10+.20*(i+1)/wind.length,copy(f.a),copy(guard),f.contact==='wrist'?'wrist':'','Attempt: '+f.stage,'a'));
+ // A checked ripcord starts with both wrestlers braced against the
+ // pull, rather than a fully extended wrist and twisted standing base.
+ if(id==='st_ripcord')for(const k of prep.filter(k=>k.contact==='wrist')){
+  k.a.x-=4;k.d.x+=4;k.a.angles=P.crouch.slice();
+ }
  const incoming=copy(hit.a);incoming.x=Math.min(-8,incoming.x-3);
  // A raised forearm or a low check intercepts without depicting a landed strike.
  const blockPose=leg?(low?'crouch':'grab'):head?'grab':double?'ropeBrace':overhead?'grab':chop?'wrist':'guard';
@@ -1205,6 +1210,13 @@ function powerDefenceFrames(n){
  // their landed version: lower the victim to an attempted reception.
  a0.z=0;d0.z=0;
  if(setup===lift){a0.angles=P.crouch.slice();d0.angles=P.guard.slice();}
+ // Interrupted lifts must begin with a grounded reception, not the
+ // compressed silhouette from the later, successful airborne load.
+ if(['pw_military_press','pw_pumphandle','pw_spinebuster_running'].includes(id)){
+  a0.x-=dir*4;d0.x+=dir*4;
+  a0.angles=P[id==='pw_military_press'?'grab':id==='pw_pumphandle'?'wrist':'kneel'].slice();
+  if(id!=='pw_pumphandle')d0.angles=P.guard.slice();
+ }
  const pre=first!==setup&&first!==lift?[q(.10,copy(first.a),copy(first.d),'','Approach '+name)]:[];
  for(const f of pre){f.a.z=0;f.d.z=Math.min(8,f.d.z);}
  const loadA=copy(lift.a),loadD=copy(lift.d);
