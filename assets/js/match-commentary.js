@@ -170,6 +170,7 @@ function say(M,text,kind='play',opt={}){
  // Optional booth-only provenance for repetition auditing, not match events.
  if(opt.ropeContact)line.ropeContact=opt.ropeContact;
  if(opt.finishCue)line.finishCue={...opt.finishCue};
+ if(opt.namedMoveCue)line.namedMoveCue={...opt.namedMoveCue};
  if(opt.crowdIncident)line.crowdIncident={...opt.crowdIncident};
  if(opt.lightingCue)line.lightingCue=opt.lightingCue;
  if(opt.ringCue)line.ringCue={...opt.ringCue};

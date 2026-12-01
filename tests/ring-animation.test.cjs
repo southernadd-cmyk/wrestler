@@ -223,6 +223,9 @@ const result=rig.audit();
 assert.equal(Object.values(result.contactBreakdown).reduce((sum,q)=>sum+q.samples,0),result.contactSamples);
 assert.equal(Object.values(result.contactBreakdown).reduce((sum,q)=>sum+q.review,0),result.contactReview);
 console.log('Contact breakdown: '+JSON.stringify(result.contactBreakdown));
+console.log('MA11 engaged review: '+JSON.stringify(result.engagedReview));
+console.log('MA11 transition review: '+JSON.stringify(result.transitionReview));
+console.log('MA11 exact motion groups: '+JSON.stringify(result.duplicateMotion));
 assert.equal(result.invalid,0,'non-finite authored or solved poses');
 assert.equal(result.missing.length,0,'unmapped nodes');
 assert.equal(result.covered,result.edges,'unmapped graph edges');
@@ -243,8 +246,8 @@ for(const kind of ['leveragePin','leverageHold','footBreak'])for(const face of [
  const frames=id=>rig.build(null,ACT[id]).seq.slice(1,-1);
  for(const id of Object.keys(ACT).filter(id=>/^st_.*_(blk|rev)$/.test(id)))seen.add(JSON.stringify(frames(id).map(f=>[f.a.angles,f.contact,f.stage])));
  assert.ok(seen.size>=12,'strike defences vary by attempted strike: '+seen.size);
- assert.equal(frames('st_superkick_blk')[1].contact,'leg','blocked kick is caught by the leg');
- assert.equal(frames('st_chop_blk')[1].contact,'wrist','blocked chop is caught by the arm');
+ assert.equal(frames('st_superkick_blk').find(k=>/Intercept and block/.test(k.stage))?.contact,'leg','blocked kick is caught by the leg');
+ assert.equal(frames('st_chop_blk').find(k=>/Intercept and block/.test(k.stage))?.contact,'wrist','blocked chop is caught by the arm');
  const returned=frames('st_headbutt_rev').filter(f=>f.contact==='strike');
  assert.equal(returned.length,1,'headbutt reversal has exactly one landed counter');
  assert.equal(returned[0].owner,'d','headbutt reversal belongs to the defender');
@@ -331,4 +334,128 @@ for(const kind of ['leveragePin','leverageHold','footBreak'])for(const face of [
  const apart=(x,y)=>{const a=vec(x),b=vec(y);let s=0;for(let k=0;k<a.length;k++)s+=Math.abs(a[k]-b[k]);return s/a.length;};
  for(const [x,y,min=6] of [['st_leg_kick','st_side_kick',4],['st_side_kick','st_body_kick',4],['short_arm_lariat','st_ripcord',4],['rolling_elbow','st_rolling_koppu',4],['st_spinning_backfist','st_discus',6],['st_forearm','stiff_forearm'],['st_forearm','st_elbow_smash'],['stiff_forearm','st_elbow_smash'],['st_superkick','st_big_boot'],['st_roundhouse','st_spin_kick'],['st_mongolian','st_double_chop'],['st_chop','st_gut_punch']])
   assert.ok(apart(x,y)>=min,x+' and '+y+' look alike: '+apart(x,y).toFixed(1));
+}
+
+// MA3: named moves gain individual anticipation and selling without
+// changing the underlying contact or adding a fake impact.
+{
+ const ACT=vm.runInContext('window.OfficeMatch.GRAPH.A',context);
+ const make=()=>{const b=rig.build(null,ACT.pw_powerbomb);b.impacts=rig.impactCues(b,ACT.pw_powerbomb,{});return b;};
+ const plain=make(),a=make(),b=make(),before=JSON.stringify(plain.seq),cues=plain.impacts.map(c=>({...c}));
+ rig.finisherChoreo(a,{id:'rex'});rig.finisherChoreo(b,{id:'nikita'});
+ assert.ok(a.duration>plain.duration&&b.duration>plain.duration);
+ assert.notEqual(JSON.stringify(a.seq),JSON.stringify(b.seq),'individual powerbomb presentation');
+ assert.equal(JSON.stringify(plain.seq),before,'ordinary clip unchanged');
+ assert.equal(a.impacts.length,cues.length,'no invented impact');
+ for(let i=0;i<cues.length;i++){assert.equal(a.impacts[i].kind,cues[i].kind);assert.equal(a.impacts[i].victim,cues[i].victim);assert.ok(a.impacts[i].power>=cues[i].power);}
+ for(const k of plain.seq)assert.ok(a.seq.some(q=>q.stage===k.stage&&JSON.stringify(q.a)===JSON.stringify(k.a)&&JSON.stringify(q.d)===JSON.stringify(k.d)&&q.contact===k.contact),'authored key preserved '+k.stage);
+ assert.ok(a.seq.every((k,i)=>!i||k.t>a.seq[i-1].t),'strictly ordered keys');assert.equal(a.seq.at(-1).t,1);
+ const aerial=rig.build(null,ACT.ar_moonsault);aerial.impacts=rig.impactCues(aerial,ACT.ar_moonsault,{});rig.finisherChoreo(aerial,{id:'lyra'});
+ for(const t of [0,.2,.4,.6,.8,1]){const f=rig.at(aerial,t);assert.ok([f.a,f.d].every(p=>[p.x,p.y,p.z,p.rot,...p.angles].every(Number.isFinite)));}
+ const sub=rig.build(null,ACT.sm_crossface),hold=sub.seq.slice(1).filter(f=>f.contact&&f.t<1).at(-1);assert.ok(hold);
+ const terminal={desc:sub.desc,seq:sub.seq.filter(f=>f.t<=hold.t).map(f=>({...f,t:f.t/hold.t})),duration:1500,terminalSubmission:true};
+ rig.finisherChoreo(terminal,{id:'silas'},{submission:true});assert.equal(terminal.seq.at(-1).contact,hold.contact);assert.equal(terminal.impacts.length,0);assert.equal(terminal.seq.at(-1).t,1);
+}
+
+// MA4: ownership, landed-result gating and the three presentation tiers.
+{
+ const A=vm.runInContext('window.OfficeMatch.GRAPH.A',context),n=A.pw_powerbomb,e={id:n.id,preControl:'w'},w={id:'rex'},profile={signature:[n.id]};
+ const make=()=>{const a=rig.build(null,n);a.impacts=rig.impactCues(a,n,e);return a;};
+ const ordinary=make(),signature=make(),finish=make(),before=JSON.stringify(ordinary.seq),end=JSON.stringify(ordinary.seq.at(-1));
+ rig.signatureChoreo(signature,w,profile,n,e);rig.finisherChoreo(finish,w);
+ assert.ok(signature.signatureBeat&&!signature.finisherBeat);assert.ok(signature.duration>ordinary.duration&&signature.duration<finish.duration);
+ assert.equal(JSON.stringify(signature.seq.at(-1).a),JSON.stringify(ordinary.seq.at(-1).a));assert.equal(JSON.stringify(signature.seq.at(-1).d),JSON.stringify(ordinary.seq.at(-1).d));
+ assert.equal(signature.seq.at(-1).contact,ordinary.seq.at(-1).contact);assert.equal(signature.impacts.length,ordinary.impacts.length);
+ const noOwnership=make(),failed=make();rig.signatureChoreo(noOwnership,{id:'lyra'},{signature:['ar_moonsault']},n,e);rig.signatureChoreo(failed,w,profile,n,{...e,grappleResolution:'blocked'});
+ assert.equal(JSON.stringify(noOwnership.seq),before);assert.equal(JSON.stringify(failed.seq),before);assert.ok(!noOwnership.signatureBeat&&!failed.signatureBeat);
+ assert.equal(rig.signatureRank(w,profile,{...n,reverse:true},e),-1);
+ assert.ok(signature.seq.every((k,i)=>!i||k.t>signature.seq[i-1].t));
+ for(const t of [0,.2,.4,.6,.8,1]){const q=rig.at(signature,t);assert.ok([q.a,q.d].every(p=>[p.x,p.y,p.z,p.rot,...p.angles].every(Number.isFinite)));}
+}
+
+// MA5: broadcast effects use only existing collision cues and share one
+// timeline. Ordinary light blows and unsuccessful strikes stay quiet.
+{
+ const c={t:.4,owner:'a',victim:'d',kind:'landing',power:.94};
+ const strike={...c,kind:'strike',power:.72};
+ assert.equal(rig.majorImpactProfile({...strike,power:.36}),null);
+ assert.equal(rig.majorImpactProfile(strike,'ordinary',true),null);
+ const heavy=rig.majorImpactProfile(c),fin=rig.majorImpactProfile(c,'finisher');
+ assert.ok(heavy.holdMs>rig.majorImpactProfile(strike).holdMs);
+ assert.ok(fin.camera>heavy.camera&&fin.sellScale>heavy.sellScale&&fin.crowdMs>heavy.crowdMs);
+ const a=landingClip(),before=JSON.stringify(a.seq),n=a.impacts.length;
+ rig.prepareMajorImpacts(a);assert.equal(a.impacts.length,n);assert.equal(JSON.stringify(a.seq),before);
+ const on=rig.cuePlaybackTime(a,a.impacts[0].t);
+ assert.ok(rig.impactBroadcast(a,on-.08).crowd?.kind==='tension');
+ assert.equal(rig.impactBroadcast(a,on+.025).crowd.kind,'impact');
+ assert.ok(rig.impactBroadcast(a,on+.025).shake.some(x=>x!==0));
+ const reduced=rig.impactBroadcast(a,on+.025,true);assert.equal(reduced.focus,0);assert.ok(reduced.shake.every(x=>x===0));
+ assert.ok(Math.abs(rig.hitStopTime(a,1)-1)<1e-9);
+ for(const t of [0,.25,.34,.54,1]){const p=rig.at(a,t).d,q=rig.at(landingClip(false),t).d;for(const k of ['x','y','z','rot','face'])assert.equal(p[k],q[k]);}
+ const none=landingClip(false);rig.prepareMajorImpacts(none);assert.equal(none.impacts.length,0);assert.equal(rig.impactBroadcast(none,.5).crowd,null);
+}
+
+// MA6: strike follow-through and running knee mechanics preserve the
+// actual collision key and never add an extra hit to a single attack.
+{
+ const A=vm.runInContext('window.OfficeMatch.GRAPH.A',context),ids=['st_palm','st_throat_thrust','st_mongolian','st_ripcord','st_open_slap','st_double_chop','st_superkick','st_big_boot','st_roundhouse','st_spin_kick','st_leg_kick','st_body_kick','st_axe_kick','rn_knee','rn_elbow','rn_lariat','rn_bicycle_knee'];
+ for(const id of ids){const a=rig.build(null,A[id]);assert.ok(a.seq.some(k=>k.contact==='strike'),id+' collision');assert.equal(a.seq.filter(k=>k.contact==='strike').length,1,id+' no invented strike');assert.ok(a.seq.every((k,i)=>!i||k.t>a.seq[i-1].t),id+' ordered phases');for(const u of [0,.22,.4,.52,.7,.94,1]){const f=rig.at(a,u);assert.ok([f.a,f.d].every(p=>[p.x,p.y,p.z,p.rot,...p.angles].every(Number.isFinite)),id+' finite poses');}}
+ const bicycle=rig.build(null,A.rn_bicycle_knee);assert.ok(bicycle.seq.some(k=>/Switch the leading knee/.test(k.stage)));assert.ok(bicycle.seq.some(k=>/Land on one knee after bicycle/.test(k.stage)));
+ const kick=rig.build(null,A.st_superkick);assert.ok(kick.seq.some(k=>/Retract the striking boot/.test(k.stage)));
+}
+
+// MA7: the powerbomb stands after impact; the sit-out version actually
+// sits. Selected compact throws gain transfer keys without extra hits.
+{
+ const A=vm.runInContext('window.OfficeMatch.GRAPH.A',context),bomb=rig.build(null,A.pw_powerbomb),sit=rig.build(null,A.pw_sitout);
+ const b=bomb.seq.find(k=>k.stage==='Powerbomb landing'),q=sit.seq.find(k=>/Sit out between legs/.test(k.stage));
+ assert.ok(b&&q);assert.notDeepEqual(b.a.angles,q.a.angles);assert.equal(b.d.z,0);
+ for(const id of ['sx_belly_back','sx_dragon','sx_tiger','sx_falcon_arrow','sx_exploder','sx_overhead','pw_body_slam','pw_sidewalk','pw_uranage','pw_alabama','nk_implant']){
+  const a=rig.build(null,A[id]);assert.ok(a.seq.length>=7,id+' intermediate transfer keys');assert.ok(a.seq.every((k,i)=>!i||k.t>a.seq[i-1].t),id+' ordered keys');
+  for(const u of [0,.24,.4,.52,.66,.81,1]){const f=rig.at(a,u);assert.ok([f.a,f.d].every(p=>[p.x,p.y,p.z,p.rot,...p.angles].every(Number.isFinite)),id+' finite poses');}
+ }
+}
+
+// MA8: expanded rotating flights have a release phase without changing
+// collision count, support keys or the defender's recorded destination.
+{
+ const A=vm.runInContext('window.OfficeMatch.GRAPH.A',context);
+ for(const id of ['ar_frog','ar_moonsault','ar_shooting_star','ar_swanton','ar_450','sb_moonsault','sb_dropkick','dv_suicide','dv_plancha','dv_asai','dv_cannonball']){
+  const a=rig.build(null,A[id]);assert.ok(a.seq.every((k,i)=>!i||k.t>a.seq[i-1].t),id+' ordered flight keys');
+  assert.ok(a.seq.some(k=>k.a.z>8),id+' real airborne phase');
+  const cues=rig.impactCues(a,A[id],{});assert.ok(cues.some(c=>c.kind==='landing'&&c.victim==='d'),id+' landed recipient cue');
+  for(const u of [0,.29,.43,.56,.65,.73,.84,.9,1]){const f=rig.at(a,u);assert.ok([f.a,f.d].every(p=>[p.x,p.y,p.z,p.rot,...p.angles].every(Number.isFinite)),id+' finite flight');}
+ }
+ const moon=rig.build(null,A.ar_moonsault);assert.ok(moon.seq.some(k=>k.stage==='Open out of rotation before descent'));
+ const dive=rig.build(null,A.dv_plancha);assert.ok(dive.seq.some(k=>k.stage==='Push off into flight'));assert.ok(dive.seq.some(k=>k.stage==='Extend toward ringside opponent'));
+}
+
+// MA9: resistance stays within the existing anatomical lock; no extra
+// attack, changed root position or pressure applied during release.
+{
+ const A=vm.runInContext('window.OfficeMatch.GRAPH.A',context);
+ const held=rig.build(null,A.sm_armbar),k=held.seq.findIndex((q,i)=>i>0&&q.contact==='ground-arm'&&held.seq[i-1].contact===q.contact);
+ assert.ok(k>0,'armbar has sustained hold');
+ const time=(held.seq[k-1].t+held.seq[k].t)/2,f=rig.at(held,time);
+ assert.ok(f.holdResistance?.weight>0,'free-hand resistance');
+ assert.notEqual(f.grip.replyArm,f.grip.targetArm,'trapped arm never used as free hand');
+ assert.deepEqual(rig.at(held,time),f,'deterministic hold seek');
+ assert.ok(!rig.at(held,1).holdResistance,'no resistance added at authored endpoint');
+ const abdominal=rig.build(null,A.sm_abdominal_rev);
+ assert.ok(abdominal.seq.some(q=>q.stage==='Defender lowers base under stretch'));
+ assert.ok(abdominal.seq.some(q=>q.stage==='Hip toss out of stretch'),'preserve narrated hip toss');
+ const octopus=rig.build(null,A.sm_octopus_rev),clear=octopus.seq.find(q=>q.stage==='Replant feet and step clear');
+ assert.ok(clear&&clear.a.z===0&&clear.d.z===0&&!clear.contact,'octopus standing recovery');
+}
+
+// MA10: a prop reacts on the authored impact, not the preceding drive.
+{
+ const A=vm.runInContext('window.OfficeMatch.GRAPH.A',context);
+ const env=(a,t)=>{const f=rig.at(a,t);return rig.environmentFrame(a,f,rig.resolveFrame(f,a.desc.clip),t);};
+ for(const [id,drive,hit,prop] of [['os_steps','Drive into steps','Impact beside steps','steps'],['os_barricade','Drive into barricade','Barricade impact','rail']]){
+  const a=rig.build(null,A[id]),p=a.seq.find(k=>k.stage===drive),q=a.seq.find(k=>k.stage===hit);assert.ok(p&&q,id+' contact phases');
+  assert.ok(!env(a,p.t)[prop],id+' no premature prop impact');assert.ok(env(a,q.t)[prop],id+' prop reacts at contact');
+ }
+ const rope=rig.build(null,A.rope_run),load=rope.seq.find(k=>k.stage==='Load side rope');assert.ok(load);
+ assert.equal(env(rope,load.t).rope?.key,'right','whipped wrestler loads the right rope');
 }

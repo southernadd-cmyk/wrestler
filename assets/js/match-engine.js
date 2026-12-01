@@ -1597,13 +1597,107 @@ function resolve(M,choice){
  }
 }
 
+// MA1: authored presentation mappings for the current roster. These identify
+// the technique behind the trademark name; they never run a graph action.
+const NAMED_FINISH_MOVES=Object.freeze({
+ mara:'nk_swinging_neckbreaker',
+ rex:'pw_powerbomb',
+ lyra:'ar_moonsault',
+ brick:'pw_military_press',
+ juno:'sm_ankle_lock',
+ sol:'fr_flying_forearm',
+ dee:'sx_fisherman',
+ kit:'ar_frog',
+ dax:'st_discus',
+ val:'pw_gorilla_press',
+ nico:'ar_450',
+ cal:'sm_cobra',
+ imani:'sm_fujiwara',
+ otis:'nk_ddt',
+ kira:'sx_german',
+ ezra:'sm_crossface',
+ red:'st_elbow_smash',
+ roxy:'nk_russian_sweep',
+ silas:'sm_crossface',
+ night:'ar_450',
+ rev:'pw_sidewalk',
+ malik:'pw_spinebuster_running',
+ dean:'sx_gutwrench',
+ rocco:'ar_splash',
+ nova:'sm_cross_armbreaker',
+ ace:'ar_frog',
+ magnus:'pw_scoop_powerslam',
+ tori:'ar_missile_low',
+ faye:'nk_inverted_ddt',
+ bao:'sm_triangle',
+ zara:'ar_shooting_star',
+ miro:'nk_cutter',
+ aisha:'pw_sitout',
+ ellis:'sm_short_arm_scissors',
+ anya:'ar_swanton',
+ nolan:'pw_uranage',
+ ivo:'sm_muffler',
+ rina:'ar_corkscrew',
+ priya:'nk_snap_ddt',
+ nate:'pw_chokeslam',
+ cass:'nk_stunner',
+ jun:'sm_anaconda',
+ sylvia:'st_spinning_backfist',
+ kofi:'ar_cross_arm',
+ mae:'nk_bulldog',
+ theo:'sm_stf',
+ soraya:'pw_military_press',
+ milo:'ar_senton',
+ winnie:'sm_cloverleaf',
+ bronte:'pw_samoan_drop',
+ gus:'st_uppercut',
+ nikita:'pw_powerbomb',
+ jett:'ar_knee',
+ alina:'nk_facebuster',
+ cedric:'nk_inverted_ddt',
+ marisol:'sm_triangle',
+ felix:'nk_jumping_neckbreaker',
+ eira:'sm_kimura',
+ gideon:'sm_stf',
+ vera:'sm_arm_triangle',
+ tomas:'nk_cutter',
+ ari:'nk_cutter',
+ tomasash:'st_spinning_backfist',
+ kezia:'sm_boston',
+ dev:'st_superkick',
+ liya:'ar_shooting_star',
+ emmett:'sm_boston',
+ nadia:'ar_corkscrew',
+ leandro:'ar_missile_low',
+ iris:'sm_short_arm_scissors',
+ kellan:'ar_corkscrew',
+ ayla:'nk_snap_ddt',
+ sasha:'ar_cross_arm',
+ morgan:'nk_piledriver',
+ noelle:'sm_sharpshooter',
+ ash:'pw_sitout',
+ zane:'pw_body_slam',
+ elodie:'nk_jawbreaker',
+ bashir:'st_ripcord',
+ cleo:'sm_figure_four'
+});
+function namedFinishMove(worker,submission=!!worker?.sub,top=false){
+ const valid=id=>{const n=Graph.A[id];return !!n&&!n.reverse&&!n.blockOf&&!n.counterOf&&!n.nearfall&&(submission?n.family==='submission':top?n.family==='aerial':!['submission','pin','rest'].includes(n.family));};
+ const authored=NAMED_FINISH_MOVES[worker?.id];
+ const fallback=submission?'sm_crossface':top||worker?.style==='Spectacle'?'ar_frog':worker?.style==='Brawl'?'pw_scoop_powerslam':'nk_cutter';
+ return [authored,...(D.PROFILES[worker?.id]?.signature||[]),fallback].find(valid)||fallback;
+}
+function namedMoveCue(M,worker,outcome='landed',opt={}){
+ const side=worker===M.w?'w':worker===M.f?'f':worker.id===M.w.id?'w':'f';
+ return {kind:'finisher',side,name:worker.finisher,moveId:namedFinishMove(worker,opt.submission??!!worker.sub,!!opt.top),outcome,...opt};
+}
 function decisive(M,A,Df,step,end){
  if(A.sub){
-  say(M,`${A.short} locks in ${the(A.finisher)}!`,'play',{...step(),big:true,pause:1});
+  say(M,`${A.short} locks in ${the(A.finisher)}!`,'play',{...step(),big:true,pause:1,namedMoveCue:namedMoveCue(M,A)});
   say(M,`${Df.short} reaches for the ropes…`,'play',{...step(),pause:2});
   say(M,`${Df.short} TAPS!`,'count',{...step(),big:true});
  }else{
-  say(M,`${A.short} hits ${the(A.finisher)}!`,'play',{...step(),big:true,pause:1});
+  say(M,`${A.short} hits ${the(A.finisher)}!`,'play',{...step(),big:true,pause:1,namedMoveCue:namedMoveCue(M,A)});
   say(M,'The cover.','count',{...step(),pause:1});
   say(M,'ONE!','count',{...step(),big:true,pause:1});say(M,'TWO!','count',{...step(),big:true,pause:2});say(M,'THREE!','count',{...step(),big:true});
  }
@@ -1681,11 +1775,11 @@ const FINISH_ROUTES={
    say(M,`${w.short} pulls ${f.short} into position, then signals for ${the(w.finisher)}…`,'play',{...step(),pause:1});
    decisive(M,w,f,step,`${w.name} wins it clean.`);}},
   {id:'reversal_finisher',when:x=>x.wRev>=3,run(M,w,f,step){
-   say(M,`${f.short} goes for ${the(f.finisher)}, but ${w.short} has seen it all night and slips out the back!`,'play',{...step(),pause:1});
+   say(M,`${f.short} goes for ${the(f.finisher)}, but ${w.short} has seen it all night and slips out the back!`,'play',{...step(),pause:1,namedMoveCue:namedMoveCue(M,f,'escaped')});
    decisive(M,w,f,step,`${w.name} countered at the decisive moment and wins it clean.`);}},
   {id:'top_rope',when:(x,M,w)=>w.style==='Spectacle'&&!x.tiredW,run(M,w,f,step){
    say(M,`${w.short} drops ${f.short} with a kick and climbs to the top rope. The whole building stands.`,'play',{...step(),pause:1});
-   say(M,`${w.short} flies and hits ${the(w.finisher)} from the top!`,'play',{...step(),big:true,pause:1});
+   say(M,`${w.short} flies and hits ${the(w.finisher)} from the top!`,'play',{...step(),big:true,pause:1,namedMoveCue:namedMoveCue(M,w,'landed',{top:true,submission:false})});
    say(M,'The cover.','count',{...step(),pause:1});count3(M,step);
    say(M,`${w.name} wins it clean from the top rope.`,'bell',{...step(),big:true});}},
   {id:'limb_finish',when:x=>x.dmgF>=4,run(M,w,f,step){
@@ -1693,7 +1787,7 @@ const FINISH_ROUTES={
    decisive(M,w,f,step,`${w.name} wore ${f.short} down and wins it clean.`);}},
   {id:'strike_knockout',when:(x,M,w)=>w.style==='Brawl',run(M,w,f,step){
    say(M,`${w.short} and ${f.short} stand in the middle trading forearms. ${f.short}’s knees buckle first.`,'play',{...step(),pause:1});
-   say(M,`${w.short} hits ${the(w.finisher)} before ${f.short} can fall!`,'play',{...step(),big:true,pause:1});
+   say(M,`${w.short} hits ${the(w.finisher)} before ${f.short} can fall!`,'play',{...step(),big:true,pause:1,namedMoveCue:namedMoveCue(M,w,'landed',{submission:false})});
    say(M,'The cover.','count',{...step(),pause:1});count3(M,step);
    say(M,`${w.name} wins it clean. That was a fight.`,'bell',{...step(),big:true});}},
   {id:'outlasted',when:x=>x.tiredF&&x.gap>=15,run(M,w,f,step){
@@ -1724,7 +1818,7 @@ const FINISH_ROUTES={
  ],
  lose_protected:[
   {id:'rope_rollup',when:()=>true,run(M,w,f,step){
-   say(M,`${w.short} hits ${the(w.finisher)}!`,'play',{...step(),big:true,pause:1});say(M,'Cover!','count',{...step(),pause:1});
+   say(M,`${w.short} hits ${the(w.finisher)}!`,'play',{...step(),big:true,pause:1,namedMoveCue:namedMoveCue(M,w,'landed',{submission:false})});say(M,'Cover!','count',{...step(),pause:1});
    say(M,'ONE!','count',{...step(),big:true,pause:1});say(M,'TWO!','count',{...step(),big:true,pause:2});
    say(M,`${f.short}’s foot is on the rope!`,'crowd',{...step(),ropeContact:'footBreak',big:true,pause:1});
    say(M,M.graph?.damage?.w>=3?`${w.short} argues with the referee, momentarily forgetting the injured ${Psy.get(M).target}. ${f.short} rolls up from behind with a handful of tights!`:`${w.short} argues with the referee and turns away for a second. ${f.short} takes advantage with a roll-up and a fistful of tights!`,'play',{...step(),big:true,pause:1});
@@ -1736,12 +1830,12 @@ const FINISH_ROUTES={
    say(M,'ONE! TWO! THREE!','count',{...step(),big:true});
    say(M,`${w.name} had it won. Everyone in the building saw the slow count.`,'bell',{...step(),big:true});}},
   {id:'exhausted_cover',when:x=>x.tiredW,run(M,w,f,step){
-   say(M,`${w.short} hits ${the(w.finisher)}! But ${w.short} is too exhausted to make the cover!`,'play',{...step(),big:true,pause:1});
+   say(M,`${w.short} hits ${the(w.finisher)}! But ${w.short} is too exhausted to make the cover!`,'play',{...step(),big:true,pause:1,namedMoveCue:namedMoveCue(M,w,'landed',{submission:false,exhausted:true})});
    say(M,`Both are down. ${f.short} rolls over and drapes an arm across ${w.short}.`,'play',{...step(),pause:1});
    say(M,'ONE! TWO! THREE!','count',{...step(),big:true});
    say(M,`${w.name} did everything but make the cover.`,'bell',{...step(),big:true});}},
   {id:'injury_gives',when:x=>x.dmgW>=3,run(M,w,f,step){
-   say(M,`${w.short} sets ${f.short} up for ${the(w.finisher)}, but the injured ${M.graph?.targets?.w||Psy.get(M).target} gives way!`,'bad',{...step(),big:true,pause:1});
+   say(M,`${w.short} sets ${f.short} up for ${the(w.finisher)}, but the injured ${M.graph?.targets?.w||Psy.get(M).target} gives way!`,'bad',{...step(),big:true,pause:1,namedMoveCue:namedMoveCue(M,w,'failed')});
    say(M,`${f.short} sees it and rolls ${w.short} up!`,'play',{...step(),pause:1});
    say(M,'ONE! TWO! THREE!','count',{...step(),big:true});
    say(M,`${w.name} was beaten by the injury as much as by ${f.short}.`,'bell',{...step(),big:true});}}
@@ -1751,7 +1845,7 @@ const FINISH_ROUTES={
    say(M,M.graph?.damage?.w>=3?`${w.short} tries to plant on the battered ${Psy.get(M).target}, but hesitates just long enough for ${f.short} to duck the strike and catch ${w.short} off balance!`:`${w.short} lunges for another attack, but ${f.short} ducks beneath it and catches ${w.short} off balance!`,'play',{...step(),pause:1});
    decisive(M,f,w,step,`${f.name} wins, decisively. No excuses.`);}},
   {id:'finisher_reversed',when:x=>x.fRev>=3,run(M,w,f,step){
-   say(M,`${w.short} sets up ${the(w.finisher)}, but ${f.short} has been reading it all night and reverses!`,'play',{...step(),big:true,pause:1});
+   say(M,`${w.short} sets up ${the(w.finisher)}, but ${f.short} has been reading it all night and reverses!`,'play',{...step(),big:true,pause:1,namedMoveCue:namedMoveCue(M,w,'escaped')});
    decisive(M,f,w,step,`${f.name} countered and wins, decisively.`);}},
   {id:'submission_defeat',when:x=>x.dmgW>=4,run(M,w,f,step){
    say(M,`${f.short} traps ${w.short}’s damaged ${M.graph?.targets?.w||Psy.get(M).target} and wrenches it back!`,'play',{...step(),big:true,pause:1});
@@ -1873,7 +1967,7 @@ function submissionAlternatives(key){
   const A=winner(w,f),B=own?f:w;
   const target=own?M.graph?.targets?.f:M.graph?.targets?.w;
   const targetHold={leg:'sm_ankle_lock',arm:'sm_armbar',neck:'sm_crossface',back:'sm_boston',ribs:'sm_boston'}[Graph.PART_OF[target]];
-  const moveId=opt.named?(D.PROFILES[A.id]?.signature||[]).find(id=>Graph.A[id]?.family==='submission'&&!Graph.A[id].counterOf&&!Graph.A[id].blockOf)||move:opt.targeted?(targetHold||move):move;
+  const moveId=opt.named?namedFinishMove(A,true):opt.targeted?(targetHold||move):move;
   const title=opt.named?the(A.finisher):'the '+(Graph.A[moveId]?.name||'crossface');
   if(opt.cheat){
    say(M,'The referee turns away to check the ropes.','play',{...step(),finishCue:{kind:'ref_distracted',side}});
@@ -1881,7 +1975,7 @@ function submissionAlternatives(key){
    M.terminalDirty=side;
   }
   if(opt.counter)say(M,A.short+' has been countering the pressure all match; now they catch the opening!','story',{...step()});
-  const action=say(M,opt.rope?A.short+' locks in a hold and uses the ropes for illegal leverage!':A.short+' locks in '+title+' on '+B.short+'!','play',{...step(),big:true,pause:2,finishCue:{kind:opt.rope?'sub_rope_hold':'sub_hold',side,moveId}});
+  const action=say(M,opt.rope?A.short+' locks in a hold and uses the ropes for illegal leverage!':A.short+' locks in '+title+' on '+B.short+'!','play',{...step(),big:true,pause:2,finishCue:{kind:opt.rope?'sub_rope_hold':'sub_hold',side,moveId},...(opt.named&&!opt.rope?{namedMoveCue:namedMoveCue(M,A,'landed',{submission:true})}:{})});
   if(action)action.stipCue={kind:'submission_selected',side,finish:true,moveId};
   const passout=opt.end==='passout',verbal=opt.end==='verbal';
   const result=passout?B.short+' refuses to submit. The referee checks their response and stops the match!':verbal?B.short+' shouts that they give up! The referee calls for the bell.':B.short+' TAPS!';
@@ -2042,9 +2136,9 @@ function finish(M){
   say(M,'No contest.','bell',{...step(),big:true});
  }else if(M.outcome==='double'){
   if(o.stip==='falls')root.OfficeStips?.prepareFinalFalls(M,'w',step);
-  if(f.sub||o.stip==='submission'){say(M,`${f.short} locks in ${f.sub?the(f.finisher):'a crossface'}!`,'play',{...step(),big:true,pause:1});say(M,`${w.short} should be tapping now…`,'play',{...step(),pause:2});
+  if(f.sub||o.stip==='submission'){say(M,`${f.short} locks in ${f.sub?the(f.finisher):'a crossface'}!`,'play',{...step(),big:true,pause:1,...(f.sub?{namedMoveCue:namedMoveCue(M,f)}:{finishCue:{kind:'sub_hold',side:'f',moveId:'sm_crossface'}})});say(M,`${w.short} should be tapping now…`,'play',{...step(),pause:2});
    say(M,`${w.short} BREAKS THE HOLD! Nobody saw that coming!`,'crowd',{...step(),big:true,pause:1});}
-  else{say(M,`${f.short} hits ${the(f.finisher)}! Cover!`,'play',{...step(),big:true,pause:1});
+  else{say(M,`${f.short} hits ${the(f.finisher)}! Cover!`,'play',{...step(),big:true,pause:1,namedMoveCue:namedMoveCue(M,f,'landed',{submission:false})});
    say(M,'ONE!','count',{...step(),big:true,pause:1});say(M,'TWO!','count',{...step(),big:true,pause:2});
    say(M,`${w.short} KICKS OUT! Nobody saw that coming!`,'crowd',{...step(),big:true,pause:1});}
   say(M,`${f.short} looks at the referee. The referee looks at the curtain.`,'agent',{...step(6),pause:1,who:'pbp'});
@@ -2192,7 +2286,7 @@ function starText(s){const whole=Math.floor(s),frac=s-whole;return '★'.repeat(
 function liveStars(M){return stars(M,false)}
 function phaseName(M){return M.stage==='entrance'?'Entrances':M.stage==='live'?M.phase?.name||'Feeling out':M.stage==='finish'?'The finish':'Full time'}
 
-root.OfficeMatch={storyTarget:M=>Psy.storyTarget(M),create,next,lift,call,canCall,bigSpotPriority,bigSpotDeadline,bigSpotWeight,livePsychology,liveObedienceDelta,resolve,CALLS,FINISH_ROUTES,FINISH_ROUTE_COUNT,STIP_FINISH_ROUTES,finishRoutesFor,totalFinishRouteCount,liveStars,starText,fmt,phaseName,PHASES,_stars:stars,_starParts:starParts,_construction:constructionOf,_earnedPlanQuality:earnedPlanQuality,GRAPH:Graph,scout:Graph.scout,structureReport:M=>root.OfficeSheets?.DIRECTOR?.report(M)||null,structureAssessment,note:(M,line,who)=>say(M,line,'story',who?{who}:{}),restore(M){M.r=mulberry(M.rState??M.o.seed);
+root.OfficeMatch={namedFinishMove,storyTarget:M=>Psy.storyTarget(M),create,next,lift,call,canCall,bigSpotPriority,bigSpotDeadline,bigSpotWeight,livePsychology,liveObedienceDelta,resolve,CALLS,FINISH_ROUTES,FINISH_ROUTE_COUNT,STIP_FINISH_ROUTES,finishRoutesFor,totalFinishRouteCount,liveStars,starText,fmt,phaseName,PHASES,_stars:stars,_starParts:starParts,_construction:constructionOf,_earnedPlanQuality:earnedPlanQuality,GRAPH:Graph,scout:Graph.scout,structureReport:M=>root.OfficeSheets?.DIRECTOR?.report(M)||null,structureAssessment,note:(M,line,who)=>say(M,line,'story',who?{who}:{}),restore(M){M.r=mulberry(M.rState??M.o.seed);
  M.gearPlan??=gearPlan(M.o);M.ringPlan??=ringPlan(M.o);M.lightingPlan??=lightingPlan(M.o);
  // Rebuild derived entrance plans from the immutable signed sheet.
  // Old checkpoints may already contain the obsolete guessed outcome.

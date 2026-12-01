@@ -593,6 +593,8 @@ function rigFrameAt(now){
 function rigProgress(now){return Math.max(0,Math.min(1,((rigPausedAt??now)-rigStart)/rigDuration));}
 function impactShake(now){
  if(mode!=='live'||!rigAnim||reducedMotion())return[0,0];
+ const major=rig.impactBroadcast(rigAnim,rigProgress(now));
+ if(major.shake[0]||major.shake[1])return major.shake.map(Math.round);
  const hold=rig.hitStopActive(rigAnim,rigProgress(now));if(!hold)return[0,0];
  const amp=(hold.kind==='landing'?2.2:1.4)*hold.power*(1-hold.age),phase=hold.age*Math.PI*6;
  return[Math.round(Math.sin(phase)*amp),Math.round(Math.cos(phase*1.3)*amp*.6)];
@@ -646,11 +648,20 @@ function eventFrame(e){
    else{rig.handoverStart(next,{a:capturePresentation(lead,now),d:capturePresentation(lead==='w'?'f':'w',now),contact:'',strength:0},false);}
    rig.outsideChoreo(next,e,lead);rig.topChoreo(next,e,lead);rig.stageRingExchange(next,totalEvents);
    rigAnim=next;rigStart=now;rigPausedAt=paused?now:null;rigDuration=rigAnim.duration/Number($('speed').value);rigLead=lead;
-   fitEndpoint(rigAnim,e,lead);setRigStatures(rigAnim,lead);rigAnim.impacts=rig.impactCues(rigAnim,n,e);rigAnim.crowdBig=!!e.scriptedBig;rigAnim.condition={a:visualCondition[lead],d:visualCondition[otherSide(lead)]};rigHeld=rig.at(rigAnim,1);
+   fitEndpoint(rigAnim,e,lead);setRigStatures(rigAnim,lead);rigAnim.impacts=rig.impactCues(rigAnim,n,e);
+   rig.signatureChoreo(rigAnim,M[lead],D.PROFILES[M[lead]?.id],n,e);
+   rig.prepareMajorImpacts(rigAnim,e);
+   rigDuration=rigAnim.duration/Number($('speed').value);
+   rigAnim.crowdBig=!!e.scriptedBig||!!rigAnim.signatureBeat;
+   rigAnim.condition={a:visualCondition[lead],d:visualCondition[otherSide(lead)]};rigHeld=rig.at(rigAnim,1);
+   if(rigAnim.signatureBeat&&rigAnim.impacts.length){
+    const speed=Number($('speed').value),at=rigStart+rig.cuePlaybackTime(rigAnim,rigAnim.signatureBeat.impact)*rigDuration,span=Math.max(260,550/speed);
+    queueCameraPulse(Math.max(now,at-span*.25),span,.38);
+   }
   }else releaseRig(now);
   rigPrevious=n;
  }else{releaseRig(now);rigPrevious=null;}
- lastEvent=e;lastMove=n?.name||e.id.replaceAll('_',' ');phase('Wrestling');snapshot(e);setStatus(lastMove,(e.preControl==='w'?M.w.short:e.preControl==='f'?M.f.short:'Exchange')+' • '+(e.arc||'match').replaceAll('_',' '));log(stamp(e.t),'GRAPH · '+lastMove,'event');stats(stamp(e.t));
+ lastEvent=e;lastMove=n?.name||e.id.replaceAll('_',' ');phase(rigAnim?.signatureBeat?'Trademark move':'Wrestling');snapshot(e);setStatus(lastMove,(e.preControl==='w'?M.w.short:e.preControl==='f'?M.f.short:'Exchange')+' • '+(e.arc||'match').replaceAll('_',' '));log(stamp(e.t),'GRAPH · '+lastMove,'event');stats(stamp(e.t));
 }
 const otherSide=side=>side==='w'?'f':'w';
 function pinLine(text){
@@ -795,7 +806,45 @@ function bookedFinishClip(cue,now){
  phase(submission?'Submission':'Pin attempt');
  return next.duration+100;
 }
+// MA2: a named finisher is a witnessed presentation event, not an extra
+// engine graph action. Only landed events may show impact or a held submission.
+function namedMovePresentation(q,now){
+ if(q?.kind!=='finisher'||!['w','f'].includes(q.side)||!['landed','escaped','failed'].includes(q.outcome))return 0;
+ const side=q.side,n=E.GRAPH.A[q.moveId];if(!n||n.reverse||n.blockOf||n.counterOf)return 0;
+ const built=rig.build(null,n,side);if(!built)return 0;
+ const previous=rigAnim?rigFrameAt(now):{a:capturePresentation(side,now),d:capturePresentation(otherSide(side),now),contact:'',strength:0,owner:'a'};
+ const swap=!!rigAnim&&rigLead!==side;
+ let next=built;
+ rig.handoverStart(built,previous,swap);
+ if(q.outcome!=='landed'){
+  const start=built.seq[0],setup=built.seq[1],R=rig.R;
+  if(!setup)return 0;
+  const a=R(setup.a.x,setup.a.y,0,'guard',setup.a.face),d=R(setup.d.x,setup.d.y,0,'guard',setup.d.face);
+  const retreat=R(a.x-a.face*8,a.y,0,q.outcome==='failed'?'halfKneel':'guard',a.face);
+  const clear=R(d.x-d.face*12,d.y,0,'guard',d.face);
+  next={desc:{clip:'namedFinisherAttempt'},seq:[start,{t:.48,a,d,contact:'',stage:'Finisher setup'},{t:1,a:retreat,d:clear,contact:'',stage:q.outcome==='failed'?'Setup fails':'Opponent escapes'}],duration:1250};
+ }else if(n.family==='submission'){
+  const hold=built.seq.slice(1).filter(f=>f.contact&&f.t<1).at(-1);if(!hold||!(hold.t>0))return 0;
+  next={desc:built.desc,seq:built.seq.filter(f=>f.t<=hold.t).map(f=>({...f,t:f.t/hold.t})),duration:Math.max(1350,built.duration*hold.t),terminalSubmission:true};
+ }else{
+  const end=built.seq.at(-1),R=rig.R;
+  // The narrated finisher has landed. Keep the opponent down for the
+  // subsequent official cover rather than resetting to a neutral guard.
+  end.d=R(end.d.x,end.d.y,0,'flat',end.d.face);
+  if(q.exhausted)end.a=R(end.a.x,end.a.y,0,'sideDown',end.a.face);
+  end.contact='';next.impacts=rig.impactCues(next,n,{});
+  next.crowdBig=true;next.duration=Math.max(next.duration,1500);
+ }
+ if(q.outcome==='landed'){rig.finisherChoreo(next,M[side],{submission:n.family==='submission',exhausted:!!q.exhausted});rig.prepareMajorImpacts(next);}
+ officialPin=q.outcome==='landed'&&n.family!=='submission'&&!q.exhausted?{side,pending:true,count:0}:null;
+ refSignal=null;rigAnim=next;rigLead=side;rigPrevious=null;setRigStatures(next,side);
+ next.condition={a:visualCondition[side],d:visualCondition[otherSide(side)]};
+ rigStart=now;rigPausedAt=paused?now:null;rigDuration=next.duration/Number($('speed').value);rigHeld=rig.at(next,1);
+ phase(q.outcome==='landed'?(n.family==='submission'?'Submission':'The finish'):'Finisher attempt');
+ return next.duration+100;
+}
 function officiateLine(l,now){
+ if(l.namedMoveCue){const delay=namedMovePresentation(l.namedMoveCue,now);if(delay)return delay;}
  if(l.finishCue&&l.finishCue.kind!=='submission_end'){
   const delay=bookedFinishClip(l.finishCue,now);if(delay)return delay;
  }
@@ -870,7 +919,7 @@ function queueCameraPulse(at,duration,power){
 function cameraStrength(clock){
  if(mode!=='live'||reducedMotion()){cameraPulses=[];return 0;}
  cameraPulses=cameraPulses.filter(p=>clock<p.at+p.duration);
- let amount=rigAnim?pinCameraStrength(rigAnim,rigProgress(clock)):0;
+ let amount=rigAnim?Math.max(pinCameraStrength(rigAnim,rigProgress(clock)),rig.impactBroadcast(rigAnim,rigProgress(clock)).focus):0;
  for(const p of cameraPulses){const t=(clock-p.at)/p.duration;amount=Math.max(amount,p.power*cameraEnvelope(t,0,.25,.5,1));}
  return amount;
 }
@@ -1153,7 +1202,11 @@ function lineFrame(l){
  const previousSignal=refSignal,stipDelay=botchDelay?null:stipulationLine(l,clock),cornerDelay=mode==='live'||mode==='entrance'?cornerLine(l):0,floorDelay=mode==='live'&&!botchDelay&&stipDelay===null?floorLine(l,clock):0,officialDelay=mode==='live'&&!botchDelay?(stipDelay??officiateLine(l,clock)):0;
  if(mode==='live'){
   const speed=Number($('speed').value);
-  if(namedFinishCue(l,M))queueCameraPulse(clock,Math.max(300,Math.min(850,850/speed)),1);
+  if(l.namedMoveCue?.outcome==='landed'&&rigAnim?.finisherBeat){
+   const b=rigAnim.finisherBeat,peak=rigStart+rig.cuePlaybackTime(rigAnim,b.impact)*rigDuration;
+   const span=Math.max(360,Math.min(950,1100/speed));
+   queueCameraPulse(Math.max(clock,peak-span*.25),span,1);
+  }else if(!l.namedMoveCue&&namedFinishCue(l,M))queueCameraPulse(clock,Math.max(300,Math.min(850,850/speed)),1);
   if(refSignal&&refSignal!==previousSignal){const sig=refSignal;
    if((sig.kind==='count'||sig.kind==='countEscape')&&sig.counts.includes(2)&&!sig.counts.includes(3)){
     const at=sig.at+sig.span*(sig.counts.indexOf(2)+.25)/sig.counts.length;queueCameraPulse(at,Math.max(260,650/speed),.9);
@@ -2497,13 +2550,18 @@ function currentCrowdMood(clock){
  if(mode==='live'&&rigAnim){
   const progress=Math.max(0,Math.min(1,(clock-rigStart)/rigDuration)),o=rigAnim.officiating;
   const consider=q=>{if(clock>=q.at&&clock-q.at<q.span&&(!pulse||q.at>=pulse.at||clock-pulse.at>=pulse.span))pulse=q;};
+  const fin=rigAnim.finisherBeat;
+  if(fin&&progress<rig.cuePlaybackTime(rigAnim,fin.impact))consider({kind:'tension',at:rigStart,span:Math.max(1,rig.cuePlaybackTime(rigAnim,fin.impact)*rigDuration),power:.88});
+  if(fin?.submission&&progress>=rig.cuePlaybackTime(rigAnim,fin.anticipation))consider({kind:'tension',at:rigStart+rig.cuePlaybackTime(rigAnim,fin.anticipation)*rigDuration,span:rigDuration+800/speed,power:.9});
   if(o&&progress>=o.begin&&progress<=o.end)pulse={kind:'tension',at:clock,span:1,power:.86};
   else if(o?.escape&&progress>o.end)consider({kind:'cheer',at:rigStart+o.end*rigDuration,span:1250/speed,power:.9});
   else{
+   const broadcast=rig.impactBroadcast(rigAnim,progress,reducedMotion()).crowd;
+   if(broadcast)consider({...broadcast,at:rigStart+broadcast.at*rigDuration,span:broadcast.span/speed});
    for(const cue of rigAnim.impacts||[]){
-    if(cue.power>=.36)consider({kind:'impact',at:rigStart+rig.cuePlaybackTime(rigAnim,cue.t)*rigDuration,span:(cue.power>.7?1150:800)/speed,power:cue.power});
+    if(!cue.broadcast&&cue.power>=.36)consider({kind:'impact',at:rigStart+rig.cuePlaybackTime(rigAnim,cue.t)*rigDuration,span:(cue.power>.7?1150:800)/speed,power:cue.power});
    }
-   if(rigAnim.crowdBig&&!(rigAnim.impacts||[]).length)consider({kind:'cheer',at:rigStart+.72*rigDuration,span:1250/speed,power:.84});
+   if(rigAnim.crowdBig&&!(rigAnim.impacts||[]).length)consider({kind:'cheer',at:rigStart+.72*rigDuration,span:(rigAnim.signatureBeat?850:1250)/speed,power:rigAnim.signatureBeat?.60:.84});
   }
   if(refSignal&&(refSignal.kind==='count'||refSignal.kind==='countEscape')){
    const sig=refSignal,age=clock-sig.at,last=sig.counts.at(-1),finalAt=sig.at+sig.span*(sig.counts.length-1+.55)/sig.counts.length;
@@ -2761,6 +2819,7 @@ function draw(now){
  const soundProgress=soundActor?Math.max(0,Math.min(1,(clock-soundActor.start)/Math.max(1,soundActor.duration))):0;
  const alarm=['entrance','live'].includes(mode)&&['w','f'].some(side=>{const q=M?.entranceScripts?.[side],a=world[side];return q?.kind==='fire_doors'&&q.ok===false&&(mode==='live'||a.visible&&(skipEntrance||(clock-a.start)/Math.max(1,a.duration)>=.23));});
  sfx.tickEntranceEffects({side:soundSide,script:soundScript,progress:soundProgress,alarm,clock,speed:Number($('speed').value),playing:active&&!paused&&!waiting&&!document.hidden});
+ if(graphFrame&&rigAnim.impacts?.some(c=>c.broadcast))sfx.tickImpactEffects(rigAnim,rigAnim.impacts.map(c=>({...c,raw:rig.cuePlaybackTime(rigAnim,c.t)})),rigProgress(clock),Number($('speed').value),active&&!paused&&!waiting&&!document.hidden&&!betaSeeking);
  if(active&&!paused&&!waiting&&sfx.enabled)sfx.mixCrowd(crowdMix(audience,mood,clock),clock);
  const arr=Object.values(world).sort((a,b)=>a.y-b.y);
  const behind=a=>a.y<ring.t,inside=a=>a.y>=ring.t&&a.y<=ring.b+4&&a.x>=ring.l-8&&a.x<=ring.r+8;
