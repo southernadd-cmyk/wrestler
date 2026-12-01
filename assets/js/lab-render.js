@@ -1438,7 +1438,7 @@ function chainDefenceFrames(n){
  const label=single?'Kick trapped leg back and sprawl':double?'Sprawl both legs back':carry?'Drop weight off shoulders':bridge?'Bridge out of linked hands':toe?'Step over ankle trap':'Hop over sweeping leg';
  const circleA=R(cx-face*4,cy+2,0,'halfKneel',face),circleD=R(cx-face*24,cy-5,0,'run',face);
  const endA=R(cx,cy,0,'guard',face),endD=R(cx-face*18,cy+2,0,'waist',face);
- return [...opening,q(.34,a1,d1,'','Interrupt '+name,'d'),q(.48,base,evade,'',label,'d'),q(.68,circleA,circleD,'','Circle behind attacker','d'),q(.88,endA,endD,'rear-waist','Take back control','d')];
+ return [...opening,...(carry?[q(.24,copy(a0),{...copy(d0),z:Math.max(0,d0.z-2)},'','Loosen shoulder grip','d')]:[]),q(.34,a1,d1,'','Interrupt '+name,'d'),q(.48,base,evade,'',label,'d'),q(.68,circleA,circleD,'','Circle behind attacker','d'),q(.88,endA,endD,'rear-waist','Take back control','d')];
 }
 // A grounded defender rolls away from the specific impact lane or kicks
 // the attacker away. Keep the attempted strike out of the contact cues.
@@ -1502,7 +1502,7 @@ function luchaDefenceFrames(n){
   if(pin){abort.angles=P.tuck.slice();abort.rot=dir*50;}
   const touch=R(clamp(cx-dir*(flip?33:rope?25:pin?16:21),-105,105),cy-10,0,kick?'bootPlant':cart||pin?'plantHand':hands?'halfKneel':rana||wheel?'crouch':'halfKneel',dir);
   const endA=R(touch.x-dir*8,cy-8,0,'guard',dir),endD=R(cx+dir*9,cy+5,0,'guard',-dir);
-  return [...opening,q(.46,abort,checkD,'',pin?'Abort folding pin entry':rana?'Release scissor entry':wheel?'Unhook waist before throw':cart?'Abort arm-drag rotation':kick?'Withdraw high kick':rope?'Land short from rope walk':'Abort '+name,'d'),q(.67,touch,guard,'','Land without contact','d'),q(.88,endA,endD,'','Face each other again','d')];
+  return [...opening,...(cart?[q(.22,R(cx-dir*20,cy-3,0,'wrist',dir),copy(target),'','Release wrist before aborting cartwheel')]:[]),q(.46,abort,checkD,'',pin?'Abort folding pin entry':rana?'Release scissor entry':wheel?'Unhook waist before throw':cart?'Abort arm-drag rotation':kick?'Withdraw high kick':rope?'Land short from rope walk':'Abort '+name,'d'),q(.67,touch,guard,'','Land without contact','d'),q(.88,endA,endD,'','Face each other again','d')];
  }
  const flight=copy(mid);flight.x=cx-dir*13;flight.y=cy;flight.z=Math.max(kick?3:8,Math.min(30,flight.z));
  if(pin){flight.angles=P.tuck.slice();flight.rot=dir*45;}
@@ -3144,6 +3144,7 @@ function topChoreo(anim,event=null,lead=anim.lead){
    const loadPose=perch('ropeCrouch');for(let i=1;i<=4;i++)loadPose.angles[i]=P[load][i];
    seq=[Ff(.12,loadPose,q,'','Prepare '+orig.name),
     Ff(.18,p,q,grip,'Contest grip on top rope'),
+    ...(['sp_hurricanrana','sp_powerbomb'].includes(orig.id)?[Ff(.26,perch('ropeCrouch'),perch('ropeBrace',true),'','Defender loosens leg grip','d')]:[]),
     {...Ff(.38,perch('sell'),perch('punch',true),'strike','Opponent punches free','d'),contactClip:'escape'},
     Ff(.57,pointBetween(p,landing,.48,flip==='inverted'?'tuck':'fall',29,clamp(spin*.28+75,-90,130)),perch('ropeBrace',true),'','Attacker falls from turnbuckle','d'),
     Ff(.76,crash,perch('climbStep',true,5),'','Attacker crashes on canvas','d',{kind:'landing',victim:'a',power}),
