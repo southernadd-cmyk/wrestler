@@ -824,6 +824,7 @@ function namedMovePresentation(q,now){
   end.contact='';next.impacts=rig.impactCues(next,n,{});
   next.crowdBig=true;next.duration=Math.max(next.duration,1500);
  }
+ if(q.outcome==='landed')rig.finisherChoreo(next,M[side],{submission:n.family==='submission',exhausted:!!q.exhausted});
  officialPin=q.outcome==='landed'&&n.family!=='submission'&&!q.exhausted?{side,pending:true,count:0}:null;
  refSignal=null;rigAnim=next;rigLead=side;rigPrevious=null;setRigStatures(next,side);
  next.condition={a:visualCondition[side],d:visualCondition[otherSide(side)]};
@@ -1190,7 +1191,11 @@ function lineFrame(l){
  const previousSignal=refSignal,stipDelay=botchDelay?null:stipulationLine(l,clock),cornerDelay=mode==='live'||mode==='entrance'?cornerLine(l):0,floorDelay=mode==='live'&&!botchDelay&&stipDelay===null?floorLine(l,clock):0,officialDelay=mode==='live'&&!botchDelay?(stipDelay??officiateLine(l,clock)):0;
  if(mode==='live'){
   const speed=Number($('speed').value);
-  if(l.namedMoveCue?.outcome==='landed'||(!l.namedMoveCue&&namedFinishCue(l,M)))queueCameraPulse(clock,Math.max(300,Math.min(850,850/speed)),1);
+  if(l.namedMoveCue?.outcome==='landed'&&rigAnim?.finisherBeat){
+   const b=rigAnim.finisherBeat,peak=rigStart+rig.cuePlaybackTime(rigAnim,b.impact)*rigDuration;
+   const span=Math.max(360,Math.min(950,1100/speed));
+   queueCameraPulse(Math.max(clock,peak-span*.25),span,1);
+  }else if(!l.namedMoveCue&&namedFinishCue(l,M))queueCameraPulse(clock,Math.max(300,Math.min(850,850/speed)),1);
   if(refSignal&&refSignal!==previousSignal){const sig=refSignal;
    if((sig.kind==='count'||sig.kind==='countEscape')&&sig.counts.includes(2)&&!sig.counts.includes(3)){
     const at=sig.at+sig.span*(sig.counts.indexOf(2)+.25)/sig.counts.length;queueCameraPulse(at,Math.max(260,650/speed),.9);
@@ -2534,6 +2539,9 @@ function currentCrowdMood(clock){
  if(mode==='live'&&rigAnim){
   const progress=Math.max(0,Math.min(1,(clock-rigStart)/rigDuration)),o=rigAnim.officiating;
   const consider=q=>{if(clock>=q.at&&clock-q.at<q.span&&(!pulse||q.at>=pulse.at||clock-pulse.at>=pulse.span))pulse=q;};
+  const fin=rigAnim.finisherBeat;
+  if(fin&&progress<rig.cuePlaybackTime(rigAnim,fin.impact))consider({kind:'tension',at:rigStart,span:Math.max(1,rig.cuePlaybackTime(rigAnim,fin.impact)*rigDuration),power:.88});
+  if(fin?.submission&&progress>=rig.cuePlaybackTime(rigAnim,fin.anticipation))consider({kind:'tension',at:rigStart+rig.cuePlaybackTime(rigAnim,fin.anticipation)*rigDuration,span:rigDuration+800/speed,power:.9});
   if(o&&progress>=o.begin&&progress<=o.end)pulse={kind:'tension',at:clock,span:1,power:.86};
   else if(o?.escape&&progress>o.end)consider({kind:'cheer',at:rigStart+o.end*rigDuration,span:1250/speed,power:.9});
   else{
