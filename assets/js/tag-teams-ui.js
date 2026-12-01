@@ -7,6 +7,17 @@
  const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
  const person=(s,id)=>(s.roster||[]).find(w=>w.id===id)||root.OfficeData?.findWrestler?.(id)||{id,name:id,short:id};
  const period=n=>'S'+(Math.floor((n-1)/16)+1)+' W'+(((n-1)%16)+1);
+ // The partnership: chemistry in the ring, each partner's trust in the other, and how much
+ // each still wants the team, with what moved them most recently.
+ function partnership(s,t,members){
+  const R=root.OfficeTagTeams.rel?.(t);if(!R)return '';
+  const [x,y]=members,sh=w=>esc(w.short||w.name),word=n=>n>=75?'high':n>=55?'good':n>=35?'shaky':'low';
+  const bar=(label,n)=>'<div><dt>'+label+'</dt><dd><meter min="0" max="100" low="35" high="55" optimum="80" value="'+n+'" aria-label="'+esc(label.replace(/<[^>]+>/g,''))+' '+n+'"></meter> <b>'+n+'</b> <small>'+word(n)+'</small></dd></div>';
+  const moved=r=>Object.entries(r.moved||{}).map(([k,v])=>k==='chemistry'?'chemistry '+(v>0?'+':'')+v:Object.entries(v).map(([id,d])=>(k==='trust'?'trust':'commitment')+' '+(d>0?'+':'')+d+' ('+esc(members.find(w=>w.id===id)?.short||id)+')').join(', ')).join(', ');
+  return '<dl class="tt-rel">'+bar('Chemistry',R.chemistry)+bar(sh(x)+' trusts '+sh(y),R.trust[x.id])+bar(sh(y)+' trusts '+sh(x),R.trust[y.id])+
+   bar(sh(x)+'’s commitment',R.commitment[x.id])+bar(sh(y)+'’s commitment',R.commitment[y.id])+'</dl>'+
+   (R.reasons.length?'<details class="tt-why"><summary>What changed it</summary><ul class="tt-history">'+R.reasons.map(r=>'<li><span>'+period(r.at)+'</span> '+esc(r.text)+' <small>'+moved(r)+'</small></li>').join('')+'</ul></details>':'');
+ }
  function view(s,face=()=> ''){
   const teams=T.list(s),past=T.list(s,'player',true).filter(t=>t.status==='split');
   const free=s.roster.filter(w=>!T.teamOf(s,w.id));
@@ -18,6 +29,7 @@
    return '<article class="tt-team"><div class="tt-team-head"><h3>'+esc(t.name)+'</h3><span>'+ (t.status==='paused'?'On hold':'Together')+'</span></div>'+
     '<div class="tt-partners">'+members.map(w=>'<div>'+face('wrestler',w.id,w.name,'portrait')+'<span><b>'+esc(w.name)+'</b><small>'+esc(w.style||'')+(w.injury?' · Injured':'')+'</small></span></div>').join('')+'</div>'+
     '<p class="tt-read">Formed '+period(t.formedAt)+'. '+(t.record.matches?t.record.matches+' tag '+(t.record.matches===1?'match':'matches')+' · '+t.record.wins+' W / '+(t.record.losses||0)+' L / '+(t.record.draws||0)+' D.':'Teamwork untested. No tag matches recorded.')+'</p>'+
+    partnership(s,t,members)+
     (root.OfficeTagMatchUI?.bookingPanel(s,t.id)||'')+
     '<form data-tt-form="rename" data-team="'+esc(t.id)+'" class="tt-rename"><label>Team name<input name="teamName" value="'+esc(t.name)+'" maxlength="42" required></label><button class="btn" type="submit">Rename</button></form>'+
     '<div class="tt-actions"><button type="button" class="btn" data-tt-action="'+(t.status==='paused'?'resume':'pause')+'" data-team="'+esc(t.id)+'">'+(t.status==='paused'?'Resume partnership':'Put on hold')+'</button><button type="button" class="btn red" data-tt-action="split" data-team="'+esc(t.id)+'">Split team</button></div>'+

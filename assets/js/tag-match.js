@@ -29,6 +29,9 @@
   const list=VIC_TAG[kind],line=list[Math.floor(roll(T,'vic:'+kind)*list.length)%list.length];
   return {t:E.fmt(T.M.t),kind:'story',who:'colour',text:line.replace(/\{(\w)\}/g,(_,k)=>names[k]||'')};
  }
+ // A pair who work well together find each other a little more often: at most ±0.1
+ // (double-teams) or ±0.125 (saves) on the chance, never a different kind of match.
+ const chemEdge=(T,side,per)=>((T.chem?.[side]??50)-50)/per;
  function cheer(T,n){const M=T.M;M.crowd=clamp((M.crowd||0)+n);M.crowdPeak=Math.max(M.crowdPeak||0,M.crowd);}
  function warn(p){p.warnings=(p.warnings||0)+1;}
  // Authored two-person moves by the pair's style. Only words: the effect is the same
@@ -54,6 +57,8 @@
   }
   // The team plan: tag rhythm and who finishes. An overruled partner works resentful.
   T.style={w:o.tagPlan?.tags||'normal',f:'normal'};T.finisher=o.tagPlan?.finisher||null;
+  // Chemistry, when the teams have it: 50 is neutral, so older checkpoints play as before.
+  T.chem={w:Number.isFinite(a.chemistry)?a.chemistry:50,f:Number.isFinite(b.chemistry)?b.chemistry:50};
   // Each member's own training preparation, and a stablemate in the team's corner.
   T.prep=o.preparations||{};T.corner=o.corner?.id?{...o.corner,announced:false,lift:0}:null;
   pairProfiles(T);
@@ -150,7 +155,7 @@
    // (about one tag in five). Read only for the commentary.
    const since=p.stint||{damage:0,stamina:p.stamina},hot=(p.graph.damage||0)-since.damage>=3||since.stamina-p.stamina>=14;
    const teamwork=hadControl&&p.stamina>=15&&q.stamina>=25&&!q.injury&&!p.injury&&
-    roll(T,'double:'+side)<.25+(p.worker.style===q.worker.style?.15:0);
+    roll(T,'double:'+side)<.25+(p.worker.style===q.worker.style?.15:0)+chemEdge(T,side,500);
    const before={...T.legal};T.legal[side]=q.worker.id;bind(T,side);
    Graph.resetPhysical(M);M.graph.node=null;M.graph.consecutive=0;M.graph.lastTags=[];
    // Pair-specific setups and finishing evidence cannot be inherited by a
@@ -203,7 +208,7 @@
   const side=other(attacker),p=legal(T,side),q=partner(T,side),cover=legal(T,attacker);
   if(q.location!=='apron'||q.injury||q.stamina<20)return null;
   const chance=Math.min(.8,.3+(p.stamina<35?.25:0)+((p.graph.damage||0)>=3?.15:0)+(M.t>M.len*.6?.1:0));
-  if(roll(T,'save:'+side)>=chance)return null;
+  if(roll(T,'save:'+side)>=chance+chemEdge(T,side,400))return null;
   lines[at]={...lines[at],kind:'crowd',big:true,textureId:'tag-partner-save',text:q.worker.short+' storms in and breaks up the count!'};
   const ref={t:lines[at].t,kind:'story',who:'colour',text:'The referee sends '+q.worker.short+' back to the apron. '+p.worker.short+' survives because a partner was there.'};
   if(lines[at+1]?.who==='colour'&&lines[at+1]?.kind==='story')lines[at+1]=ref;else lines.splice(at+1,0,ref);

@@ -80,6 +80,33 @@
   }
   return {team:t};
  }
+ // ---- Phase F: the partnership itself ----
+ // Chemistry: how well the two work together in the ring. Trust, each way: how much each
+ // partner trusts the other (trust[id] is id's trust in their partner). Commitment, each:
+ // how much each still wants the team. All 0 to 100, each change moved by something that
+ // happened, applied once per cause, with its reason kept.
+ const clamp=n=>Math.max(0,Math.min(100,Math.round(n)));
+ function rel(t){
+  if(!t)return null;
+  if(!Number.isFinite(t.chemistry))t.chemistry=clamp(35+Math.min(25,(t.record?.matches||0)*2));
+  if(!t.trust||typeof t.trust!=='object')t.trust={};
+  if(!t.commitment||typeof t.commitment!=='object')t.commitment={};
+  for(const id of t.members){if(!Number.isFinite(t.trust[id]))t.trust[id]=60;if(!Number.isFinite(t.commitment[id]))t.commitment[id]=65;}
+  if(!Array.isArray(t.reasons))t.reasons=[];
+  return t;
+ }
+ function relate(s,t,change,text,source){
+  if(!t||!change)return null;rel(t);
+  if(source){t.relSeen??=[];if(t.relSeen.includes(source))return null;t.relSeen.push(source);t.relSeen=t.relSeen.slice(-80);}
+  const moved={};
+  if(change.chemistry){const b=t.chemistry;t.chemistry=clamp(b+change.chemistry);if(t.chemistry!==b)moved.chemistry=t.chemistry-b;}
+  for(const key of ['trust','commitment'])for(const [id,d] of Object.entries(change[key]||{})){
+   if(!t.members.includes(id)||!d)continue;const b=t[key][id];t[key][id]=clamp(b+d);
+   if(t[key][id]!==b)(moved[key]??={})[id]=t[key][id]-b;
+  }
+  if(text&&Object.keys(moved).length){t.reasons.unshift({at:at(s),text,moved});t.reasons=t.reasons.slice(0,12);}
+  return moved;
+ }
  function owned(s,id,owner){const team=get(s,id);return team&&current(team)&&team.owner===owner?team:null;}
  function rename(s,id,value,owner='player'){
   const t=owned(s,id,owner),label=cleanName(value);
@@ -104,5 +131,5 @@
   const error=root.OfficeTagBookings?.mutationError(s,id);if(error)return {error};
   archive(s,t,'The manager ended the partnership.');return {team:t};
  }
- root.OfficeTagTeams={version:1,state,reconcile,teamOf,list,get,create,rename,pause,resume,split,stableOf};
+ root.OfficeTagTeams={version:1,state,reconcile,teamOf,list,get,create,rename,pause,resume,split,stableOf,rel,relate};
 })(typeof window!=='undefined'?window:globalThis);

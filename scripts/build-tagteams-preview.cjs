@@ -15,6 +15,7 @@ run('tests/tag-promo.test.cjs');
 run('tests/tag-commentary.test.cjs');
 run('tests/tag-after-bell.test.cjs');
 run('tests/tag-beta.test.cjs');
+run('tests/tag-relationships.test.cjs');
 run('tests/save-integrity.test.cjs');
 const out=path.join(root,'tagteams-preview');
 fs.rmSync(out,{recursive:true,force:true});fs.mkdirSync(out);
