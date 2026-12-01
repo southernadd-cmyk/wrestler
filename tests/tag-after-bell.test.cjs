@@ -54,6 +54,10 @@ const bondOf=(r,a,b)=>r.OfficeBonds.score(a,b);
   const feud0=G.S.feuds[c.a+':'+c.b]?.heat||0,cash0=G.S.cash;
   assert.ok(TA.choose(G.S,c.id,id),'the call is accepted: '+id);
   assert.equal(TA.choose(G.S,c.id,id),false,'and made once');
+  // The broadcast animates the people the scene names.
+  const cast=TA.view(G.S,c.id).cast;assert.deepEqual(cast.ours,c.aMembers);assert.deepEqual(cast.theirs,c.bMembers);
+  assert.equal(cast.scorer,res.winner===c.a&&c.aMembers.includes(res.scorer)?res.scorer:null);assert.equal(cast.fallen,res.winner&&res.winner!==c.a&&c.aMembers.includes(res.loser)?res.loser:null);
+  assert.equal(TA.view(G.S,c.id).choice,id,'the scene records the call');
   const v=TA.view(G.S,c.id),d=bondOf(r,a,z)-bond0;
   assert.equal(v.stage,'done');assert.ok(v.cons.length||id==='none','the call reports its consequences');
   if(id==='credit'){assert.ok(d===8||d===10,'credit moves the partners’ bond');assert.equal(G.W(c.aMembers.find(m=>m!==scorer)).morale,Math.min(100,morale[c.aMembers.find(m=>m!==scorer)]+4));credited++;}

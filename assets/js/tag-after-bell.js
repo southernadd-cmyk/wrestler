@@ -176,7 +176,9 @@
  function agreedTurn(s,st,x,turner){
   const v=x.mate(turner),wt=G.W(turner),wv=G.W(v),src=x.c.id+':turn';
   st.stage='done';st.choice='turn';st.turn={by:turner,on:v,agreed:true};
-  st.log.push(x.short(turner)+' offers '+x.short(v)+' a hand up, then drops them with a shot to the back of the head.',
+  // The opening line may have left the turner down: they get up first.
+  st.log.push(x.fallen===turner?x.short(v)+' helps '+x.short(turner)+' up. '+x.short(turner)+' thanks them, then drops them with a shot to the back of the head.'
+   :x.short(turner)+' offers '+x.short(v)+' a hand up, then drops them with a shot to the back of the head.',
    'The crowd cannot believe it. '+x.short(turner)+' stands over '+x.short(v)+' and soaks up the booing.');
   wt.heat=clamp(wt.heat+6);wv.heat=clamp(wv.heat+4);wv.morale=clamp(wv.morale+2);
   bond(turner,v,-4,'angle','The agreed turn after the bell.',src);
@@ -204,7 +206,8 @@
  function view(s,cid){
   const st=state(s)?.[cid],x=ctx(s,cid);if(!st||!x)return null;
   return {stage:st.stage,title:st.stage==='choose'?'The bell has gone':'After the bell',ask:st.stage==='choose'?'The crowd is watching '+x.c.aName+'. What do they do now?':'',
-   log:st.log.slice(),cons:st.cons.slice(),options:options(s,st),turn:st.turn?{...st.turn}:null,split:!!st.split};
+   log:st.log.slice(),cons:st.cons.slice(),options:options(s,st),turn:st.turn?{...st.turn}:null,split:!!st.split,choice:st.choice,
+   cast:{ours:x.ours.slice(),theirs:x.c.bMembers.slice(),scorer:x.scorer,fallen:x.fallen}};
  }
  root.OfficeTagAfter={state,begin,options,choose,view,waiting,ACTIONS,beatdownChance,walkChance,soured:(s,cid,id)=>{const x=ctx(s,cid);return !!x&&soured(x,id);}};
 })(typeof window!=='undefined'?window:globalThis);

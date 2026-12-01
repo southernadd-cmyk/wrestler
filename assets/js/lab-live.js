@@ -1271,9 +1271,9 @@ function startTagLab(w,f,p,seed,c){
 function setupTagActors(){
  const ready=[];
  for(const side of ['w','f']){
-  world[side].name=T.people[T.legal[side]].worker.name;
+  world[side].name=T.people[T.legal[side]].worker.name;world[side].workerId=T.legal[side];
   const id=T.sides[side].members.find(x=>x!==T.legal[side]),worker=T.people[id].worker,a=makeActor(side+'Apron');
-  Object.assign(a,{teamSide:side,apron:true,name:worker.short,look:wrestlerLook(worker,side,G.S,E,selectedAgePreview())});
+  Object.assign(a,{teamSide:side,apron:true,workerId:id,name:worker.short,look:wrestlerLook(worker,side,G.S,E,selectedAgePreview())});
   world[a.side]=a;ready.push(requestPortraitLook(a));
  }
  return ready;
@@ -1326,6 +1326,57 @@ function restoreTagPresentation(production){
  for(const side of ['w','f'])if(world[side+'Apron'])move(side+'Apron',...TAG_CORNER[side].apron,'stand');
  settleEntranceActors();phase(mode==='result'?'The bell':'Wrestling');stats(E.fmt(M.t));
  if(T.done&&!production.committed)buffer.push({kind:'debrief'});
+}
+// ---- After the bell, for tag teams ----
+// The career begins the scene and applies every call; this plays the lines it sends and
+// animates the four people in it, then everyone walks out.
+let tagAfter=null;
+const tagActor=wid=>Object.values(world).find(a=>a.workerId===wid&&a.visible&&!a.leaving);
+function tagAfterView(){
+ const v=tagAfter,done=v.stage!=='choose'&&afterShown>=v.log.length;
+ return {stage:v.stage==='choose'?'angle':'done',title:v.title,ask:v.ask,stepLabel:v.stage==='choose'?'Choose an action':done?'Complete':'',planLabel:'',
+  log:v.log.slice(0,afterShown).map(text=>({side:'stage',who:null,text})),cons:done?v.cons:[],visual:''};
+}
+function tagAfterReceive(state,choice){
+ if(mode==='debrief'){
+  tagAfter=state;afterShown=0;mode='after';betaMoment='after';phase('After the bell');speech=null;releaseRig(tagClock());
+  // Both teams in the ring: partners climb in beside their legal wrestler.
+  move('w',430,292,'stand',900);move('f',545,288,'stand',900);move('ref',485,236,'stand',800);
+  if(world.wApron?.visible)move('wApron',404,322,'stand',1500,[TAG_CORNER.w.corner]);
+  if(world.fApron?.visible)move('fApron',572,316,'stand',1500,[TAG_CORNER.f.corner]);
+  // A turn the career has already played out is animated with its first line.
+  if(state.turn)tagAfter.beat={id:'turn',at:Math.min(1,state.log.length-1)};
+ }else if(mode==='career-wait'){
+  const beat=choice?{id:choice.id,at:choice.from}:null;tagAfter=state;tagAfter.beat=beat;mode='after';
+ }else return false;
+ for(let i=afterShown;i<tagAfter.log.length;i++)buffer.push({kind:'tagAfterLine',index:i});
+ buffer.push(tagAfter.stage==='choose'?{kind:'tagAfterDecision'}:{kind:'exitF'},...(tagAfter.stage==='choose'?[]:[{kind:'exitW'},{kind:'complete'}]));
+ betaPublish();return true;
+}
+function tagAfterLine(index){
+ const text=tagAfter.log[index]||'',b=tagAfter.beat;afterShown=index+1;
+ if(b&&b.at===index)tagAfterBeat(b.id);
+ // Moments the lines themselves call: a partner walking out, a turn after a blame.
+ if(/walk out and leave/.test(text)){const f=tagActor(tagAfter.cast?.fallen);if(f){f.leaving=true;move(f.side,484,28,'stand',2600,[[f.teamSide==='f'||f.side[0]==='f'?736:236,113],[484,113]]);}}
+ if(tagAfter.turn&&b?.id!=='turn'&&/ attacks .*This was not in anybody/.test(text))tagAfterBeat('turn');
+ betaPublish();return 1800;
+}
+function tagAfterDecision(){
+ const v=tagAfter;
+ choice(v.ask||v.title,v.options,id=>{if(betaCareerPlay){mode='career-wait';window.parent.postMessage({type:'beta-career-event',stage:'tag',id,logLength:v.log.length},'*');}},['none']);
+ return 700;
+}
+function tagAfterBeat(id){
+ const c=tagAfter.cast||{},ours=c.ours||[],theirs=c.theirs||[];
+ const hold=(wid,p,ms=500)=>{const a=tagActor(wid);if(a){const q=tagAt(a);move(a.side,q.x,q.y,p,ms);}};
+ const go=(wid,x,y,p,ms=750)=>{const a=tagActor(wid);if(a)move(a.side,x,y,p,ms);};
+ const near=(wid,dx,dy=0)=>{const a=tagActor(wid);if(!a)return null;const q=tagAt(a);return [q.x+dx,q.y+dy];};
+ if(id==='celebrate'||id==='credit'){ours.forEach(w=>hold(w,'celebrate',650));theirs.forEach(w=>hold(w,'sell',500));}
+ else if(id==='staredown'){go(ours[0],452,288,'guard');go(ours[1],452,318,'guard');go(theirs[0],518,288,'guard');go(theirs[1],518,318,'guard');}
+ else if(id==='protect'){const m=ours.find(w=>w!==c.fallen),p=near(c.fallen,-20);hold(c.fallen,'down',300);if(p)go(m,...p,'kneel');}
+ else if(id==='blame'){const m=ours.find(w=>w!==c.fallen),p=near(c.fallen,-34);hold(c.fallen,'kneel',300);if(p)go(m,...p,'talk');}
+ else if(id==='beatdown'){ours.forEach((w,i)=>{const p=near(theirs[i],-26);if(p)go(w,...p,'strike',650);});theirs.forEach(w=>hold(w,'down',800));}
+ else if(id==='turn'){const t=tagAfter.turn,p=t&&near(t.on,24);if(p){go(t.by,...p,'strike',650);hold(t.on,'down',850);}}
 }
 function tagClock(){return paused?(rigPausedAt??performance.now()):performance.now();}
 // Both members of a team walk out: the legal one to the ring, the partner to their apron.
@@ -1565,13 +1616,13 @@ function betaPublish(){
  if(betaSkip)betaSkip.hidden=!(active&&mode==='entrance'&&betaMoment==='match'&&!$('skipEntrances').disabled);
  if(!M)return;
  const rows=betaLines;
- const av=after?A.view(after):null;
+ const av=tagAfter?null:after?A.view(after):null;
  const state={fixture:{promotion:M.p.name,venue:M.p.venue,finish:D.FINISHES[M.o.finish]?.name||M.o.finish,game:D.PLANS[M.o.plan.game]?.name||M.o.plan.game,runningOrder:E.structureReport(M)?'Four objectives tracked live':M.sheet?.signed?'Agreed beats tracked live':'Called in the ring',seed:M.o.seed,minutes:M.minutes,production:betaProduction,configuration:betaProduction?{stipulation:window.OfficeStips?.name(M.o.stip)||'Standard rules',structure:M.o.structureExecution?(window.OfficeSheets.STRUCTURES.catalogue().find(s=>s.id===M.sheet?.structurePlan?.structureId)?.label||M.sheet?.structurePlan?.structureId||'Signed editorial plan'):'Traditional / called live',leash:M.o.plan.leash,talk:M.o.plan.talk,preparation:Object.entries(M.o.preparation||{}).map(([k,v])=>k+' '+v).join(', ')||'None',promo:M.o.promo?'Crowd '+(M.o.promo.crowdShift??0):'No promo effect',trust:M.o.memory?.trust??null,rivalry:M.o.memory?.rivalry??null,recall:M.o.memory?.recall||null}:null},catalog:{workers:D.TALENT.map(w=>({id:w.id,name:w.name,division:D.divisionOf(w.id)})),opponents:D.FOES.map(w=>({id:w.id,name:w.name,division:D.divisionOf(w.id)})),promotions:D.PROMOS.map(p=>({id:p.id,name:p.name})),plans:Object.entries(D.PLANS).map(([id,p])=>({id,name:p.name||p.label||id}))},mode,active,paused,waiting,audioPending,sound:sfx.enabled,soundStatus:$('sfxState').textContent,clock:$('clock').textContent,phase:$('phase').textContent,venue:$('venue').textContent,
  w:{name:T?T.sides.w.name:M.w.name,short:T?T.sides.w.name:M.w.short,path:world.w.look?.portraitPath,energy:M.wSt},f:{name:T?T.sides.f.name:M.f.name,short:T?T.sides.f.name:M.f.short,path:world.f.look?.portraitPath,energy:M.fSt},
  tag:T?tagView():null,
  crowd:Math.round(M.crowd),rating:M.final?.stars??E.liveStars(M),action:$('action').textContent,detail:$('detail').textContent,control:$('control').textContent,rows,
  calls:Object.entries(E.CALLS).map(([id,o])=>({id,name:o.name,hint:o.hint,pending:id==='big'&&!!M.bigSpotRequest,enabled:mode==='live'&&E.canCall(M,id)})),
- remaining:M.calls,momentum:M.mom,layout:betaLayout(),result:mode==='debrief'?betaFinalReport:null,journal:betaCareerPlay&&['entrance','live','result','debrief'].includes(mode)?betaJournal:null,choice:betaChoice,after:av?{stage:av.stage,title:av.title,ask:av.ask,stepLabel:av.stepLabel,planLabel:av.planLabel,log:av.log.slice(0,afterShown),cons:av.cons,visual:afterVisual}:null};
+ remaining:M.calls,momentum:M.mom,layout:betaLayout(),result:mode==='debrief'?betaFinalReport:null,journal:betaCareerPlay&&['entrance','live','result','debrief'].includes(mode)?betaJournal:null,choice:betaChoice,after:av?{stage:av.stage,title:av.title,ask:av.ask,stepLabel:av.stepLabel,planLabel:av.planLabel,log:av.log.slice(0,afterShown),cons:av.cons,visual:afterVisual}:tagAfter?tagAfterView():null};
  const json=JSON.stringify(state);if(json===betaLast)return;betaLast=json;window.parent.postMessage({type:'beta-state',state},'*');
 }
 if(beta)window.addEventListener('message',e=>{
@@ -1584,6 +1635,7 @@ if(beta)window.addEventListener('message',e=>{
   else if(d.action==='crt'&&typeof d.on==='boolean'){applyCRT(d.on);window.parent.postMessage({type:'ring-crt',on:d.on},'*');}
   else if(d.action==='skip'&&active)skipEntrances();
   else if(d.action==='continue-after'&&mode==='debrief'&&!betaCareerPlay){afterStart();resumeDelay=50;setPaused(false);}
+  else if(d.action==='career-after-state'&&betaCareerPlay&&T&&d.state?.format==='tag'&&d.career){G.S=d.career;if(!tagAfterReceive(d.state,d.choice))return;resumeDelay=50;if(paused)setPaused(false);else schedule(50);}
   else if(d.action==='career-after-state'&&betaCareerPlay&&d.state&&d.career){G.S=d.career;if(mode==='debrief'){afterStart(d.state);}else if(mode==='career-wait'){after=d.state;mode='after';const q=d.choice;if(q){if(q.stage==='angle')afterChoice=q.id;assignAfterCues(q.stage,q.id,q.from);}enqueueAfter();}else return;resumeDelay=50;if(paused)setPaused(false);else schedule(50);}
   else if(d.action==='checkpoint'&&betaCareerPlay){if(active&&!paused)setPaused(true);betaPublish();window.parent.postMessage({type:'beta-career-checkpoint',journal:betaJournal},'*');}
   else if(d.action==='pause'&&active&&!waiting&&mode!=='debrief'&&mode!=='career-wait')setPaused(!paused);
@@ -1611,6 +1663,8 @@ function process(){
  case 'tagHit':return tagHit(frame.side,frame);
  case 'tagCheap':return tagCheap(frame.side,frame.seen);
  case 'tagApronReturn':return tagApronReturn(frame.side);
+ case 'tagAfterLine':return tagAfterLine(frame.index);
+ case 'tagAfterDecision':return tagAfterDecision();
  case 'beltBeat':return championshipBeat(frame.beat);
  case 'line':{
   if(championship&&!championship.pre&&mode==='entrance'&&frame.l.kind==='bell'){
