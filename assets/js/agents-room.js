@@ -1738,7 +1738,34 @@
     out.push({by:'agent',owner:side,action:id,label:n.counterOf?'Counter the '+name(n.counterOf):name(id),risk:!!n.risk,reason:n.reverse?'reversal_setup':metric?.unit==='focused damage'?'finish':'route_setup'});
    }
   }
-  return out.length?out:null;
+  if(out.length)return out;
+  // A phase led by the other wrestler can still be part of the theme:
+  // let them attack an appropriate limb of their own opponent, or choose
+  // an attack that has a real answer in the counter catalogue. Neither
+  // earns the required performer's preparation points.
+  if(!metric)return null;
+  for(const side of permitted){
+   const o=who(st,side),r=who(st,other(side)),cutoff=Math.min(.98,obj.window[1]+.08);
+   if(metric.unit==='focused damage'){
+    if(finishBeneficiary(route)===side)continue;
+    const target=side==='w'?defaultLimbTarget(st):defaultOwnTarget(st);
+    const ids=FOCUS_IDS().filter(id=>{
+     const n=A[id];return typeof n.after==='number'&&n.after<=cutoff&&(!n.part||n.part===target)&&
+      legal(id,o,r)&&!banned(st,id)&&!DIRTY_NAME.test((n.name||id).toLowerCase())&&
+      P.DIRECTOR.compatibleCall(obj,id,side)&&!n.risk&&(n.cost??1)>=0;
+    }).sort(rankFinish(st,o));
+    for(const id of ids.slice(0,8))out.push({by:'agent',owner:side,action:id,label:name(id),risk:false,reason:'opposing_limb'});
+   }else{
+    const ids=structurePool(st,obj,side).filter(id=>{
+     const n=A[id],counter=A[id+'_rev'];
+     return !n.reverse&&!!counter?.reverse&&counter.counterOf===id&&
+      supportsFinish(st,route,{action:id+'_rev',owner:other(side)})&&legal(id+'_rev',r,o)&&!banned(st,id+'_rev');
+    });
+    for(const id of ids.slice(0,8))out.push({by:'agent',owner:side,action:id,label:name(id),risk:!!A[id].risk,reason:'counter_opening'});
+   }
+  }
+  // No legal themed move is preferable to a misleading unrelated call.
+  return out;
  }
  // Focused-damage moves the objective's director would recognise, for the side that must
  // build a limb, submission or injury finish. These bypass the "impact" crowd/cost floor:
@@ -1778,6 +1805,10 @@
  // still has its original cards; every extra comes from its legal pool.
  function bargainingCards(st,obj,owner){
   if(st.planningBargaining!==1||!obj||!['w','f'].includes(owner)||obj.actor!=='either'&&obj.actor!==owner)return [];
+  if(st.finishLedPlanning===1){
+   const themed=finishLedCards(st,obj,obj.actor==='either'?['w','f']:[obj.actor]);
+   if(themed!==null)return themed.filter(c=>c.owner===owner).map(c=>({...c,by:other(owner)}));
+  }
   const pool=structurePool(st,obj,owner),route=st.lockRoute||st.board.finish?.route||null;
   const low=[...pool].sort((a,b)=>(A[a].cost??Infinity)-(A[b].cost??Infinity)||pain(a)-pain(b)||a.localeCompare(b));
   const known=id=>(who(st,owner).learned||[]).includes(id)||(D.PROFILES[who(st,owner).id]?.signature||[]).includes(id);
@@ -2194,7 +2225,7 @@
     label:'Keep '+cur.label+'; remove the connected setup',by:'agent',who:AGENT,selected:false,risk:false,
     tags:['Remove sequence only']});
    const owned=obj.actor==='either'?'Both wrestlers may contribute':nameOf(st,obj.actor)+' leads';
-   return {slot:obj.id,name:obj.title,ask:owned+'. Agree a real move if you want, or leave it open.',
+   return {slot:obj.id,name:obj.title,ask:owned+(cards.length===1&&st.finishLedPlanning===1&&finishMetric(routeOf(st))?'. No legal preparation move fits this objective; call it in the ring.':'. Agree a real move if you want, or leave it open.'),
     cards,current:cur?.sequence?(cur.label+' · '+(agreedSequence(st,obj)?cur.sequence.actions.map(name).join(' → '):'setup requires revision')):cur?.label||null,actor:cur?.owner||obj.actor,contribution:finishContribution(st,st.lockRoute||st.board.finish?.route,cur),intent:obj.intent,window:obj.window.slice()};
   });
  }
@@ -2344,7 +2375,7 @@
  const TARGET_LABEL={arm:'arm / shoulder',leg:'leg / knee',back:'back',ribs:'ribs'};
  const defaultOwnTarget=st=>st.flags?.pushThrough?'back':st.f.style==='Technical'?'leg':st.f.style==='Brawl'?'ribs':st.f.style==='Spectacle'?'back':st.f.sub?'leg':'arm';
  const damageRoute=route=>['limb_finish','submission_defeat','injury_gives','sub_injured_limb'].includes(route);
- const selectedTarget=(st,route=routeOf(st))=>st.finishLedPlanning===1&&damageRoute(route)?(route===routeOf(st)&&LIMB_WORDS[st.finishTarget]?st.finishTarget:route==='limb_finish'?defaultLimbTarget(st):defaultOwnTarget(st)):null;
+ const selectedTarget=(st,route=routeOf(st))=>st.finishLedPlanning===1&&damageRoute(route)?(route===routeOf(st)&&st.finishTargetRoute===route&&LIMB_WORDS[st.finishTarget]?st.finishTarget:route==='limb_finish'?defaultLimbTarget(st):defaultOwnTarget(st)):null;
  function targetChoices(st){
   if(st.finishLedPlanning!==1||!damageRoute(routeOf(st)))return [];
   return Object.keys(TARGET_LABEL).map(part=>({id:'target_'+part,label:'Work the '+TARGET_LABEL[part],hint:'Build focused damage on '+nameOf(st,routeOf(st)==='limb_finish'?'f':'w')+'’s '+LIMB_WORDS[part]+'.',selected:selectedTarget(st)===part,tags:[]}));
@@ -2371,6 +2402,8 @@
   const o=who(st,c.owner),route=routeOf(st);
   if(c.reason==='reversal_setup')out.push('Conditional counter');
   if(c.reason==='route_setup')out.push('Finish preparation');
+  if(c.reason==='opposing_limb')out.push('Opposing limb work · no finish credit');
+  if(c.reason==='counter_opening')out.push('Possible opening for a counter · no finish credit');
   if(c.reason==='finish'||finishWork(st,route,c.owner,c.action))out.push(n.part?'Works the '+(LIMB_WORDS[n.part]||n.part):'Wears them down');
   if((D.PROFILES[o.id]?.signature||[]).includes(c.action))out.push('Signature move');
   if(c.reason==='variety')out.push('Different look');
@@ -2795,7 +2828,7 @@
    if(id.startsWith('target_')){
     const part=id.slice(7);if(!TARGET_LABEL[part]||!damageRoute(routeOf(st)))throw Error('Invalid focused target');
     if(selectedTarget(st)===part)return st;
-    st.finishTarget=part;
+    st.finishTarget=part;st.finishTargetRoute=routeOf(st);
     refreshFinishLed(st);
     log(st,'agent','Right. Work the '+LIMB_WORDS[part]+' throughout. I have revised the incompatible calls.');
     st.decided.push({stage:'board',situation:'target',id,label:o.label,tags:[]});return st;
@@ -2811,7 +2844,7 @@
     if(!c)throw Error('Unknown finish pitch: '+id);
     if(st.board.finish?.route===c.route)return st;
     st.board.finish={by:c.by,owner:'either',route:c.route,label:c.label};
-    if(st.finishLedPlanning===1){delete st.finishTarget;refreshFinishLed(st);}else seedBoard(st,{refresh:true});
+    if(st.finishLedPlanning===1){delete st.finishTarget;delete st.finishTargetRoute;refreshFinishLed(st);}else seedBoard(st,{refresh:true});
     st.log=st.log.filter(entry=>!entry.finishAdjustment);
     log(st,'you','“The finish: '+c.label.toLowerCase()+'.”');st.log[st.log.length-1].finishAdjustment=true;
     log(st,'agent',st.finishLedPlanning===1?'Right. I’ve adjusted the running order for that finish, keeping compatible named calls.':'Right. I’ve adjusted my pencil marks for that finish. Any spot you chose yourself stays put.');st.log[st.log.length-1].finishAdjustment=true;
