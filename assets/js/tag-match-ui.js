@@ -98,8 +98,8 @@
    '<div class="tag-callbar"><button class="btn go" id="tag-now">Call for a tag</button><label><input type="checkbox" id="tag-auto" '+(T.auto.w?'checked':'')+'> Let partners call tags</label><span id="tag-request" role="status"></span></div><div class="tag-callbar">'+['slow','pickup','crowd','home'].map(id=>'<button class="btn sm" data-tag-call="'+id+'">'+esc(root.OfficeMatch.CALLS[id].name)+'</button>').join('')+'</div>'+
    '<div class="tag-transport"><button class="btn" id="tag-pause" disabled>Pause</button><label>Speed <select id="tag-speed"><option value="1">1×</option><option value="2">2×</option><option value="4">4×</option></select></label><button class="btn" id="tag-skip" disabled>Skip entrances</button><button class="btn" id="tag-end" disabled>To the end</button><button class="btn" id="tag-sound" aria-pressed="false">Sound: off</button></div>'+
    '<div class="tag-start" id="tag-start"><p>'+ (T.M.t?'Resume the saved match.':'Standard tag rules. Only the legal pair can score the fall.')+'</p><button class="btn go" data-tag-start="sound">'+(T.M.t?'Resume':'Start')+' with sound</button><button class="btn" data-tag-start="silent">Play silently</button></div><div class="tag-caption" id="tag-caption" aria-live="polite"></div></div>'+
-   '<aside class="tag-comms"><div class="tag-roster" id="tag-roster"></div><section id="tag-decision" role="region" aria-live="polite"></section><div id="tag-result" hidden></div><details class="tag-commentary" open><summary>Commentary</summary><ol id="tag-log"></ol></details></aside></div>'+
-   '<p class="tt-read tag-note">Playable tag preview: legal tags, apron recovery, partner saves, hot-tag double-teams, apron cheap shots and four individual condition records. Team promos and post-match scenes are still to come. <span id="tag-save" role="status">Progress saved</span><span id="sfxState" role="status"></span></p><button class="btn" data-go="tagteams">Back to tag teams (match saved)</button></section></div>';
+   '<aside class="tag-comms"><div class="tag-roster" id="tag-roster"></div><section id="tag-decision" role="region" aria-live="polite"></section><div id="tag-result" hidden></div><details class="tag-commentary" open><summary>Commentary</summary><div class="tag-views" role="group" aria-label="Commentary history"><button class="btn sm" data-tag-view="all" aria-pressed="true">All lines</button><button class="btn sm" data-tag-view="key" aria-pressed="false">Key moments</button></div><ol id="tag-log"></ol></details></aside></div>'+
+   '<p class="tt-read tag-note">Playable tag preview: legal tags, apron recovery, partner saves, hot-tag double-teams, apron cheap shots and four individual condition records. Four-person post-match scenes are still to come. <span id="tag-save" role="status">Progress saved</span><span id="sfxState" role="status"></span></p><button class="btn" data-go="tagteams">Back to tag teams (match saved)</button></section></div>';
   const rig=root.OfficeRingLabRender(false,e=>{throw e;},true);rig.scene(T.M);
   session={id,T,rig,canvas:$('arena'),ctx:$('arena').getContext('2d'),actors:{},displayLegal:{...T.legal},queue:[],clip:null,previous:null,
    started:false,paused:true,speed:1,seek:false,raf:0,timer:0,last:0,elapsed:0,settled:false,audio:root.OfficeRingLabAudio(()=>T.M)};
@@ -122,6 +122,7 @@
    if(T.done)return complete();controls();wake();
   };
   for(const b of document.querySelectorAll('[data-tag-call]'))b.onclick=()=>{E.call(T,b.dataset.tagCall);save();controls();};
+  for(const b of document.querySelectorAll('[data-tag-view]'))b.onclick=()=>{session.view=b.dataset.tagView;renderLog();};
   renderLog();controls();drawOnce();
  }
  async function loadPortrait(s,a){
@@ -149,8 +150,16 @@
   for(const b of document.querySelectorAll('[data-tag-call]'))b.disabled=!s.started||!root.OfficeMatch.canCall(T.M,b.dataset.tagCall)||T.done;
   $('tag-roster').innerHTML=['w','f'].map(side=>'<section><h3>'+esc(T.sides[side].name)+'</h3>'+T.sides[side].members.map(id=>{const p=T.people[id],active=s.displayLegal[side]===id;return '<div class="tag-worker '+(active?'legal':'')+'">'+root.OfficePortraits.avatar({key:'wrestler:'+id,type:'wrestler',name:p.worker.name},null,'portrait')+'<div><b>'+esc(p.worker.short)+'</b><small>'+(active?'Legal':'On apron')+(p.injury?' · Injured':'')+' · Stamina '+Math.round(p.stamina)+'</small><meter min="0" max="100" value="'+p.stamina+'" aria-label="'+esc(p.worker.name)+' stamina"></meter></div></div>';}).join('')+'</section>').join('');
  }
+ // The singles commentary archive: each line in its commentator's voice, and a
+ // Key moments view that keeps only the big calls.
+ const KEY=l=>l.big||['crowd','bad','alert','rating','you','result'].includes(l.kind);
  function renderLog(){
-  if(!session)return;const el=$('tag-log');el.innerHTML=session.T.log.slice(-100).map(l=>'<li><time>'+esc(l.t)+'</time> '+esc(l.text)+'</li>').join('');el.scrollTop=el.scrollHeight;
+  if(!session)return;const el=$('tag-log'),key=session.view==='key';
+  const lines=session.T.log.slice(-100).filter(l=>!key||KEY(l));
+  el.innerHTML=lines.map(l=>{const b=l.who&&D.BOOTH?.[l.who];return '<li class="'+esc(l.kind||'')+(l.big?' big':'')+(b?' v-'+esc(l.who):'')+'"><time>'+esc(l.t)+'</time> '+(b?'<b class="spk" title="'+esc(b.name)+', '+esc(b.role.toLowerCase())+'">'+esc(b.short)+'</b> ':'')+esc(l.text)+'</li>';}).join('')||
+   (key?'<li class="tag-empty">No key moments yet.</li>':'');
+  for(const b of document.querySelectorAll('[data-tag-view]'))b.setAttribute('aria-pressed',String(b.dataset.tagView===(session.view||'all')));
+  el.scrollTop=el.scrollHeight;
  }
  function decision(){
   const s=session,d=s.T.M.decision;if(!d)return;
