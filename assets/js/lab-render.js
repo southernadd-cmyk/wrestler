@@ -5527,13 +5527,13 @@ function advance(d){const el=$('to');if(!el.options.length)return;el.selectedInd
 if(!live&&!auditOnly){$('filter').oninput=refreshSources;$('mode').onchange=refreshSources;$('from').onchange=refreshTargets;$('to').onchange=select;$('lead').onchange=select;$('prev').onclick=()=>advance(-1);$('next').onclick=()=>advance(1);
 $('play').onclick=()=>{if(anim){progress=0;playing=true;last=0;$('pause').textContent='Pause';requestDraw();}};$('pause').onclick=()=>{if(!anim)return;if(!playing&&progress>=1)progress=0;playing=!playing;last=0;$('pause').textContent=playing?'Pause':'Resume';requestDraw();};$('scrub').oninput=()=>inspectorPauseAt(Number($('scrub').value)/1000);
 }
-function showAuditReview(items){
- const list=$('auditReview');if(!list)return;
+function showAuditReview(items,listId='auditReview'){
+ const list=$(listId);if(!list)return;
  list.replaceChildren();
  if(!items.length){list.textContent='No sampled edge exceeded the 2 px review threshold.';return;}
  for(const item of items){
   const btn=document.createElement('button');btn.type='button';
-  btn.textContent=title(A[item.from])+' → '+title(A[item.to])+' · '+item.residual.toFixed(1)+' px at '+Math.round(item.t*100)+'%';
+  btn.textContent=title(A[item.from])+' → '+title(A[item.to])+' · '+item.residual.toFixed(1)+' px at '+Math.round(item.t*100)+'% · '+item.category;
   btn.title=item.from+' → '+item.to+' · '+item.contact;
   btn.onclick=()=>{
    if(anim&&editorOriginal&&JSON.stringify(anim.seq)!==JSON.stringify(editorOriginal)&&JSON.stringify(anim.seq)!==editorExported){$('auditNotice').textContent='Export or reset the current draft before opening another edge.';return;}
@@ -5545,13 +5545,60 @@ function showAuditReview(items){
   };list.append(btn);
  }
 }
+// MA11: compare actual authored keyframe motion, not descriptor names.
+// Ignore descriptive labels, nominal clip duration and absolute origin;
+// exact matches are review candidates, not proof of duplicate visuals.
+function motionFingerprint(clip){
+ const keys=clip.seq.slice(1),origin=keys[0]?.a;if(!origin)return null;
+ const pose=p=>[p.x-origin.x,p.y-origin.y,p.z,p.face,p.rot,...p.angles].map(v=>Math.round(v*100)/100);
+ return JSON.stringify(keys.map(k=>[Math.round(k.t*10000),k.contact,k.owner||'a',pose(k.a),pose(k.d)]));
+}
 function* auditSteps(){
  let custom=0,shared=0,edges=0,covered=0,invalid=0,contactSamples=0,contactReview=0,rawReview=0,contactEdges=0,maxShift=0,missing=[];
- const contactBreakdown={},reviewItems=[];
- for(const n of nodes){const d=descriptor(n),clip=build(null,n);if(clip){if(d.custom)custom++;else shared++;}else missing.push(n.id);for(const [id] of n.next){edges++;const b=build(n,A[id]);if(!b)continue;covered++;let edgeReview=false,worst=null;for(const t of [0,.25,.5,.75,1]){const f=at(b,t);if([f.a,f.d].some(r=>![r.x,r.y,r.z,r.rot,...r.angles].every(Number.isFinite)))invalid++;const resolved=resolveFrame(f,b.desc.clip);if([resolved.a,resolved.d].some(sk=>![sk.hip,sk.shoulder,sk.head,...sk.arms.flat(),...sk.legs.flat()].every(p=>Number.isFinite(p.x)&&Number.isFinite(p.y))))invalid++;if(f.contact){contactSamples++;const category=(f.contact==='strike'?'strike':'grip')+((f.strength??1)>.85?'Engaged':'Transition'),group=contactBreakdown[category]||(contactBreakdown[category]={samples:0,review:0});group.samples++;if(resolved.residual>2)group.review++;if(resolved.raw>2)rawReview++;maxShift=Math.max(maxShift,resolved.shift);if(resolved.residual>2){contactReview++;edgeReview=true;if(!auditOnly&&(!worst||resolved.residual>worst.residual))worst={from:n.id,to:id,t,residual:resolved.residual,contact:f.contact};}}}if(edgeReview)contactEdges++;if(worst){reviewItems.push(worst);reviewItems.sort((a,b)=>b.residual-a.residual);if(reviewItems.length>12)reviewItems.pop();}}yield;}
- if(!auditOnly){showAuditReview(reviewItems);$('nodeCount').textContent=nodes.length;$('edgeCount').textContent=edges;$('customCount').textContent=custom;$('sharedCount').textContent=shared;$('coveredCount').textContent=covered;$('missingCount').textContent=edges-covered;
- $('coverageText').textContent=custom+' custom-node mappings, '+shared+' shared-node mappings. '+covered+' of '+edges+' authored edges compose a clip. '+invalid+' non-finite sampled poses. '+contactReview+' of '+contactSamples+' sampled contact poses exceed 2 px after bounded correction (before correction: '+rawReview+'; '+contactEdges+' edges need review). '+(missing.length?'Unmapped nodes: '+missing.join(', '):'No unmapped graph nodes.')+' Visual quality is not assessed by this check.';}
- return{nodes:nodes.length,edges,custom,shared,covered,invalid,contactSamples,contactReview,rawReview,contactEdges,maxShift,missing,contactBreakdown};
+ const contactBreakdown={},engaged=new Map(),transitions=new Map(),fingerprints=new Map();
+ const comparable=new Set(['strike','running','suplex','power','neck','aerial','springboard','dive','submission','rest','ground','corner','superplex','rope','outside','lucha']);
+ const retain=(map,item)=>{const key=item.to,old=map.get(key);if(!old||old.residual<item.residual)map.set(key,item);};
+ for(const n of nodes){
+  const d=descriptor(n),clip=build(null,n);
+  if(clip){
+   if(d.custom)custom++;else shared++;
+   if(!n.blockOf&&!n.counterOf&&!n.reverse&&comparable.has(n.family)){
+    const sig=motionFingerprint(clip);
+    if(sig){const key=n.family+':'+sig,group=fingerprints.get(key)||[];group.push(n.id);fingerprints.set(key,group);}
+   }
+  }else missing.push(n.id);
+  for(const [id] of n.next){
+   edges++;const b=build(n,A[id]);if(!b)continue;covered++;let edgeReview=false;
+   for(const t of [0,.25,.5,.75,1]){
+    const f=at(b,t);
+    if([f.a,f.d].some(r=>![r.x,r.y,r.z,r.rot,...r.angles].every(Number.isFinite)))invalid++;
+    const resolved=resolveFrame(f,b.desc.clip);
+    if([resolved.a,resolved.d].some(sk=>![sk.hip,sk.shoulder,sk.head,...sk.arms.flat(),...sk.legs.flat()].every(p=>Number.isFinite(p.x)&&Number.isFinite(p.y))))invalid++;
+    if(!f.contact)continue;
+    contactSamples++;
+    const active=(f.strength??1)>.85,category=(f.contact==='strike'?'strike':'grip')+(active?'Engaged':'Transition'),group=contactBreakdown[category]||(contactBreakdown[category]={samples:0,review:0});
+    group.samples++;
+    if(resolved.raw>2)rawReview++;
+    maxShift=Math.max(maxShift,resolved.shift);
+    if(resolved.residual>2){
+     group.review++;contactReview++;edgeReview=true;
+     retain(active?engaged:transitions,{from:n.id,to:id,t,residual:resolved.residual,contact:f.contact,category});
+    }
+   }
+   if(edgeReview)contactEdges++;
+  }
+  yield;
+ }
+ const top=map=>[...map.values()].sort((a,b)=>b.residual-a.residual||a.to.localeCompare(b.to)).slice(0,12);
+ const engagedReview=top(engaged),transitionReview=top(transitions),duplicateMotion=[...fingerprints.values()].filter(g=>g.length>1).sort((a,b)=>b.length-a.length||a[0].localeCompare(b[0]));
+ if(!auditOnly){
+  showAuditReview(engagedReview);showAuditReview(transitionReview,'auditTransitions');
+  const duplicates=$('auditDuplicates');if(duplicates)duplicates.textContent=duplicateMotion.length?duplicateMotion.map(g=>g.join(' / ')).join('\n'):'No exact matching motion fingerprints within the audited move families.';
+  $('nodeCount').textContent=nodes.length;$('edgeCount').textContent=edges;$('customCount').textContent=custom;$('sharedCount').textContent=shared;$('coveredCount').textContent=covered;$('missingCount').textContent=edges-covered;
+  const breakdown=Object.entries(contactBreakdown).map(([k,v])=>k+': '+v.review+'/'+v.samples+' over 2 px').join('; ');
+  $('coverageText').textContent=custom+' custom-node mappings, '+shared+' shared-node mappings. '+covered+' of '+edges+' authored edges compose a clip. '+invalid+' non-finite sampled poses. '+contactReview+' of '+contactSamples+' sampled contact poses exceed 2 px after bounded correction (before correction: '+rawReview+'; '+contactEdges+' edges need review). '+breakdown+'. '+duplicateMotion.length+' exact motion groups for review. '+(missing.length?'Unmapped nodes: '+missing.join(', '):'No unmapped graph nodes.')+' Visual quality is not assessed by this check.';
+ }
+ return{nodes:nodes.length,edges,custom,shared,covered,invalid,contactSamples,contactReview,rawReview,contactEdges,maxShift,missing,contactBreakdown,engagedReview,transitionReview,duplicateMotion};
 }
 // Keep the synchronous diagnostic API available for explicit automated
 // checks, but don't block the inspector on 32,000+ samples during startup.
