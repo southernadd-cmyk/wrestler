@@ -3790,7 +3790,7 @@ function hitStopPlan(anim){
  if(anim._stopsFor===anim.impacts&&anim._stops!==undefined)return anim._stops;anim._stopsFor=anim.impacts;
  const imp=(anim.impacts||[]).filter(c=>c.power>.35&&c.t>0&&c.t<1).sort((x,y)=>x.t-y.t);
  if(!imp.length||!(anim.duration>0))return anim._stops=null;
- let holds=imp.map(c=>Math.min(c.broadcast?.holdMs?.1:.08,(c.broadcast?.holdMs||(55+55*c.power))/anim.duration));const H=holds.reduce((s,h)=>s+h,0);if(H>.2)holds=holds.map(h=>h*.2/H);
+ let holds=imp.map(c=>Math.min(c.broadcast ? .1 : .08,(c.broadcast?.holdMs||(55+55*c.power))/anim.duration));const H=holds.reduce((s,h)=>s+h,0);if(H>.2)holds=holds.map(h=>h*.2/H);
  const s=1-holds.reduce((x,h)=>x+h,0),stops=[];let raw=0,out=0;
  imp.forEach((c,k)=>{raw+=(c.t-out)*s;out=c.t;stops.push({t:c.t,raw,hold:holds[k],power:c.power,kind:c.kind});raw+=holds[k];});
  return anim._stops={s,stops};
