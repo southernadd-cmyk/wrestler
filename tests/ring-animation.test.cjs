@@ -369,3 +369,25 @@ for(const kind of ['leveragePin','leverageHold','footBreak'])for(const face of [
  assert.ok(signature.seq.every((k,i)=>!i||k.t>signature.seq[i-1].t));
  for(const t of [0,.2,.4,.6,.8,1]){const q=rig.at(signature,t);assert.ok([q.a,q.d].every(p=>[p.x,p.y,p.z,p.rot,...p.angles].every(Number.isFinite)));}
 }
+
+// MA5: broadcast effects use only existing collision cues and share one
+// timeline. Ordinary light blows and unsuccessful strikes stay quiet.
+{
+ const c={t:.4,owner:'a',victim:'d',kind:'landing',power:.94};
+ const strike={...c,kind:'strike',power:.72};
+ assert.equal(rig.majorImpactProfile({...strike,power:.36}),null);
+ assert.equal(rig.majorImpactProfile(strike,'ordinary',true),null);
+ const heavy=rig.majorImpactProfile(c),fin=rig.majorImpactProfile(c,'finisher');
+ assert.ok(heavy.holdMs>rig.majorImpactProfile(strike).holdMs);
+ assert.ok(fin.camera>heavy.camera&&fin.sellScale>heavy.sellScale&&fin.crowdMs>heavy.crowdMs);
+ const a=landingClip(),before=JSON.stringify(a.seq),n=a.impacts.length;
+ rig.prepareMajorImpacts(a);assert.equal(a.impacts.length,n);assert.equal(JSON.stringify(a.seq),before);
+ const on=rig.cuePlaybackTime(a,a.impacts[0].t);
+ assert.ok(rig.impactBroadcast(a,on-.08).crowd?.kind==='tension');
+ assert.equal(rig.impactBroadcast(a,on+.025).crowd.kind,'impact');
+ assert.ok(rig.impactBroadcast(a,on+.025).shake.some(x=>x!==0));
+ const reduced=rig.impactBroadcast(a,on+.025,true);assert.equal(reduced.focus,0);assert.ok(reduced.shake.every(x=>x===0));
+ assert.equal(rig.hitStopTime(a,1),1);
+ for(const t of [0,.25,.34,.54,1]){const p=rig.at(a,t).d,q=rig.at(landingClip(false),t).d;for(const k of ['x','y','z','rot','face'])assert.equal(p[k],q[k]);}
+ const none=landingClip(false);rig.prepareMajorImpacts(none);assert.equal(none.impacts.length,0);assert.equal(rig.impactBroadcast(none,.5).crowd,null);
+}
