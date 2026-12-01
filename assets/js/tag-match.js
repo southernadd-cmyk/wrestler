@@ -312,5 +312,24 @@
   if(!T.pairFits){remember(T,'w');pairProfiles(T);}
   bind(T,'w');bind(T,'f');return T;
  }
- root.OfficeTagMatch={create,next,requestTag,canApproach,resolve,call,restore,legal,partner};
+ // BETA-VISION plays a tag match in its own frame and reports every step; the career
+ // replays the steps here, on its own copy. One step: an engine frame, a ringside call,
+ // a tag call, the partners' tag setting, or a decision.
+ function replay(T,[kind,value]){
+  if(kind==='n'){next(T);return;}
+  if(kind==='c'){if(!call(T,value))throw Error('A ringside call in the match record was not accepted.');return;}
+  if(kind==='d'){if(!resolve(T,value))throw Error('A decision in the match record was not accepted.');return;}
+  if(kind==='t'){if(!requestTag(T,'w'))throw Error('A tag call in the match record was not accepted.');return;}
+  if(kind==='a'){T.auto.w=!!value;return;}
+  throw Error('The match record has an unknown step.');
+ }
+ // What the broadcast reports at full time, and the career's check of it: the same
+ // final state, to the last event, and the same position in the random stream.
+ const resultReceipt=T=>({version:'tag-1',final:clone(T.final),rng:T.M.r.getState()});
+ function checkReceipt(T,r){
+  if(!T.done||!T.final)return 'The match record did not reach full time.';
+  if(r?.version!=='tag-1')return 'The broadcast did not report a tag result.';
+  return JSON.stringify(r.final)===JSON.stringify(T.final)&&JSON.stringify(r.rng)===JSON.stringify(T.M.r.getState())?null:'The broadcast result does not match the match record.';
+ }
+ root.OfficeTagMatch={create,next,requestTag,canApproach,resolve,call,restore,legal,partner,replay,receipt:resultReceipt,checkReceipt};
 })(typeof window!=='undefined'?window:globalThis);
