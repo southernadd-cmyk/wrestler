@@ -15,6 +15,20 @@
  // Team moments are decided from the bout's own seed and the event count, never the
  // engine's random stream, so singles-engine sequences and save/resume stay exact.
  function roll(T,key){let h=2166136261;for(const c of String(T.M.o.seed)+'|'+T.serial+'|'+key){h^=c.charCodeAt(0);h=Math.imul(h,16777619);}return (h>>>0)/4294967296;}
+ // The colour commentator on the moments only a tag match has. Words only: chosen by
+ // a hashed roll, so they never change the match. {A} is the tagger or saver, {B} the
+ // partner coming in or saved, {D} the opponent.
+ const VIC_TAG={
+  hot:['{B} has been waiting for that. Look at the face on them.','That is how long {A} was in there on their own. Now somebody pays for it.','You can work someone over for minutes. You cannot stop the tag forever.','Fresh legs against tired ones. I know which I would rather have.'],
+  double:['Two on one, and the referee is still counting to five. Of course he is.','That is what you practise in an empty building on a Tuesday.','{D} never saw the second one coming.'],
+  save:['That is what a partner is for.','Without {A} on that apron, we are talking about a different result.','{A} broke that count up like it was their own shoulders down.'],
+  cheap:['I did not see a thing. Neither did the referee.','Through the ropes, behind the referee’s back. Textbook.','{A} has been doing that since before the referee was born.'],
+  credit:['Give {A} some credit: that win started when they broke up the count.','{B} gets the pin, but {A} kept this team alive.']
+ };
+ function vic(T,kind,names){
+  const list=VIC_TAG[kind],line=list[Math.floor(roll(T,'vic:'+kind)*list.length)%list.length];
+  return {t:E.fmt(T.M.t),kind:'story',who:'colour',text:line.replace(/\{(\w)\}/g,(_,k)=>names[k]||'')};
+ }
  function cheer(T,n){const M=T.M;M.crowd=clamp((M.crowd||0)+n);M.crowdPeak=Math.max(M.crowdPeak||0,M.crowd);}
  function warn(p){p.warnings=(p.warnings||0)+1;}
  // Authored two-person moves by the pair's style. Only words: the effect is the same
@@ -128,10 +142,13 @@
    const a=T.approach,side=a.side,p=legal(T,side),q=partner(T,side),g=M.graph;
    if(a.from!==p.worker.id||a.to!==q.worker.id||p.location!=='corner')throw Error('The legal tag position was lost.');
    rest(T,4);M.t+=4;remember(T,'w');remember(T,'f');
-   p.tagsOut++;p.location='apron';q.tagsIn++;q.enteredAt=M.t;q.location='ring';
+   p.tagsOut++;p.location='apron';q.tagsIn++;q.enteredAt=M.t;q.location='ring';q.stint={damage:q.graph.damage||0,stamina:q.stamina};
    // A hot tag with the advantage: both partners can hit one tandem move on a
    // standing opponent before the outgoing partner leaves the ring.
    const o=other(side),opp=legal(T,o),hadControl=M.story.control===side&&M.story.position==='standing'&&!M.story.down;
+   // A hot tag: the wrestler reaching the corner took a real beating in this stint
+   // (about one tag in five). Read only for the commentary.
+   const since=p.stint||{damage:0,stamina:p.stamina},hot=(p.graph.damage||0)-since.damage>=3||since.stamina-p.stamina>=14;
    const teamwork=hadControl&&p.stamina>=15&&q.stamina>=25&&!q.injury&&!p.injury&&
     roll(T,'double:'+side)<.25+(p.worker.style===q.worker.style?.15:0);
    const before={...T.legal};T.legal[side]=q.worker.id;bind(T,side);
@@ -150,9 +167,11 @@
    // gets their own target, chosen by the same rule as the opening one.
    if(side==='f'&&E.storyTarget)M.story.target=E.storyTarget(M);
    T.requests[side]=null;T.approach=null;
-   const e=receipt(T,'tag_contact',{side,from:p.worker.id,to:q.worker.id,before,after:{...T.legal},corner:side,refereeSaw:true});
+   const e=receipt(T,'tag_contact',{side,from:p.worker.id,to:q.worker.id,before,after:{...T.legal},corner:side,refereeSaw:true,...(hot?{hot:true}:{})});
    const contact=p.worker.short+' reaches the corner. Contact! '+q.worker.short+' is legal; '+p.worker.short+' steps onto the apron.';
-   if(!teamwork)return frame(T,'tag_contact',[contact],[e]);
+   const names={A:p.worker.short,B:q.worker.short,D:opp.worker.short};
+   const tagLine=hot?{t:E.fmt(M.t),kind:'crowd',big:true,who:'pbp',text:'Hot tag! '+p.worker.short+' finally reaches '+q.worker.short+'. '+q.worker.short+' is legal, and the crowd are on their feet.'}:{t:E.fmt(M.t),kind:'story',who:'pbp',text:contact};
+   if(!teamwork)return frame(T,'tag_contact',hot?[tagLine,vic(T,'hot',names)]:[tagLine],[e]);
    const list=TANDEM[q.worker.style]||TANDEM.Story,move=list[Math.floor(roll(T,'move:'+side)*list.length)%list.length];
    opp.stamina=Math.max(0,opp.stamina-6);M[o+'St']=opp.stamina;
    opp.graph.damage=(opp.graph.damage||0)+1;M.graph.damage??={};M.graph.damage[o]=opp.graph.damage;
@@ -160,16 +179,17 @@
    warn(p);cheer(T,3);M.story.control=side;
    g.matchDamage=Object.values(T.people).reduce((n,x)=>n+(Number(x.graph?.damage)||0),0);
    const d=receipt(T,'double_team',{side,by:[p.worker.id,q.worker.id],on:opp.worker.id,move,refereeWarned:true});
-   return frame(T,'double_team',[contact.replace(p.worker.short+' steps onto the apron.',p.worker.short+' is not leaving just yet.'),
+   return frame(T,'double_team',[{...tagLine,text:hot?tagLine.text:contact.replace(p.worker.short+' steps onto the apron.',p.worker.short+' is not leaving just yet.')},
     {t:E.fmt(M.t),kind:'crowd',big:true,text:p.worker.short+' and '+q.worker.short+' hit '+opp.worker.short+' with '+move+'!'},
-    {t:E.fmt(M.t),kind:'story',text:'The referee counts '+p.worker.short+' out of the ring. '+q.worker.short+' has the advantage.'}],[e,d]);
+    {t:E.fmt(M.t),kind:'story',who:'pbp',text:'The referee counts '+p.worker.short+' out of the ring. '+q.worker.short+' has the advantage.'},
+    vic(T,'double',names)],[e,d]);
   }
   for(const side of ['w','f'])if(T.requests[side]&&canApproach(T,side)){
    const p=legal(T,side),q=partner(T,side);
    rest(T,5);M.t+=5;p.stamina=Math.max(0,p.stamina-.5);M[side+'St']=p.stamina;p.location='corner';
    T.approach={side,from:p.worker.id,to:q.worker.id};
    const e=receipt(T,'tag_approach',{...T.approach,corner:side});
-   return frame(T,'tag_approach',[p.worker.short+' creates some space and heads for '+q.worker.short+' in the tag corner.'],[e]);
+   return frame(T,'tag_approach',[{t:E.fmt(M.t),kind:'story',who:'pbp',text:p.worker.short+' creates some space and heads for '+q.worker.short+' in the tag corner.'}],[e]);
   }
   return null;
  }
@@ -187,6 +207,7 @@
   lines[at]={...lines[at],kind:'crowd',big:true,textureId:'tag-partner-save',text:q.worker.short+' storms in and breaks up the count!'};
   const ref={t:lines[at].t,kind:'story',who:'colour',text:'The referee sends '+q.worker.short+' back to the apron. '+p.worker.short+' survives because a partner was there.'};
   if(lines[at+1]?.who==='colour'&&lines[at+1]?.kind==='story')lines[at+1]=ref;else lines.splice(at+1,0,ref);
+  if(roll(T,'vic-save:'+side)<.5)lines.splice(at+2,0,vic(T,'save',{A:q.worker.short,B:p.worker.short,D:cover.worker.short}));
   q.stamina=Math.max(0,q.stamina-3);q.saves=(q.saves||0)+1;warn(q);cheer(T,2);
   const e=receipt(T,'partner_save',{side,saver:q.worker.id,defender:p.worker.id,attacker:cover.worker.id,refereeWarned:true});
   events.push(e);return e;
@@ -211,6 +232,7 @@
   if(seen)warn(q);
   M.story.control=side;cheer(T,1);
   lines.push({t:E.fmt(M.t),kind:'bad',big:false,text:q.worker.short+' reaches through the ropes and catches '+victim.worker.short+' with a cheap shot!'+(seen?' The referee saw it and warns '+q.worker.short+'.':' The referee was looking the other way.')});
+  if(!seen)lines.push(vic(T,'cheap',{A:q.worker.short,D:victim.worker.short}));
   const e=receipt(T,'illegal_interference',{side,by:q.worker.id,on:victim.worker.id,refereeSaw:seen});
   events.push(e);return e;
  }
@@ -230,8 +252,20 @@
    finisherPlanned:T.finisher||null,finisherDelivered:T.finisher&&side?(side==='w'?T.legal.w===T.finisher:T.legal.w===T.finisher):null};
   T.done=true;M.done=true;T.requests={w:null,f:null};
  }
+ // The result call: who scored on whom, how, and who on the winning team made it possible.
+ function resultLines(T,t){
+  const r=T.final;if(!r.winner)return [{t,kind:'result',big:true,text:'The tag match ends in a no contest.'}];
+  const team=T.sides[r.winnerSide].name,sc=T.people[r.scorer]?.worker.short,lo=T.people[r.loser]?.worker.short;
+  const how=r.finish==='pinfall'&&sc&&lo?sc+' pins '+lo+'. ':r.finish==='submission'&&sc&&lo?lo+' taps out to '+sc+'. ':r.finish==='countout'&&lo?lo+' is counted out. ':r.finish==='dq'?'Disqualification. ':'';
+  const out=[{t,kind:'result',big:true,text:how+team+' win, and both partners share the result.'}];
+  const mate=T.sides[r.winnerSide].members.find(id=>id!==r.scorer);
+  if(mate&&r.scorer&&(T.people[mate].saves||0)>0)out.push({...vic(T,'credit',{A:T.people[mate].worker.short,B:sc}),t});
+  return out;
+ }
  function next(T){
   if(T.done)return null;
+  // Where each legal wrestler's current stint began, for the hot-tag call.
+  for(const side of ['w','f']){const p=legal(T,side);p.stint??={damage:p.graph.damage||0,stamina:p.stamina};}
   if(T.M.decision)return frame(T,'decision',[]);
   if(T.M.queue.length)return frame(T,'ringside',T.M.queue.splice(0));
   autoTags(T);
@@ -260,7 +294,7 @@
   }}
   if(M.final){
    finalise(T);
-   lines.push({t:lines.at(-1)?.t||E.fmt(M.t),kind:'result',big:true,text:T.final.winner?T.sides[T.final.winnerSide].name+' win. Both partners share the result.':'The tag match ends in a no contest.'});
+   lines.push(...resultLines(T,lines.at(-1)?.t||E.fmt(M.t)));
   }
   return frame(T,T.done?'finish':M.decision?'decision':'wrestling',lines,events);
  }
