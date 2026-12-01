@@ -89,9 +89,9 @@
  }
  // Both teams can still work the date, with every other commitment counted.
  const free=(s,o)=>{const taken=busy(s,o.week);return ready(s,team(s,o.a),o.week,taken)&&ready(s,team(s,o.b),o.week,taken);};
- function makeOffer(s,b,own,pid,delay,rand,{rival:forced=null,slot:forcedSlot=null,tag=null,title=false,finish:forcedFinish=null,boost=1}={}){
+ function makeOffer(s,b,own,pid,delay,rand,{rival:forced=null,slot:forcedSlot=null,tag=null,title=false,finish:forcedFinish=null,boost=1,tournament=null}={}){
   const now=abs(s),when=now+delay,taken=busy(s,when),p=s.promoters.find(p=>p.id===pid);
-  if(!p||p.blacklist>0||!ready(s,own,when,taken))return null;
+  if(!p||p.blacklist>0||G.eligible&&!G.eligible(p)||!ready(s,own,when,taken))return null;
   const rows=C.rank(s,pid),row=rows.find(r=>r.id===own.id);if(!row)return null;
   let rival=forced?rows.find(r=>r.id===forced):null;
   if(!rival){
@@ -109,7 +109,7 @@
   return asListed({id:'tag-offer-'+(b.nextOffer=(b.nextOffer||0)+1),pid,eventAbs:when,expiresAbs:now+(delay?1:0),week:when,
    a:own.id,b:opp.id,aName:own.name,bName:opp.name,aMembers:own.members.slice(),bMembers:opp.members.slice(),
    participants:[...own.members,...opp.members],finish,title:title?{pid,div:'tags'}:null,tag,blowoff:tag==='Blow-off',
-   minutes:D.SLOTS[slot].mins+(tag==='Blow-off'?5:0),slot,boost,haggled:false,seed:Math.floor(rand()*4294967296)>>>0});
+   minutes:D.SLOTS[slot].mins+(tag==='Blow-off'?5:0),slot,boost,haggled:false,seed:Math.floor(rand()*4294967296)>>>0,...(tournament?{tournament}:{})});
  }
  function makeOffers(s,rand=G.rand,{only=null}={}){
   if(!s?.tagTeams||!s.tagCircuit)return;
@@ -119,6 +119,14 @@
   const open=(id,pid,kind)=>mine().some(o=>o.a===id&&(!pid||o.pid===pid)&&(!kind||o.tag===kind));
   const add=o=>{if(o&&!mine().some(x=>x.a===o.a&&x.b===o.b&&x.eventAbs===o.eventAbs))s.offers.push(o);};
   for(const own of s.tagTeams.teams.filter(t=>t.owner==='player'&&t.status==='active'&&(!only||t.id===only))){
+   // A launch tournament place: the promoter books it, and decides who goes through.
+   for(const q of C.tournamentFor?.(s,own.id)||[]){
+    if(q.week<now||mine().some(o=>o.tournament&&o.tournament.pid===q.pid&&o.tournament.round===q.round&&o.a===own.id))continue;
+    if((s.tagBookings?.fixtures||[]).some(c=>c.status!=='cancelled'&&c.tournament?.pid===q.pid&&c.tournament.round===q.round&&c.a===own.id))continue;
+    const p=s.promoters.find(x=>x.id===q.pid),keep=rand()<.35+p.trust/300;
+    add(makeOffer(s,b,own,q.pid,q.week-now,rand,{rival:q.rival,slot:q.round==='final'?'main':'feature',tag:q.label,boost:q.round==='final'?1.5:1.25,
+     finish:keep?(rand()<.7?'win_clean':'win_dirty'):'lose_clean',tournament:{pid:q.pid,round:q.round,slot:q.slot}}));
+   }
    for(const pid of C.PROMOTIONS){
     const row=C.rank(s,pid).find(r=>r.id===own.id),held=C.title(s,pid);
     // Championship offers first, as with singles title offers.

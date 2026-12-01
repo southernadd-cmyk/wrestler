@@ -5,7 +5,10 @@
  // reaches these modules through optional calls, so an unregistered module is inert.
  if(!root.OfficeFeatures?.tagTeams)return;
  const G=root.OfficeGame,D=root.OfficeData,T=root.OfficeTagTeams,B=root.OfficeBooking;
- const PROMOTIONS=Object.freeze(['dock','pulse']);
+ const PROMOTIONS=Object.freeze(['dock','pulse','crown','union']);
+ // The two television promotions crown their first tag champions in a four-team
+ // tournament rather than awarding the belts.
+ const LAUNCH=new Set(['crown','union']);
  const ART={dock:'dockside',pulse:'pulse-underground',crown:'north-crown',union:'grand-union'};
  const NAMES={iron:['Iron Exchange','The Borough Firm'],coastal:['Gold Standard','Coast to Coast'],northern:['Northern Lights','The Catch Syndicate'],eastbank:['The Apprentices','Eastbank Exchange'],meridian:['Double Exposure','The Meridian Connection'],redwood:['The Redwood Pact','Redwood Union']};
  const abs=s=>(s.season-1)*16+s.week;
@@ -21,7 +24,7 @@
  function state(s){
   if(!s.tagCircuit)s.tagCircuit={version:1,introducedAt:abs(s),review:{},promotions:{},results:[],titleLog:[],settled:[]};
   const c=s.tagCircuit;if(c.version!==1||!c.promotions||!Array.isArray(c.results)||!Array.isArray(c.titleLog)||!Array.isArray(c.settled))throw Error('Unsupported tag-circuit save.');
-  c.review??={};
+  c.review??={};c.tournaments??={};
   for(const pid of PROMOTIONS)c.promotions[pid]??={standings:{},title:{holder:null,since:null,defences:0,lastDefended:null}};
   return c;
  }
@@ -91,6 +94,7 @@
    for(const t of s.tagTeams.teams.filter(t=>valid(s,t))){
     standing(s,pid,t);
    }
+   if(!p.title.holder&&LAUNCH.has(pid)&&!c.titleLog.some(h=>h.pid===pid&&h.to)){tournament(s,c,pid,week,notes);continue;}
    if(!p.title.holder){
     const held=new Set(PROMOTIONS.filter(x=>x!==pid).map(x=>c.promotions[x].title.holder).filter(Boolean));
     const candidates=rank(s,pid).filter(t=>!t.owned&&ready(s,team(s,t.id),week));
@@ -99,10 +103,10 @@
   }
   return c;
  }
- function reserved(s,t,week,busy){
+ function reserved(s,t,week,busy,{stories=true}={}){
   const ids=new Set(busy||[]);
   for(const c of [...(s.card||[]),...(s.futureBookings||[])])if(c.eventAbs===week)for(const id of [c.wid,c.rid])if(id)ids.add(id);
-  for(const story of Object.values(t.booking?.promos||{}).flatMap(p=>p.live||[])){
+  if(stories)for(const story of Object.values(t.booking?.promos||{}).flatMap(p=>p.live||[])){
    for(const beat of story.beats||[])if(!beat.done&&beat.at===week)for(const id of [story.a,story.b,beat.opp])if(id)ids.add(id);
   }
   for(const claim of t.agents?.claimed||[])if(claim.at===week){ids.add(claim.a);ids.add(claim.b);}
@@ -113,8 +117,18 @@
  function plan(s,t,week,busy){
   if(!s.tagCircuit)return [];
   const taken=reserved(s,t,week,busy),out=[];
-  const order=PROMOTIONS.slice(week%2).concat(PROMOTIONS.slice(0,week%2));
+  // A launch tournament takes precedence over the bookers' planned singles storyline beats
+  // (they work around unavailable wrestlers), never over a firm booking.
+  const firm=reserved(s,t,week,busy,{stories:false});
+  // Tournament matches are booked first: the same teams sit in every promotion's ranking.
+  // Two regular tag bouts a week, as when there were two divisions, rotating across the
+  // four promotions, so rival teams stay free for your offers; tournament matches are extra.
+  const rotate=PROMOTIONS.slice(week%PROMOTIONS.length).concat(PROMOTIONS.slice(0,week%PROMOTIONS.length)),live=pid=>{const tn=s.tagCircuit.tournaments?.[pid];return !!tn&&['semis','final'].includes(tn.status)&&tn.week===week;};
+  const order=[...rotate.filter(live),...rotate.filter(pid=>!live(pid))];
   for(const pid of order){
+   const tn=s.tagCircuit.tournaments?.[pid];
+   if(tn&&['semis','final'].includes(tn.status)&&tn.week===week){const ms=bracketPlan(s,pid,tn,week,firm);for(const m of ms)m.participants.forEach(id=>taken.add(id));out.push(...ms);continue;}
+   if(out.filter(m=>!m.tournament).length>=2)break;
    const rows=rank(s,pid).filter(x=>!x.owned&&ready(s,team(s,x.id),week)&&x.members.every(id=>!taken.has(id)));
    if(rows.length<2)continue;
    const held=title(s,pid),due=held&&week-(held.lastDefended??held.since)>=3;
@@ -134,6 +148,84 @@
    const f=roll(s,week,pid+'-finish-'+a.id+'-'+b.id),finish=f<.025?'nc':f<.055?'dq':f<.075?'countout':f<.28?'submission':'pinfall';
    const participants=[...a.members,...b.members];participants.forEach(id=>taken.add(id));
    out.push({id:'tag-'+week+'-'+pid,pid,format:'tag',week,a:a.id,b:b.id,aName:a.name,bName:b.name,aMembers:a.members.slice(),bMembers:b.members.slice(),participants,winner:finish==='nc'?null:winner,finish,title:onTheLine,minutes:onTheLine?14:10});
+  }
+  return out;
+ }
+ // ---- Launch tournaments ----
+ // Four teams, seeded from the division's ranking (yours only if the promotion would book
+ // you): semi-finals one week, the final the next, the winners the first champions. A team
+ // that cannot take its place, or does not sign for it, loses by walkover; a match with no
+ // decision goes to the higher seed.
+ const ROUND={semis:'Tournament semi-final',final:'Tournament final'};
+ const pairings=tn=>tn.status==='semis'?tn.semis.map((p,i)=>({pair:p,slot:i})).filter(x=>!tn.winners[x.slot]):tn.status==='final'?[{pair:tn.final,slot:0}]:[];
+ const seedOf=(tn,id)=>tn.seeds.indexOf(id);
+ function tournament(s,c,pid,week,notes){
+  const tn=c.tournaments[pid]??={status:'pending'};
+  if(tn.status==='pending'){
+   // One launch at a time: the same top teams would be needed by both.
+   if(Object.entries(c.tournaments).some(([x,o])=>x!==pid&&['semis','final'].includes(o.status)))return;
+   const p=s.promoters.find(x=>x.id===pid);
+   const seeds=rank(s,pid).filter(t=>ready(s,team(s,t.id),week+1)&&(!t.owned||G.eligible?.(p))).slice(0,4).map(t=>t.id);
+   if(seeds.length<4)return;
+   Object.assign(tn,{status:'semis',week:week+1,seeds,semis:[[seeds[0],seeds[3]],[seeds[1],seeds[2]]],winners:[null,null],final:null,log:[]});
+   const name=belt(pid).name,names=seeds.map(id=>team(s,id)?.name||id);
+   notes?.push(D.PROMOS.find(x=>x.id===pid).name+' launches its tag division: '+names.join(', ')+' meet in a tournament for the first '+name+'.');
+   if(seeds.some(id=>team(s,id)?.owner==='player'))G.msg({from:D.PROMOS.find(x=>x.id===pid).voice+', '+D.PROMOS.find(x=>x.id===pid).name,subject:'The '+name+' tournament',kind:'info',
+    body:['We are crowning our first tag team champions in a four-team tournament, and your team is in it.','The semi-finals are next week. Watch your tag offers.']});
+   return;
+  }
+  // A round whose week has passed without a result. Two rival teams kept apart by other
+  // commitments get one more week; a team that has ended, or a team of yours that did
+  // not take up its place, loses by walkover.
+  if(['semis','final'].includes(tn.status)&&week>tn.week){
+   tn.postponed??={};let later=false;
+   for(const {pair,slot} of pairings(tn)){
+    const [a,b]=pair,ok=id=>valid(s,team(s,id)),mine=id=>team(s,id)?.owner==='player',key=tn.status+slot;
+    if(ok(a)&&ok(b)&&!mine(a)&&!mine(b)&&!tn.postponed[key]){tn.postponed[key]=true;later=true;continue;}
+    const winner=!ok(a)?b:!ok(b)?a:mine(a)&&!mine(b)?b:mine(b)&&!mine(a)?a:seedOf(tn,a)<=seedOf(tn,b)?a:b;
+    advance(s,c,pid,tn,slot,winner,week,'walkover');
+   }
+   if(later&&['semis','final'].includes(tn.status))tn.week=week;
+  }
+ }
+ function advance(s,c,pid,tn,slot,winner,week,how){
+  if(tn.status==='semis'){
+   if(tn.winners[slot])return;tn.winners[slot]=winner;tn.log.push({week,round:'semis',slot,winner,how});
+   if(tn.winners.every(Boolean)){tn.status='final';tn.final=tn.winners.slice();tn.week=Math.max(week,tn.week)+1;}
+  }else if(tn.status==='final'){
+   tn.status='done';tn.champion=winner;tn.log.push({week,round:'final',winner,how});
+   changeTitle(s,pid,winner,week,'tournament final');
+  }
+ }
+ // A tournament result, from the circuit or your own match.
+ function tournamentResult(s,m,week){
+  const c=state(s),q=m.tournament,tn=c.tournaments?.[q?.pid];
+  if(!tn||tn.status!==q.round||tn.week!==m.week)return false;
+  const match=pairings(tn).find(x=>x.slot===q.slot&&x.pair.includes(m.a)&&x.pair.includes(m.b));if(!match)return false;
+  const winner=m.winner||(seedOf(tn,m.a)<=seedOf(tn,m.b)?m.a:m.b);
+  advance(s,c,q.pid,tn,q.slot,winner,week,m.winner?m.finish:'seeding');
+  return tn.status==='done'&&tn.champion===winner&&q.round==='final';
+ }
+ // The circuit's own tournament matches this week; any involving your team come to you as offers.
+ function bracketPlan(s,pid,tn,week,taken){
+  const out=[];
+  for(const {pair,slot} of pairings(tn)){
+   const [x,y]=pair.map(id=>rank(s,pid).find(r=>r.id===id));
+   if(!x||!y||x.owned||y.owned||!ready(s,team(s,x.id),week)||!ready(s,team(s,y.id),week)||[...x.members,...y.members].some(id=>taken.has(id)))continue;
+   const score=r=>r.score+roll(s,week,pid+'-tourney-'+r.id)*35;
+   const f=roll(s,week,pid+'-tourney-finish-'+slot),finish=f<.25?'submission':'pinfall';
+   const participants=[...x.members,...y.members];participants.forEach(id=>taken.add(id));
+   out.push({id:'tag-'+week+'-'+pid+'-'+tn.status+'-'+slot,pid,format:'tag',week,a:x.id,b:y.id,aName:x.name,bName:y.name,aMembers:x.members.slice(),bMembers:y.members.slice(),participants,
+    winner:score(x)>=score(y)?x.id:y.id,finish,title:tn.status==='final',minutes:tn.status==='final'?16:12,tag:ROUND[tn.status],tournament:{pid,round:tn.status,slot}});
+  }
+  return out;
+ }
+ // Your team's place in a tournament this week or next, for the offers.
+ function tournamentFor(s,teamId){
+  const out=[];
+  for(const [pid,tn] of Object.entries(s.tagCircuit?.tournaments||{}))for(const {pair,slot} of pairings(tn)){
+   if(!['semis','final'].includes(tn.status)||!pair.includes(teamId))continue;
+   out.push({pid,round:tn.status,slot,week:tn.week,rival:pair.find(id=>id!==teamId),label:ROUND[tn.status]});
   }
   return out;
  }
@@ -172,7 +264,9 @@
     const agency=s.territory.teams.find(x=>x.id===t.owner);if(agency&&!draw){if(win)agency.wins++;else agency.losses++;}
     partnership(s,t,m,details,{win,draw,titleWon:titleChanged&&win});
    }
-   const result={...m,...details,title:!!titleMatch,titleChanged};
+   const crowned=m.tournament?tournamentResult(s,m,week):false;
+   if(crowned)titleChanged=true;
+   const result={...m,...details,title:!!titleMatch||crowned,titleChanged};
    c.results.unshift(result);c.results=c.results.slice(0,48);c.settled.push(m.id);c.settled=c.settled.slice(-512);
    if(s.territory.lastResults?.week===week){s.territory.lastResults.tagMatches??=[];s.territory.lastResults.tagMatches.push(result);}
   return result;
@@ -212,7 +306,7 @@
    reports.push(name+': '+(m.winner?winner.name+' defeated '+loser.name+' by '+m.finish:a.name+' v '+b.name+' ended without a decision')+(titleChanged?' to win the '+belt(m.pid).name:titleMatch?' in a tag title defence':' in the tag division')+'.');
   }
  }
- root.OfficeTagCircuit={PROMOTIONS,enabled:pid=>PROMOTIONS.includes(pid),prepare,restore,reconcile,rank,belt,title,forecast,plan,settle,record,worker};
+ root.OfficeTagCircuit={PROMOTIONS,LAUNCH,tournamentFor,enabled:pid=>PROMOTIONS.includes(pid),prepare,restore,reconcile,rank,belt,title,forecast,plan,settle,record,worker};
  const decide=B.decide;
  B.decide=function(s,t,week,busy){
   const copy=JSON.parse(JSON.stringify({...s,territory:t}));

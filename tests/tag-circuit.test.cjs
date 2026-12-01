@@ -10,9 +10,12 @@ const signature=matches=>JSON.stringify(matches.map(m=>[m.id,m.pid,m.a,m.b,m.win
  const used=new Set();for(const t of s.tagTeams.teams){
   for(const id of t.members){assert.equal(T.stableOf(s,id),t.owner);assert.ok(!used.has(id));used.add(id);}
  }
- assert.deepEqual(json(C.PROMOTIONS),['dock','pulse']);
- for(const pid of C.PROMOTIONS){assert.ok(C.title(s,pid)?.holder);assert.equal(C.rank(s,pid).length,6);}
- assert.equal(C.rank(s,'crown').length,0);
+ assert.deepEqual(json(C.PROMOTIONS),['dock','pulse','crown','union']);
+ // Dockside and Pulse award their first belts; the television promotions hold a launch tournament.
+ for(const pid of ['dock','pulse']){assert.ok(C.title(s,pid)?.holder);assert.equal(C.rank(s,pid).length,6);}
+ for(const pid of ['crown','union']){assert.equal(C.title(s,pid),null,'no belt is awarded at '+pid);assert.equal(C.rank(s,pid).length,6);}
+ // One launch at a time: North Crown's tournament starts, Grand Union's waits for it.
+ assert.equal(s.tagCircuit.tournaments.crown.status,'semis');assert.equal(s.tagCircuit.tournaments.union.status,'pending');
  for(const p of r.OfficeData.PROMOS)assert.ok(fs.existsSync(path.join(__dirname,'..',C.belt(p.id).img)),'belt art exists for '+p.id);
  s.cash=100000;assert.equal(G.sign('kit'),null);assert.equal(G.sign('sol'),null);
  const own=T.create(s,'kit','sol','Our Pair').team;G.save();
@@ -23,7 +26,7 @@ const signature=matches=>JSON.stringify(matches.map(m=>[m.id,m.pid,m.a,m.b,m.win
  assert.ok(!decision.tags.some(m=>m.participants.includes(blocked)),'explicit reservations include all tag participants');
  G.endWeek();assert.equal(signature(preview),signature(G.S.territory.lastResults.tagMatches),'announced tag card matches the actual show');
  const saved=JSON.stringify(G.S.tagCircuit);G.save();G.load();assert.equal(JSON.stringify(G.S.tagCircuit),saved,'load preserves standings, results and title history');
- console.log('PASS starting teams, two divisions, player registration, reservations, pure forecast and save continuity');
+ console.log('PASS starting teams, four divisions (two launch tournaments), player registration, reservations, pure forecast and save continuity');
 }
 for(const finish of ['pinfall','submission','dq','countout','nc']){
  const r=boot(71),G=r.OfficeGame,C=r.OfficeTagCircuit,s=G.S,pid='dock',held=C.title(s,pid),a=s.tagTeams.teams.find(t=>t.id===held.holder),b=s.tagTeams.teams.find(t=>t.owner!==a.owner);
