@@ -2461,6 +2461,15 @@ function groundChoreo(anim){
     }else if(!['gd_headbutt','gd_fist_drop','gd_ground_pound'].includes(n.id)&&/elbow_drop|headbutt|fist_drop|elbow_neck|arm_elbows|ground_pound/.test(n.id)){
      const hit=authored.find(q=>q.contact==='strike')||authored[1];if(hit){hit.a.angles=P.lowStrike.slice();hit.a.z=0;hit.contact='strike';hit.contactClip=n.id;}
     }
+    // A prone recipient's head is on the opposite side of the hips.
+    // Move the falling headbutt toward that head without rotating the victim.
+    if(n.id==='gd_headbutt'&&anchor.angles[0]<-60){
+     const hit=authored.find(q=>q.contact==='strike');
+     if(hit){
+      const aHead=skeleton(hit.a).head,dHead=skeleton(hit.d).head;
+      hit.a.x=clampX(hit.a.x+clamp((dHead.x-aHead.x)*.38,-18,18));
+     }
+    }
     const end=authored.at(-1);end.a=copy(last.a);end.d=copy(last.d);end.contact=n.id==='gd_lower_back_knee'?last.contact:'';end.stage=n.id==='gd_lower_back_knee'?'Keep arms pulled back':'Stay down after impact';
    }else{
     const end=authored.at(-1);end.a=copy(last.a);end.d=copy(last.d);end.contact=last.contact;end.stage='Maintain grounded hold';
@@ -3301,9 +3310,11 @@ function build(from,to,lead='w'){
  // In the edge preview, retain the preceding authored leg-hold posture
  // rather than starting with an upright wrestler holding a distant leg.
  // Live handover still substitutes the actual preceding frame.
- if(from&&({"sm_ankle_lock_blk":["ankle_pick","ch_single_leg"],"sm_deathlock":["ch_single_leg"],"sm_deathlock_blk":["ch_single_leg"],"mat_hold":["gd_dragon_screw_ground"],"target_hold":["gd_dragon_screw_ground","rs_leg_lace"]}[to.id]||[]).includes(from.id)){
-  const previous=build(null,from,lead),held=previous.seq.at(-1);
-  src.a=copy(held.a);src.d=copy(held.d);
+ if(from&&from.zone==='mat'&&G.GRIP_ENTRY[from.id]==='ground-leg'){
+  const previous=build(null,from,lead),held=previous?.seq.at(-1);
+  if(held?.contact==='ground-leg'&&(held.owner||'a')==='a'){
+   src.a=copy(held.a);src.d=copy(held.d);
+  }
  }
  let frames=desc&&core(desc.clip,desc.grip);
  if(desc?.attempt){const attempted=core(desc.attempt,desc.grip)||[];const setup=attempted.find(f=>f.t<=.34);if(setup&&frames){frames=[{...setup,t:.22,stage:'Attempt begins'},...frames.filter(f=>f.t>.23)];}}
