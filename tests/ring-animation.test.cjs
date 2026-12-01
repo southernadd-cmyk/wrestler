@@ -400,3 +400,15 @@ for(const kind of ['leveragePin','leverageHold','footBreak'])for(const face of [
  const bicycle=rig.build(null,A.rn_bicycle_knee);assert.ok(bicycle.seq.some(k=>/Switch the leading knee/.test(k.stage)));assert.ok(bicycle.seq.some(k=>/Land on one knee after bicycle/.test(k.stage)));
  const kick=rig.build(null,A.st_superkick);assert.ok(kick.seq.some(k=>/Retract the striking boot/.test(k.stage)));
 }
+
+// MA7: the powerbomb stands after impact; the sit-out version actually
+// sits. Selected compact throws gain transfer keys without extra hits.
+{
+ const A=vm.runInContext('window.OfficeMatch.GRAPH.A',context),bomb=rig.build(null,A.pw_powerbomb),sit=rig.build(null,A.pw_sitout);
+ const b=bomb.seq.find(k=>k.stage==='Powerbomb landing'),q=sit.seq.find(k=>/Sit out between legs/.test(k.stage));
+ assert.ok(b&&q);assert.notDeepEqual(b.a.angles,q.a.angles);assert.equal(b.d.z,0);
+ for(const id of ['sx_belly_back','sx_dragon','sx_tiger','sx_falcon_arrow','sx_exploder','sx_overhead','pw_body_slam','pw_sidewalk','pw_uranage','pw_alabama','nk_implant']){
+  const a=rig.build(null,A[id]);assert.ok(a.seq.length>=7,id+' intermediate transfer keys');assert.ok(a.seq.every((k,i)=>!i||k.t>a.seq[i-1].t),id+' ordered keys');
+  for(const u of [0,.24,.4,.52,.66,.81,1]){const f=rig.at(a,u);assert.ok([f.a,f.d].every(p=>[p.x,p.y,p.z,p.rot,...p.angles].every(Number.isFinite)),id+' finite poses');}
+ }
+}

@@ -1893,7 +1893,61 @@ function strikePolishFrames(clip,keys){
  }
  return out;
 }
-function core(clip,grip){return strikePolishFrames(clip,coreBase(clip,grip));}
+// MA7: distinguish the mechanics of the compact three-key throws. Add
+// weight-bearing load and airborne transfer keys between the existing
+// authored grips and landings; never change the original collision key.
+// The transfer remains elevated until the actual landing.
+const throwPolish={
+ 'coverage:sx_belly_back':{load:'Set rear waist and bend knees',release:'Carry the hip across before falling',bend:10,arc:.62},
+ 'coverage:sx_northern':{load:'Drop hips beneath the opponent',release:'Arch beneath the lift',bend:14,arc:.48},
+ 'coverage:sx_dragon':{load:'Lower base under the full nelson',release:'Continue overhead nelson arc',bend:9,arc:.64},
+ 'coverage:sx_tiger':{load:'Load both trapped arms',release:'Turn through the trapped-arm bridge',bend:13,arc:.67},
+ 'coverage:sx_double_underhook':{load:'Gather weight between underhooks',release:'Turn the inverted body over',bend:12,arc:.54},
+ 'coverage:sx_butterfly':{load:'Crouch beneath butterfly grip',release:'Roll the folded body sideways',bend:11,arc:.66},
+ 'coverage:sx_half_nelson':{load:'Shift weight to one shoulder',release:'Continue single-shoulder throw',bend:8,arc:.7},
+ 'coverage:sx_saito':{load:'Sit into rear waist grip',release:'Rotate toward upper back',bend:15,arc:.72},
+ 'coverage:sx_falcon_arrow':{load:'Brace for vertical lift',release:'Turn vertical lift into seated drop',bend:10,arc:.48},
+ 'coverage:sx_exploder':{load:'Sink under the hooked thigh',release:'Turn sideways through release',bend:14,arc:.60},
+ 'coverage:sx_side':{load:'Set the side base',release:'Carry the sideways rotation',bend:9,arc:.60},
+ 'coverage:sx_overhead':{load:'Load both hips under the bearhug',release:'Extend the long overhead throw',bend:16,arc:.43},
+ 'coverage:sx_tbone':{load:'Brace beneath the hooked leg',release:'Turn across the shoulder',bend:12,arc:.65},
+ 'coverage:sx_gutwrench':{load:'Lower hips under waist grip',release:'Rotate across the waist',bend:12,arc:.58},
+ 'coverage:sx_cradle':{load:'Gather the folded leg and head',release:'Carry the folded body over',bend:13,arc:.59},
+ 'coverage:pw_body_slam':{load:'Scoop and bend through the knees',release:'Tip body off the chest',bend:14,arc:.57},
+ 'coverage:pw_scoop_powerslam':{load:'Catch momentum low',release:'Follow body forward to canvas',bend:11,arc:.65},
+ 'coverage:pw_sidewalk':{load:'Set side waist base',release:'Lower horizontal carry into sit-out',bend:10,arc:.48},
+ 'coverage:pw_uranage':{load:'Load under the arm',release:'Carry sideways lift into backward arc',bend:9,arc:.64},
+ 'coverage:pw_belly_bump':{load:'Compress before the hip pop',release:'Extend the long release throw',bend:15,arc:.40},
+ 'coverage:pw_pumphandle':{load:'Gather the leg into carry',release:'Turn the inverted load down',bend:13,arc:.57},
+ 'coverage:pw_side_slam':{load:'Brace under the side catch',release:'Continue the waist swing',bend:10,arc:.69},
+ 'coverage:pw_tiltawhirl_slam':{load:'Catch and absorb running momentum',release:'Unwind tilt-a-whirl arc',bend:9,arc:.71},
+ 'coverage:pw_alabama':{load:'Load trapped legs onto back',release:'Swing down from the back carry',bend:15,arc:.52},
+ 'coverage:nk_implant':{load:'Set base for elevated facelock',release:'Lower into implant descent',bend:9,arc:.44},
+ 'coverage:nk_double_arm_ddt':{load:'Drop base under trapped arms',release:'Fall back through trapped-arm descent',bend:8,arc:.58}
+};
+function throwPolishFrames(clip,keys){
+ const spec=throwPolish[clip]||throwPolish[clip.replace(/^individual:/,'coverage:')];
+ if(!spec||keys?.length!==3)return keys;
+ const [start,lift,land]=keys;
+ if(!start.contact||!lift.contact||lift.d.z<12||land.d.z>2||start.a.z>2)return keys;
+ const out=[start];
+ // Preserve both contact targets when the grip changes: use the original
+ // setup's grip for loading, then let the authored lift acquire the new one.
+ const load={...start,t:mix(start.t,lift.t,.38),a:interp(start.a,lift.a,.24),d:interp(start.d,lift.d,.14),stage:spec.load};
+ load.a.z=0;load.d.z=Math.min(5,load.d.z);
+ load.a.angles[0]+=spec.bend*.36;
+ load.a.angles[5]-=spec.bend*.5;load.a.angles[6]+=spec.bend;
+ load.a.angles[7]+=spec.bend*.5;load.a.angles[8]-=spec.bend;
+ out.push(load,lift);
+ const u=spec.arc;
+ const transfer={...lift,t:mix(lift.t,land.t,u),a:interp(lift.a,land.a,u),d:interp(lift.d,land.d,u),contact:land.contact===lift.contact?lift.contact:'',stage:spec.release};
+ // Keep this a transfer, not a second mat collision. The original final
+ // landing remains the sole low key after the lift.
+ transfer.d.z=Math.max(7,transfer.d.z);
+ out.push(transfer,land);
+ return out;
+}
+function core(clip,grip){return throwPolishFrames(clip,strikePolishFrames(clip,coreBase(clip,grip)));}
 function coreBase(clip,grip){
  if(clip==='kneeClinch'){
   const [ax,ay,dx,dy]=kneeClinchShape;
@@ -2054,7 +2108,7 @@ function coreBase(clip,grip){
  case'takedown':case'rana':return[gripFrame,F(.5,R(-8,1,0,clip==='rana'?'tuck':'crouch'),R(5,2,clip==='takedown'?5:15,'fall',-1,clip==='rana'?100:30),g,'Off balance'),F(.78,R(-13,5,0,'kneel'),flat,'','Mat landing')];
  case'snap':case'vertical':case'delayed':case'german':case'germanRelease':case'fisherman':return suplex(clip);
  case'belly':return throws(clip);
- case'bomb':return[gripFrame,F(.39,R(-9,0,0,'crouch'),R(2,2,8,'inverted',-1),'front-facelock','Load between legs'),F(.59,R(-6,0,0,'lift'),R(1,2,28,'seated',-1),'leg','Lift to shoulders'),F(.77,R(-6,4,0,'seated'),R(11,7,0,'flat',-1),'','Sit-out impact')];
+ case'bomb':return[gripFrame,F(.39,R(-9,0,0,'crouch'),R(2,2,8,'inverted',-1),'front-facelock','Load between legs'),F(.59,R(-6,0,0,'lift'),R(1,2,28,'seated',-1),'leg','Lift to shoulders'),F(.70,R(-6,1,0,'crouch'),R(6,4,14,'fall',-1,24),'leg','Drive opponent downward'),F(.77,R(-6,4,0,'crouch'),R(11,7,0,'flat',-1),'','Powerbomb landing'),F(.91,R(-9,3,0,'guard'),R(11,7,0,'flat',-1),'','Stand above opponent')];
  case'press':case'militaryPress':return[F(.18,R(-12,0,0,'grab'),R(7,2,0,'guard',-1),'upper-body','Secure standing grip'),F(.36,R(-8,0,0,'crouch'),R(0,1,9,'tuck',-1),'upper-body','Gather and lift'),F(.52,R(-6,0,0,'lift'),R(0,1,25,'flat',-1),'body','Raise to shoulder height'),F(.66,R(-6,0,0,'overhead'),R(-1,1,39,'flat',-1),'body','Extend arms overhead'),F(.78,R(-10,0,0,'spread'),R(11,4,20,'flat',-1),'','Release to the side'),F(.90,R(-14,0,0,'guard'),R(24,7,0,'flat',-1),'','Back-first press drop landing')];
  case'gorillaPress':return[F(.16,R(-13,0,0,'crouch'),R(7,2,0,'crouch',-1),'upper-body','Scoop from a lower stance'),F(.34,R(-7,0,0,'carry'),R(1,2,23,'prone',-1),'body','Carry horizontally across chest'),F(.51,R(-5,0,0,'overhead'),R(-1,0,39,'prone',-1),'body','Press face-down at arm length'),F(.66,R(0,1,0,'overhead'),R(4,1,39,'prone',-1),'body','Display held overhead'),F(.78,R(3,1,0,'grab'),R(18,4,19,'prone',-1),'','Push forward and release'),F(.89,R(0,2,0,'crouch'),R(32,7,0,'prone',-1),'','Face-first press slam landing'),F(.95,R(-3,1,0,'spread'),R(32,7,0,'prone',-1),'','Stand over opponent')];
  case'piledriver':return[gripFrame,F(.43,R(-8,0,0,'crouch'),R(0,2,15,'inverted',-1),'rear-waist','Invert'),F(.65,R(-7,0,0,'seated'),R(2,2,4,'inverted',-1),'rear-waist','Drop'),F(.84,R(-8,4,0,'seated'),flat,'','Reaction')];
