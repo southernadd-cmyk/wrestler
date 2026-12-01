@@ -795,7 +795,44 @@ function bookedFinishClip(cue,now){
  phase(submission?'Submission':'Pin attempt');
  return next.duration+100;
 }
+// MA2: a named finisher is a witnessed presentation event, not an extra
+// engine graph action. Only landed events may show impact or a held submission.
+function namedMovePresentation(q,now){
+ if(q?.kind!=='finisher'||!['w','f'].includes(q.side)||!['landed','escaped','failed'].includes(q.outcome))return 0;
+ const side=q.side,n=E.GRAPH.A[q.moveId];if(!n||n.reverse||n.blockOf||n.counterOf)return 0;
+ const built=rig.build(null,n,side);if(!built)return 0;
+ const previous=rigAnim?rigFrameAt(now):{a:capturePresentation(side,now),d:capturePresentation(otherSide(side),now),contact:'',strength:0,owner:'a'};
+ const swap=!!rigAnim&&rigLead!==side;
+ let next=built;
+ rig.handoverStart(built,previous,swap);
+ if(q.outcome!=='landed'){
+  const start=built.seq[0],setup=built.seq[1],R=rig.R;
+  if(!setup)return 0;
+  const a=R(setup.a.x,setup.a.y,0,'guard',setup.a.face),d=R(setup.d.x,setup.d.y,0,'guard',setup.d.face);
+  const retreat=R(a.x-a.face*8,a.y,0,q.outcome==='failed'?'halfKneel':'guard',a.face);
+  const clear=R(d.x-d.face*12,d.y,0,'guard',d.face);
+  next={desc:{clip:'namedFinisherAttempt'},seq:[start,{t:.48,a,d,contact:'',stage:'Finisher setup'},{t:1,a:retreat,d:clear,contact:'',stage:q.outcome==='failed'?'Setup fails':'Opponent escapes'}],duration:1250};
+ }else if(n.family==='submission'){
+  const hold=built.seq.slice(1).filter(f=>f.contact&&f.t<1).at(-1);if(!hold||!(hold.t>0))return 0;
+  next={desc:built.desc,seq:built.seq.filter(f=>f.t<=hold.t).map(f=>({...f,t:f.t/hold.t})),duration:Math.max(1350,built.duration*hold.t),terminalSubmission:true};
+ }else{
+  const end=built.seq.at(-1),R=rig.R;
+  // The narrated finisher has landed. Keep the opponent down for the
+  // subsequent official cover rather than resetting to a neutral guard.
+  end.d=R(end.d.x,end.d.y,0,'flat',end.d.face);
+  if(q.exhausted)end.a=R(end.a.x,end.a.y,0,'sideDown',end.a.face);
+  end.contact='';next.impacts=rig.impactCues(next,n,{});
+  next.crowdBig=true;next.duration=Math.max(next.duration,1500);
+ }
+ officialPin=q.outcome==='landed'&&n.family!=='submission'&&!q.exhausted?{side,pending:true,count:0}:null;
+ refSignal=null;rigAnim=next;rigLead=side;rigPrevious=null;setRigStatures(next,side);
+ next.condition={a:visualCondition[side],d:visualCondition[otherSide(side)]};
+ rigStart=now;rigPausedAt=paused?now:null;rigDuration=next.duration/Number($('speed').value);rigHeld=rig.at(next,1);
+ phase(q.outcome==='landed'?(n.family==='submission'?'Submission':'The finish'):'Finisher attempt');
+ return next.duration+100;
+}
 function officiateLine(l,now){
+ if(l.namedMoveCue){const delay=namedMovePresentation(l.namedMoveCue,now);if(delay)return delay;}
  if(l.finishCue&&l.finishCue.kind!=='submission_end'){
   const delay=bookedFinishClip(l.finishCue,now);if(delay)return delay;
  }
@@ -1153,7 +1190,7 @@ function lineFrame(l){
  const previousSignal=refSignal,stipDelay=botchDelay?null:stipulationLine(l,clock),cornerDelay=mode==='live'||mode==='entrance'?cornerLine(l):0,floorDelay=mode==='live'&&!botchDelay&&stipDelay===null?floorLine(l,clock):0,officialDelay=mode==='live'&&!botchDelay?(stipDelay??officiateLine(l,clock)):0;
  if(mode==='live'){
   const speed=Number($('speed').value);
-  if(namedFinishCue(l,M))queueCameraPulse(clock,Math.max(300,Math.min(850,850/speed)),1);
+  if(l.namedMoveCue?.outcome==='landed'||(!l.namedMoveCue&&namedFinishCue(l,M)))queueCameraPulse(clock,Math.max(300,Math.min(850,850/speed)),1);
   if(refSignal&&refSignal!==previousSignal){const sig=refSignal;
    if((sig.kind==='count'||sig.kind==='countEscape')&&sig.counts.includes(2)&&!sig.counts.includes(3)){
     const at=sig.at+sig.span*(sig.counts.indexOf(2)+.25)/sig.counts.length;queueCameraPulse(at,Math.max(260,650/speed),.9);
