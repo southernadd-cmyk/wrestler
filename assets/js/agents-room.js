@@ -2470,22 +2470,40 @@
   return sb-sa||a.localeCompare(b);
  };
  const DIRTY_NAME=/rake|bite|poke|hair.pull|referee|low.blow|faked.injury/;
- // Why a card is on the board, in one or two words the player can act on.
+ // Use the actual graph metadata rather than repeating the planner's internal
+ // selection reason. A counter preview is one authored possibility, not a promise.
+ function counterDetail(st,c,n){
+  const opening=c.reason==='counter_opening',counter=opening?A[c.action+'_rev']:n;
+  if(!counter?.reverse||opening&&counter.counterOf!==c.action)return null;
+  const line=counter.lines?.[0];if(!line)return null;
+  const attacker=opening?c.owner:other(c.owner),defender=other(attacker);
+  return 'Possible counter: '+line.replace(/\{A\}/g,()=>nameOf(st,attacker))
+   .replace(/\{D\}/g,()=>nameOf(st,defender)).replace(/[.!?]+$/,'');
+ }
+ const positionDetail=n=>n.requires==='top'?'From the top rope':n.requires==='corner'?'In the corner':
+  n.requires==='outside'?'At ringside':n.requires==='mat'?'On the mat':
+  n.family==='springboard'?'Springboard':n.zone==='outside'?'Ends at ringside':null;
  function cardReasons(st,c){
   const n=A[c.action],out=[];if(!n||!['w','f'].includes(c.owner))return out;
-  const o=who(st,c.owner),route=routeOf(st);
-  if(c.reason==='reversal_setup')out.push('Conditional counter');
-  if(c.reason==='route_setup')out.push('Finish preparation');
-  if(c.reason==='recovery_setup')out.push('Genuine recovery opportunity');
-  if(c.reason==='pace_setup')out.push('Pacing choice · actual stamina decides');
-  if(c.reason==='opposing_limb')out.push(n.part?'Works the '+(LIMB_WORDS[n.part]||n.part):'Wears them down');
-  if(c.reason==='counter_opening')out.push('Possible opening for a counter');
-  if(c.reason==='finish'||finishWork(st,route,c.owner,c.action))out.push(n.part?'Works the '+(LIMB_WORDS[n.part]||n.part):'Wears them down');
+  const o=who(st,c.owner),route=routeOf(st),theme=routeTheme(st,route);
+  const bodyWork=n.part?'Works the '+(LIMB_WORDS[n.part]||n.part):null;
+  if(c.reason==='reversal_setup'||c.reason==='counter_opening'){
+   const detail=counterDetail(st,c,n);if(detail)out.push(detail);
+  }
+  if(c.reason==='recovery_setup'||c.reason==='pace_setup'||c.reason==='route_setup'&&theme==='freshness'){
+   const effort=MX.GRAPH.costOf(c.action);
+   if(Number.isFinite(effort))out.push(effort<0?'Recovery opportunity':'Base stamina cost '+effort);
+  }
+  if(c.reason==='route_setup'&&theme!=='freshness'||c.reason==='variety'){
+   if(n.focus>0&&bodyWork)out.push(bodyWork);
+   const position=positionDetail(n);if(position)out.push(position);
+   if(!n.reverse&&n.family==='heel')out.push('Rule-breaking tactic');
+  }
+  if(c.reason==='opposing_limb'||c.reason==='finish'||finishWork(st,route,c.owner,c.action))
+   out.push(bodyWork||'Wears them down');
   if((D.PROFILES[o.id]?.signature||[]).includes(c.action))out.push('Signature move');
-  if(c.reason==='variety')out.push('Different look');
   if(c.reason==='soft')out.push('Least wear');
-  if(c.reason==='top')out.push('Best fit');
-  return out;
+  return [...new Set(out)];
  }
  // Read the called spots against the signed method, using actual graph metadata.
  // A compatible spot can help the build but cannot guarantee the physical condition.
