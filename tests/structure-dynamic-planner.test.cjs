@@ -303,6 +303,7 @@ for(let i=0;i<ids.length;i++)for(const lead of ['w','f'])for(const plan of plans
 // and the other must conserve or recover it through genuine graph actions.
 for(const [win,route,tired] of [[true,'outlasted','f'],[false,'outlasted','w'],[false,'exhausted_cover','w']]){
  const c=contract('finish-led-endurance-'+route+'-'+win,win);
+ if(route==='exhausted_cover')c.finish='lose_protected';
  const st=Room.begin(c,w,f,p,{structure:{id:'classic_american',lead:'w'},structurePlanning:true,finishLedPlanning:true});
  st.queue=[];Room.act(st,'plan_story');
  const choice=Room.options(st).find(o=>o.route===route);
