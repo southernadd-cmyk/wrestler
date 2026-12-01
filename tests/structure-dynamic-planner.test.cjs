@@ -299,6 +299,40 @@ for(let i=0;i<ids.length;i++)for(const lead of ['w','f'])for(const plan of plans
  assert.ok(rows.some(r=>r.cards.filter(x=>x.contribution>0).length>=2));
  for(const row of rows)assert.ok(row.cards.every(x=>x.id.endsWith('_open')||x.contribution===1));
 }
+// The booked winner, not the structure's lead, owns reversal preparation.
+// A losing player's knee is the target of the opponent's submission setup.
+for(const win of [true,false]){
+ const c=contract('finish-led-role-'+win,win),winner=win?'w':'f';
+ const st=Room.begin(c,w,f,p,{structure:{id:'dominant_ace',lead:win?'f':'w'},structurePlanning:true,finishLedPlanning:true});
+ st.queue=[];Room.act(st,'plan_story');
+ const route=win?'reversal_finisher':'finisher_reversed';
+ Room.act(st,Room.options(st).find(o=>o.route===route).id);
+ assert.equal(Room.view(st).finishPlan.preparation.performer,win?w.short:f.short);
+ for(const row of Room.view(st).board){
+  for(const card of row.cards.filter(x=>!x.id.endsWith('_open'))){
+   Room.act(st,card.id);
+   const b=st.structureBoard[row.slot],n=E.GRAPH.A[b.action];
+   assert.equal(card.performer,b.owner==='w'?w.short:f.short);
+   assert.equal(card.contribution,b.owner===winner&&n.reverse?1:0);
+  }
+ }
+ if(!win){
+  Room.act(st,Room.options(st).find(o=>o.route==='submission_defeat').id);
+  Room.act(st,'target_leg');
+  const metric=Room.view(st).finishPlan.preparation;
+  assert.equal(metric.performer,f.short);assert.equal(metric.victim,w.short);assert.equal(metric.target,'leg');
+  let credited=0;
+  for(const row of Room.view(st).board){
+   for(const card of row.cards.filter(x=>!x.id.endsWith('_open'))){
+    Room.act(st,card.id);
+    const b=st.structureBoard[row.slot],n=E.GRAPH.A[b.action];
+    if(card.contribution){assert.equal(b.owner,'f');assert.ok(!n.part||n.part==='leg');credited++;}
+    if(b.owner==='w'&&n.focus>0)assert.equal(n.part,'leg','no unrelated focused back work');
+   }
+  }
+  assert.ok(credited>0,'the opponent can plan the selected knee target');
+ }
+}
 // Endurance is a two-sided pacing plan: one wrestler must spend energy
 // and the other must conserve or recover it through genuine graph actions.
 for(const [win,route,tired] of [[true,'outlasted','f'],[false,'outlasted','w'],[false,'exhausted_cover','w']]){
