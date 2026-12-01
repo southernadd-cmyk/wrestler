@@ -1916,7 +1916,7 @@ const throwPolish={
  'coverage:pw_body_slam':{load:'Scoop and bend through the knees',release:'Tip body off the chest',bend:14,arc:.57},
  'coverage:pw_scoop_powerslam':{load:'Catch momentum low',release:'Follow body forward to canvas',bend:11,arc:.65},
  'coverage:pw_sidewalk':{load:'Set side waist base',release:'Lower horizontal carry into sit-out',bend:10,arc:.48},
- 'coverage:pw_uranage':{load:'Load under the arm',release:'Fall backwards with sideways lift',bend:9,arc:.64},
+ 'coverage:pw_uranage':{load:'Load under the arm',release:'Carry sideways lift into backward arc',bend:9,arc:.64},
  'coverage:pw_belly_bump':{load:'Compress before the hip pop',release:'Extend the long release throw',bend:15,arc:.40},
  'coverage:pw_pumphandle':{load:'Gather the leg into carry',release:'Turn the inverted load down',bend:13,arc:.57},
  'coverage:pw_side_slam':{load:'Brace under the side catch',release:'Continue the waist swing',bend:10,arc:.69},
