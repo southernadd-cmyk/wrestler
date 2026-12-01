@@ -1292,18 +1292,6 @@ function submissionDefenceFrames(n,source=null){
   return [q(.18,a,d,grip,'Maintain original hold: '+name),q(.40,towardA,towardD,grip,'Defender reaches for rope'),q(.66,backA,backD,grip,'Drag opponent back towards centre'),q(.85,endA,endD,grip,'Hold remains locked')];
  }
  const escapeDir=d.face||1,side=a.x<=d.x?1:-1,twistA=copy(a),twistD=copy(d);
- // A standing stretch does not require a gratuitous mat roll. Unwind
- // the trapped upper body, replant, release and step apart on the feet.
- if(standing){
-  const turnA=atPose(shift(a,-side*3,2),'grab'),turnD=atPose(shift(d,side*3,-3),'crouch');
-  turnA.angles[0]=12;turnD.angles[0]=24;turnD.angles[1]=-108;turnD.angles[2]=45;
-  const clearA=atPose(shift(turnA,-side*9,2),'sell'),clearD=atPose(shift(turnD,side*9,-3),'guard');
-  const endA=atPose(shift(clearA,-side*8,0),'guard'),endD=atPose(shift(clearD,side*8,0),'guard');
-  endA.face=side;endD.face=-side;
-  return [q(.18,a,d,grip,'Caught in '+name),q(.37,turnA,turnD,grip,id==='sm_octopus'?'Lower trapped leg and turn shoulders':'Unwind standing stretch'),
-   q(.55,clearA,clearD,'','Free trapped arm and step clear','d'),q(.72,clearA,clearD,'','Replant feet and regain balance','d'),
-   q(.88,endA,endD,'','Both back on feet','d')];
- }
  const profile=crab?'Turn hips under crab':crossed?'Uncross trapped legs':leg?'Rotate through leg grip':scissors?'Turn shoulder through leg trap':arm?'Roll trapped shoulder through':rear?'Peel grip and turn inwards':elevated?'Lower from elevated stretch':back?'Roll underneath pressure':'Roll through pressure';
  twistA.z=0;twistD.z=elevated?5:0;twistD.rot=(rear?-1:1)*escapeDir*(crossed?45:crab?25:arm?30:40);
  twistD.angles=twistD.angles.map((v,i)=>mix(v,P.sideDown[i],elevated?.55:.38));
@@ -1765,8 +1753,8 @@ function familyDefenceFrames(n){
  const guardA=r(-28,'guard'),guardD=r(28,'guard',-1);
  const line=n.lines?.[0]||'';
  if(kind==='standing-hold'){
-  if(/hip-tosses/.test(line))return [q(.17,r(-10,'waist',1),r(4,'crouch',1),'body','Abdominal stretch','a'),q(.40,r(-4,'grab',1),r(5,'lift',-1),'arm','Defender turns hips'),q(.64,r(1,'tuck',1,2,20,110),r(6,'crouch',-1,2),'arm','Hip toss out of stretch'),q(.79,r(-24,'flat',1,7),r(8,'guard',-1),'','Attacker lands'),q(.86,r(-23,'plantHand',1,7),r(18,'guard',-1),'','Defender steps clear of hip toss'),q(.94,r(-22,'guard',1,0),guardD,'','Release stretch')];
-  return [q(.19,r(-5,'grab',1),r(4,'sell',1),'upper-body','Octopus stretch','a'),q(.42,r(-8,'grab',1,0,8),r(5,'lift',1),'arm','Peel attacker off'),q(.60,r(-12,'tuck',1,3,3,35),r(8,'grab',-1),'','Unhook the raised leg'),q(.72,r(-22,'sell',1,3),r(10,'grab',-1),'','Break stretch'),q(.90,guardA,guardD,'','Both free')];
+  if(/hip-tosses/.test(line))return [q(.17,r(-10,'waist',1),r(4,'crouch',1),'body','Abdominal stretch','a'),q(.28,r(-8,'grab',1),r(4,'crouch',1,2),'upper-body','Defender lowers base under stretch','a'),q(.40,r(-4,'grab',1),r(5,'lift',-1),'arm','Defender turns hips'),q(.64,r(1,'tuck',1,2,20,110),r(6,'crouch',-1,2),'arm','Hip toss out of stretch'),q(.79,r(-24,'flat',1,7),r(8,'guard',-1),'','Attacker lands'),q(.86,r(-23,'plantHand',1,7),r(18,'guard',-1),'','Defender steps clear of hip toss'),q(.94,r(-22,'guard',1,0),guardD,'','Release stretch')];
+  return [q(.19,r(-5,'grab',1),r(4,'sell',1),'upper-body','Octopus stretch','a'),q(.42,r(-8,'grab',1,0,8),r(5,'lift',1),'arm','Peel attacker off'),q(.60,r(-12,'tuck',1,3,3,35),r(8,'grab',-1),'','Unhook the raised leg'),q(.72,r(-22,'sell',1,3),r(10,'grab',-1),'','Break stretch'),q(.81,r(-24,'crouch',1,3),r(19,'guard',-1),'','Replant feet and step clear'),q(.90,guardA,guardD,'','Both free')];
  }
  if(kind==='chain-escape')return chainDefenceFrames(n);
  if(kind==='comeback-cutoff')return comebackCutoffFrames(n);
