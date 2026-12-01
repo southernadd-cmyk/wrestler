@@ -3150,7 +3150,8 @@ function finisherChoreo(anim,worker,{submission=false,exhausted=false}={}){
  const perched=i>=0;
  if(i<0)i=old.findIndex(k=>k.t<Math.min(.3,firstImpact)&&free(k));
  const gesture=i>=0&&i<old.length-1;
- const index=gesture?i:Math.min(1,old.length-2),extra=gesture?beat.ms:Math.round(beat.ms*.55);
+ const beforeImpact=old.findIndex(k=>k.t>=firstImpact);
+ const index=gesture?i:Math.max(0,Math.min(1,old.length-2,beforeImpact<0?old.length-2:beforeImpact-1)),extra=gesture?beat.ms:Math.round(beat.ms*.55);
  const baseTime=old[index].t*D,tail=submission?0:exhausted?360:520,total=D+extra+tail;
  // Existing poses and all impact times stay in their original order.
  const shifted=t=>(t*D+(t>old[index].t?extra:0))/total;
