@@ -59,6 +59,8 @@
   T.style={w:o.tagPlan?.tags||'normal',f:'normal'};T.finisher=o.tagPlan?.finisher||null;
   // Chemistry, when the teams have it: 50 is neutral, so older checkpoints play as before.
   T.chem={w:Number.isFinite(a.chemistry)?a.chemistry:50,f:Number.isFinite(b.chemistry)?b.chemistry:50};
+  // A partner whose grievance has become a crisis may refuse the tag.
+  if(a.refusing||b.refusing)T.refuse={w:a.refusing||null,f:b.refusing||null};
   // Each member's own training preparation, and a stablemate in the team's corner.
   T.prep=o.preparations||{};T.corner=o.corner?.id?{...o.corner,announced:false,lift:0}:null;
   pairProfiles(T);
@@ -146,6 +148,12 @@
   if(T.approach){
    const a=T.approach,side=a.side,p=legal(T,side),q=partner(T,side),g=M.graph;
    if(a.from!==p.worker.id||a.to!==q.worker.id||p.location!=='corner')throw Error('The legal tag position was lost.');
+   if(T.refuse?.[side]===q.worker.id&&roll(T,'refuse:'+side)<.5){
+    rest(T,3);M.t+=3;p.location='ring';T.requests[side]=null;T.approach=null;
+    const e=receipt(T,'tag_refused',{side,from:p.worker.id,to:q.worker.id});
+    return frame(T,'tag_refused',[{t:E.fmt(M.t),kind:'bad',big:true,who:'pbp',text:p.worker.short+' reaches for the tag. '+q.worker.short+' turns away from the hand!'},
+     {t:E.fmt(M.t),kind:'story',who:'colour',text:'You do not see that very often. Something is wrong in that team.'}],[e]);
+   }
    rest(T,4);M.t+=4;remember(T,'w');remember(T,'f');
    p.tagsOut++;p.location='apron';q.tagsIn++;q.enteredAt=M.t;q.location='ring';q.stint={damage:q.graph.damage||0,stamina:q.stamina};
    // A hot tag with the advantage: both partners can hit one tandem move on a

@@ -96,7 +96,9 @@
   if(x.fallen){const t=x.mate(x.fallen);if(soured(x,t)&&hash(x.key+'|betray')<.35){line(x.short(t)+' looks down at '+x.short(x.fallen)+' for a long second.');genuineTurn(s,st,x,t,x.fallen);G.save();return st;}}
   G.save();return st;
  }
- const soured=(x,turner)=>bondOf(turner,x.mate(turner))<=-40&&(G.W(turner).ego||0)>=70;
+ const soured=(x,turner)=>bondOf(turner,x.mate(turner))<=-40&&(G.W(turner).ego||0)>=70||
+  // A grievance left to become a crisis, with trust gone, can end the team too.
+  root.OfficeTagGrievances?.refusing?.(G.S,x.c.a)===turner&&(root.OfficeTagTeams?.get?.(G.S,x.c.a)?.trust?.[turner]??100)<=20;
 
  function choose(s,cid,id){
   const st=state(s)?.[cid];if(!st||st.stage!=='choose'||!options(s,st).some(o=>o.id===id))return false;
