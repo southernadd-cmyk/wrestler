@@ -412,3 +412,17 @@ for(const kind of ['leveragePin','leverageHold','footBreak'])for(const face of [
   for(const u of [0,.24,.4,.52,.66,.81,1]){const f=rig.at(a,u);assert.ok([f.a,f.d].every(p=>[p.x,p.y,p.z,p.rot,...p.angles].every(Number.isFinite)),id+' finite poses');}
  }
 }
+
+// MA8: expanded rotating flights have a release phase without changing
+// collision count, support keys or the defender's recorded destination.
+{
+ const A=vm.runInContext('window.OfficeMatch.GRAPH.A',context);
+ for(const id of ['ar_frog','ar_moonsault','ar_shooting_star','ar_swanton','ar_450','sb_moonsault','sb_dropkick','dv_suicide','dv_plancha','dv_asai','dv_cannonball']){
+  const a=rig.build(null,A[id]);assert.ok(a.seq.every((k,i)=>!i||k.t>a.seq[i-1].t),id+' ordered flight keys');
+  assert.ok(a.seq.some(k=>k.a.z>8),id+' real airborne phase');
+  const cues=rig.impactCues(a,A[id],{});assert.ok(cues.some(c=>c.kind==='landing'&&c.victim==='d'),id+' landed recipient cue');
+  for(const u of [0,.29,.43,.56,.65,.73,.84,.9,1]){const f=rig.at(a,u);assert.ok([f.a,f.d].every(p=>[p.x,p.y,p.z,p.rot,...p.angles].every(Number.isFinite)),id+' finite flight');}
+ }
+ const moon=rig.build(null,A.ar_moonsault);assert.ok(moon.seq.some(k=>k.stage==='Open out of rotation before descent'));
+ const dive=rig.build(null,A.dv_plancha);assert.ok(dive.seq.some(k=>k.stage==='Push off into flight'));assert.ok(dive.seq.some(k=>k.stage==='Extend toward ringside opponent'));
+}
