@@ -1156,7 +1156,7 @@ function strikeDefenceFrames(n){
  const turn=R(-7,spin?5:1,0,low?'crouch':'sell',-1,spin?25:0);
  const turnD=R(9,2,0,'wrist',-1);
  const returnA=R(-8,1,0,'sell',1),returnD=R(7,2,0,'elbow',-1);
- return [...prep,intercepted,q(.58,airborne?recover:turn,turnD,'','Turn attacker off line'),q(.72,returnA,returnD,'strike','Defender returns forearm','d','forearm'),q(.89,R(-29,3,0,'sell'),outD,'','Attacker recoils; defender in control')];
+ return [...prep,intercepted,...(id==='st_ripcord'?[q(.50,copy(incoming),copy(catchD),'','Free wrist before turning')]:[]),q(.58,airborne?recover:turn,turnD,'','Turn attacker off line'),q(.72,returnA,returnD,'strike','Defender returns forearm','d','forearm'),q(.89,R(-29,3,0,'sell'),outD,'','Attacker recoils; defender in control')];
 }
 // Preserve the move-specific grip and interrupted loading motion, not
 // the successful throw. The narrated counter comes from the defender.
@@ -1735,8 +1735,10 @@ function heelReversalFrames(n){
    [[22,'sell',1,-9],[1,'elbow',1,-11],'forearm','Forearm to back of head'],
    [[42,'sell',-1,-5],[-3,'guard',1,-9],'','Strut interrupted']]
  }[id];if(!e)throw Error('Unknown heel reversal '+id);
- return e.map(([a,d,c,label],i)=>q([.16,.36,.50,.67,.91][i],r(a),r(d),i===3?'strike':c,
+ const seq=e.map(([a,d,c,label],i)=>q([.16,.36,.50,.67,.91][i],r(a),r(d),i===3?'strike':c,
   i===0&&!['hl_rope_leverage','hl_distraction_apron'].includes(id)?'Attempt '+name+' — '+label:label,i===0?'a':'d',i===3?c:undefined));
+ if(id==='hl_fake_injury')seq.splice(4,0,q(.74,r([-8,'sell']),r([7,'kick',-1]),'','Retract kick before separation'));
+ return seq;
 }
 // Each interrupted comeback has its own wind-up, interception and fall.
 // Keep the actual counter knee and avoid showing a successful initial attack.
@@ -2152,7 +2154,7 @@ function coreBase(clip,grip){
  case'takedown':case'rana':return[gripFrame,F(.5,R(-8,1,0,clip==='rana'?'tuck':'crouch'),R(5,2,clip==='takedown'?5:15,'fall',-1,clip==='rana'?100:30),g,'Off balance'),F(.78,R(-13,5,0,'kneel'),flat,'','Mat landing')];
  case'snap':case'vertical':case'delayed':case'german':case'germanRelease':case'fisherman':return suplex(clip);
  case'belly':return throws(clip);
- case'bomb':return[gripFrame,F(.39,R(-9,0,0,'crouch'),R(2,2,8,'inverted',-1),'front-facelock','Load between legs'),F(.59,R(-6,0,0,'lift'),R(1,2,28,'seated',-1),'leg','Lift to shoulders'),F(.70,R(-6,1,0,'crouch'),R(6,4,14,'fall',-1,24),'leg','Drive opponent downward'),F(.77,R(-6,4,0,'crouch'),R(11,7,0,'flat',-1),'','Powerbomb landing'),F(.91,R(-9,3,0,'guard'),R(11,7,0,'flat',-1),'','Stand above opponent')];
+ case'bomb':return[gripFrame,F(.39,R(-9,0,0,'crouch'),R(2,2,8,'inverted',-1),'front-facelock','Load between legs'),F(.47,R(-8,0,0,'carry'),R(0,2,17,'tuck',-1),'','Transfer grip to legs'),F(.59,R(-6,0,0,'lift'),R(1,2,28,'seated',-1),'leg','Lift to shoulders'),F(.70,R(-6,1,0,'crouch'),R(6,4,14,'fall',-1,24),'leg','Drive opponent downward'),F(.77,R(-6,4,0,'crouch'),R(11,7,0,'flat',-1),'','Powerbomb landing'),F(.91,R(-9,3,0,'guard'),R(11,7,0,'flat',-1),'','Stand above opponent')];
  case'press':case'militaryPress':return[F(.18,R(-12,0,0,'grab'),R(7,2,0,'guard',-1),'upper-body','Secure standing grip'),F(.36,R(-8,0,0,'crouch'),R(0,1,9,'tuck',-1),'upper-body','Gather and lift'),F(.52,R(-6,0,0,'lift'),R(0,1,25,'flat',-1),'body','Raise to shoulder height'),F(.66,R(-6,0,0,'overhead'),R(-1,1,39,'flat',-1),'body','Extend arms overhead'),F(.78,R(-10,0,0,'spread'),R(11,4,20,'flat',-1),'','Release to the side'),F(.90,R(-14,0,0,'guard'),R(24,7,0,'flat',-1),'','Back-first press drop landing')];
  case'gorillaPress':return[F(.16,R(-13,0,0,'crouch'),R(7,2,0,'crouch',-1),'upper-body','Scoop from a lower stance'),F(.34,R(-7,0,0,'carry'),R(1,2,23,'prone',-1),'body','Carry horizontally across chest'),F(.51,R(-5,0,0,'overhead'),R(-1,0,39,'prone',-1),'body','Press face-down at arm length'),F(.66,R(0,1,0,'overhead'),R(4,1,39,'prone',-1),'body','Display held overhead'),F(.78,R(3,1,0,'grab'),R(18,4,19,'prone',-1),'','Push forward and release'),F(.89,R(0,2,0,'crouch'),R(32,7,0,'prone',-1),'','Face-first press slam landing'),F(.95,R(-3,1,0,'spread'),R(32,7,0,'prone',-1),'','Stand over opponent')];
  case'piledriver':return[gripFrame,F(.43,R(-8,0,0,'crouch'),R(0,2,15,'inverted',-1),'rear-waist','Invert'),F(.65,R(-7,0,0,'seated'),R(2,2,4,'inverted',-1),'rear-waist','Drop'),F(.84,R(-8,4,0,'seated'),flat,'','Reaction')];
