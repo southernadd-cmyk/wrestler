@@ -436,8 +436,10 @@ const Graph=(function makeGraph(){
   // v2.6 saved bouts do not have graph state. Resume at the correct
   // narrative stage instead of replaying the opening halfway through.
   const current=M.t<=0?'opening':frac<.2?'chain':frac<.33?'shine':frac<.62?'control':frac<.77?'comeback':'escalation';
+  const sheet=M.o.sheet,focus={arm:'shoulder',leg:'left knee',back:'lower back',ribs:'ribs'}[sheet?.finishTarget];
+  const agreedOpponentTarget=sheet?.signed&&sheet.finishRoute==='limb_finish'?focus:null;
   const g={v:1,arc:current,age:0,node:null,visit:{[current]:1},history:[current],events:[],transitions:0,steps:0,lastTags:[],consecutive:0,target:p.target,
-   targets:{w:p.target,f:M.w.style==='Technical'?'shoulder':M.w.style==='Spectacle'?'left knee':M.w.style==='Brawl'?'ribs':'lower back'},
+   targets:{w:p.target,f:agreedOpponentTarget||(M.w.style==='Technical'?'shoulder':M.w.style==='Spectacle'?'left knee':M.w.style==='Brawl'?'ribs':'lower back')},
    damage:{w:p.focusHits||0,f:0},nearfallCount:0,started:M.t>0,migrated:M.t>0,pattern:M.planId,texture:matchTexture(M),
    aerialAttempts:[],aerialAttemptSerial:0,pendingAerial:null,
    grappleAttempts:[],grappleAttemptSerial:0,pendingGrapple:null,
