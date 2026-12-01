@@ -2955,12 +2955,19 @@ function aerialFlightDetail(id,seq,launchLabel,peakLabel,descentLabel){
  // Open out of the tuck before a rotating dive finishes its turn. The
  // extra key follows the same arc and never introduces another landing.
  const spin=flightSpecs[id]?.[1]||0;
- if(Math.abs(spin)>=160){
-  const u=.58,at=mix(peak.t,end.t,u),a=interp(peak.a,end.a,u);
-  a.angles=P[poses[2]].slice();a.z=mix(peak.a.z,end.a.z,u);
-  seq.splice(i+1,0,{...peak,t:at,a,d:interp(peak.d,end.d,u),stage:'Open out of rotation before descent'});
- }
- return seq;
+ if(id==='ar_frog'){
+   // Keep the compact fold at the apex, then visibly extend into the splash.
+   const u=.52,a=interp(peak.a,end.a,u);
+   a.angles=P.frogExtend.slice();
+   seq.splice(i+1,0,{...peak,t:mix(peak.t,end.t,u),a,d:interp(peak.d,end.d,u),stage:'Extend from frog fold into splash'});
+  }else if(Math.abs(spin)>=160){
+   // A moonsault opens earlier; a 450 holds its tuck longer.
+   const u=id==='ar_moonsault'?.39:id==='ar_450'?.76:.58,at=mix(peak.t,end.t,u),a=interp(peak.a,end.a,u);
+   a.angles=P[poses[2]].slice();a.z=mix(peak.a.z,end.a.z,u);
+   const stage=id==='ar_moonsault'?'Open early from backward rotation':id==='ar_450'?'Hold tuck longer before opening':'Open out of rotation before descent';
+   seq.splice(i+1,0,{...peak,t:at,a,d:interp(peak.d,end.d,u),stage});
+  }
+  return seq;
 }
 function topChoreo(anim,event=null,lead=anim.lead){
  const n=anim.to;if(!n||anim.officiating)return anim;
