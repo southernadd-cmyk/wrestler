@@ -16,7 +16,8 @@
   const offers=B.offers(s,id);
   const now=(s.season-1)*16+s.week;
   const terms=x=>'Booked finish: '+esc(D.FINISHES[x.finish]?.name||x.finish)+(x.title?' · Tag title match':'')+(x.tag&&!x.title?' · '+esc(x.tag):'');
-  const signed=fixtures.map(c=>'<article class="tt-date"><b>'+esc(c.aName)+' v '+esc(c.bName)+'</b><span>'+esc(D.PROMOS.find(p=>p.id===c.pid)?.name)+' · '+period(c.week)+' · '+esc(D.SLOTS[c.slot]?.name||c.slot)+' · '+c.minutes+' min · '+money(c.purse)+' for the team</span><span>'+terms(c)+'</span><div class="tt-actions">'+(c.week===now?'<button class="btn go" data-go="tagmatch" data-id="'+esc(c.id)+'">'+(s.tagBookings.active?.cid===c.id?'Resume tag match':'Play tag match')+'</button>':'<span>Signed for '+esc(period(c.week))+'</span>')+(!s.tagBookings.active||s.tagBookings.active.cid!==c.id?'<button class="btn" data-tag-cancel="'+esc(c.id)+'">Withdraw (−6 trust)</button>':'')+'</div></article>').join('');
+  const after=(root.OfficeTagAfter?.waiting(s)||[]).filter(c=>c.a===id).map(c=>'<article class="tt-date"><b>'+esc(c.aName)+' v '+esc(c.bName)+'</b><span>The match is over. The crowd is still watching.</span><div class="tt-actions"><button class="btn go" data-go="tagmatch" data-id="'+esc(c.id)+'">After the bell</button></div></article>').join('');
+  const signed=after+fixtures.map(c=>'<article class="tt-date"><b>'+esc(c.aName)+' v '+esc(c.bName)+'</b><span>'+esc(D.PROMOS.find(p=>p.id===c.pid)?.name)+' · '+period(c.week)+' · '+esc(D.SLOTS[c.slot]?.name||c.slot)+' · '+c.minutes+' min · '+money(c.purse)+' for the team</span><span>'+terms(c)+'</span><div class="tt-actions">'+(c.week===now?'<button class="btn go" data-go="tagmatch" data-id="'+esc(c.id)+'">'+(s.tagBookings.active?.cid===c.id?'Resume tag match':'Play tag match')+'</button>':'<span>Signed for '+esc(period(c.week))+'</span>')+(!s.tagBookings.active||s.tagBookings.active.cid!==c.id?'<button class="btn" data-tag-cancel="'+esc(c.id)+'">Withdraw (−6 trust)</button>':'')+'</div></article>').join('');
   return '<section class="tt-dates"><h4>Tag bookings</h4>'+signed+(offers.length?offers.map(o=>'<article class="tt-date"><b>'+esc(D.PROMOS.find(p=>p.id===o.pid).name)+' · '+period(o.week)+'</b><span>v '+esc(o.bName)+' · '+esc(D.SLOTS[o.slot]?.name||o.slot)+' · '+o.minutes+' min · '+money(o.purse)+' for the team</span><span>'+terms(o)+'</span><span class="tt-read">'+(o.expiresAbs<=now?'Reply this week.':'Reply by '+esc(period(o.expiresAbs))+'.')+'</span><button class="btn" data-tag-book="'+esc(o.key)+'">Accept tag booking</button></article>').join(''):!fixtures.length?'<p class="tt-read">No tag offers at the moment. Promoters make offers in the weekly round; both partners need to be fit and free on the date.</p>':'')+'</section>';
  }
  function dispose(){
@@ -50,12 +51,14 @@
    '<fieldset><legend>'+(P.winning?'Who scores the winning fall':'Who takes the fall')+'</legend>'+radio('finisher','','No preference','Whoever is legal at the end.',!d.finisher)+
     c.aMembers.map(m=>radio('finisher',m,G.W(m)?.name||m,'',d.finisher===m)).join('')+'</fieldset>'+
    '<fieldset><legend>Who talks</legend>'+c.aMembers.map(m=>radio('speaker',m,G.W(m)?.name||m,'Microphone '+(G.W(m)?.mic??'–'),(d.speaker||root.OfficeTagPromo?.speakers(c).ours)===m)).join('')+'</fieldset>'+
+   (root.OfficeTagAfter?'<fieldset><legend>After the bell</legend>'+radio('turn','','Stay a team','No turn is booked.',!d.turn)+
+    c.aMembers.map(m=>{const v=c.aMembers.find(x=>x!==m);return radio('turn',m,(G.W(m)?.short||m)+' turns on '+(G.W(v)?.short||v),'A booked break-up: the team splits after the match. Both must agree.',d.turn===m);}).join('')+'</fieldset>':'')+
    '<fieldset><legend>In the corner</legend>'+radio('corner','','Nobody','The team walks out alone.',!d.corner)+
     P.corners.map(x=>radio('corner',x.id,x.name,x.refuse||(x.heat>=70?'Popular: the crowd will notice.':'Cheers them on. Nothing illegal.'),d.corner===x.id,!!x.refuse)).join('')+'</fieldset>'+
-   (against.length?'<div class="tt-objections" role="alert"><h3>Objections</h3><ul>'+against.map(x=>'<li>'+esc(x.reason)+'</li>').join('')+'</ul><p class="dim">Insisting costs each of them 4 morale, and they work the match resentful.</p>'+
+   (against.length?'<div class="tt-objections" role="alert"><h3>Objections</h3><ul>'+against.map(x=>'<li>'+esc(x.reason)+'</li>').join('')+'</ul><p class="dim">Insisting costs each of them 4 morale, and they work the match resentful.'+(against.some(x=>x.firm)?' A refused turn cannot be insisted on: insisting drops it.':'')+'</p>'+
     '<button type="button" class="btn" data-tt-plan="insist">Insist</button> <button type="button" class="btn" data-tt-plan="change">Change the plan</button></div>':'')+
    '<div class="row" style="margin-top:10px"><button type="submit" class="btn go">Agree the plan</button> <button type="button" class="btn" data-go="tagteams">Back</button></div></form></section></div>';
-  const read=()=>{const f=new FormData($('tt-plan'));return {game:f.get('game'),leash:f.get('leash'),talk:f.get('talk'),starter:f.get('starter'),tags:f.get('tags'),finisher:f.get('finisher')||null,corner:f.get('corner')||null,speaker:f.get('speaker')||null};};
+  const read=()=>{const f=new FormData($('tt-plan'));return {game:f.get('game'),leash:f.get('leash'),talk:f.get('talk'),starter:f.get('starter'),tags:f.get('tags'),finisher:f.get('finisher')||null,corner:f.get('corner')||null,speaker:f.get('speaker')||null,turn:f.get('turn')||null};};
   const agree=insist=>{const r=B.plan(G.S,id,read(),{insist});if(r.error){toast(r.error);return;}if(r.objections)return renderPlan(id,r.plan,r.objections);mount(id);};
   $('tt-plan').onsubmit=e=>{e.preventDefault();agree(false);};
   for(const b of document.querySelectorAll('[data-tt-plan]'))b.onclick=()=>b.dataset.ttPlan==='insist'?agree(true):renderPlan(id,read(),[]);
@@ -83,11 +86,24 @@
   if($('tt-promo-done'))$('tt-promo-done').onclick=()=>{B.promoDone(G.S,id,TP.result(st));mount(id);};
   if($('tt-promo-skip'))$('tt-promo-skip').onclick=()=>{B.promoDone(G.S,id,null);mount(id);};
  }
+ // After the bell: one call for your team, or a turn that has already decided it.
+ function renderAfter(id,host=null){
+  const TA=root.OfficeTagAfter,c=G.S.tagBookings?.fixtures.find(c=>c.id===id);if(!TA||!c)return;
+  const st=TA.begin(G.S,id),v=st&&TA.view(G.S,id);if(!v)return;
+  const html='<h3>'+esc(v.title)+'</h3><ol class="tt-transcript">'+v.log.map(l=>'<li>'+esc(l)+'</li>').join('')+'</ol>'+
+   (v.stage==='choose'?'<p class="tt-read"><b>'+esc(v.ask)+'</b></p><div class="tt-choices">'+v.options.map(o=>'<button class="btn choice" data-tt-after="'+esc(o.id)+'"><b>'+esc(o.label)+'</b><span>'+esc(o.hint)+'</span><small>'+esc(o.tags.join(' · '))+'</small></button>').join('')+'</div>':
+    (v.cons.length?'<ul class="tag-consequences">'+v.cons.map(l=>'<li class="'+(l.tone>0?'up':l.tone<0?'down':'')+'">'+esc(l.text)+'</li>').join('')+'</ul>':'')+'<button class="btn go" data-go="tagteams">Return to tag teams</button>');
+  const el=host||$('view');
+  el.innerHTML=host?html:'<div class="screen s-full"><section class="win tt-after"><h2 class="tbar">After the bell · '+esc(c.aName)+' v '+esc(c.bName)+'</h2>'+html+'</section></div>';
+  for(const b of el.querySelectorAll('[data-tt-after]'))b.onclick=()=>{if(TA.choose(G.S,id,b.dataset.ttAfter)){root.OfficeUI?.refreshChrome?.();renderAfter(id,host);}};
+  el.querySelector('[data-tt-after]')?.focus({preventScroll:true});
+ }
  const toast=m=>{const t=document.querySelector('#toast');if(t){t.textContent=m;t.hidden=false;}};
  function mount(id){
   dispose();let T;
   // No match is built until the team has agreed a plan.
   const fixture=G.S.tagBookings?.fixtures.find(c=>c.id===id);
+  if(fixture?.status==='complete'&&root.OfficeTagAfter){renderAfter(id);return;}
   if(fixture&&!fixture.plan&&G.S.tagBookings?.active?.cid!==id&&!(G.pending().length)){renderPlan(id);return;}
   if(fixture&&fixture.plan&&!fixture.promo&&G.S.tagBookings?.active?.cid!==id&&!(G.pending().length)&&root.OfficeTagPromo){renderPromo(id);return;}
   if(G.pending().length&&!G.S.tagBookings?.active){$('view').innerHTML='<div class="screen s-full"><section class="win"><h2>Before match night</h2><p>Reply to the outstanding inbox decisions before starting your tag match.</p><button class="btn go" data-go="inbox">Review inbox</button></section></div>';return;}
@@ -233,7 +249,8 @@
  function complete(){
   const s=session;if(!s||s.settled)return;
   try{const settled=G.atomicSettlement(()=>B.settle(G.S,s.id));s.settled=true;s.paused=true;s.clip=null;s.audio.bell(true);if(s.T.final.winnerSide)s.audio.victory(s.T.final.winnerSide);
-   const r=settled.result;$('tag-result').hidden=false;$('tag-result').innerHTML='<h3>Full time · '+r.stars+' stars</h3><p>'+esc(r.winner?(r.winner===r.a?r.aName:r.bName)+' win by '+r.finish:'No contest')+(r.titleChanged?' · New tag champions':'')+'.</p><p>Team purse paid: <b>'+money(r.purse)+'</b></p>'+planNote(settled)+consequences(settled)+'<button class="btn go" data-go="tagteams">Return to tag teams</button><button class="btn" data-go="tagpyramid" data-id="'+r.pid+'">View tag pyramid</button>';
+   const r=settled.result;$('tag-result').hidden=false;$('tag-result').innerHTML='<h3>Full time · '+r.stars+' stars</h3><p>'+esc(r.winner?(r.winner===r.a?r.aName:r.bName)+' win by '+r.finish:'No contest')+(r.titleChanged?' · New tag champions':'')+'.</p><p>Team purse paid: <b>'+money(r.purse)+'</b></p>'+planNote(settled)+consequences(settled)+(root.OfficeTagAfter?'<button class="btn go" id="tag-after">After the bell</button>':'')+'<button class="btn'+(root.OfficeTagAfter?'':' go')+'" data-go="tagteams">Return to tag teams</button><button class="btn" data-go="tagpyramid" data-id="'+r.pid+'">View tag pyramid</button>';
+   if($('tag-after'))$('tag-after').onclick=()=>renderAfter(s.id,$('tag-result'));
    $('tag-save').textContent=G.saveStatus().ok?'Result saved':'Save failed — export your career before closing this page.';
    $('tag-phase').textContent='Full time';$('tag-decision').replaceChildren();root.OfficeUI.refreshChrome();controls();drawOnce();
   }catch(error){s.paused=true;$('tag-decision').innerHTML='<p role="alert">'+esc(error.message)+' The result has not been paid. Return to the tag screen and resume to retry.</p>';controls();}
@@ -327,6 +344,7 @@
    s.clip=null;s.queue=[];s.held=null;s.previous=null;const until=performance.now()+12;let n=0;
    while(!s.T.done&&!s.T.M.decision&&performance.now()<until&&n++<35)E.next(s.T);
    save();renderLog();s.displayLegal={...s.T.legal};controls();
+   $('tag-caption').textContent=s.T.log.at(-1)?.text||'';
    if(s.T.M.decision){decision();drawOnce();return;}
    if(s.T.done){s.seek=false;complete();return;}
    wake();return;

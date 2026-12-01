@@ -5,3 +5,5 @@
 
 .tt-tag-results{margin:12px 0}.tt-tag-report{list-style:none;padding:8px;max-height:260px;overflow:auto;background:var(--paper);color:var(--ink)}.tt-tag-report li{padding:3px 0;line-height:1.3}.tt-tag-results summary{cursor:pointer;padding:5px 0}
 .tag-views{display:flex;gap:6px;padding:0 8px 4px}.tag-commentary li.crowd{color:#1d6b76}.tag-commentary li.bad,.tag-commentary li.alert{color:#9b2f25}.tag-commentary li.big,.tag-commentary li.result{font-weight:bold}.tag-commentary b.spk{color:#17245c}.tag-commentary li.v-colour b.spk{color:#a3304e}.tag-commentary li.v-colour:not(.big):not(.crowd){font-style:italic}.tag-empty{opacity:.7}
+.tt-after .tt-transcript,#tag-result .tt-transcript{list-style:none;padding:0;margin:6px 0}.tt-after .tt-transcript li,#tag-result .tt-transcript li{padding:4px 0;line-height:1.3}.tt-choices .choice small{display:block;font-weight:normal;opacity:.85;margin-top:2px}
+.tt-after{padding-bottom:12px}.tt-after>:not(.tbar){margin-left:12px;margin-right:12px}

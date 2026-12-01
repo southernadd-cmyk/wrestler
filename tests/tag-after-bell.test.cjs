@@ -1,0 +1,145 @@
+'use strict';
+// Phase E2: after the bell, for tag teams. One call for your team from what happened in the
+// match; an agreed turn and a genuine betrayal leave different consequences; every scene
+// settles once and survives a reload.
+const assert=require('node:assert/strict');
+const {engine,check}=require('./_world.cjs');
+const json=x=>JSON.parse(JSON.stringify(x));
+const PLAN={game:'story',leash:'script',talk:'none',tags:'normal'};
+function booked(seed,{finish=null,setup=null,plan={}}={}){
+ const {root:r}=engine(seed,null,{features:{tagTeams:true}});const G=r.OfficeGame,B=r.OfficeTagBookings;G.fresh();G.S.cash=100000;
+ assert.equal(G.sign('kit'),null);assert.equal(G.sign('sol'),null);
+ const t=r.OfficeTagTeams.create(G.S,'kit','sol','Our Pair').team;
+ let o=null;for(let i=0;i<10&&!o;i++){B.makeOffers(G.S,G.rand,{only:t.id});o=B.offers(G.S,t.id)[0];}
+ const c=B.book(G.S,o.key).booking;while(G.abs()<c.week)G.endWeek();
+ if(!B.pending(G.S).some(x=>x.id===c.id))return null;
+ if(finish){c.finish=finish;c.winner=r.OfficeData.FINISHES[finish].win?c.a:c.b;}
+ setup?.(r,G,c);
+ const p=B.plan(G.S,c.id,{...PLAN,starter:c.aMembers[0],...plan});
+ B.promoDone(G.S,c.id,null);
+ return {r,G,B,TA:r.OfficeTagAfter,t,c,planned:p};
+}
+function play(b){
+ const {r,G,B,c}=b,T=B.start(G.S,c.id);let n=0;
+ while(!T.done&&n++<2500){r.OfficeTagMatch.next(T);if(T.M.decision)r.OfficeTagMatch.resolve(T,T.M.decision.options[0].id);}
+ G.atomicSettlement(()=>B.settle(G.S,c.id));
+ return G.S.tagCircuit.results.find(x=>x.id===c.id);
+}
+const bondOf=(r,a,b)=>r.OfficeBonds.score(a,b);
+
+// The switch keeps it out of the live game.
+{
+ const {root:r}=engine(43);assert.equal(r.OfficeTagAfter,undefined,'no tag after-bell with tag teams off');
+}
+
+// The options follow the result, and each call settles once with its own consequences.
+{
+ const seen={win:new Set(),loss:new Set()};let credited=0,protectedN=0,blamed=0,walked=0,stares=0,jumps=0;
+ const want=['celebrate','credit','staredown','protect','blame','beatdown'];
+ for(let seed=1;seed<=36;seed++){
+  const finish=seed%2?'win_clean':'lose_clean',b=booked(seed,{finish});if(!b)continue;
+  const {r,G,TA,c}=b,res=play(b);
+  const st=TA.begin(G.S,c.id);assert.ok(st,'a scene for a finished tag match');
+  if(st.stage==='done')continue; // a partnership ended on its own
+  const opts=TA.options(G.S,st).map(o=>o.id),kind=res.winner===c.a?'win':res.winner?'loss':null;
+  if(!kind)continue;
+  opts.forEach(id=>seen[kind].add(id));
+  if(kind==='win')assert.ok(!opts.includes('protect')&&!opts.includes('blame'),'no protecting or blaming after a win');
+  else assert.ok(!opts.includes('celebrate')&&!opts.includes('credit'),'no lap of honour after a loss');
+  for(const o of TA.options(G.S,st))assert.ok(o.tags.length&&o.label&&o.hint,'every option says what it can lead to');
+  // Reload before the call: the same scene comes back, unchanged.
+  const before=json(st);G.save();G.load();assert.deepEqual(json(TA.state(G.S)[c.id]),before,'the scene survives a reload');
+  const pick=want[(seed>>1)%want.length],id=opts.includes(pick)?pick:opts[0];
+  const [a,z]=c.aMembers,bond0=bondOf(r,a,z),fallen=res.loser,mate=c.aMembers.find(m=>m!==fallen),scorer=res.scorer,morale=Object.fromEntries(c.aMembers.map(m=>[m,G.W(m).morale]));
+  const feud0=G.S.feuds[c.a+':'+c.b]?.heat||0,cash0=G.S.cash;
+  assert.ok(TA.choose(G.S,c.id,id),'the call is accepted: '+id);
+  assert.equal(TA.choose(G.S,c.id,id),false,'and made once');
+  const v=TA.view(G.S,c.id),d=bondOf(r,a,z)-bond0;
+  assert.equal(v.stage,'done');assert.ok(v.cons.length||id==='none','the call reports its consequences');
+  if(id==='credit'){assert.ok(d===8||d===10,'credit moves the partners’ bond');assert.equal(G.W(c.aMembers.find(m=>m!==scorer)).morale,Math.min(100,morale[c.aMembers.find(m=>m!==scorer)]+4));credited++;}
+  if(id==='protect'){assert.ok(d===8||d===12,'protecting moves the bond up');assert.ok(G.W(fallen).morale>morale[fallen]||morale[fallen]>=97,'and lifts the fallen partner');protectedN++;}
+  if(id==='blame'){assert.ok(d<=-10,'blame moves the bond down');assert.ok(G.W(fallen).morale<morale[fallen]||morale[fallen]<=5,'and the fallen partner feels it');blamed++;if(v.log.some(l=>/walk out/.test(l)))walked++;}
+  if(id==='staredown'){assert.ok(G.S.feuds[c.a+':'+c.b].heat>feud0||feud0>=96,'a stare-down moves the team feud');stares++;}
+  if(id==='beatdown'){assert.ok(G.S.feuds[c.a+':'+c.b].heat>feud0||feud0>=88,'an attack moves the team feud');if(G.S.cash<cash0)assert.equal(cash0-G.S.cash,200,'an unagreed attack is fined');jumps++;}
+  // Reload after the call: nothing repeats.
+  const after=json(G.S);G.save();G.load();assert.equal(TA.begin(G.S,c.id).stage,'done');
+  assert.equal(bondOf(r,a,z),after.bonds?.pairs?.[[a,z].sort().join('|')]?.score||0,'a reload never repeats the consequences');
+  assert.deepEqual(check(r,G.S,'after the bell '+seed),[]);
+ }
+ for(const id of ['celebrate','staredown'])assert.ok(seen.win.has(id),'win option offered: '+id);
+ for(const id of ['beatdown','staredown'])assert.ok(seen.loss.has(id),'loss option offered: '+id);
+ assert.ok(credited+protectedN+blamed+stares+jumps>=6,'the calls were exercised');
+ console.log('PASS tag after-bell calls: credit '+credited+', protect '+protectedN+', blame '+blamed+' ('+walked+' walk-outs), stare-down '+stares+', attack '+jumps+'; once each, reload-safe');
+}
+
+// An agreed turn: both must consent; the team splits and the relationship stays professional.
+{
+ // A partner with a big ego refuses to be left lying, and insisting drops the turn instead of forcing it.
+ const refuse=booked(43,{setup:(r,G,c)=>{const v=G.W(c.aMembers[1]);v.ego=82;v.heat=0;v.mic=0;}});
+ const c0=refuse.c;
+ const p0=refuse.B.plan(refuse.G.S,c0.id,{...PLAN,starter:c0.aMembers[0],turn:c0.aMembers[0]});
+ assert.ok(p0.objections?.some(x=>x.kind==='turn'&&x.firm),'the partner refuses the turn');assert.ok(p0.objections.every(x=>x.firm),'and nothing else is objected to');
+ const morale=refuse.G.W(c0.aMembers[1]).morale,forced=refuse.B.plan(refuse.G.S,c0.id,{...PLAN,starter:c0.aMembers[0],turn:c0.aMembers[0]},{insist:true});
+ assert.equal(forced.plan.turn,null,'insisting drops a refused turn');
+ assert.equal(refuse.G.W(c0.aMembers[1]).morale,morale,'and costs no morale for it');
+ let agreed=0;
+ for(const seed of [43,17,91,11,36]){
+  const b=booked(seed,{setup:(r,G,c)=>{for(const m of c.aMembers)G.W(m).ego=40;}});if(!b)continue;
+  const {r,G,B,TA,c}=b,[t,v]=c.aMembers;
+  const p=B.plan(G.S,c.id,{...PLAN,starter:t,turn:t});assert.equal(p.plan?.turn,t,'a turn both agree to is booked');
+  play(b);const bond0=bondOf(r,t,v),heat=G.W(t).heat;
+  const st=TA.begin(G.S,c.id);
+  assert.equal(st.stage,'done','an agreed turn decides the scene');
+  assert.deepEqual({by:st.turn.by,on:st.turn.on,agreed:st.turn.agreed},{by:t,on:v,agreed:true});
+  assert.equal(G.S.tagTeams.teams.find(x=>x.id===c.a).status,'split','the team splits');
+  assert.equal(bondOf(r,t,v)-bond0,-4,'the working relationship stays professional');
+  assert.ok(G.W(t).heat>heat||heat>=94,'the heel gets the heat');
+  assert.deepEqual(check(r,G.S,'agreed turn '+seed),[]);agreed++;
+ }
+ assert.ok(agreed>=3,'agreed turns played ('+agreed+')');
+ console.log('PASS agreed turn: the partner must consent, insisting cannot force it, the team splits, the relationship stays professional ('+agreed+')');
+}
+
+// A genuine betrayal: a sour partnership after a loss. Nobody agreed; the consequences are real.
+{
+ let betrayals=0,blameTurns=0;
+ for(let seed=1;seed<=60&&betrayals<3;seed++){
+  const b=booked(seed,{finish:'lose_clean',setup:(r,G,c)=>{
+   const [a,z]=c.aMembers;for(const m of c.aMembers)G.W(m).ego=82;r.OfficeBonds.shift(a,z,-55,'friction','Set up for the test.','test:'+seed);
+  }});if(!b)continue;
+  const {r,G,TA,c}=b,res=play(b);if(!c.aMembers.includes(res.loser))continue;
+  const fallen=res.loser,turner=c.aMembers.find(m=>m!==fallen),bond0=bondOf(r,turner,fallen),trust=G.P(c.pid).trust;
+  let st=TA.begin(G.S,c.id);
+  if(st.stage==='choose'&&TA.options(G.S,st).some(o=>o.id==='blame')){TA.choose(G.S,c.id,'blame');st=TA.state(G.S)[c.id];if(st.turn)blameTurns++;}
+  if(!st.turn)continue;
+  assert.equal(st.turn.agreed,false,'nobody agreed to it');assert.equal(st.turn.by,turner);
+  assert.ok(bondOf(r,turner,fallen)-bond0<=-30,'the bond collapses');
+  assert.equal(G.S.tagTeams.teams.find(x=>x.id===c.a).status,'split','the team splits');
+  assert.ok(G.P(c.pid).trust<trust||trust<=2,'the promoter is not pleased');
+  assert.ok(G.S.officeMemory?.entries?.[fallen]?.some(e=>e.kind==='grievance'),'the one betrayed remembers it');
+  assert.deepEqual(check(r,G.S,'betrayal '+seed),[]);betrayals++;
+ }
+ assert.ok(betrayals>=1,'a sour partnership can end on its own ('+betrayals+')');
+ console.log('PASS genuine betrayal: '+betrayals+' sour partnerships ended without agreement ('+blameTurns+' after a blame), bond collapses, team splits, promoter trust falls');
+}
+
+// Blame in front of a big ego: a walk-out, and on a partnership already near breaking point,
+// a betrayal there and then.
+{
+ let walks=0,turns=0,blames=0;
+ for(let seed=1;seed<=60&&(walks<1||turns<1);seed++){
+  const b=booked(seed,{finish:'lose_clean',setup:(r,G,c)=>{
+   const [a,z]=c.aMembers;for(const m of c.aMembers){G.W(m).ego=88;G.W(m).heat=0;G.W(m).mic=0;}r.OfficeBonds.shift(a,z,-34,'friction','Set up for the test.','test:'+seed);
+  }});if(!b)continue;
+  const {r,G,TA,c}=b,res=play(b);if(!c.aMembers.includes(res.loser))continue;
+  const st=TA.begin(G.S,c.id);if(st.stage!=='choose'||!TA.options(G.S,st).some(o=>o.id==='blame'))continue;
+  const fallen=res.loser,blamer=c.aMembers.find(m=>m!==fallen),bond0=bondOf(r,blamer,fallen);
+  assert.ok(TA.choose(G.S,c.id,'blame'));blames++;
+  const v=TA.view(G.S,c.id),walked=v.log.some(l=>/walk out and leave/.test(l));
+  if(walked){walks++;assert.ok(bondOf(r,blamer,fallen)-bond0<=-18,'a walk-out costs the bond again');}
+  if(v.turn){turns++;assert.equal(v.turn.agreed,false);assert.equal(v.turn.by,blamer);assert.equal(G.S.tagTeams.teams.find(x=>x.id===c.a).status,'split');}
+  assert.deepEqual(check(r,G.S,'blame '+seed),[]);
+ }
+ assert.ok(walks>=1&&turns>=1,'blame can bring a walk-out ('+walks+') and a betrayal ('+turns+') in '+blames+' blames');
+ console.log('PASS blame with big egos: '+walks+' walk-outs and '+turns+' betrayals in '+blames+' blames');
+}
