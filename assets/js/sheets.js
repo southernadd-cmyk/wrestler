@@ -1163,7 +1163,12 @@
   function calledFits(M,o,id,n,actor){
    if(fits(o,{id},n,actor))return true;
    const sh=M.sheet,route=sh?.finishRoute,win=M.o.finish.startsWith('win')?'w':'f';
-   if(sh?.finishLedPlanning!==1||o.call?.action!==id||o.call.owner!==actor||n.reverse||n.blockOf||root.OfficeMatch.GRAPH.costOf(id)>=0)return false;
+   if(sh?.finishLedPlanning!==1||o.call?.action!==id||o.call.owner!==actor||n.reverse||n.blockOf||n.counterOf||n.nearfall||(o.actor!=='either'&&o.actor!==actor))return false;
+   if(['limb_finish','submission_defeat','injury_gives','sub_injured_limb'].includes(route)&&n.focus>0&&!['evasion','escape','shortcut'].includes(o.intent)){
+    const target=root.OfficeMatch.GRAPH.PART_OF[M.graph?.targets?.[actor==='w'?'f':'w']];
+    return (!n.part||n.part===target)&&!DIRTY.test(id);
+   }
+   if(root.OfficeMatch.GRAPH.costOf(id)>=0)return false;
    const tired=route==='outlasted'?(win==='w'?'f':'w'):['exhausted_cover','sub_referee_stoppage'].includes(route)?'w':null;
    return tired?actor!==tired:actor===win&&/^(?:nd_|fca_|sub_|hidden_|small_package|crucifix_pin|rope_leverage_f|missed_charge_f|showboat_f)/.test(route||'');
   }
