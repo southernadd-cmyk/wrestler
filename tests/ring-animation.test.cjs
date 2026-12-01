@@ -426,3 +426,21 @@ for(const kind of ['leveragePin','leverageHold','footBreak'])for(const face of [
  const moon=rig.build(null,A.ar_moonsault);assert.ok(moon.seq.some(k=>k.stage==='Open out of rotation before descent'));
  const dive=rig.build(null,A.dv_plancha);assert.ok(dive.seq.some(k=>k.stage==='Push off into flight'));assert.ok(dive.seq.some(k=>k.stage==='Extend toward ringside opponent'));
 }
+
+// MA9: resistance stays within the existing anatomical lock; no extra
+// attack, changed root position or pressure applied during release.
+{
+ const A=vm.runInContext('window.OfficeMatch.GRAPH.A',context);
+ const held=rig.build(null,A.sm_armbar),k=held.seq.findIndex((q,i)=>i>0&&q.contact==='ground-arm'&&held.seq[i-1].contact===q.contact);
+ assert.ok(k>0,'armbar has sustained hold');
+ const time=(held.seq[k-1].t+held.seq[k].t)/2,f=rig.at(held,time);
+ assert.ok(f.holdResistance?.weight>0,'free-hand resistance');
+ assert.notEqual(f.grip.replyArm,f.grip.targetArm,'trapped arm never used as free hand');
+ assert.deepEqual(rig.at(held,time),f,'deterministic hold seek');
+ assert.ok(!rig.at(held,1).holdResistance,'no resistance added at authored endpoint');
+ const abdominal=rig.build(null,A.sm_abdominal_rev);
+ assert.ok(abdominal.seq.some(q=>q.stage==='Defender lowers base under stretch'));
+ assert.ok(abdominal.seq.some(q=>q.stage==='Hip toss out of stretch'),'preserve narrated hip toss');
+ const octopus=rig.build(null,A.sm_octopus_rev),clear=octopus.seq.find(q=>q.stage==='Replant feet and step clear');
+ assert.ok(clear&&clear.a.z===0&&clear.d.z===0&&!clear.contact,'octopus standing recovery');
+}
