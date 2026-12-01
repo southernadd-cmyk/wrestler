@@ -1726,16 +1726,16 @@
  // Make the actual preparation moves the main choice for each compatible phase.
  function finishLedCards(st,obj,permitted){
   const route=routeOf(st),metric=finishMetric(route);
-  if(!metric&&!['strike_knockout','top_rope'].includes(route))return null;
+  if(!metric&&!routeTheme(st,route))return null;
   const out=[];
   for(const side of permitted){
-   const remaining=(metric?structureFinishPool(st,obj,side):structurePool(st,obj,side).filter(action=>supportsFinish(st,route,{action,owner:side}))).slice(),profiles=[];
+   const remaining=(metric?structureFinishPool(st,obj,side):themedRoutePool(st,obj,side,route)).slice(),profiles=[];
    const profile=id=>{const n=A[id],p=n.counterOf?A[n.counterOf]:n;return [p.family,p.requires,p.part];};
    const score=id=>{const p=profile(id);return profiles.length?Math.min(...profiles.map(q=>Number(p[0]!==q[0])*2+Number(p[1]!==q[1])+Number(p[2]!==q[2]))):0;};
    while(remaining.length&&profiles.length<8){
     let j=0;for(let k=1;k<remaining.length;k++)if(score(remaining[k])>score(remaining[j]))j=k;
     const id=remaining.splice(j,1)[0],n=A[id];profiles.push(profile(id));
-    out.push({by:'agent',owner:side,action:id,label:n.counterOf?'Counter the '+name(n.counterOf):name(id),risk:!!n.risk,reason:n.reverse?'reversal_setup':metric?.unit==='focused damage'?'finish':'route_setup'});
+    out.push({by:'agent',owner:side,action:id,label:n.counterOf?'Counter the '+name(n.counterOf):name(id),risk:!!n.risk,reason:metric?.unit==='reversals'?'reversal_setup':metric?.unit==='focused damage'?'finish':routeTheme(st,route)==='endurance'?(MX.GRAPH.costOf(id)<0?'recovery_setup':'pace_setup'):'route_setup'});
    }
   }
   if(out.length)return out;
@@ -1743,7 +1743,7 @@
   // let them attack an appropriate limb of their own opponent, or choose
   // an attack that has a real answer in the counter catalogue. Neither
   // earns the required performer's preparation points.
-  if(!metric)return null;
+  if(!metric)return out;
   for(const side of permitted){
    const o=who(st,side),r=who(st,other(side)),cutoff=Math.min(.98,obj.window[1]+.08);
    if(metric.unit==='focused damage'){
@@ -1766,6 +1766,70 @@
   }
   // No legal themed move is preferable to a misleading unrelated call.
   return out;
+ }
+ // Routes with a physical/tactical build get a themed board. A static
+ // eligibility check (style, feud heat, weight) is not a move objective.
+ function routeTheme(st,route){
+  if(!route)return null;
+  if(['outlasted','exhausted_cover','sub_referee_stoppage','sub_sleeper_stoppage'].includes(route))return 'endurance';
+  if(route==='top_rope')return 'aerial';
+  if(route==='strike_knockout')return 'striking';
+  if(/^(?:sub_|nd_crossface|crossface_submission)/.test(route))return 'submission';
+  if(/small_package|crucifix_pin|rollup|roll_up|tights|feet_on_ropes|rope_leverage/.test(route))return 'cradle';
+  if(/^(?:dq_|hidden_|fake_injury|eye_poke|referee_bump|nd_low_blow|nd_fake_injury)/.test(route))return 'heel';
+  if(/^fca_|^nd_(?:chair|table)/.test(route))return 'ringside';
+  if(/missed_charge|showboat|duck_finisher/.test(route))return 'opening';
+  // Some remaining routes require a fresh winner at the bell, not an
+  // arbitrary additional move or number of moves.
+  if(/stamina at least 30/.test(ROUTE_CONDITION[route]||''))return 'freshness';
+  return null;
+ }
+ const tiringSide=(st,route)=>route==='outlasted'?other(winSideOf(st)):'w';
+ function routeMove(st,route,id,side){
+  const n=A[id],theme=routeTheme(st,route),cost=MX.GRAPH.costOf(id),win=winSideOf(st);
+  if(!theme||!n||n.nearfall||n.blockOf)return false;
+  if(theme==='endurance'){
+   if(side===tiringSide(st,route))return !n.reverse&&cost>=1.5;
+   return !n.risk&&cost<=1.5;
+  }
+  if(theme==='freshness')return side===win?!n.risk&&cost<=1.5:!n.reverse&&cost>=1;
+  if(theme==='aerial')return side===win?(!n.reverse&&(['aerial','springboard','running','lucha'].includes(n.family)||n.zone==='top'||n.requires==='top')):!n.reverse&&['ground','strike','running','chain'].includes(n.family);
+  if(theme==='striking')return !n.reverse&&['strike','running','fire'].includes(n.family);
+  if(theme==='submission'){
+   if(side!==win)return !!n.reverse||['chain','ground','submission'].includes(n.family);
+   const part=/armbar/.test(route)?'arm':/ankle|crab/.test(route)?'leg':/crossface|sleeper/.test(route)?'neck':null;
+   return !n.reverse&&(['submission','chain','ground'].includes(n.family)||n.focus>0&&(!part||!n.part||n.part===part))&&(!part||!n.part||n.part===part);
+  }
+  if(theme==='cradle')return !!n.reverse||['chain','ground','pin','submission'].includes(n.family);
+  if(theme==='heel')return ['heel','strike','corner'].includes(n.family)||DIRTY_NAME.test((n.name||id).toLowerCase());
+  if(theme==='ringside')return ['outside','power','strike','corner'].includes(n.family)||n.zone==='outside';
+  if(theme==='opening')return !!n.reverse||['heel','running','corner','strike','chain'].includes(n.family);
+  return false;
+ }
+ function themedRoutePool(st,obj,side,route){
+  const o=who(st,side),r=who(st,other(side)),cutoff=Math.min(.98,obj.window[1]+.08);
+  const theme=routeTheme(st,route);
+  return Object.keys(A).filter(id=>{
+   const n=A[id];
+   return n?.name&&typeof n.after==='number'&&n.after<=cutoff&&routeMove(st,route,id,side)&&
+    !n.counterOf&&!n.blockOf&&!n.nearfall&&legal(id,o,r)&&!banned(st,id)&&
+    (P.DIRECTOR.compatibleCall(obj,id,side)||isPacingCall(st,obj,id,side))&&
+    (theme==='heel'||obj.intent==='shortcut'||!DIRTY_NAME.test((n.name||id).toLowerCase()))&&
+    (st.game!=='safe'||!n.risk);
+  }).sort((a,b)=>{
+   const ca=MX.GRAPH.costOf(a),cb=MX.GRAPH.costOf(b);
+   if(theme==='endurance'||theme==='freshness'){
+    const tired=theme==='endurance'?side===tiringSide(st,route):side!==winSideOf(st);
+    return (tired?cb-ca:ca-cb)||appeal(b,o)-appeal(a,o)||a.localeCompare(b);
+   }
+   return appeal(b,o)-appeal(a,o)||a.localeCompare(b);
+  });
+ }
+ function isPacingCall(st,obj,id,side){
+  const route=routeOf(st),theme=routeTheme(st,route),n=A[id];
+  return st.finishLedPlanning===1&&(theme==='endurance'||theme==='freshness')&&
+   (obj.actor==='either'||obj.actor===side)&&n&&!n.reverse&&!n.blockOf&&
+   MX.GRAPH.costOf(id)<0&&routeMove(st,route,id,side);
  }
  // Focused-damage moves the objective's director would recognise, for the side that must
  // build a limb, submission or injury finish. These bypass the "impact" crowd/cost floor:
@@ -1990,7 +2054,7 @@
   const facts=id=>{
    const n=A[id],card={action:id,owner};
    return {action:id,legal:legal(id,actor,partner),permitted:!banned(st,id),
-    compatible:P.DIRECTOR.compatibleCall(obj,id,owner),
+    compatible:P.DIRECTOR.compatibleCall(obj,id,owner)||isPacingCall(st,obj,id,owner),
     risk:typeof n.risk==='boolean'?n.risk:null,cost:Number.isFinite(n.cost)?n.cost:null,
     crowd:Number.isFinite(n.crowd)?n.crowd:null,requires:n.requires||null,
     after:Number.isFinite(n.after)?n.after:null,agile:typeof n.agile==='boolean'?n.agile:null,
@@ -2009,7 +2073,7 @@
    scope:'single_call',sameOwner:true,
    allocation:structureSlots(st).map(slot=>{
     const call=st.structureBoard?.[slot.id],id=call?.action,side=call?.owner,n=id&&A[id];
-    const named=!!(n&&['w','f'].includes(side)&&!banned(st,id)&&legal(id,who(st,side),who(st,other(side)))&&P.DIRECTOR.compatibleCall(slot,id,side));
+    const named=!!(n&&['w','f'].includes(side)&&!banned(st,id)&&legal(id,who(st,side),who(st,other(side)))&&(P.DIRECTOR.compatibleCall(slot,id,side)||isPacingCall(st,slot,id,side)));
     return {objective:slot.id,owner:named?side:null,action:named?id:null,
      crowd:named&&Number.isFinite(n.crowd)?n.crowd:null,cost:named&&Number.isFinite(n.cost)?n.cost:null};
    })};
@@ -2402,6 +2466,8 @@
   const o=who(st,c.owner),route=routeOf(st);
   if(c.reason==='reversal_setup')out.push('Conditional counter');
   if(c.reason==='route_setup')out.push('Finish preparation');
+  if(c.reason==='recovery_setup')out.push('Genuine recovery opportunity');
+  if(c.reason==='pace_setup')out.push('Pacing choice · actual stamina decides');
   if(c.reason==='opposing_limb')out.push('Opposing limb work · no finish credit');
   if(c.reason==='counter_opening')out.push('Possible opening for a counter · no finish credit');
   if(c.reason==='finish'||finishWork(st,route,c.owner,c.action))out.push(n.part?'Works the '+(LIMB_WORDS[n.part]||n.part):'Wears them down');
@@ -2425,6 +2491,7 @@
   if(route==='reversal_finisher')return c.owner==='w'&&!!n.reverse;
   if(route==='finisher_reversed')return c.owner==='f'&&!!n.reverse;
   if(route==='top_rope')return c.owner==='w'&&(n.requires==='top'||['aerial','springboard'].includes(n.family));
+  if(st.finishLedPlanning===1&&routeTheme(st,route))return routeMove(st,route,c.action,c.owner);
   if(route==='strike_knockout')return c.owner==='w'&&n.family==='strike';
   return false;
  }
@@ -3001,6 +3068,7 @@
    limits:{ban:[...new Set(st.limits.ban)],banIds:[...new Set(st.limits.banIds)]},spice:st.spice,fx:{...st.fx},repStake:st.repStake,entrance:st.entrance.slice(),
    ...(st.contract?.stip==='falls'?{fallPlan:root.OfficeStips.normalizeFallPlan(st.fallPlan)}:{}),
    ...(selectedTarget(st)?{finishTarget:selectedTarget(st)}:{}),
+   ...(st.finishLedPlanning===1?{finishLedPlanning:1}:{}),
    game:st.game,leash:st.leash,talk:st.talk||'none',flags:{...st.flags},crowdMood:st.crowdMood||null,minutes:Math.max(5,st.minutes+(st.fx.minutes||0)),skipPromo:st.skipPromo,
    stunt:null,bonus:0,story:story(st),finishPreparation:finishPlan(st),negotiation:st.negotiation?JSON.parse(JSON.stringify(st.negotiation)):null,rehearsed:!!st.rehearsed,situations:st.queue.slice(),threads:(st.carry||[]).map(t=>({...t})),threadUsed:st.thread?.id||null,decided:st.decided.map(d=>({...d})),
    premise:(st.structurePlanning?'Four dramatic objectives with '+planned+' named '+(planned===1?'move':'moves'):'A running order of '+planned+' '+(planned===1?'move':'moves'))+'; '+st.queue.length+' things came up backstage'+(st.reworked?' and '+st.reworked+' '+(st.reworked===1?'beat was':'beats were')+' rewritten':'')+'.',
@@ -3183,6 +3251,12 @@
    const before=route==='backslide'?(M.o.finish.startsWith('win')?'f':'w'):route==='reversal_finisher'?'f':'w';
    const count=(g.events||[]).filter(e=>e.reverse&&e.preControl===before).length;
    return p.control===before&&count<(route==='backslide'?1:3)?1.45:1;
+  }
+  if(M.o.sheet?.finishLedPlanning===1&&['outlasted','exhausted_cover','sub_referee_stoppage','sub_sleeper_stoppage'].includes(route)){
+   const tired=route==='outlasted'?(M.o.finish.startsWith('win')?'f':'w'):'w';
+   const actor=n.reverse?other(p.control):p.control,cost=MX.GRAPH.costOf(id);
+   if(actor===tired&&cost>=1.5&&!n.risk)return 1.3;
+   if(actor===other(tired)&&cost<0)return 1.5;
   }
   if(route==='outlasted'&&id==='catch_breath'){
    const winner=M.o.finish.startsWith('win')?'w':'f',loser=winner==='w'?'f':'w';
