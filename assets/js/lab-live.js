@@ -593,6 +593,8 @@ function rigFrameAt(now){
 function rigProgress(now){return Math.max(0,Math.min(1,((rigPausedAt??now)-rigStart)/rigDuration));}
 function impactShake(now){
  if(mode!=='live'||!rigAnim||reducedMotion())return[0,0];
+ const major=rig.impactBroadcast(rigAnim,rigProgress(now));
+ if(major.shake[0]||major.shake[1])return major.shake.map(Math.round);
  const hold=rig.hitStopActive(rigAnim,rigProgress(now));if(!hold)return[0,0];
  const amp=(hold.kind==='landing'?2.2:1.4)*hold.power*(1-hold.age),phase=hold.age*Math.PI*6;
  return[Math.round(Math.sin(phase)*amp),Math.round(Math.cos(phase*1.3)*amp*.6)];
@@ -648,6 +650,7 @@ function eventFrame(e){
    rigAnim=next;rigStart=now;rigPausedAt=paused?now:null;rigDuration=rigAnim.duration/Number($('speed').value);rigLead=lead;
    fitEndpoint(rigAnim,e,lead);setRigStatures(rigAnim,lead);rigAnim.impacts=rig.impactCues(rigAnim,n,e);
    rig.signatureChoreo(rigAnim,M[lead],D.PROFILES[M[lead]?.id],n,e);
+   rig.prepareMajorImpacts(rigAnim,e);
    rigDuration=rigAnim.duration/Number($('speed').value);
    rigAnim.crowdBig=!!e.scriptedBig||!!rigAnim.signatureBeat;
    rigAnim.condition={a:visualCondition[lead],d:visualCondition[otherSide(lead)]};rigHeld=rig.at(rigAnim,1);
@@ -832,7 +835,7 @@ function namedMovePresentation(q,now){
   end.contact='';next.impacts=rig.impactCues(next,n,{});
   next.crowdBig=true;next.duration=Math.max(next.duration,1500);
  }
- if(q.outcome==='landed')rig.finisherChoreo(next,M[side],{submission:n.family==='submission',exhausted:!!q.exhausted});
+ if(q.outcome==='landed'){rig.finisherChoreo(next,M[side],{submission:n.family==='submission',exhausted:!!q.exhausted});rig.prepareMajorImpacts(next);}
  officialPin=q.outcome==='landed'&&n.family!=='submission'&&!q.exhausted?{side,pending:true,count:0}:null;
  refSignal=null;rigAnim=next;rigLead=side;rigPrevious=null;setRigStatures(next,side);
  next.condition={a:visualCondition[side],d:visualCondition[otherSide(side)]};
@@ -916,7 +919,7 @@ function queueCameraPulse(at,duration,power){
 function cameraStrength(clock){
  if(mode!=='live'||reducedMotion()){cameraPulses=[];return 0;}
  cameraPulses=cameraPulses.filter(p=>clock<p.at+p.duration);
- let amount=rigAnim?pinCameraStrength(rigAnim,rigProgress(clock)):0;
+ let amount=rigAnim?Math.max(pinCameraStrength(rigAnim,rigProgress(clock)),rig.impactBroadcast(rigAnim,rigProgress(clock)).focus):0;
  for(const p of cameraPulses){const t=(clock-p.at)/p.duration;amount=Math.max(amount,p.power*cameraEnvelope(t,0,.25,.5,1));}
  return amount;
 }
@@ -2553,8 +2556,10 @@ function currentCrowdMood(clock){
   if(o&&progress>=o.begin&&progress<=o.end)pulse={kind:'tension',at:clock,span:1,power:.86};
   else if(o?.escape&&progress>o.end)consider({kind:'cheer',at:rigStart+o.end*rigDuration,span:1250/speed,power:.9});
   else{
+   const broadcast=rig.impactBroadcast(rigAnim,progress,reducedMotion()).crowd;
+   if(broadcast)consider({...broadcast,at:rigStart+broadcast.at*rigDuration,span:broadcast.span/speed});
    for(const cue of rigAnim.impacts||[]){
-    if(cue.power>=.36)consider({kind:'impact',at:rigStart+rig.cuePlaybackTime(rigAnim,cue.t)*rigDuration,span:(cue.power>.7?1150:800)/speed,power:cue.power});
+    if(!cue.broadcast&&cue.power>=.36)consider({kind:'impact',at:rigStart+rig.cuePlaybackTime(rigAnim,cue.t)*rigDuration,span:(cue.power>.7?1150:800)/speed,power:cue.power});
    }
    if(rigAnim.crowdBig&&!(rigAnim.impacts||[]).length)consider({kind:'cheer',at:rigStart+.72*rigDuration,span:(rigAnim.signatureBeat?850:1250)/speed,power:rigAnim.signatureBeat?.60:.84});
   }
@@ -2814,6 +2819,7 @@ function draw(now){
  const soundProgress=soundActor?Math.max(0,Math.min(1,(clock-soundActor.start)/Math.max(1,soundActor.duration))):0;
  const alarm=['entrance','live'].includes(mode)&&['w','f'].some(side=>{const q=M?.entranceScripts?.[side],a=world[side];return q?.kind==='fire_doors'&&q.ok===false&&(mode==='live'||a.visible&&(skipEntrance||(clock-a.start)/Math.max(1,a.duration)>=.23));});
  sfx.tickEntranceEffects({side:soundSide,script:soundScript,progress:soundProgress,alarm,clock,speed:Number($('speed').value),playing:active&&!paused&&!waiting&&!document.hidden});
+ if(graphFrame&&rigAnim.impacts?.some(c=>c.broadcast))sfx.tickImpactEffects(rigAnim,rigAnim.impacts.map(c=>({...c,raw:rig.cuePlaybackTime(rigAnim,c.t)})),rigProgress(clock),Number($('speed').value),active&&!paused&&!waiting&&!document.hidden&&!betaSeeking);
  if(active&&!paused&&!waiting&&sfx.enabled)sfx.mixCrowd(crowdMix(audience,mood,clock),clock);
  const arr=Object.values(world).sort((a,b)=>a.y-b.y);
  const behind=a=>a.y<ring.t,inside=a=>a.y>=ring.t&&a.y<=ring.b+4&&a.x>=ring.l-8&&a.x<=ring.r+8;
