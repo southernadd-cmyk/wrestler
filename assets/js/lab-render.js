@@ -1266,7 +1266,14 @@ function submissionDefenceFrames(n,source=null){
  const rear=/rear_naked|sleeper|chinlock|cobra/.test(id),scissors=/triangle|scissors/.test(id),back=/camel|stf|crossface|anaconda/.test(id);
  const q=(t,a,d,c,stage,owner='a')=>({...F(t,a,d,c,stage),owner});
  let a=copy(held.a),d=copy(held.d);
- if(source){const dx=source.d.x-d.x,dy=source.d.y-d.y;a.x+=dx;d.x+=dx;a.y+=dy;d.y+=dy;}
+ if(source){
+  // Begin from the actual preceding hold when it is still engaged.
+  // Otherwise place the technique-specific attempted hold at the live
+  // recipient's location. Never invent a new grip during the handover.
+  if(source.contact===grip&&(source.owner||'a')==='a'&&arenaZone(source.a)==='ring'&&arenaZone(source.d)==='ring'){
+   a=copy(source.a);d=copy(source.d);
+  }else{const dx=source.d.x-d.x,dy=source.d.y-d.y;a.x+=dx;d.x+=dx;a.y+=dy;d.y+=dy;}
+ }
  const shift=(r,dx,dy)=>{const p=copy(r);p.x=clamp(p.x+dx,-105,105);p.y=clamp(p.y+dy,-60,43);return p;};
  const fix=r=>shift(r,0,0);a=fix(a);d=fix(d);
  if(id==='sm_rear_naked'&&n.blockOf)d.angles=P.seated.slice();
@@ -1285,6 +1292,18 @@ function submissionDefenceFrames(n,source=null){
   return [q(.18,a,d,grip,'Maintain original hold: '+name),q(.40,towardA,towardD,grip,'Defender reaches for rope'),q(.66,backA,backD,grip,'Drag opponent back towards centre'),q(.85,endA,endD,grip,'Hold remains locked')];
  }
  const escapeDir=d.face||1,side=a.x<=d.x?1:-1,twistA=copy(a),twistD=copy(d);
+ // A standing stretch does not require a gratuitous mat roll. Unwind
+ // the trapped upper body, replant, release and step apart on the feet.
+ if(standing){
+  const turnA=atPose(shift(a,-side*3,2),'grab'),turnD=atPose(shift(d,side*3,-3),'crouch');
+  turnA.angles[0]=12;turnD.angles[0]=24;turnD.angles[1]=-108;turnD.angles[2]=45;
+  const clearA=atPose(shift(turnA,-side*9,2),'sell'),clearD=atPose(shift(turnD,side*9,-3),'guard');
+  const endA=atPose(shift(clearA,-side*8,0),'guard'),endD=atPose(shift(clearD,side*8,0),'guard');
+  endA.face=side;endD.face=-side;
+  return [q(.18,a,d,grip,'Caught in '+name),q(.37,turnA,turnD,grip,id==='sm_octopus'?'Lower trapped leg and turn shoulders':'Unwind standing stretch'),
+   q(.55,clearA,clearD,'','Free trapped arm and step clear','d'),q(.72,clearA,clearD,'','Replant feet and regain balance','d'),
+   q(.88,endA,endD,'','Both back on feet','d')];
+ }
  const profile=crab?'Turn hips under crab':crossed?'Uncross trapped legs':leg?'Rotate through leg grip':scissors?'Turn shoulder through leg trap':arm?'Roll trapped shoulder through':rear?'Peel grip and turn inwards':elevated?'Lower from elevated stretch':back?'Roll underneath pressure':'Roll through pressure';
  twistA.z=0;twistD.z=elevated?5:0;twistD.rot=(rear?-1:1)*escapeDir*(crossed?45:crab?25:arm?30:40);
  twistD.angles=twistD.angles.map((v,i)=>mix(v,P.sideDown[i],elevated?.55:.38));
@@ -3754,9 +3773,10 @@ function gripFor(anim,index){
  const grip={type,arm:actor.arms.indexOf(p.arm),targetArm,targetLeg};
  // Retain the defending hand for the lifetime of this grip, including
  // handovers. Choosing the nearest hand every frame causes hand swapping.
- if(['upper-body','head','front-facelock','wrist','arm'].includes(type)){
+ if(['upper-body','head','front-facelock','wrist','arm','ground-head','ground-arm','ground-leg','ground-back','leg'].includes(type)){
   const target=type==='upper-body'?p.arm[0]:p.arm[1];
-  grip.replyArm=victim.arms.indexOf(nearestHand(victim,target));
+  const free=victim.arms.filter((arm,i)=>i!==targetArm);
+  if(free.length)grip.replyArm=victim.arms.indexOf(free.reduce((a,b)=>Math.hypot(a[0].x-target.x,a[0].y-target.y)<=Math.hypot(b[0].x-target.x,b[0].y-target.y)?a:b));
  }
  cache.keys.set(start,grip);return grip;
 }
@@ -3931,6 +3951,24 @@ function botchClip(previous,id,side,outside){
  }
  return {from:null,to:{id:'visual_botch',zone:outside?'outside':'mat',family:'botch'},lead:side,desc:{clip:'botch:'+id},seq:[start,...seq],duration:1850,impacts:[{t:impact,kind:'landing',victim:'a',owner:'d',power:.69}]};
 }
+// MA9: only sustained holds receive a resistance beat. It never changes
+// the selected controlling hand, the trapped limb, or either root.
+function holdResistance(anim,f,a,b,r){
+ const type=f.contact,id=anim.to?.counterOf||anim.to?.blockOf||anim.to?.id||'',clip=anim.desc?.clip||'';
+ const hold=anim.terminalSubmission||anim.to?.family==='submission'||anim.to?.family==='rest'||
+  /^(sm_|rs_)/.test(id)||/^(coverage|individual):(?:sm_|rs_)/.test(clip)||
+  ['mat_hold','target_hold','submission_set'].includes(id);
+ if(!hold||anim.officiating||!f.grip||f.strength<.65||!type||type==='strike'||
+    !['ground-head','ground-arm','ground-leg','ground-back','head','arm','leg','wrist','upper-body','front-facelock'].includes(type)||
+    a.contact!==b.contact||(a.owner||'a')!==(b.owner||'a')||r<=0||r>=1)return;
+ const actor=f.owner==='d'?f.d:f.a,victim=f.owner==='d'?f.a:f.d;
+ if(actor.z>2||victim.z>2||arenaZone(actor)!=='ring'||arenaZone(victim)!=='ring')return;
+ // Alternate strain and relaxation; the clip stays deterministic when
+ // paused or scrubbed. The actual hold/escape outcome remains unchanged.
+ const envelope=Math.sin(Math.PI*r)**2;
+ const phase=.5+.5*Math.sin((a.t+(b.t-a.t)*r)*Math.PI*5);
+ f.holdResistance={weight:envelope*(.58+.42*phase),kind:/leg/.test(type)?'leg':/arm|wrist/.test(type)?'arm':'upper'};
+}
 function at(anim,t){
  let i=1;while(i<anim.seq.length-1&&t>anim.seq[i].t)i++;
  const a=anim.seq[i-1],b=anim.seq[i],r=clamp((t-a.t)/(b.t-a.t)),p=ease(r),{q,strength,same}=contactAt(anim,a,b,p);
@@ -3970,6 +4008,7 @@ function at(anim,t){
  f.plants=plantedTargets(sizedKey(a),sizedKey(b),p);
  if(!f.contact)f.environmentSupport=environmentSupportAt(anim,a,b,p);
  if(f.contact&&f.contact!=='strike'&&f.strength>0)f.grip=gripFor(anim,q===a?i-1:i);
+ holdResistance(anim,f,a,b,r);
  return applyReaction(anim,liftLoadAction(anim,weightAction(anim,f,a,b,r),a,b,r),t);
 }
 // Hit-stop: freeze the pose briefly on each strong impact. The clip's total
@@ -4214,6 +4253,17 @@ function pairedGrip(f,clip,a,d,residual){
   if(arm&&(p.target!==arm[2]&&p.target!==arm[1])){
    const target=mutual?p.arm[0]:p.arm[1];
    tryHand(victim,arm,target,influence*(mutual?.90:.68));
+  }
+ }
+ // A grounded or standing submission victim can brace with a free hand.
+ // The same support/primary-contact acceptance test applies. In leg
+ // holds the hand tries to post near the controlling elbow, never
+ // relocates the trapped leg or pulls the body across the mat.
+ if(f.holdResistance&&Number.isInteger(grip.replyArm)){
+  const arm=victim.arms[grip.replyArm];
+  if(arm&&p.target!==arm[2]&&p.target!==arm[1]){
+   const target=f.holdResistance.kind==='leg'?p.arm[2]:p.arm[1];
+   tryHand(victim,arm,target,influence*.82*f.holdResistance.weight);
   }
  }
  // Once a victim is visibly lifted, let the free hand support the other
