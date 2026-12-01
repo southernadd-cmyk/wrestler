@@ -1771,7 +1771,7 @@
  // eligibility check (style, feud heat, weight) is not a move objective.
  function routeTheme(st,route){
   if(!route)return null;
-  if(['outlasted','exhausted_cover','sub_referee_stoppage','sub_sleeper_stoppage'].includes(route))return 'endurance';
+  if(['outlasted','exhausted_cover','sub_referee_stoppage'].includes(route))return 'endurance';
   if(route==='top_rope')return 'aerial';
   if(route==='strike_knockout')return 'striking';
   if(/^(?:sub_|nd_crossface|crossface_submission)/.test(route))return 'submission';
@@ -2486,12 +2486,12 @@
   if(route==='submission_defeat'||route==='injury_gives')return finishWork(st,route,c.owner,c.action);
   if(['backslide','sub_counter_armbar'].includes(route))return c.owner===winSideOf(st)&&!!n.reverse;
   if(route==='sub_injured_limb')return finishWork(st,route,c.owner,c.action);
+  if(st.finishLedPlanning===1&&routeTheme(st,route))return routeMove(st,route,c.action,c.owner);
   if(route?.startsWith('sub_'))return c.owner===winSideOf(st)&&n.family==='submission';
   if(route==='crossface_submission')return c.owner===winSideOf(st)&&n.family==='submission';
   if(route==='reversal_finisher')return c.owner==='w'&&!!n.reverse;
   if(route==='finisher_reversed')return c.owner==='f'&&!!n.reverse;
   if(route==='top_rope')return c.owner==='w'&&(n.requires==='top'||['aerial','springboard'].includes(n.family));
-  if(st.finishLedPlanning===1&&routeTheme(st,route))return routeMove(st,route,c.action,c.owner);
   if(route==='strike_knockout')return c.owner==='w'&&n.family==='strike';
   return false;
  }
@@ -3252,7 +3252,7 @@
    const count=(g.events||[]).filter(e=>e.reverse&&e.preControl===before).length;
    return p.control===before&&count<(route==='backslide'?1:3)?1.45:1;
   }
-  if(M.o.sheet?.finishLedPlanning===1&&['outlasted','exhausted_cover','sub_referee_stoppage','sub_sleeper_stoppage'].includes(route)){
+  if(M.o.sheet?.finishLedPlanning===1&&['outlasted','exhausted_cover','sub_referee_stoppage'].includes(route)){
    const tired=route==='outlasted'?(M.o.finish.startsWith('win')?'f':'w'):'w';
    const actor=n.reverse?other(p.control):p.control,cost=MX.GRAPH.costOf(id);
    if(actor===tired&&cost>=1.5&&!n.risk)return 1.3;
