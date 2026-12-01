@@ -1068,7 +1068,7 @@ const misc={
  function coverageComboFrames(id){
   const f=(t,a,d,contact,stage,owner='a')=>({...F(t,a,d,contact,stage),owner}),r=(x,p,face=1)=>R(x,0,0,p,face),a=p=>r(-11,p),d=p=>r(10,p,-1);
   if(id==='sx_rolling_german'){
-  const seq=[];for(let i=0;i<3;i++){const x=26-i*25,t=.08+i*.28;seq.push(f(t,R(x,1,0,'waist',-1),R(x-15,2,0,'guard',-1),'rear-waist','Secure waist for German '+(i+1)),f(t+.10,R(x,2,4,'bridge',-1),R(x+3,2,24,'inverted',-1,55),'rear-waist','Arch through German '+(i+1)),f(t+.22,R(x+12,5,0,'bridge',-1),R(x+25,7,0,'flat',-1),'','German '+(i+1)+' landing'));}
+  const seq=[];for(let i=0;i<3;i++){const x=26-i*25,t=.08+i*.28;seq.push(f(t,R(x,1,0,'waist',-1),R(x-15,2,0,'guard',-1),'rear-waist','Secure waist for German '+(i+1)),f(t+.10,R(x,2,4,'bridge',-1),R(x+3,2,24,'inverted',-1,55),'rear-waist','Arch through German '+(i+1)),f(t+.14,R(x+3,3,2,'bridge',-1),R(x+7,3,20,'inverted',-1,55),'','Release waist into landing'),f(t+.22,R(x+12,5,0,'bridge',-1),R(x+25,7,0,'flat',-1),'','German '+(i+1)+' landing'));}
   return seq;
  }
  if(id==='st_jab')return [f(.16,a('guard'),d('guard'),'','Measure distance'),f(.28,a('punch'),d('sell'),'strike','First jab'),f(.40,a('guard'),d('guard'),'','Retract'),f(.50,a('punch'),d('sell'),'strike','Second jab'),f(.62,a('guard'),d('guard'),'','Retract again'),f(.75,a('punch'),d('sell'),'strike','Third jab'),f(.86,r(-22,'guard'),r(24,'sell',-1),'','Separate')];
@@ -1587,6 +1587,7 @@ function pinReversalFrames(n){
  };
  const entry=entries[n.counterOf];if(!entry)throw Error('Unknown pin reversal '+n.counterOf);
  const seq=entry.map(([a,d,c,stage],i)=>({...F([.16,.37,.58,.76][i],r(a),r(d),c,i===0?'Attempt '+(A[n.counterOf].name||'pin').toLowerCase()+' — '+stage:stage),owner:i===0?'a':'d'}));
+ if(n.counterOf==='pn_magistral')seq.splice(1,0,{...seq[0],t:.23,a:copy(seq[0].a),d:copy(seq[0].d),contact:'',owner:'d',stage:'Free wrist before posting'});
  const last=seq.at(-1),dir=last.a.x<last.d.x?1:-1;
  seq.push({...F(.86,r([dir*-24,'halfKneel',dir,3]),r([dir*22,'guard',-dir,0]),'','Defender back on feet'),owner:'d'});
  seq.push({...F(.94,r([dir*-27,'guard',dir,0]),r([dir*24,'guard',-dir,0]),'','Both standing without a count'),owner:'d'});
@@ -2803,7 +2804,7 @@ function outsideChoreo(anim,event=null,lead=anim.lead){
   const lift=prep(d,'inverted');lift.z=26;
   seq=[Ff(.2,a,d,'front-facelock','Secure floor lift'),Ff(.48,prep(a,'lift'),lift,piled?'rear-waist':'front-facelock','Raise opponent'),Ff(.67,prep(a,piled?'seated':'bridge'),prep(d,'flat'),'','Hard floor landing'),Ff(.85,prep(a,'kneel'),prep(d,'sideDown'),'','Recover on floor')];Object.assign(finishA,seq.at(-1).a);Object.assign(finishD,seq.at(-1).d);dur=1800;
  }else if(id==='os_crowd_brawl'){
-  seq=[Ff(.2,A(contactPolish2.crowd[0],depth+contactPolish2.crowd[1],'grab'),D(contactPolish2.crowd[2],depth+contactPolish2.crowd[3],'guard'),'upper-body','Move towards crowd'),Ff(.5,A(320,depth,'punch'),D(345,depth+6,'sell'),'strike','Exchange beyond barrier'),Ff(.78,A(330,depth+5,'sell'),D(349,depth-4,'punch'),'strike','Return strike','d')];Object.assign(finishA,seq.at(-1).a);Object.assign(finishD,seq.at(-1).d);
+  seq=[Ff(.2,A(contactPolish2.crowd[0],depth+contactPolish2.crowd[1],'grab'),D(contactPolish2.crowd[2],depth+contactPolish2.crowd[3],'guard'),'upper-body','Move towards crowd'),Ff(.5,A(320,depth,'punch'),D(345,depth+6,'sell'),'strike','Exchange beyond barrier'),Ff(.64,A(330,depth+5,'guard'),D(349,depth-4,'guard'),'','Retract and prepare return strike','d'),Ff(.78,A(330,depth+5,'sell'),D(349,depth-4,'punch'),'strike','Return strike','d')];Object.assign(finishA,seq.at(-1).a);Object.assign(finishD,seq.at(-1).d);
  }else{
   const pose=id==='os_floor_chop'?'chop':id==='os_headbutt'?'headbutt':'elbow';
   seq=[Ff(.20,prep(a0,'crouch'),d0,'','Close on floor'),Ff(.52,prep(a0,pose),prep(d0,'sell'),'strike','Ringside strike'),Ff(.80,prep(a0,'guard'),prep(d0,'sell'),'','Ringside reaction')];
