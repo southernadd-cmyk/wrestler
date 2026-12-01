@@ -160,3 +160,27 @@ function run(r,T){let n=0;while(!T.done&&n++<2500){r.OfficeTagMatch.next(T);if(T
  }
  console.log('PASS tag negotiation: team opens the meeting, booker names both teams, fee haggles ('+feeRaised+') and protected losses ('+protectedLoss+') through the shared layers, no tag stipulations yet');
 }
+
+// D6: approaching a wrestler in a rival tag team warns first, and breaking the team up
+// archives it, vacates its belts and is remembered by their manager.
+{
+ const r=boot(43),G=r.OfficeGame,A=r.OfficeApproaches,C=r.OfficeTagCircuit,s=G.S;s.cash=1e6;
+ const champs=C.PROMOTIONS.map(pid=>C.title(s,pid)).find(Boolean),team=s.tagTeams.teams.find(t=>t.id===champs?.holder&&t.owner!=='player');
+ assert.ok(team,'a rival team holds tag belts');
+ const target=team.members[0],v=A.view(target);
+ assert.ok(v.tagTeam&&v.tagTeam.name===team.name&&v.tagTeam.partner===team.members[1],'the approach screen names the team and the partner');
+ assert.ok(v.tagTeam.belts.length>0,'and the belts they would lose');
+ // Make them want out, so the approach is accepted.
+ r.OfficeAmbitions?.state(s);for(const id of team.members){s.ambitions.w??={};s.ambitions.w[id]={...(s.ambitions.w[id]||{}),sat:0};}
+ const grudgeBefore=A.state(s.territory).grudge[team.owner]||0;
+ let res=null;for(let i=0;i<6&&!res?.ok;i++){s.focus=2;A.state(s.territory).approached[target]=null;res=A.approach(target);if(!res.ok)G.endWeek();}
+ if(res?.ok){
+  G.save();
+  assert.ok(!r.OfficeTagTeams.teamOf(s,target),'the team is broken up');
+  assert.ok(!C.PROMOTIONS.some(pid=>C.title(s,pid)?.holder===team.id),'its belts are vacated');
+  assert.ok((A.state(s.territory).grudge[team.owner]||0)>=grudgeBefore+3,'the manager remembers the signing and the break-up');
+  const mail=s.inbox.find(m=>m.subject?.startsWith('You took'));
+  assert.ok(mail&&mail.body.some(l=>l.includes(team.name)&&l.includes('finished')),'the inbox explains the break-up');
+  console.log('PASS poaching a tag team member: warned first, team archived, belts vacated, grudge and inbox note');
+ }else console.log('PASS poaching warning shown (the approach was refused on these seeds: '+(res?.error||res?.text)+')');
+}

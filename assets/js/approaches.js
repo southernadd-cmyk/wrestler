@@ -58,20 +58,27 @@
   return t.teams.filter(team=>w.agencies[team.id]).map(team=>({id:team.id,name:team.name,manager:team.manager,blurb:M?.blurb(team)||'',grudge:state(t).grudge[team.id]||0,
    wrestlers:team.roster.filter(id=>w.contracts[id]?.owner==='ai').map(id=>view(id,s)).filter(Boolean)}));
  }
+ // The tag team a target belongs to, if this build runs tag teams: signing them breaks it up.
+ function tagTeam(s,id){
+  const T2=root.OfficeTagTeams,C=root.OfficeTagCircuit,t=T2?.teamOf(s,id);if(!t)return null;
+  const partner=t.members.find(m=>m!==id),belts=(C?.PROMOTIONS||[]).filter(pid=>C.title(s,pid)?.holder===t.id).map(pid=>C.belt(pid)).filter(Boolean);
+  return {id:t.id,name:t.name,partner,partnerName:(G.F(partner)||D.findWrestler?.(partner))?.name||partner,belts};
+ }
  function view(id,s=G.S){
   root.OfficeAmbitions?.state(s);
   const c=contract(s,id),x=info(id);if(!c||c.owner!=='ai'||!x.id)return null;
   const team=s.territory.teams.find(t=>t.id===c.agencyId),k=amb(s,id)?.kind,p=chance(s,id),last=state(s.territory).approached[id];
   return {...x,team:team?.name,teamId:c.agencyId,manager:team?.manager,mood:mood(s,id),wants:k?root.OfficeAmbitions?.KINDS?.[k]?.name||k:null,
    weeksLeft:weeksLeft(s,id),wage:Math.round((c.wage||x.wage)*(pitch(s,id).wage||1)),fee:fee(s,id),champion:titled(s,id),belts:T.titlesOf(id),
-   read:read(p),pitch:pitch(s,id).text,cooldown:last!=null&&G.abs()-last<COOLDOWN?COOLDOWN-(G.abs()-last):0};
+   read:read(p),pitch:pitch(s,id).text,cooldown:last!=null&&G.abs()-last<COOLDOWN?COOLDOWN-(G.abs()-last):0,
+   ...(tagTeam(s,id)?{tagTeam:tagTeam(s,id)}:{})};
  }
 
  // Making an approach. Returns {ok, text} or {error}.
  function approach(id){
   const s=G.S,t=s?.territory,a=state(t),c=contract(s,id);
   if(!c||c.owner!=='ai')return {error:'They are not with a rival stable.'};
-  const team=t.teams.find(x=>x.id===c.agencyId),x=info(id),price=fee(s,id);
+  const team=t.teams.find(x=>x.id===c.agencyId),x=info(id),price=fee(s,id),pair=tagTeam(s,id);
   if(s.roster.length>=ROSTER_CAP)return {error:'Your locker room is full (five contracts).'};
   if(s.focus<1)return {error:'No management meetings left this week.'};
   if(a.approached[id]!=null&&G.abs()-a.approached[id]<COOLDOWN)return {error:`${x.short} has already heard from you. Give it a few weeks.`};
@@ -92,9 +99,13 @@
   const err=G.sign(id);
   if(err){V4.hire(s,team.id,id);return {error:err};}
   const agency=s.worldV4.agencies[team.id];if(agency)agency.cash+=price;
+  // Breaking up one of their tag teams is remembered on top of the signing itself.
+  if(pair)a.grudge[team.id]=(a.grudge[team.id]||0)+1;
   G.msg({from:`${team.manager}, ${team.name}`,subject:`You took ${x.short}`,kind:'info',body:[
    `“${x.name} has gone, and you paid the fee, so there it is. I won’t forget who came knocking.”`,
-   `${G.money(price)} to ${team.name}. ${team.manager} will be harder to deal with for a while.`]});
+   `${G.money(price)} to ${team.name}. ${team.manager} will be harder to deal with for a while.`,
+   ...(pair?[`${pair.name} is finished: ${pair.partnerName} has lost a partner.`+(pair.belts.length?` The ${pair.belts.map(b=>b.name).join(' and ')} will be vacated.`:''),
+    `${team.manager} takes the break-up personally.`]:[])]});
   G.save();return {ok:true,text:`${x.name} has signed from ${team.name} for ${G.money(price)}.`};
  }
 
