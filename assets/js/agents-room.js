@@ -1678,7 +1678,7 @@
   for(const side of permitted){
    const ids=structureFinishPool(st,obj,side).filter(id=>!cards.some(c=>c.owner===side&&c.action===id));
    const finish=ids.find(id=>!taken.has(id))||ids[0];
-   if(finish)cards.push({by:'agent',owner:side,action:finish,label:name(finish),risk:!!A[finish].risk,reason:'finish'});
+   if(finish)cards.push({by:'agent',owner:side,action:finish,label:A[finish].counterOf?'Counter the '+name(A[finish].counterOf):name(finish),risk:!!A[finish].risk,reason:A[finish].reverse?'reversal_setup':'finish'});
   }
   const lead=obj.actor==='either'?st.structure.roles.lead:obj.actor;
   const shown=new Set(cards.map(c=>A[c.action]?.family).filter(Boolean));
@@ -1694,8 +1694,23 @@
  // a backbreaker that works the back is a fair way to dominate when the finish needs it.
  function structureFinishPool(st,obj,owner){
   const route=routeOf(st);
-  if(finishBeneficiary(route)!==owner||(obj.actor!=='either'&&obj.actor!==owner))return [];
+  if(obj.actor!=='either'&&obj.actor!==owner)return [];
   const o=who(st,owner),r=who(st,other(owner)),cutoff=Math.min(.98,obj.window[1]+.08);
+  // A reversal is a conditional answer to an opponent's real attempt, not
+  // an offensive move. Offer only graph-authored counters for the required
+  // performer and an objective that the live director can recognise.
+  if(finishMetric(route)?.unit==='reversals'){
+   return Object.keys(A).filter(id=>{
+    const n=A[id],parent=n.counterOf&&A[n.counterOf];
+    return !!parent&&!!n.reverse&&!n.blockOf&&!n.nearfall&&!parent.nearfall&&
+     typeof n.after==='number'&&n.after<=cutoff&&supportsFinish(st,route,{action:id,owner})&&
+     legal(id,o,r)&&legal(n.counterOf,r,o)&&!banned(st,n.counterOf)&&
+     P.DIRECTOR.compatibleCall(obj,id,owner)&&!DIRTY_NAME.test((parent.name||parent.id).toLowerCase());
+   }).sort((a,b)=>Number(A[b].requires==='standing')-Number(A[a].requires==='standing')||
+    Number(!!A[A[a].counterOf].risk)-Number(!!A[A[b].counterOf].risk)||
+    A[a].after-A[b].after||a.localeCompare(b));
+  }
+  if(finishBeneficiary(route)!==owner)return [];
   const careful=['technical_exchange','callback','opening_advantage'].includes(obj.intent);
   return FOCUS_IDS().filter(id=>{
    const n=A[id];
@@ -2293,6 +2308,7 @@
  function cardReasons(st,c){
   const n=A[c.action],out=[];if(!n||!['w','f'].includes(c.owner))return out;
   const o=who(st,c.owner),route=routeOf(st);
+  if(c.reason==='reversal_setup')out.push('Conditional counter');
   if(c.reason==='finish'||finishWork(st,route,c.owner,c.action))out.push(n.part?'Works the '+(LIMB_WORDS[n.part]||n.part):'Wears them down');
   if((D.PROFILES[o.id]?.signature||[]).includes(c.action))out.push('Signature move');
   if(c.reason==='variety')out.push('Different look');
@@ -2332,11 +2348,12 @@
  // Optimistic capacity of the visible board, on one body part at a time.
  function finishReach(st,route){
   const metric=finishMetric(route);
-  if(!metric||metric.unit!=='focused damage'||st.lockRoute)return false;
+  if(!metric||st.lockRoute||(metric.unit!=='focused damage'&&!st.structurePlanning))return false;
   const saved=st.board.finish;
   try{
    st.board.finish={route};
    const rows=st.structurePlanning?structureSlots(st).map(obj=>structureCards(st,obj)):SPINE.map(S=>boardCards(st,S.id));
+   if(metric.unit==='reversals')return rows.reduce((total,row)=>total+Math.max(0,...row.map(c=>finishContribution(st,route,c))),0)<metric.required;
    const parts=route==='limb_finish'?[limbTarget(st)]:Object.keys(LIMB_WORDS);
    const best=Math.max(0,...parts.map(part=>rows.reduce((total,row)=>total+Math.max(0,...row.filter(c=>!A[c.action]?.part||A[c.action].part===part).map(c=>finishContribution(st,route,c))),0)));
    return best<metric.required;
