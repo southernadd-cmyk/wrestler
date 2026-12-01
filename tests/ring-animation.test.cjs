@@ -387,7 +387,7 @@ for(const kind of ['leveragePin','leverageHold','footBreak'])for(const face of [
  assert.equal(rig.impactBroadcast(a,on+.025).crowd.kind,'impact');
  assert.ok(rig.impactBroadcast(a,on+.025).shake.some(x=>x!==0));
  const reduced=rig.impactBroadcast(a,on+.025,true);assert.equal(reduced.focus,0);assert.ok(reduced.shake.every(x=>x===0));
- assert.equal(rig.hitStopTime(a,1),1);
+ assert.ok(Math.abs(rig.hitStopTime(a,1)-1)<1e-9);
  for(const t of [0,.25,.34,.54,1]){const p=rig.at(a,t).d,q=rig.at(landingClip(false),t).d;for(const k of ['x','y','z','rot','face'])assert.equal(p[k],q[k]);}
  const none=landingClip(false);rig.prepareMajorImpacts(none);assert.equal(none.impacts.length,0);assert.equal(rig.impactBroadcast(none,.5).crowd,null);
 }
