@@ -546,7 +546,7 @@ function create(o){
  M.entranceScripts=entranceScriptPlan(o,M.entranceProps);
  M.promoContract=promoContractPlan(o);
  M.story=Psy.make(M);
- if(gear.knock==='sell')M.story.target=gear.part==='left hamstring'?'left knee':gear.part;
+ if(gear.knock==='sell'&&!(o.sheet?.signed&&['arm','leg','back','ribs'].includes(o.sheet.finishTarget)&&['submission_defeat','injury_gives','sub_injured_limb'].includes(o.sheet.finishRoute)))M.story.target=gear.part==='left hamstring'?'left knee':gear.part;
  if(gear.knock==='around'||gear.knock==='rest')M.riskMul*=.7;
  if(o.sheet?.signed)M.sheet=JSON.parse(JSON.stringify(o.sheet));
  Graph.init(M);
