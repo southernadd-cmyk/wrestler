@@ -299,5 +299,27 @@ for(let i=0;i<ids.length;i++)for(const lead of ['w','f'])for(const plan of plans
  assert.ok(rows.some(r=>r.cards.filter(x=>x.contribution>0).length>=2));
  for(const row of rows)assert.ok(row.cards.every(x=>x.id.endsWith('_open')||x.contribution===1));
 }
+// Endurance is a two-sided pacing plan: one wrestler must spend energy
+// and the other must conserve or recover it through genuine graph actions.
+for(const [win,route,tired] of [[true,'outlasted','f'],[false,'outlasted','w'],[false,'exhausted_cover','w']]){
+ const c=contract('finish-led-endurance-'+route+'-'+win,win);
+ const st=Room.begin(c,w,f,p,{structure:{id:'classic_american',lead:'w'},structurePlanning:true,finishLedPlanning:true});
+ st.queue=[];Room.act(st,'plan_story');
+ const choice=Room.options(st).find(o=>o.route===route);
+ assert.ok(choice,'eligible endurance route '+route);Room.act(st,choice.id);
+ assert.equal(Room.view(st).targetChoices.length,0);
+ let costly=0,economical=0,recovery=0;
+ for(const row of Room.view(st).board){
+  for(const card of row.cards.filter(c=>!c.id.endsWith('_open'))){
+   Room.act(st,card.id);
+   const b=st.structureBoard[row.slot],cost=E.GRAPH.costOf(b.action),node=E.GRAPH.A[b.action];
+   if(b.owner===tired){assert.ok(cost>=1.5&&!node.reverse);costly++;}
+   else{assert.ok(cost<=1.5&&!node.risk);economical++;if(cost<0)recovery++;}
+  }
+ }
+ assert.ok(costly&&economical&&recovery,'both pacing roles have real choices including recovery');
+ Room.act(st,'board_ok');Room.act(st,'review_ok');Room.act(st,'talk_none');
+ assert.equal(st.sheet.finishRoute,route);assert.equal(st.sheet.finishLedPlanning,1);
+}
 console.log('PASS Phase 2 editorial planner: '+signedCount+' signed structure/lead/plan layouts, '+
  played+' real finishes, save/review, restrictions and unchanged Phase 1 compatibility.');
