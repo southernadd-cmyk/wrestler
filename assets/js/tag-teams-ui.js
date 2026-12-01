@@ -53,7 +53,22 @@
   const out=document.getElementById('tagteam-feedback');
   if(out)out.textContent=saved?message:'Team updated for this session. The career could not be saved; use Settings & saves to export it.';
  }
- root.OfficeTagTeamsUI={view};
+ // A wrestler's tag history for their profile: the team they are in now (with the
+ // partnership's chemistry and trust), the belts they have held, and past partnerships.
+ function profile(s,id){
+  if(!s?.tagTeams)return '';
+  const teams=s.tagTeams.teams.filter(t=>t.members.includes(id));if(!teams.length)return '';
+  const now=teams.find(t=>t.status==='active'||t.status==='paused'),past=teams.filter(t=>t!==now);
+  const partner=t=>person(s,t.members.find(m=>m!==id));
+  const belts=(s.tagCircuit?.titleLog||[]).filter(h=>h.to&&h.members?.includes(id));
+  const R=now&&T.rel?.(now);
+  return '<h3 class="section-h">Tag teams</h3>'+
+   (now?'<p><b>'+esc(now.name)+'</b> with '+esc(partner(now).name)+(now.status==='paused'?' (on hold)':'')+' · '+now.record.wins+' W / '+(now.record.losses||0)+' L'+
+    (R?'<br><small class="dim">Chemistry '+R.chemistry+' · trust in '+esc(partner(now).short||partner(now).name)+' '+R.trust[id]+' · commitment '+R.commitment[id]+'</small>':'')+'</p>':'<p class="dim">Not in a tag team at the moment.</p>')+
+   (belts.length?'<p>Tag champions: '+belts.map(h=>esc(root.OfficeTagCircuit?.belt(h.pid)?.name||h.pid)+' ('+period(h.week)+')').join(', ')+'</p>':'')+
+   (past.length?'<p class="dim">Past partnerships: '+past.map(t=>esc(t.name)+' with '+esc(partner(t).name)+' ('+t.record.wins+' W / '+(t.record.losses||0)+' L'+(t.reason?'; '+esc(t.reason.replace(/\.$/,'')):'')+')').join(' · ')+'</p>':'');
+ }
+ root.OfficeTagTeamsUI={view,profile};
  if(typeof document==='undefined')return;
  document.addEventListener('submit',e=>{
   const form=e.target.closest('form[data-tt-form]');if(!form||!form.closest('#view'))return;
