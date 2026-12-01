@@ -1239,10 +1239,11 @@ function powerDefenceFrames(n){
    standA.x+=dir*4;standD.x-=dir*4;
    standA.angles=P.grab.slice();standD.angles=P.crouch.slice();
   }
-  // A checked powerbomb lowers the still-folded opponent before releasing
-  // the leg grip. Do not switch back to a headlock during the descent.
-  if(bomb){standA.angles=P.crouch.slice();standD.angles=P.tuck.slice();}
-  return [...opening,q(.61,standA,standD,bomb?loadGrip:grip,'Lower opponent; plant both feet'),q(.85,R(a0.x-dir*14,a0.y,0,'guard',dir),R(d0.x+dir*11,d0.y,0,'guard',-dir),'','Lift fails; both standing')];
+  // Keep the checked load supported as the recipient replants their feet.
+  // Release the body or leg grip only after lowering, not mid-descent.
+  const retainLoad=bomb||id==='pw_argentine'||id==='pw_pumphandle';
+  if(retainLoad){standA.angles=P.crouch.slice();standD.angles=P.tuck.slice();}
+  return [...opening,q(.61,standA,standD,retainLoad?loadGrip:grip,'Lower opponent; plant both feet'),q(.85,R(a0.x-dir*14,a0.y,0,'guard',dir),R(d0.x+dir*11,d0.y,0,'guard',-dir),'','Lift fails; both standing')];
  }
  const center=clamp((loadA.x+loadD.x)/2,-58,58),depth=clamp(loadA.y,-24,22);
  // Escape down behind the attacker, not through a completed slam.
@@ -1795,7 +1796,7 @@ function familyDefenceFrames(n){
  if(kind==='pin-reversal')return pinReversalFrames(n);
  if(kind==='power-escape'){
   if(/bearhug/.test(line))return [q(.18,a('waist'),d('grab'),'body-clinch','Bearhug attempt','a'),q(.39,a('sell'),d('grab'),'head','Clap both ears'),q(.62,r(-7,'fall',1,4),r(5,'headlock',-1,3),'head','Defender headlock takeover'),q(.83,fall,r(2,'kneel',-1,5),'ground-head','Headlock on mat')];
-  if(/dropkick/.test(line))return [q(.18,r(-47,'run'),d('guard'),'','Lariat rebound','a'),q(.37,r(-5,'chop'),r(10,'crouch',-1),'','Duck lariat'),{...q(.60,r(-8,'sell'),r(8,'doublekick',-1,2,13),'strike','Counter dropkick'),contactClip:'dropkick'},q(.84,fall,r(16,'sideDown',-1,6),'','Both land')];
+  if(/dropkick/.test(line))return [q(.18,r(-47,'run'),d('guard'),'','Lariat rebound','a'),q(.37,r(-5,'chop'),r(10,'crouch',-1),'','Duck lariat'),q(.49,r(-8,'sell'),r(10,'tuck',-1,2,7),'','Spring into counter dropkick'),{...q(.60,r(-8,'sell'),r(8,'doublekick',-1,2,13),'strike','Counter dropkick'),contactClip:'dropkick'},q(.84,fall,r(16,'sideDown',-1,6),'','Both land')];
   return [q(.18,r(-48,'run'),d('guard'),'','Shoulder charge','a'),q(.41,r(5,'run'),r(2,'flat',-1,5),'','Defender drops flat'),q(.60,r(18,'fall',1,3,7,35),r(3,'halfKneel',-1,4),'leg','Defender trips runner'),q(.84,r(34,'flat',1,7),r(7,'guard',1),'','Attacker hits canvas')];
  }
  if(kind==='corner-escape'){
