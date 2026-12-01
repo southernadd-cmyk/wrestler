@@ -432,3 +432,11 @@
  #tv .board-redesign .spot-choice-meta{grid-column:3;grid-row:3;overflow-wrap:anywhere}
  #tv .board-redesign .spot-mobile-label{display:inline;color:var(--cyan)}
 }
+
+
+/* Reclaim unused risk/credit space for the move and its tactical detail. */
+#tv .board-redesign .spot-choice-list.no-meta .spot-choice-columns,
+#tv .board-redesign .spot-choice-list.no-meta .spot-choice-row:not(.open-choice){grid-template-columns:minmax(0,1fr) minmax(0,1.8fr) minmax(64px,.35fr) minmax(65px,.4fr)}
+@media(max-width:760px){
+ #tv .board-redesign .spot-choice-list.no-meta .spot-choice-row:not(.open-choice){grid-template-columns:repeat(2,minmax(0,1fr))}
+}
