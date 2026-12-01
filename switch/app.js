@@ -788,7 +788,7 @@ function beginRoom(c,choice){
  const begin=banks=>{
   if(token!==planLoadToken||active||!s().card.some(x=>x.id===c.id))return;
   const opts={recent:s().roomRecent||[],threads:OfficeRoom.liveThreads(s().roomThreads,c.eventAbs??G.abs()),heat:G.feud(w.id,f.id)?.heat||0,rehearsed:G.rehearsed(w)};
-  if(choice)Object.assign(opts,{structure:choice,structurePlanning:true,planningCareer:s(),planningInitiative:true,planningProposal:true,planningDialogue:true,planningBargaining:true,planningSequences:true,planningSequencePolicy:3,planningAdaptiveEntries:true,planningContinuationVersion:1,planningSequenceSigning:true,planningBanks:banks});
+  if(choice)Object.assign(opts,{structure:choice,structurePlanning:true,finishLedPlanning:true,planningCareer:s(),planningInitiative:true,planningProposal:true,planningDialogue:true,planningBargaining:true,planningSequences:true,planningSequencePolicy:3,planningAdaptiveEntries:true,planningContinuationVersion:1,planningSequenceSigning:true,planningBanks:banks});
   try{planning={cid:c.id,choice,room:OfficeRoom.begin(c,w,f,p,opts)};persistPlanning();roomScreen();}
   catch(e){console.error(e);planning=null;screen('Backstage unavailable','Could not prepare the conversation. Choose a structure to retry.',[back(()=>prepare())]);}
  };
@@ -865,6 +865,9 @@ function roomScreen(page=0,section='main',extra='',previousCount=null,historyRet
   if(section==='finish'){
    show('Choose the finishing route',body+'\n'+(v.finishPlan?.summary||''),pageChoices(v.finishes||[],o=>act(o.id,true),root),{portrait:st.w});return;
   }
+  if(section==='target'){
+   show('Choose the body part','The called moves will work the selected target.',pageChoices(v.targetChoices||[],o=>act(o.id,true),root),{portrait:st.w});return;
+  }
   if(section==='objectives'){
    const rows=v.board.map(r=>({id:r.slot,label:r.name,hint:r.current||'Called in the ring'}));
    show(st.structurePlanning?'Dramatic objectives':'Called spots','Choose an objective to edit.\n'+rows.map(r=>r.label+': '+r.hint).join('\n'),pageChoices(rows,o=>roomScreen(0,'objective:'+o.id),root));return;
@@ -877,6 +880,7 @@ function roomScreen(page=0,section='main',extra='',previousCount=null,historyRet
   }
   show(v.title,body+'\n'+roomReview(v),[
    ...(v.finishes?.length?[a('finish','Choose finishing route',()=>roomScreen(0,'finish'))]:[]),
+   ...(v.targetChoices?.length?[a('target','Choose the body part',()=>roomScreen(0,'target'))]:[]),
    a('objectives',st.structurePlanning?'Edit dramatic objectives':'Edit called spots',()=>roomScreen(0,'objectives')),
    a('agree','Agree finish and running order',()=>act('board_ok')),
    a('history','Review conversation',()=>roomScreen(0,'history','',null,returnHere))

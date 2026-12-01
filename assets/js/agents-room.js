@@ -1658,6 +1658,10 @@
  }
  function structureCards(st,obj){
   const permitted=obj.actor==='either'?['w','f']:[obj.actor],cards=[];
+  if(st.finishLedPlanning===1){
+   const focused=finishLedCards(st,obj,permitted);
+   if(focused!==null)return focused;
+  }
   for(const side of permitted){
    const pool=structurePool(st,obj,side);
    if(!pool.length)continue;
@@ -1678,29 +1682,192 @@
   for(const side of permitted){
    const ids=structureFinishPool(st,obj,side).filter(id=>!cards.some(c=>c.owner===side&&c.action===id));
    const finish=ids.find(id=>!taken.has(id))||ids[0];
-   if(finish)cards.push({by:'agent',owner:side,action:finish,label:name(finish),risk:!!A[finish].risk,reason:'finish'});
+   if(finish)cards.push({by:'agent',owner:side,action:finish,label:A[finish].counterOf?'Counter the '+name(A[finish].counterOf):name(finish),risk:!!A[finish].risk,reason:A[finish].reverse?'reversal_setup':'finish'});
   }
   const lead=obj.actor==='either'?st.structure.roles.lead:obj.actor;
   const shown=new Set(cards.map(c=>A[c.action]?.family).filter(Boolean));
   const variety=structurePool(st,obj,lead).find(id=>A[id].name&&A[id].family&&!shown.has(A[id].family)&&!cards.some(c=>c.action===id));
   if(variety)cards.push({by:'agent',owner:lead,action:variety,label:name(variety),risk:!!A[variety].risk,reason:'variety'});
+  // Keep the existing suggestions and their order (including Dennis's first
+  // preparation pick). Append alternatives rather than replacing the ordinary
+  // moves: the player can choose a different way to earn the same condition.
+  for(const side of permitted){
+   const pool=structureFinishPool(st,obj,side);
+   if(!pool.length)continue;
+   const offered=cards.filter(c=>c.owner===side);
+   const setup=offered.filter(c=>pool.includes(c.action));
+   const candidates=pool.filter(id=>!offered.some(c=>c.action===id));
+   // For a reversal, diversify the opposing attempt; for damage, diversify
+   // the attack family and position while respecting the required target.
+   const profile=id=>{
+    const n=A[id],source=n.counterOf?A[n.counterOf]:n;
+    return [source.family||'',source.requires||'any',source.part||''];
+   };
+   const usedProfiles=setup.map(c=>profile(c.action));
+   for(let i=setup.length;i<4&&candidates.length;i++){
+    const diversity=id=>{
+     const p=profile(id);
+     return usedProfiles.length?Math.min(...usedProfiles.map(q=>
+      Number(p[0]!==q[0])*2+Number(p[1]!==q[1])+Number(p[2]!==q[2]))):0;
+    };
+    let best=0;
+    for(let j=1;j<candidates.length;j++)if(diversity(candidates[j])>diversity(candidates[best]))best=j;
+    const id=candidates.splice(best,1)[0],n=A[id];
+    cards.push({by:'agent',owner:side,action:id,label:n.counterOf?'Counter the '+name(n.counterOf):name(id),
+     risk:!!n.risk,reason:n.reverse?'reversal_setup':'finish'});
+    usedProfiles.push(profile(id));
+   }
+  }
   const used=new Set();
   return cards.filter(c=>{
    const k=c.owner+'|'+c.action;if(used.has(k))return false;used.add(k);return true;
   });
+ }
+ // Make the actual preparation moves the main choice for each compatible phase.
+ function finishLedCards(st,obj,permitted){
+  const route=routeOf(st),metric=finishMetric(route);
+  if(!metric&&!routeTheme(st,route))return null;
+  const out=[];
+  for(const side of permitted){
+   const remaining=(metric?structureFinishPool(st,obj,side):themedRoutePool(st,obj,side,route)).slice(),profiles=[];
+   const profile=id=>{const n=A[id],p=n.counterOf?A[n.counterOf]:n;return [p.family,p.requires,p.part];};
+   const score=id=>{const p=profile(id);return profiles.length?Math.min(...profiles.map(q=>Number(p[0]!==q[0])*2+Number(p[1]!==q[1])+Number(p[2]!==q[2]))):0;};
+   while(remaining.length&&profiles.length<8){
+    let j=0;for(let k=1;k<remaining.length;k++)if(score(remaining[k])>score(remaining[j]))j=k;
+    const id=remaining.splice(j,1)[0],n=A[id];profiles.push(profile(id));
+    out.push({by:'agent',owner:side,action:id,label:n.counterOf?'Counter the '+name(n.counterOf):name(id),risk:!!n.risk,reason:metric?.unit==='reversals'?'reversal_setup':metric?.unit==='focused damage'?'finish':routeTheme(st,route)==='endurance'?(MX.GRAPH.costOf(id)<0?'recovery_setup':'pace_setup'):'route_setup'});
+   }
+  }
+  if(out.length)return out;
+  // A phase led by the other wrestler can still be part of the theme:
+  // let them attack an appropriate limb of their own opponent, or choose
+  // an attack that has a real answer in the counter catalogue. Neither
+  // earns the required performer's preparation points.
+  if(!metric)return out;
+  for(const side of permitted){
+   const o=who(st,side),r=who(st,other(side)),cutoff=Math.min(.98,obj.window[1]+.08);
+   if(metric.unit==='focused damage'){
+    if(finishBeneficiary(route)===side)continue;
+    const target=side==='w'?defaultLimbTarget(st):defaultOwnTarget(st);
+    const ids=FOCUS_IDS().filter(id=>{
+     const n=A[id];return typeof n.after==='number'&&n.after<=cutoff&&(!n.part||n.part===target)&&
+      legal(id,o,r)&&!banned(st,id)&&!DIRTY_NAME.test((n.name||id).toLowerCase())&&
+      (P.DIRECTOR.compatibleCall(obj,id,side)||isFocusedCall(st,obj,id,side))&&!n.risk&&(n.cost??1)>=0;
+    }).sort(rankFinish(st,o));
+    for(const id of ids.slice(0,8))out.push({by:'agent',owner:side,action:id,label:name(id),risk:false,reason:'opposing_limb'});
+   }else{
+    const ids=structurePool(st,obj,side).filter(id=>{
+     const n=A[id],counter=A[id+'_rev'];
+     return !n.reverse&&!!counter?.reverse&&counter.counterOf===id&&
+      supportsFinish(st,route,{action:id+'_rev',owner:other(side)})&&legal(id+'_rev',r,o)&&!banned(st,id+'_rev');
+    });
+    for(const id of ids.slice(0,8))out.push({by:'agent',owner:side,action:id,label:name(id),risk:!!A[id].risk,reason:'counter_opening'});
+   }
+  }
+  // No legal themed move is preferable to a misleading unrelated call.
+  return out;
+ }
+ // Routes with a physical/tactical build get a themed board. A static
+ // eligibility check (style, feud heat, weight) is not a move objective.
+ function routeTheme(st,route){
+  if(!route)return null;
+  if(['outlasted','exhausted_cover','sub_referee_stoppage'].includes(route))return 'endurance';
+  if(route==='top_rope')return 'aerial';
+  if(route==='strike_knockout')return 'striking';
+  if(/^(?:sub_|nd_crossface|crossface_submission)/.test(route))return 'submission';
+  if(/small_package|crucifix_pin|rollup|roll_up|tights|feet_on_ropes|rope_leverage/.test(route))return 'cradle';
+  if(/^(?:dq_|hidden_|fake_injury|eye_poke|referee_bump|nd_low_blow|nd_fake_injury)/.test(route))return 'heel';
+  if(/^fca_|^nd_(?:chair|table)/.test(route))return 'ringside';
+  if(/missed_charge|showboat|duck_finisher/.test(route))return 'opening';
+  // Some remaining routes require a fresh winner at the bell, not an
+  // arbitrary additional move or number of moves.
+  if(/stamina at least 30/.test(ROUTE_CONDITION[route]||''))return 'freshness';
+  return null;
+ }
+ const tiringSide=(st,route)=>route==='outlasted'?other(winSideOf(st)):'w';
+ function routeMove(st,route,id,side){
+  const n=A[id],theme=routeTheme(st,route),cost=MX.GRAPH.costOf(id),win=winSideOf(st);
+  if(!theme||!n||n.nearfall||n.blockOf)return false;
+  if(theme==='endurance'){
+   if(side===tiringSide(st,route))return !n.reverse&&cost>=1.5;
+   return !n.risk&&cost<=1.5;
+  }
+  if(theme==='freshness')return side===win?!n.risk&&cost<=1.5:!n.reverse&&cost>=1;
+  if(theme==='aerial')return side===win?(!n.reverse&&(['aerial','springboard','running','lucha'].includes(n.family)||n.zone==='top'||n.requires==='top')):!n.reverse&&['ground','strike','running','chain'].includes(n.family);
+  if(theme==='striking')return !n.reverse&&['strike','running','fire'].includes(n.family);
+  if(theme==='submission'){
+   if(side!==win)return !!n.reverse||['chain','ground','submission'].includes(n.family);
+   const part=/armbar/.test(route)?'arm':/ankle|crab/.test(route)?'leg':/crossface|sleeper/.test(route)?'neck':null;
+   return !n.reverse&&(['submission','chain','ground'].includes(n.family)||n.focus>0&&(!part||!n.part||n.part===part))&&(!part||!n.part||n.part===part);
+  }
+  if(theme==='cradle')return !!n.reverse||['chain','ground','pin','submission'].includes(n.family);
+  if(theme==='heel')return ['heel','strike','corner'].includes(n.family)||DIRTY_NAME.test((n.name||id).toLowerCase());
+  if(theme==='ringside')return ['outside','power','strike','corner'].includes(n.family)||n.zone==='outside';
+  if(theme==='opening')return !!n.reverse||['heel','running','corner','strike','chain'].includes(n.family);
+  return false;
+ }
+ function themedRoutePool(st,obj,side,route){
+  const o=who(st,side),r=who(st,other(side)),cutoff=Math.min(.98,obj.window[1]+.08);
+  const theme=routeTheme(st,route);
+  return Object.keys(A).filter(id=>{
+   const n=A[id];
+   return n?.name&&typeof n.after==='number'&&n.after<=cutoff&&routeMove(st,route,id,side)&&
+    !n.counterOf&&!n.blockOf&&!n.nearfall&&legal(id,o,r)&&!banned(st,id)&&
+    (P.DIRECTOR.compatibleCall(obj,id,side)||isPacingCall(st,obj,id,side))&&
+    (theme==='heel'||obj.intent==='shortcut'||!DIRTY_NAME.test((n.name||id).toLowerCase()))&&
+    (st.game!=='safe'||!n.risk);
+  }).sort((a,b)=>{
+   const ca=MX.GRAPH.costOf(a),cb=MX.GRAPH.costOf(b);
+   if(theme==='endurance'||theme==='freshness'){
+    const tired=theme==='endurance'?side===tiringSide(st,route):side!==winSideOf(st);
+    return (tired?cb-ca:ca-cb)||appeal(b,o)-appeal(a,o)||a.localeCompare(b);
+   }
+   return appeal(b,o)-appeal(a,o)||a.localeCompare(b);
+  });
+ }
+ // A named preparation action and a dramatic objective are distinct. A
+ // legal limb attack can support the finish in a comeback/payoff phase even
+ // if its family alone cannot prove that dramatic objective was achieved.
+ function isFocusedCall(st,obj,id,side){
+  const route=routeOf(st),n=A[id];
+  if(st.finishLedPlanning!==1||!damageRoute(route)||!n||!(n.focus>0)||n.reverse||n.blockOf||n.counterOf||n.nearfall||
+     (obj.actor!=='either'&&obj.actor!==side)||['evasion','escape','shortcut'].includes(obj.intent))return false;
+  const part=finishBeneficiary(route)===side?selectedTarget(st,route):side==='w'?defaultLimbTarget(st):defaultOwnTarget(st);
+  return (!n.part||n.part===part)&&!DIRTY_NAME.test((n.name||id).toLowerCase());
+ }
+ function isPacingCall(st,obj,id,side){
+  const route=routeOf(st),theme=routeTheme(st,route),n=A[id];
+  return st.finishLedPlanning===1&&(theme==='endurance'||theme==='freshness')&&
+   (obj.actor==='either'||obj.actor===side)&&n&&!n.reverse&&!n.blockOf&&
+   MX.GRAPH.costOf(id)<0&&routeMove(st,route,id,side);
  }
  // Focused-damage moves the objective's director would recognise, for the side that must
  // build a limb, submission or injury finish. These bypass the "impact" crowd/cost floor:
  // a backbreaker that works the back is a fair way to dominate when the finish needs it.
  function structureFinishPool(st,obj,owner){
   const route=routeOf(st);
-  if(finishBeneficiary(route)!==owner||(obj.actor!=='either'&&obj.actor!==owner))return [];
+  if(obj.actor!=='either'&&obj.actor!==owner)return [];
   const o=who(st,owner),r=who(st,other(owner)),cutoff=Math.min(.98,obj.window[1]+.08);
+  // A reversal is a conditional answer to an opponent's real attempt, not
+  // an offensive move. Offer only graph-authored counters for the required
+  // performer and an objective that the live director can recognise.
+  if(finishMetric(route)?.unit==='reversals'){
+   return Object.keys(A).filter(id=>{
+    const n=A[id],parent=n.counterOf&&A[n.counterOf];
+    return (parent||st.finishLedPlanning===1)&&!!n.reverse&&!n.blockOf&&!n.nearfall&&!parent?.nearfall&&
+     typeof n.after==='number'&&n.after<=cutoff&&supportsFinish(st,route,{action:id,owner})&&
+     legal(id,o,r)&&(!parent||legal(n.counterOf,r,o)&&!banned(st,n.counterOf))&&
+     P.DIRECTOR.compatibleCall(obj,id,owner)&&!DIRTY_NAME.test((parent?.name||n.name||id).toLowerCase());
+   }).sort((a,b)=>Number(A[b].requires==='standing')-Number(A[a].requires==='standing')||
+    Number(!!A[A[a].counterOf]?.risk)-Number(!!A[A[b].counterOf]?.risk)||
+    A[a].after-A[b].after||a.localeCompare(b));
+  }
+  if(finishBeneficiary(route)!==owner)return [];
   const careful=['technical_exchange','callback','opening_advantage'].includes(obj.intent);
   return FOCUS_IDS().filter(id=>{
    const n=A[id];
    if(typeof n.after!=='number'||n.after>cutoff||!finishWork(st,route,owner,id)||!legal(id,o,r)||banned(st,id)||
-     !P.DIRECTOR.compatibleCall(obj,id,owner))return false;
+     !(P.DIRECTOR.compatibleCall(obj,id,owner)||isFocusedCall(st,obj,id,owner)))return false;
    if(obj.intent!=='shortcut'&&DIRTY_NAME.test((n.name||id).toLowerCase()))return false;
    if(careful&&n.risk)return false;
    return (n.cost??1)>=0;
@@ -1712,6 +1879,10 @@
  // still has its original cards; every extra comes from its legal pool.
  function bargainingCards(st,obj,owner){
   if(st.planningBargaining!==1||!obj||!['w','f'].includes(owner)||obj.actor!=='either'&&obj.actor!==owner)return [];
+  if(st.finishLedPlanning===1){
+   const themed=finishLedCards(st,obj,obj.actor==='either'?['w','f']:[obj.actor]);
+   if(themed!==null)return themed.filter(c=>c.owner===owner).map(c=>({...c,by:other(owner)}));
+  }
   const pool=structurePool(st,obj,owner),route=st.lockRoute||st.board.finish?.route||null;
   const low=[...pool].sort((a,b)=>(A[a].cost??Infinity)-(A[b].cost??Infinity)||pain(a)-pain(b)||a.localeCompare(b));
   const known=id=>(who(st,owner).learned||[]).includes(id)||(D.PROFILES[who(st,owner).id]?.signature||[]).includes(id);
@@ -1893,7 +2064,7 @@
   const facts=id=>{
    const n=A[id],card={action:id,owner};
    return {action:id,legal:legal(id,actor,partner),permitted:!banned(st,id),
-    compatible:P.DIRECTOR.compatibleCall(obj,id,owner),
+    compatible:P.DIRECTOR.compatibleCall(obj,id,owner)||isPacingCall(st,obj,id,owner)||isFocusedCall(st,obj,id,owner),
     risk:typeof n.risk==='boolean'?n.risk:null,cost:Number.isFinite(n.cost)?n.cost:null,
     crowd:Number.isFinite(n.crowd)?n.crowd:null,requires:n.requires||null,
     after:Number.isFinite(n.after)?n.after:null,agile:typeof n.agile==='boolean'?n.agile:null,
@@ -1912,7 +2083,7 @@
    scope:'single_call',sameOwner:true,
    allocation:structureSlots(st).map(slot=>{
     const call=st.structureBoard?.[slot.id],id=call?.action,side=call?.owner,n=id&&A[id];
-    const named=!!(n&&['w','f'].includes(side)&&!banned(st,id)&&legal(id,who(st,side),who(st,other(side)))&&P.DIRECTOR.compatibleCall(slot,id,side));
+    const named=!!(n&&['w','f'].includes(side)&&!banned(st,id)&&legal(id,who(st,side),who(st,other(side)))&&(P.DIRECTOR.compatibleCall(slot,id,side)||isPacingCall(st,slot,id,side)||isFocusedCall(st,slot,id,side)));
     return {objective:slot.id,owner:named?side:null,action:named?id:null,
      crowd:named&&Number.isFinite(n.crowd)?n.crowd:null,cost:named&&Number.isFinite(n.cost)?n.cost:null};
    })};
@@ -2128,7 +2299,7 @@
     label:'Keep '+cur.label+'; remove the connected setup',by:'agent',who:AGENT,selected:false,risk:false,
     tags:['Remove sequence only']});
    const owned=obj.actor==='either'?'Both wrestlers may contribute':nameOf(st,obj.actor)+' leads';
-   return {slot:obj.id,name:obj.title,ask:owned+'. Agree a real move if you want, or leave it open.',
+   return {slot:obj.id,name:obj.title,ask:owned+(cards.length===1&&st.finishLedPlanning===1&&finishMetric(routeOf(st))?'. No legal preparation move fits this objective; call it in the ring.':'. Agree a real move if you want, or leave it open.'),
     cards,current:cur?.sequence?(cur.label+' · '+(agreedSequence(st,obj)?cur.sequence.actions.map(name).join(' → '):'setup requires revision')):cur?.label||null,actor:cur?.owner||obj.actor,contribution:finishContribution(st,st.lockRoute||st.board.finish?.route,cur),intent:obj.intent,window:obj.window.slice()};
   });
  }
@@ -2272,8 +2443,17 @@
  // The finish the board is currently built around: a negotiated lock wins over the pencilled pick.
  const routeOf=st=>st.lockRoute||st.board?.finish?.route||null;
  // The opponent's worked limb is deterministic in match-graph.js (targets.f), keyed on OUR style.
- const limbTarget=st=>st.w.style==='Technical'?'arm':st.w.style==='Spectacle'?'leg':st.w.style==='Brawl'?'ribs':'back';
+ const defaultLimbTarget=st=>st.w.style==='Technical'?'arm':st.w.style==='Spectacle'?'leg':st.w.style==='Brawl'?'ribs':'back';
+ const limbTarget=st=>selectedTarget(st,'limb_finish')||defaultLimbTarget(st);
  const LIMB_WORDS={arm:'shoulder',leg:'left knee',ribs:'ribs',back:'lower back'};
+ const TARGET_LABEL={arm:'arm / shoulder',leg:'leg / knee',back:'back',ribs:'ribs'};
+ const defaultOwnTarget=st=>st.flags?.pushThrough?'back':st.f.style==='Technical'?'leg':st.f.style==='Brawl'?'ribs':st.f.style==='Spectacle'?'back':st.f.sub?'leg':'arm';
+ const damageRoute=route=>['limb_finish','submission_defeat','injury_gives','sub_injured_limb'].includes(route);
+ const selectedTarget=(st,route=routeOf(st))=>st.finishLedPlanning===1&&damageRoute(route)?(route===routeOf(st)&&st.finishTargetRoute===route&&LIMB_WORDS[st.finishTarget]?st.finishTarget:route==='limb_finish'?defaultLimbTarget(st):defaultOwnTarget(st)):null;
+ function targetChoices(st){
+  if(st.finishLedPlanning!==1||!damageRoute(routeOf(st)))return [];
+  return Object.keys(TARGET_LABEL).map(part=>({id:'target_'+part,label:'Work the '+TARGET_LABEL[part],hint:'Build focused damage on '+nameOf(st,routeOf(st)==='limb_finish'?'f':'w')+'’s '+LIMB_WORDS[part]+'.',selected:selectedTarget(st)===part,tags:[]}));
+ }
  // Who has to do the focused damage for a damage finish: us for the limb, them for a tap or a bad wheel.
  const finishBeneficiary=route=>route==='limb_finish'?'w':['submission_defeat','injury_gives','sub_injured_limb'].includes(route)?'f':null;
  let focusIds=null;
@@ -2282,10 +2462,11 @@
  function finishWork(st,route,owner,id){
   const n=A[id];
   if(!n||!(n.focus>0)||n.reverse||finishBeneficiary(route)!==owner)return false;
-  return route!=='limb_finish'||!n.part||n.part===limbTarget(st);
+  const target=selectedTarget(st,route)||(route==='limb_finish'?limbTarget(st):null);
+  return !target||!n.part||n.part===target;
  }
  const rankFinish=(st,o)=>(a,b)=>{
-  const t=limbTarget(st),sa=A[a].focus*2+(A[a].part===t?1:0)+appeal(a,o)*.2-(A[a].risk?3:0),sb=A[b].focus*2+(A[b].part===t?1:0)+appeal(b,o)*.2-(A[b].risk?3:0);
+  const t=selectedTarget(st)||limbTarget(st),sa=A[a].focus*2+(A[a].part===t?1:0)+appeal(a,o)*.2-(A[a].risk?3:0),sb=A[b].focus*2+(A[b].part===t?1:0)+appeal(b,o)*.2-(A[b].risk?3:0);
   return sb-sa||a.localeCompare(b);
  };
  const DIRTY_NAME=/rake|bite|poke|hair.pull|referee|low.blow|faked.injury/;
@@ -2293,6 +2474,12 @@
  function cardReasons(st,c){
   const n=A[c.action],out=[];if(!n||!['w','f'].includes(c.owner))return out;
   const o=who(st,c.owner),route=routeOf(st);
+  if(c.reason==='reversal_setup')out.push('Conditional counter');
+  if(c.reason==='route_setup')out.push('Finish preparation');
+  if(c.reason==='recovery_setup')out.push('Genuine recovery opportunity');
+  if(c.reason==='pace_setup')out.push('Pacing choice · actual stamina decides');
+  if(c.reason==='opposing_limb')out.push('Opposing limb work · no finish credit');
+  if(c.reason==='counter_opening')out.push('Possible opening for a counter · no finish credit');
   if(c.reason==='finish'||finishWork(st,route,c.owner,c.action))out.push(n.part?'Works the '+(LIMB_WORDS[n.part]||n.part):'Wears them down');
   if((D.PROFILES[o.id]?.signature||[]).includes(c.action))out.push('Signature move');
   if(c.reason==='variety')out.push('Different look');
@@ -2306,9 +2493,10 @@
   const n=c?.action&&A[c.action];
   if(!n||c.impossible||c.conflict||banned(st,c.action))return false;
   if(route==='limb_finish')return finishWork(st,route,c.owner,c.action);
-  if(route==='submission_defeat'||route==='injury_gives')return c.owner==='f'&&n.focus>0&&!n.reverse;
+  if(route==='submission_defeat'||route==='injury_gives')return finishWork(st,route,c.owner,c.action);
   if(['backslide','sub_counter_armbar'].includes(route))return c.owner===winSideOf(st)&&!!n.reverse;
-  if(route==='sub_injured_limb')return c.owner==='f'&&n.focus>0&&!n.reverse;
+  if(route==='sub_injured_limb')return finishWork(st,route,c.owner,c.action);
+  if(st.finishLedPlanning===1&&routeTheme(st,route))return routeMove(st,route,c.action,c.owner);
   if(route?.startsWith('sub_'))return c.owner===winSideOf(st)&&n.family==='submission';
   if(route==='crossface_submission')return c.owner===winSideOf(st)&&n.family==='submission';
   if(route==='reversal_finisher')return c.owner==='w'&&!!n.reverse;
@@ -2322,8 +2510,8 @@
   if(['limb_finish','submission_defeat','injury_gives','sub_injured_limb'].includes(route)){
    const n=A[c.action];
    // The opponent's target is deterministic in match-graph.js. Do not count off-target work.
-   const target=limbTarget(st);
-   if(route==='limb_finish'&&n.part&&n.part!==target)return 0;
+   const target=selectedTarget(st,route)||(route==='limb_finish'?limbTarget(st):null);
+   if(target&&n.part&&n.part!==target)return 0;
    return n.focus||0;
   }
   if(['reversal_finisher','finisher_reversed','backslide','sub_counter_armbar'].includes(route))return 1;
@@ -2332,12 +2520,13 @@
  // Optimistic capacity of the visible board, on one body part at a time.
  function finishReach(st,route){
   const metric=finishMetric(route);
-  if(!metric||metric.unit!=='focused damage'||st.lockRoute)return false;
+  if(!metric||st.lockRoute||(metric.unit!=='focused damage'&&!st.structurePlanning))return false;
   const saved=st.board.finish;
   try{
    st.board.finish={route};
    const rows=st.structurePlanning?structureSlots(st).map(obj=>structureCards(st,obj)):SPINE.map(S=>boardCards(st,S.id));
-   const parts=route==='limb_finish'?[limbTarget(st)]:Object.keys(LIMB_WORDS);
+   if(metric.unit==='reversals')return rows.reduce((total,row)=>total+Math.max(0,...row.map(c=>finishContribution(st,route,c))),0)<metric.required;
+   const parts=selectedTarget(st,route)?[selectedTarget(st,route)]:route==='limb_finish'?[limbTarget(st)]:Object.keys(LIMB_WORDS);
    const best=Math.max(0,...parts.map(part=>rows.reduce((total,row)=>total+Math.max(0,...row.filter(c=>!A[c.action]?.part||A[c.action].part===part).map(c=>finishContribution(st,route,c))),0)));
    return best<metric.required;
   }finally{if(saved===undefined)delete st.board.finish;else st.board.finish=saved;}
@@ -2381,12 +2570,23 @@
     const byPart={};
     for(const c of entries){const part=A[c.action].part;if(part)byPart[part]=(byPart[part]||0)+finishContribution(st,route,c);}
     const parts=Object.entries(byPart).sort((a,b)=>b[1]-a[1]);
-    const target=route==='limb_finish'?limbTarget(st):null;
+    const target=selectedTarget(st,route)||(route==='limb_finish'?limbTarget(st):null);
     preparation={...metric,planned:generic+(target?(byPart[target]||0):(parts[0]?.[1]||0)),target:target||parts[0]?.[0]||null,estimated:!target,mixed:parts.length>1};
    }else preparation={...metric,planned:entries.length};
   }
   return {route,label:ROUTE_NAME[route]||route,requirement,summary,supported,available,blocked:impossible.length,preparation,
    kind:!available||impossible.length?'warning':requirement?'conditional':'direct'};
+ }
+ function refreshFinishLed(st){
+  if(st.structurePlanning){
+   for(const obj of structureSlots(st)){
+    const b=st.structureBoard?.[obj.id];if(!b)continue;
+    if(!b.chosen||b.action&&!structureCards(st,obj).some(c=>c.action===b.action&&c.owner===b.owner))delete st.structureBoard[obj.id];
+   }
+  }else for(const S of SPINE){
+   const b=st.board[S.id];if(b?.action&&!boardCards(st,S.id).some(c=>c.action===b.action&&c.owner===b.owner))delete st.board[S.id];
+  }
+  seedBoard(st,{refresh:true});
  }
  function seedBoard(st,{refresh=false}={}){
   // The finish is picked BEFORE called spots. Dennis may revise only his own
@@ -2514,7 +2714,7 @@
   const pid=p?.id&&NOTES[p.id]?p.id:'dock';
   const st={v:3,cid:c.id,seed,game:null,finish:c.finish,slot:c.slot,minutes:c.minutes||10,heat:Math.max(c.feudHeat||0,opts.heat||0),
    w:lite(w),f:lite(f),promoter:{id:pid,name:p?.name||'the promoter',voice:p?.voice||'The promoter',likes:p?.likes||null,tv:!!p?.tv},
-   stage:'plan',finishAdviceVersion:1,at:0,queue:[],mood:{w:0,f:0},consent:{w:70,f:70},board:{},note:null,limits:{ban:[],banIds:[]},fx:{},flags:{},entrance:[],
+   stage:'plan',finishAdviceVersion:1,...(opts.finishLedPlanning===true?{finishLedPlanning:1}:{}),at:0,queue:[],mood:{w:0,f:0},consent:{w:70,f:70},board:{},note:null,limits:{ban:[],banIds:[]},fx:{},flags:{},entrance:[],
    spice:0,leash:null,talk:null,stunt:null,lockRoute:null,skipPromo:false,repStake:0,decided:[],log:[],said:{},base:null,contract:{...c},rehearsed:!!opts.rehearsed};
   // Metadata-only opt-in for Phase 1; live meetings never select this yet.
   // Old in-progress meetings have no structure property.
@@ -2640,7 +2840,7 @@
     hint:(ROUTE_CONDITION[c.route]||'No extra in-ring prerequisite.')+' The booked result does not change.',requirement:ROUTE_CONDITION[c.route]||null,
     tags:[...(c.recommended?[AGENT+' recommends']:c.additional?['Additional option']:[]),...(ROUTE_CONDITION[c.route]?['Conditional finish']:[]),...c.hate.map(side=>nameOf(st,side)+' objects'),...(finishReach(st,c.route)?['Hard to set up in this layout']:[])],
     route:c.route,recommended:c.recommended,reason:c.reason,selected:st.board.finish?.route===c.route,...(c.route==='limb_finish'?{target:LIMB_WORDS[limbTarget(st)]}:{})}));
-   out.push(...fallChoices(st));
+   out.push(...targetChoices(st),...fallChoices(st));
    for(const r of boardView(st))for(const c of r.cards)out.push({id:c.id,label:c.label,hint:r.name+': '+c.who+'’s idea.',tags:c.tags,slot:r.slot,selected:c.selected});
    out.push({id:'board_ok',label:'Agree the running order',hint:'Then deal with whatever comes up.',tags:[]});
    return out;
@@ -2702,6 +2902,14 @@
   const o=options(st).find(x=>x.id===id);
   if(!o)throw Error('Not an option backstage: '+id);
   if(st.stage==='board'){
+   if(id.startsWith('target_')){
+    const part=id.slice(7);if(!TARGET_LABEL[part]||!damageRoute(routeOf(st)))throw Error('Invalid focused target');
+    if(selectedTarget(st)===part)return st;
+    st.finishTarget=part;st.finishTargetRoute=routeOf(st);
+    refreshFinishLed(st);
+    log(st,'agent','Right. Work the '+LIMB_WORDS[part]+' throughout. I have revised the incompatible calls.');
+    st.decided.push({stage:'board',situation:'target',id,label:o.label,tags:[]});return st;
+   }
    if(o.fallGroup){
     const p=root.OfficeStips.normalizeFallPlan(st.fallPlan);
     if(id.startsWith('fall_pattern_'))p.pattern=id.slice(13);
@@ -2713,10 +2921,10 @@
     if(!c)throw Error('Unknown finish pitch: '+id);
     if(st.board.finish?.route===c.route)return st;
     st.board.finish={by:c.by,owner:'either',route:c.route,label:c.label};
-    seedBoard(st,{refresh:true});
+    if(st.finishLedPlanning===1){delete st.finishTarget;delete st.finishTargetRoute;refreshFinishLed(st);}else seedBoard(st,{refresh:true});
     st.log=st.log.filter(entry=>!entry.finishAdjustment);
     log(st,'you','“The finish: '+c.label.toLowerCase()+'.”');st.log[st.log.length-1].finishAdjustment=true;
-    log(st,'agent','Right. I’ve adjusted my pencil marks for that finish. Any spot you chose yourself stays put.');st.log[st.log.length-1].finishAdjustment=true;
+    log(st,'agent',st.finishLedPlanning===1?'Right. I’ve adjusted the running order for that finish, keeping compatible named calls.':'Right. I’ve adjusted my pencil marks for that finish. Any spot you chose yourself stays put.');st.log[st.log.length-1].finishAdjustment=true;
     st.decided.push({stage:'board',situation:'finish',id,label:c.label,tags:o.tags});
     return st;
    }
@@ -2869,6 +3077,8 @@
    workerConsent:consent(st,'w'),opponentConsent:consent(st,'f'),finishRoute:st.lockRoute||st.board.finish?.route||null,note,
    limits:{ban:[...new Set(st.limits.ban)],banIds:[...new Set(st.limits.banIds)]},spice:st.spice,fx:{...st.fx},repStake:st.repStake,entrance:st.entrance.slice(),
    ...(st.contract?.stip==='falls'?{fallPlan:root.OfficeStips.normalizeFallPlan(st.fallPlan)}:{}),
+   ...(selectedTarget(st)?{finishTarget:selectedTarget(st)}:{}),
+   ...(st.finishLedPlanning===1?{finishLedPlanning:1}:{}),
    game:st.game,leash:st.leash,talk:st.talk||'none',flags:{...st.flags},crowdMood:st.crowdMood||null,minutes:Math.max(5,st.minutes+(st.fx.minutes||0)),skipPromo:st.skipPromo,
    stunt:null,bonus:0,story:story(st),finishPreparation:finishPlan(st),negotiation:st.negotiation?JSON.parse(JSON.stringify(st.negotiation)):null,rehearsed:!!st.rehearsed,situations:st.queue.slice(),threads:(st.carry||[]).map(t=>({...t})),threadUsed:st.thread?.id||null,decided:st.decided.map(d=>({...d})),
    premise:(st.structurePlanning?'Four dramatic objectives with '+planned+' named '+(planned===1?'move':'moves'):'A running order of '+planned+' '+(planned===1?'move':'moves'))+'; '+st.queue.length+' things came up backstage'+(st.reworked?' and '+st.reworked+' '+(st.reworked===1?'beat was':'beats were')+' rewritten':'')+'.',
@@ -2890,6 +3100,7 @@
   if(st.game)out.push(D.PLANS[st.game].name);
   const fr=st.lockRoute||st.board.finish?.route;
   if(fr)out.push('Finish: '+(ROUTE_NAME[fr]||fr));
+  if(selectedTarget(st))out.push('Focus: '+LIMB_WORDS[selectedTarget(st)]);
   if(st.contract?.stip==='falls'){const X=root.OfficeStips,p=X.normalizeFallPlan(st.fallPlan);out.push('Falls: '+X.FALL_PATTERNS[p.pattern]+' · '+p.methods.slice(0,p.pattern==='sweep'?1:2).map(m=>X.FALL_METHODS[m]).join(' / '));}
   if(st.structurePlanning){
    out.push('Structure: '+(P.STRUCTURES.catalogue().find(x=>x.id===st.structure.id)?.label||st.structure.id));
@@ -2916,6 +3127,7 @@
    board:st.stage==='board'?boardView(st):null,review:st.stage==='review'?boardView(st):null,
    finishes:st.stage==='board'?options(st).filter(o=>o.route):null,
    fallChoices:st.stage==='board'?fallChoices(st):null,
+   targetChoices:st.stage==='board'?targetChoices(st):null,
    finishPlan:['board','review','curtain'].includes(st.stage)?finishPlan(st):null,
    story:st.stage==='plan'?null:{...story(st),verdict:verdict(st)},
    structureBrief:st.structurePlanning?structureReview(st):null,
@@ -3040,7 +3252,7 @@
   if(frac<.15||frac>.86)return 1;
   if(['limb_finish','submission_defeat','injury_gives','sub_injured_limb'].includes(route)){
    const victim=route==='limb_finish'?'f':'w',attacker=victim==='f'?'w':'f';
-   const required=route==='injury_gives'?3:4;
+   const required=['injury_gives','sub_injured_limb'].includes(route)?3:4;
    if(p.control!==attacker||n.reverse||!(n.focus>0)||(g.damage?.[victim]||0)>=required)return 1;
    const part=MX.GRAPH.PART_OF[g.targets?.[victim]];
    return !n.part||!part||n.part===part?1.7:1;
@@ -3049,6 +3261,12 @@
    const before=route==='backslide'?(M.o.finish.startsWith('win')?'f':'w'):route==='reversal_finisher'?'f':'w';
    const count=(g.events||[]).filter(e=>e.reverse&&e.preControl===before).length;
    return p.control===before&&count<(route==='backslide'?1:3)?1.45:1;
+  }
+  if(M.o.sheet?.finishLedPlanning===1&&['outlasted','exhausted_cover','sub_referee_stoppage'].includes(route)){
+   const tired=route==='outlasted'?(M.o.finish.startsWith('win')?'f':'w'):'w';
+   const actor=n.reverse?other(p.control):p.control,cost=MX.GRAPH.costOf(id);
+   if(actor===tired&&cost>=1.5&&!n.risk)return 1.3;
+   if(actor===other(tired)&&cost<0)return 1.5;
   }
   if(route==='outlasted'&&id==='catch_breath'){
    const winner=M.o.finish.startsWith('win')?'w':'f',loser=winner==='w'?'f':'w';

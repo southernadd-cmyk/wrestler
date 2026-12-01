@@ -43,6 +43,8 @@ for(const style of ['Brawl','Technical','Spectacle','Story']){
   assert.ok(scripted.includes(attempt.name)&&G.SCRIPTED_SPOT_IDS[attempt.name]===attempt.id);
   assert.equal(m.spots-old,1,'one chosen spot is one attempted spot');
   assert.ok(attempt.outcome==='landed'||attempt.outcome==='botched');
+  assert.equal((m.marks||[]).filter(([,kind])=>kind==='spot'||kind==='big').length,
+   attempt.outcome==='landed'?1:0,'called spots receive one star only when landed');
   if(attempt.outcome==='landed'){
    landed++;
    assert.equal(events.length,1,'one landed spot, not a generic and named duplicate');

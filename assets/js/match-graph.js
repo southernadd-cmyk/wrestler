@@ -436,8 +436,10 @@ const Graph=(function makeGraph(){
   // v2.6 saved bouts do not have graph state. Resume at the correct
   // narrative stage instead of replaying the opening halfway through.
   const current=M.t<=0?'opening':frac<.2?'chain':frac<.33?'shine':frac<.62?'control':frac<.77?'comeback':'escalation';
+  const sheet=M.o.sheet,focus={arm:'shoulder',leg:'left knee',back:'lower back',ribs:'ribs'}[sheet?.finishTarget];
+  const agreedOpponentTarget=sheet?.signed&&sheet.finishRoute==='limb_finish'?focus:null;
   const g={v:1,arc:current,age:0,node:null,visit:{[current]:1},history:[current],events:[],transitions:0,steps:0,lastTags:[],consecutive:0,target:p.target,
-   targets:{w:p.target,f:M.w.style==='Technical'?'shoulder':M.w.style==='Spectacle'?'left knee':M.w.style==='Brawl'?'ribs':'lower back'},
+   targets:{w:p.target,f:agreedOpponentTarget||(M.w.style==='Technical'?'shoulder':M.w.style==='Spectacle'?'left knee':M.w.style==='Brawl'?'ribs':'lower back')},
    damage:{w:p.focusHits||0,f:0},nearfallCount:0,started:M.t>0,migrated:M.t>0,pattern:M.planId,texture:matchTexture(M),
    aerialAttempts:[],aerialAttemptSerial:0,pendingAerial:null,
    grappleAttempts:[],grappleAttemptSerial:0,pendingGrapple:null,
@@ -1502,6 +1504,7 @@ const Graph=(function makeGraph(){
   if(exertion<0)g.rests=(g.rests||0)+1;
   g.exertion=(g.exertion||0)+Math.max(0,effective);
   if(id==='near_kickout'||id==='counter_rollup'||n.nearfall) {M.nearfalls++;M.bonus+=n.nearfall?4:5;g.nearfallCount++;}
+  const spotHitsBefore=M.spotHits;
   if(!options.scriptedSpot&&n.family&&n.risk&&!n.counterOf&&!n.blockOf){M.spots++;M.spotHits++;M.bonus+=3;}
   if(n.counterOf&&A[n.counterOf]?.risk){M.spots++;M.bonus-=2;}
   if(id==='aerial_attack'){M.spots++;M.spotHits++;M.bonus+=10;}
@@ -1509,6 +1512,9 @@ const Graph=(function makeGraph(){
   if(id==='springboard_evaded'){M.spots++;M.bonus-=2;}
   if(id==='power_spinebuster'){M.bonus+=2;}
   if(id==='aerial_counter'){M.spots++;M.bonus-=5;}
+  // Each counted graph landing gets one report star. Scripted spots add
+  // their own hit and marker in the outer engine after this action.
+  if(M.spotHits>spotHitsBefore)$d.mark(M,'spot',activeSide==='w');
   if(id==='cover')g.pendingCover=true;
   if(id==='target_hold'||id==='target_strike'||id==='arm_wringer')g.lastTarget=M.t;
   if(id==='near_kickout')g.pendingCover=false;

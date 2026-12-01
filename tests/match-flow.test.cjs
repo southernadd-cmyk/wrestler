@@ -81,6 +81,9 @@ for(let i=0;i<240;i++){
  const x=drain(M.create(options(i,p,f,s)));
  const text=x.log.map(line=>line.text).join(' ');
  assert.ok(x.final,'every match has a final result');
+  const landedMarks=x.final.marks.filter(([,kind])=>kind==='spot'||kind==='big');
+  assert.equal(landedMarks.length,x.final.spotHits,
+    'every landed highlight has one chart star: fixture '+i);
  assert.ok(x.final.psychology.target,'a persistent target body part exists');
  assert.ok(x.final.psychology.graph?.nodes>=1||x.final.shortened||x.final.outcome==='nc','graph generated connected actions in a complete match');
  assert.ok(x.final.psychology.controlChanges>=1||x.final.shortened||x.final.outcome==='nc','control changed via an event in a complete match');
