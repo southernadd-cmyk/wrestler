@@ -13,7 +13,7 @@
  const abs=()=>G.abs();
  const clamp=n=>Math.max(0,Math.min(100,Math.round(n)));
  function hash(text){let h=2166136261;for(const ch of String(text)){h^=ch.charCodeAt(0);h=Math.imul(h,16777619);}return ((h>>>0)%10007)/10007;}
- const short=id=>G.W(id)?.short||id;
+ const short=id=>G.W(id)?.short||G.F?.(id)?.short||root.OfficeData?.findWrestler?.(id)?.short||id;
  const LOW=35,ANSWER_WEEKS=2,COOL_WEEKS=4,PROMISE_WEEKS=4;
 
  // The member with the most cause for complaint, and what caused it.
@@ -125,6 +125,30 @@
    else if(g?.status==='cooling')cooling(s,t,g);
   }
   reunions(s,wk);
+  rivals(s,wk);
+ }
+ // ---- Rival managers' teams ----
+ // A rival manager deals with a soured partnership in character: most try to talk the
+ // unhappy partner round; the careful ones cut the team loose. A second failure ends it
+ // either way, and their formation reviews pair the wrestlers again.
+ const MANAGER_WAY={iron:'talk',coastal:'talk',northern:'split',eastbank:'talk',meridian:'talk',redwood:'split'};
+ function rivals(s,wk){
+  for(const t of s.tagTeams.teams.filter(t=>t.owner!=='player'&&t.status==='active')){
+   const g=aggrieved(t);if(!g)continue;
+   t.rivalCare??={};if(wk-(t.rivalCare.at??-99)<COOL_WEEKS)continue;
+   t.rivalCare.at=wk;t.rivalCare.tries=(t.rivalCare.tries||0)+1;
+   const manager=s.territory?.teams.find(x=>x.id===t.owner)?.manager||'Their manager';
+   const way=t.rivalCare.tries>=2?'split':MANAGER_WAY[t.owner]||'talk';
+   if(way==='talk'){
+    const ok=hash(t.id+'|'+wk+'|rival')<.6;
+    TT.relate(s,t,ok?{trust:{[g.id]:12},commitment:{[g.id]:6}}:{trust:{[g.id]:3}},manager+(ok?' talked '+short(g.id)+' round.':' talked to '+short(g.id)+'; it did not really land.'),'rival:'+t.id+':'+wk);
+    if(ok)t.rivalCare.tries=0;
+   }else{
+    const r=TT.split(s,t.id,t.owner);if(r.error){t.rivalCare.tries--;continue;}
+    r.team.reason=manager+' split the team after '+short(g.id)+' fell out with it.';
+    const last=r.team.history.at(-1);if(last?.kind==='split')last.text=r.team.reason;
+   }
+  }
  }
  function crisis(s,t,g){
   g.status='crisis';g.crisisAt=abs();const id=g.member;

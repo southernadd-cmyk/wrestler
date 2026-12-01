@@ -283,7 +283,9 @@
     reports.push((D.PROMOS.find(p=>p.id===m.pid)?.name||m.pid)+': a tag bout was cancelled because its participants were unavailable.');continue;
    }
    const quality=m.participants.reduce((n,id)=>{const w=worker(s,id);return n+w.ring*.55+w.psych*.45-(w.fatigue||0)*.3;},0)/4;
-   const stars=clamp(Math.round((2.6+(quality-65)/50+(roll(s,week,m.id+'-quality')-.5)*.7)*4)/4,.5,5);
+   // Chemistry shows in the work: a pair who click put on a better match (at most half a star either way).
+   const chem=([a,b].reduce((n,t)=>n+(T.rel?.(t)?.chemistry??50),0)/2-50)/100;
+   const stars=clamp(Math.round((2.6+(quality-65)/50+chem+(roll(s,week,m.id+'-quality')-.5)*.7)*4)/4,.5,5);
    const condition={},sideOf=id=>m.aMembers.includes(id)?'a':'b',safe=w=>Number.isFinite(w?.safe)?w.safe:60;
    for(const id of m.participants){
     const w=worker(s,id),stamina=Math.round(clamp(100-(w.fatigue||0)*.7-m.minutes*1.6-(roll(s,week,m.id+id)-.5)*10));

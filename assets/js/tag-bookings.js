@@ -222,11 +222,24 @@
    return {id:x.id,name:x.name,short:x.short,heat:x.heat,refuse:fall?x.short+' will not stand in '+(G.W(fall)?.short||fall)+'’s corner.':null};
   });
  }
+ // The rival manager's plan for their team: the same choices you make in your team meeting,
+ // set by how that manager works. Their better worker starts; when they are booked to win,
+ // their best-known member goes for the finish.
+ const RIVAL_STYLE={iron:{tags:'long',dirty:true,word:'long stints, and they will cut corners'},coastal:{tags:'normal',dirty:false,word:'a steady, story-led rhythm'},
+  northern:{tags:'long',dirty:false,word:'long technical stints'},eastbank:{tags:'quick',dirty:false,word:'quick tags to keep their young team fresh'},
+  meridian:{tags:'quick',dirty:false,word:'quick tags and big moments'},redwood:{tags:'normal',dirty:true,word:'whatever wins, including cutting corners'}};
+ function rivalPlan(s,c){
+  const t=team(s,c.b),style=RIVAL_STYLE[t?.owner]||{tags:'normal',dirty:false,word:'their own rhythm'};
+  const ws=c.bMembers.map(id=>C.worker(s,id)).filter(Boolean),by=k=>ws.slice().sort((x,y)=>(y[k]||0)-(x[k]||0)||x.id.localeCompare(y.id));
+  const theyWin=!D.FINISHES[c.finish]?.win;
+  return {tags:style.tags,dirty:style.dirty,starter:by('ring')[0]?.id||c.bMembers[0],finisher:theyWin?by('heat')[0]?.id||null:null,
+   manager:s.territory?.teams.find(x=>x.id===t?.owner)?.manager||'Their manager',word:style.word};
+ }
  function planFor(s,id){
   const c=(s.tagBookings?.fixtures||[]).find(c=>c.id===id&&c.status==='signed');if(!c)return null;
   const members=c.aMembers.map(m=>G.W(m)).filter(Boolean),base=G.defaultPlan(members);
   return {fixture:c,members,base,freeLeash:base.leash==='free',winning:!!D.FINISHES[c.finish]?.win,
-   games:Object.keys(D.PLANS),styles:TAG_STYLES.slice(),current:c.plan||null,corners:cornerOptions(s,c)};
+   games:Object.keys(D.PLANS),styles:TAG_STYLES.slice(),current:c.plan||null,corners:cornerOptions(s,c),rival:rivalPlan(s,c)};
  }
  function objections(s,c,choice){
   const out=[],ws=Object.fromEntries(c.aMembers.map(m=>[m,G.W(m)]));
@@ -280,19 +293,20 @@
   reconcile(s);const b=state(s),c=b.fixtures.find(c=>c.id===id&&c.status==='signed'&&c.week===abs(s));
   if(!c)throw Error('That tag booking is not due or its wrestlers are unavailable.');
   if(b.active){if(b.active.cid!==id)throw Error('Complete the other tag match first.');b.active.engine=E.restore(b.active.engine);return b.active.engine;}
-  const order=(ids,first)=>first&&ids.includes(first)?[first,...ids.filter(x=>x!==first)]:ids;
+  const order=(ids,first)=>first&&ids.includes(first)?[first,...ids.filter(x=>x!==first)]:ids,rival=rivalPlan(s,c);
   const preparations={},prepared=id=>{
    const w=copy(C.worker(s,id)),own=s.roster.find(x=>x.id===id);if(!own)return w;
    const {trainingFatigue,preparation}=G.matchPreparation(own);preparations[id]=preparation;
    return {...w,fatigue:clamp((w.fatigue||0)+trainingFatigue)};
   };
   const teams=[['a','aMembers'],['b','bMembers']].map(([key,members])=>({id:c[key],name:c[key+'Name'],
-   members:order(c[members],key==='a'?c.plan?.starter:null).map(prepared),chemistry:root.OfficeTagTeams?.rel?.(team(s,c[key]))?.chemistry??null,
+   members:order(c[members],key==='a'?c.plan?.starter:rival.starter).map(prepared),chemistry:root.OfficeTagTeams?.rel?.(team(s,c[key]))?.chemistry??null,
    refusing:root.OfficeTagGrievances?.refusing?.(s,c[key])||null}));
   const engine=E.create({cid:c.id,seed:c.seed,p:copy(s.promoters.find(p=>p.id===c.pid)),teams,finish:c.finish,minutes:c.minutes,slot:c.slot,
    // The same unagreed plan as a singles match: the starter's style, a free leash only if both partners have earned it.
    identity:copy(s.identity),plan:c.plan?{game:c.plan.game,leash:c.plan.leash,talk:c.plan.talk}:G.defaultPlan(teams[0].members),
    tagPlan:c.plan?{tags:c.plan.tags,finisher:c.plan.finisher,overruled:c.plan.overruled||[]}:null,
+   rivalPlan:{tags:rival.tags,finisher:rival.finisher,dirty:rival.dirty},
    preparation:preparations[teams[0].members[0].id]||null,preparations,
    promo:c.promo&&!c.promo.skipped?copy(c.promo):null,
    corner:c.plan?.corner?(({id,short,heat})=>({id,short,heat}))(G.W(c.plan.corner)||{}):null});
