@@ -1588,6 +1588,7 @@ function pinReversalFrames(n){
  const entry=entries[n.counterOf];if(!entry)throw Error('Unknown pin reversal '+n.counterOf);
  const seq=entry.map(([a,d,c,stage],i)=>({...F([.16,.37,.58,.76][i],r(a),r(d),c,i===0?'Attempt '+(A[n.counterOf].name||'pin').toLowerCase()+' — '+stage:stage),owner:i===0?'a':'d'}));
  if(n.counterOf==='pn_magistral')seq.splice(1,0,{...seq[0],t:.23,a:copy(seq[0].a),d:copy(seq[0].d),contact:'',owner:'d',stage:'Free wrist before posting'});
+ if(n.counterOf==='pn_crucifix')seq.splice(1,0,{...seq[0],t:.23,a:copy(seq[0].a),d:copy(seq[0].d),contact:'',owner:'d',stage:'Free arm before ducking under'});
  const last=seq.at(-1),dir=last.a.x<last.d.x?1:-1;
  seq.push({...F(.86,r([dir*-24,'halfKneel',dir,3]),r([dir*22,'guard',-dir,0]),'','Defender back on feet'),owner:'d'});
  seq.push({...F(.94,r([dir*-27,'guard',dir,0]),r([dir*24,'guard',-dir,0]),'','Both standing without a count'),owner:'d'});
@@ -1635,7 +1636,7 @@ function restDefenceFrames(n){
  const riseA=atPose(shift(clearA,-side*5,0),'halfKneel');
  const riseD=atPose(shift(clearD,side*7,0),'halfKneel');
  const endA=atPose(riseA,'guard'),endD=atPose(riseD,'guard');endA.face=side;endD.face=-side;
- return [q(.18,a,d,grip,'Caught in '+name),q(.37,turnA,turnD,'',struggle,'d'),
+ return [q(.18,a,d,grip,'Caught in '+name),...(id==='rs_reverse_chinlock'?[q(.24,copy(a),copy(d),'','Loosen chinlock before turning','d')]:[]),q(.37,turnA,turnD,'',struggle,'d'),
   q(.55,clearA,clearD,'',release,'d'),q(.73,riseA,riseD,'','Defender pushes to feet','d'),
   q(.90,endA,endD,'','Both free; defender in control','d')];
 }
@@ -2797,6 +2798,7 @@ function outsideChoreo(anim,event=null,lead=anim.lead){
    // Align the held head without shifting the attacker off the apron.
    const k=seq[1],p=copy(k.a);p.x-=side*2;p.y+=4;
    if(arenaZone(p)===arenaZone(k.a))k.a=p;
+   seq.splice(2,0,Ff(.62,copy(k.a),{...copy(k.d),z:5},'','Release facelock into landing'));
   }
   if(loc.a==='apron')Object.assign(finishA,seq.at(-1).a);if(apronD)Object.assign(finishD,seq.at(-1).d);dur=1700;
  }else if(id==='os_floor_piledriver'||id==='os_ramp_suplex'){
