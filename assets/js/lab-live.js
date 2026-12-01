@@ -40,6 +40,8 @@ const D=window.OfficeData,E=window.OfficeMatch,G=window.OfficeGame,A=window.Offi
 // the apron as world.wApron / world.fApron. A tag swaps the two actor objects, so a
 // wrestler's look, portrait and position travel with them, never with the slot.
 const TagE=window.OfficeTagMatch;let T=null;
+// Lab only (never in the career broadcast): read-only positions of every actor, for checks.
+if(!beta)window.OfficeRingLabInspect=()=>Object.fromEntries(Object.entries(world).filter(([,a])=>a.visible).map(([k,a])=>[k,{name:a.name||(k==='w'||k==='f'?M?.[k]?.short:k),x:Math.round(a.x),y:Math.round(a.y),to:[Math.round(a.tx),Math.round(a.ty)],pose:a.pose}]));
 if(!D||!E||!G||!A)throw Error('Production engine did not initialise');
 const canvas=$('arena'),ctx=canvas.getContext('2d');ctx.imageSmoothingEnabled=false;
 const col={w:'#f1ce76',f:'#d1e9f4',ref:'#e3e5e9'};
@@ -1288,10 +1290,21 @@ function enqueueTag(){
   return;
  }
  const approach=f.events.find(e=>e.id==='tag_approach'),contact=f.events.find(e=>e.id==='tag_contact');
+ const double=f.events.find(e=>e.id==='double_team'),save=f.events.find(e=>e.id==='partner_save'),cheap=f.events.find(e=>e.id==='illegal_interference');
  if(approach)buffer.push({kind:'tagApproach',side:approach.side});
- if(contact)buffer.push({kind:'tagContact',side:contact.side});
+ if(contact)buffer.push({kind:'tagContact',side:contact.side,double:!!double});
+ // A hot tag with the advantage: both partners hit the opponent before one leaves.
+ if(double)buffer.push({kind:'tagRunIn',side:double.side,both:true},{kind:'tagHit',side:double.side,both:true,drop:true});
  for(const e of f.events)if(e.graph&&!e.id.startsWith('outcome_'))buffer.push({kind:'event',e:{...e,visualCondition:condition,visualCrowd:M.crowd}});
- for(const l of f.lines)buffer.push({kind:'line',l,condition,crowd:M.crowd});
+ const returns=new Set();if(double)returns.add(double.side);
+ for(const l of f.lines){
+  // The partner breaks up the count as the call is made, and the cheap shot lands
+  // as it is called, so the picture never runs ahead of the commentary.
+  if(save&&l.textureId==='tag-partner-save'){buffer.push({kind:'tagRunIn',side:save.side},{kind:'tagHit',side:save.side});returns.add(save.side);}
+  if(cheap&&l.kind==='bad'&&/cheap shot/.test(l.text))buffer.push({kind:'tagCheap',side:cheap.side,seen:!!cheap.refereeSaw},{kind:'tagHit',side:cheap.side,reach:true});
+  buffer.push({kind:'line',l,condition,crowd:M.crowd});
+ }
+ for(const side of returns)buffer.push({kind:'tagApronReturn',side});
  if(f.kind==='decision'&&!f.lines.length&&M.decision)buffer.push({kind:'decision'});
 }
 function tagView(){
@@ -1330,15 +1343,53 @@ function tagApproach(side){
 }
 // Contact: the two change places. The actors themselves swap slots, so the legal pair are
 // still world.w and world.f for every effect, clip and camera that follows.
-function tagContact(side){
+function tagContact(side,double=false){
  releaseRig(tagClock());const key=side+'Apron',out=world[side],inn=world[key],k=TAG_CORNER[side];
  if(!inn)return 300;
  world[side]=inn;world[key]=out;
  inn.side=side;delete inn.teamSide;inn.apron=false;inn.name=T.people[T.legal[side]]?.worker.name||inn.name;
  out.side=key;out.teamSide=side;out.apron=true;out.name=T.people[T.sides[side].members.find(x=>x!==T.legal[side])]?.worker.short||out.name;
- move(key,...k.apron,'stand',1200,[k.corner]);
+ if(!double)move(key,...k.apron,'stand',1200,[k.corner]);else move(key,...k.corner,'guard',500);
  move(side,...k.inside,'run',1200,[k.corner]);
- phase('A legal tag');return 1600;
+ phase('A legal tag');return double?1200:1600;
+}
+// Who a team moment hits: the opposing legal wrestler. Beats work from where each actor
+// is heading, not where the last drawn frame left them, so a fast or throttled
+// broadcast never stacks two bodies on one spot.
+const tagFoe=side=>world[otherSide(side)];
+const tagAt=a=>({x:a.tx,y:a.ty});
+// The partner comes from their own corner's side of the opponent; a double-team's legal
+// wrestler takes the other side.
+const tagBeside=(side,foe,gap)=>{const p=tagAt(foe),left=TAG_CORNER[side].corner[0]<p.x;return [p.x+(left?-gap:gap),p.y+6];};
+// The partner (and, for a double-team, the legal wrestler too) runs to the opponent.
+function tagRunIn(side,both=false){
+ releaseRig(tagClock());const foe=tagFoe(side),k=TAG_CORNER[side],a=world[side+'Apron'];if(!a)return 200;
+ // A save breaks up a cover: the partner is still down, the opponent kneels over them.
+ if(!both){const own=tagAt(world[side]),f=tagAt(foe);move(side,own.x,own.y,'down',200);move(otherSide(side),own.x+(f.x<=own.x?-18:18),own.y,'kneel',200);}
+ move(a.side,...tagBeside(side,foe,46),'run',800,[k.corner]);
+ if(both)move(side,...tagBeside(side,foe,-46),'run',700);
+ phase(both?'Double-team':'Partner save');return 850;
+}
+// The blow lands: the opponent sells it, or goes down for a double-team.
+function tagHit(side,{both=false,drop=false,reach=false}={}){
+ const foe=tagFoe(side),a=world[side+'Apron'];if(!a)return 200;
+ const hold=(key,pose,ms)=>{const p=tagAt(world[key]);move(key,p.x,p.y,pose,ms);};
+ hold(a.side,'strike',420);if(both)hold(side,'strike',420);
+ hold(otherSide(side),drop?'down':'sell',reach?380:460);
+ return drop?900:reach?620:560;
+}
+// A cheap shot: the opponent is near the ropes at the partner's corner when it lands.
+// Unseen, the referee is busy with the cheater's own legal partner across the ring.
+function tagCheap(side,seen=false){
+ releaseRig(tagClock());const k=TAG_CORNER[side],a=world[side+'Apron'];if(!a)return 200;
+ move(otherSide(side),...k.corner,'guard',500);move(a.side,...k.apron,'stand',300);
+ if(!seen){const own=tagAt(world[side]);move(side,Math.max(ring.l+60,Math.min(ring.r-60,own.x)),Math.max(ring.t+60,Math.min(ring.b-60,own.y)),'stand',400);move('ref',own.x+(own.x<485?40:-40),own.y+8,'point',450);}
+ phase('Behind the referee');return 520;
+}
+// The referee sends the partner back to the apron.
+function tagApronReturn(side){
+ const a=world[side+'Apron'],k=TAG_CORNER[side];if(!a)return 200;
+ move(a.side,...k.apron,'stand',1000,[k.corner]);return 700;
 }
 function clearDecision(){betaChoice=null;waiting=false;$('decision').hidden=true;$('decision').replaceChildren();}
 function choice(title,options,choose,preferred,body='',id=null){
@@ -1555,7 +1606,11 @@ function process(){
  case 'event':eventFrame(frame.e);return rigAnim?rigAnim.duration:690;
  case 'tagEntrance':tagEnter(frame.side);return entranceMs(frame.side);
  case 'tagApproach':return tagApproach(frame.side);
- case 'tagContact':return tagContact(frame.side);
+ case 'tagContact':return tagContact(frame.side,frame.double);
+ case 'tagRunIn':return tagRunIn(frame.side,frame.both);
+ case 'tagHit':return tagHit(frame.side,frame);
+ case 'tagCheap':return tagCheap(frame.side,frame.seen);
+ case 'tagApronReturn':return tagApronReturn(frame.side);
  case 'beltBeat':return championshipBeat(frame.beat);
  case 'line':{
   if(championship&&!championship.pre&&mode==='entrance'&&frame.l.kind==='bell'){
