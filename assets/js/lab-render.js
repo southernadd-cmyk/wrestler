@@ -1339,7 +1339,7 @@ function submissionDefenceFrames(n,source=null){
  const clearD=atPose(shift(turn,side*(crab?18:leg?14:10),scissors?7:0),'sideDown'),clearA=atPose(shift(anchor,-side*7,0),crab?'halfKneel':rear?'seated':'kneel');
  const riseD=atPose(shift(clearD,side*5,0),'halfKneel'),riseA=atPose(shift(clearA,-side*7,0),'guard');
  const endA=atPose(riseA,'guard'),endD=atPose(riseD,'guard');endA.face=side;endD.face=-side;
- return [q(.18,a,d,grip,'Caught in '+name),q(.36,anchor,turn,earlyRelease?'':grip,profile,earlyRelease?'d':'a'),q(.52,clearA,clearD,'','Break '+name+' grip','d'),q(.70,riseA,riseD,'','Plant hand and rise','d'),q(.88,fix(endA),fix(endD),'','Both back on feet','d')];
+ return [q(.18,a,d,grip,'Caught in '+name),...(['sm_muffler','sm_ankle_lock'].includes(id)?[q(.24,atPose(a,'crouch'),copy(d),'','Loosen leg grip before turning','d')]:[]),q(.36,anchor,turn,earlyRelease?'':grip,profile,earlyRelease?'d':'a'),q(.52,clearA,clearD,'','Break '+name+' grip','d'),q(.70,riseA,riseD,'','Plant hand and rise','d'),q(.88,fix(endA),fix(endD),'','Both back on feet','d')];
 }
 // A sidestepped running attack retains its own wind-up and missed
 // trajectory. No body contact or defender knockdown is authored.
@@ -2791,7 +2791,7 @@ function outsideChoreo(anim,event=null,lead=anim.lead){
   const target=D(apronD?213:245,y+12,knee?'prone':'crouch');
   seq=[Ff(.22,A(213,y-(slam?14:12),ddt?'headlock':slam?'crouch':choke?'headlock':'guard'),target,ddt?'front-facelock':slam?'upper-body':'','Set at apron edge'),
    Ff(.49,knee?A(polishShapes.os_apron_knee[0],y+polishShapes.os_apron_knee[1],polishShapes.os_apron_knee[5],polishShapes.os_apron_knee[2]):A(213,y-4,ddt?'bridge':slam?'lift':choke?'headlock':id.endsWith('kick')?'kick':'elbow'),knee?D(apronD?polishShapes.os_apron_knee[3]:242,y+polishShapes.os_apron_knee[4],polishShapes.os_apron_knee[6]):D(apronD?213:242,y+9,ddt?'inverted':slam?'flat':choke?'crouch':'sell',slam?19:ddt?9:0),ddt?'front-facelock':slam?'upper-body':choke?'head':'strike','Apron contact'),
-   Ff(.77,A(213,y-12,ddt?'kneel':'guard'),D(apronD?213:257,y+14,ddt||slam||knee?'flat':'sell'),'','Recoil at edge')];
+   ...(slam?[Ff(.59,A(213,y-4,'carry'),D(apronD?213:242,y+9,'flat',12),'','Release into apron landing')]:[]),Ff(.77,A(213,y-12,ddt?'kneel':'guard'),D(apronD?213:257,y+14,ddt||slam||knee?'flat':'sell'),'','Recoil at edge')];
   if(ddt){
    // Align the held head without shifting the attacker off the apron.
    const k=seq[1],p=copy(k.a);p.x-=side*2;p.y+=4;
