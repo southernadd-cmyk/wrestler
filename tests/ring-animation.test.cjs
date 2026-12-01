@@ -243,8 +243,8 @@ for(const kind of ['leveragePin','leverageHold','footBreak'])for(const face of [
  const frames=id=>rig.build(null,ACT[id]).seq.slice(1,-1);
  for(const id of Object.keys(ACT).filter(id=>/^st_.*_(blk|rev)$/.test(id)))seen.add(JSON.stringify(frames(id).map(f=>[f.a.angles,f.contact,f.stage])));
  assert.ok(seen.size>=12,'strike defences vary by attempted strike: '+seen.size);
- assert.equal(frames('st_superkick_blk')[1].contact,'leg','blocked kick is caught by the leg');
- assert.equal(frames('st_chop_blk')[1].contact,'wrist','blocked chop is caught by the arm');
+ assert.equal(frames('st_superkick_blk').find(k=>/Intercept and block/.test(k.stage))?.contact,'leg','blocked kick is caught by the leg');
+ assert.equal(frames('st_chop_blk').find(k=>/Intercept and block/.test(k.stage))?.contact,'wrist','blocked chop is caught by the arm');
  const returned=frames('st_headbutt_rev').filter(f=>f.contact==='strike');
  assert.equal(returned.length,1,'headbutt reversal has exactly one landed counter');
  assert.equal(returned[0].owner,'d','headbutt reversal belongs to the defender');
