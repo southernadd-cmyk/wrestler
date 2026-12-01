@@ -2478,7 +2478,7 @@
   if(c.reason==='route_setup')out.push('Finish preparation');
   if(c.reason==='recovery_setup')out.push('Genuine recovery opportunity');
   if(c.reason==='pace_setup')out.push('Pacing choice · actual stamina decides');
-  if(c.reason==='opposing_limb')out.push('Opposing limb work');
+  if(c.reason==='opposing_limb')out.push(n.part?'Works the '+(LIMB_WORDS[n.part]||n.part):'Wears them down');
   if(c.reason==='counter_opening')out.push('Possible opening for a counter');
   if(c.reason==='finish'||finishWork(st,route,c.owner,c.action))out.push(n.part?'Works the '+(LIMB_WORDS[n.part]||n.part):'Wears them down');
   if((D.PROFILES[o.id]?.signature||[]).includes(c.action))out.push('Signature move');
