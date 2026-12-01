@@ -1179,7 +1179,8 @@ function suplexDefenceFrames(n){
  const catchGrip=lift.contact||grip;
  const settleD=R(rolling?d0.x:loadD.x,loadD.y,0,under?'grab':leg?'halfKneel':'crouch',d0.face);
  const settleA=R(rolling?a0.x:loadA.x,loadA.y,0,under?'grab':'crouch',dir);
- const stages=[q(.18,a0,d0,grip,'Attempt '+name),q(delayed?.43:.36,loadA,loadD,catchGrip,delayed?'Resist delayed lift':release?'Check explosive lift':rolling?'Stop first waist lift':leg?'Resist hooked-leg lift':under?'Resist trapped-arm lift':'Check initial lift')];
+ // Falcon Arrow changes from head control to a checked body lift.
+ const stages=[q(.18,a0,d0,grip,'Attempt '+name),...(id==='sx_falcon_arrow'?[q(.26,R(a0.x,a0.y,0,'crouch',dir),R(d0.x,d0.y,2,'tuck',d0.face),'','Release head to brace body')]:[]),q(delayed?.43:.36,loadA,loadD,catchGrip,delayed?'Resist delayed lift':release?'Check explosive lift':rolling?'Stop first waist lift':leg?'Resist hooked-leg lift':under?'Resist trapped-arm lift':'Check initial lift')];
  if(n.blockOf){
   const d=copy(settleD),a=copy(settleA);
   d.angles[5]=-38;d.angles[6]=55;d.angles[7]=-25;d.angles[8]=38;
@@ -1509,7 +1510,8 @@ function luchaDefenceFrames(n){
  const label=kick?'Catch raised leg and scoop':pin?'Catch compact rana pin entry':rana?'Catch scissor entry':wheel?'Catch wheelbarrow at waist':cart?'Catch cartwheel rotation':rope?'Catch rope-walk leap':hands?'Catch handspring rebound':'Catch airborne rotation';
  const lift=R(cx-dir*8,cy,24,'flat',dir,dir*20),load=R(cx,cy,0,'carry',-dir);
  const land=R(cx-dir*27,cy+6,0,'flat',dir),kneel=R(cx-dir*8,cy+3,0,'kneel',-dir);
- return [...opening,q(.40,flight,checkD,'','Intercept '+name,'d'),q(.53,caught,carry,'body',label,'d'),q(.65,lift,load,'body','Defender prepares counter slam','d'),q(.80,land,kneel,'','Counter slam landing','d'),q(.91,land,R(cx-dir*5,cy,0,'guard',-dir),'','Defender in control','d')];
+ // The defender strips the wrist before intercepting the cartwheel.
+ return [...opening,...(cart?[q(.22,R(cx-dir*20,cy-3,0,'wrist',dir),copy(target),'','Release wrist before cartwheel')]:[]),q(.40,flight,checkD,'','Intercept '+name,'d'),q(.53,caught,carry,'body',label,'d'),q(.65,lift,load,'body','Defender prepares counter slam','d'),q(.80,land,kneel,'','Counter slam landing','d'),q(.91,land,R(cx-dir*5,cy,0,'guard',-dir),'','Defender in control','d')];
 }
 // Failed pin attempts retain their own entry, leverage change and escape.
 function pinReversalFrames(n){
