@@ -1752,7 +1752,7 @@
     const ids=FOCUS_IDS().filter(id=>{
      const n=A[id];return typeof n.after==='number'&&n.after<=cutoff&&(!n.part||n.part===target)&&
       legal(id,o,r)&&!banned(st,id)&&!DIRTY_NAME.test((n.name||id).toLowerCase())&&
-      P.DIRECTOR.compatibleCall(obj,id,side)&&!n.risk&&(n.cost??1)>=0;
+      (P.DIRECTOR.compatibleCall(obj,id,side)||isFocusedCall(st,obj,id,side))&&!n.risk&&(n.cost??1)>=0;
     }).sort(rankFinish(st,o));
     for(const id of ids.slice(0,8))out.push({by:'agent',owner:side,action:id,label:name(id),risk:false,reason:'opposing_limb'});
    }else{
@@ -1825,6 +1825,16 @@
    return appeal(b,o)-appeal(a,o)||a.localeCompare(b);
   });
  }
+ // A named preparation action and a dramatic objective are distinct. A
+ // legal limb attack can support the finish in a comeback/payoff phase even
+ // if its family alone cannot prove that dramatic objective was achieved.
+ function isFocusedCall(st,obj,id,side){
+  const route=routeOf(st),n=A[id];
+  if(st.finishLedPlanning!==1||!damageRoute(route)||!n||!(n.focus>0)||n.reverse||n.blockOf||n.counterOf||n.nearfall||
+     (obj.actor!=='either'&&obj.actor!==side)||['evasion','escape','shortcut'].includes(obj.intent))return false;
+  const part=finishBeneficiary(route)===side?selectedTarget(st,route):side==='w'?defaultLimbTarget(st):defaultOwnTarget(st);
+  return (!n.part||n.part===part)&&!DIRTY_NAME.test((n.name||id).toLowerCase());
+ }
  function isPacingCall(st,obj,id,side){
   const route=routeOf(st),theme=routeTheme(st,route),n=A[id];
   return st.finishLedPlanning===1&&(theme==='endurance'||theme==='freshness')&&
@@ -1857,7 +1867,7 @@
   return FOCUS_IDS().filter(id=>{
    const n=A[id];
    if(typeof n.after!=='number'||n.after>cutoff||!finishWork(st,route,owner,id)||!legal(id,o,r)||banned(st,id)||
-     !P.DIRECTOR.compatibleCall(obj,id,owner))return false;
+     !(P.DIRECTOR.compatibleCall(obj,id,owner)||isFocusedCall(st,obj,id,owner)))return false;
    if(obj.intent!=='shortcut'&&DIRTY_NAME.test((n.name||id).toLowerCase()))return false;
    if(careful&&n.risk)return false;
    return (n.cost??1)>=0;
@@ -2054,7 +2064,7 @@
   const facts=id=>{
    const n=A[id],card={action:id,owner};
    return {action:id,legal:legal(id,actor,partner),permitted:!banned(st,id),
-    compatible:P.DIRECTOR.compatibleCall(obj,id,owner)||isPacingCall(st,obj,id,owner),
+    compatible:P.DIRECTOR.compatibleCall(obj,id,owner)||isPacingCall(st,obj,id,owner)||isFocusedCall(st,obj,id,owner),
     risk:typeof n.risk==='boolean'?n.risk:null,cost:Number.isFinite(n.cost)?n.cost:null,
     crowd:Number.isFinite(n.crowd)?n.crowd:null,requires:n.requires||null,
     after:Number.isFinite(n.after)?n.after:null,agile:typeof n.agile==='boolean'?n.agile:null,
@@ -2073,7 +2083,7 @@
    scope:'single_call',sameOwner:true,
    allocation:structureSlots(st).map(slot=>{
     const call=st.structureBoard?.[slot.id],id=call?.action,side=call?.owner,n=id&&A[id];
-    const named=!!(n&&['w','f'].includes(side)&&!banned(st,id)&&legal(id,who(st,side),who(st,other(side)))&&(P.DIRECTOR.compatibleCall(slot,id,side)||isPacingCall(st,slot,id,side)));
+    const named=!!(n&&['w','f'].includes(side)&&!banned(st,id)&&legal(id,who(st,side),who(st,other(side)))&&(P.DIRECTOR.compatibleCall(slot,id,side)||isPacingCall(st,slot,id,side)||isFocusedCall(st,slot,id,side)));
     return {objective:slot.id,owner:named?side:null,action:named?id:null,
      crowd:named&&Number.isFinite(n.crowd)?n.crowd:null,cost:named&&Number.isFinite(n.cost)?n.cost:null};
    })};
