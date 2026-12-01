@@ -157,13 +157,27 @@
      if(!s.settled){progress(s,d.journal);verify(s,d.receipt);settle(s);}
      reply('beta-career-settled',{consequences:s.consequences||[],more:false,requiredAfter:false,saved:G.saveStatus().ok});return;
     }
-    if(d.type==='beta-career-after'||d.type==='beta-career-advance'){if(!s.settled)throw Error('The result has not been recorded yet.');release(s);showResult(s);return;}
+    // After the bell, on the broadcast: the career begins the scene and applies every
+    // call; the broadcast only plays and animates what it is sent.
+    if(d.type==='beta-career-after'){
+     if(!s.settled)throw Error('The result has not been recorded yet.');
+     if(!root.OfficeTagAfter||!root.OfficeTagAfter.begin(G.S,s.id)){release(s);showResult(s);return;}
+     reply('beta-career-after-state',{state:afterState(s),career:copy(G.S),choice:null});return;
+    }
+    if(d.type==='beta-career-after-choice'){
+     const TA=root.OfficeTagAfter,from=TA?.state(G.S)?.[s.id]?.log.length??0;
+     if(!TA||d.stage!=='tag'||!TA.choose(G.S,s.id,d.id))throw Error('That call is no longer available.');
+     root.OfficeUI?.refreshChrome?.();
+     reply('beta-career-after-state',{state:afterState(s),career:copy(G.S),choice:{stage:'tag',id:d.id,from}});return;
+    }
+    if(d.type==='beta-career-advance'){if(!s.settled)throw Error('The result has not been recorded yet.');release(s);showResult(s);return;}
     if(d.type==='beta-career-fallback'){fallback('Continuing with commentary. Your match is safe.');return;}
    }catch(error){reply('beta-career-failure',{message:error.message+' Your match is safe: return to the tag teams screen and reopen it.'});}
   };
   root.addEventListener('message',s.receive);
   frame.src='beta-vision-preview.html?career=1&play=1&embedded=1';
  }
+ function afterState(s){return {format:'tag',...root.OfficeTagAfter.view(G.S,s.id)};}
  function release(s){
   if(!s)return;clearTimeout(s.startup);if(s.receive)root.removeEventListener('message',s.receive);s.receive=null;
   s.frame?.remove();s.frame=null;s.ready=false;const host=$('tag-beta');if(host)host.replaceChildren();
