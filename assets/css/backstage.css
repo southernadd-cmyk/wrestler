@@ -412,3 +412,23 @@
  #tv .board-redesign .spot-choice-heading{flex-wrap:wrap}
  #tv .board-redesign .spot-choice-detail:empty{display:none}
 }
+
+
+/* Shared comparison columns, without repeating labels in each desktop row. */
+#tv .board-redesign .spot-choice-columns,#tv .board-redesign .spot-choice-row:not(.open-choice){grid-template-columns:minmax(0,1fr) minmax(0,1.55fr) minmax(64px,.35fr) minmax(65px,.4fr) minmax(75px,.55fr)}
+#tv .board-redesign .spot-choice-columns{display:grid;gap:8px;padding:4px 8px;border-bottom:1px solid var(--well-line);color:var(--cyan);font-size:12px}
+#tv .board-redesign .spot-choice-columns>span:nth-child(n+3){text-align:right}
+#tv .board-redesign .spot-choice-stamina,#tv .board-redesign .spot-choice-crowd{font-size:.9em;text-align:right;font-variant-numeric:tabular-nums}
+#tv .board-redesign .spot-mobile-label{display:none}
+#tv .board-redesign .open-choice .spot-choice-stamina,#tv .board-redesign .open-choice .spot-choice-crowd{display:none}
+@media(max-width:760px){
+ #tv .board-redesign .spot-choice-columns{display:none}
+ #tv .board-redesign .spot-choice-row:not(.open-choice){grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1fr);gap:3px 8px}
+ #tv .board-redesign .spot-choice-name{grid-column:1/-1;grid-row:1}
+ #tv .board-redesign .spot-choice-detail{grid-column:1/-1;grid-row:2}
+ #tv .board-redesign .spot-choice-detail:empty{display:none}
+ #tv .board-redesign .spot-choice-stamina{grid-column:1;grid-row:3;text-align:left}
+ #tv .board-redesign .spot-choice-crowd{grid-column:2;grid-row:3;text-align:left}
+ #tv .board-redesign .spot-choice-meta{grid-column:3;grid-row:3;overflow-wrap:anywhere}
+ #tv .board-redesign .spot-mobile-label{display:inline;color:var(--cyan)}
+}
