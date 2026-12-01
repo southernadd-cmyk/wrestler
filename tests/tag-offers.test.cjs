@@ -184,3 +184,42 @@ function run(r,T){let n=0;while(!T.done&&n++<2500){r.OfficeTagMatch.next(T);if(T
   console.log('PASS poaching a tag team member: warned first, team archived, belts vacated, grudge and inbox note');
  }else console.log('PASS poaching warning shown (the approach was refused on these seeds: '+(res?.error||res?.text)+')');
 }
+
+// Tag deals go on the promoter's record of kept and broken deals, as singles deals do,
+// against the team that negotiated them.
+{
+ let played=0,negotiated=0,cancelled=0;
+ for(const seed of [43,17,91,11,36,101]){
+  const r=boot(seed),G=r.OfficeGame,B=r.OfficeTagBookings,NC=r.OfficeNegotiationCareer,s=G.S,t=team(r);
+  for(const id of ['kit','sol']){G.W(id).heat=75;G.W(id).pro=85;}
+  let o=null;for(let i=0;i<10&&!o;i++){B.makeOffers(s,G.rand,{only:t.id});o=B.offers(s,t.id).find(x=>x.eventAbs===G.abs()+1)||B.offers(s,t.id)[0];}
+  if(!o)continue;
+  // Haggle the fee when there is time, so some deals are negotiated.
+  s.focus=2;let talked=false;
+  if(!G.meeting(o.id,t.id).error){let m=G.talkMove(o.id,t.id,'ask:fee');if(!m.error){m=G.talkMove(o.id,t.id,'arg:crowd');if(m.talk?.proposal&&m.talk.step!=='done')m=G.talkMove(o.id,t.id,'reply:accept');talked=['agreed','counter'].includes(m.talk?.verdict);}}
+  assert.equal(G.book(o.id,t.id),null,'the tag offer signs');
+  const c=s.tagBookings.fixtures.at(-1),rows=NC.ledger().filter(x=>x.cid===c.id);
+  assert.equal(rows.length,1,'one ledger row for the signed tag deal');
+  const row=rows[0];
+  assert.equal(row.format,'tag');assert.equal(row.wid,t.id,'recorded against the team');assert.equal(row.rid,c.b);
+  assert.equal(row.status,'scheduled');assert.equal(row.agreed.fee,c.purse);
+  if(talked){assert.equal(row.mode,'negotiated');assert.ok(c.negotiation,'the agreement is kept on the fixture');negotiated++;}
+  if(seed%3===0){
+   assert.ok(!B.cancel(s,c.id).error);
+   assert.equal(NC.ledger().find(x=>x.cid===c.id).status,'cancelled','a withdrawn tag deal is a cancelled deal');
+   assert.equal(NC.memory(c.pid,t.id).status,'cancelled','and the promoter remembers it at the next meeting');
+   cancelled++;continue;
+  }
+  while(G.abs()<c.week)G.endWeek();
+  if(!B.pending(s).some(x=>x.id===c.id))continue;
+  run(r,B.start(s,c.id));G.atomicSettlement(()=>B.settle(s,c.id));
+  const done=NC.ledger().find(x=>x.cid===c.id),h=s.history.find(h=>h.cid===c.id);
+  assert.equal(done.status,h.contractHonoured?'fulfilled':'broken','the result decides kept or broken');
+  assert.equal(done.stars,Number(h.stars)||0);
+  assert.equal(NC.memory(c.pid,t.id).status,done.status,'the promoter remembers the team’s last deal');
+  G.endWeek();assert.equal(NC.ledger().find(x=>x.cid===c.id).status,done.status,'the week end leaves a settled deal alone');
+  assert.deepEqual(check(r,G.S,'tag ledger '+seed),[]);played++;
+ }
+ assert.ok(played>=2&&cancelled>=1,'tag deals reach the record ('+played+' played, '+cancelled+' cancelled, '+negotiated+' negotiated)');
+ console.log('PASS tag deals on the record: '+played+' played, '+cancelled+' cancelled, '+negotiated+' negotiated; remembered against the team');
+}

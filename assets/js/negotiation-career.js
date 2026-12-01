@@ -62,36 +62,43 @@
   if(o&&deadlinePassed(o))return 'This invitation has expired. The match date or reply deadline has passed.';
   const before=new Set([...(G.S?.card||[]),...(G.S?.futureBookings||[])].map(c=>c.id));
   const talk=o?.talk,orig=talk?.original;
+  const result=originalBook.call(this,oid,wid);
+  if(result!=null||!o||o.programme)return result;
+  const c=[...(G.S.card||[]),...(G.S.futureBookings||[])].find(x=>!before.has(x.id)&&
+   x.pid===o.pid&&x.wid===wid&&x.eventAbs===o.eventAbs&&x.rid===o.rid);
+  if(c)signed(o,c,c.wid,c.rid);
+  return result;
+ };
+ // The ledger row for a signed booking: what was offered, what was agreed and how.
+ // A tag booking is recorded against the two teams, as its negotiation is.
+ function signed(o,c,wid,rid){
+  const talk=o?.talk,orig=talk?.original;
   const accepted=!!talk&&talk.step==='done'&&['agreed','counter'].includes(talk.verdict);
   const mode=accepted?'negotiated':meaningful(o)?'original-after-talk':'direct';
   const reason=typeof talk?.topic==='string'?talk.topic:null;
   const packageCopy=accepted&&talk.package?
    {id:talk.package.id,give:talk.package.give,get:talk.package.get}:null;
-  const result=originalBook.call(this,oid,wid);
-  if(result!=null||!o||o.programme)return result;
-  const c=[...(G.S.card||[]),...(G.S.futureBookings||[])].find(x=>!before.has(x.id)&&
-   x.pid===o.pid&&x.wid===wid&&x.eventAbs===o.eventAbs&&x.rid===o.rid);
-  if(!c)return result;
   const priorFee=Number.isFinite(orig?.fee)?orig.fee:c.purse;
   const entry=write({key:'signed:'+c.id,kind:'signed',status:'scheduled',cid:c.id,
-   offerId:oid,pid:c.pid,wid:c.wid,rid:c.rid,eventAbs:c.eventAbs,at:now(),
-   mode,topic:reason,trade:packageCopy,
+   offerId:o.id,pid:c.pid,wid,rid,eventAbs:c.eventAbs,at:now(),
+   mode,topic:reason,trade:packageCopy,...(c.format==='tag'?{format:'tag'}:{}),
    original:{slot:orig?.slot||c.slot,finish:orig?.finish||c.finish,
     stip:orig?.stip||null,fee:priorFee},
    agreed:{slot:c.slot,finish:c.finish,stip:c.stip||null,fee:c.purse}});
   if(entry&&mode==='negotiated'){
-   c.negotiation={offerId:oid,topic:reason,trade:packageCopy,originalFee:priorFee};
+   c.negotiation={offerId:o.id,topic:reason,trade:packageCopy,originalFee:priorFee};
    G.save();
   }
-  return result;
- };
+  return entry;
+ }
+ // A signed booking the manager withdrew before the show.
+ function cancelled(cid){const row=record(cid);if(row&&row.status==='scheduled'){row.status='cancelled';row.settledAt=now();G.save();}}
  const originalUnbook=G.unbook;
  G.unbook=function(cid){
   const exists=[...(G.S?.card||[]),...(G.S?.futureBookings||[])].some(x=>x.id===cid);
   const outcome=originalUnbook.call(this,cid);
   if(exists&&![...(G.S?.card||[]),...(G.S?.futureBookings||[])].some(x=>x.id===cid)){
-   const row=record(cid);
-   if(row&&row.status==='scheduled'){row.status='cancelled';row.settledAt=now();G.save();}
+   cancelled(cid);
   }
   return outcome;
  };
@@ -142,7 +149,7 @@
   }
   // A signed future booking may fall through before the show due to injury.
   // The original career already applies trust penalties and inbox notices.
-  const active=new Set([...G.S.card,...G.S.futureBookings].map(c=>c.id));
+  const active=new Set([...G.S.card,...G.S.futureBookings,...(G.S.tagBookings?.fixtures||[]).filter(c=>c.status==='signed')].map(c=>c.id));
   for(const row of ledger())if(row.kind==='signed'&&row.status==='scheduled'&&row.eventAbs<now()&&
    !active.has(row.cid)&&!G.resultRecorded({id:row.cid})){
    row.status='unfulfilled';row.settledAt=now();
@@ -188,5 +195,5 @@
   }
   return {status:last.status,line,evidence,wrestler,at:last.at,mode:last.mode||null};
  };
- root.OfficeNegotiationCareer={active:true,memory,promoterCancelled,ledger:()=>ledger().map(x=>({...x}))};
+ root.OfficeNegotiationCareer={active:true,memory,promoterCancelled,tagSigned:(o,c)=>signed(o,c,c.a,c.b),cancelled,ledger:()=>ledger().map(x=>({...x}))};
 })(typeof window!=='undefined'?window:globalThis);
