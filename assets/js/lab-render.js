@@ -3240,7 +3240,7 @@ function environmentFrame(anim,frame,resolved,progress){
     const hit=[sk.head,sk.shoulder,sk.hip].map(v=>surfaceProjection(v,segment)).sort((a,b)=>a.distance-b.distance)[0];
     out.rail={key,focus:clamp(hit.focus,.08,.92),amount:(left?1:-1)*8*w};
    }else if(label==='impact beside steps'&&id==='os_steps')out.steps=3*w;
-   else if(label==='drive against ring post'&&/^os_post/.test(id)||label==='turnbuckle impact'||label==='corner action'&&id==='cn_face_buckle'){
+   else if((label==='drive against ring post'&&/^os_post/.test(id))||label==='turnbuckle impact'||(label==='corner action'&&/^cn_(?:face_buckle|splash|stinger|avalanche|dropkick|cannonball|hip_attack|clothesline|forearm|knee)$/.test(id))){
     out.post={key:(p.x<485?'left':'right')+'-'+(p.y<282?'back':'front'),amount:2.4*w};
    }else{
     const isLoad=/^(load (opposite ropes|side rope|springboard)|hit side rope|approach first rope|run to far rope|sprint back to rope|compress (middle rope|rope for crossbody|rope for springboard)|neck over top rope|slingshot into bottom rope|dropkick against middle rope|pressure across middle rope|trap arms in ropes)$/.test(label);
