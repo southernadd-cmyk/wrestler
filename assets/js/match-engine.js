@@ -49,7 +49,10 @@ const Psy=(function installPsychology(){
   safe:[.18,.34,.63,.81,1.01]
  };
  // The body part the player's wrestler works on, chosen from the opponent in the ring.
- function storyTarget(M){return M.o.flags?.pushThrough?'lower back':M.f.style==='Technical'?'left knee':M.f.style==='Brawl'?'ribs':M.f.style==='Spectacle'?'lower back':M.f.sub?'left knee':'shoulder';}
+ function storyTarget(M){
+  const sheet=M.o.sheet,part={arm:'shoulder',leg:'left knee',back:'lower back',ribs:'ribs'}[sheet?.finishTarget];
+  if(sheet?.signed&&part&&['submission_defeat','injury_gives','sub_injured_limb'].includes(sheet.finishRoute))return part;
+  return M.o.flags?.pushThrough?'lower back':M.f.style==='Technical'?'left knee':M.f.style==='Brawl'?'ribs':M.f.style==='Spectacle'?'lower back':M.f.sub?'left knee':'shoulder';}
  function make(M){
   const target=storyTarget(M);
   return {position:'standing',control:'neutral',down:null,target,phase:'',heatBeats:0,hopeSpots:0,focusHits:0,changes:0,beats:0,last:'',archetype:M.planId,recentBeats:[],matHolds:0};
