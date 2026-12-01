@@ -1156,7 +1156,7 @@ function strikeDefenceFrames(n){
  const turn=R(-7,spin?5:1,0,low?'crouch':'sell',-1,spin?25:0);
  const turnD=R(9,2,0,'wrist',-1);
  const returnA=R(-8,1,0,'sell',1),returnD=R(7,2,0,'elbow',-1);
- return [...prep,intercepted,...(['st_ripcord','st_open_slap','st_palm','st_throat_thrust'].includes(id)?[q(.50,copy(incoming),copy(catchD),'','Free wrist before turning')]:[]),q(.58,airborne?recover:turn,turnD,'','Turn attacker off line'),q(.72,returnA,returnD,'strike','Defender returns forearm','d','forearm'),...(['st_open_slap','st_palm','st_throat_thrust'].includes(id)?[q(.77,copy(returnA),copy(returnD),'','Withdraw forearm before recoil')]:[]),q(.89,R(-29,3,0,'sell'),outD,'','Attacker recoils; defender in control')];
+ return [...prep,intercepted,...(['st_ripcord','st_open_slap','st_palm','st_throat_thrust','st_chop'].includes(id)?[q(.50,copy(incoming),copy(catchD),'','Free wrist before turning')]:[]),q(.58,airborne?recover:turn,turnD,'','Turn attacker off line'),q(.72,returnA,returnD,'strike','Defender returns forearm','d','forearm'),...(['st_open_slap','st_palm','st_throat_thrust','st_chop'].includes(id)?[q(.77,copy(returnA),copy(returnD),'','Withdraw forearm before recoil')]:[]),q(.89,R(-29,3,0,'sell'),outD,'','Attacker recoils; defender in control')];
 }
 // Preserve the move-specific grip and interrupted loading motion, not
 // the successful throw. The narrated counter comes from the defender.
@@ -1799,7 +1799,7 @@ function familyDefenceFrames(n){
  if(kind==='comeback-cutoff')return comebackCutoffFrames(n);
  if(kind==='pin-reversal')return pinReversalFrames(n);
  if(kind==='power-escape'){
-  if(/bearhug/.test(line))return [q(.18,a('waist'),d('grab'),'body-clinch','Bearhug attempt','a'),q(.39,a('sell'),d('grab'),'head','Clap both ears'),q(.62,r(-7,'fall',1,4),r(5,'headlock',-1,3),'head','Defender headlock takeover'),q(.83,fall,r(2,'kneel',-1,5),'ground-head','Headlock on mat')];
+  if(/bearhug/.test(line))return [q(.18,a('waist'),d('grab'),'body-clinch','Bearhug attempt','a'),q(.39,a('sell'),d('grab'),'head','Clap both ears'),q(.62,r(-7,'fall',1,4),r(5,'headlock',-1,3),'head','Defender headlock takeover'),q(.72,r(-16,'sideDown',1,6),r(3,'halfKneel',-1,4),'head','Lower under headlock'),q(.83,fall,r(2,'kneel',-1,5),'ground-head','Headlock on mat')];
   if(/dropkick/.test(line))return [q(.18,r(-47,'run'),d('guard'),'','Lariat rebound','a'),q(.37,r(-5,'chop'),r(10,'crouch',-1),'','Duck lariat'),q(.49,r(-8,'sell'),r(10,'tuck',-1,2,7),'','Spring into counter dropkick'),{...q(.60,r(-8,'sell'),r(8,'doublekick',-1,2,13),'strike','Counter dropkick'),contactClip:'dropkick'},q(.84,fall,r(16,'sideDown',-1,6),'','Both land')];
   return [q(.18,r(-48,'run'),d('guard'),'','Shoulder charge','a'),q(.41,r(5,'run'),r(2,'flat',-1,5),'','Defender drops flat'),q(.60,r(18,'fall',1,3,7,35),r(3,'halfKneel',-1,4),'leg','Defender trips runner'),q(.84,r(34,'flat',1,7),r(7,'guard',1),'','Attacker hits canvas')];
  }
@@ -3361,7 +3361,7 @@ function build(from,to,lead='w'){
    // Preserve the distinct roll-up posture while the referee counts.
    const contact=hold.contact||'leg',tail=pinFrames(hold.a,hold.d,'escape',contact);
    phases=[{...hold,t:.43,owner,stage:'Shoulders down'}, {...hold,t:.68,owner,stage:'Cover held'},
-    ...(['rs_cover_rest','pn_victory_roll','pn_backslide'].includes(to.id)?[{...hold,t:.74,a:copy(hold.a),d:{...copy(hold.d),rot:hold.d.rot+8},contact:'',owner,stage:'Release cover as shoulder rises'}]:[]),{...tail[2],t:.84,owner},{...tail[3],t:1,owner}];
+    ...(['rs_cover_rest','pn_victory_roll','pn_backslide','pn_schoolboy'].includes(to.id)?[{...hold,t:.74,a:copy(hold.a),d:{...copy(hold.d),rot:hold.d.rot+8},contact:'',owner,stage:'Release cover as shoulder rises'}]:[]),{...tail[2],t:.84,owner},{...tail[3],t:1,owner}];
   }
   const seq=[F(0,src.a,src.d,G.GRIP_ENTRY[from?.id]||'','Previous state'),...setup,...phases];
   return {from,to,lead,reversed,desc,seq,duration:pin==='cover'?1450:2250,
