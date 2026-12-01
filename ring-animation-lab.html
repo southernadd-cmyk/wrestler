@@ -123,7 +123,7 @@ const params=new URL(location.href).searchParams,live=params.get('view')==='matc
 if(beta)document.body.classList.add('beta-feed');
 const crtStorageKey='office.beta.crt';
 function storedCRT(){try{return localStorage.getItem(crtStorageKey)==='0'?'0':'1';}catch(_){return '1';}}
-const settingKeys=['w','f','promotion','plan','finish','slot','feudHeat','seed','minutes','beltPreview','stuntPreview','stuntResult','stuntSide','entranceIncident','managerPortrait','agePreview','cameraView','cornerJob','rivalCorner','auto','speed','sfx'];
+const settingKeys=['tag','w','f','promotion','plan','finish','slot','feudHeat','seed','minutes','beltPreview','stuntPreview','stuntResult','stuntSide','entranceIncident','managerPortrait','agePreview','cameraView','cornerJob','rivalCorner','auto','speed','sfx'];
 // The parent is same-origin with the local portrait assets; the game frame
 // remains opaque-origin. Only allow colour samples of known portrait cell URLs.
 // Sample the illuminated skin family, not the most common dark outline.
@@ -166,7 +166,9 @@ function load(n){return new Promise((ok,no)=>{const script=document.createElemen
 // rather than imposing a network round trip on each engine dependency.
 // The shell never requests the large renderer. Only the isolated frame does.
 const labFiles=live?['lab-audio','lab-live','lab-render']:['lab-render'];
-Promise.all([...files,...labFiles].map(load)).then(()=>{
+// Tag mode switches the tag engine on inside this isolated frame only.
+const tagFiles=live&&params.get('tag')==='1'?(window.OfficeFeatures={...(window.OfficeFeatures||{}),tagTeams:true},['tag-match']):[];
+Promise.all([...files,...tagFiles,...labFiles].map(load)).then(()=>{
  window.OfficeRingLabRender(live,fail);
  requestAnimationFrame(()=>window.parent.postMessage({type:'ring-ready'},'*'));
 }).catch(fail);
