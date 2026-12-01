@@ -36,6 +36,10 @@ const broadcastFuture={};
 const beta=new URL(location.href).searchParams.get('beta')==='1';let betaChoice=null,betaLast='',betaMoment='match',betaLines=[],betaSeeking=false,betaChoiceSerial=0,betaProduction=false,betaFinalReport=null,betaCareerPlay=false,betaJournal=[];
 
 const D=window.OfficeData,E=window.OfficeMatch,G=window.OfficeGame,A=window.OfficeAfter;
+// Tag matches: the legal pair are world.w and world.f, as in singles; each partner waits on
+// the apron as world.wApron / world.fApron. A tag swaps the two actor objects, so a
+// wrestler's look, portrait and position travel with them, never with the slot.
+const TagE=window.OfficeTagMatch;let T=null;
 if(!D||!E||!G||!A)throw Error('Production engine did not initialise');
 const canvas=$('arena'),ctx=canvas.getContext('2d');ctx.imageSmoothingEnabled=false;
 const col={w:'#f1ce76',f:'#d1e9f4',ref:'#e3e5e9'};
@@ -54,7 +58,7 @@ if(typeof window.addEventListener==='function')window.addEventListener('message'
  if(crowd&&crowd.path===e.data.path){crowdRequests.delete(e.data.token);clearTimeout(crowd.timeout);const head=rig.makePortraitHead(e.data.head);const skin=/^#[0-9a-f]{6}$/i.test(e.data.skin||'')?e.data.skin:null;const look=head?{head,skin}:null;if(look)crowdHeadCache.set(crowd.path,look);crowd.resolve(look);return;}
  const p=skinRequests.get(e.data.token);if(!p||e.data.path!==p.path)return;
  skinRequests.delete(e.data.token);clearTimeout(p.timeout);
- if(world[p.side]===p.actor&&p.actor.look.portraitPath===p.path){
+ if(Object.values(world).includes(p.actor)&&p.actor.look.portraitPath===p.path){
   const look=p.actor.look,head=rig.makePortraitHead(e.data.head);
   if(/^#[0-9a-f]{6}$/i.test(e.data.skin||'')){look.skin=e.data.skin;look.skinSource='displayed portrait';}
   if(head){look.portraitHead=head;look.headSource='displayed portrait';look.rearProfile=rig.portraitRearProfile(e.data.head,look,e.data.hair);}
@@ -521,7 +525,7 @@ function enterRing(side){
   a.entranceZ=a.entranceTrack[0].z;a.pose=a.entranceTrack[0].pose;a.path=null;a.x=a.entranceTrack[0].x;a.y=a.entranceTrack[0].y;
  }
 }
-function exitRing(side){for(const a of Object.values(cornerActors))if(a.teamSide===side&&!a.leaving)leaveCorner(a);const a=world[side];if(!a.visible||a.leaving)return;a.leaving=true;move(side,484,28,'stand',2200,[[302,388],[250,405],[250,113],[484,113]]);}
+function exitRing(side){for(const a of Object.values(cornerActors))if(a.teamSide===side&&!a.leaving)leaveCorner(a);const ap=world[side+'Apron'];if(ap?.visible&&!ap.leaving){ap.leaving=true;move(ap.side,484,28,'stand',2600,side==='w'?[[236,418],[236,113],[484,113]]:[[736,146],[736,113],[484,113]]);}const a=world[side];if(!a.visible||a.leaving)return;a.leaving=true;move(side,484,28,'stand',2200,[[302,388],[250,405],[250,113],[484,113]]);}
 function winner(){const actual=M.graph?.outcome?.winner;if(actual==='w'||actual==='f')return actual;if(M.outcome==='nc')return null;if(M.outcome==='double')return 'w';if(M.outcome==='dq')return 'f';return D.FINISHES[c.finish]?.win?'w':'f';}
 function addOptions(el,items,selected){
  el.replaceChildren();for(const [id,label] of items){const o=document.createElement('option');o.value=id;o.textContent=label;el.append(o);}if(selected)el.value=selected;
@@ -1239,6 +1243,7 @@ function conditionSnapshot(M){
  const out={};for(const side of ['w','f']){const knock=side==='w'&&M.gearPlan?.knock,actual=side==='w'?!!M.injury:!!M.foeHurt,ambush=M.t<120?M.promoContract?.[side]:null,hurt=actual||!!knock||!!ambush;out[side]={stamina:Number(side==='w'?M.wSt:M.fSt)||0,damage:Number(M.graph?.damage?.[side])||0,hurt,part:(actual?(side==='w'?M.injuryPart:M.foeInjuryPart):null)||(knock?M.gearPlan.part:null)||ambush||M.graph?.selling?.[side]?.part||M.graph?.targets?.[side]||''};}return out;
 }
 function enqueueEngine(){
+ if(T)return enqueueTag();
  const previous=seenEvent;if(betaCareerPlay)betaJournal.push(['n']);const l=E.next(M);const events=M.graph?.events||[];const idx=previous?events.lastIndexOf(previous):-1;
  const added=events.slice(idx+1);if(events.length)seenEvent=events.at(-1);
  const condition=conditionSnapshot(M);
@@ -1246,6 +1251,74 @@ function enqueueEngine(){
  if(l)buffer.push({kind:'line',l,condition,crowd:M.crowd});
  if(!l&&M.decision)buffer.push({kind:'decision'});
  else if(!l&&M.done)buffer.push({kind:beta&&betaMoment==='match'?'debrief':'afterStart'});
+}
+// ---- Tag matches ----
+const tagLab=()=>!!TagE&&new URL(location.href).searchParams.get('tag')==='1';
+// Each team's corner: the partner's spot on the apron, where the legal wrestler reaches
+// to tag, and where the incoming wrestler steps in. w works the near-left post, f the far-right.
+const TAG_CORNER={w:{apron:[268,418],corner:[294,398],inside:[322,372]},f:{apron:[702,146],corner:[676,164],inside:[648,188]}};
+function startTagLab(w,f,p,seed,c){
+ const div=D.divisionOf(w.id),pick=(list,not)=>list.find(x=>!not.includes(x.id)&&D.divisionOf(x.id)===div&&!x.injury);
+ const wp=pick(D.TALENT,[w.id,f.id]),fp=pick(D.FOES,[w.id,f.id,wp?.id]);
+ if(!wp||!fp)throw Error('No partners available for a tag match in this division.');
+ G.S.roster.push({...wp});
+ T=TagE.create({cid:c.id,seed,p,slot:c.slot,feudHeat:c.feudHeat,finish:c.finish,minutes:Number($('minutes').value),identity:{manager:'Ring Lab',stable:'Test Stable'},
+  teams:[{id:'tt-lab-w',name:w.short+' & '+wp.short,members:[{...w},{...wp}]},{id:'tt-lab-f',name:f.short+' & '+fp.short,members:[{...f},{...fp}]}]});
+ return T.M;
+}
+function setupTagActors(){
+ const ready=[];
+ for(const side of ['w','f']){
+  world[side].name=T.people[T.legal[side]].worker.name;
+  const id=T.sides[side].members.find(x=>x!==T.legal[side]),worker=T.people[id].worker,a=makeActor(side+'Apron');
+  Object.assign(a,{teamSide:side,apron:true,name:worker.short,look:wrestlerLook(worker,side,G.S,E,selectedAgePreview())});
+  world[a.side]=a;ready.push(requestPortraitLook(a));
+ }
+ return ready;
+}
+// One tag frame: its team entrances, tag beats, graph events and commentary, in order.
+function enqueueTag(){
+ if(betaCareerPlay)betaJournal.push(['n']);
+ const f=TagE.next(T),condition=conditionSnapshot(M);
+ if(!f){if(T.done)buffer.push(...(beta&&betaMoment==='match'?[{kind:'debrief'}]:[{kind:'exitF'},{kind:'exitW'},{kind:'complete'}]));return;}
+ if(f.kind==='entrance'){
+  buffer.push({kind:'tagEntrance',side:'f'},{kind:'tagEntrance',side:'w'});
+  // The team frame's last line is the opening bell.
+  f.lines.forEach((l,i)=>buffer.push({kind:'line',l:i===f.lines.length-1?{...l,kind:'bell'}:l,condition,crowd:M.crowd}));
+  return;
+ }
+ const approach=f.events.find(e=>e.id==='tag_approach'),contact=f.events.find(e=>e.id==='tag_contact');
+ if(approach)buffer.push({kind:'tagApproach',side:approach.side});
+ if(contact)buffer.push({kind:'tagContact',side:contact.side});
+ for(const e of f.events)if(e.graph&&!e.id.startsWith('outcome_'))buffer.push({kind:'event',e:{...e,visualCondition:condition,visualCrowd:M.crowd}});
+ for(const l of f.lines)buffer.push({kind:'line',l,condition,crowd:M.crowd});
+ if(f.kind==='decision'&&!f.lines.length&&M.decision)buffer.push({kind:'decision'});
+}
+function tagClock(){return paused?(rigPausedAt??performance.now()):performance.now();}
+// Both members of a team walk out: the legal one to the ring, the partner to their apron.
+function tagEnter(side){
+ enterRing(side);
+ const a=world[side+'Apron'];if(!a)return;
+ Object.assign(a,{x:484+(side==='w'?-16:16),y:29,tx:484,ty:29,fromX:484,fromY:29});
+ move(a.side,...TAG_CORNER[side].apron,'stand',entranceMs(side)-200,side==='w'?[[484,113],[236,113],[236,418]]:[[484,113],[736,113],[736,146]]);
+}
+// The legal wrestler breaks free and reaches for the partner, who stretches out a hand.
+function tagApproach(side){
+ releaseRig(tagClock());const k=TAG_CORNER[side],a=world[side+'Apron'];
+ move(side,...k.corner,'run',1100);if(a)move(a.side,...k.apron,'offer',600);
+ phase('Looking for the tag');return 1300;
+}
+// Contact: the two change places. The actors themselves swap slots, so the legal pair are
+// still world.w and world.f for every effect, clip and camera that follows.
+function tagContact(side){
+ releaseRig(tagClock());const key=side+'Apron',out=world[side],inn=world[key],k=TAG_CORNER[side];
+ if(!inn)return 300;
+ world[side]=inn;world[key]=out;
+ inn.side=side;delete inn.teamSide;inn.apron=false;inn.name=T.people[T.legal[side]]?.worker.name||inn.name;
+ out.side=key;out.teamSide=side;out.apron=true;out.name=T.people[T.sides[side].members.find(x=>x!==T.legal[side])]?.worker.short||out.name;
+ move(key,...k.apron,'stand',1200,[k.corner]);
+ move(side,...k.inside,'run',1200,[k.corner]);
+ phase('A legal tag');return 1600;
 }
 function clearDecision(){betaChoice=null;waiting=false;$('decision').hidden=true;$('decision').replaceChildren();}
 function choice(title,options,choose,preferred,body='',id=null){
@@ -1444,18 +1517,21 @@ if(beta)window.addEventListener('message',e=>{
   else if(d.action==='speed'&&['.5','1','2','4'].includes(d.value)){$('speed').value=d.value;}
   else if(d.action==='seek'&&active)betaSeek();
   else if(d.action==='camera'&&['auto','wide'].includes(d.value)){$('cameraView').value=d.value;broadcastView=null;broadcastAt=null;}
-  else if(d.action==='call'&&mode==='live'&&E.canCall(M,d.id)){if(betaCareerPlay)betaJournal.push(['c',d.id]);E.call(M,d.id);}
+  else if(d.action==='call'&&mode==='live'&&E.canCall(M,d.id)){if(betaCareerPlay)betaJournal.push(['c',d.id]);if(T)TagE.call(T,d.id);else E.call(M,d.id);}
   else if(d.action==='choose'&&waiting&&betaChoice&&d.token===betaChoice.token){const i=betaChoice.options.findIndex(o=>o.id===d.id);if(i>=0)$('decision').querySelectorAll('button')[i]?.click();}
   requestDraw();betaPublish();
  }catch(err){fail(err);}
 });
-function finishRun(){for(const a of Object.values(world))if(a.side.startsWith('security'))a.visible=false;$('skipEntrances').disabled=true;sfx.stopTheme();sfx.run(false);active=false;paused=false;mode='complete';speech=null;world.w.visible=false;world.f.visible=false;phase('Complete');setStatus('Both wrestlers have left the arena','Match complete • '+M.final.stars.toFixed(2)+' / 5 • '+(M.final.finishRoute||M.final.outcome));$('pause').disabled=true;$('step').disabled=true;$('start').disabled=false;clearDecision();}
+function finishRun(){for(const a of Object.values(world))if(a.side.startsWith('security')||a.apron)a.visible=false;$('skipEntrances').disabled=true;sfx.stopTheme();sfx.run(false);active=false;paused=false;mode='complete';speech=null;world.w.visible=false;world.f.visible=false;phase('Complete');setStatus('Both wrestlers have left the arena','Match complete • '+M.final.stars.toFixed(2)+' / 5 • '+(M.final.finishRoute||M.final.outcome));$('pause').disabled=true;$('step').disabled=true;$('start').disabled=false;clearDecision();}
 function process(){
  if(!active||waiting||mode==='career-wait'||mode==='debrief')return 0;
  if(!buffer.length){if(mode==='after')enqueueAfter();else enqueueEngine();}
  const frame=buffer.shift();if(!frame)return 100;
  switch(frame.kind){
  case 'event':eventFrame(frame.e);return rigAnim?rigAnim.duration:690;
+ case 'tagEntrance':tagEnter(frame.side);return entranceMs(frame.side);
+ case 'tagApproach':return tagApproach(frame.side);
+ case 'tagContact':return tagContact(frame.side);
  case 'beltBeat':return championshipBeat(frame.beat);
  case 'line':{
   if(championship&&!championship.pre&&mode==='entrance'&&frame.l.kind==='bell'){
@@ -1464,7 +1540,7 @@ function process(){
    else{buffer.unshift(...['take','show','carryOut','store'].map(beat=>({kind:'beltBeat',beat})),frame);return championshipBeat('collect');}
   }
   if(Number.isFinite(frame.crowd))crowdLevel=frame.crowd;if(frame.condition)visualCondition=frame.condition;const entrance=entranceSide(frame.l),officialDelay=lineFrame(frame.l);return entrance?entranceMs(entrance):mode==='entrance'?Math.max(650,officialDelay):frame.l.kind==='bell'?1000:Math.max(officialDelay,550+Math.min(1000,(frame.l.pause||0)*250));}
- case 'decision':choice(M.decision.prompt||M.decision.title||'Ringside decision',M.decision.options,id=>{if(betaCareerPlay)betaJournal.push(['d',id]);E.resolve(M,id);},['home','protect','cut','job','stop'],M.decision.body,M.decision.id);return 700;
+ case 'decision':choice(M.decision.prompt||M.decision.title||'Ringside decision',M.decision.options,id=>{if(betaCareerPlay)betaJournal.push(['d',id]);if(T)TagE.resolve(T,id);else E.resolve(M,id);},['home','protect','cut','job','stop'],M.decision.body,M.decision.id);return 700;
  case 'debrief':case 'afterStart':{
   if(championship&&!championship.post){
    championship.post=true;championship.recipient=beltRecipient();
@@ -1535,6 +1611,7 @@ function restoreBetaPresentation(production){
  requestDraw();betaPublish();
 }
 function start(production=null){
+ T=null;
  audioPending=false;if(betaAudioGate)betaAudioGate.hidden=true;
  betaProduction=!!(beta&&production);betaFinalReport=null;betaCareerPlay=!!(betaProduction&&production.checkpoint&&production.token);betaJournal=[];
  if(beta){betaLines=[];betaLast='';}sfx.run(false);sfx.reset();if(sfxToggle.checked){sfxToggle.checked=sfx.enable(true);}rigAnim=null;rigHeld=null;rigPrevious=null;rigPausedAt=null;clearTimeout(timer);gen++;const current=gen;for(const p of crowdRequests.values()){clearTimeout(p.timeout);p.resolve(null);}crowdRequests.clear();active=false;clearDecision();$('error').hidden=true;$('log').replaceChildren();resetWorld();championship=null;M=null;after=null;buffer=[];totalEvents=0;seenEvent=null;entered=0;lastEvent=null;lastMove='';afterChoice=null;banks=[];paused=false;hiddenResume=false;skipEntrance=false;mode='entrance';persistSettings();
@@ -1574,8 +1651,8 @@ function start(production=null){
   const side=$('stuntSide').value==='f'?'f':'w',ok=$('stuntResult').value!=='no',line=(ok?stunt.yes:stunt.no).replaceAll('{W}',(side==='w'?w:f).short);
   sheet={...(sheet||{}),flags:{...sheet?.flags,entranceStunt:{side,ok,line}},entrance:[...(sheet?.entrance||[]),line]};
  }
- M=E.create({w,f,p,seed,slot:c.slot,feudHeat:c.feudHeat,finish:c.finish,minutes:Number($('minutes').value),plan:{game,leash:'script',talk:'none'},identity:{manager:'Ring Lab',stable:'Test Stable'},...(sheet?{sheet}:{})});
- if($('rivalCorner').value==='auto')window.OfficeRivalCorner.attach(M,c);
+ if(tagLab())M=startTagLab(w,f,p,seed,c);else M=E.create({w,f,p,seed,slot:c.slot,feudHeat:c.feudHeat,finish:c.finish,minutes:Number($('minutes').value),plan:{game,leash:'script',talk:'none'},identity:{manager:'Ring Lab',stable:'Test Stable'},...(sheet?{sheet}:{})});
+ if(!T&&$('rivalCorner').value==='auto')window.OfficeRivalCorner.attach(M,c);
  preview=incident.preview($('entranceIncident').value,c,w,f,p);
  if(stunt&&sheet?.flags?.entranceStunt&&!M.entranceScripts?.[sheet.flags.entranceStunt.side])preview.push(sheet.flags.entranceStunt.line);
  }
@@ -1585,7 +1662,7 @@ function start(production=null){
  const entranceSheet={entrance:[...(M.o.sheet?.entrance||[]),...preview]};entranceCues=incident.resolve(entranceSheet,w,f);
  for(const line of preview)E.note(M,line);
  sfx.prepareThemes(w,f,entranceCues);for(const p of skinRequests.values()){clearTimeout(p.timeout);p.resolve();}skinRequests.clear();const skinReady=[];for(const [side,actor] of [['w',w],['f',f]]){skinReady.push(assignLook(side,actor));$(side+'Name').textContent=actor.name;$(side+'Style').textContent=actor.style;}
- for(const a of Object.values(cornerActors))skinReady.push(requestPortraitLook(a));
+ if(T)skinReady.push(...setupTagActors());for(const a of Object.values(cornerActors))skinReady.push(requestPortraitLook(a));
  $('venue').textContent=p.name+' • '+p.venue;$('control').textContent='Neutral';$('physical').textContent='Zones: entrance / entrance';phase('Entrances');setStatus('Making their way to the ring','Production match engine • seed '+seed);stats('00:00');
  const ids=[w,f].map(x=>window.OfficePromoIdentity?.bankId?.(x)||x.id);
  Promise.resolve(window.OfficePromoBanks?.load(ids)||[]).then(b=>{if(gen===current&&Array.isArray(b))banks=b;}).catch(()=>{});
