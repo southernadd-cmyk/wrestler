@@ -3220,6 +3220,59 @@ function impactCues(anim,n,e={}){
  }
  return out.sort((a,b)=>a.t-b.t).filter((c,i,all)=>i===0||c.t-all[i-1].t>.09);
 }
+// MA5: a single broadcast profile for real, authored collisions. A heavy
+// missed dive can still hit the canvas, but never becomes a successful strike.
+function majorImpactProfile(c,tier='ordinary',failed=false){
+ if(!c||!Number.isFinite(c.power)||!Number.isFinite(c.t)||c.t<=0||c.t>=1||
+    !['strike','landing'].includes(c.kind)||!['a','d'].includes(c.victim))return null;
+ const landing=c.kind==='landing',power=clamp(c.power),major=power>=(landing?.78:.65);
+ if(!major&&tier==='ordinary')return null;
+ if(failed&&!landing)return null;
+ if(!major&&power<.5)return null;
+ const headline=tier==='finisher'&&!failed,signature=tier==='signature'&&!failed;
+ const strength=clamp(power*(headline?1.12:signature?1.04:1));
+ return {strength,holdMs:(landing?96:70)+strength*(headline?38:signature?23:17),
+  sellScale:(landing?1.22:1.14)+(headline?.14:signature?.06:0),
+  camera:(headline?.76:signature?.42:landing?.31:.23)*strength,
+  shake:Math.min(3.1,(landing?2.5:1.55)*strength*(headline?1.25:1)),
+  shakeMs:landing?210:145,fxMs:landing?410:305,
+  crowdMs:headline?1700:signature?1450:landing?1400:1100,
+  crowdPower:Math.min(1,strength+(headline?.09:signature?.05:0)),
+  anticipationMs:headline?380:signature?240:landing?180:120,
+  sound:landing?'ring_landing':'ring_strike',failed:!!failed};
+}
+function prepareMajorImpacts(anim,event={}){
+ if(!anim||!anim.impacts?.length)return anim;
+ const tier=anim.finisherBeat?'finisher':anim.signatureBeat?'signature':'ordinary';
+ const failed=['aerialResolution','grappleResolution','strikeResolution','contactResolution'].some(k=>event[k]&&event[k]!=='landed')||/^(aerialFailure|diveFailure|ringsideFailure):/.test(anim.desc?.clip||'');
+ anim.impacts=anim.impacts.map(c=>{
+  const broadcast=majorImpactProfile(c,tier,failed);
+  return broadcast?{...c,broadcast}:c;
+ });
+ return anim;
+}
+function impactBroadcast(anim,u,reduced=false){
+ const result={focus:0,shake:[0,0],crowd:null};
+ if(!anim||!(anim.duration>0)||!Number.isFinite(u))return result;
+ let strongest=0;
+ for(const c of anim.impacts||[]){
+  const p=c.broadcast;if(!p)continue;
+  const onset=cuePlaybackTime(anim,c.t),age=(u-onset)*anim.duration;
+  if(age<0&&age>=-p.anticipationMs){
+   const v=(age+p.anticipationMs)/p.anticipationMs;
+   if(!reduced)result.focus=Math.max(result.focus,p.camera*.45*v);
+   if(!result.crowd&&!p.failed)result.crowd={kind:'tension',power:.55*p.strength,at:onset-p.anticipationMs/anim.duration,span:p.anticipationMs};
+  }else if(age>=0&&age<p.crowdMs){
+   if(!reduced)result.focus=Math.max(result.focus,p.camera*Math.max(0,1-age/(p.crowdMs*.57)));
+   if(!result.crowd||result.crowd.at<onset)result.crowd={kind:'impact',power:p.crowdPower,at:onset,span:p.crowdMs};
+   if(!reduced&&age<p.shakeMs){
+    const x=age/p.shakeMs,gain=p.shake*(1-x)**2;
+    if(gain>strongest){strongest=gain;result.shake=[Math.sin(x*Math.PI*4)*gain,Math.cos(x*Math.PI*5)*gain*.55];}
+   }
+  }
+ }
+ return result;
+}
 // Visual-only condition profile. A worked body part is not a real
 // injury; both can affect selling, but injury is the stronger signal.
 function sellingProfile(condition){
@@ -3314,14 +3367,14 @@ function applyReaction(anim,f,t){
  for(const c of anim.impacts||[]){
   const q=sellingProfile(condition?.[c.victim]),age=(t-c.t)*anim.duration;
   const region=acuteSellRegion(anim,c),extra=q?Math.min(.65,q.fatigue*.35+q.hurt*.3):0;
-  const life=(c.kind==='strike'&&c.power>=.5?490:380)*(1+extra);
+  const life=(c.kind==='strike'&&c.power>=.5?490:380)*(1+extra)*(c.broadcast?.sellScale||1);
   if(age<0||age>life)continue;
   const r=f[c.victim],envelope=Math.sin(Math.PI*clamp(age/life))*c.power*edge*(1+extra*.35);
   if(c.kind==='landing'&&r.z<2&&Math.abs(r.angles[0])>=48){
    // Legs compress first; shoulders and elbows trail the landing.
    // The small signed rebound conveys weight without lifting the root
    // off the support surface or changing the authored collision cue.
-   const gain=c.power*edge*(1+extra*.35),legs=landingSpring(age,life)*gain,arms=landingSpring(age,life,35)*gain;
+   const gain=c.power*edge*(1+extra*.35)*(c.broadcast?1.10:1),legs=landingSpring(age,life)*gain,arms=landingSpring(age,life,35)*gain;
    r.angles[5]+=18*legs;r.angles[6]+=29*legs;r.angles[7]-=13*legs;r.angles[8]-=23*legs;
    r.angles[1]-=13*arms;r.angles[3]+=13*arms;
    r.angles[2]+=7*arms;r.angles[4]-=7*arms;
@@ -3737,7 +3790,7 @@ function hitStopPlan(anim){
  if(anim._stopsFor===anim.impacts&&anim._stops!==undefined)return anim._stops;anim._stopsFor=anim.impacts;
  const imp=(anim.impacts||[]).filter(c=>c.power>.35&&c.t>0&&c.t<1).sort((x,y)=>x.t-y.t);
  if(!imp.length||!(anim.duration>0))return anim._stops=null;
- let holds=imp.map(c=>Math.min(.08,(55+55*c.power)/anim.duration));const H=holds.reduce((s,h)=>s+h,0);if(H>.2)holds=holds.map(h=>h*.2/H);
+ let holds=imp.map(c=>Math.min(c.broadcast ? .1 : .08,(c.broadcast?.holdMs||(55+55*c.power))/anim.duration));const H=holds.reduce((s,h)=>s+h,0);if(H>.2)holds=holds.map(h=>h*.2/H);
  const s=1-holds.reduce((x,h)=>x+h,0),stops=[];let raw=0,out=0;
  imp.forEach((c,k)=>{raw+=(c.t-out)*s;out=c.t;stops.push({t:c.t,raw,hold:holds[k],power:c.power,kind:c.kind});raw+=holds[k];});
  return anim._stops={s,stops};
@@ -4168,7 +4221,7 @@ function impactFX(anim,rawProgress,reduced=false){
  if(!anim||!Number.isFinite(rawProgress)||rawProgress<0||rawProgress>=1)return [];
  const out=[];
  for(const c of anim.impacts||[]){
-  const age=(rawProgress-cuePlaybackTime(anim,c.t))*anim.duration,life=c.kind==='landing'?330:280;
+  const age=(rawProgress-cuePlaybackTime(anim,c.t))*anim.duration,life=c.broadcast?.fxMs||(c.kind==='landing'?330:280);
   if(age<0||age>=life)continue;
   const o=impactFXOrigin(anim,c);if(!o)continue;
   const p=age/life,alpha=c.power*(1-p);
@@ -5273,7 +5326,7 @@ function auditInBatches(){
  function batch(){try{const end=performance.now()+6;let result;do{result=job.next();if(result.done)return;}while(performance.now()<end);setTimeout(batch,0);}catch(e){fail(e);}}
  setTimeout(batch,0);
 }
-window.RingAnimationLab={descriptor,build,at,hitStopTime,hitStopActive,hitStopPlan,cuePlaybackTime,impactFX,paintImpactFX,audit,skeleton,contactSolve,resolveFrame,wrestler,manager,referee,contactShadowSpec,paintContactShadow,paintRingShadows,paintArenaAmbient,paintMatLighting,paintCRT,setCRT,crtOn,refereeSignalPose,makePortraitHead,paintPortraitHead,portraitRearProfile,actionHeadView,stageRingExchange,botchClip,balconyClip,presentationFrame,presentationHandContact,bridgePose,handoverStart,pinKind,pinFrames,impactCues,finisherChoreo,signatureRank,signatureChoreo,fatiguePose,matPose,outsideChoreo,topChoreo,arenaZone,environmentFrame,R,neutral};
+window.RingAnimationLab={descriptor,build,at,hitStopTime,hitStopActive,hitStopPlan,cuePlaybackTime,impactFX,paintImpactFX,audit,skeleton,contactSolve,resolveFrame,wrestler,manager,referee,contactShadowSpec,paintContactShadow,paintRingShadows,paintArenaAmbient,paintMatLighting,paintCRT,setCRT,crtOn,refereeSignalPose,makePortraitHead,paintPortraitHead,portraitRearProfile,actionHeadView,stageRingExchange,botchClip,balconyClip,presentationFrame,presentationHandContact,bridgePose,handoverStart,pinKind,pinFrames,impactCues,majorImpactProfile,prepareMajorImpacts,impactBroadcast,finisherChoreo,signatureRank,signatureChoreo,fatiguePose,matPose,outsideChoreo,topChoreo,arenaZone,environmentFrame,R,neutral};
 let drawRequest=null;
 function requestDraw(){if(!document.hidden&&drawRequest===null)drawRequest=requestAnimationFrame(draw);}
 function draw(now){

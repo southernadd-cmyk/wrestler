@@ -241,12 +241,28 @@ window.OfficeRingLabAudio=function createSfx(getMatch){
    case 'paper_tear':noise(.17,.21,3200);break;
    case 'box_crash':noise(.32,.25,700);tone(105,.24,.20,'triangle',0,50);break;
    case 'mat_thud':tone(95,.19,.27,'sine',0,45);noise(.11,.14,450);break;
+   // Short, restrained canvas and contact sounds, not arcade explosions.
+   case 'ring_landing':tone(112,.17,.20,'sine',0,52);noise(.095,.17,520);noise(.12,.055,1700,.018);break;
+   case 'ring_strike':noise(.065,.19,1750);tone(170,.065,.075,'triangle',0,92);break;
    case 'rope_twang':tone(195,.38,.23,'triangle',0,115);break;
    case 'rope_swish':noise(.12,.12,2200);break;
    case 'wheel_squeak':tone(870,.19,.12,'triangle',0,580);break;
    case 'motor':tone(92,.6,.15,'sawtooth',0,150);break;
    case 'motor_fail':tone(135,.37,.17,'sawtooth',0,35);noise(.16,.10,500);break;
    case 'hoof':for(let i=0;i<2;i++){tone(130,.10,.21,'triangle',i*.13,70);noise(.06,.10,700,i*.13);}break;
+  }
+ }
+ // Each authored collision is consumed once per clip. Paused/manual/seek
+ // frames and late frames consume silently instead of playing a backlog.
+ const impactPlayed=new WeakMap();
+ function tickImpactEffects(clip,cues,progress,speed=1,playing=true){
+  if(!clip||!Number.isFinite(progress))return;
+  let seen=impactPlayed.get(clip);if(!seen){seen=new Set();impactPlayed.set(clip,seen);}
+  for(const [i,c] of cues.entries()){
+   if(!c.broadcast||!Number.isFinite(c.raw)||c.raw>progress||seen.has(i))continue;
+   seen.add(i);
+   const age=(progress-c.raw)*clip.duration/Math.max(1,speed);
+   if(playing&&age<=110)effect(c.broadcast.sound,speed,.55+.4*c.broadcast.strength);
   }
  }
  function tickEntranceEffects({side=null,script=null,progress=0,alarm=false,clock=0,speed=1,playing=true}={}){
@@ -275,6 +291,6 @@ window.OfficeRingLabAudio=function createSfx(getMatch){
    const t=start+hit*.24,o=ac.createOscillator(),g=ac.createGain();o.type='sine';o.frequency.value=freq;g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(amp,t+.006);g.gain.exponentialRampToValueAtTime(.0001,t+decay);o.connect(g);g.connect(master);voices.add(o);o.onended=()=>{voices.delete(o);o.disconnect();g.disconnect()};o.start(t);o.stop(t+decay+.015);
   }
  }
- return{enable,unlock,bell,mixCrowd,reset,prepareThemes,entrance,victory,departed,stopTheme,endEntrance,themeTitle,tickEntranceEffects,run(v){running=!!v;sync()},get enabled(){return enabled},get crowdActive(){return reactions.some(v=>v.volume>.001||v.pending);}};
+ return{enable,unlock,bell,mixCrowd,reset,prepareThemes,entrance,victory,departed,stopTheme,endEntrance,themeTitle,tickEntranceEffects,tickImpactEffects,run(v){running=!!v;sync()},get enabled(){return enabled},get crowdActive(){return reactions.some(v=>v.volume>.001||v.pending);}};
 };
 })();
