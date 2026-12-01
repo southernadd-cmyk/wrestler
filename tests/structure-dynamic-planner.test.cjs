@@ -206,5 +206,27 @@ for(let i=0;i<ids.length;i++)for(const lead of ['w','f'])for(const plan of plans
  changed.structurePlan.finishRoute='not_booked';
  assert.equal(S.readPlan(changed).mode,'unsupported');
 }
+// Reversal finishes expose actual counter choices, not the attack they answer.
+{
+ const {st}=begin('classic_american','w','story',202);
+ const route=Room.options(st).find(o=>o.route==='reversal_finisher');
+ assert.ok(route,'counter-to-finisher route must be selectable');
+ Room.act(st,route.id);
+ // Make the manual selection path prove the contribution, independently of
+ // any automatic recommendations Dennis has already pencilled in.
+ const rows=Room.view(st).board;
+ const supporting=rows.filter(row=>row.cards.some(c=>c.contribution===1&&c.label.startsWith('Counter the ')));
+ assert.ok(supporting.length>=1,'a reversal finish exposes at least one explicit counter');
+ for(const row of supporting){
+  const card=Room.view(st).board.find(r=>r.slot===row.slot).cards.find(c=>c.contribution===1&&c.label.startsWith('Counter the '));
+  Room.act(st,card.id);
+  const picked=st.structureBoard[row.slot],node=E.GRAPH.A[picked.action];
+  assert.equal(picked.owner,'w');
+  assert.ok(node.reverse&&node.counterOf,'call answers a real opposing attempt');
+ }
+ assert.equal(Room.view(st).finishPlan.preparation.planned, supporting.length);
+ for(const row of Room.view(st).board.filter(r=>r.actor==='f'))
+  assert.ok(row.cards.every(c=>!c.contribution),'wrong performer cannot build our reversal finish');
+}
 console.log('PASS Phase 2 editorial planner: '+signedCount+' signed structure/lead/plan layouts, '+
  played+' real finishes, save/review, restrictions and unchanged Phase 1 compatibility.');
