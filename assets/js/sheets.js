@@ -1158,6 +1158,20 @@
    // forced success, change of control, or fabricated evidence.
    return state.evidence.length?2.8:1.7;
   }
+  // A signed pacing call is a real recovery opportunity, not evidence that
+  // the dramatic objective itself has been achieved. Keep those separate.
+  function calledFits(M,o,id,n,actor){
+   if(fits(o,{id},n,actor))return true;
+   const sh=M.sheet,route=sh?.finishRoute,win=M.o.finish.startsWith('win')?'w':'f';
+   if(sh?.finishLedPlanning!==1||o.call?.action!==id||o.call.owner!==actor||n.reverse||n.blockOf||n.counterOf||n.nearfall||(o.actor!=='either'&&o.actor!==actor))return false;
+   if(['limb_finish','submission_defeat','injury_gives','sub_injured_limb'].includes(route)&&n.focus>0&&!['evasion','escape','shortcut'].includes(o.intent)){
+    const target=root.OfficeMatch.GRAPH.PART_OF[M.graph?.targets?.[actor==='w'?'f':'w']];
+    return (!n.part||n.part===target)&&!DIRTY.test(id);
+   }
+   if(root.OfficeMatch.GRAPH.costOf(id)>=0)return false;
+   const tired=route==='outlasted'?(win==='w'?'f':'w'):['exhausted_cover','sub_referee_stoppage'].includes(route)?'w':null;
+   return tired?actor!==tired:actor===win&&/^(?:nd_|fca_|sub_|hidden_|small_package|crucifix_pin|rope_leverage_f|missed_charge_f|showboat_f)/.test(route||'');
+  }
   function bias(M,id,side){
    const x=current(M),n=actions[id];if(!x||!n)return 1;
    const o=x.objective,frac=M.t/Math.max(1,M.len);
@@ -1169,7 +1183,7 @@
     if(frac<o.window[0]-.07||o.actor!=='either'&&o.actor!==actor)return 1;
     const focus=dependencyFocus(M);
     const preference=focus?dependencyPreference(M,id,side,focus):1;
-    if(o.call?.action===id&&o.call.owner===actor&&fits(o,{id},n,actor))return 4.6*preference;
+    if(o.call?.action===id&&o.call.owner===actor&&calledFits(M,o,id,n,actor))return 4.6*preference;
     // In the focused window, remove the structural bonus from moves
     // that do not actually add distinct evidence. Their ordinary
     // graph/style weights remain intact; signed named calls retain theirs.
@@ -1179,7 +1193,7 @@
    }
    const actor=performer(side,n);
    if(frac<o.window[0]-.07||o.actor!=='either'&&o.actor!==actor)return 1;
-   if(o.call?.action===id&&o.call.owner===actor&&fits(o,{id},n,actor))return 4.6;
+   if(o.call?.action===id&&o.call.owner===actor&&calledFits(M,o,id,n,actor))return 4.6;
    return fits(o,{id},n,actor)?2.8:1;
   }
   // Add *available* authored actions to the same ordinary graph pool, not
@@ -1200,7 +1214,7 @@
     // position, location, stamina, training and safety; never script a result.
     const id=o.call?.action,n=actions[id],frac=M.t/Math.max(1,M.len);
     if(!n||frac<o.window[0]-.04||frac>o.window[1]+.08||
-       o.call.owner!==performer(side,n)||!fits(o,{id},n,o.call.owner))return [];
+       o.call.owner!==performer(side,n)||!calledFits(M,o,id,n,o.call.owner))return [];
     return [[id,4.2]];
    }
    // Retain the Phase 7 Heel pool and weights unchanged.
@@ -1218,7 +1232,7 @@
     if(!id||seen.has(id))continue;seen.add(id);
     const n=actions[id];if(!n)continue;
     const actor=performer(side,n);
-    if(!fits(o,{id},n,actor))continue;
+    if(!fits(o,{id},n,actor)&&!calledFits(M,o,id,n,actor))continue;
     if(o.intent==='escape'&&n.reverse&&!realPressure)continue;
     // An eligible called spot is a stronger *preference*, never a landing.
     // Phase 7: preferences, not automatic execution. Ease the old near-

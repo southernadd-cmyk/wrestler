@@ -262,5 +262,65 @@ for(let i=0;i<ids.length;i++)for(const lead of ['w','f'])for(const plan of plans
  }
  assert.equal(actions.size,choices.length,'damage alternatives are distinct real moves');
 }
+// Live finish-led board: explicit target is carried into the signed graph,
+// and each supporting phase contains only moves that work that target.
+{
+ const c=contract('finish-led-target');
+ const st=Room.begin(c,w,f,p,{structure:{id:'classic_american',lead:'w'},structurePlanning:true,finishLedPlanning:true});
+ st.queue=[];Room.act(st,'plan_story');
+ Room.act(st,Room.options(st).find(o=>o.route==='limb_finish').id);
+ assert.equal(Room.view(st).targetChoices.length,4);
+ const targets={arm:'shoulder',leg:'left knee',back:'lower back',ribs:'ribs'};
+ for(const [part,word] of Object.entries(targets)){
+  Room.act(st,'target_'+part);
+  assert.equal(Room.view(st).finishPlan.preparation.target,part);
+  const rows=Room.view(st).board.filter(r=>r.cards.some(x=>x.contribution>0));
+  assert.ok(rows.length,'target has at least one compatible preparation phase '+part);
+  for(const row of rows){
+   const cards=row.cards.filter(x=>!x.id.endsWith('_open'));
+   assert.ok(cards.every(x=>x.contribution>0),'no unrelated moves in a preparation phase');
+   for(const card of cards){
+    Room.act(st,card.id);
+    const b=st.structureBoard[row.slot],n=E.GRAPH.A[b.action];
+    assert.ok(b.owner==='w'&&n.focus>0&&(!n.part||n.part===part));
+   }
+  }
+  const saved=plain(st);
+  Room.act(saved,'board_ok');Room.act(saved,'review_ok');Room.act(saved,'talk_none');
+  assert.equal(saved.sheet.finishTarget,part);
+  const M=E.create({w:{...w,fatigue:4,flags:{}},f,p,slot:'main',minutes:saved.sheet.minutes,
+   finish:c.finish,feudHeat:25,plan:{game:'story',leash:'script',talk:'none'},
+   seed:44909,preparation:{},flags:{},sheet:plain(saved.sheet)});
+  assert.equal(M.graph.targets.f,word,'actual graph uses chosen target');
+ }
+ Room.act(st,Room.options(st).find(o=>o.route==='reversal_finisher').id);
+ assert.equal(Room.view(st).targetChoices.length,0);
+ const rows=Room.view(st).board.filter(r=>r.cards.some(x=>x.contribution>0));
+ assert.ok(rows.some(r=>r.cards.filter(x=>x.contribution>0).length>=2));
+ for(const row of rows)assert.ok(row.cards.every(x=>x.id.endsWith('_open')||x.contribution===1));
+}
+// Endurance is a two-sided pacing plan: one wrestler must spend energy
+// and the other must conserve or recover it through genuine graph actions.
+for(const [win,route,tired] of [[true,'outlasted','f'],[false,'outlasted','w'],[false,'exhausted_cover','w']]){
+ const c=contract('finish-led-endurance-'+route+'-'+win,win);
+ if(route==='exhausted_cover')c.finish='lose_protected';
+ const st=Room.begin(c,w,f,p,{structure:{id:'classic_american',lead:'w'},structurePlanning:true,finishLedPlanning:true});
+ st.queue=[];Room.act(st,'plan_story');
+ const choice=Room.options(st).find(o=>o.route===route);
+ assert.ok(choice,'eligible endurance route '+route);Room.act(st,choice.id);
+ assert.equal(Room.view(st).targetChoices.length,0);
+ let costly=0,economical=0,recovery=0;
+ for(const row of Room.view(st).board){
+  for(const card of row.cards.filter(c=>!c.id.endsWith('_open'))){
+   Room.act(st,card.id);
+   const b=st.structureBoard[row.slot],cost=E.GRAPH.costOf(b.action),node=E.GRAPH.A[b.action];
+   if(b.owner===tired){assert.ok(cost>=1.5&&!node.reverse);costly++;}
+   else{assert.ok(cost<=1.5&&!node.risk);economical++;if(cost<0)recovery++;}
+  }
+ }
+ assert.ok(costly&&economical&&recovery,'both pacing roles have real choices including recovery');
+ Room.act(st,'board_ok');Room.act(st,'review_ok');Room.act(st,'talk_none');
+ assert.equal(st.sheet.finishRoute,route);assert.equal(st.sheet.finishLedPlanning,1);
+}
 console.log('PASS Phase 2 editorial planner: '+signedCount+' signed structure/lead/plan layouts, '+
  played+' real finishes, save/review, restrictions and unchanged Phase 1 compatibility.');
