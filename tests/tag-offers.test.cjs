@@ -133,7 +133,10 @@ function run(r,T){let n=0;while(!T.done&&n++<2500){r.OfficeTagMatch.next(T);if(T
    if(['agreed','counter'].includes(res.talk.verdict)&&G.purse(o,null)>before)feeRaised++;
   }
   // A clean loss can be negotiated into a protected one, and the signed winner follows it.
-  const lose=s.offers.find(x=>x.format==='tag'&&x.id!==o.id&&B.offers(s,t.id).some(y=>y.id===x.id))||null;
+  // Dockside or Pulse: the television promotions' bookers are harder to move, which is fine.
+  // With offers spread across more promotions, look over a few weeks for one.
+  const pick=()=>s.offers.find(x=>x.format==='tag'&&x.id!==o.id&&['dock','pulse'].includes(x.pid)&&B.offers(s,t.id).some(y=>y.id===x.id))||null;
+  let lose=pick();for(let i=0;i<4&&!lose;i++){G.endWeek();s.focus=2;lose=pick();}
   if(lose&&s.focus>0){
    lose.finish='lose_clean';
    const pr=talkThrough(G,lose,t.id,'protect',['reliability']);

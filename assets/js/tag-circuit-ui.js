@@ -27,6 +27,16 @@
   return '<section class="tt-booking-sheet"><h3 class="section-h">Tag card · '+period((s.season-1)*16+s.week+1)+'</h3>'+
    (matches.length?'<ul class="cons">'+matches.map(m=>'<li><b>'+esc(m.aName)+'</b> v <b>'+esc(m.bName)+'</b><small>'+esc(members(s,m.aMembers))+' v '+esc(members(s,m.bMembers))+'</small><small>'+m.minutes+' minutes'+(m.title?' · Tag Team Championship':' · Open tag division')+'</small></li>').join('')+'</ul>':'<p>No tag bout is booked: the available teams have injuries, singles commitments or existing programme dates.</p>')+'</section>';
  }
+ // A launch tournament: the four seeds, the semi-finals and the final.
+ function bracket(s,pid){
+  const tn=s.tagCircuit?.tournaments?.[pid];if(!tn||tn.status==='pending'&&!tn.seeds)return C.LAUNCH?.has(pid)&&!C.title(s,pid)?'<p class="tt-read">The first champions will be crowned in a four-team tournament once four teams are ready.</p>':'';
+  const name=id=>esc(s.tagTeams.teams.find(t=>t.id===id)?.name||'To be decided'),win=(id,w)=>w===id?' <b class="tag">Through</b>':'';
+  const how=(round,slot)=>tn.log?.find(l=>l.round===round&&(round==='final'||l.slot===slot))?.how;
+  const semis=(tn.semis||[]).map((p,i)=>'<li>'+name(p[0])+win(p[0],tn.winners?.[i])+' v '+name(p[1])+win(p[1],tn.winners?.[i])+(how('semis',i)==='walkover'?' <small>(walkover)</small>':'')+'</li>').join('');
+  const fin=tn.final?'<li>'+name(tn.final[0])+win(tn.final[0],tn.champion)+' v '+name(tn.final[1])+win(tn.final[1],tn.champion)+(how('final')==='walkover'?' <small>(walkover)</small>':'')+'</li>':'<li class="dim">Winners of the semi-finals</li>';
+  return '<section class="well tt-bracket"><h3>'+(tn.status==='done'?'Launch tournament':'Launch tournament · '+(tn.status==='semis'?'semi-finals':'final')+' '+period(tn.week))+'</h3>'+
+   '<h4>Semi-finals</h4><ul class="cons">'+semis+'</ul><h4>Final</h4><ul class="cons">'+fin+'</ul>'+(tn.status==='done'?'<p class="tt-read">'+name(tn.champion)+' became the first champions.</p>':'')+'</section>';
+ }
  function pyramid(s,pid,face){
   pid=C.enabled(pid)?pid:C.PROMOTIONS[0];
   const p=D.PROMOS.find(x=>x.id===pid),rows=C.rank(s,pid),held=C.title(s,pid),champ=rows.find(t=>t.id===held?.holder),belt=C.belt(pid);
@@ -40,7 +50,7 @@
   const history=(s.tagCircuit?.titleLog||[]).filter(h=>h.pid===pid).slice(0,8);
   const lineage='<details class="tt-title-history"><summary>Championship history</summary><ul class="cons">'+history.map(h=>'<li>'+period(h.week)+' · '+(h.to?'<b>'+esc(h.name)+'</b><small>'+esc(members(s,h.members))+'</small>':'Vacant')+' · '+esc(h.how)+'</li>').join('')+'</ul></details>';
   const future='<details class="tt-belt-designs"><summary>Tag championship belt designs</summary><div class="tt-belt-gallery">'+D.PROMOS.map(p=>'<figure><img loading="lazy" src="'+C.belt(p.id).img+'" alt="'+esc(C.belt(p.id).name)+' belt"><figcaption>'+esc(p.name)+(C.enabled(p.id)?' · Active division':' · Not running tags yet')+'</figcaption></figure>').join('')+'</div></details>';
-  return {name:p.name,left:tabs+hero+'<div class="well tiers">'+tiers+'</div><p class="tt-read">Each promotion keeps its own tag standings. Results here move a team through the pyramid; singles rankings stay separate. Accept player tag bookings from the Tag teams screen.</p>',right:bookingSheet(s,pid)+'<h3 class="section-h">Recent tag results</h3>'+resultList+lineage+future};
+  return {name:p.name,left:tabs+hero+bracket(s,pid)+'<div class="well tiers">'+tiers+'</div><p class="tt-read">Each promotion keeps its own tag standings. Results here move a team through the pyramid; singles rankings stay separate. Accept player tag bookings from the Tag teams screen.</p>',right:bookingSheet(s,pid)+'<h3 class="section-h">Recent tag results</h3>'+resultList+lineage+future};
  }
  root.OfficeTagCircuitUI={rivals,pyramid,bookingSheet,stableTeams};
 })(typeof window!=='undefined'?window:globalThis);
