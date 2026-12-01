@@ -14,10 +14,10 @@ const D=root.OfficeData,M=root.OfficeMatch,G=M.GRAPH;
 assert.equal(G.validate().errors.length,0);
 assert.equal(G.validate().nodes,EXPECTED.nodes,'attempt records do not create pseudo-moves');
 const A=G.A;
-function setup(wid='kit',rid='rex',id='ar_frog'){
+function setup(wid='kit',rid='rex',id='ar_frog',side='w'){
  const m=M.create(lab.makeOptions(D,{wid,rid,slot:'main',plan:'spots',finish:'win_clean',seed:91011}));
  m.stage='live';m.t=Math.floor(m.len*.83);m.wSt=m.fSt=100;
- m.story.position='top';m.story.down='f';m.story.control='w';
+ m.story.position='top';m.story.down=side==='w'?'f':'w';m.story.control=side;
  m.graph.arc='escalation';m.graph.node='top_climb';m.graph.started=true;
  assert.ok(G.isValid(m,id),'attack must be legal for selected wrestler '+id);
  return m;
@@ -51,6 +51,11 @@ function resolve(id,roll){
  assert.equal(e.aerialResolution,record.outcome);
  assert.equal(record.actionId,e.id);
  assert.ok(['counter','landed','block'].includes(record.outcome));
+ const stars=(m.marks||[]).filter(([,kind])=>kind==='spot'||kind==='big');
+ assert.equal(stars.length,record.outcome==='landed'?1:0,
+  'only a resolved landing earns a chart star');
+ if(stars.length)assert.deepEqual(Array.from(stars[0]),[m.t,'spot',1],
+  'star belongs to the attacker at the landing time');
  assert.equal(G.resolveAerial(m),false,'no double resolution on later tick');
  return {m,e,record};
 }
@@ -79,7 +84,17 @@ for(const id of ['ar_frog','ar_senton','ar_cross_arm','ar_missile_low','sb_cutte
  assert.equal(m.graph.aerialAttempts[0].outcome,'block','possible fall away from the dive');
  assert.equal(m.graph.events.at(-1).id,id+'_blk');
  assert.equal(m.graph.events.at(-1).attemptedMove,id);
+ assert.equal((m.marks||[]).filter(([,kind])=>kind==='spot'||kind==='big').length,0,
+  'a blocked dive has no landed-move star');
 }
+const opponent=setup('rex','kit','ar_frog','f');
+assert.equal(G.startAerial(opponent,'ar_frog'),true);
+opponent.r=()=>.999;opponent.t+=10;
+assert.equal(G.resolveAerial(opponent),true);
+assert.equal(opponent.graph.aerialAttempts[0].outcome,'landed');
+assert.equal(JSON.stringify(opponent.marks),JSON.stringify([[opponent.t,'spot',0]]),
+ 'an opponent landing uses the opponent-coloured star');
+
 // The actual saved object holds a pending attack, and RNG restores without
 // re-selecting an unrelated attack on the next tick.
 const live=setup('kit','rex','ar_frog');
@@ -96,6 +111,8 @@ assert.equal(JSON.stringify(live.graph.aerialAttempts),JSON.stringify(restored.g
  'same in-flight aerial attack resolves the same way after JSON save/reload');
 assert.equal(JSON.stringify(live.graph.events),JSON.stringify(restored.graph.events),
  'save/reload retains exact counter / landing event attribution');
+assert.equal(JSON.stringify(live.marks),JSON.stringify(restored.marks),
+ 'save/reload retains the same chart stars');
 // Check the full tick pipeline actually prioritises this pending attack over
 // a scene reset, scheduled nearfall or random spot.
 const throughTick=setup('kit','rex','ar_frog');

@@ -1502,6 +1502,7 @@ const Graph=(function makeGraph(){
   if(exertion<0)g.rests=(g.rests||0)+1;
   g.exertion=(g.exertion||0)+Math.max(0,effective);
   if(id==='near_kickout'||id==='counter_rollup'||n.nearfall) {M.nearfalls++;M.bonus+=n.nearfall?4:5;g.nearfallCount++;}
+  const spotHitsBefore=M.spotHits;
   if(!options.scriptedSpot&&n.family&&n.risk&&!n.counterOf&&!n.blockOf){M.spots++;M.spotHits++;M.bonus+=3;}
   if(n.counterOf&&A[n.counterOf]?.risk){M.spots++;M.bonus-=2;}
   if(id==='aerial_attack'){M.spots++;M.spotHits++;M.bonus+=10;}
@@ -1509,6 +1510,9 @@ const Graph=(function makeGraph(){
   if(id==='springboard_evaded'){M.spots++;M.bonus-=2;}
   if(id==='power_spinebuster'){M.bonus+=2;}
   if(id==='aerial_counter'){M.spots++;M.bonus-=5;}
+  // Each counted graph landing gets one report star. Scripted spots add
+  // their own hit and marker in the outer engine after this action.
+  if(M.spotHits>spotHitsBefore)$d.mark(M,'spot',activeSide==='w');
   if(id==='cover')g.pendingCover=true;
   if(id==='target_hold'||id==='target_strike'||id==='arm_wringer')g.lastTarget=M.t;
   if(id==='near_kickout')g.pendingCover=false;
