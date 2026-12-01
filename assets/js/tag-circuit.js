@@ -144,6 +144,17 @@
   const p=state(s).promotions[pid];
   return p.standings[t.id]??={score:t.owner==='player'?18:Math.round(clamp(average(s,t,'heat',50)*.35+average(s,t,'psych')*.28+average(s,t,'ring')*.12+t.members.filter(id=>D.STYLE_PLAN[worker(s,id)?.style]===D.PROMOS.find(p=>p.id===pid).likes).length*3,24,65)),matches:0,wins:0,losses:0,draws:0};
  }
+ // A match together: good ones build chemistry, wins and belts build commitment, and the
+ // partner who keeps taking the fall starts to wonder why.
+ function partnership(s,t,m,details,{win,draw,titleWon}){
+  const TT=root.OfficeTagTeams;if(!TT?.relate)return;TT.rel(t);
+  const stars=Number(details.stars)||0,chem=stars>=3.5?3:stars>=2.5?2:stars>=1.5?1:-1;
+  const fall=!win&&!draw&&t.members.includes(details.loser)?details.loser:null,commitment={};
+  for(const id of t.members)commitment[id]=titleWon?6:win?2:draw?0:-1;
+  let again=false;if(fall){t.falls??={};t.falls[fall]=(t.falls[fall]||0)+1;again=t.lastFall===fall;t.lastFall=fall;commitment[fall]-=again?3:1;}
+  const short=id=>worker(s,id)?.short||id;
+  TT.relate(s,t,{chemistry:chem,commitment},(titleWon?'Won the belts together':win?'A win together':draw?'A draw':'A loss together')+' ('+stars+' stars)'+(fall?'; '+short(fall)+' took the fall'+(again?' again':''):'')+'.',m.id+':match');
+ }
  function record(s,m,details){
   const c=state(s),week=m.week,a=team(s,m.a),b=team(s,m.b),stars=details.stars;
    const held=title(s,m.pid),titleMatch=m.title&&held&&[m.a,m.b].includes(held.holder);
@@ -159,6 +170,7 @@
     r.score=clamp(r.score+(draw?0:win?5:-2)+Math.max(0,stars-3));
     t.record.matches++;t.record.wins+=win?1:0;t.record.losses=(t.record.losses||0)+(!win&&!draw?1:0);t.record.draws=(t.record.draws||0)+(draw?1:0);
     const agency=s.territory.teams.find(x=>x.id===t.owner);if(agency&&!draw){if(win)agency.wins++;else agency.losses++;}
+    partnership(s,t,m,details,{win,draw,titleWon:titleChanged&&win});
    }
    const result={...m,...details,title:!!titleMatch,titleChanged};
    c.results.unshift(result);c.results=c.results.slice(0,48);c.settled.push(m.id);c.settled=c.settled.slice(-512);

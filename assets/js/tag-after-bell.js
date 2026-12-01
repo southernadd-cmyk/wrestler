@@ -17,6 +17,9 @@
  const bond=(a,b,d,kind,text,src)=>root.OfficeBonds?.shift?.(a,b,d,kind,text,src);
  const remember=(wid,kind,text,rid,shift,src)=>root.OfficeMemory?.remember?.(wid,kind,text,rid,shift,0,src);
  const likesTrouble=p=>['aggressive','showman'].includes(p?.personality);
+ // The team's own trust and commitment (Phase F): what happened after the bell is
+ // something each partner remembers about the other. An agreed turn moves none of it.
+ function partners(s,x,change,text,kind){const TT=root.OfficeTagTeams,t=TT?.get?.(s,x.c.a);if(t)TT.relate(s,t,change,text,x.c.id+':after:'+kind);}
 
  function state(s=G.S){if(!s?.tagBookings)return null;s.tagBookings.after??={};return s.tagBookings.after;}
 
@@ -105,7 +108,8 @@
    const hot=x.stars>=3&&x.crowd>=55;
    line(both+' go round the barrier together, slapping every hand they can reach.');
    if(hot){for(const w of [wa,wb]){w.heat=clamp(w.heat+3);w.morale=clamp(w.morale+3);}bond(a,b,4,'team','Celebrated a win together.',src);
-    line('The crowd will not let them go.');add(both+' soaked it up together: heat +3 and morale +3 each, bond +4.',1);}
+    line('The crowd will not let them go.');add(both+' soaked it up together: heat +3 and morale +3 each, bond +4.',1);
+    partners(s,x,{trust:{[a]:2,[b]:2}},'Celebrated a win together in front of a hot crowd.','celebrate');}
    else{for(const w of [wa,wb])w.morale=clamp(w.morale+1);line('About half the hall is already queuing at the bar.');add('A lap of honour to a half-empty hall. Morale +1 each.',0);}
   }else if(id==='credit'){
    const m=x.mate(x.scorer),wm=G.W(m),saved=x.saves(m)>0,d=saved?10:8;
@@ -113,6 +117,7 @@
    bond(x.scorer,m,d,'respect',x.short(x.scorer)+' gave them the credit after a win.',src);wm.morale=clamp(wm.morale+4);
    remember(m,'respect',x.short(m)+' remembers '+x.short(x.scorer)+' giving them the credit.',x.scorer,2,src);
    add(x.short(x.scorer)+' shared the moment: bond +'+d+', '+x.short(m)+' morale +4.',1);
+   partners(s,x,{trust:{[m]:6}},x.short(x.scorer)+' gave '+x.short(m)+' the credit.','credit');
    if(['traditional','cold'].includes(x.p?.personality)){x.p.trust=clamp(x.p.trust+1);add(x.p.name+' liked the respect. Trust +1.',1);}
   }else if(id==='staredown'){
    const d=x.stars>=2?10:4,h=teamFeud(s,x,d);
@@ -126,16 +131,19 @@
    for(const w of [wa,wb])w.heat=clamp(w.heat+1);
    remember(x.fallen,'loyalty',x.short(x.fallen)+' remembers '+x.short(m)+' standing by them after the loss.',m,2,src);
    add(x.short(m)+' stood by their partner: bond +'+d+', '+x.short(x.fallen)+' morale +'+(hurt?5:3)+', heat +1 each.',1);
+   partners(s,x,{trust:{[x.fallen]:hurt?10:8},commitment:{[x.fallen]:3}},x.short(m)+' stood by '+x.short(x.fallen)+' after the loss.','protect');
   }else if(id==='blame'){
    const m=x.mate(x.fallen),wf=G.W(x.fallen),wm=G.W(m);
    line(x.short(m)+' points at '+x.short(x.fallen)+' and shouts something the front row can hear.');
    bond(m,x.fallen,-10,'blame','Blamed them for the loss in front of everyone.',src);wf.morale=clamp(wf.morale-5);
    remember(x.fallen,'grievance',x.short(x.fallen)+' remembers '+x.short(m)+' blaming them for the loss.',m,-2,src);
    add(x.short(m)+' blamed '+x.short(x.fallen)+' for the loss: bond −10, '+x.short(x.fallen)+' morale −5.',-1);
+   partners(s,x,{trust:{[x.fallen]:-10},commitment:{[x.fallen]:-4}},x.short(m)+' blamed '+x.short(x.fallen)+' for the loss in front of everyone.','blame');
    if(hash(x.key+'|walk')<walkChance(x,m)){
     line(x.short(x.fallen)+' does not stand there and take it. They walk out and leave '+x.short(m)+' alone in the ring.');
     bond(m,x.fallen,-8,'walkout','Walked out and left them in the ring.',src+':walk');wm.morale=clamp(wm.morale-3);
     add(x.short(x.fallen)+' walked out on their partner: bond −8, '+x.short(m)+' morale −3.',-1);
+    partners(s,x,{trust:{[m]:-8}},x.short(x.fallen)+' walked out and left '+x.short(m)+' in the ring.','walkout');
    }
    // Blame on top of a sour partnership can end it there and then.
    if(soured(x,m)&&hash(x.key+'|blame-turn')<.3){line(x.short(m)+' is not finished.');genuineTurn(s,st,x,m,x.fallen);}
@@ -193,6 +201,7 @@
   st.stage='done';st.choice=st.choice||'betrayal';st.turn={by:turner,on:v,agreed:false};
   st.log.push(x.short(turner)+' attacks '+x.short(v)+'. This was not in anybody’s plan.','Security hit the ring. '+x.short(v)+' is helped out; '+x.short(turner)+' walks up the aisle alone.');
   bond(turner,v,-30,'betrayal','Turned on their partner after a loss. Nobody agreed to it.',src);
+  partners(s,x,{trust:{[v]:-40}},x.short(turner)+' turned on '+x.short(v)+' for real.','betrayal');
   remember(v,'grievance',x.short(v)+' remembers '+x.short(turner)+' turning on them for real.',turner,-4,src);
   remember(turner,'grievance',x.short(turner)+' remembers ending the partnership with '+x.short(v)+'.',v,-2,src);
   wv.morale=clamp(wv.morale-6);wt.morale=clamp(wt.morale-2);wt.heat=clamp(wt.heat+3);

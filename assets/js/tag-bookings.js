@@ -279,7 +279,7 @@
    return {...w,fatigue:clamp((w.fatigue||0)+trainingFatigue)};
   };
   const teams=[['a','aMembers'],['b','bMembers']].map(([key,members])=>({id:c[key],name:c[key+'Name'],
-   members:order(c[members],key==='a'?c.plan?.starter:null).map(prepared)}));
+   members:order(c[members],key==='a'?c.plan?.starter:null).map(prepared),chemistry:root.OfficeTagTeams?.rel?.(team(s,c[key]))?.chemistry??null}));
   const engine=E.create({cid:c.id,seed:c.seed,p:copy(s.promoters.find(p=>p.id===c.pid)),teams,finish:c.finish,minutes:c.minutes,slot:c.slot,
    // The same unagreed plan as a singles match: the starter's style, a free leash only if both partners have earned it.
    identity:copy(s.identity),plan:c.plan?{game:c.plan.game,leash:c.plan.leash,talk:c.plan.talk}:G.defaultPlan(teams[0].members),
@@ -290,6 +290,19 @@
   // The opposing stable may send someone to their corner, exactly as for a singles match.
   root.OfficeRivalCorner?.attach(engine.M,{...rivalContract(c,engine),eventAbs:c.week});
   b.active={cid:id,engine};weekOf(s,b);G.save();return engine;
+ }
+ // Evidence from the match itself: a save is something the saved partner remembers, and hot
+ // tags and double-teams are teamwork that clicked.
+ function teamwork(s,c,e){
+  const TT=root.OfficeTagTeams;if(!TT?.relate)return;
+  const evs=e.final?.events||e.events||[],short=id=>C.worker(s,id)?.short||id;
+  for(const [side,tid] of [['w',c.a],['f',c.b]]){
+   const t=team(s,tid);if(!t)continue;const mine=evs.filter(x=>x.side===side);
+   const saves=mine.filter(x=>x.id==='partner_save'),clicked=Math.min(3,mine.filter(x=>x.id==='double_team'||x.id==='tag_contact'&&x.hot).length),trust={};
+   for(const x of saves)trust[x.defender]=Math.min(8,(trust[x.defender]||0)+4);
+   if(!saves.length&&!clicked)continue;
+   TT.relate(s,t,{chemistry:clicked,trust},saves.length?[...new Set(saves.map(x=>short(x.saver)))].join(' and ')+' saved '+[...new Set(saves.map(x=>short(x.defender)))].join(' and ')+' from a fall.':'Their hot tags and double-teams clicked.',c.id+':teamwork');
+  }
  }
  function settle(s,id){
   const b=state(s),c=b.fixtures.find(c=>c.id===id);
@@ -304,6 +317,7 @@
   // reputation, promoter trust, heat, morale, fatigue, injuries, feud, history and
   // every registered result stage come from the same pipeline as a singles match.
   const contract=contractOf(c,r),out=G.applyResult(contract,resultOf(c,e));
+  teamwork(s,c,e);
   // Your stablemate in the corner, and the rival corner, settle as they do in singles.
   const second=e.corner&&G.W(e.corner.id);
   if(second){second.fatigue=clamp((second.fatigue||0)+2);root.OfficeRingside?.supportSettle(c.aMembers.map(id=>G.W(id)).filter(Boolean),second,c.id,e.corner.lift||0,(text,tone=0)=>out.push({text,tone}));}
