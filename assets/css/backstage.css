@@ -387,3 +387,28 @@
 #tv .s-promo.broadcast-redesign .broadcast-meter>div{min-width:0}
 #tv .s-promo.broadcast-redesign .broadcast-meter b{overflow-wrap:anywhere;min-width:0}
 #tv .s-promo.broadcast-redesign .broadcast-meter .portrait{flex:none}
+
+
+/* Dense move comparison list. One selectable row, separate description and cost. */
+#tv .board-redesign .spot-choice-list{display:grid;width:100%;margin:3px 0 5px;border:1px solid var(--well-line);background:var(--deep)}
+#tv .board-redesign .spot-choice-heading{display:flex;justify-content:space-between;gap:8px;padding:4px 8px;color:var(--cyan);font-size:13px;border-bottom:1px solid var(--well-line)}
+#tv .board-redesign .spot-choice-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.7fr) minmax(0,auto);align-items:center;gap:8px;width:100%;min-width:0;padding:5px 8px;border:0;border-bottom:1px solid var(--well-line);background:var(--well);color:var(--white);text-align:left;font:inherit;cursor:pointer;white-space:normal}
+#tv .board-redesign .spot-choice-row:nth-of-type(even){background:var(--well-row)}
+#tv .board-redesign .spot-choice-row:last-child{border-bottom:0}
+#tv .board-redesign .spot-choice-row.selected{box-shadow:inset 3px 0 var(--gold);background:var(--well-row)}
+#tv .board-redesign .spot-choice-row.selected .spot-choice-name{color:var(--gold)}
+#tv .board-redesign .spot-choice-row:hover,#tv .board-redesign .spot-choice-row:focus-visible{outline:1px solid var(--gold);outline-offset:-1px}
+#tv .board-redesign .spot-choice-name{font-weight:bold;min-width:0;overflow-wrap:anywhere}
+#tv .board-redesign .spot-choice-name small{display:block;font-weight:normal;color:var(--white);font-size:.85em}
+#tv .board-redesign .spot-choice-detail{min-width:0;color:var(--white);font-weight:normal;font-size:.9em;overflow-wrap:anywhere}
+#tv .board-redesign .spot-choice-meta{color:var(--cyan);font-size:.85em;text-align:right}
+#tv .board-redesign .spot-choice-row.open-choice{grid-template-columns:1fr;background:var(--deep)}
+#tv .board-redesign .spot-choice-row.open-choice .spot-choice-detail,#tv .board-redesign .spot-choice-row.open-choice .spot-choice-meta{display:none}
+#tv .board-redesign .spot-choice-list>p{padding:6px 8px;margin:0}
+@media(max-width:600px){
+ #tv .board-redesign .spot-choice-row{grid-template-columns:minmax(0,1fr) auto;gap:3px 8px;min-height:40px;padding:7px 8px}
+ #tv .board-redesign .spot-choice-detail{grid-row:2;grid-column:1/-1}
+ #tv .board-redesign .spot-choice-meta{grid-column:2;grid-row:1}
+ #tv .board-redesign .spot-choice-heading{flex-wrap:wrap}
+ #tv .board-redesign .spot-choice-detail:empty{display:none}
+}

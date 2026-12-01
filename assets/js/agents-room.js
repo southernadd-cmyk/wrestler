@@ -1748,13 +1748,13 @@
    const o=who(st,side),r=who(st,other(side)),cutoff=Math.min(.98,obj.window[1]+.08);
    if(metric.unit==='focused damage'){
     if(finishBeneficiary(route)===side)continue;
-    const target=side==='w'?defaultLimbTarget(st):defaultOwnTarget(st);
-    const ids=FOCUS_IDS().filter(id=>{
-     const n=A[id];return typeof n.after==='number'&&n.after<=cutoff&&(!n.part||n.part===target)&&
-      legal(id,o,r)&&!banned(st,id)&&!DIRTY_NAME.test((n.name||id).toLowerCase())&&
-      (P.DIRECTOR.compatibleCall(obj,id,side)||isFocusedCall(st,obj,id,side))&&!n.risk&&(n.cost??1)>=0;
-    }).sort(rankFinish(st,o));
-    for(const id of ids.slice(0,8))out.push({by:'agent',owner:side,action:id,label:name(id),risk:false,reason:'opposing_limb'});
+    // This wrestler is not the one who earns the agreed damage finish.
+    // Offer normal compatible offence rather than silently assigning a
+    // second, unrelated body-part objective to their phases.
+    const ids=structurePool(st,obj,side).filter(id=>!A[id].reverse&&!A[id].blockOf&&!A[id].counterOf&&
+     !A[id].nearfall&&!DIRTY_NAME.test((A[id].name||id).toLowerCase())&&
+     (!(A[id].focus>0)||A[id].part===selectedTarget(st,route)));
+    for(const id of ids.slice(0,8))out.push({by:'agent',owner:side,action:id,label:name(id),risk:!!A[id].risk});
    }else{
     const ids=structurePool(st,obj,side).filter(id=>{
      const n=A[id],counter=A[id+'_rev'];
@@ -2286,10 +2286,9 @@
    const cur=st.structureBoard?.[obj.id];
    const cards=structureCards(st,obj).map((c,i)=>({
     id:'objective_'+obj.id+'_'+i,label:c.label,by:c.by,
-    who:c.by==='agent'?AGENT:nameOf(st,c.by),risk:!!c.risk,contribution:finishContribution(st,st.lockRoute||st.board.finish?.route,c),
+    who:c.by==='agent'?AGENT:nameOf(st,c.by),performer:nameOf(st,c.owner),risk:!!c.risk,contribution:finishContribution(st,st.lockRoute||st.board.finish?.route,c),
     selected:!!cur&&cur.action===c.action&&cur.owner===c.owner,
     tags:[...(c.by==='agent'?['Dennis’s suggestion']:['Wrestler’s suggestion']),
-     ...(c.by==='agent'&&obj.actor==='either'?[nameOf(st,c.owner)+' does it']:[]),
      ...(c.risk?['High risk']:[]),...(supportsFinish(st,routeOf(st),c)?['May support the finish']:[]),
      ...cardReasons(st,c.by!=='agent'&&!c.reason?{...c,reason:'top'}:c)]
    }));
@@ -2452,7 +2451,8 @@
  const selectedTarget=(st,route=routeOf(st))=>st.finishLedPlanning===1&&damageRoute(route)?(route===routeOf(st)&&st.finishTargetRoute===route&&LIMB_WORDS[st.finishTarget]?st.finishTarget:route==='limb_finish'?defaultLimbTarget(st):defaultOwnTarget(st)):null;
  function targetChoices(st){
   if(st.finishLedPlanning!==1||!damageRoute(routeOf(st)))return [];
-  return Object.keys(TARGET_LABEL).map(part=>({id:'target_'+part,label:'Work the '+TARGET_LABEL[part],hint:'Build focused damage on '+nameOf(st,routeOf(st)==='limb_finish'?'f':'w')+'’s '+LIMB_WORDS[part]+'.',selected:selectedTarget(st)===part,tags:[]}));
+  const attacker=finishBeneficiary(routeOf(st)),victim=nameOf(st,other(attacker));
+  return Object.keys(TARGET_LABEL).map(part=>({id:'target_'+part,label:'Work the '+TARGET_LABEL[part],hint:nameOf(st,attacker)+' works '+victim+'’s '+LIMB_WORDS[part]+'.',selected:selectedTarget(st)===part,tags:[]}));
  }
  // Who has to do the focused damage for a damage finish: us for the limb, them for a tap or a bad wheel.
  const finishBeneficiary=route=>route==='limb_finish'?'w':['submission_defeat','injury_gives','sub_injured_limb'].includes(route)?'f':null;
@@ -2512,13 +2512,11 @@
   if(!n||c.impossible||c.conflict||banned(st,c.action))return false;
   if(route==='limb_finish')return finishWork(st,route,c.owner,c.action);
   if(route==='submission_defeat'||route==='injury_gives')return finishWork(st,route,c.owner,c.action);
-  if(['backslide','sub_counter_armbar'].includes(route))return c.owner===winSideOf(st)&&!!n.reverse;
+  if(finishMetric(route)?.unit==='reversals')return c.owner===winSideOf(st)&&!!n.reverse;
   if(route==='sub_injured_limb')return finishWork(st,route,c.owner,c.action);
   if(st.finishLedPlanning===1&&routeTheme(st,route))return routeMove(st,route,c.action,c.owner);
   if(route?.startsWith('sub_'))return c.owner===winSideOf(st)&&n.family==='submission';
   if(route==='crossface_submission')return c.owner===winSideOf(st)&&n.family==='submission';
-  if(route==='reversal_finisher')return c.owner==='w'&&!!n.reverse;
-  if(route==='finisher_reversed')return c.owner==='f'&&!!n.reverse;
   if(route==='top_rope')return c.owner==='w'&&(n.requires==='top'||['aerial','springboard'].includes(n.family));
   if(route==='strike_knockout')return c.owner==='w'&&n.family==='strike';
   return false;
@@ -2589,8 +2587,10 @@
     for(const c of entries){const part=A[c.action].part;if(part)byPart[part]=(byPart[part]||0)+finishContribution(st,route,c);}
     const parts=Object.entries(byPart).sort((a,b)=>b[1]-a[1]);
     const target=selectedTarget(st,route)||(route==='limb_finish'?limbTarget(st):null);
-    preparation={...metric,planned:generic+(target?(byPart[target]||0):(parts[0]?.[1]||0)),target:target||parts[0]?.[0]||null,estimated:!target,mixed:parts.length>1};
-   }else preparation={...metric,planned:entries.length};
+    const attacker=finishBeneficiary(route);
+    preparation={...metric,planned:generic+(target?(byPart[target]||0):(parts[0]?.[1]||0)),target:target||parts[0]?.[0]||null,estimated:!target,mixed:parts.length>1,
+     performer:nameOf(st,attacker),victim:nameOf(st,other(attacker)),targetLabel:target?LIMB_WORDS[target]:null};
+   }else preparation={...metric,planned:entries.length,performer:nameOf(st,winSideOf(st))};
   }
   return {route,label:ROUTE_NAME[route]||route,requirement,summary,supported,available,blocked:impossible.length,preparation,
    kind:!available||impossible.length?'warning':requirement?'conditional':'direct'};
@@ -3275,10 +3275,10 @@
    const part=MX.GRAPH.PART_OF[g.targets?.[victim]];
    return !n.part||!part||n.part===part?1.7:1;
   }
-  if(['reversal_finisher','finisher_reversed','backslide'].includes(route)&&n.reverse){
-   const before=route==='backslide'?(M.o.finish.startsWith('win')?'f':'w'):route==='reversal_finisher'?'f':'w';
+  if(finishMetric(route)?.unit==='reversals'&&n.reverse){
+   const before=M.o.finish.startsWith('win')?'f':'w';
    const count=(g.events||[]).filter(e=>e.reverse&&e.preControl===before).length;
-   return p.control===before&&count<(route==='backslide'?1:3)?1.45:1;
+   return p.control===before&&count<finishMetric(route).required?1.45:1;
   }
   if(M.o.sheet?.finishLedPlanning===1&&['outlasted','exhausted_cover','sub_referee_stoppage'].includes(route)){
    const tired=route==='outlasted'?(M.o.finish.startsWith('win')?'f':'w'):'w';
