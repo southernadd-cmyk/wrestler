@@ -1156,7 +1156,7 @@ function strikeDefenceFrames(n){
  const turn=R(-7,spin?5:1,0,low?'crouch':'sell',-1,spin?25:0);
  const turnD=R(9,2,0,'wrist',-1);
  const returnA=R(-8,1,0,'sell',1),returnD=R(7,2,0,'elbow',-1);
- return [...prep,intercepted,...(id==='st_ripcord'?[q(.50,copy(incoming),copy(catchD),'','Free wrist before turning')]:[]),q(.58,airborne?recover:turn,turnD,'','Turn attacker off line'),q(.72,returnA,returnD,'strike','Defender returns forearm','d','forearm'),q(.89,R(-29,3,0,'sell'),outD,'','Attacker recoils; defender in control')];
+ return [...prep,intercepted,...(['st_ripcord','st_open_slap','st_palm','st_throat_thrust'].includes(id)?[q(.50,copy(incoming),copy(catchD),'','Free wrist before turning')]:[]),q(.58,airborne?recover:turn,turnD,'','Turn attacker off line'),q(.72,returnA,returnD,'strike','Defender returns forearm','d','forearm'),...(['st_open_slap','st_palm','st_throat_thrust'].includes(id)?[q(.77,copy(returnA),copy(returnD),'','Withdraw forearm before recoil')]:[]),q(.89,R(-29,3,0,'sell'),outD,'','Attacker recoils; defender in control')];
 }
 // Preserve the move-specific grip and interrupted loading motion, not
 // the successful throw. The narrated counter comes from the defender.
