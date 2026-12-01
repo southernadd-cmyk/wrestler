@@ -571,6 +571,7 @@
    pair('300 WATCHLIST','301 STORYLINES','cyan'),
    pair('302 TITLE TALK','500 FANZONE','white'),
    pair('501 LETTERS','777 RINGFAX QUIZ','cyan'),
+   ...(s?.tagTeams&&root.OfficeTagCircuit?[pair('303 TAG TEAMS','','green')]:[]),
    item(' --------------------------------','blue'),
    item(' '+identity.stable.toUpperCase().slice(0,37),'yellow'),
    item(' SEASON '+(s?.season||1)+' / WEEK '+(s?.week||1),'cyan'),
@@ -922,6 +923,31 @@
   const allLetters=letterPages.flat();
   add(501,'READERS LETTERS',allLetters,letterPages);
   add(777,'RINGFAX QUIZ',quizPage());
+  // 303: the tag teams beat, in builds that run tag teams. Read-only, like every page.
+  const TC=root.OfficeTagCircuit;
+  if(s?.tagTeams&&TC){
+   const teams=s.tagTeams.teams,teamName=id=>teams.find(t=>t.id===id)?.name||'Vacant';
+   const wk=n=>'S'+(Math.floor((n-1)/16)+1)+' W'+((n-1)%16+1);
+   const pname=pid=>(D?.PROMOS?.find(p=>p.id===pid)?.name||pid).toUpperCase();
+   const champs=[item(' THE CHAMPIONS','yellow')];
+   for(const pid of TC.PROMOTIONS){
+    const h=TC.title(s,pid),tn=s.tagCircuit?.tournaments?.[pid];
+    champs.push(item(' '+pname(pid),'cyan'));
+    champs.push(item('  '+(h?teamName(h.holder)+' - '+h.defences+(h.defences===1?' defence':' defences')
+     :tn&&['semis','final'].includes(tn.status)?'Tournament '+(tn.status==='final'?'final':'semi-finals')+' '+wk(tn.week):'Vacant'),'white'));
+   }
+   const results=[item(' LATEST TAG RESULTS','yellow')];
+   for(const m of (s.tagCircuit?.results||[]).slice(0,6)){
+    const won=m.winner===m.a?m.aName:m.bName,lost=m.winner===m.a?m.bName:m.aName;
+    for(const l of wrap((m.winner?won+' bt '+lost:m.aName+' v '+m.bName+', no decision')+' ('+(D?.PROMOS?.find(p=>p.id===m.pid)?.name||m.pid)+')'+(m.titleChanged?' NEW CHAMPIONS':''),37))results.push(item(' '+l,m.titleChanged?'green':'white'));
+   }
+   if(results.length===1)results.push(item(' No tag matches yet this season.','white'));
+   const moves=[item(' ON THE MOVE','yellow')];
+   const events=teams.flatMap(t=>t.history.filter(h=>['formed','split','reunion'].includes(h.kind)).map(h=>({...h,name:t.name}))).sort((a,b)=>b.at-a.at).slice(0,6);
+   for(const e of events)for(const l of wrap(wk(e.at)+' '+e.name+': '+(e.kind==='formed'?'formed':e.kind==='reunion'?'back together':'split'),37))moves.push(item(' '+l,e.kind==='split'?'red':'cyan'));
+   if(moves.length===1)moves.push(item(' Nothing new on the tag scene.','white'));
+   add(303,'TAG TEAM BEAT',[...champs,item(''),...results,item(''),...moves],[[...champs,item(''),...moves.slice(0,6)],results]);
+  }
   // Unlisted Easter eggs: three-digit page access only, no directory links.
   // Artwork is original user-supplied ASCII and never affects the career.
   for(const [number,art] of Object.entries(SECRET_ASCII_RAW)){
