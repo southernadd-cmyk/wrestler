@@ -646,11 +646,19 @@ function eventFrame(e){
    else{rig.handoverStart(next,{a:capturePresentation(lead,now),d:capturePresentation(lead==='w'?'f':'w',now),contact:'',strength:0},false);}
    rig.outsideChoreo(next,e,lead);rig.topChoreo(next,e,lead);rig.stageRingExchange(next,totalEvents);
    rigAnim=next;rigStart=now;rigPausedAt=paused?now:null;rigDuration=rigAnim.duration/Number($('speed').value);rigLead=lead;
-   fitEndpoint(rigAnim,e,lead);setRigStatures(rigAnim,lead);rigAnim.impacts=rig.impactCues(rigAnim,n,e);rigAnim.crowdBig=!!e.scriptedBig;rigAnim.condition={a:visualCondition[lead],d:visualCondition[otherSide(lead)]};rigHeld=rig.at(rigAnim,1);
+   fitEndpoint(rigAnim,e,lead);setRigStatures(rigAnim,lead);rigAnim.impacts=rig.impactCues(rigAnim,n,e);
+   rig.signatureChoreo(rigAnim,M[lead],D.PROFILES[M[lead]?.id],n,e);
+   rigDuration=rigAnim.duration/Number($('speed').value);
+   rigAnim.crowdBig=!!e.scriptedBig||!!rigAnim.signatureBeat;
+   rigAnim.condition={a:visualCondition[lead],d:visualCondition[otherSide(lead)]};rigHeld=rig.at(rigAnim,1);
+   if(rigAnim.signatureBeat&&rigAnim.impacts.length){
+    const speed=Number($('speed').value),at=rigStart+rig.cuePlaybackTime(rigAnim,rigAnim.signatureBeat.impact)*rigDuration,span=Math.max(260,550/speed);
+    queueCameraPulse(Math.max(now,at-span*.25),span,.38);
+   }
   }else releaseRig(now);
   rigPrevious=n;
  }else{releaseRig(now);rigPrevious=null;}
- lastEvent=e;lastMove=n?.name||e.id.replaceAll('_',' ');phase('Wrestling');snapshot(e);setStatus(lastMove,(e.preControl==='w'?M.w.short:e.preControl==='f'?M.f.short:'Exchange')+' • '+(e.arc||'match').replaceAll('_',' '));log(stamp(e.t),'GRAPH · '+lastMove,'event');stats(stamp(e.t));
+ lastEvent=e;lastMove=n?.name||e.id.replaceAll('_',' ');phase(rigAnim?.signatureBeat?'Trademark move':'Wrestling');snapshot(e);setStatus(lastMove,(e.preControl==='w'?M.w.short:e.preControl==='f'?M.f.short:'Exchange')+' • '+(e.arc||'match').replaceAll('_',' '));log(stamp(e.t),'GRAPH · '+lastMove,'event');stats(stamp(e.t));
 }
 const otherSide=side=>side==='w'?'f':'w';
 function pinLine(text){
@@ -2548,7 +2556,7 @@ function currentCrowdMood(clock){
    for(const cue of rigAnim.impacts||[]){
     if(cue.power>=.36)consider({kind:'impact',at:rigStart+rig.cuePlaybackTime(rigAnim,cue.t)*rigDuration,span:(cue.power>.7?1150:800)/speed,power:cue.power});
    }
-   if(rigAnim.crowdBig&&!(rigAnim.impacts||[]).length)consider({kind:'cheer',at:rigStart+.72*rigDuration,span:1250/speed,power:.84});
+   if(rigAnim.crowdBig&&!(rigAnim.impacts||[]).length)consider({kind:'cheer',at:rigStart+.72*rigDuration,span:(rigAnim.signatureBeat?850:1250)/speed,power:rigAnim.signatureBeat?.60:.84});
   }
   if(refSignal&&(refSignal.kind==='count'||refSignal.kind==='countEscape')){
    const sig=refSignal,age=clock-sig.at,last=sig.counts.at(-1),finalAt=sig.at+sig.span*(sig.counts.length-1+.55)/sig.counts.length;
