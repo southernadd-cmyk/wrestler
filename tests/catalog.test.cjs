@@ -17,6 +17,32 @@ function load(){
 }
 const root=load(),D=root.OfficeData,M=root.OfficeMatch,G=M.GRAPH,A=G.A,CAT=G.CATALOG;
 
+// MA1/MA2: the roster's finishers must resolve to actual physical graph
+// techniques; the named event is presentation metadata, not a graph action.
+assert.equal(D.ALL.length,80,'current authored roster');
+for(const w of D.ALL){
+ const id=M.namedFinishMove(w),n=A[id];
+ assert.ok(n&&!n.reverse&&!n.counterOf&&!n.blockOf,w.name+' has a real finisher technique');
+ assert.equal(n.family==='submission',!!w.sub,w.name+' finisher type');
+ assert.ok(!['rest','pin'].includes(n.family),w.name+' finisher is not a rest or pin');
+ if(w.style==='Spectacle')assert.equal(A[M.namedFinishMove(w,false,true)].family,'aerial',w.name+' top-rope finish');
+}
+assert.equal(M.namedFinishMove(D.ALL.find(w=>w.id==='lyra')),'ar_moonsault');
+assert.equal(M.namedFinishMove(D.ALL.find(w=>w.id==='rex')),'pw_powerbomb');
+assert.equal(M.namedFinishMove(D.ALL.find(w=>w.id==='silas')),'sm_crossface');
+{
+ const w=D.ALL.find(w=>w.id==='rex'),f=D.ALL.find(w=>w.id==='lyra');
+ const x=M.create({w:{...w,flags:{},fatigue:0},f,p:D.PROMOS[0],slot:'main',minutes:12,finish:'win_clean',plan:{game:'story',leash:'script',talk:'calm'},preparation:{},flags:{},seed:7});
+ const eventCount=x.graph.events.length;
+ M.FINISH_ROUTES.win_clean.find(r=>r.id==='reversal_finisher').run(x,x.w,x.f,()=>({at:x.t}));
+ const cues=x.log.filter(l=>l.namedMoveCue).map(l=>l.namedMoveCue);
+ assert.equal(cues.length,2);
+ assert.equal(cues[0].side,'f');assert.equal(cues[0].outcome,'escaped');
+ assert.equal(cues[1].side,'w');assert.equal(cues[1].outcome,'landed');
+ assert.equal(cues[1].moveId,'pw_powerbomb');assert.equal(x.graph.events.length,eventCount,'presentation does not invent graph actions');
+}
+
+
 // 1. Size and structural validity: at least ten times the v3.2 graph (96 nodes, 297 edges).
 const v=G.validate();
 assert.equal(v.errors.length,0,'catalog validates: '+v.errors.slice(0,5).join('; '));
