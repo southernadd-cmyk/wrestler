@@ -2083,7 +2083,7 @@ function coreBase(clip,grip){
  }
  switch(clip){
  case'spear':return[F(.22,R(-82,0,0,'run'),f.d,'','Sprint'),F(.50,R(-12,2,4,'pin',1),R(2,3,3,'fall',-1),'body','Shoulder drives into waist'),F(.76,R(6,6,0,'pin'),R(20,7,0,'flat',-1),'','Drive to mat')];
- case'runningCrossbody':return[F(.22,R(-76,0,0,'run'),f.d,'','Run-up'),F(.48,R(-10,2,19,'flat'),R(10,3,0,'guard',-1),'','Horizontal leap'),F(.67,R(9,5,6,'flat'),R(16,6,3,'fall',-1),'body','Body collision'),F(.84,R(9,6,0,'pin'),flat,'','Landing')];
+ case'runningCrossbody':return[F(.22,R(-76,0,0,'run'),f.d,'','Run-up'),F(.48,R(-10,2,19,'flat'),R(10,3,0,'guard',-1),'','Horizontal leap'),F(.67,R(9,5,6,'flat'),R(16,6,3,'fall',-1),'body','Body collision'),F(.72,R(9,5,4,'flat'),R(16,6,2,'fall',-1),'','Descend together'),F(.84,R(9,6,0,'pin'),flat,'','Landing')];
  case'shoulderTackle':return[F(.18,R(-72,0,0,'run'),R(19,3,0,'guard',-1),'','Accelerate off ropes'),F(.39,R(-28,0,0,'crouch'),R(13,3,0,'guard',-1),'','Lower shoulder and plant foot'),F(.56,R(-4,0,0,'headbutt',1,12),R(9,3,2,'fall',-1,-24),'strike','Shoulder-to-chest collision'),F(.79,R(22,0,0,'run'),R(35,7,0,'flat',-1),'','Drive through; shoulder tackle landing')];
  case'runningDropkick':return[F(.16,R(-91,0,0,'ropeBrace'),R(18,3,0,'guard',-1),'','Push off ropes'),F(.36,R(-45,0,0,'run'),R(14,3,0,'guard',-1),'','Sprint toward opponent'),F(.49,R(-23,0,13,'tuck',1,-28),R(12,3,0,'guard',-1),'','Jump and chamber both legs'),F(.63,R(-8,0,21,'doublekick',1,-70),R(11,3,3,'fall',-1,-18),'strike','Running dropkick to chest'),F(.86,R(0,7,0,'sideDown',1),R(36,7,0,'flat',-1),'','Both land apart')];
  case'standingDropkick':return[F(.23,R(-22,0,0,'crouch'),R(12,3,0,'guard',-1),'','Plant feet without a run-up'),F(.48,R(-6,0,20,'doublekick',1,-70),R(12,3,0,'sell',-1),'strike','Both boots up'),F(.76,R(-13,6,0,'flat'),flat,'','Both land')];
@@ -2093,7 +2093,7 @@ function coreBase(clip,grip){
  case'backbreaker':return[gripFrame,F(.46,R(-7,0,0,'carry'),R(5,2,21,'flat',-1),'upper-body','Across chest'),F(.68,R(-5,5,0,'kneel'),R(9,4,9,'bridge',-1),'body','Back across knee'),F(.84,R(-10,5,0,'kneel'),flat,'','Release')];
  case'samoan':return[gripFrame,F(.44,R(-5,0,0,'crouch'),R(3,2,12,'tuck',-1),'upper-body','Load shoulders'),F(.61,R(-5,0,0,'carry'),R(-1,2,31,'flat',-1),'upper-body','Fireman carry'),F(.79,R(-9,6,0,'flat'),R(10,8,0,'flat',-1),'','Fall backward')];
  case'fallaway':return[gripFrame,F(.45,R(-6,0,0,'carry'),R(5,2,23,'flat',-1),'upper-body','Cradle across chest'),F(.65,R(-12,4,0,'bridge'),R(-25,2,24,'fall',-1,150),'','Throw overhead'),F(.83,R(-10,6,0,'flat'),R(-42,8,0,'flat',-1),'','Separate landing')];
- case'sitoutBomb':return[gripFrame,F(.37,R(-7,0,0,'crouch'),R(1,2,7,'inverted',-1),'front-facelock','Load'),F(.58,R(-6,0,0,'overhead'),R(1,2,29,'seated',-1),'leg','Shoulder height'),F(.78,R(0,6,0,'seated'),R(9,7,0,'flat',-1),'leg','Sit out between legs')];
+ case'sitoutBomb':return[gripFrame,F(.37,R(-7,0,0,'crouch'),R(1,2,7,'inverted',-1),'front-facelock','Load'),F(.47,R(-7,0,0,'carry'),R(0,2,17,'tuck',-1),'','Transfer grip to legs'),F(.58,R(-6,0,0,'overhead'),R(1,2,29,'seated',-1),'leg','Shoulder height'),F(.78,R(0,6,0,'seated'),R(9,7,0,'flat',-1),'leg','Sit out between legs')];
  case'tombstone':return[gripFrame,F(.45,R(-6,0,0,'carry'),R(4,2,26,'inverted',1),'rear-waist','Invert against torso'),F(.68,R(-4,4,0,'kneel'),R(3,3,12,'inverted',1),'rear-waist','Drop to both knees'),F(.85,R(-6,5,0,'kneel'),flat,'','Lay opponent flat')];
  case'stunner':return[F(.24,R(-11,0,0,'headlock',-1),R(8,2,0,'crouch',-1),'head','Jaw over shoulder'),F(.52,R(-7,4,0,'seated',-1),R(5,3,0,'sell',-1),'head','Sit-out jaw impact'),F(.79,R(-10,5,0,'seated'),flat,'','Recoil')];
  case'bulldog':return[F(.25,R(-8,0,0,'headlock'),R(8,2,0,'guard',1),'head','Side headlock'),F(.49,R(18,0,9,'run'),R(28,2,6,'fall',1),'head','Running leap'),F(.76,R(35,5,0,'seated'),R(45,7,0,'flat',1),'','Face-first landing')];
@@ -3361,7 +3361,7 @@ function build(from,to,lead='w'){
    // Preserve the distinct roll-up posture while the referee counts.
    const contact=hold.contact||'leg',tail=pinFrames(hold.a,hold.d,'escape',contact);
    phases=[{...hold,t:.43,owner,stage:'Shoulders down'}, {...hold,t:.68,owner,stage:'Cover held'},
-    ...(['rs_cover_rest','pn_victory_roll'].includes(to.id)?[{...hold,t:.74,a:copy(hold.a),d:{...copy(hold.d),rot:hold.d.rot+8},contact:'',owner,stage:'Release cover as shoulder rises'}]:[]),{...tail[2],t:.84,owner},{...tail[3],t:1,owner}];
+    ...(['rs_cover_rest','pn_victory_roll','pn_backslide'].includes(to.id)?[{...hold,t:.74,a:copy(hold.a),d:{...copy(hold.d),rot:hold.d.rot+8},contact:'',owner,stage:'Release cover as shoulder rises'}]:[]),{...tail[2],t:.84,owner},{...tail[3],t:1,owner}];
   }
   const seq=[F(0,src.a,src.d,G.GRIP_ENTRY[from?.id]||'','Previous state'),...setup,...phases];
   return {from,to,lead,reversed,desc,seq,duration:pin==='cover'?1450:2250,
