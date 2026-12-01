@@ -1221,6 +1221,8 @@ function powerDefenceFrames(n){
  if(id==='pw_powerbomb'||id==='pw_sitout'){
   a0.x+=dir*4;d0.x-=dir*4;d0.angles=P.tuck.slice();
  }
+ // Keep the checked Argentine load within the grounded upper-body grip.
+ if(id==='pw_argentine')d0.y-=4;
  const pre=first!==setup&&first!==lift?[q(.10,copy(first.a),copy(first.d),'','Approach '+name)]:[];
  for(const f of pre){f.a.z=0;f.d.z=Math.min(8,f.d.z);}
  const loadA=copy(lift.a),loadD=copy(lift.d);
@@ -2780,7 +2782,7 @@ function outsideChoreo(anim,event=null,lead=anim.lead){
  }else if(id.startsWith('os_apron_')||id==='os_ropes_choke'){
   const y=depth,ddt=id.endsWith('ddt'),slam=id.endsWith('slam'),knee=id.endsWith('knee'),choke=id==='os_ropes_choke',apronD=loc.d==='apron';
   const target=D(apronD?213:245,y+12,knee||choke?'prone':'crouch');
-  seq=[Ff(.22,A(213,y-12,ddt?'headlock':slam?'carry':'guard'),target,ddt?'front-facelock':slam?'upper-body':'','Set at apron edge'),
+  seq=[Ff(.22,A(213,y-(slam?14:12),ddt?'headlock':slam?'crouch':'guard'),target,ddt?'front-facelock':slam?'upper-body':'','Set at apron edge'),
    Ff(.49,knee?A(polishShapes.os_apron_knee[0],y+polishShapes.os_apron_knee[1],polishShapes.os_apron_knee[5],polishShapes.os_apron_knee[2]):A(213,y-4,ddt?'bridge':slam?'lift':choke?'headlock':id.endsWith('kick')?'kick':'elbow'),knee?D(apronD?polishShapes.os_apron_knee[3]:242,y+polishShapes.os_apron_knee[4],polishShapes.os_apron_knee[6]):D(apronD?213:242,y+9,ddt?'inverted':slam?'flat':choke?'crouch':'sell',slam?19:ddt?9:0),ddt?'front-facelock':slam?'upper-body':choke?'head':'strike','Apron contact'),
    Ff(.77,A(213,y-12,ddt?'kneel':'guard'),D(apronD?213:257,y+14,ddt||slam||knee?'flat':'sell'),'','Recoil at edge')];
   if(ddt){
