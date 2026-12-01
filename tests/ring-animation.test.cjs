@@ -391,3 +391,12 @@ for(const kind of ['leveragePin','leverageHold','footBreak'])for(const face of [
  for(const t of [0,.25,.34,.54,1]){const p=rig.at(a,t).d,q=rig.at(landingClip(false),t).d;for(const k of ['x','y','z','rot','face'])assert.equal(p[k],q[k]);}
  const none=landingClip(false);rig.prepareMajorImpacts(none);assert.equal(none.impacts.length,0);assert.equal(rig.impactBroadcast(none,.5).crowd,null);
 }
+
+// MA6: strike follow-through and running knee mechanics preserve the
+// actual collision key and never add an extra hit to a single attack.
+{
+ const A=vm.runInContext('window.OfficeMatch.GRAPH.A',context),ids=['st_palm','st_throat_thrust','st_mongolian','st_ripcord','st_open_slap','st_double_chop','st_superkick','st_big_boot','st_roundhouse','st_spin_kick','st_leg_kick','st_body_kick','st_axe_kick','rn_knee','rn_elbow','rn_lariat','rn_bicycle_knee'];
+ for(const id of ids){const a=rig.build(null,A[id]);assert.ok(a.seq.some(k=>k.contact==='strike'),id+' collision');assert.equal(a.seq.filter(k=>k.contact==='strike').length,1,id+' no invented strike');assert.ok(a.seq.every((k,i)=>!i||k.t>a.seq[i-1].t),id+' ordered phases');for(const u of [0,.22,.4,.52,.7,.94,1]){const f=rig.at(a,u);assert.ok([f.a,f.d].every(p=>[p.x,p.y,p.z,p.rot,...p.angles].every(Number.isFinite)),id+' finite poses');}}
+ const bicycle=rig.build(null,A.rn_bicycle_knee);assert.ok(bicycle.seq.some(k=>/Switch the leading knee/.test(k.stage)));assert.ok(bicycle.seq.some(k=>/Land on one knee after bicycle/.test(k.stage)));
+ const kick=rig.build(null,A.st_superkick);assert.ok(kick.seq.some(k=>/Retract the striking boot/.test(k.stage)));
+}
