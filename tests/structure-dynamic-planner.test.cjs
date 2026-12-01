@@ -262,5 +262,42 @@ for(let i=0;i<ids.length;i++)for(const lead of ['w','f'])for(const plan of plans
  }
  assert.equal(actions.size,choices.length,'damage alternatives are distinct real moves');
 }
+// Live finish-led board: explicit target is carried into the signed graph,
+// and each supporting phase contains only moves that work that target.
+{
+ const c=contract('finish-led-target');
+ const st=Room.begin(c,w,f,p,{structure:{id:'classic_american',lead:'w'},structurePlanning:true,finishLedPlanning:true});
+ st.queue=[];Room.act(st,'plan_story');
+ Room.act(st,Room.options(st).find(o=>o.route==='limb_finish').id);
+ assert.equal(Room.view(st).targetChoices.length,4);
+ const targets={arm:'shoulder',leg:'left knee',back:'lower back',ribs:'ribs'};
+ for(const [part,word] of Object.entries(targets)){
+  Room.act(st,'target_'+part);
+  assert.equal(Room.view(st).finishPlan.preparation.target,part);
+  const rows=Room.view(st).board.filter(r=>r.cards.some(x=>x.contribution>0));
+  assert.ok(rows.length,'target has at least one compatible preparation phase '+part);
+  for(const row of rows){
+   const cards=row.cards.filter(x=>!x.id.endsWith('_open'));
+   assert.ok(cards.every(x=>x.contribution>0),'no unrelated moves in a preparation phase');
+   for(const card of cards){
+    Room.act(st,card.id);
+    const b=st.structureBoard[row.slot],n=E.GRAPH.A[b.action];
+    assert.ok(b.owner==='w'&&n.focus>0&&(!n.part||n.part===part));
+   }
+  }
+  const saved=plain(st);
+  Room.act(saved,'board_ok');Room.act(saved,'review_ok');Room.act(saved,'talk_none');
+  assert.equal(saved.sheet.finishTarget,part);
+  const M=E.create({w:{...w,fatigue:4,flags:{}},f,p,slot:'main',minutes:saved.sheet.minutes,
+   finish:c.finish,feudHeat:25,plan:{game:'story',leash:'script',talk:'none'},
+   seed:44909,preparation:{},flags:{},sheet:plain(saved.sheet)});
+  assert.equal(M.graph.targets.f,word,'actual graph uses chosen target');
+ }
+ Room.act(st,Room.options(st).find(o=>o.route==='reversal_finisher').id);
+ assert.equal(Room.view(st).targetChoices.length,0);
+ const rows=Room.view(st).board.filter(r=>r.cards.some(x=>x.contribution>0));
+ assert.ok(rows.some(r=>r.cards.filter(x=>x.contribution>0).length>=2));
+ for(const row of rows)assert.ok(row.cards.every(x=>x.id.endsWith('_open')||x.contribution===1));
+}
 console.log('PASS Phase 2 editorial planner: '+signedCount+' signed structure/lead/plan layouts, '+
  played+' real finishes, save/review, restrictions and unchanged Phase 1 compatibility.');
