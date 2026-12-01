@@ -1975,7 +1975,7 @@ function submissionAlternatives(key){
    M.terminalDirty=side;
   }
   if(opt.counter)say(M,A.short+' has been countering the pressure all match; now they catch the opening!','story',{...step()});
-  const action=say(M,opt.rope?A.short+' locks in a hold and uses the ropes for illegal leverage!':A.short+' locks in '+title+' on '+B.short+'!','play',{...step(),big:true,pause:2,finishCue:{kind:opt.rope?'sub_rope_hold':'sub_hold',side,moveId}});
+  const action=say(M,opt.rope?A.short+' locks in a hold and uses the ropes for illegal leverage!':A.short+' locks in '+title+' on '+B.short+'!','play',{...step(),big:true,pause:2,finishCue:{kind:opt.rope?'sub_rope_hold':'sub_hold',side,moveId},...(opt.named&&!opt.rope?{namedMoveCue:namedMoveCue(M,A,'landed',{submission:true})}:{})});
   if(action)action.stipCue={kind:'submission_selected',side,finish:true,moveId};
   const passout=opt.end==='passout',verbal=opt.end==='verbal';
   const result=passout?B.short+' refuses to submit. The referee checks their response and stops the match!':verbal?B.short+' shouts that they give up! The referee calls for the bell.':B.short+' TAPS!';
