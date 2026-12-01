@@ -1828,7 +1828,73 @@ function state(n){if(!n)return neutral();const f=neutral(),a=f.a,d=f.d;
 // optional physical contact. Endpoint is always the actual destination metadata.
 const F=(t,a,d,contact='',stage='Action')=>({t,a,d,contact,stage});
 const kneeClinchShape=[4,-2,8,2];
-function core(clip,grip){
+// MA6: technique-specific wind-up and follow-through between existing
+// collision keys. Do not change the authored collision poses, grip or
+// final graph state; defences also use these preparations.
+const strikePolish={
+ chestChop:{wind:[-42,-62,142,12],follow:[-30,-55,86,18],label:'Draw open hand across chest'},
+ uppercut:{wind:[-35,-75,30,100],follow:[-45,-62,140,65],label:'Dip and scoop upward'},
+ headbuttStrike:{wind:[-55,-70,55,70],follow:[-35,-95,35,95],label:'Brace after head contact'},
+ superkick:{chamber:[-24,35,112,-126],followLeg:[-12,14,63,-90],label:'Retract the striking boot'},
+ bigBoot:{chamber:[-35,52,68,-15],followLeg:[-30,25,34,-42],label:'Step through and replant'},
+ roundkick:{chamber:[-22,25,71,-106],followLeg:[-10,10,51,-66],label:'Pivot through the hip'},
+ spinKick:{chamber:[-24,30,65,-88],followLeg:[-12,18,48,-74],label:'Complete the turn and replant'},
+ backfist:{wind:[-95,18,38,65],follow:[-65,-30,94,20],label:'Turn the shoulder through'},
+ discusLariat:{wind:[-125,12,135,-8],follow:[-42,-55,104,12],label:'Carry the lariat through'},
+ 'coverage:st_palm':{wind:[-42,-62,43,90],follow:[-44,-65,82,10],label:'Open palm extends then recoils'},
+ 'coverage:st_throat_thrust':{wind:[-35,-58,24,112],follow:[-35,-70,35,90],label:'Snatch the hand back quickly'},
+ 'coverage:st_mongolian':{wind:[-160,-5,160,5],follow:[-72,-18,72,18],label:'Both hands chop down'},
+ 'coverage:st_ripcord':{follow:[-48,-70,112,5],label:'Release the wrist and sweep through'},
+ 'coverage:st_rolling_koppu':{wind:[-92,-35,52,40],follow:[-45,-40,118,12],label:'Complete the rolling turn'},
+ 'coverage:st_backhand':{wind:[-105,-25,45,55],follow:[-52,-30,100,12],label:'Sweep back across the body'},
+ 'coverage:st_open_slap':{wind:[-40,-45,110,45],follow:[-55,-48,50,65],label:'Snap the open hand away'},
+ 'coverage:st_double_chop':{wind:[-155,0,155,0],follow:[-70,-35,70,35],label:'Both arms rebound'},
+ 'coverage:st_leg_kick':{chamber:[-18,24,47,-90],followLeg:[-10,16,42,-68],label:'Withdraw the low kick'},
+ 'coverage:st_body_kick':{chamber:[-25,32,80,-110],followLeg:[-12,22,56,-76],label:'Draw the knee back from ribs'},
+ 'coverage:st_side_kick':{chamber:[-16,22,92,-115],followLeg:[-12,14,65,-85],label:'Rechamber the side kick'},
+ 'coverage:st_axe_kick':{followLeg:[-12,18,38,-35],label:'Heel descends and foot replants'},
+ 'coverage:st_knee_strike':{followLeg:[-28,78,42,-55],label:'Land and absorb the running knee'},
+ 'coverage:rn_knee':{chamber:[-30,55,86,-99],followLeg:[-22,45,38,-52],label:'Knee retracts into running step'},
+ 'coverage:rn_elbow':{wind:[-43,-65,78,-105],follow:[-40,-52,84,-80],label:'Elbow passes the target'},
+ 'coverage:rn_lariat':{wind:[-45,-45,105,0],follow:[-42,-50,94,5],label:'Run through with arm extended'}
+};
+function strikePolishFrames(clip,keys){
+ if(!keys?.length)return keys;
+ // The bicycle knee must visibly switch legs before impact, rather than
+ // using the same airborne running silhouette throughout.
+ if(clip==='coverage:rn_bicycle_knee'&&keys.length===3){
+  const [start,air,hit]=keys,swap={...air,a:copy(air.a),d:copy(air.d),t:air.t+(hit.t-air.t)*.44,stage:'Switch the leading knee in flight'};
+  const p=swap.a.angles;
+  [p[5],p[6],p[7],p[8]]=[-p[7],-p[8],-p[5],-p[6]];
+  const land={...hit,a:R(hit.a.x+12,hit.a.y+3,0,'halfKneel',hit.a.face),d:R(hit.d.x+15,hit.d.y+5,0,'flat',hit.d.face),t:.94,contact:'',stage:'Land on one knee after bicycle strike'};
+  return [start,air,swap,hit,land];
+ }
+ const spec=strikePolish[clip]||strikePolish[clip.replace(/^individual:/,'coverage:')];if(!spec)return keys;
+ const hitIndex=keys.findIndex(k=>k.contact==='strike');
+ if(hitIndex<1)return keys;
+ const hit=keys[hitIndex],prev=keys[hitIndex-1],after=keys[hitIndex+1],out=keys.slice();
+ const blend=(a,b,u,t,stage)=>({...a,t,a:interp(a.a,b.a,u),d:interp(a.d,b.d,u),contact:'',stage});
+ const arms=(p,v)=>{for(let j=0;j<4;j++)p.angles[j+1]=v[j];};
+ const legs=(p,v)=>{for(let j=0;j<4;j++)p.angles[j+5]=v[j];};
+ // Add only free keys; never pause or disconnect an established wrist grip.
+ if(!prev.contact&&hit.t-prev.t>.11&&(spec.wind||spec.chamber)){
+  const k=blend(prev,hit,.42,prev.t+(hit.t-prev.t)*.42,'Distinct striking preparation');
+  if(spec.wind)arms(k.a,spec.wind);
+  if(spec.chamber)legs(k.a,spec.chamber);
+  out.splice(hitIndex,0,k);
+ }
+ // A free recovery key carries the striking limb through the collision
+ // before returning to guard. Keep the original contact and landing keys.
+ if(after&&!after.contact&&after.t-hit.t>.12&&(spec.follow||spec.followLeg)){
+  const k=blend(hit,after,.43,hit.t+(after.t-hit.t)*.43,spec.label);
+  if(spec.follow)arms(k.a,spec.follow);
+  if(spec.followLeg)legs(k.a,spec.followLeg);
+  out.splice(out.indexOf(hit)+1,0,k);
+ }
+ return out;
+}
+function core(clip,grip){return strikePolishFrames(clip,coreBase(clip,grip));}
+function coreBase(clip,grip){
  if(clip==='kneeClinch'){
   const [ax,ay,dx,dy]=kneeClinchShape;
   const a=R(-13,0,0,'grab',1),d=R(13,2,0,'grab',-1),hit=R(ax,ay,0,'knee',1),victim=R(dx,dy,0,'sell',-1);
