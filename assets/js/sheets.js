@@ -1164,7 +1164,7 @@
    if(fits(o,{id},n,actor))return true;
    const sh=M.sheet,route=sh?.finishRoute,win=M.o.finish.startsWith('win')?'w':'f';
    if(sh?.finishLedPlanning!==1||o.call?.action!==id||o.call.owner!==actor||n.reverse||n.blockOf||root.OfficeMatch.GRAPH.costOf(id)>=0)return false;
-   const tired=route==='outlasted'?(win==='w'?'f':'w'):['exhausted_cover','sub_referee_stoppage','sub_sleeper_stoppage'].includes(route)?'w':null;
+   const tired=route==='outlasted'?(win==='w'?'f':'w'):['exhausted_cover','sub_referee_stoppage'].includes(route)?'w':null;
    return tired?actor!==tired:actor===win&&/^(?:nd_|fca_|sub_|hidden_|small_package|crucifix_pin|rope_leverage_f|missed_charge_f|showboat_f)/.test(route||'');
   }
   function bias(M,id,side){
