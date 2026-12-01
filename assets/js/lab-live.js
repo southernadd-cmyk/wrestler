@@ -471,7 +471,7 @@ function scriptedEntranceFrame(a,now){
 }
 // A single promotion/division belt is a visual prop, never a match-engine actor.
 function setupChampionship(production,w,f,p){
- championship=null;
+ championship=null;if(T)return;
  const div=D.divisionOf(w.id),art=D.belt(p.id,div);
  if(!art)return;
  const t=G.S?.territory,held=t?.titles?.[p.id]?.[div]?.holder;
@@ -1294,6 +1294,26 @@ function enqueueTag(){
  for(const l of f.lines)buffer.push({kind:'line',l,condition,crowd:M.crowd});
  if(f.kind==='decision'&&!f.lines.length&&M.decision)buffer.push({kind:'decision'});
 }
+function tagView(){
+ const team=side=>({name:T.sides[side].name,members:T.sides[side].members.map(id=>{const q=T.people[id];return {id,name:q.worker.name,short:q.worker.short,legal:T.legal[side]===id,stamina:Math.round(q.stamina),injured:!!q.injury};})});
+ return {w:team('w'),f:team('f'),auto:!!T.auto.w,requested:!!T.requests.w||T.approach?.side==='w',canTag:mode==='live'&&!T.done&&!M.decision&&!T.requests.w&&T.approach?.side!=='w'};
+}
+function tagReport(fin){
+ const team=T.final?.winnerSide?T.sides[T.final.winnerSide].name:null;
+ return {fin,receipt:betaCareerPlay?TagE.receipt(T):null,
+  w:{name:T.sides.w.name,short:T.sides.w.name},f:{name:T.sides.f.name,short:T.sides.f.name},
+  booked:D.FINISHES[c.finish]?.name||c.finish,actual:(T.final?.finish||'')+(T.final?.route?' · '+String(T.final.route).replace(/_/g,' '):''),winner:team,duration:E.fmt(M.t),layout:betaLayout(true),
+  phaseNames:E.PHASES.map(p=>p.name),callNames:Object.fromEntries(Object.entries(E.CALLS).map(([id,o])=>[id,{name:o.name}])),structureName:null,objectives:[],sequences:[],sheet:null};
+}
+function restoreTagPresentation(production){
+ betaLines=T.log.slice(-41).map(l=>{const q=D.BOOTH?.[l.who];return {t:l.t,text:l.text,kind:l.kind||'',big:!!l.big,who:l.who||'',speaker:q?{name:q.name,short:q.short,img:q.img}:null};});
+ if(!(production.committed||M.stage!=='entrance'||T.log.length))return;
+ mode=T.done||production.committed?'result':'live';skipEntrance=true;sfx.endEntrance();$('skipEntrances').disabled=true;
+ move('w',427,290,'guard');move('f',541,290,'guard');
+ for(const side of ['w','f'])if(world[side+'Apron'])move(side+'Apron',...TAG_CORNER[side].apron,'stand');
+ settleEntranceActors();phase(mode==='result'?'The bell':'Wrestling');stats(E.fmt(M.t));
+ if(T.done&&!production.committed)buffer.push({kind:'debrief'});
+}
 function tagClock(){return paused?(rigPausedAt??performance.now()):performance.now();}
 // Both members of a team walk out: the legal one to the ring, the partner to their apron.
 function tagEnter(side){
@@ -1475,6 +1495,7 @@ function betaReport(){
  const name=id=>id?E.GRAPH.A[id]?.name||String(id).replace(/_/g,' '):'No qualifying move witnessed';
  const sheet=S.report(M);
  const actual={booked:'Booked finish delivered',dq:'Unplanned disqualification',nc:'No contest',double:'Finish broken'}[fin.outcome]||name(fin.outcome);
+ if(T)return {...tagReport(fin)};
  return {fin,receipt:betaCareerPlay?{version:2,fin,evidence:{sheet:M.sheet||null,rivalCorner:M.rivalCorner||null,events:M.graph?.events||[],outcome:M.graph?.outcome||null,rng:M.r.getState()}}:null,w:{name:M.w.name,short:M.w.short},f:{name:M.f.name,short:M.f.short},
   booked:D.FINISHES[c.finish]?.name||c.finish,actual:actual+(fin.finishRoute?' · '+name(fin.finishRoute):''),winner:winner()==='w'?M.w.name:winner()==='f'?M.f.name:null,duration:E.fmt(M.t),layout:betaLayout(true),
   phaseNames:E.PHASES.map(p=>p.name),callNames:Object.fromEntries(Object.entries(E.CALLS).map(([id,o])=>[id,{name:o.name}])),
@@ -1495,7 +1516,8 @@ function betaPublish(){
  const rows=betaLines;
  const av=after?A.view(after):null;
  const state={fixture:{promotion:M.p.name,venue:M.p.venue,finish:D.FINISHES[M.o.finish]?.name||M.o.finish,game:D.PLANS[M.o.plan.game]?.name||M.o.plan.game,runningOrder:E.structureReport(M)?'Four objectives tracked live':M.sheet?.signed?'Agreed beats tracked live':'Called in the ring',seed:M.o.seed,minutes:M.minutes,production:betaProduction,configuration:betaProduction?{stipulation:window.OfficeStips?.name(M.o.stip)||'Standard rules',structure:M.o.structureExecution?(window.OfficeSheets.STRUCTURES.catalogue().find(s=>s.id===M.sheet?.structurePlan?.structureId)?.label||M.sheet?.structurePlan?.structureId||'Signed editorial plan'):'Traditional / called live',leash:M.o.plan.leash,talk:M.o.plan.talk,preparation:Object.entries(M.o.preparation||{}).map(([k,v])=>k+' '+v).join(', ')||'None',promo:M.o.promo?'Crowd '+(M.o.promo.crowdShift??0):'No promo effect',trust:M.o.memory?.trust??null,rivalry:M.o.memory?.rivalry??null,recall:M.o.memory?.recall||null}:null},catalog:{workers:D.TALENT.map(w=>({id:w.id,name:w.name,division:D.divisionOf(w.id)})),opponents:D.FOES.map(w=>({id:w.id,name:w.name,division:D.divisionOf(w.id)})),promotions:D.PROMOS.map(p=>({id:p.id,name:p.name})),plans:Object.entries(D.PLANS).map(([id,p])=>({id,name:p.name||p.label||id}))},mode,active,paused,waiting,audioPending,sound:sfx.enabled,soundStatus:$('sfxState').textContent,clock:$('clock').textContent,phase:$('phase').textContent,venue:$('venue').textContent,
- w:{name:M.w.name,short:M.w.short,path:world.w.look?.portraitPath,energy:M.wSt},f:{name:M.f.name,short:M.f.short,path:world.f.look?.portraitPath,energy:M.fSt},
+ w:{name:T?T.sides.w.name:M.w.name,short:T?T.sides.w.name:M.w.short,path:world.w.look?.portraitPath,energy:M.wSt},f:{name:T?T.sides.f.name:M.f.name,short:T?T.sides.f.name:M.f.short,path:world.f.look?.portraitPath,energy:M.fSt},
+ tag:T?tagView():null,
  crowd:Math.round(M.crowd),rating:M.final?.stars??E.liveStars(M),action:$('action').textContent,detail:$('detail').textContent,control:$('control').textContent,rows,
  calls:Object.entries(E.CALLS).map(([id,o])=>({id,name:o.name,hint:o.hint,pending:id==='big'&&!!M.bigSpotRequest,enabled:mode==='live'&&E.canCall(M,id)})),
  remaining:M.calls,momentum:M.mom,layout:betaLayout(),result:mode==='debrief'?betaFinalReport:null,journal:betaCareerPlay&&['entrance','live','result','debrief'].includes(mode)?betaJournal:null,choice:betaChoice,after:av?{stage:av.stage,title:av.title,ask:av.ask,stepLabel:av.stepLabel,planLabel:av.planLabel,log:av.log.slice(0,afterShown),cons:av.cons,visual:afterVisual}:null};
@@ -1518,6 +1540,8 @@ if(beta)window.addEventListener('message',e=>{
   else if(d.action==='seek'&&active)betaSeek();
   else if(d.action==='camera'&&['auto','wide'].includes(d.value)){$('cameraView').value=d.value;broadcastView=null;broadcastAt=null;}
   else if(d.action==='call'&&mode==='live'&&E.canCall(M,d.id)){if(betaCareerPlay)betaJournal.push(['c',d.id]);if(T)TagE.call(T,d.id);else E.call(M,d.id);}
+  else if(d.action==='tag'&&T&&mode==='live'&&!T.done){if(TagE.requestTag(T,'w')&&betaCareerPlay)betaJournal.push(['t']);}
+  else if(d.action==='tag-auto'&&T&&!T.done&&typeof d.on==='boolean'&&T.auto.w!==d.on){T.auto.w=d.on;if(betaCareerPlay)betaJournal.push(['a',d.on?1:0]);}
   else if(d.action==='choose'&&waiting&&betaChoice&&d.token===betaChoice.token){const i=betaChoice.options.findIndex(o=>o.id===d.id);if(i>=0)$('decision').querySelectorAll('button')[i]?.click();}
   requestDraw();betaPublish();
  }catch(err){fail(err);}
@@ -1587,6 +1611,7 @@ document.addEventListener('visibilitychange',()=>{
  else{if(hiddenResume&&active&&paused)setPaused(false);hiddenResume=false;requestDraw();}
 });
 function restoreBetaPresentation(production){
+ if(T)return restoreTagPresentation(production);
  const shown=M.log.slice(0,Math.max(0,M.log.length-M.queue.length));
  betaLines=shown.slice(-41).map(l=>{const s=D.BOOTH?.[l.who];return {t:l.t,text:l.text,kind:l.kind||'',big:!!l.big,who:l.who||'',speaker:s?{name:s.name,short:s.short,img:s.img}:null};});
  arenaLighting=shown.findLast(l=>l.lightingCue)?.lightingCue||'normal';
@@ -1617,7 +1642,14 @@ function start(production=null){
  if(beta){betaLines=[];betaLast='';}sfx.run(false);sfx.reset();if(sfxToggle.checked){sfxToggle.checked=sfx.enable(true);}rigAnim=null;rigHeld=null;rigPrevious=null;rigPausedAt=null;clearTimeout(timer);gen++;const current=gen;for(const p of crowdRequests.values()){clearTimeout(p.timeout);p.resolve(null);}crowdRequests.clear();active=false;clearDecision();$('error').hidden=true;$('log').replaceChildren();resetWorld();championship=null;M=null;after=null;buffer=[];totalEvents=0;seenEvent=null;entered=0;lastEvent=null;lastMove='';afterChoice=null;banks=[];paused=false;hiddenResume=false;skipEntrance=false;mode='entrance';persistSettings();
  let w,f,p,seed,preview=[];
  const incident=window.OfficeRingEntranceIncidents;
- if(betaProduction){
+ if(betaProduction&&production.format==='tag'){
+  // A career tag match: the saved four-person match, exactly as the career holds it.
+  if(!TagE)throw Error('The tag engine is not loaded in this ring view');
+  if(production.version!==1||!production.tag?.checkpoint||!production.contract?.id||!production.career)throw Error('Invalid career tag match configuration');
+  G.S=production.career;c=production.contract;
+  T=TagE.restore(JSON.parse(JSON.stringify(production.tag.checkpoint)));M=T.M;
+  w=M.w;f=M.f;p=M.p;seed=M.o.seed;
+ }else if(betaProduction){
   const o=production.options,contract=production.contract;
   if(production.version!==1||!o?.w?.id||!o?.f?.id||!o?.p?.id||!o.plan||!contract||contract.wid!==o.w.id||contract.rid!==o.f.id||contract.pid!==o.p.id||!production.career)
    throw Error('Invalid career match preview configuration');
