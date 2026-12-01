@@ -2964,7 +2964,7 @@ function aerialFlightDetail(id,seq,launchLabel,peakLabel,descentLabel){
    // A moonsault opens earlier; a 450 holds its tuck longer.
    const u=id==='ar_moonsault'?.39:id==='ar_450'?.76:.58,at=mix(peak.t,end.t,u),a=interp(peak.a,end.a,u);
    a.angles=P[poses[2]].slice();a.z=mix(peak.a.z,end.a.z,u);
-   const stage=id==='ar_moonsault'?'Open early from backward rotation':id==='ar_450'?'Hold tuck longer before opening':'Open out of rotation before descent';
+   const stage='Open out of rotation before descent';
    seq.splice(i+1,0,{...peak,t:at,a,d:interp(peak.d,end.d,u),stage});
   }
   return seq;
