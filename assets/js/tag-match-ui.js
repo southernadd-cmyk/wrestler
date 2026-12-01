@@ -41,6 +41,7 @@
   const who=m=>esc(G.W(m)?.name||m);
   $('view').innerHTML='<div class="screen s-full"><section class="win"><h2 class="tbar">Team meeting · '+esc(c.aName)+' v '+esc(c.bName)+'</h2>'+
    '<p class="tt-read">'+esc(D.PROMOS.find(p=>p.id===c.pid)?.name)+' · '+period(c.week)+' · booked finish: <b>'+esc(D.FINISHES[c.finish]?.name||c.finish)+'</b>. The promoter decided the result; you decide how the team gets there.</p>'+
+   (P.rival?'<p class="tt-read">Across the ring: '+esc(P.rival.manager)+' sends '+esc(c.bName)+' out with '+esc(P.rival.word)+'. '+esc(G.F(P.rival.starter)?.short||C.worker?.(G.S,P.rival.starter)?.short||P.rival.starter)+' starts for them.</p>':'')+
    '<form id="tt-plan" class="tt-plan">'+
    '<fieldset><legend>Game plan</legend>'+P.games.map(g=>radio('game',g,D.PLANS[g]?.name||g,g===P.base.game?'Suits this team':'',d.game===g)).join('')+'</fieldset>'+
    '<fieldset><legend>Leash</legend>'+radio('leash','script','Stick to the plan','They follow your calls.',d.leash!=='free')+

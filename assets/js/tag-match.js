@@ -56,7 +56,10 @@
     activeSeconds:0,restSeconds:0,tagsIn:0,tagsOut:0,enteredAt:0,location:w.id===T.legal[side]?'ring':'apron'};
   }
   // The team plan: tag rhythm and who finishes. An overruled partner works resentful.
-  T.style={w:o.tagPlan?.tags||'normal',f:'normal'};T.finisher=o.tagPlan?.finisher||null;
+  T.style={w:o.tagPlan?.tags||'normal',f:o.rivalPlan?.tags||'normal'};T.finisher=o.tagPlan?.finisher||null;
+  // The rival manager's plan, when there is one: their rhythm, who goes for the finish, and
+  // whether their partner will cheat from the apron.
+  if(o.rivalPlan){T.finisherF=o.rivalPlan.finisher||null;T.rivalDirty=!!o.rivalPlan.dirty;}
   // Chemistry, when the teams have it: 50 is neutral, so older checkpoints play as before.
   T.chem={w:Number.isFinite(a.chemistry)?a.chemistry:50,f:Number.isFinite(b.chemistry)?b.chemistry:50};
   // A partner whose grievance has become a crisis may refuse the tag.
@@ -136,8 +139,9 @@
    const p=legal(T,side),q=partner(T,side),r=RHYTHM[T.style?.[side]]||RHYTHM.normal;
    if(!T.auto[side]||T.requests[side])continue;
    // Near the end, work to have the agreed finisher legal, and keep them in.
-   if(side==='w'&&closing&&T.finisher){
-    if(p.worker.id!==T.finisher&&q.worker.id===T.finisher&&!q.injury)requestTag(T,side);
+   const finisher=side==='w'?T.finisher:T.finisherF;
+   if(closing&&finisher){
+    if(p.worker.id!==finisher&&q.worker.id===finisher&&!q.injury)requestTag(T,side);
     continue;
    }
    if(M.t-p.enteredAt>=r.min&&(p.stamina<r.tired||M.t-p.enteredAt>=r.max||p.injury)&&q.stamina>p.stamina-8)requestTag(T,side);
@@ -232,7 +236,7 @@
  function willingToCheat(T,side,q){
   const M=T.M;
   if(side==='w')return M.leash==='free'||M.talk==='fire'||M.o.finish==='win_dirty';
-  return (q.worker.ego||0)>=60;
+  return (q.worker.ego||0)>=60||!!T.rivalDirty;
  }
  function interfere(T,lines,events){
   const M=T.M,control=M.story?.control;if(!['w','f'].includes(control)||M.stage!=='live'||M.t<M.len*.4||M.t>M.len-20)return null;
