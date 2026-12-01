@@ -784,7 +784,7 @@ const floorSpecs={
 const contactPolish2={"rear":[-8,7,4,6],"scissors":[-40,-122,12,40,-75,-72,88,30,-92],"crowd":[267,6,302,3],"super":[36,-12,4],"leg":[40,-45,40,24,-40],"arm":[38,-8,4]};
 const individualMoves={
  ch_fireman:[[-12,0,0,'crouch',1,0,5,2,8,'crouch',-1,0,'upper-body','Duck under'],[-9,0,0,'carry',1,0,-3,1,22,'flat',-1,15,'upper-body','Across shoulders'],[-12,5,0,'kneel',1,0,16,6,0,'flat',-1,0,'','Turn over shoulder']],
- ch_snapmare:[[-10,0,0,'headlock',-1,0,7,2,0,'guard',-1,0,'head','Catch the head'],[-7,3,0,'kneel',-1,0,2,2,15,'tuck',-1,90,'head','Flip over shoulder'],[-9,6,0,'kneel',-1,0,-22,7,0,'seated',-1,0,'','Seated landing']],
+ ch_snapmare:[[-12,0,0,'headlock',-1,0,7,2,0,'crouch',-1,0,'head','Catch the head'],[-7,3,0,'kneel',-1,0,2,2,15,'tuck',-1,90,'head','Flip over shoulder'],[-9,6,0,'kneel',-1,0,-22,7,0,'seated',-1,0,'','Seated landing']],
  ch_deep_arm_drag:[[-13,1,0,'wrist',1,0,10,2,0,'grab',-1,0,'wrist','Deep arm grip'],[-4,6,0,'kneel',1,0,-1,2,18,'fall',-1,100,'wrist','Drop under arm'],[-8,7,0,'kneel',1,0,-28,8,0,'flat',-1,0,'','Throw past hip']],
  ch_japanese_arm_drag:[[-12,0,0,'wrist',1,0,10,2,0,'grab',-1,0,'wrist','Catch wrist'],[-4,3,10,'tuck',1,90,5,2,8,'fall',-1,45,'wrist','Leap and pivot'],[12,7,0,'kneel',1,0,-18,7,0,'flat',-1,0,'','Rolling landing']],
  ch_drop_toehold:[[-17,1,0,'crouch',1,0,8,2,0,'run',-1,0,'','Drop behind feet'],[4,7,0,'flat',1,0,9,3,0,'fall',-1,15,'ground-leg','Trap ankle'],[0,7,0,'seated',1,0,24,8,0,'flat',-1,0,'ground-leg','Face-down fall']],
@@ -1052,7 +1052,7 @@ const misc={
    Ff(.75,a(290,280,'ropeBrace',0,1),d(470,302,'guard'),'','Turn at near rope'),
    run('a',Ff(.93,a(475,280,'guard'),d(520,302,'guard'),'','Return to centre'))];
   if(id==='rp_hangman')return [Ff(.20,a(640,280,'headlock'),near,'head','Draw head to rope'),Ff(.53,a(655,280,'kneel'),d(683,280,'fall',13,1),'head','Neck over top rope'),Ff(.68,a(649,280,'halfKneel'),d(673,282,'sell',5,1),'','Rebound away from top rope'),Ff(.83,a(640,280,'guard'),d(650,285,'sell'),'','Release neck from rope')];
-  if(id==='rp_slingshot')return [Ff(.20,a(650,280,'grab'),d(668,280,'flat'),'leg','Take legs at ropes'),Ff(.49,a(645,280,'bridge'),d(683,280,'tuck',10,1),'leg','Slingshot into bottom rope'),Ff(.80,a(630,280,'seated'),d(658,282,'sideDown'),'','Recoil from rope')];
+  if(id==='rp_slingshot')return [Ff(.20,a(650,280,'grab'),d(668,280,'flat'),'leg','Take legs at ropes'),Ff(.49,a(652,280,'kneel'),d(683,280,'tuck',10,1),'leg','Slingshot into bottom rope'),Ff(.80,a(630,280,'seated'),d(658,282,'sideDown'),'','Recoil from rope')];
   if(id==='rp_drop_kick_ropes')return [Ff(.18,a(560,280,'run'),d(682,280,'fall',5,1),'','Drape opponent on rope'),Ff(.35,a(613,280,'tuck',10),d(682,280,'fall',5,1),'','Leap and chamber both boots'),Ff(.51,a(642,280,'doublekick',14),d(682,280,'sell',5,1),'strike','Dropkick against middle rope'),Ff(.82,a(628,280,'sideDown'),d(650,281,'sell'),'','Both recoil')];
   if(id==='rp_tiger_feint')return [Ff(.19,a(650,280,'grab'),d(610,280,'guard',0,1),'','Take rope'),Ff(.49,a(686,280,'doublekick',12,-1,40),d(628,280,'sell',0,1),'','Swing feet through rope without contact'),Ff(.65,a(677,280,'tuck',8,-1,20),d(610,280,'guard',0,1),'','Retract legs through rope'),Ff(.84,a(657,280,'guard',0,-1),d(595,280,'sell',0,1),'','Return inside')];
   if(id==='rp_ropes_choke'||id==='rp_rope_hang')return [Ff(.18,a(641,280,'grab'),d(670,280,'guard',0,1),'upper-body','Position opponent at rope'),Ff(.45,a(652,280,id==='rp_rope_hang'?'wrist':'headlock'),d(683,280,id==='rp_rope_hang'?'spread':'fall',5,1),id==='rp_rope_hang'?'wrist':'head',id==='rp_rope_hang'?'Trap arms in ropes':'Pressure across middle rope'),Ff(.67,a(654,280,id==='rp_rope_hang'?'punch':'headlock'),d(683,280,'sell',5,1),id==='rp_rope_hang'?'strike':'head',id==='rp_rope_hang'?'Strike trapped opponent':'Referee counts'),Ff(.86,a(630,280,'guard'),d(657,280,'sell'),'','Release rope pressure')];
@@ -1299,6 +1299,12 @@ function submissionDefenceFrames(n,source=null){
  else if(arm){twistD.angles[1]=-88;twistD.angles[2]=scissors?35:65;twistD.angles[3]=scissors?100:45;}
  else {twistD.angles[1]=-105;twistD.angles[2]=58;twistD.angles[3]=65;twistD.angles[4]=-75;}
  const turn=shift(twistD,side*(leg?5:3),rear?-6:4),anchor=shift(twistA,-side*3,0);
+ if(id==='sm_camel'){
+  // The seated handler follows the chin during the escape instead of
+  // anchoring the headlock at an unreachable distance.
+  a.x=clamp(a.x+escapeDir*-4,-105,105);d.x=clamp(d.x+escapeDir*5,-105,105);
+  anchor.x=clamp(anchor.x+escapeDir*-4,-105,105);turn.x=clamp(turn.x+escapeDir*5,-105,105);
+ }
  // These holds lose the grip during the roll, not after it: do not
  // artificially stretch the attacker's arms to keep a released limb.
  const earlyRelease=['sm_sleeper','sm_ankle_lock','sm_muffler','sm_lion_tamer'].includes(id);
@@ -2370,8 +2376,13 @@ function groundChoreo(anim){
     frame(.70,finalA,k,'','Rise through one knee','d'),frame(.87,finalA,up,'','Push to feet','d'),
     frame(1,finalA,atPose(up,'guard'),'','Both standing; hold broken','d')];anim.duration=1700;
  }else if(n.id==='gd_choke_ropes'){
-  const drag=(v,pose='kneel')=>{const p=atPose(v,pose,-dir*12,-3);p.face=dir;return p;};
+  // Follow the head rather than the pelvis as the recipient rolls.
+  // A kneeling handler remains beside the head and retains reachable arms.
+  const drag=(v,pose='kneel')=>{const head=skeleton(v).head,p=atPose(v,pose,head.x-240-v.x-dir*4,-3);p.face=dir;return p;};
   const d1=crawl(victim,.28,'sideDown'),d2=crawl(victim,.65,'prone'),d3=crawl(victim,.94,'prone');
+  // Keep the head on the same side as the handler during the drag.
+  d1.face=d2.face=d3.face=dir;
+  d1.angles=P.prone.slice();
   seq=[frame(.18,drag(victim),victim,'ground-head','Secure grounded opponent'),
    frame(.38,drag(d1),d1,'ground-head','Drag towards bottom rope'),
    frame(.58,drag(d2),d2,'ground-head','Pull along canvas'),
