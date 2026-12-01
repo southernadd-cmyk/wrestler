@@ -279,7 +279,8 @@
    return {...w,fatigue:clamp((w.fatigue||0)+trainingFatigue)};
   };
   const teams=[['a','aMembers'],['b','bMembers']].map(([key,members])=>({id:c[key],name:c[key+'Name'],
-   members:order(c[members],key==='a'?c.plan?.starter:null).map(prepared),chemistry:root.OfficeTagTeams?.rel?.(team(s,c[key]))?.chemistry??null}));
+   members:order(c[members],key==='a'?c.plan?.starter:null).map(prepared),chemistry:root.OfficeTagTeams?.rel?.(team(s,c[key]))?.chemistry??null,
+   refusing:root.OfficeTagGrievances?.refusing?.(s,c[key])||null}));
   const engine=E.create({cid:c.id,seed:c.seed,p:copy(s.promoters.find(p=>p.id===c.pid)),teams,finish:c.finish,minutes:c.minutes,slot:c.slot,
    // The same unagreed plan as a singles match: the starter's style, a free leash only if both partners have earned it.
    identity:copy(s.identity),plan:c.plan?{game:c.plan.game,leash:c.plan.leash,talk:c.plan.talk}:G.defaultPlan(teams[0].members),

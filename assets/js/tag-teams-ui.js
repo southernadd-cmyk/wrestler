@@ -14,7 +14,12 @@
   const [x,y]=members,sh=w=>esc(w.short||w.name),word=n=>n>=75?'high':n>=55?'good':n>=35?'shaky':'low';
   const bar=(label,n)=>'<div><dt>'+label+'</dt><dd><meter min="0" max="100" low="35" high="55" optimum="80" value="'+n+'" aria-label="'+esc(label.replace(/<[^>]+>/g,''))+' '+n+'"></meter> <b>'+n+'</b> <small>'+word(n)+'</small></dd></div>';
   const moved=r=>Object.entries(r.moved||{}).map(([k,v])=>k==='chemistry'?'chemistry '+(v>0?'+':'')+v:Object.entries(v).map(([id,d])=>(k==='trust'?'trust':'commitment')+' '+(d>0?'+':'')+d+' ('+esc(members.find(w=>w.id===id)?.short||id)+')').join(', ')).join(', ');
-  return '<dl class="tt-rel">'+bar('Chemistry',R.chemistry)+bar(sh(x)+' trusts '+sh(y),R.trust[x.id])+bar(sh(y)+' trusts '+sh(x),R.trust[y.id])+
+  const g=t.grievance,gl=g&&['open','crisis','promised','cooling'].includes(g.status)?'<p class="tt-grievance'+(g.status==='crisis'?' bad':'')+'" role="status"><b>'+(g.status==='crisis'?'Crisis':g.status==='promised'?'Promise made':g.status==='cooling'?'Cooling off':'Grievance')+':</b> '+
+   esc((members.find(w=>w.id===g.member)?.short||g.member)+(g.status==='crisis'?' has stopped listening and may refuse tags. Deal with it here.':g.status==='promised'?' is waiting for what you promised.':g.status==='cooling'?' and their partner are taking time apart.':' has a grievance. Answer them in your inbox.'))+'</p>':'';
+  // A crisis is answered here, with the same four answers the grievance offered.
+  const ga=g?.status==='crisis'?'<div class="tt-actions tt-crisis">'+[['talk','Talk it through (one meeting)'],['promise',g.promiseKind==='singles'?'Promise them a main event':'Promise a title match'],['pause','Put the team on hold'],['split','Split them']]
+   .map(([id,label])=>'<button type="button" class="btn'+(id==='split'?' red':'')+'" data-tt-grievance="'+id+'" data-team="'+esc(t.id)+'">'+esc(label)+'</button>').join('')+'</div>':'';
+  return gl+ga+'<dl class="tt-rel">'+bar('Chemistry',R.chemistry)+bar(sh(x)+' trusts '+sh(y),R.trust[x.id])+bar(sh(y)+' trusts '+sh(x),R.trust[y.id])+
    bar(sh(x)+'’s commitment',R.commitment[x.id])+bar(sh(y)+'’s commitment',R.commitment[y.id])+'</dl>'+
    (R.reasons.length?'<details class="tt-why"><summary>What changed it</summary><ul class="tt-history">'+R.reasons.map(r=>'<li><span>'+period(r.at)+'</span> '+esc(r.text)+' <small>'+moved(r)+'</small></li>').join('')+'</ul></details>':'');
  }
@@ -60,6 +65,12 @@
   // arrival; later offers come in the normal weekly round.
   if(form.dataset.ttForm==='create'&&result?.team)root.OfficeTagBookings?.makeOffers(s,root.OfficeGame.rand,{only:result.team.id});
   complete(result,form.dataset.ttForm==='create'?'Partnership formed.':'Team name updated.');
+ });
+ document.addEventListener('click',e=>{
+  const b=e.target.closest('button[data-tt-grievance]');if(!b||b.disabled)return;
+  const s=root.OfficeGame.S;if(!s)return;e.preventDefault();
+  const r=root.OfficeTagGrievances?.address(s,b.dataset.team,b.dataset.ttGrievance);
+  if(r)complete(r,r.text||'');
  });
  document.addEventListener('click',e=>{
   const b=e.target.closest('button[data-tt-action]');if(!b||b.disabled)return;
