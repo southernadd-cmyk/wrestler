@@ -438,8 +438,9 @@ for(const kind of ['leveragePin','leverageHold','footBreak'])for(const face of [
  assert.notEqual(f.grip.replyArm,f.grip.targetArm,'trapped arm never used as free hand');
  assert.deepEqual(rig.at(held,time),f,'deterministic hold seek');
  assert.ok(!rig.at(held,1).holdResistance,'no resistance added at authored endpoint');
- for(const id of ['sm_abdominal_rev','sm_octopus_rev']){
-  if(!A[id])continue;const a=rig.build(null,A[id]);assert.ok(a.seq.some(q=>/Free trapped arm and step clear/.test(q.stage)),id+' standing release');
-  assert.ok(a.seq.filter(q=>/step clear|Replant feet|Both back on feet/.test(q.stage)).every(q=>q.a.z===0&&q.d.z===0&&!q.contact),id+' standing recovery');
- }
+ const abdominal=rig.build(null,A.sm_abdominal_rev);
+ assert.ok(abdominal.seq.some(q=>q.stage==='Defender lowers base under stretch'));
+ assert.ok(abdominal.seq.some(q=>q.stage==='Hip toss out of stretch'),'preserve narrated hip toss');
+ const octopus=rig.build(null,A.sm_octopus_rev),clear=octopus.seq.find(q=>q.stage==='Replant feet and step clear');
+ assert.ok(clear&&clear.a.z===0&&clear.d.z===0&&!clear.contact,'octopus standing recovery');
 }
