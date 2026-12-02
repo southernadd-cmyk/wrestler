@@ -272,5 +272,60 @@
   return out;
  };
 
+ // BP1A: optional, sparse directional relationship foundation. No existing
+ // gameplay consumer reads this yet. Queries never mutate saves or use RNG.
+ const BP_VERSION=1;
+ const BP_AXES=Object.freeze({affinity:Object.freeze([-100,100,0]),respect:Object.freeze([-100,100,0]),trust:Object.freeze([0,100,50]),resentment:Object.freeze([0,100,0]),jealousy:Object.freeze([0,100,0])});
+ const bpId=id=>typeof id==='string'&&/^[a-zA-Z0-9_-]{1,100}$/.test(id);
+ const bpKey=(a,b)=>bpId(a)&&bpId(b)&&a!==b?a+'>'+b:null;
+ const bpObject=x=>!!x&&typeof x==='object'&&!Array.isArray(x);
+ const bpOwn=(o,k)=>bpObject(o)&&Object.prototype.hasOwnProperty.call(o,k)?o[k]:undefined;
+ function bpNormalise(raw){
+  const out={};
+  for(const [axis,[min,max,neutral]] of Object.entries(BP_AXES)){
+   const n=bpOwn(raw,axis);out[axis]=Number.isFinite(n)?clamp(n,min,max):neutral;
+  }
+  const evidence=bpOwn(raw,'evidence');
+  out.evidence=Array.isArray(evidence)?[...new Set(evidence.filter(x=>typeof x==='string'&&x.length>0&&x.length<=256))].slice(-12):[];
+  return out;
+ }
+ function bpLegacy(s,a,b){
+  const p=bpOwn(s?.bonds?.pairs,pairKey(a,b));
+  // The old scalar mixed friendship and match cooperation. Only a cautious
+  // affinity estimate is justified; trust, respect and envy stay unknown.
+  return bpNormalise({affinity:Number.isFinite(p?.score)?clamp(p.score)*.5:0});
+ }
+ function bpRead(s,a,b){
+  const key=bpKey(a,b);if(!key)return null;
+  const st=s?.backstagePolitics;
+  if(st==null)return bpLegacy(s,a,b);
+  if(st.version!==BP_VERSION)return bpNormalise(null);
+  return bpNormalise(bpOwn(st.relations,key));
+ }
+ function bpMigrate(s){
+  if(!bpObject(s))return null;
+  const prior=s.backstagePolitics;
+  // Never discard data from an unsupported future save version.
+  if(prior!=null&&(!bpObject(prior)||prior.version!==BP_VERSION))return null;
+  const relations={};
+  if(prior==null){
+   for(const [k,p] of Object.entries(s.bonds?.pairs||{})){
+    const parts=k.split('|');if(parts.length!==2)continue;
+    const [a,b]=parts,key=bpKey(a,b);if(!key||!Number.isFinite(p?.score)||p.score===0)continue;
+    relations[key]=bpLegacy(s,a,b);relations[bpKey(b,a)]=bpLegacy(s,b,a);
+   }
+  }else{
+   for(const [k,p] of Object.entries(prior.relations||{})){
+    const parts=k.split('>');if(parts.length!==2||bpKey(...parts)!==k||!bpObject(p))continue;
+    relations[k]=bpNormalise(p);
+   }
+  }
+  const next={...prior,version:BP_VERSION,relations};
+  s.backstagePolitics=next;return next;
+ }
+ // Migration is explicit in BP1A: old saves are not silently rewritten just
+ // by looking at them. BP1B will initialise the store at event settlement.
+ root.OfficeBackstagePolitics=Object.freeze({VERSION:BP_VERSION,AXES:BP_AXES,key:bpKey,read:bpRead,migrate:bpMigrate});
+
  root.OfficeBonds={state,get,score,label,shift,list,pairKey};
 })(typeof window!=='undefined'?window:globalThis);
