@@ -912,6 +912,21 @@
     r.holders.push({id:next,from:h.id,at,confidence:Math.max(0,h.confidence-30),depth:h.depth+1});
     spread=true;break;
    }
+   // RF6: a public leak is separate from a private report to Dennis.
+   // Only a second-hand listener who held the rumour in an earlier
+   // edition and has low discretion or high opportunism can speak to press.
+   if(!r.publicAt){
+    const leaker=recipients.find(h=>{
+     if(h.depth!==2)return false;
+     const w=roster.get(h.id),d=bpDisposition(s,w,r.origin)?.scores;
+     return (w.pro??100)<65&&(Number.isFinite(d?.discretion)&&d.discretion<45||
+      Number.isFinite(d?.opportunism)&&d.opportunism>=70);
+    });
+    if(leaker&&root.OfficeRingfax?.recordPublicRumour(s,{
+     id:'press:'+Math.floor(bpHash(r.id)*4294967296).toString(36),week:at,
+     kind:'grievance_hearsay',stable:root.OfficeGame.normaliseIdentity(s.identity).stable
+    }))r.publicAt=at;
+   }
    if(!r.reported&&!notified){
     // A professional intermediary may privately warn Dennis. A second-hop
     // listener may also report the story, but that is explicitly hearsay.
