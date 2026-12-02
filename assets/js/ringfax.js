@@ -528,16 +528,19 @@
   if(!threads.length)return [[item('THE READERS ARGUMENT','yellow'),item(''),
    ...wrap('No published correspondence yet. Letters and replies will appear as the circuit develops.').map(x=>item(x)),item(''),item(' FANZONE 500 / LETTERS 501','cyan')]];
   // Recent threads only; the long-term archive is RF10.
-  return threads.slice(0,4).map(t=>{
-   const rows=[item('FROM THE MAILBAG / '+weekLabel(t.week),'yellow')];
-   paragraphs(rows,t.topic,'cyan');
+  return threads.slice(0,4).flatMap(t=>{
+   const heading=()=>{const rows=[item('FROM THE MAILBAG / '+weekLabel(t.week),'yellow')];paragraphs(rows,t.topic,'cyan');return rows;};
+   const pages=[];let rows=heading();
    for(const f of t.comments.slice(0,3)){
     const parent=f.replyToId?t.comments.find(x=>x.id===f.replyToId):null;
-    rows.push(item(f.name+(parent?' / REPLY':''),'green'));
-    if(parent)rows.push(item('RE: '+parent.name+' / '+weekLabel(f.week),'cyan'));
-    paragraphs(rows,f.quote);
+    const block=[item(f.name+(parent?' / REPLY':''),'green')];
+    if(parent)block.push(item('RE: '+parent.name+' / '+weekLabel(f.week),'cyan'));
+    paragraphs(block,f.quote);
+    if(rows.length+block.length>17){pages.push(rows);rows=heading();}
+    rows.push(...block);
    }
-   return rows.slice(0,17);
+   pages.push(rows);
+   return pages;
   });
  }
  // RF4: report only what a spectator could know. The planned winner,
