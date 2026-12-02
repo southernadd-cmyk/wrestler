@@ -1,0 +1,9 @@
+# BP14B — Evidence-based pacing adjustments
+
+BP14A measured 256 weeks/872 sampled player match results: 36 joint training offers, 36 opponent grudges, 10 vouches, one internal dispute, one rumour report, no mediator/mentor/retention offers, zero professional stablemate direction-weeks. 57 AI grievance cases; 215 previews checked; zero integrity or system errors. Peak political data 221,142 bytes; largest total save 941,576 bytes.
+
+Changes: actual successful ringside work and good mouthpieces generate directional professional respect, not mere friendship. Agreed joint training adds modest trust. Mentoring eligibility uses comparative age or actual career-match experience, skill gap, genuine bilateral evidence, personality and consent; prioritise it over routine external scenes. Eight-week global joint-training offer cooldown and disjoint active partnerships; prune departed or deteriorated pairs, no recovery bonus during injury/programme. Existing weekly recovery remains modest.
+
+Perceived fairness now also considers sustained workload disparity for dissatisfied recognition ambitions and persistent wage disparity for dissatisfied money ambitions; no new grievance from a single week. Repeated evidence can support a dispute between friends despite a positive overall bond. Such disputes threaten morale and loyalty, not fabricated car-park attacks or plan leaks; existing severe hostility remains on its existing escalation path. Real recovery and revalidation still apply. Retention may recognise this unresolved directional concern if the other existing morale/loyalty conditions hold.
+
+No new workflow or mandatory quota. Run the existing BP14 benchmark against the same seeds and compare the logged totals with BP14A. The benchmark is not a full match-engine or human playtest. Thresholds are provisional pending candidate results.
