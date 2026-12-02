@@ -454,7 +454,27 @@
   const last=Number.isInteger(s.ringfaxFans?.lastWeek)?s.ringfaxFans.lastWeek:0;
   const readers=Object.fromEntries(fanProfiles(s).map(f=>[f.id,f]));
   const threads=Array.isArray(s.ringfaxFans?.threads)?s.ringfaxFans.threads.filter(t=>t&&typeof t.id==='string'&&Number.isInteger(t.week)&&typeof t.topic==='string'&&Array.isArray(t.comments)).slice(0,12):[];
-  s.ringfaxFans={v:1,lastWeek:last,readers,threads};
+  const publicRumours=Array.isArray(s.ringfaxFans?.publicRumours)?s.ringfaxFans.publicRumours.filter(r=>r&&typeof r.id==='string'&&Number.isInteger(r.week)&&typeof r.stable==='string').slice(0,12):[];
+  s.ringfaxFans={v:1,lastWeek:last,readers,threads,publicRumours};
+ }
+ // Only the politics settlement path can publish an explicit leak. The
+ // editorial renderer never inspects private gossip records or witnesses.
+ function recordPublicRumour(s,report){
+  if(!s||report?.kind!=='grievance_hearsay'||typeof report.id!=='string'||!Number.isInteger(report.week)||typeof report.stable!=='string')return false;
+  const now=((s.season||1)-1)*16+(s.week||1);
+  if(report.week!==now)return false;
+  prepareFans(s);
+  const rows=s.ringfaxFans.publicRumours;
+  if(rows.some(r=>r.id===report.id||r.week===now))return false;
+  rows.unshift({id:report.id,week:now,stable:report.stable.slice(0,80)});
+  s.ringfaxFans.publicRumours=rows.slice(0,12);
+  return true;
+ }
+ function publicRumours(s){
+  const now=((s?.season||1)-1)*16+(s?.week||1);
+  return (Array.isArray(s?.ringfaxFans?.publicRumours)?s.ringfaxFans.publicRumours:[])
+   .filter(r=>r&&Number.isInteger(r.week)&&r.week<=now&&now-r.week<=1&&typeof r.stable==='string')
+   .map(r=>({id:r.id,week:r.week,stable:r.stable}));
  }
  function advanceFans(s){
   if(!s)return;
@@ -902,7 +922,13 @@
   }
   // The Offers screen owns contracts. Ringfax covers opinion, not transactions.
   a=[item('THE GRAPEVINE','yellow'),item(' NOT A CONFIRMED FIXTURE LIST','cyan'),item('')];
-  if(desk.rumours.length){
+  const leaked=publicRumours(s)[0];
+  if(leaked){
+   paragraphs(a,'UNVERIFIED LOCKER-ROOM TALK','green');
+   paragraphs(a,'An unnamed source claims there is friction within '+leaked.stable+'.');
+   a.push(item(''));
+   paragraphs(a,'We have no independent confirmation. No blame or departure has been established.','yellow');
+  }else if(desk.rumours.length){
    paragraphs(a,'TRANSFER TALK','green');
    for(const x of desk.rumours.slice(0,2)){paragraphs(a,x.team.manager+' is reportedly interested in '+wrestlerName(x.id)+'.');a.push(item(''));}
    paragraphs(a,'Interest only. No signing confirmed.','yellow');
@@ -1622,7 +1648,7 @@
    if(n>1){C.sub=(C.sub+1)%n;root.document.dispatchEvent(new root.Event('ringfax-page-rotated'));}
   },8000);
  }
- root.OfficeRingfax={build,circuitDesk,editorialDesk,fanProfiles,prepareFans,advanceFans,fanMatchFacts,screen,view,fit,press,key,voices,quizInfo,
+ root.OfficeRingfax={build,circuitDesk,editorialDesk,fanProfiles,prepareFans,advanceFans,fanMatchFacts,recordPublicRumour,publicRumours,screen,view,fit,press,key,voices,quizInfo,
   get quizQuestions(){return QUIZ_QUESTIONS.map(q=>({...q,a:q.a.slice()}));},
   reset:()=>{C.page=100;C.sub=0;C.entry='';C.hold=false;quizReset();}};
 })(typeof window!=='undefined'?window:globalThis);
