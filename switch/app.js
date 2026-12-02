@@ -1054,9 +1054,52 @@ function trainingReports(returnTo=stable){
 function offers(){const rows=s().offers.filter(o=>G.offerCandidates(o).length);paged('Available booking offers',rows,0,offer,()=>desk('','offers',true),o=>TAGS&&TB.isTagOffer(o)?tagOfferLabel(o):G.P(o.pid).name+' · versus '+G.F(o.rid).name);}
 function offer(o,returnTo){if(TAGS&&TB.isTagOffer(o)){tagOffer(o,returnTo);return;}const candidates=G.offerCandidates(o);paged(G.P(o.pid).name+' — choose your wrestler',candidates,0,(w,ret)=>offerTerms(o,w,ret),returnTo,w=>w.name+' · '+money(o.programme?OfficeProgrammes.totalPurse(o,w):G.purse(o,w)));}
 const FINISH_EXPLANATIONS={win_clean:'Your wrestler is expected to win fairly.',win_dirty:'Your wrestler is expected to win by cheating.',lose_protected:'Your wrestler is expected to lose but still look strong.',lose_clean:'Your wrestler is expected to lose fairly.',win_dq:'Your wrestler is expected to win because the opponent is disqualified.',lose_dq:'Your wrestler is expected to lose by disqualification.'};
+// Promo polish (Switch catch-up S6). The desktop shows an option's effects as columns and arrows;
+// the Switch reads them as named effects. Arrows become words so speech never says "triangle".
+const RISK_WORDS=['Safe','Steady','Risky','Very risky'];
+function arrowWords(t){return String(t).replace(/▲ or ▼/g,' up or down').replace(/▲▲/g,' well up').replace(/▼▼/g,' well down').replace(/▲/g,' up').replace(/▼/g,' down').replace(/\s+/g,' ').trim();}
+function effectText(tags){
+ const groups=[['Risk',t=>RISK_WORDS.includes(t),t=>t.toLowerCase()],
+  ['Crowd',t=>/^(Wins the crowd|Big swing either way|Small gain)$|^Crowd [▲▼]/.test(t),t=>t==='Wins the crowd'?'wins them over':t.startsWith('Crowd ')?arrowWords(t.slice(6)):t.toLowerCase()],
+  ['Rivalry',t=>/^Stokes the rivalry$|^(Rivalry|Feud heat) [▲▼]/.test(t),t=>t==='Stokes the rivalry'?'stokes it':arrowWords(t.replace(/^(Rivalry|Feud heat) /,''))],
+  ['Credibility',t=>t==='Builds credibility',()=>'builds it'],
+  ['Promise',t=>/Promise|Names the finisher|match strip|booked|Unlikely|Safe bet/.test(t),t=>t[0].toLowerCase()+t.slice(1)],
+  ['Fit',t=>/^(Suits|Wrong for) tonight/.test(t),t=>(t.startsWith('Suits')?'suits tonight':'wrong for tonight')+(/▲▲|▼▼/.test(t)?', strongly':'')]];
+ let rest=[...(tags||[])].filter(Boolean);const out=[];
+ for(const [name,test,word] of groups){const hit=rest.filter(test);rest=rest.filter(t=>!test(t));if(hit.length)out.push(name+': '+hit.map(word).join(', ')+'.');}
+ // Anything else with an arrow names what it moves ("Gaz ▼" → "Gaz: down"); the rest are plain notes.
+ // A tag that is already a labelled phrase ("Risk: feud too cold") is read as its own sentence.
+ const labelled=rest.filter(t=>/^[A-Z][^:]*: /.test(t)&&!/[▲▼]/.test(t));rest=rest.filter(t=>!labelled.includes(t));
+ const moved=rest.filter(t=>/[▲▼]/.test(t)),notes=rest.filter(t=>!/[▲▼]/.test(t));
+ for(const t of moved){const m=arrowWords(t).match(/^(.*?) ((?:well )?(?:up or down|up|down))$/);out.push(m&&m[1]?m[1]+': '+m[2]+'.':arrowWords(t)+'.');}
+ if(notes.length)out.push('Also: '+notes.map(t=>t[0].toLowerCase()+t.slice(1)).join(', ')+'.');
+ out.push(...labelled.map(t=>t.replace(/\.$/,'')+'.'));
+ return out.join(' ');
+}
+// The crowd's swings through a promo, as the desktop's crowd trace shows them.
+function swingText(n){return (n>0?'+':'−')+Math.abs(n);}
+function crowdTrace(log,last=0){
+ const rows=(log||[]).filter(e=>e.swing).map(e=>({who:e.speaker||e.who||'Crowd',swing:e.swing}));
+ if(!rows.length)return 'No crowd swings yet.';
+ const net=rows.reduce((n,e)=>n+e.swing,0),shown=last?rows.slice(-last):rows;
+ return 'Crowd swings towards your side'+(last&&rows.length>last?', latest '+shown.length+' of '+rows.length:'')+': '+shown.map(e=>(e.who||'Stage')+' '+swingText(e.swing)).join(', ')+'. '+(net>0?'Net '+net+' your way.':net<0?'Net '+Math.abs(net)+' against you.':'Level overall.');
+}
+// The vignette's settings (and any long segment step) narrowed by category and ordered by fit.
+let segViewFocus=null;
+function segmentFilterable(options){const cats=new Set((options||[]).map(o=>o.category).filter(Boolean));return cats.size>=2&&options.length>=8;}
+function segmentCategories(options){const cats=[];for(const o of options)if(o.category&&!cats.some(x=>x.id===o.category))cats.push({id:o.category,name:o.categoryName||o.category,count:options.filter(x=>x.category===o.category).length});return cats;}
+function segmentList(options,view={}){
+ if(!segmentFilterable(options))return options;
+ const cat=view.cat&&options.some(o=>o.category===view.cat)?view.cat:'all';
+ let list=options.filter(o=>cat==='all'||o.category===cat);
+ if(view.sort==='fit')list=list.map((o,i)=>({o,i})).sort((x,y)=>((y.o.score||0)-(x.o.score||0))||(x.i-y.i)).map(x=>x.o);
+ return list;
+}
+// A finish explained for whoever is booked: a tag team is named, never "your wrestler".
+function finishExplanation(finish,w){const t=FINISH_EXPLANATIONS[finish]||'';return w?.team?t.replace(/^Your wrestler is/,w.name+' are'):t;}
 function bookingTerms(o,w,terms=o){
  const x={...o,...terms};
- return D.SLOTS[x.slot].name+' match. '+D.FINISHES[x.finish].name+'. '+(FINISH_EXPLANATIONS[x.finish]||'')+' '+(x.stip?OfficeStips.STIPS[x.stip]?.name+'. ':'')+'Purse (match pay) '+money(o.programme?OfficeProgrammes.totalPurse(o,w):G.purse(x,w))+'.';
+ return D.SLOTS[x.slot].name+' match. '+D.FINISHES[x.finish].name+'. '+finishExplanation(x.finish,w)+' '+(x.stip?OfficeStips.STIPS[x.stip]?.name+'. ':'')+'Purse (match pay) '+money(o.programme?OfficeProgrammes.totalPurse(o,w):G.purse(x,w))+'.';
 }
 function offerTerms(o,w,returnTo){
  const live=s().offers.find(x=>x.id===o.id),worker=G.W(w.id);
@@ -1111,7 +1154,7 @@ function negotiation(oid,wid,page=0,section='main',extra='',returnTo=offers){
   screen('Negotiation transcript',rows.slice(i*3,i*3+3).map(x=>x.who+': '+x.text).join('\n')+'\nPage '+(i+1)+' of '+pages,[...(pages>1?[a('next','Next page',()=>go((i+1)%pages,'history'))]:[]),back(root)]);return;
  }
  if(section==='details'){
-  screen('Promoter and terms',p.voice+'. '+read.name+'. '+read.priority+'. '+read.evidence+'. '+read.warning+'\nOriginal: '+bookingTerms(o,w,t.original)+'\n'+(t.proposal&&t.step!=='done'?'Proposed, not accepted: '+bookingTerms(o,w,t.proposal):'Current unsigned terms: '+bookingTerms(o,w)),[a('history','Read full conversation',()=>go(0,'history')),back(root)]);return;
+  screen('Promoter and terms',[p.voice,read.name,read.priority,w?.team?String(read.evidence).replace(/this wrestler/g,'this team'):read.evidence,read.warning].filter(Boolean).map(t=>String(t).replace(/\.$/,'')).join('. ')+'.'+'\nOriginal: '+bookingTerms(o,w,t.original)+'\n'+(t.proposal&&t.step!=='done'?'Proposed, not accepted: '+bookingTerms(o,w,t.proposal):'Current unsigned terms: '+bookingTerms(o,w)),[a('history','Read full conversation',()=>go(0,'history')),back(root)]);return;
  }
  if(section==='stips'||section==='trades'){
   const rows=section==='stips'?Object.entries(OfficeStips.STIPS).map(([id,x])=>({id:'ask:stip:'+id,label:x.name,hint:x.hint+(OfficeStips.tasteOf(p,id)>=8?' '+p.voice+' likes this.':OfficeStips.tasteOf(p,id)<=-8?' '+p.voice+' dislikes this.':'')})):trades.map(x=>({id:'trade:'+x.id,label:x.label,hint:x.hint}));
@@ -1339,7 +1382,7 @@ function preMatch(page=0,section='main',previousCount=null,historyReturn=null){
  const root=()=>preMatch(),here=()=>preMatch(page,section,previousCount,historyReturn);
  const pauseHere=()=>pause(here);
  const label=x=>x.label;
- const hint=x=>[x.hint,...(x.tags||[]),x.risk].filter(Boolean).join(' · ');
+ const hint=x=>[x.hint,effectText([...(x.tags||[]),...(x.risk?[x.risk]:[])])].filter(Boolean).join(' ');
  const pick=(title,body,rows,select,backFn=null)=>{
   const pages=Math.max(1,Math.ceil(rows.length/3)),i=Math.max(0,Math.min(page,pages-1));
   const list=rows.slice(i*3,i*3+3).map(x=>a(x.id,label(x),()=>select(x),hint(x)));
@@ -1433,8 +1476,8 @@ function preMatch(page=0,section='main',previousCount=null,historyReturn=null){
    }
   }catch(e){console.error(e);P.quickPromo=null;P.fullPromo=true;persistPlanning();root();return;}
  }
- const v=api.view(st),entries=v.log.map(e=>({who:e.speaker||e.who||'Stage',text:e.line||e.text||''})),done=v.stage==='done';
- const renderEntries=rows=>rows.map(e=>e.who+': '+e.text).join('\n');
+ const v=api.view(st),entries=v.log.map(e=>({who:e.speaker||e.who||'Stage',text:e.line||e.text||'',swing:e.swing||0})),done=v.stage==='done';
+ const renderEntries=rows=>rows.map(e=>e.who+': '+e.text+(e.swing?' (crowd '+swingText(e.swing)+')':'')).join('\n');
  if(section==='history'){
   const pages=Math.max(1,Math.ceil(entries.length/3)),i=Math.max(0,Math.min(page,pages-1));
   show('Microphone transcript',renderEntries(entries.slice(i*3,i*3+3))+'\nPage '+(i+1)+' of '+pages,[...(pages>1?[a('next','Next page',()=>preMatch((i+1)%pages,'history',null,historyReturn))]:[]),back(historyReturn||root)]);return;
@@ -1443,20 +1486,31 @@ function preMatch(page=0,section='main',previousCount=null,historyReturn=null){
   show('Microphone options','Your conversation is saved. No match time passes here.',[a('history','Read the full conversation',()=>preMatch(0,'history')),a('pause','Pause / settings',()=>pause(root)),back(root)]);return;
  }
  const result=done?api.result(st):null;
- const mood=kind==='duel'?'Crowd: '+v.meterWord+'.':kind==='signing'?'Tension: '+v.tensionWord+'.':v.meter.label+': '+v.meter.word+'.';
- scene.read=[mood,kind==='segment'?'Segment '+Math.min(v.round+1,v.total)+' / '+v.total:kind==='signing'?'Contract signing':'Face to face'];
+ const mood=kind==='duel'?'Crowd: '+v.meterWord+'. '+crowdTrace(v.log,done?0:4):kind==='signing'?'Tension: '+v.tensionWord+'.':v.meter.label+': '+v.meter.word+'.';
+ scene.read=[kind==='duel'?'Crowd: '+v.meterWord+'.':mood,kind==='segment'?'Segment '+Math.min(v.round+1,v.total)+' / '+v.total:kind==='signing'?'Contract signing':'Face to face'];
  const context=[...(v.read||[]),v.cue,v.unresolved,v.conversation?.subject?'Subject: '+v.conversation.subject:null,v.conversation?.latestPoint,v.claim?.thesis?'Your argument: '+v.claim.thesis:null,v.claim?.evidence,...(v.record||[])].filter(Boolean).join('\n');
  const reconciliation=result?OfficeRoom.promoReconciliation(P.room.sheet,result,w,f,c.finish):null;
  const body=renderEntries(guided()&&!P.fullPromo?guidedLines(entries,previousCount,2):entries.slice(-3))+'\n'+mood+'\n'+(done?[result?.reaction,result?.hook,result?.tactic?.stake,reconciliation?'Dennis: '+reconciliation.reason:null].filter(Boolean).join('\n'):[v.help,context].filter(Boolean).join('\n'));
  const title=kind==='signing'?'Contract signing — '+v.name:kind==='duel'?(v.conversation?.formatName||'Promo duel')+' — '+v.name:v.name+' — '+v.heading;
  if(done){const parts=P.quickPromo?[...entries.filter(e=>e.text).map(e=>({text:e.text})),{text:[result?.reaction,result?.hook,reconciliation?'Dennis: '+reconciliation.reason:null].filter(Boolean).join(' ')}]:null;show(title,body,[a('ring','Ring the bell',()=>startMatch(c,P,result)),a('history','Review conversation',()=>preMatch(0,'history')),a('pause','Pause',pauseHere)],{portrait:w,kicker:'PRE-MATCH · '+p.name.toUpperCase(),speechParts:parts});return;}
- const rows=v.options||[],pages=Math.max(1,Math.ceil(rows.length/3)),i=Math.max(0,Math.min(page,pages-1));
+ const filterable=kind==='segment'&&segmentFilterable(v.options||[]),view=P.segView||{};
+ if(section==='view'&&filterable){
+  const cats=[{id:'all',name:'All',count:v.options.length},...segmentCategories(v.options)],at=Math.max(0,cats.findIndex(x=>x.id===(view.cat||'all'))),cat=cats[at];
+  const set=(x,id)=>{P.segView={...view,...x};persistPlanning();segViewFocus=id;preMatch(0,'view');},focus=segViewFocus;segViewFocus=null;
+  show('Narrow the settings','Showing '+cat.name.toLowerCase()+' settings ('+cat.count+'), '+(view.sort==='fit'?'best fit first':'in category order')+'. This only changes the list; every setting does the same thing.',[
+   a('cat','Category: '+cat.name+' — '+cat.count,()=>set({cat:cats[(at+1)%cats.length].id},'cat'),'Press to show the next category.'),
+   a('sort','Order: '+(view.sort==='fit'?'best fit first':'by category'),()=>set({sort:view.sort==='fit'?'category':'fit'},'sort'),'Best fit puts the settings that suit tonight first.'),
+   a('history','Review conversation',()=>preMatch(0,'history',null,()=>preMatch(0,'view'))),
+   back(root)],{restoreId:focus});return;
+ }
+ const rows=filterable?segmentList(v.options,view):v.options||[],pages=Math.max(1,Math.ceil(rows.length/3)),i=Math.max(0,Math.min(page,pages-1));
  const buttons=rows.slice(i*3,i*3+3).map(x=>a(x.id,label(x),()=>{
   try{api.choose(st,x.id);persistPlanning();preMatch(0,'main',entries.length);}
   catch(e){console.error(e);show('Microphone decision','That response could not be completed. Review the conversation and retry.',[back(root)]);}
  },hint(x)));
  if(pages>1)buttons.push(a('next','More responses — page '+((i+1)%pages+1),()=>preMatch((i+1)%pages)));
- buttons.push(a('history','Review conversation',()=>preMatch(0,'history',null,here)));
+ if(filterable)buttons.push(a('view','Narrow the settings or review',()=>preMatch(0,'view'),'Showing '+(view.cat&&view.cat!=='all'?(segmentCategories(v.options).find(x=>x.id===view.cat)?.name||'all').toLowerCase():'all')+' settings, '+(view.sort==='fit'?'best fit first':'by category')+'.'));
+ else buttons.push(a('history','Review conversation',()=>preMatch(0,'history',null,here)));
  show(title,body+(pages>1?'\nPage '+(i+1)+' of '+pages+'.':''),buttons,{portrait:w,kicker:'PRE-MATCH · '+p.name.toUpperCase()});
 }
 function startMatch(c,P,promoRes=null){
@@ -1650,7 +1704,7 @@ function afterScreen(page=0,section='main',historyReturn=null){
  const body=log.slice(-3).join('\n')+'\n'+v.ask+(v.cons.length?'\n'+v.cons.map(x=>x.text).join('\n'):'');
  if(v.stage==='done'){screen('After the bell — complete',body,[a('next',nextLabel,()=>finishAfter(true)),a('desk','Return to desk',()=>finishAfter(false)),a('more','Review result or transcript',()=>afterScreen(0,'more'))],{portrait:w,kicker:'AFTER THE BELL'});return;}
  const rows=v.options||[],pages=Math.max(1,Math.ceil(rows.length/3)),i=Math.max(0,Math.min(page,pages-1));
- const choices=rows.slice(i*3,i*3+3).map(x=>a(x.id,x.label+(x.hint?'. '+x.hint:'')+(x.tags?.length?' · '+x.tags.join(', '):''),()=>{
+ const choices=rows.slice(i*3,i*3+3).map(x=>a(x.id,x.label+(x.hint?'. '+x.hint:'')+(x.tags?.length?' '+effectText(x.tags):''),()=>{
   try{G.atomicSettlement(()=>{
     const current=s().switchAfter?.scene;if(!current||current.cid!==st.cid||current.stage!==v.stage)throw Error('Stale scene');
     const action=v.stage==='angle'?OfficeAfter.choose:v.stage==='follow'?OfficeAfter.continueAngle:OfficeAfter.speak;
@@ -1870,7 +1924,7 @@ function tagTeam(t,ret,note=''){
 function tagOffer(o,ret){
  const live=TB.offers(s(),o.a).find(x=>x.id===o.id);
  if(!live){screen('Offer gone','That tag offer is no longer available.',[back(ret)]);return;}
- screen('Tag offer · '+G.P(live.pid).name,tagOfferLabel(live)+'.\nBooked finish: '+(D.FINISHES[live.finish]?.name||live.finish)+'. '+(FINISH_EXPLANATIONS[live.finish]||'').replace('Your wrestler','Your team')+'\n'+money(live.purse)+' for the team.'+(live.tournament?'\nA tournament match: win to go through.':''),[
+ screen('Tag offer · '+G.P(live.pid).name,tagOfferLabel(live)+'.\nBooked finish: '+(D.FINISHES[live.finish]?.name||live.finish)+'. '+finishExplanation(live.finish,{team:true,name:live.aName})+'\n'+money(live.purse)+' for the team.'+(live.tournament?'\nA tournament match: win to go through.':''),[
   a('accept','Accept the tag booking',()=>{const r=TB.book(s(),live.key||live.id);G.save();if(r.error){screen('Not booked',r.error,[back(ret)]);return;}screen('Tag match signed',live.aName+' versus '+live.bName+' is signed. All four wrestlers are reserved for that date.',[back(ret)]);}),
   a('talk','Negotiate the terms',()=>negotiation(live.id,live.a,0,'main','',ret)),
   back(ret)]);
