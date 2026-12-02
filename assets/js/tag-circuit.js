@@ -301,6 +301,7 @@
    // Each wrestler's record, fatigue and injury through the singles circuit settlement.
    for(const id of m.participants)root.OfficeTerritory.settleCircuitCondition(s,week,{stars,condition:{[id]:condition[id]}},m.winner===m[sideOf(id)]?id:null);
    const result=record(s,m,{stars,condition}),titleChanged=result.titleChanged,titleMatch=result.title;
+   G.recordCareerBout(s,{id:'circuit-tag:'+m.id,week,pid:m.pid,format:'tag',a:m.aMembers,b:m.bMembers,winner:m.winner===m.a?'a':m.winner===m.b?'b':null,stars});
    const name=D.PROMOS.find(p=>p.id===m.pid).name,winner=m.winner===a.id?a:b,loser=m.winner===a.id?b:a;
    for(const id of m.participants)if(condition[id].injury)reports.push(name+': '+(worker(s,id)?.name||id)+' picked up an injury in a tag bout. Expected absence: '+condition[id].injury+' week(s).');
    // A stable's standing moves with its team's result, as it does with a singles result.
