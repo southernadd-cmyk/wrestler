@@ -1,0 +1,11 @@
+# BP3 — Emerging friendship circles
+
+`OfficeBackstagePolitics.circles(save)` derives maximal mutually connected groups of at least two currently contracted player wrestlers. Groups may overlap; a triangle needs all three friendships, not just a chain of connections. No faction is assigned, no new stored membership, no obligation to side with someone, and no tag team is created automatically.
+
+A qualifying directed relationship has at least two distinct recent source references, affinity >=20, trust >=40, resentment <20 and jealousy <30. Both directions must qualify. These are initial design thresholds, not empirically tuned population targets. Pure professional respect or one-sided admiration is insufficient. Shared travel and consensual training can build qualifying social relationships through BP1B; genuine betrayals and personal friction can break them. The read model only uses current roster membership, so release or retirement removes active membership immediately while historical relationship evidence remains available. A return may reconnect people if evidence still qualifies. No automatic time-decay or forced permanent breakups; those are later calibration/lifecycle work.
+
+Groups are recomputed deterministically without touching saved state or consuming RNG. The normal player roster is bounded at five; malformed imported rosters larger than twelve yield no inferred groups. AI stables and cross-stable social groups are BP12 scope.
+
+`circleAdvice(save,a,b)` adds a short private road-agent note to an existing grievance when there are relevant shared or separate friends. The note never claims that a friend takes sides. Existing grievance eligibility, options, timing and numerical outcomes remain unchanged. No extra inbox items, ratings, morale, cash or influence bonus. BP4 and BP5 can build actual political influence and mentorship on this foundation after the relevant baseline runs.
+
+Focused test: `node tests/backstage-politics-bp3.test.cjs`. Includes formation from real source-tagged events, overlapping groups, full triangles, relationship breakdown, departure/re-entry, purity, malformed/unsupported states and existing inbox integration. Full-career benchmark remains outstanding.

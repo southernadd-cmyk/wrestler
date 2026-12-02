@@ -186,8 +186,9 @@
    const n=score(a.id,v.id);
    if(n<=-25&&!b.grudges[a.id]&&(a.ego||0)>=(v.ego||0)){
     b.grudges[a.id]={against:v.id,due:now+2,resolved:false};
+    const circleAdvice=bpCircleAdvice(s,a.id,v.id);
     return {from:a.name,subject:a.short+' and '+v.short+' need sorting out',kind:'decision',dtype:'bond_grudge',args:[a.id,v.id],
-     body:[bpComplaint(s,a,v,now)?.text||'“I’m not sharing a dressing room with '+v.short+' again. Ask anyone why.”','Road agent: '+(get(a.id,v.id)?.history[0]?.text||'They have history.')+' Leave it and it will come out somewhere you don’t want it.'],
+     body:[bpComplaint(s,a,v,now)?.text||'“I’m not sharing a dressing room with '+v.short+' again. Ask anyone why.”','Road agent: '+(get(a.id,v.id)?.history[0]?.text||'They have history.')+' Leave it and it will come out somewhere you don’t want it.',...(circleAdvice?['Road agent: '+circleAdvice]:[])],
      options:[{id:'sit',label:'Sit them down together',hint:'Clears the air if they are professionals. Makes it worse if they are not.'},
       {id:'bonus',label:'Give '+a.short+' £60 and a word',hint:'£60. Buys calm, not friendship.'},
       {id:'leave',label:'Let them sort it out',hint:'Free. It may come out in a car park, or in a leak to the other side.'}]};
@@ -474,9 +475,60 @@
   for(let i=0;i<choices.length;i++){pick-=weights[i];if(pick<0)return {style:choices[i][0],text:choices[i][2]};}
   return {style:choices[3][0],text:choices[3][2]};
  }
+ // BP3: derive small overlapping circles from current mutual social
+ // evidence. No fabricated faction membership or forced allegiance.
+ function bpCircles(s){
+  if(s?.backstagePolitics?.version!==BP_VERSION||!Array.isArray(s.roster))return [];
+  const ids=[...new Set(s.roster.map(w=>w?.id).filter(bpId))].sort();
+  const edges=new Map(ids.map(id=>[id,new Set()]));
+  for(let i=0;i<ids.length;i++)for(let j=i+1;j<ids.length;j++){
+   const a=ids[i],b=ids[j],x=bpRead(s,a,b),y=bpRead(s,b,a);
+   const qualifies=z=>z.evidence.length>=2&&z.affinity>=20&&z.trust>=40&&z.resentment<20&&z.jealousy<30;
+   if(qualifies(x)&&qualifies(y)){edges.get(a).add(b);edges.get(b).add(a);}
+  }
+  // Enumerate maximal cliques in the bounded player roster. A-B-C is two
+  // overlapping pairs unless A and C also have a qualifying connection.
+  const circles=[];
+  function visit(group,candidates,excluded){
+   if(!candidates.length&&!excluded.length){
+    if(group.length>=2){
+     const members=group.slice().sort();
+     circles.push({id:members.join('|'),members});
+    }
+    return;
+   }
+   for(const v of candidates.slice()){
+    const neighbours=edges.get(v);
+    visit([...group,v],candidates.filter(x=>neighbours.has(x)),excluded.filter(x=>neighbours.has(x)));
+    candidates=candidates.filter(x=>x!==v);excluded=[...excluded,v];
+   }
+  }
+  // Normal careers have at most five player contracts; reject malformed
+  // oversized rosters rather than enumerating exponential subsets.
+  if(ids.length>12)return [];
+  visit([],ids,[]);
+  return circles.sort((a,b)=>b.members.length-a.members.length||(a.id<b.id?-1:a.id>b.id?1:0));
+ }
+ function bpCircleAdvice(s,a,b){
+  if(!bpKey(a,b))return null;
+  const circles=bpCircles(s),names=new Map(s.roster?.map(w=>[w.id,w.short||w.name||w.id])||[]);
+  const shared=circles.filter(g=>g.members.includes(a)&&g.members.includes(b));
+  if(shared.length){
+   const others=[...new Set(shared.flatMap(g=>g.members).filter(id=>id!==a&&id!==b))];
+   return others.length?'They have friends in common, including '+others.map(id=>names.get(id)).join(', ')+'. Keep the conversation private rather than expecting anyone to take sides.':null;
+  }
+  const aFriends=[...new Set(circles.filter(g=>g.members.includes(a)).flatMap(g=>g.members).filter(id=>id!==a&&id!==b))];
+  const bFriends=[...new Set(circles.filter(g=>g.members.includes(b)).flatMap(g=>g.members).filter(id=>id!==a&&id!==b))];
+  const overlap=aFriends.filter(id=>bFriends.includes(id));
+  if(overlap.length)return 'They both get on with '+overlap.map(id=>names.get(id)).join(', ')+'. Don’t put mutual friends in the middle of this.';
+  const parts=[];
+  if(aFriends.length)parts.push(names.get(a)+' is close to '+aFriends.map(id=>names.get(id)).join(', ')+'.');
+  if(bFriends.length)parts.push(names.get(b)+' is close to '+bFriends.map(id=>names.get(id)).join(', ')+'.');
+  return parts.length?parts.join(' ')+' That doesn’t mean their friends agree with them.':null;
+ }
  // Legacy callers still settle the same scores, outcomes and inbox choices.
  // Directional data is collected only for recognised, sourced events.
- root.OfficeBackstagePolitics=Object.freeze({VERSION:BP_VERSION,AXES:BP_AXES,key:bpKey,read:bpRead,migrate:bpMigrate,planningAdvice:bpPlanningAdvice,disposition:bpDisposition,complaint:bpComplaint});
+ root.OfficeBackstagePolitics=Object.freeze({VERSION:BP_VERSION,AXES:BP_AXES,key:bpKey,read:bpRead,migrate:bpMigrate,planningAdvice:bpPlanningAdvice,disposition:bpDisposition,complaint:bpComplaint,circles:bpCircles,circleAdvice:bpCircleAdvice});
 
  root.OfficeBonds={state,get,score,label,shift,list,pairKey};
 })(typeof window!=='undefined'?window:globalThis);
