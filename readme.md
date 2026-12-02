@@ -1,8 +1,8 @@
 <p align="center">
-  <img src="docs/readme/masthead.svg" alt="THE OFFICE — a vintage British wrestling newsletter, issue v0.9" width="100%">
+  <img src="docs/readme/masthead.svg" alt="THE OFFICE — a vintage British wrestling newsletter, issue v1.0" width="100%">
 </p>
 
-<p align="center"><strong>ISSUE v0.9</strong> &nbsp; • &nbsp; 2 DECEMBER 2026 &nbsp; • &nbsp; THE TERRITORY HAS ITS SAY</p>
+<p align="center"><strong>ISSUE v1.0</strong> &nbsp; • &nbsp; 2 DECEMBER 2026 &nbsp; • &nbsp; TWO'S COMPANY</p>
 
 <p align="center"><strong>THE MATCHES ARE SCRIPTED. THE PEOPLE AREN'T.</strong></p>
 
@@ -47,9 +47,13 @@ The career is **16 weeks per season** and autosaves in your browser. **Game → 
 
 ### FOUR BOOKERS, ONE TERRITORY
 
-**Dockside**, **Pulse Underground**, **North Crown** and **Grand Union** are rival promotions with their own crowds, budgets and ideas about wrestling. Their bookers control the cards, the winners, the title picture and the long-term programmes. The eight championships belong to the promotions, not to you. **Territory → Booking sheets** shows which feuds, title chases and pushes are gathering momentum.
+**Dockside**, **Pulse Underground**, **North Crown** and **Grand Union** are rival promotions with their own crowds, budgets and ideas about wrestling. Their bookers control the cards, the winners, the title picture and the long-term programmes. The eight singles championships and four tag team belts belong to the promotions, not to you. **Territory → Booking sheets** shows which feuds, title chases and pushes are gathering momentum.
 
 You manage the wrestlers, not the entire promotion. The six rival managers compete for contracts and card positions, lobby the bookers and can poach an unhappy talent. Promoters remember reliability, money arguments and the matches you actually deliver. Empty weeks and bad deals cost cash.
+
+### TWO'S COMPANY
+
+Any two wrestlers in your stable can form a **tag team**. Every promotion runs a tag division with its own belt and ladder, and the rival managers field teams of their own. Partners build chemistry and trust through the matches they share — and lose it when one keeps taking the fall or the singles careers pull them apart. A tag match is four people in one settlement: the money, heat, injuries, feuds and memories all count, for everyone in it.
 
 ### PEOPLE BEFORE NUMBERS
 
@@ -204,45 +208,48 @@ The 80-wrestler circuit includes technical specialists, brawlers, flyers, vetera
 
 ## THE MAIN EVENT
 
-*The latest issue · v0.9 · 2 December 2026*
+*The latest issue · v1.0 · 2 December 2026*
 
-### THE TERRITORY HAS ITS SAY
+### TWO'S COMPANY
 
-*From the editor: everyone in wrestling has an opinion. At least now you know whose it is.*
+*From the road agent: one wrestler is a booking. Two of them in the same van is a relationship.*
 
-**Ringfax has a new editorial desk.** The circuit's own wrestling teletext service now reports on the stories behind the results. Six regular journalists cover the week's biggest developments, regional shows, rising talent, title rivalries and the arguments that follow a match. News selection is driven by recorded events in your career, rather than a random headline or another copy of the rankings.
+**Tag team wrestling arrives.** Pair any two wrestlers in your stable under **Roster → Tag teams** and give the team a name. A partnership has its own chemistry, and each partner keeps their own trust in the other and their own commitment to the team. None of it is a number you set: it grows or sours from the matches they work together, who keeps taking the fall, who saves whom, and what happens in the singles part of their careers.
 
-**Four promotions, four different stories.** Page 104 visits the local circuit, page 105 looks at rival stables, and the title columns rotate their coverage across promotions and divisions. On the Grapevine, explicitly published backstage rumours are marked as hearsay; private agency plans and unsigned offers are not presented as public news.
+**Four promotions, four tag divisions.** Dockside, Pulse Underground, North Crown and Grand Union each have a tag team championship and a ladder in **Territory → Tag divisions**. Dockside and Pulse award their first belts; North Crown and Grand Union crown their first champions in a four-team tournament, and a team you manage can earn a seed. The ladders rank results, not how often a team works: beat a team above you and you climb quickly.
 
-### THE READERS WRITE BACK
+**The other managers want gold too.** Rival managers form their own teams from their stables, decide who starts and who finishes, and handle their own partnerships in character. Some of them don't mind a cheap shot from the apron.
 
-**Eight familiar names.** Ringfax's regular readers develop loyalties and remember their favourites. The traditionalists, technicians, spectacle fans and contrarians interpret the same matches differently. Letters can provoke replies in later editions, and the argument doesn't have to end when the show does.
+### FOUR IN THE RING
 
-**Everyone's a pundit.** Confirmed player singles bookings now attract reader predictions. Page 504 carries the fan polls; page 503 tracks the prediction league. Readers score points for correctly anticipating the recorded winner, not the planned finish. No-contest or otherwise void fixtures do not count.
+**The same office, twice the people.** Tag offers come through **Bookings → Offers** and can be negotiated like any other booking. A tag match pays the team a little less than two singles fees, and all four wrestlers are reserved for the date. In the team meeting, choose who starts, how often they tag and who goes for the finish; partners can object, and you can overrule them at a price. The pre-match face-off is a four-handed promo where a partner can jump in.
 
-### FROM THE ARCHIVE
+**Live on BETA-VISION.** Watch both teams on the animated broadcast: the legal wrestlers in the ring, their partners on the apron. Call for a tag from ringside, or leave the partners to manage it themselves. Hot tags, partner saves, double-teams and a referee who misses things are all part of the match — and a partner who has fallen out with the other may simply turn away from the hand.
 
-**Old news stays old news.** Ringfax saves selected published articles at the end of each week. The headline, review and letters archives retain up to 32 weekly editions — two seasons of coverage — without rewriting the past using today's career state. Existing saves begin collecting editions as you play.
+**After the bell.** Protect the partner who took the fall, blame them in front of everyone, jump the other team or walk away. The crowd sees all of it, and so does the partner.
+
+**Everything counts.** A tag result passes through the same settlement as a singles match: money, reputation, promoter trust, heat, morale, fatigue, injuries, feuds, memories and the career records. Singles life comes back the other way. Grievances can build into a crisis, a team can split, and old partners can be talked into a reunion.
+
+### THE RECORD BOOK
+
+**Making History.** Every wrestler now has a permanent career record, milestones, a timeline of the stables they have worked for and head-to-head records against their rivals. Each championship keeps its full lineage of reigns — tag belts included. At the end of each season Ringfax hands out the **season awards**, the **Hall of Fame** considers the careers that deserve a place, and the **record book** keeps the all-time marks.
 
 | Page | On air |
 | --- | --- |
-| 100 | Main index |
-| 101–105 | Headlines, circuit news, Grapevine, regional reports and rival stables |
-| 200–201 | After the Bell and the critics |
-| 300–302 | Ones to Watch, The Long View and Title Talk |
-| 500–504 | Fanzone, letters, debate, prediction league and fan polls |
-| 506–509 | Headline, review and letter archives; Then and Now |
-| 777 | Ringfax quiz |
+| 303 | The tag team beat: champions, tournaments, results, new teams and splits |
+| 510–512 | Season awards, Hall of Fame and the record book |
 
-**The original teletext lives on.** The 40-column, 25-row screen keeps its bold colours and block lettering. The coloured Fastext shortcuts change with the section, F1–F4 follow those shortcuts, and Escape returns to the index. Archives hold their pages by default, with first/last controls for navigating longer histories.
+**The readers are watching your teams.** Ringfax's regulars publish predictions for your signed tag matches on page 504, follow their favourite wrestlers through tag bouts and write in about your tag nights. Wrestler profiles show tag teams, belts and past partnerships.
 
 ### FROM THE ACCESSIBILITY DESK
 
-The [Switch Edition](https://southernadd-cmyk.github.io/wrestler/switch/) includes the new editorial, fan and archive pages in its accessible directory. It retains its separate saves. Dedicated switch-user playtesting and live mobile checks of the new archive controls remain outstanding.
+The [Switch Edition](https://southernadd-cmyk.github.io/wrestler/switch/) carries the full tag flow: forming and reviewing teams, tag offers and negotiation, the team meeting, the face-off, the match with tag calls and ringside instructions, the result and the after-bell scene. Speech names every wrestler in the ring and on the apron. Dedicated switch-user playtesting of the four-wrestler match remains outstanding.
 
 ### FROM THE TESTING DESK
 
-The final fixed-seed integration run completed 49 weekly settlements, including three full seasons and a post-load week, with 159 sampled player match results and 132 scored predictions per reader. Three season-end JSON round trips and the 32-edition archive cap were checked. The targeted regression suites passed in 11 seconds; simulated match results do not replace human playtesting. [Development review](docs/ringfax-v0.9-review.md) · [Final integration](https://github.com/southernadd-cmyk/wrestler/pull/906) · [CI results](https://github.com/southernadd-cmyk/wrestler/actions/runs/46884378344)
+**Your career carries on.** Existing saves load as normal. The tag scene arrives in the following week: rival teams form, the belts find holders and the launch tournaments begin. Your results and history are unchanged.
+
+The tag division was built behind a switch and tested in a separate preview before going live. Eighteen tag suites check four-wrestler settlement, save and reload, match replays, relationships and the Ringfax pages. A three-season balance audit monitors team survival, opponent variety, title vacancies and earnings per contract slot. Seeded singles careers were confirmed unchanged while the switch was off. Simulated careers do not replace human playtesting. [Integration plan](docs/tag-teams-integration-plan.md) · [Balance and Ringfax](https://github.com/southernadd-cmyk/wrestler/pull/917)
 
 <p align="center"><img src="docs/readme/three-stars.svg" alt="" width="100%"></p>
 <p align="center"><img src="docs/readme/07-archive.svg" alt="BACK ISSUES — THE OFFICE NEWSLETTER ARCHIVE" width="100%"></p>
@@ -253,6 +260,7 @@ The final fixed-seed integration run completed 49 weekly settlements, including 
 
 | Edition | Main story |
 | --- | --- |
+| **v0.9** · 2 Dec 2026 | **The Territory Has Its Say** — Ringfax's editorial desk, reader allegiances, letters, predictions and the archive. [Release guide](docs/v0.9-release.md). |
 | **v0.85** · 2 Dec 2026 | **Behind Closed Doors** — backstage politics, mentoring, mediation, professional trust and the Locker Room. [Release guide](docs/v0.85-release.md). |
 | **v0.8** · 29 Nov 2026 | **Live from Ringside** — BETA-VISION, animated matches, entrance music, live incidents and compulsory post-bell decisions. [Release guide](docs/v0.8-release.md). |
 | **v0.7** · 27 Nov 2026 | **The Words Before the Bell** — expanded promo formats, individual dialogue, shared psychology and deeper match planning. [Release guide](docs/v0.7-release.md). |

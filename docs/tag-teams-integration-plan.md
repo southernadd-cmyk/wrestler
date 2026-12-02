@@ -66,6 +66,7 @@ Rules for every change:
 
 | Step | State |
 | --- | --- |
+| Version 1 | Tag teams switched on in the live game: `assets/js/features.js` sets the flag on the desktop and Switch pages. Saves from before version 1 receive the tag world at their next week (`tests/tag-live-switch.test.cjs`). The Render preview keeps its own save namespace. |
 | Feature switch | Done. Tag modules register only when `window.OfficeFeatures.tagTeams` is set; only the Render build sets it. `tools/compare-careers.cjs` shows three seeded long careers byte-identical to main with the switch off. |
 | Phase A: shared contract and history | Done for player tag bookings. `isTag`, `participantsOf` and `sideMembers` in `career.js`; tag contracts carry `format`, `sides` and featured `wid`/`rid`; tag results enter `S.history`, `S.seasonResults` and `S.resultIds` once, with `format`, `teamIds`, `members` and `participants`. Readers that used to add the tag ledger on top now skip results already in history. |
 | Phase B: one settlement pipeline | Core done. `tag-bookings.settle` calls `G.applyResult`, so tags use the singles purse, bonus, reputation, trust and blacklist, heat, morale, fatigue, injury-decision and niggle rules per member, a team-pair feud, and all 13 result stages. Territory keeps tags off the singles ladder; ambitions log all four people; relationships also move the partners' bond. `tests/tag-parity.test.cjs` proves each effect fires once and survives reload. |

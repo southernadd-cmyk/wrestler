@@ -22,16 +22,16 @@ run('tests/tag-launch.test.cjs');
 run('tests/tag-rivals.test.cjs');
 run('tests/tag-balance.test.cjs');
 run('tests/tag-ringfax.test.cjs');
+run('tests/tag-live-switch.test.cjs');
 run('tests/save-integrity.test.cjs');
 const out=path.join(root,'tagteams-preview');
 fs.rmSync(out,{recursive:true,force:true});fs.mkdirSync(out);
 for(const p of ['index.html','favicon.ico','assets','switch','ring-animation-lab.html','beta-vision-preview.html','tools']){
  if(fs.existsSync(path.join(root,p)))fs.cpSync(path.join(root,p),path.join(out,p),{recursive:true});
 }
-// The repository's entry pages are the live pages: tag modules are loaded but
-// switched off. Only this packaged copy opts in, gets its own save namespace and
-// title, and loads the browser-only tag screens. Tag matches play on BETA-VISION,
-// which loads its own renderer inside its isolated frame.
+// The live pages run tag teams from version 1. This packaged copy keeps its own
+// save namespace and title, so test careers never touch a player's live save.
+// Tag matches play on BETA-VISION, which loads its own renderer inside its isolated frame.
 function inject(p,edits){
  const file=path.join(out,p);let html=fs.readFileSync(file,'utf8');
  for(const [anchor,add,where] of edits){
@@ -44,9 +44,7 @@ const nl=fs.readFileSync(path.join(out,'index.html'),'utf8').includes('\r\n')?'\
 const lines=xs=>xs.map(x=>x+nl).join('');
 inject('index.html',[
  // The preview flag must run before the deferred tag modules check it.
- ['<title>The Office — Wrestling Management</title>',nl+lines(['<meta name="robots" content="noindex,nofollow">','<script src="assets/js/tagteams-preview.js"></script>']).trimEnd(),'after'],
- ['</head>',lines(['<link rel="stylesheet" href="assets/css/tag-teams.css">','<link rel="stylesheet" href="assets/css/tag-match.css">']),'before'],
- ['<script src="assets/js/ui.js',lines(['tag-match-ui.js','tag-circuit-ui.js','tag-teams-ui.js'].map(f=>'<script src="assets/js/'+f+'" defer></script>')),'before']
+ ['<title>The Office — Wrestling Management</title>',nl+lines(['<meta name="robots" content="noindex,nofollow">','<script src="assets/js/tagteams-preview.js"></script>']).trimEnd(),'after']
 ]);
 inject('switch/index.html',[["<script>window.OfficeCareerEdition='switch';</script>",nl+'<script src="assets/js/tagteams-preview.js"></script>','after']]);
 for(const [p,need] of [['index.html',['tagteams-preview.js','tag-teams-ui.js','tag-match-ui.js','noindex']],['switch/index.html',['tagteams-preview.js']]]){
