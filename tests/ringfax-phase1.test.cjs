@@ -137,7 +137,7 @@ assert.equal(s.seed,seed,'Ringfax cannot consume the main career RNG');
  assert.deepEqual(RF.editorialDesk(fixture),desk,'reopening Ringfax does not reroll editorial selection');
  assert.equal(JSON.stringify(fixture),before,'editorial shortlist is read-only');
  assert.ok(RF.build(fixture)[101].lines.some(row=>row.text.includes('NEW CHAMPION')));
- fixture.week=4;
+ fixture.week=5;
  assert.equal(RF.editorialDesk(fixture).lead,null,'expired results do not become fresh headlines');
  assert.ok(RF.build(fixture)[101].lines.some(row=>row.text.includes('NO NEW VERIFIED HEADLINE')));
 }
