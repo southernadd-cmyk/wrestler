@@ -114,7 +114,7 @@ assert.equal(JSON.stringify(weekTwo),weekTwoBefore,'week two editorial cannot ch
   const before=JSON.stringify(sample),coverage=R.circuitCoverage(sample),pages=R.build(sample);
   assert.equal(coverage.reports.length,venues.length);
   focused.add(coverage.focus.pid);
-  assert.deepEqual(coverage.focus.titles.map(t=>t.div),Array.from(divisions));
+  assert.deepEqual(Array.from(coverage.focus.titles,t=>t.div),Array.from(divisions));
   for(const race of coverage.focus.titles)
    assert.equal(race.holder,sample.territory.titles[coverage.focus.pid][race.div].holder);
   assert.ok(pages[302].lines.some(l=>l.text.includes('WOMENS TITLE')));
