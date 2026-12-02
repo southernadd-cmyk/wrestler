@@ -1,8 +1,8 @@
 <p align="center">
-  <img src="docs/readme/masthead.svg" alt="THE OFFICE — a vintage British wrestling newsletter, issue v0.85" width="100%">
+  <img src="docs/readme/masthead.svg" alt="THE OFFICE — a vintage British wrestling newsletter, issue v0.9" width="100%">
 </p>
 
-<p align="center"><strong>ISSUE v0.85</strong> &nbsp; • &nbsp; 2 DECEMBER 2026 &nbsp; • &nbsp; BEHIND CLOSED DOORS</p>
+<p align="center"><strong>ISSUE v0.9</strong> &nbsp; • &nbsp; 2 DECEMBER 2026 &nbsp; • &nbsp; THE TERRITORY HAS ITS SAY</p>
 
 <p align="center"><strong>THE MATCHES ARE SCRIPTED. THE PEOPLE AREN'T.</strong></p>
 
@@ -204,37 +204,45 @@ The 80-wrestler circuit includes technical specialists, brawlers, flyers, vetera
 
 ## THE MAIN EVENT
 
-*The latest issue · v0.85 · 2 December 2026*
+*The latest issue · v0.9 · 2 December 2026*
 
-### BEHIND CLOSED DOORS
+### THE TERRITORY HAS ITS SAY
 
-*From the road agent: getting five wrestlers into a van is easy. Getting them to agree who sits in the front is another matter.*
+*From the editor: everyone in wrestling has an opinion. At least now you know whose it is.*
 
-**Introducing backstage politics.** The people on your payroll now have their own opinions of one another. Friendship, professional respect, trust, resentment and jealousy develop separately, and feelings need not be mutual. Two wrestlers who cannot stand each other can still put on a fine match; close friends can fall out over who gets the main event.
+**Ringfax has a new editorial desk.** The circuit's own wrestling teletext service now reports on the stories behind the results. Six regular journalists cover the week's biggest developments, regional shows, rising talent, title rivalries and the arguments that follow a match. News selection is driven by recorded events in your career, rather than a random headline or another copy of the rankings.
 
-**Everyone wants something.** Booking opportunities, pay, shared journeys, successful ringside work and arguments over promo credit can shape the dressing room. Cliques and trusted voices emerge from actual relationships rather than assigned factions. Experienced colleagues may offer to mentor another wrestler; joint training and separate travel arrangements give you practical ways to manage your stable.
+**Four promotions, four different stories.** Page 104 visits the local circuit, page 105 looks at rival stables, and the title columns rotate their coverage across promotions and divisions. On the Grapevine, explicitly published backstage rumours are marked as hearsay; private agency plans and unsigned offers are not presented as public news.
 
-### DENNIS HAS A WORD
+### THE READERS WRITE BACK
 
-**Not every argument needs a fine.** Hear both sides of a disagreement, sit the wrestlers down together, offer a small bonus or ask a trusted colleague to mediate. Some rows ease on their own; others linger or escalate. Rumours can spread through the locker room, but a second-hand account is not proof. Unhappy wrestlers may eventually consider leaving, and rival managers can take advantage of unrest.
+**Eight familiar names.** Ringfax's regular readers develop loyalties and remember their favourites. The traditionalists, technicians, spectacle fans and contrarians interpret the same matches differently. Letters can provoke replies in later editions, and the argument doesn't have to end when the show does.
 
-**A new Locker Room screen.** Open **Roster → Locker room** for Dennis's assessment of your stable: recent disputes, working relationships, emerging groups, active training and travel agreements, reported rumours and decisions that need your attention. His impressions come from recorded events; he doesn't know every private conversation.
+**Everyone's a pundit.** Confirmed player singles bookings now attract reader predictions. Page 504 carries the fan polls; page 503 tracks the prediction league. Readers score points for correctly anticipating the recorded winner, not the planned finish. No-contest or otherwise void fixtures do not count.
 
-**The other stables have politics too.** Rival agencies remember shared shows, develop professional relationships and react to sustained differences in billing. Their managers may lobby for overlooked talent or pursue an unsettled wrestler. What happens outside the ring can change what you have to deal with inside it.
+### FROM THE ARCHIVE
 
-### FROM THE MATCH DESK
+**Old news stays old news.** Ringfax saves selected published articles at the end of each week. The headline, review and letters archives retain up to 32 weekly editions — two seasons of coverage — without rewriting the past using today's career state. Existing saves begin collecting editions as you play.
 
-**Earn the stars.** Match ratings have been recalibrated so strong performances stand out and exceptional ratings are harder to earn. Professional trust can influence the initial negotiations in Dennis's room, but friendship alone does not buy a better rating or guarantee a cooperative match. [Rating calibration](https://github.com/southernadd-cmyk/wrestler/pull/873)
+| Page | On air |
+| --- | --- |
+| 100 | Main index |
+| 101–105 | Headlines, circuit news, Grapevine, regional reports and rival stables |
+| 200–201 | After the Bell and the critics |
+| 300–302 | Ones to Watch, The Long View and Title Talk |
+| 500–504 | Fanzone, letters, debate, prediction league and fan polls |
+| 506–509 | Headline, review and letter archives; Then and Now |
+| 777 | Ringfax quiz |
 
-**BETA-VISION remains on the air.** The animated match presentation introduced in v0.8 remains the regular edition's default. [Last issue: Live from Ringside](docs/v0.8-release.md).
+**The original teletext lives on.** The 40-column, 25-row screen keeps its bold colours and block lettering. The coloured Fastext shortcuts change with the section, F1–F4 follow those shortcuts, and Escape returns to the index. Archives hold their pages by default, with first/last controls for navigating longer histories.
 
 ### FROM THE ACCESSIBILITY DESK
 
-The [Switch Edition](https://southernadd-cmyk.github.io/wrestler/switch/) remains available with its own accessible interface and saves. The new politics systems use the shared career engine; dedicated switch-user playtesting of the update remains outstanding.
+The [Switch Edition](https://southernadd-cmyk.github.io/wrestler/switch/) includes the new editorial, fan and archive pages in its accessible directory. It retains its separate saves. Dedicated switch-user playtesting and live mobile checks of the new archive controls remain outstanding.
 
 ### FROM THE TESTING DESK
 
-Four fixed-seed careers completed 256 simulated weeks with 780 sampled player match results, producing 31 internal disputes, 19 rumour reports and eight mentoring proposals, without recorded integrity or system errors. Regression tests and focused desktop and mobile Locker Room browser checks passed. These simulations do not replace human playtesting. [Development review](docs/backstage-politics-final-review.md) · [Final integration](https://github.com/southernadd-cmyk/wrestler/pull/893)
+The final fixed-seed integration run completed 49 weekly settlements, including three full seasons and a post-load week, with 159 sampled player match results and 132 scored predictions per reader. Three season-end JSON round trips and the 32-edition archive cap were checked. The targeted regression suites passed in 11 seconds; simulated match results do not replace human playtesting. [Development review](docs/ringfax-v0.9-review.md) · [Final integration](https://github.com/southernadd-cmyk/wrestler/pull/906) · [CI results](https://github.com/southernadd-cmyk/wrestler/actions/runs/46884378344)
 
 <p align="center"><img src="docs/readme/three-stars.svg" alt="" width="100%"></p>
 <p align="center"><img src="docs/readme/07-archive.svg" alt="BACK ISSUES — THE OFFICE NEWSLETTER ARCHIVE" width="100%"></p>
@@ -245,7 +253,7 @@ Four fixed-seed careers completed 256 simulated weeks with 780 sampled player ma
 
 | Edition | Main story |
 | --- | --- |
-| **v0.85** · 2 Dec 2026 | **Behind Closed Doors** — backstage politics, mentoring, mediation, professional trust and the Locker Room. [Main Event](#the-main-event). |
+| **v0.85** · 2 Dec 2026 | **Behind Closed Doors** — backstage politics, mentoring, mediation, professional trust and the Locker Room. [Release guide](docs/v0.85-release.md). |
 | **v0.8** · 29 Nov 2026 | **Live from Ringside** — BETA-VISION, animated matches, entrance music, live incidents and compulsory post-bell decisions. [Release guide](docs/v0.8-release.md). |
 | **v0.7** · 27 Nov 2026 | **The Words Before the Bell** — expanded promo formats, individual dialogue, shared psychology and deeper match planning. [Release guide](docs/v0.7-release.md). |
 | **v0.65** · 23 Nov 2026 | **The Territory Talks Back** — match structures, better ringside decisions, career depth and Ringfax. [Release guide](docs/v0.65-release.md). |
