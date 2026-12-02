@@ -96,7 +96,17 @@ console.log('PASS six full bouts: seeded save/resume, legal action provenance, f
  assert.ok(![...circuit.bill.flatMap(m=>[m.a.id,m.b.id]),...circuit.tags.flatMap(m=>m.participants)].some(id=>c.participants.includes(id)),'all four reserved from AI singles and tags');
  reach(G,c.week);assert.equal(B.pending(G.S).length,1);
  const unchanged=JSON.stringify(G.S);assert.throws(()=>G.endWeek(),/tag matches/);assert.equal(JSON.stringify(G.S),unchanged,'unfinished tags block charges and time advancement');
- let live=B.start(G.S,c.id);r.OfficeTagMatch.next(live);G.save();G.load();live=B.start(G.S,c.id);run(r,live);
+ const P=B.planFor(G.S,c.id);
+ assert.ok(P.entrances.length===2,'both team members have an authored idea');
+ const agreed=B.plan(G.S,c.id,{game:P.base.game,starter:c.aMembers[0],entranceIdea:true},{insist:true});
+ assert.ok(agreed.plan.entranceIdea);
+ let live=B.start(G.S,c.id);
+ assert.equal(live.M.o.sheet.flags.entranceStunt.side,'w');
+ const signed=live.M.o.sheet.flags.entranceStunt.line;
+ assert.ok(signed);
+ r.OfficeTagMatch.next(live);G.save();G.load();live=B.start(G.S,c.id);
+ assert.equal(live.M.o.sheet.flags.entranceStunt.line,signed,'approved entrance is not rerolled');
+ run(r,live);
  const cash=G.S.cash,stats=Object.fromEntries(c.participants.map(id=>[id,r.OfficeTagCircuit.worker(G.S,id).matches||0]));
  const out=G.atomicSettlement(()=>B.settle(G.S,c.id));assert.equal(G.S.cash,cash+out.result.purse);
  for(const id of c.participants){assert.equal(r.OfficeTagCircuit.worker(G.S,id).matches,stats[id]+1);assert.ok(out.result.condition[id]);}
