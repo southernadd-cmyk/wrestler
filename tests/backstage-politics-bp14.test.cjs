@@ -5,6 +5,7 @@ const assert=require('node:assert/strict');
 const {run}=require('../tools/backstage-politics-career-audit.cjs');
 const rows=[13,27,41,91].map(seed=>run(seed,64));
 console.log('BP14A REFERENCE '+JSON.stringify({weeks:256,matches:872,decisions:{bond_score:36,bond_friends:36,bond_vouch:10,bond_grudge:1},rumourReports:1,mentorWeeks:0,professionalPairWeeks:0,aiCases:57,peakPoliticsBytes:221142}));
+console.log('BP14B REFERENCE '+JSON.stringify({weeks:256,matches:841,decisions:{bond_score:40,bond_friends:15,bond_vouch:11},rumourReports:0,mentorWeeks:0,professionalPairWeeks:1416,aiCases:85}));
 for(const r of rows){
  console.log('BP14 CAREER '+JSON.stringify(r));
  assert.deepEqual(r.problems,[],'career integrity seed '+r.seed);

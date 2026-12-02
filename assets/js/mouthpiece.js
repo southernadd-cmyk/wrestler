@@ -37,6 +37,7 @@
     // The promo's heat went to the wrestler (story.js); half of it was somebody else's work.
     const share=Math.floor(Math.max(0,Math.round((q-35)/14))/2);if(share){w.heat=clamp(w.heat-share);out.push({text:`Some of the credit for that promo goes to ${x.short}: ${w.short}’s heat −${share}.`,tone:0});}
     root.OfficeBonds?.shift?.(w.id,x.id,good?8:3,'mouthpiece',x.short+' spoke for '+w.short+' at the microphone.',c.id+':mouth');
+    if(w.ego>=72&&share>0)root.OfficeBonds?.shift?.(w.id,x.id,-4,'credit_conflict',w.short+' resented sharing promo credit with '+x.short+'.',c.id+':mouth-credit');
     if(w.ego>=72){w.morale=clamp(w.morale-3);out.push({text:`${w.short} did not enjoy being spoken for (morale −3). ${x.short} did the talking${good?', and did it well':''}.`,tone:-1});}
     else{w.morale=clamp(w.morale+1);out.push({text:`${x.short} spoke for ${w.short}${good?' and the room loved it':''}. Bond +${good?8:3}.`,tone:1});}
     if(q>=70){x.heat=clamp(x.heat+2);out.push({text:`People noticed ${x.short} on the microphone: heat +2.`,tone:1});}
