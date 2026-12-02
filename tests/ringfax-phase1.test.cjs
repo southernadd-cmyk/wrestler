@@ -33,6 +33,14 @@ for(const [page,title] of Object.entries(editorialTitles)){
  assert.equal(edition[page].title,title,'page '+page+' is an editorial feature');
  assert.ok(edition[page].lines.some(row=>row.text.trim()),'page '+page+' is substantive');
 }
+// RF7: regular bylines and contrasting editorial lenses.
+const staff=R.journalists();
+assert.equal(staff.length,6);
+assert.equal(new Set(staff.map(j=>j.name)).size,6);
+assert.equal(new Set(staff.map(j=>j.bias)).size,6);
+for(const [p,name] of [[101,'ELEANOR WARD'],[103,'MICK HARGREAVES'],[104,'JO PRICE'],[201,'MARTIN VALE'],[300,'RUTH ELLIS'],[301,'LEAH MORGAN']]){
+ assert.ok(edition[p].lines.some(l=>l.text.includes(name)),'recurring byline on page '+p);
+}
 const fullEdition=Object.values(edition).filter(p=>p.number!==777).flatMap(p=>p.lines)
  .map(r=>r.text.trim()).join('\n');
 for(const duplicate of [
@@ -277,6 +285,19 @@ assert.ok(h,'the fixture must be a genuinely settled career result');
  R.press('go',100,s);
 }
 
+{
+ const controversial={...h,finish:'win_dirty',outcome:'booked',stars:4,crowd:85};
+ assert.match(R.criticOpinion(controversial,'critic'),/disappointed/);
+ assert.match(R.criticOpinion(controversial,'counter'),/reaction/);
+ const quiet={...h,finish:'win_clean',outcome:'booked',stars:4,crowd:20};
+ assert.match(R.criticOpinion(quiet,'critic'),/deserves credit/);
+ assert.match(R.criticOpinion(quiet,'counter'),/quiet crowd/);
+ assert.equal(R.criticOpinion({...quiet,notes:['private'],contractHonoured:false},'critic'),R.criticOpinion(quiet,'critic'));
+ const saved=JSON.stringify(s);
+ const column=R.build(s)[201];
+ assert.ok(column.lines.some(l=>l.text.includes('LEAH MORGAN / COUNTER-ARGUMENT')));
+ assert.equal(JSON.stringify(s),saved,'editorial opinions do not change the game');
+}
 const prior=JSON.stringify(s),postSeed=s.seed;
 const expected=JSON.stringify(R.voices(h,3));
 assert.equal(JSON.stringify(R.voices(h,3)),expected,'fan voices are deterministic');
