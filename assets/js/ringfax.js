@@ -488,30 +488,69 @@
   }
   s.ringfaxFans.lastWeek=now;
  }
+ // RF4: report only what a spectator could know. The planned winner,
+ // contract compliance, private morale and backstage receipts are not inputs.
+ function fanMatchFacts(h){
+  const settled=!!h?.finish&&['booked','dq','nc','double'].includes(h.outcome);
+  const out=settled?root.OfficeOutcome?.interpret(h,{actualOutcome:h.outcome}):null;
+  const story=h?.after?.story;
+  const publicAngle=story?.v===1&&story.cid===h.cid&&['attack','scuffle','dispute','respect','resolved','challenge','care'].includes(story.kind)?story.kind:null;
+  const winner=out?.winner==='w'?h.name:out?.winner==='f'?h.foe:null;
+  const loser=out?.winner==='w'?h.foe:out?.winner==='f'?h.name:null;
+  const finish=out?.noContest?'nc':out?.disqualification?'dq':
+   out?.actualOutcome==='booked'&&h.finish==='win_dirty'?'dirty':
+   out?.actualOutcome==='booked'&&['win_clean','lose_clean'].includes(h.finish)?'clean':null;
+  return {winner,loser,finish,angle:publicAngle,title:!!h?.title,
+   high:Number.isFinite(h?.stars)&&h.stars>=3.5,low:Number.isFinite(h?.stars)&&h.stars<2.5,
+   hot:Number.isFinite(h?.crowd)&&h.crowd>=70,cold:Number.isFinite(h?.crowd)&&h.crowd<35};
+ }
+ function fanReaction(h,kind,f,profile){
+  const pick=(key,options)=>options[hash(h.cid+'|'+kind+'|'+key)%options.length];
+  const controversial=['dq','dirty','nc'].includes(f.finish);
+  if(f.angle==='attack'||f.angle==='scuffle'||f.angle==='dispute'){
+   if(kind==='heel'||kind==='spectacle')return pick('row',['That row after the bell has me wanting more.','The argument after the bell is the real story.']);
+   if(kind==='traditional'||kind==='technical')return 'The post-match row spoiled the wrestling for me.';
+   if(kind==='business')return 'I paid for wrestling, not a row after the bell.';
+  }
+  if(f.angle==='respect'||f.angle==='resolved'){
+   if(kind==='traditional'||kind==='local')return 'Good to see some respect after the bell.';
+   if(kind==='heel')return 'All that respect? I would rather see a rivalry.';
+  }
+  if(f.angle==='challenge'&&['underdog','spectacle','contrarian'].includes(kind))return 'That rematch talk has my attention. Make it happen.';
+  if(f.angle==='care'&&['traditional','local','business'].includes(kind))return 'Let the injured wrestler recover before another bout.';
+  if(controversial){
+   if(kind==='traditional')return f.finish==='nc'?'No contest? We deserved a proper result.':f.finish==='dq'?'A DQ is no substitute for a proper finish.':'Winning dirty is not my idea of wrestling.';
+   if(kind==='technical')return 'I wanted the wrestling to decide that one.';
+   if(kind==='heel')return f.finish==='nc'?'No result and still plenty of drama. I loved it.':'Give me a villain who gets everyone arguing.';
+   if(kind==='business')return f.hot?'The crowd was loud, but was that finish worth the ticket?':'That ending would make me think twice about another ticket.';
+   if(kind==='contrarian')return f.finish==='nc'?'No contest does not mean the match was worthless.':'An unpopular finish can still make a good story.';
+   if(kind==='spectacle')return f.hot?'What a reaction to that ending!':'Drama is fine, but give me a louder crowd next time.';
+  }
+  if(f.title&&f.winner&&['traditional','underdog','contrarian'].includes(kind))return pick('title',['That title bout made me take '+f.winner+' seriously.',f.winner+' won the title bout. Who is next?']);
+  if(profile?.favourite&&(h.wid===profile.favourite||h.rid===profile.favourite)&&h.format!=='tag'){
+   const favourite=h.wid===profile.favourite?h.name:h.foe;
+   if(f.loser===favourite)return 'I have been following '+favourite+'. One defeat changes nothing.';
+   return 'I have been following '+favourite+'. I want to see more.';
+  }
+  switch(kind){
+   case 'traditional':return f.finish==='clean'?'A proper result. More wrestling like that, please.':pick('trad',['Give me a contest I can believe in.','The result should matter more than the hype.']);
+   case 'technical':return f.high?pick('techgood',['That is the kind of ring work I come for.','I would watch those two wrestle again.']):f.low?'The wrestling did not do enough for me.':'I care about the work between the bells, not the poster.';
+   case 'spectacle':return f.hot?'The noise in that room was worth the ticket.':f.cold?'Where was the crowd? Give us a big moment.':'I want one moment worth remembering.';
+   case 'underdog':return f.loser?'I want to see '+f.loser+' get another chance.':'One bout should not define a wrestler.';
+   case 'local':return profile?.home===h.pid?'Our hall deserves more nights like this.':'Bring them to our hall and let us judge.';
+   case 'heel':return 'Give me someone worth booing, not polite handshakes.';
+   case 'business':return f.hot?'A crowd like that should come back next week.':f.cold?'A quiet room is not good for ticket sales.':'Fans spend real money. Earn the next ticket.';
+   default:return f.high&&f.cold?'Good wrestling, quiet crowd. Which matters more?':f.low&&f.hot?'Not a classic, but listen to that crowd!':pick('contra',['I am not convinced by the usual verdict.','Not everyone needs to agree about that match.']);
+  }
+ }
  function voices(h,count=3,s=null){
   if(!h)return [];
-  const rotation=hash(h.cid+'|fan')%HANDLES.length,out=[];
-  for(let i=0;i<count;i++){
+  const rotation=hash(h.cid+'|fan')%HANDLES.length,out=[],facts=fanMatchFacts(h);
+  const profiles=s?fanProfiles(s):[];
+  for(let i=0;i<Math.min(count,HANDLES.length);i++){
    const [name,kind]=HANDLES[(rotation+i*3)%HANDLES.length];
-   const profile=s?fanProfiles(s).find(f=>f.name===name):null;
-   let quote;
-   const high=Number.isFinite(h.stars)&&h.stars>=3.5;
-   const low=Number.isFinite(h.stars)&&h.stars<2.5;
-   switch(kind){
-    case 'traditional':quote=high?'A match worth talking about. That is what the sport needs.':low?'Not a classic in my book. Give us something to believe in.':'There is a story here. I want to see where it goes.';break;
-    case 'technical':quote=high?'The rating looks fair to me. I would watch a rematch.':low?'The rating speaks for itself. There is room to improve.':'I care about the work between the bells, not the poster.';break;
-    case 'spectacle':quote=high?'That gave us something to talk about. More of that, please.':low?'I wanted a night to remember. Next time, perhaps.':'Give me a moment worth remembering and I am happy.';break;
-    case 'underdog':quote=high?'I love seeing a good performance get recognised.':low?'One disappointing result should not end a career.':'A wrestler can recover from a poor week. I will keep watching.';break;
-    case 'local':quote=profile?.home===h.pid?'Our lot put on a show. I will be back at the next one.':'I would like to see them in our hall before I judge.';break;
-    case 'heel':quote=high?'Give me a villain worth booing, not another polite handshake.':'The crowd needs someone to get under its skin.';break;
-    case 'business':quote=high?'That kind of rating should help sell the next card.':low?'Would that performance bring you back next week?':'Fans spend real money. The next show needs to deliver.';break;
-    default:quote=high?'Everyone loves this one? Let us see the follow-up.':low?'I am not writing anyone off on one match.':'Not everyone needs to agree about that match.';
-   }
-   if(profile?.favourite&&(h.wid===profile.favourite||h.rid===profile.favourite)&&h.format!=='tag'){
-    const favourite=h.wid===profile.favourite?h.name:h.foe;
-    quote=low?'Still behind '+favourite+'. One bad night will not change that.':
-     'I have been following '+favourite+'. I want to see more.';
-   }
+   const profile=profiles.find(f=>f.name===name);
+   const quote=fanReaction(h,kind,facts,profile);
    out.push({id:'fan:'+h.cid+':'+name,name,kind,quote,sourceId:h.cid});
   }
   return out;
@@ -705,7 +744,7 @@
    paragraphs(a,lead.at===edition.now?'THE BELL HAS RUNG':'LAST WEEK IN THE RING','cyan');
    paragraphs(a,h.name+' met '+h.foe+' at '+(h.promoter||promotionName(h.pid)||'the circuit')+'.');
    a.push(item(''));
-   if(h.outcome==='dq'||h.outcome==='nc')
+   if(['dq','nc','dirty'].includes(fanMatchFacts(h).finish))
     paragraphs(a,'A controversial ending has given the fans something to argue about.','yellow');
    else if(Number.isFinite(h.stars)&&h.stars>=3.5)
     paragraphs(a,identity.stable+' has given fans something to discuss. The next booking carries new expectations.','green');
@@ -884,10 +923,12 @@
   if(h){
    paragraphs(a,'REVIEW: '+h.name+' v '+h.foe,'yellow');
    a.push(item(''));
-   const tone=Number.isFinite(h.stars)&&h.stars>=3.5?
-    'The performance gave fans a reason to ask about a return match.':
-    Number.isFinite(h.stars)&&h.stars<2.5?
-    'Not every night clicks. The next booking is where a wrestler answers critics.':
+   const facts=fanMatchFacts(h);
+   const tone=['dq','dirty','nc'].includes(facts.finish)?
+    'The ending is the argument. Good wrestling does not guarantee a popular result.':
+    facts.high&&facts.cold?'Fine wrestling, but a quiet room. The two verdicts need not agree.':
+    facts.low&&facts.hot?'The wrestling was uneven, but the crowd was invested.':
+    facts.hot?'The crowd gave this bout a reason to be remembered.':
     'Plenty to discuss, even if the verdict is unlikely to be unanimous.';
    paragraphs(a,tone);
    a.push(item(''));
@@ -1521,7 +1562,7 @@
    if(n>1){C.sub=(C.sub+1)%n;root.document.dispatchEvent(new root.Event('ringfax-page-rotated'));}
   },8000);
  }
- root.OfficeRingfax={build,circuitDesk,editorialDesk,fanProfiles,prepareFans,advanceFans,screen,view,fit,press,key,voices,quizInfo,
+ root.OfficeRingfax={build,circuitDesk,editorialDesk,fanProfiles,prepareFans,advanceFans,fanMatchFacts,screen,view,fit,press,key,voices,quizInfo,
   get quizQuestions(){return QUIZ_QUESTIONS.map(q=>({...q,a:q.a.slice()}));},
   reset:()=>{C.page=100;C.sub=0;C.entry='';C.hold=false;quizReset();}};
 })(typeof window!=='undefined'?window:globalThis);
