@@ -13,7 +13,7 @@ const ids=src=>[...src.matchAll(/\ba\('([a-z_-]+)','/g)].map(m=>m[1]);
 
 // §7 Settings: Text to Speech, Voice, the game's own options, Auto Scan, Scan Speed, Back.
 const settings=fn('settings');
-assert.deepEqual(ids(settings),['tts','voice','broadcast-length','appearance','auto','speed'],'settings follow the canonical order');
+assert.deepEqual(ids(settings),['tts','voice','broadcast-length','picture','appearance','auto','speed'],'settings follow the canonical order');
 assert.match(settings,/back\(returnTo\)\]/,'Back is last');
 assert.match(settings,/'Text to Speech: '/);assert.match(settings,/'Scan Speed: '/);
 assert.match(settings,/'Auto Scan: '\+\(M\.getSettings\(\)\.autoScan\?'On — One Switch':'Off — Two Switches'\)/,'Auto Scan is labelled by what it means');
