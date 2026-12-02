@@ -310,7 +310,7 @@
   // 5. Close friends in the stable want to look out for each other.
   for(let i=0;i<roster.length;i++)for(let j=i+1;j<roster.length;j++){
    const a=roster[i],c=roster[j];
-   if(score(a.id,c.id)>=50&&!pending.has('bond_friends')&&!b.done['friends:'+pairKey(a.id,c.id)]&&now-(b.lastFriends??-99)>=8&&!(b.trainingPairs||[]).some(k=>k.split('|').some(id=>id===a.id||id===c.id))){
+   if(score(a.id,c.id)>=50&&!pending.has('bond_friends')&&!b.done['friends:'+pairKey(a.id,c.id)]&&now-(b.lastFriends??-99)>=8&&!bpTrainingPairs(s).some(k=>k.split('|').some(id=>id===a.id||id===c.id))){
     b.lastFriends=now;
     b.done['friends:'+pairKey(a.id,c.id)]=1;
     return {from:a.name,subject:a.short+' and '+c.short,kind:'decision',dtype:'bond_friends',args:[a.id,c.id],
@@ -343,7 +343,7 @@
    const at=(m.season-1)*16+m.week;
    if(opt==='accept'){
     const accepted=bpAcceptMentor(s,aid,bid,week(),at);
-    text=accepted?'Both have agreed to four weeks of psychology drills together. Keep the younger wrestler on light or standard psychology training to benefit.':'The offer is no longer suitable. No arrangement has been started.';
+    text=accepted?'Both have agreed to four weeks of psychology drills together. Keep the wrestler receiving mentoring on light or standard psychology training to benefit.':'The offer is no longer suitable. No arrangement has been started.';
    }else text='You leave them on their existing training programmes. No arrangement has been started.';
   }
   else if(m.dtype==='bond_grudge'){
@@ -391,7 +391,8 @@
    else{a.morale=G.clamp((a.morale||50)-2);text=a.short+' shrugs. “Your loss.”';}
   }
   else if(m.dtype==='bond_friends'){
-   if(opt==='yes'){shift(aid,bid,10,'training','Train together on the off days.','train:'+mid);(b.trainingPairs??=[]).push(pairKey(aid,bid));text='They’ve booked the leisure centre for Tuesdays. Lane three.';}
+   if(!G.W(aid)||!G.W(bid)||score(aid,bid)<35||bpTrainingPairs(s).some(k=>k.split('|').some(id=>id===aid||id===bid)))text='The original arrangement is no longer suitable. No new training agreement has been made.';
+   else if(opt==='yes'){shift(aid,bid,10,'training','Train together on the off days.','train:'+mid);(b.trainingPairs??=[]).push(pairKey(aid,bid));text='They’ve booked the leisure centre for Tuesdays. Lane three.';}
    else{for(const x of [a,c])x.morale=G.clamp((x.morale||50)-2);text='They are on their own programmes. They are not happy about it.';}
   }
   m.answer=opt;m.outcome=text;m.read=true;G.save();return text;
@@ -400,7 +401,7 @@
  const end2=G.endWeek;
  G.endWeek=function(...args){
   const out=end2(...args);
-  try{const b=state();if(b?.trainingPairs){b.trainingPairs=[...new Set(b.trainingPairs)].filter(k=>{const [x,y]=k.split('|').map(id=>G.W(id));return x&&y&&score(x.id,y.id)>=35;});for(const k of b.trainingPairs){const [x,y]=k.split('|').map(id=>G.W(id));if(!x.injury&&!y.injury&&!x.program&&!y.program)for(const w of [x,y])w.fatigue=G.clamp((w.fatigue||0)-3);}G.save();}}catch(e){G.reportError('relationships/training',e)}
+  try{const b=state();if(b?.trainingPairs){b.trainingPairs=bpTrainingPairs(G.S);for(const k of b.trainingPairs){const [x,y]=k.split('|').map(id=>G.W(id));if(!x.injury&&!y.injury&&!x.program&&!y.program)for(const w of [x,y])w.fatigue=G.clamp((w.fatigue||0)-3);}G.save();}}catch(e){G.reportError('relationships/training',e)}
   return out;
  };
 
@@ -1157,13 +1158,26 @@
   const p=bpOwn(s.worldV4.agencies,teamId)?.politics,r=bpOwn(p?.cases,id);
   return p?.version===1&&r?.status==='unresolved'&&Number.isInteger(r.last)&&at>=r.last&&at-r.last<=3?Math.min(3,r.level||0):0;
  }
+ // Read-only validation of existing joint-training agreements, also used at
+ // settlement. Legacy overlapping agreements keep the first eligible pair.
+ function bpTrainingPairs(s){
+  const ids=new Set((s?.roster||[]).map(w=>w.id)),used=new Set(),out=[];
+  for(const key of Array.isArray(s?.bonds?.trainingPairs)?s.bonds.trainingPairs:[]){
+   if(typeof key!=='string')continue;
+   const [a,b,...rest]=key.split('|');
+   if(rest.length||!bpKey(a,b)||key!==pairKey(a,b)||!ids.has(a)||!ids.has(b)||used.has(a)||used.has(b)||(bpOwn(s.bonds.pairs,key)?.score||0)<35)continue;
+   out.push(key);used.add(a);used.add(b);
+  }
+  return out;
+ }
  // BP13: manager-facing read model. Only current stable members and actual
  // received messages/arrangements. No hidden AI cases or gossip holder graph.
  function bpLockerBrief(s,at=bpWeek(s)){
   const roster=Array.isArray(s?.roster)?s.roster:[],ids=new Set(roster.map(w=>w.id)),known=id=>ids.has(id);
-  const messages=(s?.inbox||[]).filter(m=>m.kind==='decision'&&!m.answer&&['bond_grudge','bond_retention','bond_mentor','bond_friends','bond_score','bond_vouch'].includes(m.dtype)&&known(m.args?.[0]));
+  const messages=(s?.inbox||[]).filter(m=>m.kind==='decision'&&!m.answer&&['bond_grudge','bond_retention','bond_mentor','bond_friends','bond_score','bond_vouch'].includes(m.dtype)&&known(m.args?.[0])&&(!['bond_grudge','bond_retention','bond_mentor','bond_friends'].includes(m.dtype)||known(m.args?.[1])));
   const disputes=bpDisputes(s).filter(d=>known(d.origin)&&known(d.against)&&(d.status==='open'||Number.isInteger(d.closed)&&at>=d.closed&&at-d.closed<=4));
   const arrangements=bpActiveMentors(s,at).map(m=>({kind:'mentoring',a:m.mentor,b:m.pupil,end:m.end}));
+  for(const key of bpTrainingPairs(s)){const [a,b]=key.split('|');const paused=[a,b].some(id=>{const w=roster.find(w=>w.id===id);return w.injury||w.program;});arrangements.push({kind:'joint_training',a,b,paused:!!paused});}
   const pairs=[];
   for(let i=0;i<roster.length;i++)for(let j=i+1;j<roster.length;j++){
    const a=roster[i].id,b=roster[j].id;
@@ -1178,6 +1192,7 @@
   const support=roster.flatMap(w=>{const supporters=bpInfluence(s,w.id)?.supporters||[];return supporters.length>=2?[{id:w.id,peers:supporters.map(p=>p.id)}]:[];});
   const retention=roster.flatMap(w=>{
    const r=s?.backstagePolitics?.version===BP_VERSION?bpOwn(s.backstagePolitics.retention,w.id):null;
+   if(r?.status==='asked'&&at<r.until&&bpRetentionConcern(s,w.id,at)?.episode===r.episode)return [{id:w.id,status:'Considering leaving — decision needed',end:r.until}];
    return bpRetentionInterest(s,w.id,at)?[{id:w.id,status:'Listening to outside offers',end:r.until}]:[];
   });
   const reports=(s?.inbox||[]).filter(m=>m.kind==='info'&&m.subject==='A private grievance is getting around'&&Number.isInteger(m.season)&&Number.isInteger(m.week)&&at-((m.season-1)*16+m.week)>=0&&at-((m.season-1)*16+m.week)<4).slice(0,3).map(m=>({id:m.id,subject:m.subject,at:(m.season-1)*16+m.week}));
