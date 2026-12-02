@@ -95,8 +95,12 @@
   const rows=C.rank(s,pid),row=rows.find(r=>r.id===own.id);if(!row)return null;
   let rival=forced?rows.find(r=>r.id===forced):null;
   if(!rival){
-   const options=rows.filter(r=>!r.owned&&!r.champion&&ready(s,team(s,r.id),when,taken))
-    .sort((a,b)=>Math.abs(a.score-row.score)-Math.abs(b.score-row.score)||a.id.localeCompare(b.id)).slice(0,3);
+   // Teams near yours on the ladder, leaving out your last two opponents when there is
+   // anyone else: rematches come through a team feud, not the ordinary offers.
+   const recent=(s.tagBookings?.fixtures||[]).filter(c=>c.a===own.id&&c.status!=='cancelled').sort((x,y)=>y.week-x.week).slice(0,2).map(c=>c.b);
+   const near=rows.filter(r=>!r.owned&&!r.champion&&ready(s,team(s,r.id),when,taken))
+    .sort((a,b)=>Math.abs(a.score-row.score)-Math.abs(b.score-row.score)||a.id.localeCompare(b.id));
+   const fresh=near.filter(r=>!recent.includes(r.id)),options=(fresh.length?fresh:near).slice(0,3);
    rival=options.length?options[Math.floor(rand()*options.length)%options.length]:null;
   }
   if(!rival||!ready(s,team(s,rival.id),when,taken))return null;
@@ -327,13 +331,15 @@
    TT.relate(s,t,{chemistry:clicked,trust},saves.length?[...new Set(saves.map(x=>short(x.saver)))].join(' and ')+' saved '+[...new Set(saves.map(x=>short(x.defender)))].join(' and ')+' from a fall.':'Their hot tags and double-teams clicked.',c.id+':teamwork');
   }
  }
+ // The engine lists each side's starter first, so a side is compared by who is on it.
+ const sameSide=(ids,members)=>ids.length===members.length&&members.every(id=>ids.includes(id));
  function settle(s,id){
   const b=state(s),c=b.fixtures.find(c=>c.id===id);
   if(c?.status==='complete')return {result:s.tagCircuit.results.find(r=>r.id===id),already:true};
   const e=b.active?.cid===id?b.active.engine:null,r=e?.final;
   if(!c||c.status!=='signed'||c.week!==abs(s)||!e?.done||!r||r.cid!==id||e.cid!==id||
      e.M.o.seed!==c.seed||e.M.o.finish!==c.finish||
-     [...e.sides.w.members,...e.sides.f.members].join('|')!==c.participants.join('|')||
+     !sameSide(e.sides.w.members,c.aMembers)||!sameSide(e.sides.f.members,c.bMembers)||
      new Set(Object.keys(r.condition)).size!==4||c.participants.some(id=>!r.condition[id]||!Number.isFinite(r.condition[id].stamina))||
      r.scorer&&![r.legalAtBell.w,r.legalAtBell.f].includes(r.scorer))throw Error('The complete four-wrestler result is not available.');
   // This function runs inside the career's atomic settlement in the UI. Money,

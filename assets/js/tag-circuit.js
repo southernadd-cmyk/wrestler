@@ -255,11 +255,18 @@
     held.defences++;held.lastDefended=week;
     if(m.winner&&['pinfall','submission'].includes(m.finish)&&m.winner!==held.holder){changeTitle(s,m.pid,m.winner,week,'match');titleChanged=true;}
    }
+   // Scores before the result, so both sides move by the same amount in opposite directions.
+   const before={[a.id]:standing(s,m.pid,a).score,[b.id]:standing(s,m.pid,b).score};
    for(const t of [a,b]){
     // A team formed this week can work before the weekly ladder registration.
     const r=standing(s,m.pid,t),win=m.winner===t.id,draw=m.winner===null;
     r.matches++;r.wins+=win?1:0;r.losses+=!win&&!draw?1:0;r.draws+=draw?1:0;r.lastAt=week;
-    r.score=clamp(r.score+(draw?0:win?5:-2)+Math.max(0,stars-3));
+    // A loss costs what a win earns, so the ladder ranks results, not how often a team works:
+    // your team, booked a few times a season, can climb past rivals who work every week.
+    // Beating a team above you is worth more, and losing to a team below you costs more.
+    const other=t.id===a.id?b.id:a.id,winnerId=win?t.id:other,loserId=win?other:t.id;
+    const swing=draw?0:Math.round(Math.max(1,Math.min(9,4+(before[loserId]-before[winnerId])/8)));
+    r.score=Math.round(clamp(r.score+(win?swing:-swing)+Math.max(0,stars-3)));
     t.record.matches++;t.record.wins+=win?1:0;t.record.losses=(t.record.losses||0)+(!win&&!draw?1:0);t.record.draws=(t.record.draws||0)+(draw?1:0);
     const agency=s.territory.teams.find(x=>x.id===t.owner);if(agency&&!draw){if(win)agency.wins++;else agency.losses++;}
     partnership(s,t,m,details,{win,draw,titleWon:titleChanged&&win});
