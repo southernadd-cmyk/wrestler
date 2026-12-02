@@ -220,7 +220,9 @@
       {id:'later',label:'Not now',hint:w.short+' is a little disappointed.'}]};
    }
   }
-  // 4. Close friends in the stable want to look out for each other.
+  // 4. An experienced colleague and a younger wrestler propose a short mentoring arrangement.
+  if(!pending.has('bond_mentor')){const offer=bpMentorOffer(s,now);if(offer)return offer;}
+  // 5. Close friends in the stable want to look out for each other.
   for(let i=0;i<roster.length;i++)for(let j=i+1;j<roster.length;j++){
    const a=roster[i],c=roster[j];
    if(score(a.id,c.id)>=50&&!pending.has('bond_friends')&&!b.done['friends:'+pairKey(a.id,c.id)]){
@@ -246,7 +248,14 @@
   if(m.answer)return null;
   if(!m.options.some(o=>o.id===opt))return 'Choose one of the available responses.';
   const [aid,bid]=m.args,a=G.W(aid)||G.F(aid),c=G.W(bid)||G.F(bid)||s.free.find(x=>x.id===bid),b=state();let text='';
-  if(!a||!c)text='That has sorted itself out.';
+  if(m.dtype==='bond_mentor'){
+   const at=(m.season-1)*16+m.week;
+   if(opt==='accept'){
+    const accepted=bpAcceptMentor(s,aid,bid,week(),at);
+    text=accepted?'Both have agreed to four weeks of psychology drills together. Keep the younger wrestler on light or standard psychology training to benefit.':'The offer is no longer suitable. No arrangement has been started.';
+   }else text='You leave them on their existing training programmes. No arrangement has been started.';
+  }
+  else if(!a||!c)text='That has sorted itself out.';
   else if(m.dtype==='bond_grudge'){
    const g=b.grudges[aid];
    if(opt.startsWith('mediate:')){
@@ -571,11 +580,73 @@
   choices.sort((x,y)=>y.weight-x.weight||(x.id<y.id?-1:x.id>y.id?1:0));
   return choices[0]||null;
  }
+ // BP5: a finite joint proposal, never an imposed permanent pairing.
+ const BP_MENTOR_WEEKS=4,BP_MENTOR_COOLDOWN=8;
+ const bpWeek=s=>(s.season-1)*16+s.week;
+ function bpActiveMentors(s,at=bpWeek(s)){
+  const raw=s?.backstagePolitics?.version===BP_VERSION?s.backstagePolitics.mentors:null;
+  if(!bpObject(raw)||!Array.isArray(s.roster)||!Number.isFinite(at))return [];
+  const ids=new Set(s.roster.map(w=>w.id)),used=new Set(),out=[];
+  for(const [id,m] of Object.entries(raw).sort(([a],[b])=>a<b?-1:a>b?1:0)){
+   if(!bpObject(m)||id!==bpKey(m.mentor,m.pupil)||!ids.has(m.mentor)||!ids.has(m.pupil)||used.has(m.mentor)||used.has(m.pupil)||!Number.isInteger(m.start)||m.end!==m.start+BP_MENTOR_WEEKS||at<m.start||at>=m.end)continue;
+   used.add(m.mentor);used.add(m.pupil);out.push({mentor:m.mentor,pupil:m.pupil,start:m.start,end:m.end});
+  }
+  return out;
+ }
+ function bpMentorEligible(s,mentor,pupil,at){
+  if(s?.backstagePolitics?.version!==BP_VERSION||!bpKey(mentor,pupil)||!Array.isArray(s.roster))return false;
+  const a=s.roster.find(w=>w.id===mentor),b=s.roster.find(w=>w.id===pupil);
+  if(!a||!b||!Number.isFinite(a.age)||!Number.isFinite(b.age)||a.age<32||b.age>27||a.age-b.age<7||!Number.isFinite(a.psych)||!Number.isFinite(b.psych)||a.psych-b.psych<10)return false;
+  if(a.injury||b.injury||a.program||b.program||(a.fatigue??0)>=65||(b.fatigue??0)>=65)return false;
+  if(bpActiveMentors(s,at).some(m=>[m.mentor,m.pupil].some(id=>id===mentor||id===pupil)))return false;
+  const r=bpRead(s,pupil,mentor),v=bpRead(s,mentor,pupil);
+  if(r.evidence.length<2||v.evidence.length<2||r.affinity<8||v.affinity<8||r.trust<50||v.trust<45||r.resentment>=15||v.resentment>=15||r.jealousy>=25||v.jealousy>=25)return false;
+  const d=bpDisposition(s,a,pupil)?.scores.mentorship;
+  return Number.isFinite(d)&&d>=60&&(s.ambitions?.w?.[mentor]?.kind==='mentor'||(a.pro??0)>=80);
+ }
+ function bpMentorOffer(s,at){
+  if(s?.backstagePolitics?.version!==BP_VERSION||!Array.isArray(s.roster))return null;
+  const rows=s.roster.slice().sort((a,b)=>a.id<b.id?-1:a.id>b.id?1:0);
+  for(const a of rows)for(const b of rows){
+   const key=bpKey(a.id,b.id);if(!key)continue;
+   const last=bpOwn(s.backstagePolitics.mentorOffers,key);
+   if(Number.isFinite(last)&&at-last<BP_MENTOR_COOLDOWN)continue;
+   if(!bpMentorEligible(s,a.id,b.id,at))continue;
+   if(!bpObject(s.backstagePolitics.mentorOffers))s.backstagePolitics.mentorOffers={};
+   s.backstagePolitics.mentorOffers[key]=at;
+   return {from:a.name,subject:a.short+' offers to work with '+b.short,kind:'decision',dtype:'bond_mentor',args:[a.id,b.id],
+    body:['“'+b.short+' and I have talked about working on the psychology of a match. We’d both like to give it a go.”','Road agent: four weeks of light or standard psychology training for '+b.short+'. No extra fee. Rest or other training takes priority; the arrangement expires after four calendar weeks.'],
+    options:[{id:'accept',label:'Agree to four weeks of mentoring',hint:'Modest extra psychology training progress when both are available.'},{id:'decline',label:'Keep their training separate',hint:'No penalty; they can continue their normal programmes.'}]};
+  }
+  return null;
+ }
+ function bpAcceptMentor(s,a,b,at,offeredAt){
+  const key=bpKey(a,b);
+  if(!key||!Number.isInteger(offeredAt)||at<offeredAt||at-offeredAt>2||bpOwn(s?.backstagePolitics?.mentorOffers,key)!==offeredAt||!bpMentorEligible(s,a,b,at))return false;
+  if(!bpObject(s.backstagePolitics.mentors))s.backstagePolitics.mentors={};
+  s.backstagePolitics.mentors[key]={mentor:a,pupil:b,start:at,end:at+BP_MENTOR_WEEKS};
+  return true;
+ }
+ function bpMentorTraining(s,worker,stat,at=bpWeek(s)){
+  if(stat!=='psych'||!worker||worker.training!=='psych'||worker.injury||worker.program||!['light','standard'].includes(worker.intensity||'light')||(worker.fatigue??0)>=65)return null;
+  const m=bpActiveMentors(s,at).find(m=>m.pupil===worker.id);if(!m)return null;
+  const a=s.roster.find(w=>w.id===m.mentor);
+  if(!a||a.injury||a.program||(a.fatigue??0)>=65||!Number.isFinite(a.psych)||!Number.isFinite(worker.psych)||a.psych-worker.psych<5||worker.psych>=Math.min(99,worker.ceiling??99))return null;
+  const r=bpRead(s,worker.id,a.id),v=bpRead(s,a.id,worker.id);
+  if(r.trust<40||v.trust<40||r.resentment>=25||v.resentment>=25)return null;
+  return {id:a.id,name:a.short||a.name||a.id,bonus:.25};
+ }
+ function bpPruneMentors(s,at=bpWeek(s),outgoing=null){
+  const st=s?.backstagePolitics;
+  if(st?.version!==BP_VERSION||!bpObject(st.mentors))return;
+  const active=bpActiveMentors(s,at);
+  st.mentors=Object.fromEntries(active.filter(m=>m.mentor!==outgoing&&m.pupil!==outgoing).map(m=>[bpKey(m.mentor,m.pupil),m]));
+ }
  // Existing consumers retain their legacy numerical rules except the
  // explicitly selected and validated BP4 mediation choice.
 
  // Directional data is collected only for recognised, sourced events.
- root.OfficeBackstagePolitics=Object.freeze({VERSION:BP_VERSION,AXES:BP_AXES,key:bpKey,read:bpRead,migrate:bpMigrate,planningAdvice:bpPlanningAdvice,disposition:bpDisposition,complaint:bpComplaint,circles:bpCircles,circleAdvice:bpCircleAdvice,influence:bpInfluence,mediator:bpMediator});
+ root.OfficeBackstagePolitics=Object.freeze({VERSION:BP_VERSION,AXES:BP_AXES,key:bpKey,read:bpRead,migrate:bpMigrate,planningAdvice:bpPlanningAdvice,disposition:bpDisposition,complaint:bpComplaint,circles:bpCircles,circleAdvice:bpCircleAdvice,influence:bpInfluence,mediator:bpMediator,mentors:bpActiveMentors,mentorTraining:bpMentorTraining,pruneMentors:bpPruneMentors});
 
  root.OfficeBonds={state,get,score,label,shift,list,pairKey};
 })(typeof window!=='undefined'?window:globalThis);
