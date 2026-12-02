@@ -317,7 +317,8 @@ function previewLifecycle(s,week){
  const copy=JSON.parse(JSON.stringify(s));
  developPersonnel(copy,current,{preview:true});
  recoverPersonnel(copy,current);
- if(s.week===16)agePersonnel(copy,s.season,{preview:true});
+ G.reviewCareerStatuses(copy,current);
+ if(s.week===16){agePersonnel(copy,s.season,{preview:true});G.prepareCareerStatuses(copy);}
  return copy;
 }
 function ownership(s,id){return activeWorld(s)?.contracts[id]||null}
