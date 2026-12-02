@@ -215,7 +215,52 @@ const c={id:'ringfax-p1-fixture',pid:'dock',wid:'rex',rid:'silas',
 const fin={stars:3.5,crowd:70,crowdPeak:75,outcome:'booked',botches:0,
  script:.85,adj:{purseMul:1,rep:0,trust:0,heat:0,morale:0},
  minutes:12,plan:'safe',stamina:60,injury:0,ignored:0,callsUsed:[],log:[]};
+// RF9: forecasts are recorded before the actual result, never from the finish.
+{
+ const left=JSON.parse(JSON.stringify(s)),right=JSON.parse(JSON.stringify(s));
+ assert.ok(R.publishPrediction(left,c));
+ assert.ok(R.publishPrediction(right,{...c,finish:'win_clean'}));
+ assert.deepEqual(left.ringfaxFans.predictions,right.ringfaxFans.predictions,'private finish cannot influence the reader vote');
+ assert.equal(left.ringfaxFans.predictions[0].picks.length,8);
+ const frozen=JSON.stringify(left);
+ assert.equal(R.publishPrediction(left,c),false);
+ R.build(left);
+ assert.equal(JSON.stringify(left),frozen);
+ assert.equal(left.seed,s.seed,'prediction does not consume career RNG');
+ const pages=R.build(left);
+ assert.ok(pages[504].lines.some(l=>l.text.includes('READER POLL')));
+ assert.ok(pages[503].lines.some(l=>l.text.includes('PREDICTION LEAGUE')));
+ assert.ok(pages[504].subpages.every(rows=>rows.length<=17));
+ const voided=JSON.parse(frozen);
+ R.prepareFans(voided);
+ assert.ok(R.voidPrediction(voided,c.id));
+ assert.ok(R.predictionLeague(voided).every(f=>f.played===0));
+ assert.equal(R.voidPrediction(voided,c.id),false);
+ const dq=JSON.parse(frozen);
+ R.prepareFans(dq);
+ const result={cid:c.id,pid:c.pid,wid:c.wid,rid:c.rid,season:s.season,week:s.week,finish:'win_clean',outcome:'dq'};
+ assert.ok(R.settlePrediction(dq,result));
+ assert.equal(dq.ringfaxFans.predictions[0].winner,c.rid,'actual DQ trumps booked result');
+ assert.equal(R.settlePrediction(dq,result),false);
+ const nc=JSON.parse(frozen);
+ R.prepareFans(nc);
+ assert.ok(R.settlePrediction(nc,{...result,outcome:'nc'}));
+ assert.equal(nc.ringfaxFans.predictions[0].status,'void');
+ assert.ok(R.predictionLeague(nc).every(f=>f.played===0));
+}
+assert.ok(R.publishPrediction(s,c));
 s.card.push(c);G.applyResult(c,fin);
+{
+ const record=s.ringfaxFans.predictions.find(p=>p.cid===c.id);
+ assert.equal(record.status,'settled');
+ assert.equal(record.winner,c.rid);
+ assert.equal(R.predictionLeague(s).reduce((n,f)=>n+f.played,0),8);
+ assert.equal(R.predictionLeague(s).reduce((n,f)=>n+f.correct,0),record.picks.filter(p=>p.pick===c.rid).length);
+ assert.equal(R.publishPrediction(s,c),false,'finished fixtures cannot be predicted');
+ const restored=JSON.parse(JSON.stringify(s));R.prepareFans(restored);
+ assert.equal(JSON.stringify(R.predictionLeague(restored)),JSON.stringify(R.predictionLeague(s)));
+ assert.ok(R.build(s)[503].subpages.every(rows=>rows.length<=17));
+}
 const h=s.history.find(x=>x.cid===c.id);
 assert.ok(h,'the fixture must be a genuinely settled career result');
 // RF3: stable reader profiles, evolving allegiances, and bounded weekly processing.
