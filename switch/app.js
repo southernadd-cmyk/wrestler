@@ -591,7 +591,7 @@ function signProfile(w,returnTo){
  const unavailable=s().roster.length>=5?'Your stable is full. Release a wrestler before signing another.':f.afterFee<0?'Insufficient funds for the signing fee.':'';
  const risk={critical:'High risk: less than one week of running costs covered.',tight:'Tight budget: fewer than two weeks of costs covered.',limited:'Limited reserve: fewer than four weeks of costs covered.',buffer:'Four or more weeks of costs covered.'}[f.risk]||'';
  const budget='Signing fee '+money(w.fee)+'. Weekly wage '+money(w.wage)+'. Bank after signing '+money(f.afterFee)+'. Total weekly costs '+money(f.weeklyCost)+'. Estimated balance after one week without income '+money(f.afterWeek)+'. Full weeks covered: '+f.runway+'. '+(unavailable||risk)+' Wages are due even without bookings.';
- const identity=[w.tier,w.style,D.DIVISIONS?.[D.divisionOf(w)]?.name].filter(Boolean).join('. ');
+ const identity=[G.statusLabel?.(w)||w.tier,w.style,D.DIVISIONS?.[D.divisionOf(w)]?.name].filter(Boolean).join('. ');
  screen(w.name,[identity,budget,ratings,'Scouting estimates become more precise when you review a wrestler in later weeks.',w.bio,w.finisher?'Finisher: '+w.finisher+'.':''].filter(Boolean).join('\n'),[
   ...(f.affordable?[a('sign','Sign for '+money(w.fee),()=>confirm('Sign '+w.name+'?','Pay '+money(w.fee)+' now and '+money(w.wage)+' each week. '+risk+' Estimated balance after one week without income '+money(f.afterWeek)+'.','Confirm signing',()=>{const e=G.sign(w.id);if(e){screen('Signing unavailable',e,[back(returnTo)]);return;}desk(w.name+' has joined your stable.');},()=>signProfile(w,returnTo)))]:[]),back(returnTo)],{portrait:w});
 }

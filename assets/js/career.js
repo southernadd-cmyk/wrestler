@@ -135,6 +135,7 @@ function fresh(identity){
  msg({from:'The office',subject:'Season 1 objectives',kind:'info',body:[`This season, ${S.identity.stable} is expected to:`,...goalList().map(g=>'• '+g.text)]});
  root.OfficeTerritory?.prepare(S,true);
  root.OfficeWorldV4?.activate(S);
+ prepareCareerStatuses(S);
  root.OfficeTagCircuit?.prepare(S);
  root.OfficeRingfax?.prepareFans(S);
  makeOffers();save();return S;
@@ -162,6 +163,7 @@ function hydrate(x){
  for(const w of x.roster){w.age??=D.findWrestler?.(w.id)?.age??30;w.training??='ring';w.intensity??='light';w.progress??={};w.flags??={};w.promise??=null;w.startSkills??={ring:w.ring,mic:w.mic,psych:w.psych,safe:w.safe};w.program??=null;w.prep??={};w.prepHistory??=[];w.trend??=[];w.session??=null;w.learned??=[];w.learning??=null;w.micWork??={};w.rehearsedAt??=null;w.wear??={};w.niggle??=0;w.nigglePart??=null;w.relapse??=null;if(w.injury && !Number.isInteger(w.injurySince))w.injurySince=(x.season-1)*16+x.week-1;}
  root.OfficeTerritory?.prepare(x);
  root.OfficeWorldV4?.activate(x);
+ prepareCareerStatuses(x);
  root.OfficeTagTeams?.reconcile(x);
  root.OfficeTagCircuit?.restore(x);
  root.OfficeRingfax?.prepareFans(x);
@@ -264,7 +266,8 @@ const W=id=>S.roster.find(w=>w.id===id)||root.OfficeTagBookings?.profile(S,id)||
 // Personal state survives a contract; market price and contract obligations do not.
 const PERSONAL_FIELDS=['age','ceiling','ring','mic','psych','safe','heat','morale','loyal','fatigue',
  'injury','injurySince','wear','niggle','nigglePart','relapse','retireWarned',
- 'learned','learning','micWork','progress','trend','prepHistory','matches','wins','starSum','best','startSkills'];
+ 'learned','learning','micWork','progress','trend','prepHistory','matches','wins','starSum','best','startSkills',
+ 'tier','careerStage','standing','careerStatus'];
 function personalRecord(w){
  const record={};
  for(const k of PERSONAL_FIELDS)if(w[k]!==undefined)record[k]=w[k];
@@ -482,7 +485,7 @@ function trainingWeekPlan(w,context=null){
  const stat=D.TRAINING[w.training]?.stat,intensity=INTENSITY[w.intensity||'light']||INTENSITY.light;
  if(!stat)return {kind:'other',cost,worked};
  const cur=w[stat],camp=w.program?.type==='camp',specialist=!context?.independent&&S.coach&&COACHES[S.coach].stat===stat?COACHES[S.coach].boost:0;
- const rookie=w.tier==='Rookie'&&cur<68?1.4:1;
+ const rookie=(w.careerStage||w.tier)==='Rookie'&&cur<68?1.4:1;
  const mentor=context?.independent?null:context&&Object.prototype.hasOwnProperty.call(context,'mentor')?context.mentor:root.OfficeBackstagePolitics?.mentorTraining(S,w,stat);
  const growth=((camp?1.9:intensity.gain)*(1+specialist)*rookie+(mentor?.bonus||0))*(cur>=88?.24:cur>=80?.5:1)*ceilingRoom(w,cur)*(w.fatigue>=70?.6:1);
  const bank=(w.progress?.[stat]||0)+growth;
@@ -677,7 +680,8 @@ function purse(o,w){
  // A tag offer pays the team: every fee calculation, negotiation included, uses the team fee.
  if(isTagOffer(o))return root.OfficeTagBookings?.teamFee(S,o)??0;
  const p=P(o.pid),s=D.SLOTS[o.slot],fin=D.FINISHES[o.finish];
- const tier={Star:1.5,Veteran:1.1,Prospect:1,Rookie:.8}[w?.tier]||1;
+ const tier=w?.standing==='Star'?1.5:w?.standing==='Rising star'?1.2:
+  {Star:1.5,Veteran:1.1,Prospect:1,Rookie:.8,'Lower card':.85,'Mid-card':1}[w?.tier]||1;
  // Reputation improves terms quickly in the early career, but national
  // exposure is already priced into promoter reach and the card position.
  // Diminishing returns prevent those three premiums from compounding unchecked.
@@ -1268,6 +1272,7 @@ function endWeek(){
  S.focus=2;
  root.OfficeWorldV4?.developPersonnel(S,abs());
  root.OfficeWorldV4?.recoverPersonnel(S,abs());
+ reviewCareerStatuses(S,abs());
  root.OfficeRingfax?.advanceFans(S);
  S.week++;
  if(S.week>16){seasonEnd();}
@@ -1295,13 +1300,138 @@ function seasonEnd(){
  root.OfficeTerritory?.settleRetiredTitles(S);
  S.season++;S.week=1;S.goals={};
  root.OfficeAcademy?.intake(S,S.season);
+ prepareCareerStatuses(S);
  msg({from:'The office',subject:`Season ${S.season} objectives`,kind:'info',body:[`This season, ${S.identity.stable} is expected to:`,...goalList().map(x=>'• '+x.text)]});
  return aged;
 }
 // Season-end ageing. Rumours come one season before a retirement, so the player gets warning.
 // Player retirement uses the career RNG; the wider circuit uses independent seeded decisions.
 function retireChance(age){return age>=38?Math.min(.6,(age-37)*.12):0}
-function ageWorker(w){
+// Career stage measures experience; standing measures current drawing power.
+ // All state lives with the worker, not with the contract or static cast.
+ const STANDING=['Lower card','Mid-card','Rising star','Star'];
+ const careerWeek=s=>(s.season-1)*16+s.week;
+ function careerStageOf(w,record){
+  const years=Math.max(0,(w.age||record.debutAge)-record.debutAge);
+  if(record.legend)return 'Legend';
+  if(years>=12)return 'Veteran';
+  if(years<2&&(w.age||0)<29)return 'Rookie';
+  if(years<5&&(w.age||0)<31)return 'Prospect';
+  return 'Established';
+ }
+ function legacyTier(stage,standing){
+  if(stage==='Rookie'||stage==='Prospect')return stage;
+  if(standing==='Star')return 'Star';
+  if(stage==='Veteran'||stage==='Legend')return 'Veteran';
+  return standing;
+ }
+ function statusLabel(w){
+  return w?.careerStage&&w?.standing?[w.careerStage,w.standing].join(' · '):(w?.tier||'Circuit wrestler');
+ }
+ function statusWorkers(s){
+  const ids=new Set([...s.roster.map(w=>w.id),...s.free.map(w=>w.id),
+   ...Object.keys(s.worldV4?.contracts||{}).filter(id=>s.worldV4.contracts[id].owner!=='retired')]);
+  return [...ids].map(id=>s.roster.find(w=>w.id===id)||personnel(s,id)).filter(Boolean);
+ }
+ function careerStatusPatch(w,record,standing){
+  const careerStage=careerStageOf(w,record);
+  return {careerStatus:record,careerStage,standing,tier:legacyTier(careerStage,standing)};
+ }
+ function prepareCareerStatuses(s){
+  const now=careerWeek(s);
+  for(const w of statusWorkers(s)){
+   const base=D.findWrestler?.(w.id)||w,age=Number.isFinite(w.age)?w.age:base.age||30;
+   const old=w.careerStatus;
+   if(old?.v===1&&Number.isFinite(old.debutAge)&&STANDING.includes(w.standing)){
+    const patch=careerStatusPatch(w,old,w.standing);
+    if(w.careerStage!==patch.careerStage||w.tier!==patch.tier){
+     if(w.careerStage&&w.careerStage!==patch.careerStage){
+      const change={id:w.id,week:now,from:statusLabel(w),to:statusLabel(patch)};
+      patch.careerStatus={...old,history:[...(old.history||[]),change].slice(-12)};
+     }
+     updatePersonnel(s,w.id,patch);
+    }
+    continue;
+   }
+   const initial=base.tier||w.tier||(age>=35?'Veteran':(w.heat||0)>=65?'Star':age<=25?'Prospect':'Established');
+   const prior=initial==='Rookie'?0:initial==='Prospect'?2:initial==='Veteran'?Math.max(12,(base.age||age)-21):Math.max(5,(base.age||age)-22);
+   const debutAge=(base.age||age)-prior;
+   const standing=initial==='Star'?'Star':initial==='Rookie'?'Lower card':'Mid-card';
+   const record={v:1,debutAge,lastReview:now-1,matches:w.matches||0,starSum:w.starSum||0,idleWeeks:0,pending:null,streak:0,starWeeks:0,titleWins:0,legend:false,history:[]};
+   // Old saves migrate using the years already aged since the authored profile.
+   // Do not manufacture prior championship wins or historical promotions.
+   updatePersonnel(s,w.id,careerStatusPatch({...w,age},record,standing));
+  }
+ }
+ function reviewCareerStatuses(s,week){
+  if(week%4!==0)return [];
+  prepareCareerStatuses(s);
+  const changes=[],titleLog=s.territory?.titleLog||[],cards=s.territory?.cards||{};
+  // Read the promotion ladders once. A high slot alone is not enough to be a star.
+  const prominence=new Map();
+  for(const [pid,card] of Object.entries(cards)){
+   for(const div of D.DIVISION_ORDER){
+    const ranked=Object.entries(card).filter(([id])=>D.divisionOf(id)===div&&['player','ai','independent'].includes(s.worldV4?.contracts?.[id]?.owner))
+     .sort((a,b)=>b[1].score-a[1].score||b[1].wins-a[1].wins||a[0].localeCompare(b[0]));
+    for(const [i,[id,row]] of ranked.entries()){
+     if(!row.matches)continue;
+     const slot=i*12<2*ranked.length?2:i*12<5*ranked.length?1:0;
+     prominence.set(id,Math.max(prominence.get(id)||0,slot));
+    }
+   }
+  }
+  for(const w of statusWorkers(s)){
+   const old=w.careerStatus;if(!old||old.lastReview>=week)continue;
+   const record={...old,history:[...(old.history||[])]};
+   const elapsed=Math.min(4,week-old.lastReview),matches=Math.max(0,(w.matches||0)-old.matches),sum=Math.max(0,(w.starSum||0)-old.starSum);
+   const form=matches?sum/matches:0,billing=prominence.get(w.id)||0;
+   let heat=w.heat||0;
+   record.idleWeeks=matches?0:old.idleWeeks+elapsed;
+   record.titleWins=old.titleWins+titleLog.filter(t=>t.how==='match'&&t.to===w.id&&t.week>old.lastReview&&t.week<=week).length;
+   const champion=Object.values(s.territory?.titles||{}).some(divs=>Object.values(divs).some(t=>t?.holder===w.id));
+   // AI and independent talent need the same opportunity to build a following
+   // as a managed wrestler. Use settled performance, not the booked winner.
+   // Market inactivity gradually costs existing drawing power.
+   const offRoster=!s.roster.some(x=>x.id===w.id);
+   if(offRoster){
+    const momentum=matches?Math.round((form-2.5)*3)+(billing===2?2:billing===1?1:0)+(champion?1:0):
+     record.idleWeeks>=8?-3:0;
+    heat=clamp(heat+Math.max(-4,Math.min(5,momentum)));
+   }
+   const agePressure=Math.max(0,Math.min(12,((w.age||30)-38)*1.5));
+   const draw=heat+Math.max(-12,Math.min(16,(form-2.5)*12))+billing*6+(champion?8:0)-agePressure;
+   let target=draw>=78&&matches>=2&&form>=2.85&&(billing===2||champion)?3:
+    draw>=59&&matches>=1&&form>=2.55&&(billing>=1||champion)?2:
+    heat>=32&&(matches>0||record.idleWeeks<8)?1:0;
+   // A star can weather a short injury or bad month; sustained weak form or
+   // inactivity costs standing. Strong experienced workers can earn it back.
+   if(w.standing==='Star'&&draw>=68&&matches>=1&&form>=2.65&&(billing>=1||champion))target=3;
+   if(record.idleWeeks>=8)target=Math.min(target,1);
+   const current=Math.max(0,STANDING.indexOf(w.standing));
+   const direction=Math.sign(target-current);
+   record.pending=direction||null;
+   record.streak=!direction?0:old.pending===direction?old.streak+1:1;
+   let standing=w.standing;
+   if(record.streak>=2){
+    standing=STANDING[current+Math.sign(target-current)];record.streak=0;record.pending=null;
+   }
+   if(standing==='Star'&&matches>0&&form>=2.65)record.starWeeks+=elapsed;
+   if(record.starWeeks>=48&&record.titleWins>=3&&careerStageOf(w,record)==='Veteran')record.legend=true;
+   record.matches=w.matches||0;record.starSum=w.starSum||0;record.lastReview=week;
+   const patch=careerStatusPatch(w,record,standing);
+   if(patch.careerStage!==w.careerStage||standing!==w.standing){
+    const change={id:w.id,week,from:statusLabel(w),to:statusLabel(patch)};
+    record.history=[...record.history,change].slice(-12);changes.push(change);
+   }
+   updatePersonnel(s,w.id,{...patch,...(offRoster?{heat}:{})});
+  }
+  if(s===S){
+   const own=changes.filter(c=>s.roster.some(w=>w.id===c.id));
+   if(own.length)msg({from:'Your road agent',subject:'Career standing review',kind:'info',body:own.map(c=>W(c.id).name+': '+c.from+' → '+c.to+'.')});
+  }
+  return changes;
+ }
+ function ageWorker(w){
  w.age=(w.age??30)+1;
  w.ceiling??=clamp(Math.max(w.ring,w.mic,w.psych)+12,0,95);
  if(w.age<=25){
@@ -1396,5 +1526,5 @@ function applyRegisteredResult(c,fin){
  if(missing.length)throw new Error('Incomplete match settlement pipeline: '+missing.join(', '));
  return resultPipeline.apply(this,arguments);
 }
-root.OfficeGame={get S(){return S},set S(x){S=hydrate(x)},rand,matchPreparation,defaultPlan,isTag,isTagOffer,participantsOf,sideMembers,msg,fresh,normaliseIdentity,suggestIdentity,IDENTITY_ARCHIVE,setIdentity,load,save,saveStatus,atomicSettlement,reportError,systemErrors,resultRecorded,importCareer,recoverNight,hasSave,wipe,sign,signingForecast,release,setTraining,setIntensity,setSession,sessionOptions,sessionTip,trainingForecast,trainingAdvice,trainingReview,rehearsed,micLevel,MIC_STYLES,SESSION_CAP,startProgram,cancelProgram,COACHES,hireCoach,fireCoach,coachWage,checkIn,INTENSITY,trainingCost,trainingBill,monthStatus,circuitStatus,CIRCUIT_TARGETS,meeting,talkMove,makeOffers,purse,book,unbook,applyResult:applyRegisteredResult,registerResultStage,resultStageOrder,answer,pending,endWeek,goalList,W,F,P,feud,leave,available,availableAt,bookingConflict,reconcileOwnership,inCamp,booked,bookedAt,wages,OVERHEAD,money,projected,overhead,abs,eligible,clamp,ageRoster,retireChance,scoutBand,scoutWatch,personalRecord,personnel,updatePersonnel,matchFatigue,trainingWeekPlan,ageWorker,opponentReady,offerCandidates,officeBrief};
+root.OfficeGame={get S(){return S},set S(x){S=hydrate(x)},prepareCareerStatuses,reviewCareerStatuses,statusLabel,rand,matchPreparation,defaultPlan,isTag,isTagOffer,participantsOf,sideMembers,msg,fresh,normaliseIdentity,suggestIdentity,IDENTITY_ARCHIVE,setIdentity,load,save,saveStatus,atomicSettlement,reportError,systemErrors,resultRecorded,importCareer,recoverNight,hasSave,wipe,sign,signingForecast,release,setTraining,setIntensity,setSession,sessionOptions,sessionTip,trainingForecast,trainingAdvice,trainingReview,rehearsed,micLevel,MIC_STYLES,SESSION_CAP,startProgram,cancelProgram,COACHES,hireCoach,fireCoach,coachWage,checkIn,INTENSITY,trainingCost,trainingBill,monthStatus,circuitStatus,CIRCUIT_TARGETS,meeting,talkMove,makeOffers,purse,book,unbook,applyResult:applyRegisteredResult,registerResultStage,resultStageOrder,answer,pending,endWeek,goalList,W,F,P,feud,leave,available,availableAt,bookingConflict,reconcileOwnership,inCamp,booked,bookedAt,wages,OVERHEAD,money,projected,overhead,abs,eligible,clamp,ageRoster,retireChance,scoutBand,scoutWatch,personalRecord,personnel,updatePersonnel,matchFatigue,trainingWeekPlan,ageWorker,opponentReady,offerCandidates,officeBrief};
 })(typeof window!=='undefined'?window:globalThis);

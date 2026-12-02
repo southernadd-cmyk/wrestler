@@ -117,6 +117,46 @@ console.log('PASS different careers play different seeded worlds, and a save kee
  console.log('PASS rookie season: ring '+y0+' → '+young.ring+' (veteran +'+growSenior+')');
 }
 
+// Career experience and standing remain separate, across ownership and saves.
+{
+ G.fresh();const s=G.S;s.cash=100000;
+ assert.equal(G.sign('dee'),null);assert.equal(G.sign('mara'),null);
+ const rookie=G.W('dee'),star=G.W('mara');
+ assert.equal(rookie.careerStage,'Rookie');assert.equal(star.standing,'Star');
+ const start=JSON.stringify(rookie.careerStatus),seed=s.seed;
+ G.prepareCareerStatuses(s);assert.equal(JSON.stringify(rookie.careerStatus),start);
+ // Four-week reviews require repeated evidence; one bad month is not enough.
+ G.reviewCareerStatuses(s,4);assert.equal(star.standing,'Star');
+ G.reviewCareerStatuses(s,8);assert.notEqual(star.standing,'Star');
+ assert.equal(s.seed,seed,'career reviews consume no career RNG');
+ // An experienced performer can climb back to star standing without being a prospect.
+ star.age=42;star.heat=90;
+ const card=s.territory.cards.dock;
+ card[star.id]={score:100,matches:10,wins:10};
+ for(const week of [12,16,20,24,28,32]){
+  star.matches+=4;star.starSum+=16;
+  G.reviewCareerStatuses(s,week);
+ }
+ assert.ok(['Veteran','Legend'].includes(star.careerStage));assert.equal(star.standing,'Star');
+ // A rookie must graduate; a bad or inactive performer does not need to become a star.
+ rookie.age+=2;G.prepareCareerStatuses(s);assert.equal(rookie.careerStage,'Prospect');
+ rookie.age+=3;G.prepareCareerStatuses(s);assert.equal(rookie.careerStage,'Established');
+ rookie.age+=15;G.prepareCareerStatuses(s);assert.equal(rookie.careerStage,'Veteran');
+ assert.notEqual(rookie.tier,'Rookie');assert.notEqual(rookie.tier,'Prospect');
+ const before=JSON.stringify(rookie.careerStatus);G.save();G.load();
+ assert.equal(JSON.stringify(G.W('dee').careerStatus),before);
+ const old=copy(G.S);for(const w of [...old.roster,...old.free,...Object.values(old.worldV4.personnel||{})]){
+  delete w.careerStatus;delete w.careerStage;delete w.standing;
+ }
+ G.S=old;assert.equal(G.W('dee').careerStage,'Veteran','legacy older rookies migrate from their actual age');
+ // Off-roster personnel have the same graduation rules.
+ const outsider=D.ALL.find(w=>w.tier==='Prospect'&&['ai','independent'].includes(G.S.worldV4.contracts[w.id]?.owner));
+ assert.ok(outsider);
+ G.updatePersonnel(G.S,outsider.id,{age:outsider.age+15});G.prepareCareerStatuses(G.S);
+ assert.equal(G.personnel(G.S,outsider.id).careerStage,'Veteran');
+ console.log('PASS career statuses: graduation, demotion, resurgence, save migration and AI progression');
+}
+
 // Two multi-season full-system careers, with identical seed replay invariants;
 // supplement the dedicated world-soak suite rather than duplicating its 4 careers.
 {

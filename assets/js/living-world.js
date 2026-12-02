@@ -227,7 +227,7 @@ function developmentPlan(s,worker,week,worked=false){
  if(ambition==='body')target.safe+=12;
  if(ambition==='respect')target.ring+=8;
  if(ambition==='push'||ambition==='stage')target.mic+=8;
- if(worker.tier==='Rookie'||worker.tier==='Prospect'){target.ring+=6;target.psych+=5;}
+ if(['Rookie','Prospect'].includes(worker.careerStage||worker.tier)){target.ring+=6;target.psych+=5;}
  if(worker.age>=35)target.psych+=8;
  const score=key=>target[key]-(worker[key]??60)+(lifecycleRoll(s,worker.id,week,'focus:'+key)-.5)*18;
  const focus=Object.keys(target).sort((a,b)=>score(b)-score(a)||a.localeCompare(b))[0];
@@ -317,7 +317,14 @@ function previewLifecycle(s,week){
  const copy=JSON.parse(JSON.stringify(s));
  developPersonnel(copy,current,{preview:true});
  recoverPersonnel(copy,current);
+ G.reviewCareerStatuses(copy,current);
  if(s.week===16)agePersonnel(copy,s.season,{preview:true});
+ // Recovery has already been applied to the copied personnel. Date the
+ // projection at the target show so opponentReady cannot subtract the
+ // same week again (notably for a tag partner still injured for one week).
+ copy.season=Math.floor((week-1)/16)+1;
+ copy.week=(week-1)%16+1;
+ if(s.week===16)G.prepareCareerStatuses(copy);
  return copy;
 }
 function ownership(s,id){return activeWorld(s)?.contracts[id]||null}

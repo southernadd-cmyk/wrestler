@@ -25,7 +25,7 @@
  // A team as the negotiation layers see one wrestler: both partners' average
  // drawing power and professionalism, the lead's style, the better tier, the
  // bigger ego and the longer injury. Rebuilt on every read; nothing is stored.
- const TIER=['Rookie','Prospect','Veteran','Star'];
+ const TIER=['Rookie','Lower card','Prospect','Mid-card','Veteran','Rising star','Star'];
  function profile(s,id){
   if(typeof id!=='string'||!id.startsWith('tt-'))return null;
   const t=s?.tagTeams?.teams.find(t=>t.id===id);if(!t)return null;
