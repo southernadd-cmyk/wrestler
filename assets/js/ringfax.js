@@ -453,7 +453,8 @@
   if(!s)return;
   const last=Number.isInteger(s.ringfaxFans?.lastWeek)?s.ringfaxFans.lastWeek:0;
   const readers=Object.fromEntries(fanProfiles(s).map(f=>[f.id,f]));
-  s.ringfaxFans={v:1,lastWeek:last,readers};
+  const threads=Array.isArray(s.ringfaxFans?.threads)?s.ringfaxFans.threads.filter(t=>t&&typeof t.id==='string'&&Number.isInteger(t.week)&&typeof t.topic==='string'&&Array.isArray(t.comments)).slice(0,12):[];
+  s.ringfaxFans={v:1,lastWeek:last,readers,threads};
  }
  function advanceFans(s){
   if(!s)return;
@@ -486,7 +487,61 @@
    }
    if(!f.support)f.favourite=null;
   }
+  publishCorrespondence(s,now);
   s.ringfaxFans.lastWeek=now;
+ }
+ // RF5: publish only at week settlement; reading or reopening a page cannot
+ // create a letter. Retain whole threads so reply references never dangle.
+ function publishCorrespondence(s,now){
+  const threads=s.ringfaxFans.threads;
+  const earlier=threads.find(t=>t.week===now-1&&t.comments.length===2);
+  if(earlier){
+   const parent=earlier.comments[0],other=earlier.comments[1];
+   const name=HANDLES.find(([n])=>n!==parent.name&&n!==other.name&&n==='TICKETSTUB')?.[0]||
+    HANDLES.find(([n])=>n!==parent.name&&n!==other.name)?.[0];
+   const replies=[
+    'I read both letters. The next bout has to earn our attention too.',
+    'I see the point, but one match is not the whole story.',
+    'There is room for both opinions. Let the next show settle it.'
+   ];
+   earlier.comments.push({id:earlier.id+':reply',name,week:now,replyToId:parent.id,
+    sourceId:earlier.sourceId,quote:replies[hash(earlier.id+'|reply')%replies.length]});
+  }
+  const h=recents(s).find(x=>x.season===s.season&&x.week===s.week&&x.name&&x.foe&&x.finish&&['booked','dq','nc','double'].includes(x.outcome));
+  const m=s.territory?.lastResults?.week===now?circuitDesk(s).best:null;
+  if(!h&&!m)return;
+  const sourceId=h?'player:'+h.cid:'circuit:'+(m.id||[now,m.pid,m.a,m.b].join(':'));
+  if(threads.some(t=>t.sourceId===sourceId))return;
+  const topic=h?h.name+' v '+h.foe:wrestlerName(m.a)+' v '+wrestlerName(m.b);
+  const id='thread:'+now+':'+sourceId;
+  const comments=h?voices(h,8,s).filter(f=>['traditional','heel'].includes(f.kind)):
+   [{name:'GRAPPLEGRAN',quote:'A result for '+wrestlerName(m.winner)+'. Now give us a proper follow-up.'},
+    {name:'HEELTURN78',quote:'One victory does not settle every argument about that wrestler.'}];
+  threads.unshift({id,week:now,sourceId,topic,comments:comments.map((f,i)=>({
+   id:id+':'+i,name:f.name,week:now,sourceId,replyToId:null,quote:f.quote
+  }))});
+  s.ringfaxFans.threads=threads.slice(0,12);
+ }
+ function correspondencePages(s){
+  const threads=Array.isArray(s?.ringfaxFans?.threads)?s.ringfaxFans.threads:[];
+  const weekLabel=n=>'S'+(Math.floor((n-1)/16)+1)+' W'+((n-1)%16+1);
+  if(!threads.length)return [[item('THE READERS ARGUMENT','yellow'),item(''),
+   ...wrap('No published correspondence yet. Letters and replies will appear as the circuit develops.').map(x=>item(x)),item(''),item(' FANZONE 500 / LETTERS 501','cyan')]];
+  // Recent threads only; the long-term archive is RF10.
+  return threads.slice(0,4).flatMap(t=>{
+   const heading=()=>{const rows=[item('FROM THE MAILBAG / '+weekLabel(t.week),'yellow')];paragraphs(rows,t.topic,'cyan');return rows;};
+   const pages=[];let rows=heading();
+   for(const f of t.comments.slice(0,3)){
+    const parent=f.replyToId?t.comments.find(x=>x.id===f.replyToId):null;
+    const block=[item(f.name+(parent?' / REPLY':''),'green')];
+    if(parent)block.push(item('RE: '+parent.name+' / '+weekLabel(f.week),'cyan'));
+    paragraphs(block,f.quote);
+    if(rows.length+block.length>17){pages.push(rows);rows=heading();}
+    rows.push(...block);
+   }
+   pages.push(rows);
+   return pages;
+  });
  }
  // RF4: report only what a spectator could know. The planned winner,
  // contract compliance, private morale and backstage receipts are not inputs.
@@ -710,6 +765,7 @@
    pair('300 WATCHLIST','301 STORYLINES','cyan'),
    pair('302 TITLE TALK','500 FANZONE','white'),
    pair('501 LETTERS','777 RINGFAX QUIZ','cyan'),
+   pair('502 THE ARGUMENT','','white'),
    ...(s?.tagTeams&&root.OfficeTagCircuit?[pair('303 TAG TEAMS','','green')]:[]),
    item(' --------------------------------','blue'),
    item(' '+identity.stable.toUpperCase().slice(0,37),'yellow'),
@@ -1088,6 +1144,8 @@
   letterPages.push(letterRows);
   const allLetters=letterPages.flat();
   add(501,'READERS LETTERS',allLetters,letterPages);
+  const argumentsPages=correspondencePages(s);
+  add(502,'THE ARGUMENT',argumentsPages.flat(),argumentsPages);
   add(777,'RINGFAX QUIZ',quizPage());
   // 303: the tag teams beat, in builds that run tag teams. Read-only, like every page.
   const TC=root.OfficeTagCircuit;
@@ -1182,7 +1240,7 @@
   100:['RINGFAX','yellow'],101:['HEADLINE','cyan'],102:['SEASON','yellow'],
   103:['GRAPEVINE','green'],104:['THE ROAD','cyan'],200:['AFTER','green'],
   201:['CRITIC','yellow'],300:['WATCH','green'],301:['STORIES','yellow'],302:['TALK','cyan'],
-  500:['FANZONE','magenta'],501:['LETTERS','yellow'],777:['RINGFAX','yellow'],
+  500:['FANZONE','magenta'],501:['LETTERS','yellow'],502:['ARGUMENT','cyan'],777:['RINGFAX','yellow'],
   150:['ARCHIVE','yellow'],450:['SPLASH','cyan'],630:['SPIN','green'],890:['REIGN','yellow']
  };
  function mosaic(word){
@@ -1222,7 +1280,9 @@
   const pageInfo=chunks.length>1?'  '+(sub+1)+'/'+chunks.length:'';
   rows.push(item(' '+title.slice(0,35-pageInfo.length).padEnd(35-pageInfo.length,' ')+pageInfo,'white','blue'));
   for(let i=0;i<17;i++)rows.push(body[i]||item(''));
-  const links=C.page===777?quizFooter():fastext;
+  const links=C.page===777?quizFooter():[500,501,502].includes(C.page)?
+   [fastext[0],{text:'501 MAIL  ',page:501,colour:'green'},
+    {text:'502 DEBATE',page:502,colour:'yellow'},fastext[3]]:fastext;
   rows.push({...item(links.map(f=>f.text).join('')) ,segments:links});
   rows.push(item(chunks.length>1?
    'PAGE '+(C.entry||num).padEnd(3,' ')+' '+(C.hold?'HOLD':'AUTO')+'  < > SUBPAGES':
@@ -1271,7 +1331,7 @@
   if(k==='Escape'&&C.page===777)return press('go',100,s);
   const i=['F1','F2','F3','F4'].indexOf(k);
   if(i>=0){const link=C.page===777?quizFooter()[i]:null;
-   return link?press(link.action,link.value,s):press('go',fast[i],s);
+   return link?press(link.action,link.value,s):press('go',[500,501,502].includes(C.page)?[101,501,502,500][i]:fast[i],s);
   }
   return false;
  }
