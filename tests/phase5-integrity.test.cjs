@@ -23,6 +23,18 @@ function run(outcome,extras={}){
  const f=finish(outcome);
  G.applyResult(c,f);
  assert.equal(s.history[0].cid,c.id,'result must be in the archive');
+ const actual=root.OfficeOutcome.interpret(c,f);
+ for(const [id,side] of [[c.wid,'w'],[c.rid,'f']]){
+  const row=G.careerRecord(s,id);
+  assert.equal(row.matches,1);
+  assert.equal(row.wins,actual.winner===side?1:0);
+  assert.equal(row.losses,actual.winner!==null&&actual.winner!==side?1:0);
+  assert.equal(row.noContests,actual.winner===null?1:0);
+  assert.equal(row.starSum,f.stars);
+  assert.equal(row.promotions[c.pid].matches,1);
+  assert.equal(row.formats.singles.matches,1);
+  assert.equal(row.bestMatch.opponents[0],side==='w'?c.rid:c.wid);
+ }
  const state=JSON.stringify(s);
  const replay=G.applyResult(c,f);
  assert.deepEqual(Array.from(replay),[],'duplicate should have no consequences');
@@ -43,6 +55,36 @@ archived.s.history=[];archived.s.seasonResults=[];
 const snapshot=JSON.stringify(archived.s);
 assert.deepEqual(Array.from(G.applyResult(archived.c,archived.f)),[]);
 assert.equal(JSON.stringify(archived.s),snapshot);
+
+// Career records persist independently of the detailed report and contract.
+{
+ const s=archived.s,before=JSON.stringify(G.careerRecord(s,'rex'));
+ G.release('rex');
+ assert.equal(JSON.stringify(G.careerRecord(s,'rex')),before);
+ G.save();G.load();
+ assert.equal(JSON.stringify(G.careerRecord(G.S,'rex')),before);
+ // The AI circuit uses the same recorded totals, with a separate source ID.
+ const current=G.S;G.endWeek();
+ for(const m of current.territory.lastResults.matches){
+  for(const id of [m.a,m.b]){
+   const row=G.careerRecord(current,id);
+   assert.ok(row.matches>=1);
+   assert.ok(row.promotions[m.pid].matches>=1);
+   assert.equal(row.matches,row.wins+row.losses+row.noContests);
+  }
+ }
+ const once=JSON.stringify(current.careerLedger);T.evolve();
+ assert.equal(JSON.stringify(current.careerLedger),once);
+ const legacy=JSON.parse(JSON.stringify(current));delete legacy.careerLedger;
+ G.S=legacy;
+ const old=G.careerRecord(G.S,'rex');
+ assert.equal(old.matches,0,'no invented pre-ledger match results');
+ assert.ok(old.prior?.matches>=1,'old surviving counters retained separately');
+ assert.equal(old.fromWeek,G.abs());
+ const saved=JSON.stringify(G.S.careerLedger);G.save();G.load();
+ assert.equal(JSON.stringify(G.S.careerLedger),saved,'migration is idempotent');
+}
+console.log('PASS CH1: actual outcomes, circuit records, rolling history, transfer and legacy migration');
 
 // An explicitly announced two-out-of-three-falls programme payoff is signed
 // once, retains its stipulation across future bookings and adds five minutes.

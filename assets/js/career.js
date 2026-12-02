@@ -136,6 +136,7 @@ function fresh(identity){
  root.OfficeTerritory?.prepare(S,true);
  root.OfficeWorldV4?.activate(S);
  prepareCareerStatuses(S);
+ prepareCareerLedger(S);
  root.OfficeTagCircuit?.prepare(S);
  root.OfficeRingfax?.prepareFans(S);
  makeOffers();save();return S;
@@ -164,6 +165,7 @@ function hydrate(x){
  root.OfficeTerritory?.prepare(x);
  root.OfficeWorldV4?.activate(x);
  prepareCareerStatuses(x);
+ prepareCareerLedger(x);
  root.OfficeTagTeams?.reconcile(x);
  root.OfficeTagCircuit?.restore(x);
  root.OfficeRingfax?.prepareFans(x);
@@ -291,6 +293,59 @@ function personnel(s,id){
   world.personnel??={};world.personnel[id]=merged;
   const free=s.free.find(w=>w.id===id);if(free)Object.assign(free,personalRecord(merged));
   return personnel(s,id);
+ }
+ // Career records are independent of contracts and the rolling match reports.
+ // A save predating this ledger has incomplete earlier evidence: keep its
+ // surviving counters as a separate baseline, never invent missing outcomes.
+ function emptyCareerTotals(){return {matches:0,wins:0,losses:0,noContests:0,starSum:0,best:0,fourPlus:0};}
+ function prepareCareerLedger(s){
+  if(s.careerLedger?.v===1)return s.careerLedger;
+  const from=(s.season-1)*16+s.week;
+  const ledger={v:1,fromWeek:from,workers:{},receipts:{week:0,ids:[]}};
+  if(from>1||s.history?.length||s.territory?.lastResults?.matches?.length){
+   for(const id of new Set([...Object.keys(s.worldV4?.contracts||{}),...s.roster.map(w=>w.id),...s.free.map(w=>w.id)])){
+    const w=s.roster.find(x=>x.id===id)||personnel(s,id);
+    if(!w||!Number.isFinite(w.matches)||w.matches<=0)continue;
+    ledger.workers[id]={...emptyCareerTotals(),first:null,last:null,bestMatch:null,promotions:{},formats:{},
+     prior:{matches:w.matches,wins:w.wins||0,starSum:w.starSum||0,best:w.best||0}};
+   }
+  }
+  s.careerLedger=ledger;return ledger;
+ }
+ function careerRecord(s,id){
+  const ledger=s?.careerLedger,row=ledger?.workers?.[id];
+  return { ...JSON.parse(JSON.stringify(row||{...emptyCareerTotals(),first:null,last:null,bestMatch:null,promotions:{},formats:{}})),fromWeek:ledger?.fromWeek??null };
+ }
+ function accumulateCareer(t,stars,result){
+  t.matches++;t[result]++;t.starSum+=stars;t.best=Math.max(t.best,stars);if(stars>=4)t.fourPlus++;
+ }
+ // Accept settled bouts only, not offers, previews, or the intended finish.
+ // Receipts are bounded to the current settlement week; older events cannot
+ // re-enter the ledger. All participants are validated before any mutation.
+ function recordCareerBout(s,bout){
+  const {id,week,pid,format='singles',a,b,winner,stars}=bout||{};
+  const members=[...(Array.isArray(a)?a:[]),...(Array.isArray(b)?b:[])],size=format==='tag'?2:1;
+  if(!Array.isArray(a)||!Array.isArray(b)||typeof id!=='string'||!id||!Number.isInteger(week)||week!==(s.season-1)*16+s.week||
+   !D.PROMOS.some(p=>p.id===pid)||!['singles','tag'].includes(format)||
+   a?.length!==size||b?.length!==size||new Set(members).size!==size*2||
+   !members.every(id=>typeof id==='string'&&D.findWrestler?.(id))||
+   ![null,'a','b'].includes(winner)||!Number.isFinite(stars)||stars<0||stars>5)return false;
+  const l=prepareCareerLedger(s),r=l.receipts;
+  if(week<l.fromWeek||week<r.week||week===r.week&&r.ids.includes(id))return false;
+  if(r.week!==week){r.week=week;r.ids=[];}
+  for(const [side,ids,opponents] of [['a',a,b],['b',b,a]]){
+   const outcome=winner===null?'noContests':winner===side?'wins':'losses';
+   for(const wid of ids){
+    const row=l.workers[wid]??={...emptyCareerTotals(),first:null,last:null,bestMatch:null,promotions:{},formats:{}};
+    const match={id,week,pid,format,stars,opponents:opponents.slice(),outcome};
+    if(!row.bestMatch||stars>row.best)row.bestMatch=match;
+    row.first??=week;row.last=week;
+    accumulateCareer(row,stars,outcome);
+    accumulateCareer(row.promotions[pid]??=emptyCareerTotals(),stars,outcome);
+    accumulateCareer(row.formats[format]??=emptyCareerTotals(),stars,outcome);
+   }
+  }
+  r.ids.push(id);return true;
  }
  const F=id=>personnel(S,id)||root.OfficeTagBookings?.profile(S,id)||undefined;
 const P=id=>S.promoters.find(p=>p.id===id);
@@ -907,6 +962,7 @@ function unbook(cid){const c=[...S.card,...S.futureBookings].find(x=>x.id===cid)
   if(c.programme)S.goals.programmeChapters=(S.goals.programmeChapters||0)+1;
  }
  const result=root.OfficeOutcome.interpret(c,fin);
+ recordCareerBout(S,{id:'player:'+c.id,week:abs(),pid:c.pid,format:tag?'tag':'singles',a:mine.map(x=>x.id),b:foes.map(x=>x.id),winner:result.winner==='w'?'a':result.winner==='f'?'b':null,stars:fin.stars});
  S.history.unshift({cid:c.id,week:S.week,season:S.season,wid:w.id,name:tag?wName:w.name,rid:f.id,foe:tag?fName:f.name,pid:p.id,promoter:p.name,slot:c.slot,finish:c.finish,bookedFinish:result.bookedFinish,contractHonoured:result.contractHonoured,outcome:result.actualOutcome,title:c.title?{...c.title}:null,stip:c.stip||null,programme:c.programme?{...c.programme}:null,stars:fin.stars,crowd:fin.crowd,purse:pay,tag:c.tag,notes:out.map(o=>o.text),log:(fin.log||[]).slice(-90),
   ...(tag?{...tagFields,scorer:fin.scorer||null,loser:fin.loser||null,route:fin.finishRoute||null}:{})});
  S.history=S.history.slice(0,40);
@@ -1526,5 +1582,5 @@ function applyRegisteredResult(c,fin){
  if(missing.length)throw new Error('Incomplete match settlement pipeline: '+missing.join(', '));
  return resultPipeline.apply(this,arguments);
 }
-root.OfficeGame={get S(){return S},set S(x){S=hydrate(x)},prepareCareerStatuses,reviewCareerStatuses,statusLabel,rand,matchPreparation,defaultPlan,isTag,isTagOffer,participantsOf,sideMembers,msg,fresh,normaliseIdentity,suggestIdentity,IDENTITY_ARCHIVE,setIdentity,load,save,saveStatus,atomicSettlement,reportError,systemErrors,resultRecorded,importCareer,recoverNight,hasSave,wipe,sign,signingForecast,release,setTraining,setIntensity,setSession,sessionOptions,sessionTip,trainingForecast,trainingAdvice,trainingReview,rehearsed,micLevel,MIC_STYLES,SESSION_CAP,startProgram,cancelProgram,COACHES,hireCoach,fireCoach,coachWage,checkIn,INTENSITY,trainingCost,trainingBill,monthStatus,circuitStatus,CIRCUIT_TARGETS,meeting,talkMove,makeOffers,purse,book,unbook,applyResult:applyRegisteredResult,registerResultStage,resultStageOrder,answer,pending,endWeek,goalList,W,F,P,feud,leave,available,availableAt,bookingConflict,reconcileOwnership,inCamp,booked,bookedAt,wages,OVERHEAD,money,projected,overhead,abs,eligible,clamp,ageRoster,retireChance,scoutBand,scoutWatch,personalRecord,personnel,updatePersonnel,matchFatigue,trainingWeekPlan,ageWorker,opponentReady,offerCandidates,officeBrief};
+root.OfficeGame={get S(){return S},set S(x){S=hydrate(x)},prepareCareerStatuses,reviewCareerStatuses,statusLabel,prepareCareerLedger,careerRecord,recordCareerBout,rand,matchPreparation,defaultPlan,isTag,isTagOffer,participantsOf,sideMembers,msg,fresh,normaliseIdentity,suggestIdentity,IDENTITY_ARCHIVE,setIdentity,load,save,saveStatus,atomicSettlement,reportError,systemErrors,resultRecorded,importCareer,recoverNight,hasSave,wipe,sign,signingForecast,release,setTraining,setIntensity,setSession,sessionOptions,sessionTip,trainingForecast,trainingAdvice,trainingReview,rehearsed,micLevel,MIC_STYLES,SESSION_CAP,startProgram,cancelProgram,COACHES,hireCoach,fireCoach,coachWage,checkIn,INTENSITY,trainingCost,trainingBill,monthStatus,circuitStatus,CIRCUIT_TARGETS,meeting,talkMove,makeOffers,purse,book,unbook,applyResult:applyRegisteredResult,registerResultStage,resultStageOrder,answer,pending,endWeek,goalList,W,F,P,feud,leave,available,availableAt,bookingConflict,reconcileOwnership,inCamp,booked,bookedAt,wages,OVERHEAD,money,projected,overhead,abs,eligible,clamp,ageRoster,retireChance,scoutBand,scoutWatch,personalRecord,personnel,updatePersonnel,matchFatigue,trainingWeekPlan,ageWorker,opponentReady,offerCandidates,officeBrief};
 })(typeof window!=='undefined'?window:globalThis);

@@ -33,6 +33,16 @@ for(const finish of ['pinfall','submission','dq','countout','nc']){
  const m={id:'fixture-'+finish,week:G.abs(),pid,format:'tag',a:a.id,b:b.id,aName:a.name,bName:b.name,aMembers:a.members.slice(),bMembers:b.members.slice(),participants:[...a.members,...b.members],winner:finish==='nc'?null:b.id,finish,title:true,minutes:12};
  s.territory.lastResults={week:G.abs(),matches:[],tagMatches:[]};
  const cash=s.cash;C.settle(s,G.abs(),[m],[]);
+ for(const id of m.participants){
+  const row=G.careerRecord(s,id);
+  assert.equal(row.matches,1);
+  assert.equal(row.formats.tag.matches,1);
+  assert.equal(row.promotions.dock.matches,1);
+  assert.equal(row.wins,finish==='nc'?0:b.members.includes(id)?1:0);
+  assert.equal(row.losses,finish==='nc'?0:a.members.includes(id)?1:0);
+  assert.equal(row.noContests,finish==='nc'?1:0);
+  assert.equal(row.bestMatch.opponents.length,2);
+ }
  assert.equal(C.title(s,pid).holder,['pinfall','submission'].includes(finish)?b.id:a.id,'title consequence follows '+finish);
  assert.equal(Object.keys(s.tagCircuit.results[0].condition).length,4,'four individual condition updates');
  assert.equal(s.cash,cash,'rival bouts do not pay the player');

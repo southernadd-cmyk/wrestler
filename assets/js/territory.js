@@ -297,6 +297,7 @@ function evolve(){const s=G.S,t=ensure();if(!s||!t)return;
   const winner=won?a:b,loser=won?b:a,sim=simulateCircuitMatch(s,week,{pid:p.id,a,b,title:onTheLine,stars:billed,story}),{stars,minutes,plan:workPlan,condition}=sim;
   t.lastResults.matches.push({pid:p.id,div,a:a.id,b:b.id,slotA:a.slot,slotB:b.slot,winner:winner.id,title:onTheLine,stars,minutes,plan:workPlan,condition,story:story?.id||null});
   settleCircuitCondition(s,week,sim,winner.id);
+  G.recordCareerBout(s,{id:'circuit:'+week+':'+p.id+':'+[a.id,b.id].sort().join(':'),week,pid:p.id,a:[a.id],b:[b.id],winner:won?'a':'b',stars});
   for(const worker of [a,b])if(condition[worker.id].injury)reports.push(p.name+': '+worker.name+' picked up an injury in the match. Expected absence: '+condition[worker.id].injury+' week(s).');
   record(t,p.id,a.id,b.id,a.slot,won,stars,plan?CIRCUIT_SCALE:1);
   t.points[winner.id]=(t.points[winner.id]||0)+4;
