@@ -2,7 +2,7 @@
 (function(){
 'use strict';
 const G=window.OfficeGame,D=window.OfficeData,X=window.OfficeMatch,M=window.NarbeScanManager,V=window.NarbeVoiceManager;
-const $=id=>document.getElementById(id),a=(id,label,run,hint='')=>({id,label,run,hint}),money=G.money;
+const $=id=>document.getElementById(id),a=(id,label,run,hint='',short=null)=>({id,label,run,hint,short}),money=G.money;
 const MATCH_KEY='the-office-switch-match-v1', PLAN_KEY='the-office-switch-planning-v1';
 let planning=null,planLoadToken=0,planSaveError='';
 let items=[],input,active=null,identity=null,saveError='',refreshSettings=null,returnFromPause=null;
@@ -63,7 +63,7 @@ function nextPresented(run,withAdvice=false){
  }
  return null;
 }
-const scan=M.createChoiceScan({choice:true,holdThreshold:600,statusHost:$('parkStatus'),getId:x=>x.id,getLabel:x=>x.label+(x.hint?'. '+x.hint:''),getElement:x=>x.element,onHighlight:highlight,onSelect:choose,speak:t=>boothSpeech.speak(t)});
+const scan=M.createChoiceScan({choice:true,holdThreshold:600,statusHost:$('parkStatus'),getId:x=>x.id,getLabel:x=>spokenChoice(x),getElement:x=>x.element,onHighlight:highlight,onSelect:choose,speak:t=>boothSpeech.speak(t)});
 function stopNarration(){
  if(!narrationLock)return;
  const lock=narrationLock;narrationLock=null;lock.ticket?.cancel();scan.setSuspended(false);
@@ -372,6 +372,56 @@ function resetProgress(){
  G.wipe();window.OfficeRingfax?.reset?.();
  screen('Progress reset','Your Switch Edition career has been erased. Your settings and the regular game are unchanged. Start a new career from the main menu.',[a('menu','Main menu',()=>mainMenu())]);
 }
+// Choice descriptions (§9 "keep it short"). In Short mode a scan step speaks the label and a read of
+// at most SPOKEN_CAP words, built from the choice's effects; the screen still shows everything and
+// "Details and conversation" reads the choices in full. Full mode speaks every word, as before.
+const DESC_KEY='the-office-switch-descriptions-v1',SPOKEN_CAP=15;
+let descMode=(()=>{try{return localStorage.getItem(DESC_KEY)==='full'?'full':'short';}catch(_){return 'short';}})();
+function toggleDescriptions(){descMode=descMode==='full'?'short':'full';try{localStorage.setItem(DESC_KEY,descMode);}catch(_){}}
+function wordCount(t){return String(t||'').trim().split(/\s+/).filter(Boolean).length;}
+function firstSentence(t){const m=String(t).match(/^.*?[.!?](?=\s|$)/);return (m?m[0]:String(t)).trim();}
+function joinSpoken(label,rest){return rest?label+(/[.!?]$/.test(label)?' ':'. ')+rest:label;}
+function spokenChoice(x,mode=descMode){
+ const full=joinSpoken(x.label,x.hint);
+ if(mode==='full'||!x.hint||wordCount(full)<=SPOKEN_CAP)return full;
+ if(x.short!=null)return joinSpoken(x.label,x.short);
+ return joinSpoken(x.label,firstSentence(x.hint));
+}
+const SHORT_FIXED={'Wins the crowd':'wins crowd','Stokes the rivalry':'stokes rivalry','Builds credibility':'builds credibility','Big swing either way':'big swing','Small gain':'small gain','Safe bet, small reward':'safe bet','Names the finisher':'names finisher','Goes on the match strip':'on the match strip'};
+const SHORT_NOUNS=/^(Crowd|Rivalry|Feud heat|Feud|Production|Promoter|Mic|Morale|Heat|Trust|Fatigue|Damage|Stamina|Momentum|Credibility|Tension|Risk|Injury|Rating|Fee|Purse)\b/;
+function compactTag(t){
+ if(SHORT_FIXED[t])return SHORT_FIXED[t];
+ const w=arrowWords(t);
+ return SHORT_NOUNS.test(w)||!/[▲▼]/.test(t)?w[0].toLowerCase()+w.slice(1):w;
+}
+function cap1(t){return t?t[0].toUpperCase()+t.slice(1):t;}
+// Risk first, then a category note, up to three effects, any warning and the fit. When the budget is
+// tight the fit and the risk are kept before later effects: they are what change the odds.
+function shortRead(label,tags){
+ tags=(tags||[]).filter(Boolean);
+ const risk=tags.find(t=>RISK_WORDS.includes(t)),fitTag=tags.find(t=>/^(Suits|Wrong for) tonight/.test(t));
+ const fit=fitTag?(fitTag.startsWith('Suits')?(/▲▲/.test(fitTag)?'Strong fit tonight':'Good fit tonight'):(/▼▼/.test(fitTag)?'Very poor fit tonight':'Poor fit tonight')):null;
+ const labelled=t=>/^[A-Z][^:]*: /.test(t)&&!/[▲▼]/.test(t);
+ const warns=tags.filter(labelled).map(t=>t.replace(/^[^:]*: /,'').replace(/\.$/,''));
+ const rest=tags.filter(t=>t!==risk&&t!==fitTag&&!labelled(t));
+ const effects=rest.filter(t=>/[▲▼]/.test(t)||SHORT_FIXED[t]).map(compactTag),notes=rest.filter(t=>!/[▲▼]/.test(t)&&!SHORT_FIXED[t]).map(compactTag);
+ const pick={risk:null,fit:null,eff:[],warn:[],note:[]};
+ const build=()=>[pick.risk&&pick.risk+'.',pick.note.length&&cap1(pick.note[0])+'.',pick.eff.length&&cap1(pick.eff.join(', '))+'.',pick.warn.length&&cap1(pick.warn[0])+'.',pick.fit&&pick.fit+'.'].filter(Boolean).join(' ');
+ const fits=()=>wordCount(label)+wordCount(build())<=SPOKEN_CAP;
+ const tryAdd=(apply,undo)=>{apply();if(!fits())undo();};
+ if(risk)tryAdd(()=>pick.risk=risk,()=>pick.risk=null);
+ if(fit)tryAdd(()=>pick.fit=fit,()=>pick.fit=null);
+ for(const [k,list,n] of [['eff',effects,1],['warn',warns,1],['eff',effects,3],['note',notes,1]])
+  for(const x of list){if(pick[k].length>=n)break;if(pick[k].includes(x))continue;tryAdd(()=>pick[k].push(x),()=>pick[k].pop());}
+ return build();
+}
+// Details and conversation: the full text of the choices on screen, and the transcript.
+function choiceDetails(rows,history,ret,label='Hear these choices in full'){
+ const here=()=>choiceDetails(rows,history,ret,label);
+ screen('Details and conversation','Hear the choices in full, with everything the screen shows, or review the conversation so far. Nothing is chosen here.',[
+  a('full',label,()=>reportPages('Choices in full',rows.map(x=>x.label+(x.hint?'. '+x.hint:'')),here)),
+  ...(history?[a('history','Review conversation',history)]:[]),back(ret)]);
+}
 function settings(returnTo,fresh=true,restoreId=null){
  const armed=resetArm;resetArm=false;
  if(armed)V.speak('Reset progress is armed. Choose it again to erase your Switch Edition career. Any other choice cancels.');
@@ -381,6 +431,7 @@ function settings(returnTo,fresh=true,restoreId=null){
  a('broadcast-length','Broadcast length: '+broadcastName(),()=>{cycleBroadcastLength();settings(returnTo,false);},'Condensed or Highlights shortens the commentary, not the match. Full plays every line.'),
  a('picture','Broadcast picture: '+(broadcastPicture?'On':'Off'),()=>{toggleBroadcastPicture();settings(returnTo,false);},'A still picture of the match beside the commentary. It is never selected, and the commentary says everything it shows.'),
  a('appearance','Appearance',()=>appearance(()=>settings(returnTo,true,'appearance'))),
+ a('descriptions','Choice descriptions: '+(descMode==='full'?'Full':'Short'),()=>{toggleDescriptions();settings(returnTo,false);},'Short reads each choice’s name and key effects while scanning. Full reads every word. The screen always shows everything.'),
  a('auto','Auto Scan: '+(M.getSettings().autoScan?'On — One Switch':'Off — Two Switches'),()=>{if(M.getSettings().autoScan)confirm('Use two switches?','You need Space to move the highlight and Enter to select. Cancel if you only use one switch.','Use two switches',()=>{M.setAutoScan(false);settings(returnTo,true,'auto');},()=>settings(returnTo,true,'auto'));else{M.setAutoScan(true);settings(returnTo,false);}}),
  a('speed','Scan Speed: '+M.getScanInterval()/1000+' seconds',()=>{M.cycleScanSpeed();settings(returnTo,false);}),
  ...(G.hasSave()?[a('reset','Reset progress'+(armed?': armed — choose again to erase':''),()=>{if(armed){resetProgress();return;}resetArm=true;settings(returnTo,false,'reset');},armed?'This erases your Switch Edition career. Any other choice cancels.':'Choose once to arm, then again to erase your Switch Edition career. Settings and the regular game are kept.')]:[]),
@@ -1170,7 +1221,7 @@ function negotiation(oid,wid,page=0,section='main',extra='',returnTo=offers){
  if(section==='stips'||section==='trades'){
   const rows=section==='stips'?Object.entries(OfficeStips.STIPS).map(([id,x])=>({id:'ask:stip:'+id,label:x.name,hint:x.hint+(OfficeStips.tasteOf(p,id)>=8?' '+p.voice+' likes this.':OfficeStips.tasteOf(p,id)<=-8?' '+p.voice+' dislikes this.':'')})):trades.map(x=>({id:'trade:'+x.id,label:x.label,hint:x.hint}));
   const pages=Math.max(1,Math.ceil(rows.length/3)),i=Math.max(0,Math.min(page,pages-1));
-  screen(section==='stips'?'Match stipulations':'Concrete exchanges','Choose a request. '+(section==='trades'?'A rejected trade costs one promoter trust. ':'')+'Page '+(i+1)+' of '+pages,rows.slice(i*3,i*3+3).map(x=>a(x.id,x.label+(x.hint?'. '+x.hint:''),()=>move(x.id))).concat(pages>1?[a('next','Next page',()=>go((i+1)%pages,section))]:[],back(root)));return;
+  screen(section==='stips'?'Match stipulations':'Concrete exchanges','Choose a request. '+(section==='trades'?'A rejected trade costs one promoter trust. ':'')+'Page '+(i+1)+' of '+pages,rows.slice(i*3,i*3+3).map(x=>a(x.id,x.label,()=>move(x.id),x.hint||'')).concat(pages>1?[a('next','Next page',()=>go((i+1)%pages,section))]:[],back(root)));return;
  }
  if(t.step==='done'){
   const changed=t.original.slot!==o.slot||t.original.finish!==o.finish||(t.original.stip||null)!==(o.stip||null)||t.original.fee!==G.purse(o,w);
@@ -1178,9 +1229,9 @@ function negotiation(oid,wid,page=0,section='main',extra='',returnTo=offers){
  }
  const opts=OfficeSwitchNegotiation.options(o,t,read,trades,s().focus);
  const pages=Math.max(1,Math.ceil(opts.length/3)),i=Math.max(0,Math.min(page,pages-1));
- const buttons=opts.slice(i*3,i*3+3).map(x=>a(x.id,x.label+(x.hint?'. '+x.hint:''),()=>['stips','trades'].includes(x.id)?go(0,x.id):move(x.id)));
+ const buttons=opts.slice(i*3,i*3+3).map(x=>a(x.id,x.label,()=>['stips','trades'].includes(x.id)?go(0,x.id):move(x.id),x.hint||'')),shown=buttons.slice();
  if(pages>1)buttons.push(a('next','More responses',()=>go((i+1)%pages)));
- buttons.push(a('review','Review or leave discussion',()=>screen('Review discussion','Nothing is booked until you sign.',[a('details','Promoter, terms and transcript',()=>go(0,'details')),...(t.step==='start'?[a('sign','Sign as offered',()=>signBooking(o,w,root))]:t.step!=='done'?[a('original','Keep and sign original terms',()=>confirm('Return to original terms?','Any unaccepted proposal will be discarded. The meeting and trust costs remain.','Keep original terms',()=>{const x=G.talkMove(oid,wid,'reply:original');if(x.error){screen('Negotiation',x.error,[back(root)]);return;}root();},root))]:[]),a('later','Decide later',leave),back(root)])));
+ buttons.push(a('review','Review or leave discussion',()=>screen('Review discussion','Nothing is booked until you sign.',[a('full','Hear these responses in full',()=>reportPages('Responses in full',shown.map(x=>x.label+(x.hint?'. '+x.hint:'')),reopen)),a('details','Promoter, terms and transcript',()=>go(0,'details')),...(t.step==='start'?[a('sign','Sign as offered',()=>signBooking(o,w,root))]:t.step!=='done'?[a('original','Keep and sign original terms',()=>confirm('Return to original terms?','Any unaccepted proposal will be discarded. The meeting and trust costs remain.','Keep original terms',()=>{const x=G.talkMove(oid,wid,'reply:original');if(x.error){screen('Negotiation',x.error,[back(root)]);return;}root();},root))]:[]),a('later','Decide later',leave),back(root)])));
  screen('Speaking with '+p.voice,body+(pages>1?' Responses page '+(i+1)+' of '+pages+'.':''),buttons,{kicker:'BOOKING OFFICE · '+p.name.toUpperCase()});
 }
 function advance(){
@@ -1295,10 +1346,11 @@ function roomScreen(page=0,section='main',extra='',previousCount=null,historyRet
   roomScreen(0,stay&&st.stage==='board'?section:'main','',before);
  };
  const fmt=o=>o.label+(o.selected?' — selected':'');
- const hint=o=>[o.hint,...(o.tags||[])].filter(Boolean).join(' · ');
+ const hint=o=>[o.hint,effectText(o.tags||[])].filter(Boolean).join(' ');
+ const short=o=>o.tags?.length?shortRead(fmt(o),o.tags):null;
  const pageChoices=(rows,fn,backFn)=>{
   const pages=Math.max(1,Math.ceil(rows.length/3)),i=Math.max(0,Math.min(page,pages-1));
-  return rows.slice(i*3,i*3+3).map(o=>a(o.id,fmt(o),()=>fn(o),hint(o))).concat(pages>1?[a('next','More options — page '+((i+1)%pages+1),()=>roomScreen((i+1)%pages,section))]:[],[back(backFn)]);
+  return rows.slice(i*3,i*3+3).map(o=>a(o.id,fmt(o),()=>fn(o),hint(o),short(o))).concat(pages>1?[a('next','More options — page '+((i+1)%pages+1),()=>roomScreen((i+1)%pages,section))]:[],[back(backFn)]);
  };
  if(section==='history'){
   const pages=Math.max(1,Math.ceil(v.log.length/3)),i=Math.max(0,Math.min(page,pages-1));
@@ -1372,9 +1424,9 @@ function roomScreen(page=0,section='main',extra='',previousCount=null,historyRet
  }
  const text=v.stage==='review'?body+'\n'+roomReview(v,st):body;
  const rows=v.options||[],pages=Math.max(1,Math.ceil(rows.length/3)),i=Math.max(0,Math.min(page,pages-1));
- const choices=rows.slice(i*3,i*3+3).map(o=>a(o.id,fmt(o),()=>act(o.id),hint(o)));
+ const choices=rows.slice(i*3,i*3+3).map(o=>a(o.id,fmt(o),()=>act(o.id),hint(o),short(o))),shown=choices.slice();
  if(pages>1)choices.push(a('next','More responses — page '+((i+1)%pages+1),()=>roomScreen((i+1)%pages)));
- choices.push(a('history','Review conversation',()=>roomScreen(0,'history','',null,returnHere)));
+ choices.push(a('details','Details and conversation',()=>choiceDetails(shown,()=>roomScreen(0,'history','',null,returnHere),returnHere)));
  show(v.title,text+(pages>1?'\nPage '+(i+1)+' of '+pages+'.':''),choices,{portrait:st.w});
 }
 function switchLadder(c){
@@ -1394,9 +1446,10 @@ function preMatch(page=0,section='main',previousCount=null,historyReturn=null){
  const pauseHere=()=>pause(here);
  const label=x=>x.label;
  const hint=x=>[x.hint,effectText([...(x.tags||[]),...(x.risk?[x.risk]:[])])].filter(Boolean).join(' ');
+ const short=x=>x.tags?.length||x.risk?shortRead(label(x),[...(x.tags||[]),...(x.risk?[x.risk]:[])]):null;
  const pick=(title,body,rows,select,backFn=null)=>{
   const pages=Math.max(1,Math.ceil(rows.length/3)),i=Math.max(0,Math.min(page,pages-1));
-  const list=rows.slice(i*3,i*3+3).map(x=>a(x.id,label(x),()=>select(x),hint(x)));
+  const list=rows.slice(i*3,i*3+3).map(x=>a(x.id,label(x),()=>select(x),hint(x),short(x)));
   if(pages>1)list.push(a('next','More choices — page '+((i+1)%pages+1),()=>preMatch((i+1)%pages,section)));
   list.push(a('more',backFn?'Back':'Pause / settings',backFn||pauseHere));
   show(title,body+(pages>1?'\nPage '+(i+1)+' of '+pages+'.':''),list,{portrait:w,kicker:'PRE-MATCH · '+p.name.toUpperCase()});
@@ -1511,6 +1564,7 @@ function preMatch(page=0,section='main',previousCount=null,historyReturn=null){
   show('Narrow the settings','Showing '+cat.name.toLowerCase()+' settings ('+cat.count+'), '+(view.sort==='fit'?'best fit first':'in category order')+'. This only changes the list; every setting does the same thing.',[
    a('cat','Category: '+cat.name+' — '+cat.count,()=>set({cat:cats[(at+1)%cats.length].id},'cat'),'Press to show the next category.'),
    a('sort','Order: '+(view.sort==='fit'?'best fit first':'by category'),()=>set({sort:view.sort==='fit'?'category':'fit'},'sort'),'Best fit puts the settings that suit tonight first.'),
+   a('full','Hear the settings in full',()=>reportPages('Settings in full',segmentList(v.options,view).map(x=>label(x)+'. '+hint(x)),()=>preMatch(0,'view'))),
    a('history','Review conversation',()=>preMatch(0,'history',null,()=>preMatch(0,'view'))),
    back(root)],{restoreId:focus});return;
  }
@@ -1518,10 +1572,11 @@ function preMatch(page=0,section='main',previousCount=null,historyReturn=null){
  const buttons=rows.slice(i*3,i*3+3).map(x=>a(x.id,label(x),()=>{
   try{api.choose(st,x.id);persistPlanning();preMatch(0,'main',entries.length);}
   catch(e){console.error(e);show('Microphone decision','That response could not be completed. Review the conversation and retry.',[back(root)]);}
- },hint(x)));
+ },hint(x),short(x)));
+ const shown=buttons.slice();
  if(pages>1)buttons.push(a('next','More responses — page '+((i+1)%pages+1),()=>preMatch((i+1)%pages)));
  if(filterable)buttons.push(a('view','Narrow the settings or review',()=>preMatch(0,'view'),'Showing '+(view.cat&&view.cat!=='all'?(segmentCategories(v.options).find(x=>x.id===view.cat)?.name||'all').toLowerCase():'all')+' settings, '+(view.sort==='fit'?'best fit first':'by category')+'.'));
- else buttons.push(a('history','Review conversation',()=>preMatch(0,'history',null,here)));
+ else buttons.push(a('details','Details and conversation',()=>choiceDetails(shown,()=>preMatch(0,'history',null,here),here)));
  show(title,body+(pages>1?'\nPage '+(i+1)+' of '+pages+'.':''),buttons,{portrait:w,kicker:'PRE-MATCH · '+p.name.toUpperCase()});
 }
 function startMatch(c,P,promoRes=null){
@@ -1715,16 +1770,17 @@ function afterScreen(page=0,section='main',historyReturn=null){
  const body=log.slice(-3).join('\n')+'\n'+v.ask+(v.cons.length?'\n'+v.cons.map(x=>x.text).join('\n'):'');
  if(v.stage==='done'){screen('After the bell — complete',body,[a('next',nextLabel,()=>finishAfter(true)),a('desk','Return to desk',()=>finishAfter(false)),a('more','Review result or transcript',()=>afterScreen(0,'more'))],{portrait:w,kicker:'AFTER THE BELL'});return;}
  const rows=v.options||[],pages=Math.max(1,Math.ceil(rows.length/3)),i=Math.max(0,Math.min(page,pages-1));
- const choices=rows.slice(i*3,i*3+3).map(x=>a(x.id,x.label+(x.hint?'. '+x.hint:'')+(x.tags?.length?' '+effectText(x.tags):''),()=>{
+ const choices=rows.slice(i*3,i*3+3).map(x=>a(x.id,x.label,()=>{
   try{G.atomicSettlement(()=>{
     const current=s().switchAfter?.scene;if(!current||current.cid!==st.cid||current.stage!==v.stage)throw Error('Stale scene');
     const action=v.stage==='angle'?OfficeAfter.choose:v.stage==='follow'?OfficeAfter.continueAngle:OfficeAfter.speak;
     if(!action(current,x.id))throw Error('Choice unavailable');
    });root();}
   catch(e){console.error(e);screen('Post-match decision','The response could not be completed. No partial consequences were saved.',[back(root)]);}
- }));
+ },[x.hint,x.tags?.length?effectText(x.tags):''].filter(Boolean).join(' '),x.tags?.length?shortRead(x.label,x.tags):null));
+ const shown=choices.slice();
  if(pages>1)choices.push(a('next','More responses — page '+((i+1)%pages+1),()=>afterScreen((i+1)%pages)));
- choices.push(a('history','Review conversation',()=>afterScreen(0,'history',here)));
+ choices.push(a('details','Details and conversation',()=>choiceDetails(shown,()=>afterScreen(0,'history',here),here)));
  screen(v.title,(st.required?'Required response. ':'')+body+(pages>1?'\nPage '+(i+1)+' of '+pages+'.':''),choices,{portrait:w,kicker:'AFTER THE BELL'});
 }
 function openAfterScene(record){
