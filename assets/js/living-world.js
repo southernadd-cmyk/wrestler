@@ -227,7 +227,7 @@ function developmentPlan(s,worker,week,worked=false){
  if(ambition==='body')target.safe+=12;
  if(ambition==='respect')target.ring+=8;
  if(ambition==='push'||ambition==='stage')target.mic+=8;
- if(worker.tier==='Rookie'||worker.tier==='Prospect'){target.ring+=6;target.psych+=5;}
+ if(['Rookie','Prospect'].includes(worker.careerStage||worker.tier)){target.ring+=6;target.psych+=5;}
  if(worker.age>=35)target.psych+=8;
  const score=key=>target[key]-(worker[key]??60)+(lifecycleRoll(s,worker.id,week,'focus:'+key)-.5)*18;
  const focus=Object.keys(target).sort((a,b)=>score(b)-score(a)||a.localeCompare(b))[0];
