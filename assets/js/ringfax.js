@@ -590,7 +590,8 @@
    }
    if(!f.support)f.favourite=null;
   }
-  for(const p of s.ringfaxFans.predictions)if(p.status==='open'&&p.eventAbs<=now)voidPrediction(s,p.cid);
+  const live=new Set([...(s.card||[]),...(s.futureBookings||[])].map(c=>c.id));
+  for(const p of s.ringfaxFans.predictions)if(p.status==='open'&&(p.eventAbs<=now||!live.has(p.cid)))voidPrediction(s,p.cid);
   publishCorrespondence(s,now);
   s.ringfaxFans.lastWeek=now;
   archiveEdition(s,now);
@@ -892,7 +893,8 @@
    if(!p)continue;
    // Preserve the text and colour of the printed article. Store no save state.
    const chunks=p.subpages||[p.lines];
-   pages[id]=chunks.slice(0,8).map(rows=>rows.slice(0,17).map(r=>[r.text.trimEnd(),r.colour]));
+   const complete=chunks.flatMap(rows=>Array.from({length:Math.ceil(rows.length/17)},(_,i)=>rows.slice(i*17,(i+1)*17)));
+   pages[id]=complete.slice(0,8).map(rows=>rows.map(r=>[r.text.trimEnd(),r.colour]));
   }
   f.archive.unshift({week,pages});
   f.archive=f.archive.slice(0,32);
@@ -933,7 +935,7 @@
   return [lines.slice(0,17)];
  }
  function build(s,includeArchive=true){
-  syncQuizWeek(s);
+  if(includeArchive)syncQuizWeek(s);
   const recent=recents(s),P={};
   const identity=root.OfficeGame?.normaliseIdentity?.(s?.identity)||{manager:'The manager',stable:'Your stable'};
   // The blue header already shows an article title, so don't repeat it
@@ -1117,26 +1119,15 @@
    paragraphs(a,'An unnamed source claims there is friction within '+leaked.stable+'.');
    a.push(item(''));
    paragraphs(a,'We have no independent confirmation. No blame or departure has been established.','yellow');
-  }else if(desk.rumours.length){
-   paragraphs(a,'TRANSFER TALK','green');
-   for(const x of desk.rumours.slice(0,2)){paragraphs(a,x.team.manager+' is reportedly interested in '+wrestlerName(x.id)+'.');a.push(item(''));}
-   paragraphs(a,'Interest only. No signing confirmed.','yellow');
-  }else if(desk.strategies.length){
-   const x=desk.strategies.find(x=>x.plan.mode==='invest')||desk.strategies[0];
-   paragraphs(a,'AGENCY WATCH','green');
-   paragraphs(a,x.team.manager+(x.plan.mode==='consolidate'?' is concentrating on keeping costs down.':' is focusing on '+wrestlerName(x.plan.target)+'.'));
-   a.push(item(''));paragraphs(a,'A priority is not a promise of a booking.');
-  }else if(bookings.length){
-   const lead=bookings[0];
+  }else if(bookings.some(b=>b.rfKind==='BOOKED')){
+   const next=bookings.find(b=>b.rfKind==='BOOKED');
    paragraphs(a,'WORD AROUND THE HALLS','green');
-   paragraphs(a,promotionName(lead.pid)+' has an active booking conversation this week.');
+   paragraphs(a,promotionName(next.pid)+' has a confirmed booking on '+eventWeek(next)+'.');
    a.push(item(''));
-   if(lead.rfKind==='OFFER')
-    paragraphs(a,'An approach is being discussed. It is not a signed match.');
-   else paragraphs(a,'A booking is in place. Can the performers meet expectations?');
+   paragraphs(a,'The performers still have to deliver in the ring.');
   }else{
    paragraphs(a,'THE RUMOUR MILL IS QUIET','green');
-   paragraphs(a,'The opening slate is taking shape. Nobody can call the results yet.');
+   paragraphs(a,'No independently published locker-room or transfer news this edition.');
   }
   a.push(item(''));
   paragraphs(a,'THE REAL QUESTION','cyan');
@@ -1388,7 +1379,7 @@
    const review=archiveReview(s),titles=archivePages(s,302);
    add(509,'THEN AND NOW',[...review,...titles].flat(),[...review,...titles]);
   }
-  add(777,'RINGFAX QUIZ',quizPage());
+  if(includeArchive)add(777,'RINGFAX QUIZ',quizPage());
   // 303: the tag teams beat, in builds that run tag teams. Read-only, like every page.
   const TC=root.OfficeTagCircuit;
   if(s?.tagTeams&&TC){
