@@ -445,6 +445,21 @@ function renderInbox(){
  );
 }
 
+function awardsHTML(s){
+ const seasons=G.annualAwards(s);
+ const criteria='<p class="dim">Wrestler of the Year: at least six matches, judged on ratings, results, activity and title wins. Best Newcomer: first-year talent with four matches. Most Improved: greatest combined skill gain, minimum four matches. Match of the Year: highest-rated match with a decision.</p>';
+ const archive=seasons.map((a,i)=>{
+  const rows=Object.entries(G.AWARD_NAMES).map(([kind,label])=>{
+   const w=a.winners.find(x=>x.kind===kind);
+   if(!w)return '<tr><td>'+esc(label)+'</td><td class="dim">No eligible winner</td></tr>';
+   const e=w.evidence,links=kind==='match'?e.a.map(id=>recordLink('w',id,D.findWrestler(id)?.name||id)).join(' &amp; ')+' v '+e.b.map(id=>recordLink('w',id,D.findWrestler(id)?.name||id)).join(' &amp; '):recordLink('w',w.ids[0],w.name);
+   const detail=kind==='match'?e.stars+' stars · '+weekLabel(e.week)+' · '+(D.PROMOS.find(p=>p.id===e.pid)?.name||e.pid):kind==='improved'?'+'+e.improvement+' combined skill points · '+e.matches+' matches':e.matches+' matches · '+e.wins+' wins · '+e.average.toFixed(2)+' average · '+e.titles+' title wins';
+   return '<tr><td>'+esc(label)+'</td><td>'+links+'<p class="dim">'+esc(detail)+'</p></td></tr>';
+  }).join('');
+  return '<details class="well pad" '+(i===0?'open':'')+'><summary>Season '+a.season+' awards</summary>'+(a.complete?'<p class="dim">'+a.bouts+' settled matches considered.</p><table class="grid"><tbody>'+rows+'</tbody></table>':'<p class="dim">No awards issued: complete season data unavailable.</p>')+'</details>';
+ }).join('');
+ return criteria+(archive||'<p class="dim">The first awards will be issued after a fully recorded season.</p>');
+}
 function renderObjectives(){
  const s=S();
  const goals=`<table class="grid"><thead><tr><th style="width:2em"></th><th>Objective</th><th class="n">Reward</th></tr></thead><tbody>${G.goalList().map(g=>`<tr><td class="c">${g.done?'<span class="good">✓</span>':'<span class="dim">○</span>'}</td><td>${esc(g.text)}</td><td class="n">£200</td></tr>`).join('')}</tbody></table>`;
@@ -453,7 +468,7 @@ function renderObjectives(){
  else if(s.season===1){
   side=win('Regional circuit checkpoints',`<p class="lede">Bonuses for genuine results between weeks 5 and 16.</p><div class="well"><table class="grid"><thead><tr><th>Week</th><th>Target</th><th>Progress</th><th class="n">Bonus</th></tr></thead><tbody>${Object.keys(G.CIRCUIT_TARGETS).map(week=>{const r=G.circuitStatus(Number(week));const done=s.circuitReviews.find(x=>x.week===r.week);return `<tr><td>${r.week}</td><td class="wrap"><b>${esc(r.title)}</b><br><span class="dim">${r.required} matches, one at ${r.quality}★${r.feature?', a featured slot':''}</span></td><td>${done?done.met?'<span class="good">✓ Earned</span>':'<span class="bad">✗ Missed</span>':`${r.played}/${r.required} played${r.qualityMet?'':', quality needed'}${r.feature&&!r.hasFeature?', feature needed':''}`}</td><td class="n">${money(r.reward)}</td></tr>`}).join('')}</tbody></table></div>`,{body:'',keep:'circ'});
  }else side=win('Your career',`<p>Season ${s.season}. ${careerMatchCount(s)} matches worked, reputation ${s.rep}.</p>`,{});
- paint('s-split even',win(`Season ${s.season} objectives`,`<p class="lede">Checked at the end of week 16. Each one met is worth £200 on top of sponsorship.</p><div class="well">${goals}</div>`)+side);
+ paint('s-split even',win(`Season ${s.season} objectives`,`<p class="lede">Checked at the end of week 16. Each one met is worth £200 on top of sponsorship.</p><div class="well">${goals}</div><h3 class="section-h">Annual awards</h3>${awardsHTML(s)}`)+side);
 }
 
 /* ======================= ROSTER ======================= */
@@ -650,6 +665,7 @@ function milestoneHTML(s,id){
    case 'ownership':return (e.partial?'Known affiliation: ':e.owner==='retired'?'Status: ':e.owner==='ai'||e.owner==='player'?'Joined ': 'Became ')+e.name+'.';
    case 'title-reign':return 'Championship reign began: '+(belt||'championship')+' ('+e.wonBy+').';
    case 'title-ended':return 'Championship reign ended: '+(belt||'championship')+' ('+e.endedBy+').';
+   case 'award':return e.label+' · Season '+e.season+'.';
    case 'academy':return 'Entered the circuit through the academy'+(e.age?' aged '+e.age:'')+'.';
    case 'first-bout':return (e.debut?'In-ring debut':'First recorded bout')+place+'.';
    case 'first-win':return 'First recorded win'+place+'.';
