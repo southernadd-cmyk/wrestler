@@ -462,7 +462,8 @@
    const correct=Number.isSafeInteger(prior?.correct)&&prior.correct>=0?Math.min(played,prior.correct):0;
    return [name,{played,correct}];
   }));
-  s.ringfaxFans={v:1,lastWeek:last,readers,threads,publicRumours,predictions,predictionScores:scores};
+  const archive=Array.isArray(s.ringfaxFans?.archive)?s.ringfaxFans.archive.filter(e=>e&&Number.isInteger(e.week)&&e.week>0&&e.pages&&typeof e.pages==='object').slice(0,32):[];
+  s.ringfaxFans={v:1,lastWeek:last,readers,threads,publicRumours,predictions,predictionScores:scores,archive};
  }
  // RF9: confirmed singles bookings publish a fixed set of reader picks.
  // The booked winner, contractual finish and private wrestler stats are never used.
@@ -592,6 +593,7 @@
   for(const p of s.ringfaxFans.predictions)if(p.status==='open'&&p.eventAbs<=now)voidPrediction(s,p.cid);
   publishCorrespondence(s,now);
   s.ringfaxFans.lastWeek=now;
+  archiveEdition(s,now);
  }
  // RF5: publish only at week settlement; reading or reopening a page cannot
  // create a letter. Retain whole threads so reply references never dangle.
@@ -877,7 +879,60 @@
   });
   return {now,reports,rivals,focus:reports[(now-1)%Math.max(1,reports.length)]||null};
  }
- function build(s){
+ // RF10: snapshot published articles at settlement, with no live re-render
+ // of old editions and no backfill from today's state.
+ const ARCHIVE_PAGES=[101,201,302,501];
+ const archiveDate=n=>'S'+(Math.floor((n-1)/16)+1)+' W'+((n-1)%16+1);
+ function archiveEdition(s,week){
+  const f=s?.ringfaxFans;
+  if(!f||!Number.isInteger(week)||week!==((s.season||1)-1)*16+(s.week||1)||f.archive.some(e=>e.week===week))return false;
+  const edition=build(s,false),pages={};
+  for(const id of ARCHIVE_PAGES){
+   const p=edition[id];
+   if(!p)continue;
+   // Preserve the text and colour of the printed article. Store no save state.
+   const chunks=p.subpages||[p.lines];
+   pages[id]=chunks.slice(0,8).map(rows=>rows.slice(0,17).map(r=>[r.text.trimEnd(),r.colour]));
+  }
+  f.archive.unshift({week,pages});
+  f.archive=f.archive.slice(0,32);
+  return true;
+ }
+ function archivePages(s,id){
+  const entries=(s?.ringfaxFans?.archive||[]).slice().sort((a,b)=>b.week-a.week);
+  const pages=[];
+  for(const e of entries){
+   const saved=e.pages?.[id];
+   if(!Array.isArray(saved))continue;
+   for(const [i,chunk] of saved.entries()){
+    if(!Array.isArray(chunk))continue;
+    const label='ARCHIVE / '+archiveDate(e.week)+(saved.length>1?' / '+(i+1):'');
+    const body=chunk.filter(row=>Array.isArray(row)&&typeof row[0]==='string').slice(0,17)
+     .map(row=>item(row[0],['red','green','yellow','cyan','blue','magenta','white'].includes(row[1])?row[1]:'white'));
+    // Keep every published row; overflow goes to a dated continuation.
+    for(let at=0;at<body.length;at+=16)pages.push([item(label+(at?' CONT.':''),'cyan'),...body.slice(at,at+16)]);
+   }
+  }
+  return pages.length?pages:[[item('THE ARCHIVE IS EMPTY','yellow'),item(''),...wrap('The first edition is saved when you finish a week. Earlier careers are not reconstructed.').map(x=>item(x))]];
+ }
+ function archiveReview(s){
+  const entries=(s?.ringfaxFans?.archive||[]).slice().sort((a,b)=>b.week-a.week);
+  if(entries.length<2)return [[item('LOOKING BACK','yellow'),item(''),...wrap('Two saved editions are needed for a retrospective.').map(x=>item(x))]];
+  // Use actual dated excerpts, not invented anniversaries or new opinions.
+  const latest=entries[0],older=entries.find(e=>e.week<=latest.week-16)||entries.find(e=>e.week<=latest.week-4)||entries.at(-1);
+  const lines=[item('THEN AND NOW / ELEANOR WARD','yellow'),item('')];
+  for(const e of [older,latest]){
+   lines.push(item(' '+archiveDate(e.week)+' / HEADLINE','cyan'));
+   const article=e.pages?.[101]?.[0]||[];
+   // Retain the original headline and subject; omit byline and navigation.
+   const excerpt=article.filter(r=>Array.isArray(r)&&typeof r[0]==='string'&&r[0].trim()&&!/BY ELEANOR|PAGE 10|MORE COMMENT|PAGE 500/.test(r[0])).slice(0,5);
+   for(const r of excerpt)lines.push(item(r[0],r[1]||'white'));
+   lines.push(item(''));
+  }
+  if(lines.length<17)lines.push(item(' FULL STORIES: PAGE 506','green'));
+  return [lines.slice(0,17)];
+ }
+ function build(s,includeArchive=true){
   syncQuizWeek(s);
   const recent=recents(s),P={};
   const identity=root.OfficeGame?.normaliseIdentity?.(s?.identity)||{manager:'The manager',stable:'Your stable'};
@@ -924,8 +979,8 @@
    item(' --------------------------------','blue'),
    item(' '+identity.stable.toUpperCase().slice(0,37),'yellow'),
    item(' SEASON '+(s?.season||1)+' / WEEK '+(s?.week||1),'cyan'),
-   item(' NOT ANOTHER RESULTS TABLE','green'),
-   item(' READ THE STORY BEHIND THE STATS','white'),
+   pair('506 OLD HEADLINES','507 OLD REVIEWS','green'),
+   pair('508 OLD LETTERS','509 THEN AND NOW','white'),
    item(' TEST YOUR KNOWLEDGE: PAGE 777','yellow')
   ];
   add(100,'RINGFAX INDEX',a);
@@ -1326,6 +1381,13 @@
   const predictions=predictionPages(s);
   add(503,'PREDICTION LEAGUE',predictions.league.flat(),predictions.league);
   add(504,'FAN POLLS',predictions.poll.flat(),predictions.poll);
+  if(includeArchive){
+   for(const [page,title,source] of [[506,'HEADLINE ARCHIVE',101],[507,'REVIEW ARCHIVE',201],[508,'LETTERS ARCHIVE',501]]){
+    const stored=archivePages(s,source);add(page,title,stored.flat(),stored);
+   }
+   const review=archiveReview(s),titles=archivePages(s,302);
+   add(509,'THEN AND NOW',[...review,...titles].flat(),[...review,...titles]);
+  }
   add(777,'RINGFAX QUIZ',quizPage());
   // 303: the tag teams beat, in builds that run tag teams. Read-only, like every page.
   const TC=root.OfficeTagCircuit;
@@ -1420,7 +1482,7 @@
   100:['RINGFAX','yellow'],101:['HEADLINE','cyan'],102:['SEASON','yellow'],
   103:['GRAPEVINE','green'],104:['THE ROAD','cyan'],105:['RIVALS','green'],200:['AFTER','green'],
   201:['CRITIC','yellow'],300:['WATCH','green'],301:['STORIES','yellow'],302:['TALK','cyan'],
-  500:['FANZONE','magenta'],501:['LETTERS','yellow'],502:['ARGUMENT','cyan'],503:['PREDICT','yellow'],504:['POLL','green'],777:['RINGFAX','yellow'],
+  500:['FANZONE','magenta'],501:['LETTERS','yellow'],502:['ARGUMENT','cyan'],503:['PREDICT','yellow'],504:['POLL','green'],506:['ARCHIVE','cyan'],507:['REVIEWS','yellow'],508:['MAIL','green'],509:['HISTORY','cyan'],777:['RINGFAX','yellow'],
   150:['ARCHIVE','yellow'],450:['SPLASH','cyan'],630:['SPIN','green'],890:['REIGN','yellow']
  };
  function mosaic(word){
@@ -1802,7 +1864,7 @@
    if(n>1){C.sub=(C.sub+1)%n;root.document.dispatchEvent(new root.Event('ringfax-page-rotated'));}
   },8000);
  }
- root.OfficeRingfax={build,circuitDesk,editorialDesk,publishPrediction,settlePrediction,voidPrediction,predictionLeague,circuitCoverage,journalists,criticOpinion,fanProfiles,prepareFans,advanceFans,fanMatchFacts,recordPublicRumour,publicRumours,screen,view,fit,press,key,voices,quizInfo,
+ root.OfficeRingfax={build,circuitDesk,editorialDesk,archiveEdition,publishPrediction,settlePrediction,voidPrediction,predictionLeague,circuitCoverage,journalists,criticOpinion,fanProfiles,prepareFans,advanceFans,fanMatchFacts,recordPublicRumour,publicRumours,screen,view,fit,press,key,voices,quizInfo,
   get quizQuestions(){return QUIZ_QUESTIONS.map(q=>({...q,a:q.a.slice()}));},
   reset:()=>{C.page=100;C.sub=0;C.entry='';C.hold=false;quizReset();}};
 })(typeof window!=='undefined'?window:globalThis);
