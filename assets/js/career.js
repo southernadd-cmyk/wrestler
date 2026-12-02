@@ -138,6 +138,7 @@ function fresh(identity){
  prepareCareerStatuses(S);
  prepareCareerLedger(S);
  prepareTitleHistory(S);
+ prepareCareerMilestones(S);
  root.OfficeTagCircuit?.prepare(S);
  root.OfficeRingfax?.prepareFans(S);
  makeOffers();save();return S;
@@ -168,6 +169,7 @@ function hydrate(x){
  prepareCareerStatuses(x);
  prepareCareerLedger(x);
  prepareTitleHistory(x);
+ prepareCareerMilestones(x);
  root.OfficeTagTeams?.reconcile(x);
  root.OfficeTagCircuit?.restore(x);
  root.OfficeRingfax?.prepareFans(x);
@@ -357,7 +359,7 @@ function personnel(s,id){
   if(defence&&active&&before?.holder===after?.holder){active.retentions++;if(defence==='win')active.defenceWins++;return;}
   if((before?.holder||null)===(after?.holder||null))return;
   if(active){active.end=week;active.endedBy=how;}
-  if(after?.holder)line.reigns.push(startReign(s,div,after.holder,week,how));
+  if(after?.holder){const reign=startReign(s,div,after.holder,week,how);line.reigns.push(reign);milestoneTitle(s,pid,div,reign);}
  }
  function titleLineage(s,pid,div){
   const line=s?.titleHistory?.belts?.[pid+':'+div],now=(s.season-1)*16+s.week;
@@ -368,6 +370,78 @@ function personnel(s,id){
  }
  function wrestlerReigns(s,id){
   return Object.values(s?.titleHistory?.belts||{}).flatMap(b=>titleLineage(s,b.pid,b.div).reigns.filter(r=>r.members.includes(id)).map(r=>({...r,pid:b.pid,div:b.div}))).sort((a,b)=>b.start-a.start);
+ }
+ // CH3: dated, durable highlights with stable per-worker event keys.
+ // These are observed career facts, not a reconstruction of unplayed history.
+ function milestoneWorker(s,id){
+  const all=s.careerMilestones?.workers;if(!all)return null;
+  return all[id]??={events:[],everStar:false};
+ }
+ function addCareerMilestone(s,id,key,kind,week,detail={}){
+  if(!s.careerMilestones||!id||!Number.isInteger(week)||week<1)return false;
+  const row=milestoneWorker(s,id);
+  if(row.events.some(e=>e.key===key))return false;
+  row.events.push({key,kind,week,...detail});return true;
+ }
+ function milestoneTitle(s,pid,div,reign){
+  for(const id of reign.members){
+   const format=div==='tags'?'tag':'singles',detail={pid,div,holder:reign.holder,name:reign.name,how:reign.wonBy};
+   addCareerMilestone(s,id,'first-reign:'+format,'first-reign',reign.start,detail);
+   if(reign.wonBy==='match'||reign.wonBy==='tournament final')
+    addCareerMilestone(s,id,'first-title-win:'+format,'first-title-win',reign.start,detail);
+  }
+ }
+ function prepareCareerMilestones(s){
+  if(s.careerMilestones?.v===1)return s.careerMilestones;
+  const now=careerWeek(s);
+  s.careerMilestones={v:1,fromWeek:now,workers:{}};
+  for(const [id,contract] of Object.entries(s.worldV4?.contracts||{})){
+   const w=s.roster.find(x=>x.id===id)||personnel(s,id);
+   const row=milestoneWorker(s,id);
+   row.everStar=w?.standing==='Star'||(w?.careerStatus?.starWeeks||0)>0||
+    (w?.careerStatus?.history||[]).some(e=>e.from?.endsWith('Star')||e.to?.endsWith('Star'));
+   if(w?.entrySeason&&id.startsWith('academy-'))
+    addCareerMilestone(s,id,'academy','academy',(w.entrySeason-1)*16+1,{age:D.findWrestler(id)?.age??null});
+   if(contract.owner==='retired'&&Number.isInteger(contract.retiredWeek))
+    addCareerMilestone(s,id,'retired','retired',contract.retiredWeek,{age:w?.age??null});
+   const old=s.careerLedger?.workers?.[id];
+   if(old?.first)addCareerMilestone(s,id,'first-bout','first-bout',old.first,{debut:!!w?.entrySeason&&!old.prior?.matches&&s.careerLedger.fromWeek<=(w.entrySeason-1)*16+1});
+   if(old?.bestMatch&&old.best>=4)addCareerMilestone(s,id,'previous-best','previous-best',old.bestMatch.week,{pid:old.bestMatch.pid,stars:old.best,opponents:old.bestMatch.opponents});
+  }
+  const reigns=Object.values(s.titleHistory?.belts||{}).flatMap(b=>b.reigns.map(r=>({r,pid:b.pid,div:b.div}))).sort((a,b)=>a.r.start-b.r.start);
+  for(const {r,pid,div} of reigns)milestoneTitle(s,pid,div,r);
+  return s.careerMilestones;
+ }
+ function milestoneStatus(s,w,patch,week){
+  const row=milestoneWorker(s,w.id);if(!row)return;
+  if(w.standing==='Star')row.everStar=true;
+  if(patch.standing==='Star'&&w.standing!=='Star'){
+   const returning=row.everStar;
+   addCareerMilestone(s,w.id,returning?'star-return:'+week:'breakthrough',returning?'star-return':'breakthrough',week,{from:w.standing});
+   row.everStar=true;
+  }
+  if(patch.careerStage!==w.careerStage&&['Prospect','Established','Veteran','Legend'].includes(patch.careerStage))
+   addCareerMilestone(s,w.id,'stage:'+patch.careerStage,'stage',week,{stage:patch.careerStage});
+ }
+ function milestoneBout(s,wid,row,match){
+  const w=s.roster.find(x=>x.id===wid)||personnel(s,wid);
+  const detail={pid:match.pid,stars:match.stars,opponents:match.opponents,format:match.format};
+  if(!row.matches)addCareerMilestone(s,wid,'first-bout','first-bout',match.week,{...detail,
+   debut:!!w?.entrySeason&&!row.prior?.matches&&s.careerLedger.fromWeek<=(w.entrySeason-1)*16+1});
+  if(match.outcome==='wins'&&!row.wins&&!row.prior?.wins)
+   addCareerMilestone(s,wid,'first-win','first-win',match.week,detail);
+  if(row.last&&match.week-row.last>=9)addCareerMilestone(s,wid,'return:'+match.week,'return',match.week,{...detail,absence:match.week-row.last-1});
+  for(const threshold of [4,4.5,5]){
+   if(match.stars>=threshold&&Math.max(row.best,row.prior?.best||0)<threshold)
+    addCareerMilestone(s,wid,'rating:'+threshold,'rating',match.week,{...detail,threshold});
+  }
+  for(const threshold of [25,50,100,200,300,500]){
+   if(row.matches+1===threshold)addCareerMilestone(s,wid,'matches:'+threshold,'matches',match.week,{matches:threshold});
+  }
+ }
+ function careerMilestones(s,id){
+  const record=s?.careerMilestones?.workers?.[id];
+  return JSON.parse(JSON.stringify(record?.events||[])).sort((a,b)=>b.week-a.week);
  }
  function emptyCareerTotals(){return {matches:0,wins:0,losses:0,noContests:0,starSum:0,best:0,fourPlus:0};}
  function prepareCareerLedger(s){
@@ -410,6 +484,7 @@ function personnel(s,id){
    for(const wid of ids){
     const row=l.workers[wid]??={...emptyCareerTotals(),first:null,last:null,bestMatch:null,promotions:{},formats:{}};
     const match={id,week,pid,format,stars,opponents:opponents.slice(),outcome};
+    milestoneBout(s,wid,row,match);
     if(!row.bestMatch||stars>row.best)row.bestMatch=match;
     row.first??=week;row.last=week;
     accumulateCareer(row,stars,outcome);
@@ -1476,6 +1551,7 @@ function retireChance(age){return age>=38?Math.min(.6,(age-37)*.12):0}
      if(w.careerStage&&w.careerStage!==patch.careerStage){
       const change={id:w.id,week:now,from:statusLabel(w),to:statusLabel(patch)};
       patch.careerStatus={...old,history:[...(old.history||[]),change].slice(-12)};
+      milestoneStatus(s,w,patch,now);
      }
      updatePersonnel(s,w.id,patch);
     }
@@ -1550,6 +1626,7 @@ function retireChance(age){return age>=38?Math.min(.6,(age-37)*.12):0}
    if(patch.careerStage!==w.careerStage||standing!==w.standing){
     const change={id:w.id,week,from:statusLabel(w),to:statusLabel(patch)};
     record.history=[...record.history,change].slice(-12);changes.push(change);
+    milestoneStatus(s,w,patch,week);
    }
    updatePersonnel(s,w.id,{...patch,...(offRoster?{heat}:{})});
   }
@@ -1654,5 +1731,5 @@ function applyRegisteredResult(c,fin){
  if(missing.length)throw new Error('Incomplete match settlement pipeline: '+missing.join(', '));
  return resultPipeline.apply(this,arguments);
 }
-root.OfficeGame={get S(){return S},set S(x){S=hydrate(x)},prepareCareerStatuses,reviewCareerStatuses,statusLabel,prepareCareerLedger,careerRecord,recordCareerBout,prepareTitleHistory,recordTitleHistory,titleLineage,wrestlerReigns,rand,matchPreparation,defaultPlan,isTag,isTagOffer,participantsOf,sideMembers,msg,fresh,normaliseIdentity,suggestIdentity,IDENTITY_ARCHIVE,setIdentity,load,save,saveStatus,atomicSettlement,reportError,systemErrors,resultRecorded,importCareer,recoverNight,hasSave,wipe,sign,signingForecast,release,setTraining,setIntensity,setSession,sessionOptions,sessionTip,trainingForecast,trainingAdvice,trainingReview,rehearsed,micLevel,MIC_STYLES,SESSION_CAP,startProgram,cancelProgram,COACHES,hireCoach,fireCoach,coachWage,checkIn,INTENSITY,trainingCost,trainingBill,monthStatus,circuitStatus,CIRCUIT_TARGETS,meeting,talkMove,makeOffers,purse,book,unbook,applyResult:applyRegisteredResult,registerResultStage,resultStageOrder,answer,pending,endWeek,goalList,W,F,P,feud,leave,available,availableAt,bookingConflict,reconcileOwnership,inCamp,booked,bookedAt,wages,OVERHEAD,money,projected,overhead,abs,eligible,clamp,ageRoster,retireChance,scoutBand,scoutWatch,personalRecord,personnel,updatePersonnel,matchFatigue,trainingWeekPlan,ageWorker,opponentReady,offerCandidates,officeBrief};
+root.OfficeGame={get S(){return S},set S(x){S=hydrate(x)},prepareCareerStatuses,reviewCareerStatuses,statusLabel,prepareCareerLedger,careerRecord,recordCareerBout,prepareTitleHistory,recordTitleHistory,titleLineage,wrestlerReigns,prepareCareerMilestones,addCareerMilestone,careerMilestones,rand,matchPreparation,defaultPlan,isTag,isTagOffer,participantsOf,sideMembers,msg,fresh,normaliseIdentity,suggestIdentity,IDENTITY_ARCHIVE,setIdentity,load,save,saveStatus,atomicSettlement,reportError,systemErrors,resultRecorded,importCareer,recoverNight,hasSave,wipe,sign,signingForecast,release,setTraining,setIntensity,setSession,sessionOptions,sessionTip,trainingForecast,trainingAdvice,trainingReview,rehearsed,micLevel,MIC_STYLES,SESSION_CAP,startProgram,cancelProgram,COACHES,hireCoach,fireCoach,coachWage,checkIn,INTENSITY,trainingCost,trainingBill,monthStatus,circuitStatus,CIRCUIT_TARGETS,meeting,talkMove,makeOffers,purse,book,unbook,applyResult:applyRegisteredResult,registerResultStage,resultStageOrder,answer,pending,endWeek,goalList,W,F,P,feud,leave,available,availableAt,bookingConflict,reconcileOwnership,inCamp,booked,bookedAt,wages,OVERHEAD,money,projected,overhead,abs,eligible,clamp,ageRoster,retireChance,scoutBand,scoutWatch,personalRecord,personnel,updatePersonnel,matchFatigue,trainingWeekPlan,ageWorker,opponentReady,offerCandidates,officeBrief};
 })(typeof window!=='undefined'?window:globalThis);
