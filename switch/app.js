@@ -194,7 +194,7 @@ function matchScene(c,w,f,stage,read=[]){
  const p=G.P(c.pid);return {stage,w,f,venue:p?.name||'MATCH NIGHT',fact:(D.SLOTS[c.slot]?.name||'Match')+' · '+(D.FINISHES[c.finish]?.name||'Booked result'),read};
 }
 function momentumText(m){return !Number.isFinite(m.mom)?'Momentum not available':m.mom>=25?'Momentum: '+m.w.short:m.mom<=-25?'Momentum: '+m.f.short:'Momentum: even';}
-function liveScene(m,c){return {...matchScene(c,m.w,m.f,'ring',[X.fmt(m.t),'Crowd '+Math.round(m.crowd)+' / 100',momentumText(m),'Calls left '+m.calls]),wSt:m.wSt,fSt:m.fSt,fact:'LIVE FROM RINGSIDE'};}
+function liveScene(m,c){return {...matchScene(c,m.w,m.f,'ring',[clockText(m,' / '),livePhase(m),m.qN&&X.liveStars?ratingText(X.liveStars(m)):'Not yet rated','Crowd '+Math.round(m.crowd)+' / 100',momentumText(m),'Calls left '+m.calls]),wSt:m.wSt,fSt:m.fSt,fact:'LIVE FROM RINGSIDE'};}
 const back=(fn)=>a('back','Back',fn);
 function confirm(title,body,yes,fn,cancel){screen(title,body,[a('cancel','Cancel',cancel),a('confirm',yes,fn)]);}
 function mainMenu(restoreId=null){
@@ -573,7 +573,8 @@ function paged(title,rows,page,open,returnTo,describe=x=>x.name,restoreId=null){
  back(returnTo)],{restoreId});
 }
 function inbox(){const rows=[...s().inbox].sort((x,y)=>Number(y.kind==='decision'&&!y.answer)-Number(x.kind==='decision'&&!x.answer));paged('Inbox',rows,0,message,()=>desk('','inbox',true),m=>m.subject+(m.kind==='decision'&&!m.answer?' — reply needed':''));}
-function message(m,returnTo){m.read=true;G.save();screen(m.subject,m.from+'.\n'+(Array.isArray(m.body)?m.body.join('\n'):m.body||'')+(m.outcome?'\nOutcome: '+m.outcome:''),[...(m.kind==='decision'&&!m.answer?(m.options||[]).map(o=>a(o.id,o.label+(o.hint?'. '+o.hint:''),()=>{const result=G.answer(m.id,o.id);if(!m.answer){screen('Response unavailable',String(result),[back(()=>message(m,returnTo))]);return;}screen('Response recorded',m.outcome||'Decision recorded.',[back(returnTo)]);})):[]),a('repeat','Repeat message',()=>message(m,returnTo)),back(returnTo)]);}
+function message(m,returnTo){m.read=true;G.save();screen(m.subject,m.from+'.\n'+(Array.isArray(m.body)?m.body.join('\n'):m.body||'')+(m.outcome?'\nOutcome: '+m.outcome:''),[...(m.kind==='decision'&&!m.answer?(m.options||[]).map(o=>a(o.id,o.label+(o.hint?'. '+o.hint:''),()=>{const result=G.answer(m.id,o.id);if(!m.answer){screen('Response unavailable',String(result),[back(()=>message(m,returnTo))]);return;}screen('Response recorded',m.outcome||'Decision recorded.',[back(returnTo)]);})):[]),...(Array.isArray(m.sections)&&m.sections.length?[a('sections','Read the report — '+m.sections.length+' sections',()=>reportSections(m,returnTo))]:[]),a('repeat','Repeat message',()=>message(m,returnTo)),back(returnTo)]);}
+function reportSections(m,returnTo){paged(m.subject,m.sections.map((x,i)=>({...x,id:'section'+i})),0,(x,ret)=>reportPages(x.title,x.lines||[],ret),()=>message(m,returnTo),x=>x.title+' — '+(x.lines||[]).length+' '+((x.lines||[]).length===1?'item':'items'));}
 function stable(returnTo=()=>desk('','stable',true)){const here=()=>stable(returnTo),opts=[...(s().roster.length?[a('roster','Your wrestlers',()=>paged('Your wrestlers',s().roster,0,profile,here))]:[]),a('scout','Scout and sign wrestlers',()=>scout(here)),a('coach','Coaching staff',()=>coaches(here)),a('reports','Training reports',()=>trainingReports(here)),back(returnTo)];screen('Your stable',s().roster.length+' of 5 contract places filled.',opts);}
 function scout(returnTo=stable,restoreId=null){screen('Find talent','Choose a division. The shortlist is ordered by signing fee; every affordable free agent is available.',D.DIVISION_ORDER.map(div=>a(div,D.DIVISIONS[div].name+' division',()=>scoutList(div,returnTo))).concat(back(returnTo)),{restoreId});}
 function scoutList(div,returnTo=stable){const rows=s().free.filter(w=>D.divisionOf(w)===div).sort((x,y)=>x.fee-y.fee);paged('Free agents',rows,0,signProfile,()=>scout(returnTo,div),w=>w.name+' · '+w.style+' · Signing fee '+money(w.fee)+' · Wage '+money(w.wage)+' per week'+(G.signingForecast(w.id)?.affordable?'':' · Cannot sign currently'));}
@@ -1105,14 +1106,33 @@ function adviceScreen(q,note='',commentary=[],replay=false){
  const speech=q.title+'. '+q.body+' '+status;
  screen('Dennis: '+q.title,q.body+' '+status+(note?'\n\n'+note:''),choices,{scene:liveScene(m,c),kicker:'LIVE FROM RINGSIDE · DENNIS',speechParts:replay?boothSpeech.parts(commentary,speech):[{text:speech}]});
 }
-function ringStatus(m){return X.fmt(m.t)+' · '+m.w.name+' stamina '+Math.round(m.wSt)+' percent. '+m.f.name+' stamina '+Math.round(m.fSt)+' percent. Crowd '+Math.round(m.crowd)+' out of 100. '+momentumText(m)+'. Calls left '+m.calls+'.';}
+// Live status follows the desktop broadcast panel: the same engine facts, spoken.
+const PHASE_NAME={opening_advantage:'Opening advantage',pressure:'Pressure',comeback:'Comeback',payoff:'Payoff',technical_exchange:'Technical exchange',escalation:'Escalation',callback:'Callback',finish_build:'Finish build',evasion:'Evasion',exposure:'Opponent answers',shortcut:'Unfair advantage',escape:'Survival',dominance:'Ace controls',challenge:'Challenger rally',reassertion:'Ace responds'};
+function livePhase(m){const st=X.structureReport?.(m),intent=st&&OfficeSheets.DIRECTOR.current(m)?.objective?.intent;return st&&m.stage==='live'?(PHASE_NAME[intent]||'Agreed finish'):X.phaseName?.(m)||'In progress';}
+function liveRating(m){return m.qN&&X.liveStars?'Running at '+ratingText(X.liveStars(m)):'Not yet rated';}
+function bigSpotText(m){return m.bigSpotRequest?'Big spot queued: the wrestlers are looking for a legal opening. If none arrives, the call is returned.':'';}
+function layoutProgress(m){
+ const st=X.structureReport?.(m);
+ if(st)return 'Agreed structure: '+st.objectives.filter(o=>['achieved','adapted'].includes(o.status)).length+' of '+st.objectives.length+' objectives witnessed';
+ if(m.sheet?.signed)return 'Agreed layout: '+m.sheet.nodes.filter(b=>['achieved','adapted'].includes(b.status)).length+' of '+m.sheet.nodes.length+' beats performed';
+ return m.leash==='free'?'Called live, no agreed layout':m.offScript?(m.offScript==='showboat'?'Showboating away from the layout':'Calling audibles away from the layout'):'On the agreed layout';
+}
+function nextObjective(m){
+ const st=X.structureReport?.(m),plan=m.sheet?.structurePlan?.objectives;if(!st||!Array.isArray(plan))return '';
+ const i=st.objectives.findIndex(o=>o.status==='pending');if(i<0)return 'Every objective has been settled.';
+ const o=plan[i],frac=m.t/Math.max(1,m.len),who=o.actor==='w'?m.w.short:m.f.short;
+ return (frac>=o.window[0]?'Due now: ':'Next on the plan: ')+o.title+' for '+who+(o.call?', called move '+o.call.label:', called in the ring')+'.';
+}
+function clockText(m,sep){return X.fmt(m.t)+(Number.isFinite(m.len)?sep+X.fmt(m.len):'');}
+function matchStatus(m){return [ringStatus(m),layoutProgress(m)+'.',nextObjective(m)].filter(Boolean).join(' ');}
+function ringStatus(m){return clockText(m,' of ')+' · '+livePhase(m)+'. '+liveRating(m)+'. '+m.w.name+' stamina '+Math.round(m.wSt)+' percent. '+m.f.name+' stamina '+Math.round(m.fSt)+' percent. Crowd '+Math.round(m.crowd)+' out of 100. '+momentumText(m)+'. Calls left '+m.calls+'.'+(m.bigSpotRequest?' '+bigSpotText(m):'');}
 function matchScreen(note='',commentary=[],played=false,readStatus=false){
  const m=active.M,c=s().card.find(x=>x.id===active.cid);
  if(!c){active=null;persistMatch();desk('The match is no longer on the card.');return;}
  const scene=liveScene(m,c);
  const status=ringStatus(m);
  const narration=(tail)=>played?(tail?[{text:tail}]:null):commentary.length?boothSpeech.parts(commentary,tail):null;
- const replay=()=>narrateMatch(boothSpeech.parts(commentary,[m.decision&&!m.queue.length?m.decision.title+'. '+m.decision.body:'',ringStatus(m),statusSpeech()].filter(Boolean).join('. ')));
+ const replay=()=>narrateMatch(boothSpeech.parts(commentary,[m.decision&&!m.queue.length?m.decision.title+'. '+m.decision.body:'',matchStatus(m),statusSpeech()].filter(Boolean).join('. ')));
  const replayOption=commentary.length?[a('replay','Replay commentary',replay)]:[];
  if(m.done&&(!guided()||!V.getSettings().ttsEnabled||!m.queue.length)){screen('The final bell',status+' '+(note||''),[a('result','Review result',settleMatch),...replayOption,a('pause','Pause',()=>pause(()=>matchScreen(note,commentary,true)))],{scene,speechParts:narration('The final bell. '+status)});return;}
  if(m.decision&&!m.queue.length){const d=m.decision;screen(d.title,(note?note+'\n':'')+d.body+'\n'+status,d.options.map(o=>a(o.id,o.label+'. '+o.hint,()=>{X.resolve(m,o.id);persistMatch();if(guided()&&V.getSettings().ttsEnabled)startBroadcast();else burst(1);})).concat(replayOption,a('pause','Pause',()=>pause(()=>matchScreen(note,commentary,true)))),{scene,speechParts:narration(d.title+'. '+d.body+' '+status)});return;}
@@ -1121,12 +1141,12 @@ function matchScreen(note='',commentary=[],played=false,readStatus=false){
   screen('At ringside',(note?note+'\n\n':'')+status,[
    a('broadcast','Continue live broadcast — '+broadcastName(),startBroadcast),
    ...(Object.keys(X.CALLS).some(id=>X.canCall(m,id))?[a('calls','Give a ringside instruction',()=>calls(note,commentary))]:[]),
-   a('status','Read match status',()=>narrateMatch([{text:ringStatus(m)+'. '+statusSpeech()}])),
+   a('status','Read match status',()=>narrateMatch([{text:matchStatus(m)+' '+statusSpeech()}])),
    ...replayOption,
    a('pause','Pause / settings',()=>pause(()=>matchScreen(note,commentary,true)))],{kicker:'LIVE FROM RINGSIDE',portrait:m.w,scene,speechParts:narration(readStatus?status:played?'Ringside. Continue listening, give an instruction if available, or pause.':''),announce:true});return;
  }
  const single=a('line',broadcastLength==='full'?'Hear next commentary':'Hear next '+(broadcastLength==='highlights'?'highlight':'key moment'),()=>burst(1)),batch=a('burst',broadcastLength==='full'?'Continue — up to five commentary lines':'Continue — up to five '+(broadcastLength==='highlights'?'highlights':'key moments'),()=>burst(5));
- screen('At ringside',(note?note+'\n\n':'')+status,[...(guided()?[batch,single]:[single,batch]),...(Object.keys(X.CALLS).some(id=>X.canCall(m,id))?[a('calls','Give a ringside instruction',()=>calls(note,commentary))]:[]),a('status',commentary.length?'Replay commentary / status':'Repeat match status',()=>commentary.length?replay():narrateMatch([{text:ringStatus(m)+'. '+statusSpeech()}])),a('pause','Pause',()=>pause(()=>matchScreen(note,commentary,true)))],{kicker:'LIVE FROM RINGSIDE',portrait:m.w,scene,speechParts:narration(''),announce:!played});
+ screen('At ringside',(note?note+'\n\n':'')+status+'\n'+layoutProgress(m)+'.',[...(guided()?[batch,single]:[single,batch]),...(Object.keys(X.CALLS).some(id=>X.canCall(m,id))?[a('calls','Give a ringside instruction',()=>calls(note,commentary))]:[]),a('status',commentary.length?'Replay commentary / status':'Repeat match status',()=>commentary.length?replay():narrateMatch([{text:matchStatus(m)+' '+statusSpeech()}])),a('pause','Pause',()=>pause(()=>matchScreen(note,commentary,true)))],{kicker:'LIVE FROM RINGSIDE',portrait:m.w,scene,speechParts:narration(''),announce:!played});
 }
 // Pull one commentary line at a time. Pause interrupts speech immediately,
 // never simulates the next line, and retains a replay window.
@@ -1174,7 +1194,7 @@ function calls(note='',commentary=[],page=0){
  rows.push(back(()=>matchScreen(note,commentary,true)));
  screen('Ringside instructions',ringStatus(m)+' '+(list.length?'Choose an instruction. A wrestler may ignore you.':'No instructions currently available.'),rows,{scene:liveScene(m,c),kicker:'LIVE FROM RINGSIDE'});
 }
-function settleMatch(){const m=active.M,c=s().card.find(x=>x.id===active.cid);if(!c||!m.done)return matchScreen();const fin={...m.final,log:m.log.map(({t,text,kind,big,who,actionId})=>({t,text,kind,big,who,actionId}))};let cons;G.atomicSettlement(()=>{cons=G.applyResult(c,fin);cons.push(...OfficeRingside.settle(c,m),...OfficeRivalCorner.settle(c,m));const h=s().history.find(x=>x.cid===c.id),report=OfficeSheets.report(m),structure=X.structureReport(m);if(report){if(h)h.sheet=report;if(structure){if(h){h.structure=JSON.parse(JSON.stringify(structure));if(fin.structureAssessment)h.structureAssessment=JSON.parse(JSON.stringify(fin.structureAssessment));}const n=structure.objectives.filter(o=>['achieved','adapted'].includes(o.status)).length;cons.push({text:'Dramatic structure: '+n+' of '+structure.objectives.length+' objectives witnessed in the ring.',tone:0});}else{cons.push({text:'Match layout: '+report.achieved+' performed, '+report.adapted+' adapted, '+report.missed+' missed.',tone:report.missed>2?-1:1});if(report.achieved>=3&&report.missed===0&&fin.stars>=3.5)OfficeMemory.remember(m.w.id,'chemistry',m.w.short+' remembers how well the agreed match with '+m.f.short+' came together.',m.f.id,3,4,c.id+':chemistry');if(report.missed>=3)OfficeMemory.remember(m.w.id,'sheet_changes',m.w.short+' remembers how far the match departed from the agreed match layout against '+m.f.short+'.',m.f.id,-2,0,c.id+':sheet');}}if(m.o.sheet?.situations)s().roomRecent=[...(s().roomRecent||[]),...m.o.sheet.situations].slice(-6);if(h){h.stip=c.stip||null;h.consequences=cons.map(x=>({text:x.text,tone:x.tone??0}));h.notes??=[];for(const effect of h.consequences)if(!h.notes.includes(effect.text))h.notes.push(effect.text);}const contract={id:c.id,wid:c.wid,rid:c.rid,pid:c.pid,slot:c.slot,finish:c.finish,...(c.programme?{programme:{id:c.programme.id,step:c.programme.step}}:{})};const captured=OfficeAfter.capture(fin,h);const scene=OfficeAfter.prepareAutonomous(contract,captured,c.afterPlan);s().switchAfter={period:G.abs(),c:contract,fin:captured,plan:c.afterPlan??null,scene:scene||null,reviewPending:!!scene,summary:m.w.name+' versus '+m.f.name+'. '+fin.stars+' stars.\n'+cons.map(x=>x.text).join('\n')};G.save();});active=null;planning=null;if(G.saveStatus().ok!==false){persistMatch();persistPlanning();}afterScreen();}
+function settleMatch(){const m=active.M,c=s().card.find(x=>x.id===active.cid);if(!c||!m.done)return matchScreen();const fin={...m.final,log:m.log.map(({t,text,kind,big,who,actionId})=>({t,text,kind,big,who,actionId}))};let cons;G.atomicSettlement(()=>{if(s().switchNight?.abs!==G.abs())s().switchNight={abs:G.abs(),before:window.OfficeNightReport?.capture(s())||null,results:[]};cons=G.applyResult(c,fin);cons.push(...OfficeRingside.settle(c,m),...OfficeRivalCorner.settle(c,m));const h=s().history.find(x=>x.cid===c.id),report=OfficeSheets.report(m),structure=X.structureReport(m);if(report){if(h)h.sheet=report;if(structure){if(h){h.structure=JSON.parse(JSON.stringify(structure));if(fin.structureAssessment)h.structureAssessment=JSON.parse(JSON.stringify(fin.structureAssessment));}const n=structure.objectives.filter(o=>['achieved','adapted'].includes(o.status)).length;cons.push({text:'Dramatic structure: '+n+' of '+structure.objectives.length+' objectives witnessed in the ring.',tone:0});}else{cons.push({text:'Match layout: '+report.achieved+' performed, '+report.adapted+' adapted, '+report.missed+' missed.',tone:report.missed>2?-1:1});if(report.achieved>=3&&report.missed===0&&fin.stars>=3.5)OfficeMemory.remember(m.w.id,'chemistry',m.w.short+' remembers how well the agreed match with '+m.f.short+' came together.',m.f.id,3,4,c.id+':chemistry');if(report.missed>=3)OfficeMemory.remember(m.w.id,'sheet_changes',m.w.short+' remembers how far the match departed from the agreed match layout against '+m.f.short+'.',m.f.id,-2,0,c.id+':sheet');}}if(m.o.sheet?.situations)s().roomRecent=[...(s().roomRecent||[]),...m.o.sheet.situations].slice(-6);if(h){h.fullTime=fullTimeReport(m,fin,structure);h.stip=c.stip||null;h.consequences=cons.map(x=>({text:x.text,tone:x.tone??0}));h.notes??=[];for(const effect of h.consequences)if(!h.notes.includes(effect.text))h.notes.push(effect.text);}const contract={id:c.id,wid:c.wid,rid:c.rid,pid:c.pid,slot:c.slot,finish:c.finish,...(c.programme?{programme:{id:c.programme.id,step:c.programme.step}}:{})};s().switchNight.results.push({name:m.w.name,foe:m.f.name,stars:fin.stars,label:ratingText(fin.stars),cid:c.id,wid:c.wid,rid:c.rid,pid:c.pid,season:s().season,week:s().week,actualOutcome:fin.outcome,bookedFinish:c.finish,consequences:cons.map(x=>x.text)});const captured=OfficeAfter.capture(fin,h);const scene=OfficeAfter.prepareAutonomous(contract,captured,c.afterPlan);s().switchAfter={period:G.abs(),c:contract,fin:captured,plan:c.afterPlan??null,scene:scene||null,reviewPending:!!scene,summary:m.w.name+' versus '+m.f.name+'. '+fin.stars+' stars.\n'+cons.map(x=>x.text).join('\n')};G.save();});active=null;planning=null;if(G.saveStatus().ok!==false){persistMatch();persistPlanning();}afterScreen();}
 // Post-bell state is part of the same career commit as the settled match.
 let afterLoadToken=0;
 function afterRecord(){
@@ -1239,6 +1259,33 @@ function openAfterScene(record){
  });
 }
 
+// The full-time report: the desktop statistics, the structure assessment, the debrief on each
+// negotiated sequence and every planned move against what was performed. Text only, saved with
+// the result, because the live match is gone once it is settled.
+function fullTimeReport(m,fin,structure){
+ const name=id=>X.GRAPH?.A?.[id]?.name||String(id).replace(/_/g,' '),heard=(fin.callsUsed?.length||0)-(fin.ignored||0);
+ const sheet=OfficeSheets.report(m),pct=structure?structure.objectives.filter(o=>['achieved','adapted'].includes(o.status)).length+' of '+structure.objectives.length+' objectives':sheet?(sheet.achieved+sheet.adapted)+' of '+sheet.total+' beats':fin.script==null?'called live':Math.round(fin.script*100)+' percent';
+ const stats=['Crowd at the bell: '+Math.round(fin.crowd)+'. Loudest: '+Math.round(fin.crowdPeak??fin.crowd)+'.',
+  'Big spots landed: '+(fin.spotHits??0)+' of '+(fin.spots??0)+'. Near falls: '+(fin.nearfalls??0)+'.',
+  'Layout followed: '+pct+'. Calls heard: '+heard+' of '+(fin.callsUsed?.length||0)+'.'];
+ const a=structure?fin.structureAssessment:null;
+ if(a)stats.push(
+  'Plan adherence: '+(a.planAdherence.namedCalls?a.planAdherence.witnessedCalls+' of '+a.planAdherence.namedCalls+' named moves witnessed':'no named moves promised')+'. '+a.planAdherence.adaptedCalls+(a.planAdherence.adaptedCalls===1?' objective':' objectives')+' worked with different moves; '+a.planAdherence.openObjectives+' deliberately left open.',
+  'Structural coherence: '+a.structuralCoherence.witnessed+' of '+a.structuralCoherence.total+' witnessed. '+a.structuralCoherence.achieved+' achieved, '+a.structuralCoherence.adapted+' adapted, '+a.structuralCoherence.missed+' missed.',
+  'Execution quality: '+ratingText(a.executionQuality.stars)+'. '+a.executionQuality.botches+' mistakes; psychology contribution '+(a.executionQuality.psychologyScore>=0?'plus ':'minus ')+Math.abs(a.executionQuality.psychologyScore).toFixed(2)+' stars. The structure adds no bonus.');
+ const plan=[],objectives=structure?m.sheet?.structurePlan?.objectives:null;
+ for(const row of structure?.sequences||[]){
+  const o=objectives?.find(x=>x.id===row.objective),d=OfficeSheets.DIRECTOR.deliveryDebrief(row);
+  const agreed=row.receipt?.planned||o?.sequence?.actions||[],seen=row.receipt?.witnessed||[];
+  plan.push('Sequence, '+(o?.title||row.objective)+': '+d.label+'. Agreed: '+(agreed.map(name).join(', then ')||'plan unavailable')+'. Witnessed: '+(seen.length?seen.map(e=>name(e.id)).join(', then '):'no verified landing')+'. '+d.note);
+ }
+ if(structure)structure.objectives.forEach((o,i)=>{
+  const p=objectives?.[i],who=p?.actor==='w'?m.w.short:m.f.short,act=o.evidence?.find(e=>e.at===o.at)||o.evidence?.at(-1);
+  plan.push((p?.title||o.id)+', '+who+': '+o.status+'. Called: '+(p?.call?.label||'in the ring')+'. Performed: '+(act?name(act.id):'no qualifying move witnessed')+(o.at!=null?' at '+X.fmt(o.at):'')+'.');
+ });
+ else if(sheet)for(const b of sheet.beats||[])plan.push(b.title.charAt(0).toUpperCase()+b.title.slice(1)+': '+b.status+'.'+(b.reason?' '+b.reason:''));
+ return {stats,plan};
+}
 // Reports are presentation only. The engine's settled records are the authority.
 function ratingText(n){return Number.isFinite(n)?n.toFixed(2).replace(/0+$/,'').replace(/\.$/,'')+' stars':'Rating unavailable';}
 function resultText(h){
@@ -1277,6 +1324,8 @@ function matchReport(h,ret){
  if(h.bookedFinish&&D.FINISHES[h.bookedFinish])details.push('Booked finish: '+D.FINISHES[h.bookedFinish].name+'.');
  const lines=[...new Set([...details,...notes])];
  const show=()=>screen(review.title,review.lines.join('\n'),[
+  ...(h.fullTime?.stats?.length?[a('stats','Full-time statistics',()=>reportPages('Full-time statistics',h.fullTime.stats,show))]:[]),
+  ...(h.fullTime?.plan?.length?[a('plan','Planned against performed',()=>reportPages('Planned against performed',h.fullTime.plan,show))]:[]),
   ...(lines.length?[a('details','What changed after the match',()=>reportPages('Match consequences',lines,show))]:[]),
   ...(h.log?.length?[a('history','Review commentary',()=>reportPages('Match commentary',h.log.map(x=>(D.BOOTH?.[x.who]?.short?D.BOOTH[x.who].short+': ':'')+x.text),show))]:[]),back(ret)],{kicker:'AFTER THE BELL'});
  show();
@@ -1342,7 +1391,9 @@ function endWeek(){
  if(s()?.switchAfter||s()?.after?.autonomous){afterScreen();return;}
  if(s().card.length||active||G.pending().length||tagPending().length){desk('Finish booked matches and inbox decisions first.');return;}
  const period=G.abs(),season=s().season,week=s().week,preCash=s().cash,preRep=s().rep;
- G.atomicSettlement(()=>{G.endWeek();s().switchWeekReview=buildWeekReview(s(),period,season,week,preCash,preRep);});
+ const tagWeek=window.OfficeTagBookings?.week?.(s(),period),own=s().switchNight?.abs===period?s().switchNight:null;
+ const res=[...(tagWeek?.results||[]),...(own?.results||[])],before=tagWeek?.before||own?.before||null;
+ G.atomicSettlement(()=>{G.endWeek();if(res.length&&window.OfficeNightReport)G.msg(OfficeNightReport.build(before,s(),res.map(r=>({...r,label:r.label||ratingText(r.stars)}))));delete s().switchNight;s().switchWeekReview=buildWeekReview(s(),period,season,week,preCash,preRep);});
  weeklyReview();
 }
 function results(returnTo=more,filter=null){

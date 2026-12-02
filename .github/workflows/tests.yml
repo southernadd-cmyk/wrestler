@@ -166,6 +166,7 @@ jobs:
                   add tests/earned-nearfall.test.cjs
                   add tests/structure-contracts.test.cjs
                   add tests/structure-career-activation.test.cjs
+                  add tests/switch-match-night.test.cjs
                   add_tag ;;
                 assets/js/*negotiat*.js|assets/js/*book*.js|assets/js/*territory*.js)
                   add tests/booking-office.test.cjs
@@ -189,6 +190,10 @@ jobs:
                   fi ;;
                 assets/js/*.js|assets/*.js|assets/css/*.css|assets/*.css)
                   add tests/ui-accessibility.test.cjs ;;
+                switch/*)
+                  add tests/switch-match-night.test.cjs
+                  add tests/switch-speech-repeat.test.cjs
+                  add tests/switch-first-launch.test.cjs ;;
                 tests/*.test.cjs)
                   add "$file" ;;
                 *)
