@@ -1774,7 +1774,11 @@
      '"><span class="rf-quiz-key-colour">'+['RED','GREEN','YELLOW','CYAN'][i]+
      '</span><span>'+escape(a)+'</span></button>';
    }).join('')+'</div>':'';
-  const refs=(s?.history||[]).filter(h=>h?.cid&&h?.wid).slice(0,2).map(h=>
+  const seenRecords=new Set();
+  const refs=(s?.history||[]).filter(h=>{
+   if(!h?.cid||!h?.wid||seenRecords.has(h.wid))return false;
+   seenRecords.add(h.wid);return true;
+  }).slice(0,2).map(h=>
    '<button class="btn sm" type="button" data-record="w:'+escape(h.wid)+'">Open '+escape(h.name||'wrestler')+' record</button>').join('');
   const srText=escape('Page '+v.page+', '+v.title+', subpage '+(v.sub+1)+' of '+v.subpages+'. '+
    v.rows.slice(6,23).map(r=>r.text.trim()).filter(Boolean).join(' '));
