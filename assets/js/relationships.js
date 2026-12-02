@@ -29,6 +29,7 @@
   // migration cannot count this event once in its seed and again as evidence.
   bpObserve(G.S,a,b,d,kind,source,role);
   const before=p.score;p.score=clamp(p.score+d);
+  if(d<0)p.bpHarm=(Number.isFinite(p.bpHarm)?p.bpHarm:0)+Math.abs(d);
   p.history.unshift({week:week(),kind,text,d});p.history=p.history.slice(0,6);
   if(kind==='betrayal')p.betrayed=true;
   return {before,after:p.score};
@@ -150,53 +151,103 @@
    // BP6 compares sustained opportunity gaps outside this travel loop.
   }
   bpFairWeek(s,fairness);
+  bpDisputeStore(s,now);
   bpGossipWeek(s,now);
   boilOver(now);
   if(now-b.lastScene>=2){const sc=scene();if(sc){G.msg?.(sc);b.lastScene=now;}}
  }
- // A grudge between stablemates that nobody dealt with turns into something worse.
- function boilOver(now){
-  const s=G.S,b=state();
-  for(const [id,g] of Object.entries(b.grudges)){
-   if(g.resolved||now<g.due)continue;
-   const a=G.W(id),v=G.W(g.against);g.resolved=true;
-   if(!a||!v||score(a.id,v.id)>-25)continue;
-   if((a.ego||0)>=70&&(a.loyal??55)<60){
-    // Jump: an attack after the victim's next show, here and now.
-    v.fatigue=G.clamp((v.fatigue||0)+15);v.morale=G.clamp((v.morale||50)-6);
-    shift(a.id,v.id,-35,'betrayal',a.short+' jumped '+v.short+' in the car park.','jump:'+id+':'+now,'actor');
-    Mem?.remember(v.id,'betrayed',v.short+' remembers being jumped in the car park by '+a.short+', a stablemate.',null,-3,0,'jump:'+id+':'+now);
-    G.msg?.({from:'Your road agent',subject:a.short+' jumped '+v.short,kind:'info',body:['“It finally went off. '+a.short+' waited by '+v.short+'’s car after the show. I’ve split them up, but '+v.short+' is in a state.”',v.short+': fatigue +15, morale −6. Those two are not getting in a car together again.']});
-   }else{
-    // Leak: the plan for the victim's next match goes to the opponent.
-    b.leaks[v.id]={by:a.id,week:now};
-    shift(a.id,v.id,-10,'leak',a.short+' has been talking about '+v.short+' to the other locker room.','leaksetup:'+id+':'+now);
-   }
+ // BP8: pair-scoped dispute lifecycle; migrate legacy actor-keyed records.
+ function bpDisputeStore(s,now){
+  const b=state(s),raw=b.grudges,rows={};
+  for(const [key,g] of Object.entries(bpObject(raw)?raw:{})){
+   if(!bpObject(g))continue;
+   const legacy=!key.includes('|'),origin=legacy?key:g.origin,target=g.against;
+   if(!bpKey(origin,target))continue;
+   const pair=pairKey(origin,target);if(!legacy&&key!==pair)continue;
+   const due=Number.isInteger(g.due)?g.due:now,opened=Number.isInteger(g.opened)?g.opened:due-2;
+   const row=legacy?{origin,against:target,opened,due,resolved:!!g.resolved,harm:b.pairs[pair]?.bpHarm||0,cause:'legacy disagreement',
+    closed:g.resolved?Math.min(now,due):null,outcome:g.resolved?'legacy resolved':null,legacy:true}:g;
+   if(!rows[pair]||rows[pair].resolved&&!row.resolved)rows[pair]=row;
+  }
+  b.grudges=rows;return rows;
+ }
+ function bpDisputes(s){
+  return Object.entries(s?.bonds?.grudges||{}).flatMap(([key,g])=>{
+   if(!bpObject(g))return [];
+   const origin=key.includes('|')?g.origin:key;if(!bpKey(origin,g.against))return [];
+   return [{origin,against:g.against,opened:g.opened??g.due-2,due:g.due,cause:g.cause||'legacy disagreement',
+    status:g.resolved?(g.outcome||'resolved'):'open',closed:g.closed??null}];
+  });
+ }
+ function bpCloseDispute(s,g,now,outcome,finishInbox=true){
+  if(!g||g.resolved)return;
+  g.resolved=true;g.closed=now;g.outcome=outcome;
+  g.harm=s.bonds.pairs[pairKey(g.origin,g.against)]?.bpHarm||0;
+  for(const r of bpGossipRecords(s))if(r.origin===g.origin&&r.subject===g.against)r.closed=true;
+  if(finishInbox)for(const m of s.inbox||[]){
+   if(m.dtype!=='bond_grudge'||m.answer||m.args?.[0]!==g.origin||m.args?.[1]!==g.against||(m.disputeAt!=null?m.disputeAt!==g.opened:!g.legacy))continue;
+   m.answer='expired';m.read=true;
+   m.outcome=outcome==='escalated'?'The deadline passed. The disagreement has already escalated.':outcome==='departed'?'One of them has left the stable. The decision is closed.':'The immediate disagreement has eased. No decision is needed.';
   }
  }
-
+ function bpDisputeCandidate(s,now){
+  const bonds=state(s),rows=bpDisputeStore(s,now),roster=s.roster.slice().sort((a,b)=>a.id<b.id?-1:1),choices=[];
+  if(Object.values(rows).filter(g=>!g.resolved).length>=2)return null;
+  for(let i=0;i<roster.length;i++)for(let j=i+1;j<roster.length;j++){
+   const x=roster[i],y=roster[j],key=pairKey(x.id,y.id),p=bonds.pairs[key],prior=rows[key];
+   if(!p||p.score>-25||prior&&!prior.resolved)continue;
+   if(prior&&(now-(prior.closed??prior.due)<4||(p.bpHarm||0)-(prior.harm||0)<8))continue;
+   const r=bpRead(s,x.id,y.id),v=bpRead(s,y.id,x.id);
+   const pressure=(w,rel)=>(w.ego||0)+rel.resentment+rel.jealousy*.5;
+   const [actor,target]=pressure(x,r)>=pressure(y,v)?[x,y]:[y,x];
+   choices.push({a:actor,v:target,key,p,prior});
+  }
+  choices.sort((x,y)=>x.p.score-y.p.score||(x.key<y.key?-1:1));
+  return choices[0]||null;
+ }
+ function boilOver(now){
+  const s=G.S,b=state(),roster=new Map(s.roster.map(w=>[w.id,w])),rows=bpDisputeStore(s,now);
+  let escalated=false;
+  for(const g of Object.values(rows).sort((a,b)=>a.due-b.due||(a.origin<b.origin?-1:1))){
+   if(g.resolved)continue;
+   const a=roster.get(g.origin),v=roster.get(g.against);
+   if(!a||!v){bpCloseDispute(s,g,now,'departed');continue;}
+   if(score(a.id,v.id)>-25){bpCloseDispute(s,g,now,'eased');continue;}
+   if(now<g.due||escalated)continue;
+   const id='dispute:'+a.id+':'+v.id+':'+g.opened;
+   if((a.ego||0)>=70&&(a.loyal??55)<60){
+    v.fatigue=G.clamp((v.fatigue||0)+15);v.morale=G.clamp((v.morale||50)-6);
+    shift(a.id,v.id,-35,'betrayal',a.short+' jumped '+v.short+' in the car park.',id+':jump','actor');
+    Mem?.remember(v.id,'betrayed',v.short+' remembers being jumped in the car park by '+a.short+', a stablemate.',null,-3,0,id+':jump');
+    G.msg?.({from:'Your road agent',subject:a.short+' jumped '+v.short,kind:'info',body:['“It finally went off. '+a.short+' waited by '+v.short+'’s car after the show. I’ve split them up, but '+v.short+' is in a state.”',v.short+': fatigue +15, morale −6. Those two are not getting in a car together again.']});
+   }else if(!b.leaks[v.id]||b.leaks[v.id].used){
+    b.leaks[v.id]={by:a.id,week:now,dispute:id};
+    shift(a.id,v.id,-10,'leak',a.short+' has been talking about '+v.short+' to the other locker room.',id+':leak');
+   }else G.msg?.({from:'Your road agent',subject:'The disagreement has not gone away',kind:'info',body:[a.short+' is still unhappy with '+v.short+'. I have kept them apart for now.']});
+   bpCloseDispute(s,g,now,'escalated');escalated=true;
+  }
+ }
  // ---------------------------------------------------------------------------------------------
  // Backstage scenes. Each is a decision in the inbox, chosen from the strongest live situation.
  function scene(){
   const s=G.S,b=state(),roster=s.roster,now=week();
   const pending=new Set(s.inbox.filter(m=>String(m.dtype).startsWith('bond_')&&!m.answer).map(m=>m.dtype));
   // 1. A grudge between stablemates: settle it now, or it festers.
-  for(const a of roster)for(const v of roster){
-   if(a===v||pending.has('bond_grudge'))continue;
-   const n=score(a.id,v.id);
-   if(n<=-25&&!b.grudges[a.id]&&(a.ego||0)>=(v.ego||0)){
-    b.grudges[a.id]={against:v.id,due:now+2,resolved:false};
+  const candidate=bpDisputeCandidate(s,now);
+  if(candidate){
+    const {a,v,key,p,prior}=candidate;
+    const cause=p.history?.find(h=>h.d<0)?.kind||'disagreement';
+    b.grudges[key]={origin:a.id,against:v.id,opened:now,due:now+3,resolved:false,harm:p.bpHarm||0,cause,closed:null,outcome:null};
     bpStartGossip(s,a.id,v.id,now);
     const circleAdvice=bpCircleAdvice(s,a.id,v.id);
     const mediator=bpMediator(s,a.id,v.id);
     const fairnessAdvice=bpFairAdvice(s,a.id,v.id);
-    return {from:a.name,subject:a.short+' and '+v.short+' need sorting out',kind:'decision',dtype:'bond_grudge',args:[a.id,v.id],
-     body:[bpComplaint(s,a,v,now)?.text||'“I’m not sharing a dressing room with '+v.short+' again. Ask anyone why.”','Road agent: '+(get(a.id,v.id)?.history[0]?.text||'They have history.')+' Leave it and it will come out somewhere you don’t want it.',...(circleAdvice?['Road agent: '+circleAdvice]:[]),...(fairnessAdvice?['Road agent: '+fairnessAdvice]:[]),...(mediator?['Road agent: '+mediator.name+' has earned the trust of both of them. Might be worth asking for a quiet word.']:[])],
+    return {from:a.name,subject:a.short+' and '+v.short+' need sorting out',kind:'decision',dtype:'bond_grudge',args:[a.id,v.id],disputeAt:now,
+     body:[bpComplaint(s,a,v,now)?.text||'“I’m not sharing a dressing room with '+v.short+' again. Ask anyone why.”','Road agent: '+(get(a.id,v.id)?.history[0]?.text||'They have history.')+' Leave it and it will come out somewhere you don’t want it.',...(prior?['Road agent: this is a fresh grievance since the previous settlement.']:[]),...(circleAdvice?['Road agent: '+circleAdvice]:[]),...(fairnessAdvice?['Road agent: '+fairnessAdvice]:[]),...(mediator?['Road agent: '+mediator.name+' has earned the trust of both of them. Might be worth asking for a quiet word.']:[])],
      options:[{id:'sit',label:'Sit them down together',hint:'Clears the air if they are professionals. Makes it worse if they are not.'},
       {id:'bonus',label:'Give '+a.short+' £60 and a word',hint:'£60. Buys calm, not friendship.'},
       ...(mediator?[{id:'mediate:'+mediator.id,label:'Ask '+mediator.name+' to mediate',hint:'Free. A trusted colleague can help them reach a truce, not force a friendship.'}]:[]),
       {id:'leave',label:'Let them sort it out',hint:'Free. It may come out in a car park, or in a leak to the other side.'}]};
-   }
   }
   // 2. A grudge with someone on the other side: settle it in the ring, or talk them down.
   for(const w of roster){
@@ -257,27 +308,30 @@
     text=accepted?'Both have agreed to four weeks of psychology drills together. Keep the younger wrestler on light or standard psychology training to benefit.':'The offer is no longer suitable. No arrangement has been started.';
    }else text='You leave them on their existing training programmes. No arrangement has been started.';
   }
-  else if(!a||!c)text='That has sorted itself out.';
   else if(m.dtype==='bond_grudge'){
-   const g=b.grudges[aid];
-   if(opt.startsWith('mediate:')){
-    const id=opt.slice(8),active=s.roster.some(w=>w.id===aid)&&s.roster.some(w=>w.id===bid);
-    if(!active||!g||g.against!==bid||g.resolved){text='That dispute is no longer active. No one needs to step in.';}
-    else{
+   const g=bpDisputeStore(s,week())[pairKey(aid,bid)];
+   const active=s.roster.some(w=>w.id===aid)&&s.roster.some(w=>w.id===bid);
+   const same=g&&g.origin===aid&&g.against===bid&&(m.disputeAt!=null?m.disputeAt===g.opened:g.legacy);
+   if(!same||g.resolved||!active){
+    if(same&&!g.resolved&&!active)bpCloseDispute(s,g,week(),'departed',false);
+    text='That dispute is no longer active. No one needs to step in.';
+   }
+   else if(opt.startsWith('mediate:')){
+     const id=opt.slice(8);
      const mediator=bpMediator(s,aid,bid,id);
      if(!mediator)return 'That colleague is no longer in a position to mediate. Choose another response.';
      shift(aid,bid,24,'mediated','Agreed a truce after '+mediator.name+' heard both sides.','mediate:'+mid);
-     g.resolved=true;
+     bpCloseDispute(s,g,week(),'mediated',false);
      text=mediator.name+' heard both sides in private. They agreed to leave the row there for now. No money changed hands, and nobody was asked to pick a side.';
-    }
    }
    else if(opt==='sit'){const pro=((a.pro||60)+(c.pro||60))/2;
-    if(pro>=72){shift(aid,bid,30,'cleared','Sat down together and cleared the air.','sit:'+mid);if(g)g.resolved=true;text='It took an hour and a pot of tea. They shook hands. '+a.short+' even laughed.';}
+    if(pro>=72){shift(aid,bid,30,'cleared','Sat down together and cleared the air.','sit:'+mid);bpCloseDispute(s,g,week(),'reconciled',false);text='It took an hour and a pot of tea. They shook hands. '+a.short+' even laughed.';}
     else{shift(aid,bid,-10,'row','A sit-down that turned into a row.','sit:'+mid);text='It was loud. The caretaker came in to see what was going on. It is worse now.';}}
    else if(opt==='bonus'){if(s.cash<60)return 'You need £60 for that. Choose another response.';
-    s.cash-=60;a.morale=G.clamp((a.morale||50)+4);shift(aid,bid,12,'calmed','Calmed down with a word and £60.','bonus:'+mid);if(g)g.resolved=true;text=a.short+' took the £60 and the point. Calm, for now.';}
+    s.cash-=60;a.morale=G.clamp((a.morale||50)+4);shift(aid,bid,12,'calmed','Calmed down with a word and £60.','bonus:'+mid);bpCloseDispute(s,g,week(),'calmed',false);text=a.short+' took the £60 and the point. Calm, for now.';}
    else text='You leave them to it. Somebody will sort it out. Somebody always does.';
   }
+  else if(!a||!c)text='That has sorted itself out.';
   else if(m.dtype==='bond_score'){
    if(opt==='settle'){const fd=G.feud?.(aid,bid)||(()=>{const k=aid+':'+bid;return s.feuds[k]=s.feuds[k]||{wid:aid,rid:bid,heat:0,matches:0,closed:false,since:week()};})();
     fd.closed=false;fd.heat=G.clamp((fd.heat||0)+15);shift(aid,bid,-5,'grudge','Wants to settle it in the ring.','score:'+mid);a.morale=G.clamp((a.morale||50)+3);
@@ -293,9 +347,6 @@
   else if(m.dtype==='bond_friends'){
    if(opt==='yes'){shift(aid,bid,10,'training','Train together on the off days.','train:'+mid);(b.trainingPairs??=[]).push(pairKey(aid,bid));text='They’ve booked the leisure centre for Tuesdays. Lane three.';}
    else{for(const x of [a,c])x.morale=G.clamp((x.morale||50)-2);text='They are on their own programmes. They are not happy about it.';}
-  }
-  if(m.dtype==='bond_grudge'&&b.grudges[aid]?.against===bid&&b.grudges[aid].resolved){
-   for(const r of bpGossipRecords(s))if(r.origin===aid&&r.subject===bid)r.closed=true;
   }
   m.answer=opt;m.outcome=text;m.read=true;G.save();return text;
  };
@@ -777,8 +828,8 @@
   for(const r of st.gossip){
    if(r.closed||r.last>=at)continue;
    r.last=at;
-   const g=bpOwn(s.bonds?.grudges,r.origin);
-   if(!roster.has(r.origin)||!roster.has(r.subject)||!g||g.against!==r.subject||g.resolved){r.closed=true;continue;}
+   const g=bpOwn(s.bonds?.grudges,pairKey(r.origin,r.subject));
+   if(!roster.has(r.origin)||!roster.has(r.subject)||!g||g.origin!==r.origin||g.against!==r.subject||g.opened!==r.at||g.resolved){r.closed=true;continue;}
    const known=new Set(r.holders.map(h=>h.id));known.add(r.subject);
    const recipients=r.holders.filter(h=>h.depth>0&&h.at<at&&roster.has(h.id)).sort((a,b)=>b.depth-a.depth||(a.id<b.id?-1:1));
    let spread=false;
@@ -813,7 +864,7 @@
  // explicitly selected and validated BP4 mediation choice.
 
  // Directional data is collected only for recognised, sourced events.
- root.OfficeBackstagePolitics=Object.freeze({VERSION:BP_VERSION,AXES:BP_AXES,key:bpKey,read:bpRead,migrate:bpMigrate,planningAdvice:bpPlanningAdvice,disposition:bpDisposition,complaint:bpComplaint,circles:bpCircles,circleAdvice:bpCircleAdvice,influence:bpInfluence,mediator:bpMediator,mentors:bpActiveMentors,mentorTraining:bpMentorTraining,pruneMentors:bpPruneMentors,fairness:bpFairness,fairAdvice:bpFairAdvice,gossipKnown:bpGossipKnown});
+ root.OfficeBackstagePolitics=Object.freeze({VERSION:BP_VERSION,AXES:BP_AXES,key:bpKey,read:bpRead,migrate:bpMigrate,planningAdvice:bpPlanningAdvice,disposition:bpDisposition,complaint:bpComplaint,circles:bpCircles,circleAdvice:bpCircleAdvice,influence:bpInfluence,mediator:bpMediator,mentors:bpActiveMentors,mentorTraining:bpMentorTraining,pruneMentors:bpPruneMentors,fairness:bpFairness,fairAdvice:bpFairAdvice,gossipKnown:bpGossipKnown,disputes:bpDisputes});
 
  root.OfficeBonds={state,get,score,label,shift,list,pairKey};
 })(typeof window!=='undefined'?window:globalThis);

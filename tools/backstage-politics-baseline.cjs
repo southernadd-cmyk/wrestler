@@ -22,12 +22,12 @@ function baseline(){
  mediation.G.answer(first.id,'sit');const resolvedScore=mediation.B.score('a','b');
  mediation.B.shift('a','b',-60,'test','New grievance after mediation','second');for(let i=0;i<6;i++)mediation.step();
  const repeat=mediation.decisions().filter(m=>m.dtype==='bond_grudge').length;
- const two=fixture();two.B.shift('a','b',-50,'test','First grievance','one');two.B.shift('a','c',-50,'test','Second grievance','two');two.step();
+ const two=fixture();two.B.shift('a','b',-50,'test','First grievance','one');two.B.shift('a','c',-50,'test','Second grievance','two');two.step();two.step();two.step();
  return {
   sharedTravel:{weeks:16,score:travel.B.score('a','b'),decisions:travel.decisions().map(m=>m.dtype)},
   repeatedExclusion:{weeks:16,score:jealousy.B.score('a','b'),reverse:jealousy.B.score('b','a'),decisions:jealousy.decisions().map(m=>m.dtype),fatigue:jealousy.b.fatigue},
   renewedGrievance:{scoreAfterMediation:resolvedScore,scoreAfterNewGrievance:mediation.B.score('a','b'),grudgeDecisions:repeat},
-  simultaneousGrievances:{ab:two.B.score('a','b'),ac:two.B.score('a','c'),trackedAgainst:two.S.bonds.grudges.a?.against,trackedKeys:Object.keys(two.S.bonds.grudges)}
+  simultaneousGrievances:{ab:two.B.score('a','b'),ac:two.B.score('a','c'),trackedAgainst:Object.values(two.S.bonds.grudges).map(g=>g.against),trackedKeys:Object.keys(two.S.bonds.grudges)}
  };
 }
 if(require.main===module)console.log(JSON.stringify(baseline(),null,2));
