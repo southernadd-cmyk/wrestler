@@ -316,7 +316,7 @@ function renderChrome(){
 
 function renderRingfax(){paint('s-ringfax',OfficeRingfax.view(S()))}
 function renderTagTeams(){paint('s-full',win('Tag teams',window.OfficeTagTeamsUI.view(S(),face),{keep:'tagteams'}));}
-function renderTagPyramid(pid=route.id){const v=window.OfficeTagCircuitUI.pyramid(S(),pid,face);paint('s-split',win(v.name+' tag pyramid',v.left,{keep:'tagpyramid'})+win('Tag booking office',v.right,{h:'h3',keep:'tagbookings'}));}
+function renderTagPyramid(pid=route.id){const v=window.OfficeTagCircuitUI.pyramid(S(),pid,face);paint('s-split',win(v.name+' tag pyramid',v.left,{keep:'tagpyramid'})+win('Tag booking office',v.right+'<details class="pyr-fold"><summary><h3 class="section-h">All-time tag records</h3></summary>'+allTimeRecordsHTML(S(),{pid,div:'tags'})+'</details>',{h:'h3',keep:'tagbookings'}));}
 function renderTagMatch(){window.OfficeTagMatchUI.mount(route.id);}
 const SCREENS={tagmatch:renderTagMatch,tagpyramid:renderTagPyramid,tagteams:renderTagTeams,ringfax:renderRingfax,desk:renderDesk,inbox:renderInbox,objectives:renderObjectives,squad:renderSquad,locker:renderLockerRoom,profile:renderProfile,record:renderRecord,training:renderTraining,scouting:renderScouting,stables:renderStables,offers:renderOffers,fixtures:renderFixtures,pyramid:renderPyramid,sheets:renderSheets,promoters:renderPromoters,rivalries:renderRivalries,results:renderResults,game:renderGame};
 function render(reset=false){
@@ -445,6 +445,48 @@ function renderInbox(){
  );
 }
 
+function awardsHTML(s){
+ const seasons=G.annualAwards(s);
+ const criteria='<p class="dim">Wrestler of the Year: at least six matches, judged on ratings, results, activity and title wins. Best Newcomer: first-year talent with four matches. Most Improved: greatest combined skill gain, minimum four matches. Match of the Year: highest-rated match with a decision.</p>';
+ const archive=seasons.map((a,i)=>{
+  const rows=Object.entries(G.AWARD_NAMES).map(([kind,label])=>{
+   const w=a.winners.find(x=>x.kind===kind);
+   if(!w)return '<tr><td>'+esc(label)+'</td><td class="dim">No eligible winner</td></tr>';
+   const e=w.evidence,links=kind==='match'?e.a.map(id=>recordLink('w',id,D.findWrestler(id)?.name||id)).join(' &amp; ')+' v '+e.b.map(id=>recordLink('w',id,D.findWrestler(id)?.name||id)).join(' &amp; '):recordLink('w',w.ids[0],w.name);
+   const detail=kind==='match'?e.stars+' stars · '+weekLabel(e.week)+' · '+(D.PROMOS.find(p=>p.id===e.pid)?.name||e.pid):kind==='improved'?'+'+e.improvement+' combined skill points · '+e.matches+' matches':e.matches+' matches · '+e.wins+' wins · '+e.average.toFixed(2)+' average · '+e.titles+' title wins';
+   return '<tr><td>'+esc(label)+'</td><td>'+links+'<p class="dim">'+esc(detail)+'</p></td></tr>';
+  }).join('');
+  return '<details class="well pad" '+(i===0?'open':'')+'><summary>Season '+a.season+' awards</summary>'+(a.complete?'<p class="dim">'+a.bouts+' settled matches considered.</p><table class="grid"><tbody>'+rows+'</tbody></table>':'<p class="dim">No awards issued: complete season data unavailable.</p>')+'</details>';
+ }).join('');
+ return criteria+(archive||'<p class="dim">The first awards will be issued after a fully recorded season.</p>');
+}
+function hallOfFameHTML(s){
+ const rows=G.hallOfFame(s);
+ const criteria='<p class="dim">'+esc(G.HALL_CRITERIA)+' Only confirmed results count; incomplete earlier records are not reconstructed.</p>';
+ const archive=rows.map(r=>{
+  const e=r.evidence;
+  return '<tr><td>'+recordLink('w',r.id,r.name)+'<p class="dim">Inducted '+esc(weekLabel(r.inductedWeek))+(r.retiredWeek?' · retired '+esc(weekLabel(r.retiredWeek)):'')+'</p></td><td>'+esc(e.reasons.join(' · '))+'<p class="dim">'+e.matches+' matches · '+e.average.toFixed(2)+' average · '+e.titles+' title wins · '+e.defences+' defence wins · '+e.awards+' Wrestler of the Year awards · '+e.starWeeks+' Star weeks</p></td></tr>';
+ }).join('');
+ return criteria+(archive?'<div class="well"><table class="grid"><thead><tr><th>Inductee</th><th>Career distinction</th></tr></thead><tbody>'+archive+'</tbody></table></div>':'<p class="dim">No qualifying retired wrestlers have been inducted yet. The circuit reviews retirements at the end of each season.</p>');
+}
+function allTimeRecordsHTML(s,scope={}){
+ const records=G.allTimeRecords(s,scope);
+ const coverage='<p class="dim">Match records since '+esc(weekLabel(records.matchFrom||1))+'; title history tracked since '+esc(weekLabel(records.titleFrom||1))+'. Retired wrestlers and ties included. Earlier incomplete results are not assumed.</p>'+
+  (scope.div==='tags'&&scope.pid?'<p class="dim">Tag championship records only: existing match totals do not split tag appearances by promotion.</p>':scope.div&&scope.div!=='tags'?'<p class="dim">Individual match totals for wrestlers in this division (including any tag appearances); championship records for this division only.</p>':scope.div==='tags'?'<p class="dim">Individual match totals include tag appearances only.</p>':'<p class="dim">Individual match totals include singles and tag appearances.</p>');
+ const rows=records.metrics.map(m=>{
+  if(!m.holders.length)return '<tr><td>'+esc(m.label)+'</td><td class="dim">No qualifying record</td><td>–</td></tr>';
+  const holder=h=>{
+   const links=h.members.length>1?h.members.map(id=>recordLink('w',id,D.findWrestler(id)?.name||id)).join(' &amp; '):recordLink('w',h.members[0],h.name);
+   const detail=h.pid?' <span class="dim">· '+esc(h.div==='tags'?(window.OfficeTagCircuit?.belt(h.pid)?.name||'Tag Team Championship'):(D.belt(h.pid,h.div)?.name||h.div))+' · '+esc(weekLabel(h.start))+(h.end===null?' – ongoing':' – '+esc(weekLabel(h.end)))+'</span>':h.matches?' <span class="dim">('+h.matches+' matches)</span>':'';
+   return links+detail;
+  };
+  const value=m.holders[0].value,display=m.format==='rating'?value.toFixed(2)+' stars':m.format==='weeks'?value+' '+plural(value,'week'):String(value);
+  const first=m.holders.slice(0,3).map(holder).join('<br>');
+  const remaining=m.holders.length>3?'<details><summary>'+ (m.holders.length-3)+' more tied</summary>'+m.holders.slice(3).map(holder).join('<br>')+'</details>':'';
+  return '<tr><td>'+esc(m.label)+'</td><td>'+first+remaining+'</td><td class="n">'+esc(display)+'</td></tr>';
+ }).join('');
+ return coverage+'<div class="well"><table class="grid"><thead><tr><th>Record</th><th>Holder</th><th>Mark</th></tr></thead><tbody>'+rows+'</tbody></table></div>';
+}
 function renderObjectives(){
  const s=S();
  const goals=`<table class="grid"><thead><tr><th style="width:2em"></th><th>Objective</th><th class="n">Reward</th></tr></thead><tbody>${G.goalList().map(g=>`<tr><td class="c">${g.done?'<span class="good">✓</span>':'<span class="dim">○</span>'}</td><td>${esc(g.text)}</td><td class="n">£200</td></tr>`).join('')}</tbody></table>`;
@@ -453,7 +495,7 @@ function renderObjectives(){
  else if(s.season===1){
   side=win('Regional circuit checkpoints',`<p class="lede">Bonuses for genuine results between weeks 5 and 16.</p><div class="well"><table class="grid"><thead><tr><th>Week</th><th>Target</th><th>Progress</th><th class="n">Bonus</th></tr></thead><tbody>${Object.keys(G.CIRCUIT_TARGETS).map(week=>{const r=G.circuitStatus(Number(week));const done=s.circuitReviews.find(x=>x.week===r.week);return `<tr><td>${r.week}</td><td class="wrap"><b>${esc(r.title)}</b><br><span class="dim">${r.required} matches, one at ${r.quality}★${r.feature?', a featured slot':''}</span></td><td>${done?done.met?'<span class="good">✓ Earned</span>':'<span class="bad">✗ Missed</span>':`${r.played}/${r.required} played${r.qualityMet?'':', quality needed'}${r.feature&&!r.hasFeature?', feature needed':''}`}</td><td class="n">${money(r.reward)}</td></tr>`}).join('')}</tbody></table></div>`,{body:'',keep:'circ'});
  }else side=win('Your career',`<p>Season ${s.season}. ${careerMatchCount(s)} matches worked, reputation ${s.rep}.</p>`,{});
- paint('s-split even',win(`Season ${s.season} objectives`,`<p class="lede">Checked at the end of week 16. Each one met is worth £200 on top of sponsorship.</p><div class="well">${goals}</div>`)+side);
+ paint('s-split even',win(`Season ${s.season} objectives`,`<p class="lede">Checked at the end of week 16. Each one met is worth £200 on top of sponsorship.</p><div class="well">${goals}</div><h3 class="section-h">Annual awards</h3>${awardsHTML(s)}<h3 class="section-h">Circuit Hall of Fame</h3>${hallOfFameHTML(s)}<h3 class="section-h">All-time circuit records</h3>${allTimeRecordsHTML(s)}`)+side);
 }
 
 /* ======================= ROSTER ======================= */
@@ -606,14 +648,14 @@ function renderRecord(){
   const facts=`<div class="facts"><div><small>Your trust</small><b>${p.trust}</b></div><div><small>Reach</small><b>${p.reach}</b></div><div><small>Matches worked</small><b>${p.matches}</b></div><div><small>Best rating</small><b>${p.best?starsText(p.best):'–'}</b></div></div>`;
   paint('s-split even',
    win('Promotion record',head+facts+links+'<h3 class="section-h">Business</h3><p>'+bizCell(p)+'</p><h3 class="section-h">Upcoming dates</h3>'+upcoming,{keep:'record-p',actions:recordBack()})+
-   win('Territory history','<h3 class="section-h">Current champions</h3><ul class="cons">'+champions+'</ul><h3 class="section-h">Championship lineages</h3>'+promotionLineagesHTML(s,p.id)+'<h3 class="section-h">Offers on the table</h3><p>'+offers.length+' '+plural(offers.length,'offer')+' from this promotion.</p><h3 class="section-h">How to work here</h3><p>Promoters book the winner. Your stable earns trust by delivering the agreed match and keeping its commitments.</p>',{h:'h3',keep:'record-p-history'})
+   win('Territory history','<h3 class="section-h">Current champions</h3><ul class="cons">'+champions+'</ul><h3 class="section-h">Championship lineages</h3>'+promotionLineagesHTML(s,p.id)+'<h3 class="section-h">All-time promotion records</h3>'+allTimeRecordsHTML(s,{pid:p.id})+'<h3 class="section-h">Offers on the table</h3><p>'+offers.length+' '+plural(offers.length,'offer')+' from this promotion.</p><h3 class="section-h">How to work here</h3><p>Promoters book the winner. Your stable earns trust by delivering the agreed match and keeping its commitments.</p>',{h:'h3',keep:'record-p-history'})
   );return;
  }
  if(kind!=='w'){route={s:'desk',id:null};return renderDesk()}
  const w=G.W(id)||s.free.find(x=>x.id===id)||G.F(id);
  if(!w){route={s:'pyramid',id:null};return renderPyramid()}
  const stable=OfficeTerritory.stableFor(id),free=s.free.some(x=>x.id===id),division=D.divisionOf(id);
- const statusText=s.worldV4?.contracts[id]?.owner==='retired'?'Retired':s.roster.some(x=>x.id===id)?'Contracted to '+s.identity.stable:stable?'Contracted to '+stable.name:free?'Free agent':'Independent / other circuit';
+ const statusText=s.worldV4?.contracts[id]?.owner==='retired'?(s.hallOfFame?.inductees?.[id]?'Retired · Hall of Fame':'Retired'):s.roster.some(x=>x.id===id)?'Contracted to '+s.identity.stable:stable?'Contracted to '+stable.name:free?'Free agent':'Independent / other circuit';
  const stat=(label,key)=>`<div class="attr"><span title="${esc(STAT_HELP[key]||'')}">${esc(label)}</span><span>${Number.isFinite(w[key])?att(w[key]):'–'}</span>${Number.isFinite(w[key])?bar(w[key],bandBar(w[key])):'<span></span>'}</div>`;
  const head=`<div class="record-head">${face('wrestler',w.id,w.name,'portrait x2')}<div><h2 class="record-name">${esc(w.name)}</h2><p>${w.handle?'“'+esc(w.handle)+'” · ':''}${esc(w.style||'Wrestler')} · ${esc(G.statusLabel(w))}</p><p class="dim">${esc(statusText)} · ${esc(D.DIVISIONS[division]?.name||'Circuit')} division</p></div></div>`;
  const titles=OfficeTerritory.titlesOf(id),ranks=s.promoters.flatMap(p=>{
@@ -650,6 +692,8 @@ function milestoneHTML(s,id){
    case 'ownership':return (e.partial?'Known affiliation: ':e.owner==='retired'?'Status: ':e.owner==='ai'||e.owner==='player'?'Joined ': 'Became ')+e.name+'.';
    case 'title-reign':return 'Championship reign began: '+(belt||'championship')+' ('+e.wonBy+').';
    case 'title-ended':return 'Championship reign ended: '+(belt||'championship')+' ('+e.endedBy+').';
+   case 'award':return e.label+' · Season '+e.season+'.';
+   case 'hall-of-fame':return 'Inducted into the circuit Hall of Fame: '+e.reasons.join(' · ')+'.';
    case 'academy':return 'Entered the circuit through the academy'+(e.age?' aged '+e.age:'')+'.';
    case 'first-bout':return (e.debut?'In-ring debut':'First recorded bout')+place+'.';
    case 'first-win':return 'First recorded win'+place+'.';
@@ -1098,7 +1142,7 @@ function renderPyramid(){
  const news=t.reports.slice(0,4).flatMap(r=>r.lines).map(l=>`<li>${esc(l)}</li>`).join('');
  paint('s-split',
   win(esc(p.name)+' '+esc(D.DIVISIONS[div].name.toLowerCase())+' pyramid',pyr,{keep:'pyr',note:`Season ${s.season}, week ${s.week}`})+
-  win('Champions',`${belts}${pyrFold('Rival stables',teams)}${pyrFold('Circuit news',news?`<ul class="fulllog well" style="color:var(--white)">${news}</ul>`:'<p class="dim">Other promotions report their results after you advance the week.</p>')}`,{h:'h3',keep:'rivals'})
+  win('Champions',`${belts}<details class="pyr-fold"><summary><h3 class="section-h">All-time division records</h3></summary>${allTimeRecordsHTML(s,{pid:p.id,div})}</details>${pyrFold('Rival stables',teams)}${pyrFold('Circuit news',news?`<ul class="fulllog well" style="color:var(--white)">${news}</ul>`:'<p class="dim">Other promotions report their results after you advance the week.</p>')}`,{h:'h3',keep:'rivals'})
  );
 }
 function promoterState(p,rep){
@@ -2054,7 +2098,7 @@ function bell(betaPlay=matchDisplay==='beta'){
  let structureExecution;
  try{structureExecution=OfficeSheets.STRUCTURES.executionChoice(matchSheet,P.structureChoice);}
  catch(err){console.warn('Match structure refused',err);toast('Signed structure mismatch. Review the backstage layout.');return showMeeting();}
- night.M=Mx.create({w:{...w,fatigue:G.clamp(w.fatigue+trainingFatigue)},f,p,ladder:ladderFor(p.id,w.id,f.id),slot:c.slot,minutes:P.sheet?.minutes||c.minutes,finish:c.finish,stip:c.stip||null,feudHeat:Math.max(c.feudHeat||0,G.feud(w.id,f.id)?.heat||0),blowoff:c.blowoff,promo:promoRes,plan:{game:P.game,leash:P.leash,talk:P.talk},preparation,flags:{...w.flags,...(P.sheet?.flags||{})},memory:OfficeMemory.context(w.id,f.id),sheet:matchSheet,livePsychologyVersion:structureExecution?1:undefined,sequenceTimingVersion:structureExecution?1:undefined,sequenceDependencyVersion:structureExecution?1:undefined,sequenceHandoverVersion:structureExecution?1:undefined,sequenceRecoveryProjectionVersion:structureExecution?1:undefined,sequenceRecoveryPacingVersion:structureExecution?1:undefined,sequenceAlternativeReadinessVersion:structureExecution?1:undefined,bigSpotArbitrationVersion:3,structureExecution,identity:G.normaliseIdentity(S().identity),seed:Math.floor(Math.random()*2**31)});
+ night.M=Mx.create({w:{...w,fatigue:G.clamp(w.fatigue+trainingFatigue)},f,p,ladder:ladderFor(p.id,w.id,f.id),careerFacts:G.careerCommentary(S(),w.id,f.id,p.id),slot:c.slot,minutes:P.sheet?.minutes||c.minutes,finish:c.finish,stip:c.stip||null,feudHeat:Math.max(c.feudHeat||0,G.feud(w.id,f.id)?.heat||0),blowoff:c.blowoff,promo:promoRes,plan:{game:P.game,leash:P.leash,talk:P.talk},preparation,flags:{...w.flags,...(P.sheet?.flags||{})},memory:OfficeMemory.context(w.id,f.id),sheet:matchSheet,livePsychologyVersion:structureExecution?1:undefined,sequenceTimingVersion:structureExecution?1:undefined,sequenceDependencyVersion:structureExecution?1:undefined,sequenceHandoverVersion:structureExecution?1:undefined,sequenceRecoveryProjectionVersion:structureExecution?1:undefined,sequenceRecoveryPacingVersion:structureExecution?1:undefined,sequenceAlternativeReadinessVersion:structureExecution?1:undefined,bigSpotArbitrationVersion:3,structureExecution,identity:G.normaliseIdentity(S().identity),seed:Math.floor(Math.random()*2**31)});
  if(window.OfficeRivalCorner)OfficeRivalCorner.attach(night.M,c);
  night.beta=betaPlay?{cid:c.id,contract:JSON.parse(JSON.stringify(c))}:null;
  night.past=[];night.paused=false;commentaryView='all';night.stage='live';

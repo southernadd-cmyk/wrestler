@@ -982,13 +982,12 @@
    pair('501 LETTERS','777 RINGFAX QUIZ','cyan'),
    pair('502 THE ARGUMENT','105 RIVAL STABLES','white'),
    pair('503 PREDICTIONS','504 FAN POLLS','cyan'),
-   ...(s?.tagTeams&&root.OfficeTagCircuit?[pair('303 TAG TEAMS','','green')]:[]),
-   item(' --------------------------------','blue'),
+   pair('512 RECORD BOOK',s?.tagTeams&&root.OfficeTagCircuit?'303 TAG TEAMS':'','green'),
    item(' '+identity.stable.toUpperCase().slice(0,37),'yellow'),
    item(' SEASON '+(s?.season||1)+' / WEEK '+(s?.week||1),'cyan'),
    pair('506 OLD HEADLINES','507 OLD REVIEWS','green'),
    pair('508 OLD LETTERS','509 THEN AND NOW','white'),
-   item(' TEST YOUR KNOWLEDGE: PAGE 777','yellow')
+   pair('510 SEASON AWARDS','511 HALL OF FAME','yellow')
   ];
   add(100,'RINGFAX INDEX',a);
 
@@ -1384,7 +1383,54 @@
    const review=archiveReview(s),titles=archivePages(s,302);
    add(509,'THEN AND NOW',[...review,...titles].flat(),[...review,...titles]);
   }
-  if(includeArchive)add(777,'RINGFAX QUIZ',quizPage());
+  if(includeArchive){
+   const G=root.OfficeGame,awards=G?.annualAwards?.(s)||[],hall=G?.hallOfFame?.(s)||[];
+   const wk=n=>'S'+(Math.floor((n-1)/16)+1)+' W'+((n-1)%16+1);
+   const awardsPages=awards.map(e=>{
+    const rows=[item(' SEASON '+e.season+' AWARDS','yellow')];
+    if(!e.complete)paragraphs(rows,'Complete season evidence unavailable. No awards issued.','cyan');
+    else if(!e.winners.length)paragraphs(rows,'No eligible winners.','cyan');
+    else for(const w of e.winners){
+     paragraphs(rows,G.AWARD_NAMES[w.kind]||w.kind,'cyan');paragraphs(rows,w.name);
+     if(w.kind==='match')paragraphs(rows,w.evidence.stars.toFixed(2)+' stars, '+promotionName(w.evidence.pid),'green');
+    }
+    return rows;
+   });
+   if(!awardsPages.length)awardsPages.push([item(' THE ANNUAL HONOURS','yellow'),item(' No completed awards season yet.')]);
+   add(510,'SEASON AWARDS',awardsPages.flat(),awardsPages);
+   const hallPages=hall.map(h=>{
+    const rows=[item(' CIRCUIT HALL OF FAME','yellow')];
+    paragraphs(rows,h.name,'green');
+    paragraphs(rows,'Inducted '+wk(h.inductedWeek)+(h.retiredWeek?' / retired '+wk(h.retiredWeek):''));
+    paragraphs(rows,h.evidence.reasons.join(' / '),'cyan');
+    paragraphs(rows,h.evidence.matches+' matches, '+h.evidence.average.toFixed(2)+' average, '+h.evidence.titles+' title wins.');
+    paragraphs(rows,h.evidence.defences+' defence wins, '+h.evidence.awards+' annual awards.');
+    return rows;
+   });
+   if(!hallPages.length)hallPages.push([item(' THE HONOURS BOARD','yellow'),item(' No qualifying retirees inducted yet.')]);
+   add(511,'HALL OF FAME',hallPages.flat(),hallPages);
+   const scopes=[{},...(D?.PROMOS||[]).map(p=>({pid:p.id}))];
+   const recordPages=scopes.flatMap(scope=>{
+    const record=G?.allTimeRecords?.(s,scope);
+    const intro=[item(' THE RECORD BOOK','yellow')];paragraphs(intro,scope.pid?promotionName(scope.pid):'Entire circuit','cyan');
+    if(record?.matchFrom)paragraphs(intro,'Matches tracked from '+wk(record.matchFrom),'green');
+    const pages=[];let rows=intro.slice();
+    for(const m of record?.metrics||[]){
+     const block=[];paragraphs(block,m.label,'cyan');
+     if(!m.holders.length)paragraphs(block,'No qualifying record');
+     else {
+      const v=m.holders[0].value,value=m.format==='rating'?v.toFixed(2)+' stars':m.format==='weeks'?v+' weeks':String(v);
+      paragraphs(block,m.holders[0].name+' - '+value);
+      if(m.holders.length>1)paragraphs(block,'Shared by '+m.holders.length+' holders.','green');
+     }
+     if(rows.length+block.length>17){pages.push(rows);rows=intro.slice();}
+     rows.push(...block);
+    }
+    pages.push(rows);return pages;
+   });
+   add(512,'RECORD BOOK',recordPages.flat(),recordPages);
+   add(777,'RINGFAX QUIZ',quizPage());
+  }
   // 303: the tag teams beat, in builds that run tag teams. Read-only, like every page.
   const TC=root.OfficeTagCircuit;
   if(s?.tagTeams&&TC){
@@ -1500,7 +1546,8 @@
  const fastLink=(page,label,colour)=>({page,text:(page+' '+label).padEnd(10,' ').slice(0,10),colour});
  function pageLinks(page,exists=true){
   if(page===777)return quizFooter();
-  if(archiveMode(page))return [fastLink(100,'INDEX','red'),...[[506,'NEWS'],[507,'REVIEW'],[508,'MAIL'],[509,'HISTORY']].filter(([id])=>id!==page).map(([id,label],i)=>fastLink(id,label,['green','yellow','cyan'][i]))];
+  if([510,511,512].includes(page))return [fastLink(100,'INDEX','red'),fastLink(510,'AWARDS','green'),fastLink(511,'FAME','yellow'),fastLink(512,'RECORDS','cyan')];
+   if(archiveMode(page))return [fastLink(100,'INDEX','red'),...[[506,'NEWS'],[507,'REVIEW'],[508,'MAIL'],[509,'HISTORY']].filter(([id])=>id!==page).map(([id,label],i)=>fastLink(id,label,['green','yellow','cyan'][i]))];
   if([503,504].includes(page))return [fastLink(100,'INDEX','red'),fastLink(503,'LEAGUE','green'),fastLink(504,'POLLS','yellow'),fastLink(500,'FANS','cyan')];
   if([500,501,502].includes(page))return [fastext[0],fastLink(501,'MAIL','green'),fastLink(502,'DEBATE','yellow'),fastext[3]];
   if([103,104,105].includes(page))return [fastLink(100,'INDEX','red'),fastLink(102,'NEWS','green'),fastLink(104,'ROAD','yellow'),fastLink(105,'RIVALS','cyan')];

@@ -181,6 +181,122 @@ console.log('PASS CH3: evidence-backed milestones, rating thresholds, hiatuses a
 }
 console.log('PASS CH4: real affiliations, symmetric head-to-head records, reload and migration');
 
+// CH5: annual awards use a full season of settled bouts across the circuit, not
+// just your own wrestlers. A single perfect match cannot win the annual MVP.
+{
+ const s=fresh(),pid='crown',id='rex',other='silas';
+ const bout=(key,a,b,stars,winner='a')=>G.recordCareerBout(s,{id:key,week:G.abs(),pid,a:[a],b:[b],stars,winner});
+ for(let i=0;i<6;i++){s.week=i+1;assert.ok(bout('award-main-'+i,id,other,4));}
+ assert.ok(bout('award-perfect','dee','kit',5));
+ assert.equal(bout('award-perfect','dee','kit',5),false);
+ assert.ok(bout('award-nc','mara','lyra',5,null));
+ // Skill gain is measured against the start of the season, before ageing.
+ G.W(id).ring+=5;
+ const result=G.settleAnnualAwards(s,1);
+ assert.equal(result.complete,true);assert.equal(result.bouts,8);
+ assert.equal(result.winners.find(x=>x.kind==='wrestler').ids[0],id);
+ assert.equal(result.winners.find(x=>x.kind==='match').evidence.id,'award-perfect');
+ assert.equal(result.winners.find(x=>x.kind==='improved').ids[0],id);
+ assert.ok(!result.winners.some(x=>x.kind==='newcomer'),'one match is not enough for a newcomer award');
+ assert.ok(G.careerMilestones(s,id).some(e=>e.kind==='award'&&e.award==='wrestler'));
+ const snapshot=JSON.stringify(s.annualAwards);
+ assert.equal(G.settleAnnualAwards(s,1),null);assert.equal(JSON.stringify(s.annualAwards),snapshot);
+ G.save();G.load();assert.equal(JSON.stringify(G.S.annualAwards),snapshot);
+ const legacy=JSON.parse(JSON.stringify(G.S));delete legacy.annualAwards;G.S=legacy;
+ assert.equal(G.settleAnnualAwards(G.S,1).complete,false);
+ assert.equal(G.annualAwards(G.S)[0].winners.length,0);
+}
+console.log('PASS CH5: evidence, eligibility, no-contest exclusion, duplicate receipts, awards persistence and incomplete seasons');
+
+// CH6: sustained recorded success is honoured only after retirement.
+{
+ const s=fresh(),id='rex',opponent='silas',pid='crown',div=D.divisionOf(id);
+ for(let week=1;week<=8;week++){
+  s.week=week;
+  for(let i=0;i<4;i++)assert.ok(G.recordCareerBout(s,{id:'hall-'+week+'-'+i,week:G.abs(),pid,a:[id],b:[opponent],winner:'a',stars:4}));
+ }
+ const belt=holder=>({holder,since:G.abs(),defences:0});
+ let current=T.title(pid,div);
+ for(let i=0;i<3;i++){
+  G.recordTitleHistory(s,pid,div,current,belt(id),G.abs(),'match');
+  current=belt(id);
+  if(i===2)break;
+  G.recordTitleHistory(s,pid,div,current,belt(opponent),G.abs(),'match');
+  current=belt(opponent);
+ }
+ for(let i=0;i<5;i++)G.recordTitleHistory(s,pid,div,current,current,G.abs(),'match','win');
+ G.recordTitleHistory(s,pid,div,current,current,G.abs(),'match','retention');
+ assert.equal(G.reviewHallOfFame(s).length,0,'active wrestlers are not eligible');
+ G.release(id);
+ const world=root.OfficeWorldV4;
+ world.markRetired(s,G.personnel(s,id),G.abs());
+ world.markRetired(s,G.personnel(s,opponent),G.abs());
+ const added=G.reviewHallOfFame(s);
+ assert.equal(added.length,1);assert.equal(added[0].id,id);
+ assert.equal(added[0].evidence.matches,32);assert.equal(added[0].evidence.titles,3);
+ assert.equal(added[0].evidence.defences,5);assert.equal(added[0].evidence.average,4);
+ assert.ok(added[0].evidence.reasons.includes('Championship legacy'));
+ assert.ok(!s.hallOfFame.inductees[opponent],'retirement and ratings alone are insufficient');
+ assert.ok(G.careerMilestones(s,id).some(e=>e.kind==='hall-of-fame'));
+ const snapshot=JSON.stringify(s.hallOfFame);
+ assert.equal(G.reviewHallOfFame(s).length,0);assert.equal(JSON.stringify(s.hallOfFame),snapshot);
+ G.save();G.load();assert.equal(JSON.stringify(G.S.hallOfFame),snapshot);
+ const legacy=JSON.parse(JSON.stringify(G.S));delete legacy.hallOfFame;
+ legacy.careerMilestones.workers[id].events=legacy.careerMilestones.workers[id].events.filter(e=>e.kind!=='hall-of-fame');
+ legacy.week=9;G.S=legacy;
+ assert.equal(G.hallOfFame(G.S)[0].inductedWeek,9,'migration uses actual review date');
+ assert.equal(G.hallOfFame(G.S)[0].retiredWeek,8);
+}
+console.log('PASS CH6: retirement, evidenced distinction, defence wins, idempotency, persistence and migration');
+
+// CH7: scoped record holders come from permanent evidence, with ties.
+{
+ const s=fresh(),pid='crown',otherPid='dock',id='rex',opponent='silas',div=D.divisionOf(id);
+ const bout=(key,p,a,b,stars,winner)=>G.recordCareerBout(s,{id:key,week:G.abs(),pid:p,a:[a],b:[b],stars,winner});
+ for(let i=0;i<10;i++)assert.ok(bout('records-'+i,pid,id,opponent,4,'a'));
+ assert.ok(bout('records-other',otherPid,'mara','lyra',5,'a'));
+ const get=(key,scope={})=>G.allTimeRecords(s,scope).metrics.find(x=>x.key===key).holders;
+ assert.equal(get('wins')[0].id,id);assert.equal(get('wins')[0].value,10);
+ assert.equal(get('matches').length,2,'both wrestlers share the appearance record');
+ assert.equal(get('best')[0].value,5);assert.equal(get('best',{pid})[0].value,4);
+ assert.equal(get('best',{div:D.divisionOf('mara')})[0].value,5);
+ assert.equal(get('average',{pid})[0].value,4);assert.equal(get('average',{pid:otherPid}).length,0);
+ assert.equal(get('wins',{pid,div})[0].id,id);
+ assert.equal(G.allTimeRecords(s,{pid,div:'tags'}).metrics.some(m=>m.key==='matches'),false);
+ const current=T.title(pid,div),after={holder:id,since:G.abs(),defences:0};
+ G.recordTitleHistory(s,pid,div,current,after,G.abs(),'match');
+ G.recordTitleHistory(s,pid,div,after,after,G.abs(),'match','win');
+ G.recordTitleHistory(s,pid,div,after,after,G.abs(),'match','retention');
+ s.week+=4;
+ assert.equal(get('titles',{pid,div})[0].id,id);
+ assert.equal(get('defences',{pid,div})[0].value,1);
+ assert.ok(get('reign',{pid,div}).some(x=>x.members.includes(id)&&x.value===4));
+ G.release(id);root.OfficeWorldV4.markRetired(s,G.personnel(s,id),G.abs());
+ assert.equal(get('wins')[0].id,id,'retirement does not erase records');
+ const snapshot=JSON.stringify(G.allTimeRecords(s));
+ s.history=[];G.save();G.load();
+ assert.equal(JSON.stringify(G.allTimeRecords(G.S)),snapshot);
+}
+console.log('PASS CH7: scoped records, tied holders, minimum samples, title evidence and retirement');
+
+// CH8: Ringfax and match context use only durable career evidence.
+{
+ const s=fresh(),pid='crown',id='rex',opp='silas';
+ for(let i=0;i<10;i++)assert.ok(G.recordCareerBout(s,{id:'history-'+i,week:G.abs(),pid,a:[id],b:[opp],winner:'a',stars:4}));
+ const before=JSON.stringify(s),facts=G.careerCommentary(s,id,opp,pid);
+ assert.ok(facts.some(x=>x.includes('10 times')));
+ assert.ok(facts.some(x=>x.includes('10 recorded wins')));
+ assert.equal(JSON.stringify(s),before,'commentary snapshot is read-only');
+ const rf=root.OfficeRingfax,pages=rf.build(s);
+ for(const n of [510,511,512]){
+  assert.ok(pages[n]);assert.ok(pages[n].subpages.every(rows=>rows.length<=17));
+ }
+ assert.ok(pages[100].lines.some(l=>l.text.includes('512 RECORD BOOK')));
+ assert.ok(pages[512].lines.some(l=>l.text.includes('Most recorded wins')));
+ assert.equal(JSON.stringify(s),before,'reading career history is read-only');
+}
+console.log('PASS CH8: career commentary snapshot and historical Ringfax pages');
+
 // An explicitly announced two-out-of-three-falls programme payoff is signed
 // once, retains its stipulation across future bookings and adds five minutes.
 {
