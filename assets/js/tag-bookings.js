@@ -74,6 +74,7 @@
  // matches. Offers expire like singles offers: this week's at the end of the week,
  // future dates after one week.
  const MAX_OFFERS=6;
+ let openingWeek=false;
  function tagPurse(s,o,members){
   // Each member's singles fee for this slot and finish, at 85%: a team earns more
   // than one singles match but less than two separate ones.
@@ -118,7 +119,11 @@
  function makeOffers(s,rand=G.rand,{only=null}={}){
   if(!s?.tagTeams||!s.tagCircuit)return;
   const b=state(s),now=abs(s);
-  s.offers=s.offers.filter(o=>!isTagOffer(o)||o.eventAbs>=now&&o.expiresAbs>=now&&stillValid(s,o));
+  // The circuit books its own tag matches when the week opens (territory evolve). Offers
+  // made before that could name a team the circuit then books elsewhere that same week,
+  // leaving an offer nobody can sign; the endWeek hook below makes them afterwards.
+  if(openingWeek)return;
+  s.offers=s.offers.filter(o=>!isTagOffer(o)||o.eventAbs>=now&&o.expiresAbs>=now&&stillValid(s,o)&&free(s,o));
   const mine=()=>s.offers.filter(isTagOffer);
   const open=(id,pid,kind)=>mine().some(o=>o.a===id&&(!pid||o.pid===pid)&&(!kind||o.tag===kind));
   const add=o=>{if(o&&!mine().some(x=>x.a===o.a&&x.b===o.b&&x.eventAbs===o.eventAbs))s.offers.push(o);};
@@ -412,5 +417,12 @@
    log:copy(e.log),scorer:r.scorer,loser:r.loser,finishRoute:r.route,members};
  }
  const mutationError=(s,id)=>(s.tagBookings?.fixtures||[]).some(c=>c.status==='signed'&&[c.a,c.b].includes(id))?'Cancel or complete this team’s signed tag booking first.':null;
+ // Tag offers follow the circuit's weekly booking, so every rival offered is still free.
+ const endWeek=G.endWeek;
+ G.endWeek=function(...args){
+  let x;openingWeek=true;try{x=endWeek.apply(this,args);}finally{openingWeek=false;}
+  if(G.S&&!G.S.over){makeOffers(G.S,G.rand);G.save?.();}
+  return x;
+ };
  root.OfficeTagBookings={state,pending,reserved,offers,makeOffers,candidates,teamFee,isTagOffer,profile,planFor,plan,promoState,promoDone,book,cancel,reconcile,start,settle,mutationError,results,played,week,resultOf};
 })(typeof window!=='undefined'?window:globalThis);
