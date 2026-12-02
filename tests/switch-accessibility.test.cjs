@@ -13,7 +13,12 @@ const ids=src=>[...src.matchAll(/\ba\('([a-z_-]+)','/g)].map(m=>m[1]);
 
 // §7 Settings: Text to Speech, Voice, the game's own options, Auto Scan, Scan Speed, Back.
 const settings=fn('settings');
-assert.deepEqual(ids(settings),['tts','voice','broadcast-length','picture','appearance','auto','speed'],'settings follow the canonical order');
+assert.deepEqual(ids(settings),['tts','voice','broadcast-length','picture','appearance','auto','speed','reset'],'settings follow the canonical order');
+// Reset Progress is two-step: the first choice only arms it; a redraw for anything else disarms it.
+assert.match(settings,/const armed=resetArm;resetArm=false;/,'any other redraw disarms Reset progress');
+assert.match(settings,/if\(armed\)\{resetProgress\(\);return;\}resetArm=true;settings\(returnTo,false,'reset'\)/,'the first choice arms, the second erases');
+assert.match(settings,/G\.hasSave\(\)\?\[a\('reset'/,'Reset progress only appears when there is a career to erase');
+assert.match(fn('resetProgress'),/G\.wipe\(\)/);
 assert.match(settings,/back\(returnTo\)\]/,'Back is last');
 assert.match(settings,/'Text to Speech: '/);assert.match(settings,/'Scan Speed: '/);
 assert.match(settings,/'Auto Scan: '\+\(M\.getSettings\(\)\.autoScan\?'On — One Switch':'Off — Two Switches'\)/,'Auto Scan is labelled by what it means');
