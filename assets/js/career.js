@@ -141,6 +141,7 @@ function fresh(identity){
  prepareCareerMilestones(S);
  prepareCareerTimeline(S);
  prepareAnnualAwards(S);
+ prepareHallOfFame(S);
  root.OfficeTagCircuit?.prepare(S);
  root.OfficeRingfax?.prepareFans(S);
  makeOffers();save();return S;
@@ -174,6 +175,7 @@ function hydrate(x){
  prepareCareerMilestones(x);
  prepareCareerTimeline(x);
  prepareAnnualAwards(x);
+ prepareHallOfFame(x);
  root.OfficeTagTeams?.reconcile(x);
  root.OfficeTagCircuit?.restore(x);
  root.OfficeRingfax?.prepareFans(x);
@@ -572,6 +574,46 @@ function personnel(s,id){
  }
  function annualAwards(s){
   return JSON.parse(JSON.stringify(s?.annualAwards?.archive||[])).reverse();
+ }
+ // CH6: honour retired talent for recorded distinction, not authored reputation.
+ const HALL_CRITERIA='Retired wrestlers need at least 32 recorded matches and a 3.20 average, plus one of: three earned titles and five defence wins; two Wrestler of the Year awards (or one award and two earned titles); or 48 recorded Star-standing weeks and 20 four-star or better matches.';
+ function prepareHallOfFame(s){
+  if(s.hallOfFame?.v===1)return s.hallOfFame;
+  s.hallOfFame={v:1,fromWeek:careerWeek(s),inductees:{}};
+  // Existing retired workers are assessed on the migration date, not an invented past date.
+  reviewHallOfFame(s,careerWeek(s),false);
+  return s.hallOfFame;
+ }
+ function hallEvidence(s,id){
+  const w=personnel(s,id),r=careerRecord(s,id),reigns=wrestlerReigns(s,id);
+  const titles=reigns.filter(r=>['match','tournament final'].includes(r.wonBy)).length;
+  const defences=reigns.reduce((n,r)=>n+(r.defenceWins||0),0);
+  const awards=(s.annualAwards?.archive||[]).filter(a=>a.complete&&a.winners.some(x=>x.kind==='wrestler'&&x.ids.includes(id))).length;
+  const average=r.matches?r.starSum/r.matches:0,starWeeks=w?.careerStatus?.starWeeks||0;
+  const reasons=[];
+  if(r.matches>=32&&average>=3.2){
+   if(titles>=3&&defences>=5)reasons.push('Championship legacy');
+   if(awards>=2||awards>=1&&titles>=2)reasons.push('Annual award excellence');
+   if(starWeeks>=48&&r.fourPlus>=20)reasons.push('Sustained star performances');
+  }
+  return {matches:r.matches,wins:r.wins,average:Math.round(average*100)/100,fourPlus:r.fourPlus,titles,defences,awards,starWeeks,fromWeek:r.fromWeek,reasons};
+ }
+ function reviewHallOfFame(s,week=careerWeek(s),notify=true){
+  const store=s.hallOfFame;if(!store||!Number.isInteger(week)||week<1)return [];
+  const added=[];
+  for(const [id,contract] of Object.entries(s.worldV4?.contracts||{})){
+   if(contract.owner!=='retired'||store.inductees[id])continue;
+   const w=personnel(s,id);if(!w)continue;
+   const evidence=hallEvidence(s,id);if(!evidence.reasons.length)continue;
+   const row={id,name:w.name,retiredWeek:Number.isInteger(contract.retiredWeek)?contract.retiredWeek:null,inductedWeek:week,evidence};
+   store.inductees[id]=row;added.push(row);
+   addCareerMilestone(s,id,'hall-of-fame','hall-of-fame',week,{reasons:evidence.reasons.slice()});
+  }
+  if(notify&&s===S&&added.length)msg({from:'Ringfax',subject:'Circuit Hall of Fame',kind:'info',body:added.map(r=>r.name+' inducted: '+r.evidence.reasons.join('; ')+'.')});
+  return JSON.parse(JSON.stringify(added));
+ }
+ function hallOfFame(s){
+  return JSON.parse(JSON.stringify(Object.values(s?.hallOfFame?.inductees||{}))).sort((a,b)=>b.inductedWeek-a.inductedWeek||a.name.localeCompare(b.name)||a.id.localeCompare(b.id));
  }
  function emptyCareerTotals(){return {matches:0,wins:0,losses:0,noContests:0,starSum:0,best:0,fourPlus:0};}
  function prepareCareerLedger(s){
@@ -1634,6 +1676,7 @@ function seasonEnd(){
  const aged=ageRoster();
  root.OfficeWorldV4?.agePersonnel(S,S.season);
  root.OfficeTerritory?.settleRetiredTitles(S);
+ reviewHallOfFame(S,S.season*16+1);
  S.season++;S.week=1;S.goals={};
  root.OfficeAcademy?.intake(S,S.season);
  prepareCareerStatuses(S);
@@ -1865,5 +1908,5 @@ function applyRegisteredResult(c,fin){
  if(missing.length)throw new Error('Incomplete match settlement pipeline: '+missing.join(', '));
  return resultPipeline.apply(this,arguments);
 }
-root.OfficeGame={get S(){return S},set S(x){S=hydrate(x)},prepareCareerStatuses,reviewCareerStatuses,statusLabel,prepareCareerLedger,careerRecord,recordCareerBout,prepareTitleHistory,recordTitleHistory,titleLineage,wrestlerReigns,prepareCareerMilestones,addCareerMilestone,careerMilestones,prepareCareerTimeline,recordOwnershipSpell,wrestlerTimeline,prepareAnnualAwards,settleAnnualAwards,annualAwards,AWARD_NAMES,rand,matchPreparation,defaultPlan,isTag,isTagOffer,participantsOf,sideMembers,msg,fresh,normaliseIdentity,suggestIdentity,IDENTITY_ARCHIVE,setIdentity,load,save,saveStatus,atomicSettlement,reportError,systemErrors,resultRecorded,importCareer,recoverNight,hasSave,wipe,sign,signingForecast,release,setTraining,setIntensity,setSession,sessionOptions,sessionTip,trainingForecast,trainingAdvice,trainingReview,rehearsed,micLevel,MIC_STYLES,SESSION_CAP,startProgram,cancelProgram,COACHES,hireCoach,fireCoach,coachWage,checkIn,INTENSITY,trainingCost,trainingBill,monthStatus,circuitStatus,CIRCUIT_TARGETS,meeting,talkMove,makeOffers,purse,book,unbook,applyResult:applyRegisteredResult,registerResultStage,resultStageOrder,answer,pending,endWeek,goalList,W,F,P,feud,leave,available,availableAt,bookingConflict,reconcileOwnership,inCamp,booked,bookedAt,wages,OVERHEAD,money,projected,overhead,abs,eligible,clamp,ageRoster,retireChance,scoutBand,scoutWatch,personalRecord,personnel,updatePersonnel,matchFatigue,trainingWeekPlan,ageWorker,opponentReady,offerCandidates,officeBrief};
+root.OfficeGame={get S(){return S},set S(x){S=hydrate(x)},prepareCareerStatuses,reviewCareerStatuses,statusLabel,prepareCareerLedger,careerRecord,recordCareerBout,prepareTitleHistory,recordTitleHistory,titleLineage,wrestlerReigns,prepareCareerMilestones,addCareerMilestone,careerMilestones,prepareCareerTimeline,recordOwnershipSpell,wrestlerTimeline,prepareAnnualAwards,settleAnnualAwards,annualAwards,AWARD_NAMES,prepareHallOfFame,reviewHallOfFame,hallOfFame,HALL_CRITERIA,rand,matchPreparation,defaultPlan,isTag,isTagOffer,participantsOf,sideMembers,msg,fresh,normaliseIdentity,suggestIdentity,IDENTITY_ARCHIVE,setIdentity,load,save,saveStatus,atomicSettlement,reportError,systemErrors,resultRecorded,importCareer,recoverNight,hasSave,wipe,sign,signingForecast,release,setTraining,setIntensity,setSession,sessionOptions,sessionTip,trainingForecast,trainingAdvice,trainingReview,rehearsed,micLevel,MIC_STYLES,SESSION_CAP,startProgram,cancelProgram,COACHES,hireCoach,fireCoach,coachWage,checkIn,INTENSITY,trainingCost,trainingBill,monthStatus,circuitStatus,CIRCUIT_TARGETS,meeting,talkMove,makeOffers,purse,book,unbook,applyResult:applyRegisteredResult,registerResultStage,resultStageOrder,answer,pending,endWeek,goalList,W,F,P,feud,leave,available,availableAt,bookingConflict,reconcileOwnership,inCamp,booked,bookedAt,wages,OVERHEAD,money,projected,overhead,abs,eligible,clamp,ageRoster,retireChance,scoutBand,scoutWatch,personalRecord,personnel,updatePersonnel,matchFatigue,trainingWeekPlan,ageWorker,opponentReady,offerCandidates,officeBrief};
 })(typeof window!=='undefined'?window:globalThis);
