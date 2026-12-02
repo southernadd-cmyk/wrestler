@@ -140,16 +140,18 @@
  };
  function weekly(wk,played,fairness){
   const s=G.S,b=state(),now=week(),roster=s.roster.slice();
+  const playedAt=(wk.season-1)*16+wk.week;
   const workedThisWeek=new Set(s.history.filter(h=>h.season===wk.season&&h.week===wk.week).flatMap(h=>h.members?.w||[h.wid]));
   for(let i=0;i<roster.length;i++)for(let j=i+1;j<roster.length;j++){
    const a=roster[i],c=roster[j],tag=wk.season+'-'+wk.week;
    // Shared journeys bring people together, unless both of them want the front seat.
-   if(workedThisWeek.has(a.id)&&workedThisWeek.has(c.id)){
+   if(workedThisWeek.has(a.id)&&workedThisWeek.has(c.id)&&!bpTravelApart(s,a.id,c.id,playedAt)){
     if((a.ego||0)>=70&&(c.ego||0)>=70)shift(a.id,c.id,-2,'van','Two big egos in one van.','travel:'+tag);
     else shift(a.id,c.id,3,'travel','Shared the drive to the shows.','travel:'+tag);
    }
    // BP6 compares sustained opportunity gaps outside this travel loop.
   }
+  bpPruneTravel(s,now);
   bpFairWeek(s,fairness);
   bpDisputeStore(s,now);
   bpGossipWeek(s,now);
@@ -242,11 +244,14 @@
     const circleAdvice=bpCircleAdvice(s,a.id,v.id);
     const mediator=bpMediator(s,a.id,v.id);
     const fairnessAdvice=bpFairAdvice(s,a.id,v.id);
+    const exchange=bpDisputeExchange(s,a,v,now);
+    const travel=bpTravelEligible(s,a.id,v.id,now);
     return {from:a.name,subject:a.short+' and '+v.short+' need sorting out',kind:'decision',dtype:'bond_grudge',args:[a.id,v.id],disputeAt:now,
-     body:[bpComplaint(s,a,v,now)?.text||'“I’m not sharing a dressing room with '+v.short+' again. Ask anyone why.”','Road agent: '+(get(a.id,v.id)?.history[0]?.text||'They have history.')+' Leave it and it will come out somewhere you don’t want it.',...(prior?['Road agent: this is a fresh grievance since the previous settlement.']:[]),...(circleAdvice?['Road agent: '+circleAdvice]:[]),...(fairnessAdvice?['Road agent: '+fairnessAdvice]:[]),...(mediator?['Road agent: '+mediator.name+' has earned the trust of both of them. Might be worth asking for a quiet word.']:[])],
+     body:[bpComplaint(s,a,v,now)?.text||'“I’m not sharing a dressing room with '+v.short+' again. Ask anyone why.”',...exchange,'Road agent: '+(p.history?.find(h=>h.d<0)?.text||'They have history.')+' Leave it and it will come out somewhere you don’t want it.',...(prior?['Road agent: this is a fresh grievance since the previous settlement.']:[]),...(circleAdvice?['Road agent: '+circleAdvice]:[]),...(fairnessAdvice?['Road agent: '+fairnessAdvice]:[]),...(mediator?['Road agent: '+mediator.name+' has earned the trust of both of them. Might be worth asking for a quiet word.']:[])],
      options:[{id:'sit',label:'Sit them down together',hint:'Clears the air if they are professionals. Makes it worse if they are not.'},
       {id:'bonus',label:'Give '+a.short+' £60 and a word',hint:'£60. Buys calm, not friendship.'},
       ...(mediator?[{id:'mediate:'+mediator.id,label:'Ask '+mediator.name+' to mediate',hint:'Free. A trusted colleague can help them reach a truce, not force a friendship.'}]:[]),
+      ...(travel?[{id:'travel_apart',label:'Agree three weeks of separate travel',hint:'Free. Stops shared-journey bonding and van arguments for this pair; no booking changes. A practical truce, not a friendship.'}]:[]),
       {id:'leave',label:'Let them sort it out',hint:'Free. It may come out in a car park, or in a leak to the other side.'}]};
   }
   // 2. A grudge with someone on the other side: settle it in the ring, or talk them down.
@@ -324,9 +329,17 @@
      bpCloseDispute(s,g,week(),'mediated',false);
      text=mediator.name+' heard both sides in private. They agreed to leave the row there for now. No money changed hands, and nobody was asked to pick a side.';
    }
+   else if(opt==='travel_apart'){
+    if(!bpTravelEligible(s,aid,bid,week()))return 'That arrangement is no longer suitable. Choose another response.';
+    if(!bpObject(s.backstagePolitics.travelApart))s.backstagePolitics.travelApart={};
+    s.backstagePolitics.travelApart[pairKey(aid,bid)]={start:week(),end:week()+3};
+    shift(aid,bid,8,'calmed','Agreed to travel separately for three weeks.','travel-apart:'+mid);
+    bpCloseDispute(s,g,week(),'travel truce',false);
+    text=a.short+': “I can live with that.” '+c.short+': “Fine. I’ll make my own way to the shows.” Dennis: three weeks apart on the road. Their bookings stay as they are.';
+   }
    else if(opt==='sit'){const pro=((a.pro||60)+(c.pro||60))/2;
-    if(pro>=72){shift(aid,bid,30,'cleared','Sat down together and cleared the air.','sit:'+mid);bpCloseDispute(s,g,week(),'reconciled',false);text='It took an hour and a pot of tea. They shook hands. '+a.short+' even laughed.';}
-    else{shift(aid,bid,-10,'row','A sit-down that turned into a row.','sit:'+mid);text='It was loud. The caretaker came in to see what was going on. It is worse now.';}}
+    if(pro>=72){shift(aid,bid,30,'cleared','Sat down together and cleared the air.','sit:'+mid);bpCloseDispute(s,g,week(),'reconciled',false);text='It took an hour and a pot of tea. They shook hands. '+a.short+' even laughed. '+c.short+': “We can work with that. Doesn’t mean we have to be mates.”';}
+    else{shift(aid,bid,-10,'row','A sit-down that turned into a row.','sit:'+mid);text='It was loud. The caretaker came in to see what was going on. It is worse now. '+c.short+': “I came here to talk, not get shouted at.” Dennis: we still need a solution.';}}
    else if(opt==='bonus'){if(s.cash<60)return 'You need £60 for that. Choose another response.';
     s.cash-=60;a.morale=G.clamp((a.morale||50)+4);shift(aid,bid,12,'calmed','Calmed down with a word and £60.','bonus:'+mid);bpCloseDispute(s,g,week(),'calmed',false);text=a.short+' took the £60 and the point. Calm, for now.';}
    else text='You leave them to it. Somebody will sort it out. Somebody always does.';
@@ -860,11 +873,51 @@
    }
   }
  }
+ // BP9: contextual replies from the other participant, not new allegations.
+ // The opening complaint remains the original BP2 seeded voice.
+ function bpDisputeExchange(s,a,b,at){
+  if(!a||!b||!bpKey(a.id,b.id))return [];
+  const d=bpDisposition(s,b,a.id)?.scores||{},r=bpRead(s,b.id,a.id),f=bpFairness(s,a.id,b.id);
+  const q=k=>Number.isFinite(d[k])?d[k]:50;
+  const choices=[
+   {w:q('mediation'),text:'“I’m prepared to talk. We don’t have to like each other to do the job.”'},
+   {w:q('confrontation'),text:'“I’ve got my own side of this. I’m not just going to take the blame.”'},
+   {w:q('discretion'),text:'“I’d rather keep this between us. I don’t want the whole dressing room involved.”'},
+   {w:q('advocacy'),text:'“I want a fair hearing too. Tell me exactly what needs to change.”'}
+  ];
+  if(f?.opportunity||f?.wage)choices.push({w:Math.max(q('advocacy'),q('mediation')),text:'“I can see why they’re unhappy. I don’t set the booking sheet or anyone else’s contract.”'});
+  if(r.evidence.length&&r.trust>=60&&r.respect>=8)choices.push({w:85,text:'“We’ve done good work together before. I’d rather not throw that away over this.”'});
+  const weights=choices.map(c=>Math.pow(Math.max(1,c.w-20),2));
+  let pick=bpHash([s?.careerSeed??s?.seed??0,at,b.id,a.id,'bp9-reply'].join('|'))*weights.reduce((x,y)=>x+y,0);
+  let reply=choices.at(-1).text;
+  for(let i=0;i<choices.length;i++){pick-=weights[i];if(pick<0){reply=choices[i].text;break;}}
+  return ['Dennis: I asked '+b.short+' for their side in private. No one else needs to be brought into it. '+b.short+' says:',b.short+': '+reply];
+ }
+ function bpTravelApart(s,a,b,at=bpWeek(s)){
+  if(!bpKey(a,b)||s?.backstagePolitics?.version!==BP_VERSION)return false;
+  const r=bpOwn(s.backstagePolitics.travelApart,pairKey(a,b));
+  return !!(r&&Number.isInteger(r.start)&&r.end===r.start+3&&at>=r.start&&at<r.end&&s.roster?.some(w=>w.id===a)&&s.roster?.some(w=>w.id===b));
+ }
+ function bpTravelEligible(s,a,b,at){
+  if(!bpKey(a,b)||s?.backstagePolitics?.version!==BP_VERSION||bpTravelApart(s,a,b,at))return false;
+  const x=s.roster?.find(w=>w.id===a),y=s.roster?.find(w=>w.id===b);
+  if(!x||!y||x.pro<72||y.pro<72||!Number.isFinite(x.pro)||!Number.isFinite(y.pro))return false;
+  // Only propose a logistical solution when actual shared travel was recorded.
+  const p=bpOwn(s.bonds?.pairs,pairKey(a,b));
+  return !!p?.history?.some(h=>['travel','van'].includes(h.kind)&&at-h.week<=6&&at>=h.week);
+ }
+ function bpPruneTravel(s,at){
+  const st=s?.backstagePolitics;
+  if(st?.version!==BP_VERSION||!bpObject(st.travelApart))return;
+  for(const k of Object.keys(st.travelApart)){
+   const ids=k.split('|');if(ids.length!==2||!bpTravelApart(s,...ids,at))delete st.travelApart[k];
+  }
+ }
  // Existing consumers retain their legacy numerical rules except the
  // explicitly selected and validated BP4 mediation choice.
 
  // Directional data is collected only for recognised, sourced events.
- root.OfficeBackstagePolitics=Object.freeze({VERSION:BP_VERSION,AXES:BP_AXES,key:bpKey,read:bpRead,migrate:bpMigrate,planningAdvice:bpPlanningAdvice,disposition:bpDisposition,complaint:bpComplaint,circles:bpCircles,circleAdvice:bpCircleAdvice,influence:bpInfluence,mediator:bpMediator,mentors:bpActiveMentors,mentorTraining:bpMentorTraining,pruneMentors:bpPruneMentors,fairness:bpFairness,fairAdvice:bpFairAdvice,gossipKnown:bpGossipKnown,disputes:bpDisputes});
+ root.OfficeBackstagePolitics=Object.freeze({VERSION:BP_VERSION,AXES:BP_AXES,key:bpKey,read:bpRead,migrate:bpMigrate,planningAdvice:bpPlanningAdvice,disposition:bpDisposition,complaint:bpComplaint,circles:bpCircles,circleAdvice:bpCircleAdvice,influence:bpInfluence,mediator:bpMediator,mentors:bpActiveMentors,mentorTraining:bpMentorTraining,pruneMentors:bpPruneMentors,fairness:bpFairness,fairAdvice:bpFairAdvice,gossipKnown:bpGossipKnown,disputes:bpDisputes,disputeExchange:bpDisputeExchange,travelApart:bpTravelApart});
 
  root.OfficeBonds={state,get,score,label,shift,list,pairKey};
 })(typeof window!=='undefined'?window:globalThis);
