@@ -111,13 +111,17 @@
    try{
     const b=G.S?state():null,n=b?score(w.id,f.id):0,say=t=>st.log.push({who:'Dennis',side:'agent',text:t,kind:'agent'});
     const advice=bpPlanningAdvice(G.S,w.id,f.id,w.short,f.short);
-    if(n>=35){st.mood.w+=3;st.mood.f+=3;st.fx.bonus=(st.fx.bonus||0)+1;st.fx.crowd=(st.fx.crowd||0)+1;st.bond={score:n,label:label(n)};
-     if(!advice)say(w.short+' and '+f.short+' get on. They’ve already started finishing each other’s spots. That always shows from the cheap seats.');}
-    else if(n<=-35){st.mood.w-=3;st.mood.f-=3;st.fx.crowd=(st.fx.crowd||0)+2;st.heat=Math.max(st.heat||0,40);st.bond={score:n,label:label(n)};
-     if(!advice)say(w.short+' and '+f.short+' can’t stand each other, and not for the cameras. It’ll look real. It might be real.');}
-    // Advice is a first consumer, not another modifier: retain the existing
-    // numerical effects until the career and match baselines are verified.
+    // Personal regard is descriptive; only witnessed professional trust
+    // changes initial willingness. No crowd, heat or rating bonus here.
+    if(label(n))st.bond={score:n,label:label(n)};
+    const work=bpWorkingRelationship(G.S,w.id,f.id);
+    if(work.w.delta||work.f.delta){
+     st.mood.w+=work.w.delta;st.mood.f+=work.f.delta;
+     st.workingRelationship=work;
+    }
     if(advice){st.relationshipAdvice=advice;say(advice.text);}
+    else if(n>=35)say(w.short+' and '+f.short+' get on away from the ring. That alone doesn’t tell us how tonight will go.');
+    else if(n<=-35)say(w.short+' and '+f.short+' have personal history. Keep the layout professional; don’t assume either will make trouble.');
     const leak=b?.leaks[w.id];
     if(leak&&!leak.used){leak.used=c.id;st.mood.w-=4;st.fx.crowd=(st.fx.crowd||0)-2;
      say('Bad news. '+f.short+' knows what '+w.short+' had planned. Somebody talked. I asked around: it was '+short(leak.by)+'.');
@@ -913,11 +917,28 @@
    const ids=k.split('|');if(ids.length!==2||!bpTravelApart(s,...ids,at))delete st.travelApart[k];
   }
  }
- // Existing consumers retain their legacy numerical rules except the
- // explicitly selected and validated BP4 mediation choice.
+ // BP10: one directional consent effect, not an extra match modifier.
+ function bpWorkingRelationship(s,a,b){
+  const side=(from,to)=>{
+   const r=bpRead(s,from,to);
+   if(!r?.evidence.length)return {status:'unknown',delta:0};
+   if(r.trust<=38)return {status:'caution',delta:-3};
+   if(r.trust>=60&&r.respect>=6)return {status:'professional',delta:3};
+   return {status:'neutral',delta:0};
+  };
+  return {w:side(a,b),f:side(b,a)};
+ }
+ // Keep the protective legacy refusal if actual professional evidence is
+ // insufficient. The receiver's direction is the relevant one.
+ function bpTagTurnCaution(s,receiver,actor){
+  const status=bpWorkingRelationship(s,receiver,actor).w.status;
+  if(status==='caution')return true;
+  if(status==='professional')return false;
+  return (bpOwn(s?.bonds?.pairs,pairKey(receiver,actor))?.score||0)<=-35;
+ }
 
  // Directional data is collected only for recognised, sourced events.
- root.OfficeBackstagePolitics=Object.freeze({VERSION:BP_VERSION,AXES:BP_AXES,key:bpKey,read:bpRead,migrate:bpMigrate,planningAdvice:bpPlanningAdvice,disposition:bpDisposition,complaint:bpComplaint,circles:bpCircles,circleAdvice:bpCircleAdvice,influence:bpInfluence,mediator:bpMediator,mentors:bpActiveMentors,mentorTraining:bpMentorTraining,pruneMentors:bpPruneMentors,fairness:bpFairness,fairAdvice:bpFairAdvice,gossipKnown:bpGossipKnown,disputes:bpDisputes,disputeExchange:bpDisputeExchange,travelApart:bpTravelApart});
+ root.OfficeBackstagePolitics=Object.freeze({VERSION:BP_VERSION,AXES:BP_AXES,key:bpKey,read:bpRead,migrate:bpMigrate,planningAdvice:bpPlanningAdvice,disposition:bpDisposition,complaint:bpComplaint,circles:bpCircles,circleAdvice:bpCircleAdvice,influence:bpInfluence,mediator:bpMediator,mentors:bpActiveMentors,mentorTraining:bpMentorTraining,pruneMentors:bpPruneMentors,fairness:bpFairness,fairAdvice:bpFairAdvice,gossipKnown:bpGossipKnown,disputes:bpDisputes,disputeExchange:bpDisputeExchange,travelApart:bpTravelApart,workingRelationship:bpWorkingRelationship,tagTurnCaution:bpTagTurnCaution});
 
  root.OfficeBonds={state,get,score,label,shift,list,pairKey};
 })(typeof window!=='undefined'?window:globalThis);

@@ -23,16 +23,16 @@ assert.ok(B.score('rex','malik')<=-16,'an injury leaves a grudge');
 assert.ok(B.list('rex').every((r,i,l)=>!i||Math.abs(l[i-1].score)>=Math.abs(r.score)),'the strongest feelings come first');
 assert.match(B.list('rex').find(r=>r.other==='silas').reason,/match of their lives/);
 
-// 2. Dennis's room: friends cooperate and make a better match; enemies dig in and it looks real.
+// 2. Dennis's room: personal bonds are not automatic professional or crowd bonuses.
 const W=G.W('rex'),friend=D.findWrestler('silas'),enemy=D.findWrestler('malik'),P=D.PROMOS[0];
 B.shift('rex','silas',30,'test','Old friends.','seed-friends');
 const good=Room.begin(match('rex','silas'),W,friend,P);
-assert.equal(good.bond.label,'Allies');assert.ok(good.fx.bonus>=1&&good.mood.w>0&&good.mood.f>0);
+assert.equal(good.bond.label,'Allies');assert.equal(good.fx.bonus??0,0);assert.equal(good.fx.crowd??0,0);
 assert.ok(good.log.some(e=>/get on/.test(e.text)),'Dennis notices');
 B.shift('rex','malik',-30,'test','Bad blood.','seed-enemies');
 const bad=Room.begin(match('rex','malik'),W,enemy,P);
-assert.equal(bad.bond.label,'Rivals');assert.ok(bad.mood.w<0&&bad.fx.crowd>=2&&bad.heat>=40);
-assert.ok(bad.log.some(e=>/can’t stand each other/.test(e.text)));
+assert.equal(bad.bond.label,'Rivals');assert.equal(bad.fx.crowd??0,0);assert.equal(bad.heat,0);
+assert.ok(bad.log.some(e=>/personal history/.test(e.text)));
 
 // 3. A friend with an ego, beaten clean, turns on your wrestler after the bell.
 const tough=D.ALL.find(w=>!G.W(w.id)&&(w.ego||0)>=72&&w.id!=='silas'&&w.id!=='malik');
@@ -64,7 +64,7 @@ assert.equal(B.score(a,b),3,'one missed week is not a sustained opportunity gap'
 B.shift(a,b,-60,'test','A row over billing.','seed-grudge');
 G.S.bonds.lastScene=-99;G.endWeek();
 const scene=G.S.inbox.find(m=>m.dtype==='bond_grudge'&&!m.answer);assert.ok(scene,'the grudge becomes a backstage scene');
-assert.equal(scene.options.length,3);G.answer(scene.id,'leave');
+assert.deepEqual(Array.from(scene.options,o=>o.id).filter(id=>id!=='travel_apart'&&!id.startsWith('mediate:')),['sit','bonus','leave'],'core grievance responses remain available');G.answer(scene.id,'leave');
 const before=G.W(b).fatigue;for(let i=0;i<3;i++){G.endWeek();answerAll();}
 const proudW=D.findWrestler(a);
 if((proudW.ego||0)>=70&&(proudW.loyal??55)<60){
