@@ -239,7 +239,10 @@ console.log('PASS bookers plan to their own style');
  const id=Object.keys(s.worldV4.contracts).find(id=>s.worldV4.contracts[id].owner==='market');
  s.territory.agents.wanted={[id]:s.territory.teams[0].id};
  assert.ok(RF.circuitDesk(s).rumours.some(x=>x.id===id));
- assert.ok(RF.build(s)[103].lines.some(r=>r.text.includes('TRANSFER TALK')));
+ // v0.9 editorial policy: private recruitment interest is not published news.
+ assert.ok(!RF.build(s)[103].lines.some(r=>r.text.includes('TRANSFER TALK')));
+ assert.ok(RF.recordPublicRumour(s,{kind:'grievance_hearsay',id:'int9-public',week:T.absWeek(s),stable:s.territory.teams[0].name}));
+ assert.ok(RF.build(s)[103].lines.some(r=>r.text.includes('UNVERIFIED LOCKER-ROOM TALK')));
  assert.ok(RF.build(s)[103].lines.length<=17);
  const copy=JSON.parse(JSON.stringify(s));copy.territory.lastResults.week=week-1;
  assert.equal(RF.circuitDesk(copy).best,null,'stale results cannot become new news');
