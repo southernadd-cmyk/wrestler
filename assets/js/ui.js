@@ -1351,6 +1351,30 @@ function dialog(title,html,buttons=[['Close','close']]){
  d.innerHTML=`<header class="tbar"><h2 id="office-dialog-title">${esc(title)}</h2></header><div class="dlg">${html}</div><div class="foot">${buttons.map(([l,a,c])=>`<button class="btn ${c||''}" data-dlg="${a}">${l}</button>`).join('')}</div>`;
  d.showModal();return d;
 }
+function howToPlay(){
+ // Adapted from the Switch Edition introduction and wrestling basics.
+ const topics=[
+  ['Your job and the money','You employ and represent wrestlers, rather than owning a wrestling promotion. A promoter runs shows; a booker arranges matches. You choose whom to hire, which offers to accept, what terms to negotiate and how to train your team. A purse is the payment for a match. Pay wages and costs, build reputation and help your wrestlers earn better opportunities.'],
+  ['Winning, losing and finishes','A finish is the planned ending. A pin means holding the opponent’s shoulders down for a three count. Submission means giving up. A clean win or loss follows the rules; a dirty win uses cheating. A protected loss makes the loser still look strong. DQ means disqualification for breaking rules. No contest means no winner. An agreed ending can go wrong.'],
+  ['Planning and wrestling styles','A layout or structure is the story of the match: how it builds and ends. The dramatic lead shapes that story, not who wins. Technical wrestling uses holds and skill. Brawling uses rough fighting. A spot is a planned memorable move or moment. A spot-fest uses many big moves. A finisher is a wrestler’s signature match-ending move.'],
+  ['Fans, characters and promos','A face is a hero; a heel is a villain. Heat measures how much attention or reaction a wrestler gets, not their goodness. A pop is a big crowd reaction. A promo is a speech or interview in character. A feud or rivalry is a continuing dispute; a programme is a storyline across several matches.'],
+  ['During and after the match','Stamina is energy left during a match; fatigue is tiredness that carries into future weeks. Momentum shows who has the advantage. A ringside call is an instruction, not direct control: wrestlers may ignore it. A botch is a mistake. Stars measure performance quality, not just who won. The main event is the headline match. A title or belt is a championship.']
+ ];
+ const d=dialog('How to play',
+  '<p>You do not need to know wrestling to play. You run a stable: a group of wrestlers you employ and represent. Hire talent, keep them fit and happy, earn the promoters’ trust and build a profitable business.</p>'+
+  '<p>The matches are scripted. Promoters usually decide who should win; you negotiate the deal and help the wrestlers put on an entertaining match. Even losing can be a success if the crowd loves the match and the agreed ending is delivered.</p>'+
+  '<h3>Your first week</h3><ol>'+
+  '<li>Choose New career, set your manager and stable names, then sign your first wrestler from Free agents. Check both the signing fee and weekly wage.</li>'+
+  '<li>Read the Inbox and answer any messages that need a decision. Set training for your wrestlers and rest anyone who is tired or injured.</li>'+
+  '<li>Open Booking offers, choose a suitable match and sign the contract. You can negotiate the fee, billing or a protected loss using a management meeting.</li>'+
+  '<li>Choose Start match night when you have a booking this week. Agree a backstage plan, choose a promo approach and advise your wrestler from ringside. Calls are instructions; the wrestlers perform the moves and may ignore you.</li>'+
+  '<li>Review the result and finish the show. Wages and costs are paid as the week advances, and new offers arrive. Use Advance week when you are ready to move on without a match.</li></ol>'+
+  '<p>Use the on-screen buttons with a mouse or touch, or Tab and Enter on a keyboard. Read the match-night controls for your selected display. Close this guide with the button below or Escape.</p>'+
+  '<h3>Wrestling words and concepts</h3><p>Choose a topic to read its explanation.</p>'+
+  topics.map(([title,body])=>'<details><summary>'+esc(title)+'</summary><p>'+esc(body)+'</p></details>').join(''));
+ d.classList.remove('identity-dialog');d.classList.add('instructions-dialog');
+ const heading=d.querySelector('#office-dialog-title');heading.tabIndex=-1;heading.focus();
+}
 // Create and edit the player's identity without mutating a live save before
 // confirmation. Bundled illustrated pixel portraits never affect
 // career random seeds, bookings, wrestling outcomes or rival managers.
@@ -2519,6 +2543,7 @@ document.addEventListener('click',e=>{
  if(d.dlg){const m=$('#modal');m.close();if(d.dlg.startsWith('sign:')){const id=d.dlg.slice(5),err=G.sign(id);if(err){render();return toast(err)}const w=G.W(id);selFree=null;refreshList('scouting');return toast(`${w.name} signed. Wages ${money(w.wage)} a week.`)}if(d.dlg.startsWith('raise:')){const r=window.OfficeAmbitions?.giveRaise?.(d.dlg.slice(6));render();toast(r?.error||r?.text||'Wage review unavailable.');return}if(d.dlg.startsWith('withdraw:')){const said=G.unbook(d.dlg.slice(9));render();toast(said||'Programme withdrawn.');return}if(d.dlg.startsWith('release:')){const w=G.W(d.dlg.slice(8));G.release(w.id);past=past.filter(r=>r.id!==w.id);ahead=[];route={s:'squad',id:null};render(true);toast(`${w.name} released.`)}return}
  if(d.title==='new'){newCareerApproved=false;identitySetup('new');return}
  if(d.title==='load'){if(!G.load())return toast('No saved career found.');startApp('desk');if(resumeNight())toast('Match restored, paused at your last decision.');return}
+ if(d.title==='help'){howToPlay();return}
  if(d.plan){night.plan[d.plan]=d.val;if(d.plan==='game'){night.plan.sheet=null;night.plan.focus=null;night.plan.confirmed=false;}t.parentElement.querySelectorAll('.opt').forEach(b=>b.setAttribute('aria-pressed',b===t));persistNight();return}
  if(d.structure||d.structurelead){
   const P=night?.plan,room=P?.room;
@@ -2725,7 +2750,7 @@ window.addEventListener('DOMContentLoaded',()=>{
  posterBill();showSaveStatus();
  const d=$('#modal');d.addEventListener('close',()=>{
   const oid=d.dataset.talkoid;if(oid&&S()){const o=S().offers.find(x=>x.id===oid);if(o?.talk?.step==='start'){o.talk=null;G.save();}}
-  delete d.dataset.talkoid;d.classList.remove('negotiation-dialog');if(S()&&!$('#app').hidden)render();
+  delete d.dataset.talkoid;d.classList.remove('negotiation-dialog','instructions-dialog');if(S()&&!$('#app').hidden)render();
  });
  if(G.hasSave())$('#loadBtn').hidden=false;
  $('#title').hidden=false;
