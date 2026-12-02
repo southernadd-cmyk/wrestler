@@ -276,7 +276,7 @@ function personalRecord(w){
 function personnel(s,id){
  const base=D.findWrestler?.(id)||D.FOES.find(f=>f.id===id)||D.TALENT.find(f=>f.id===id);
  if(!base)return undefined;
- return {...base,...(s?.worldV4?.personnel?.[id]||{}),...(s?.free?.find(w=>w.id===id)||{}),...(s?.roster?.find(w=>w.id===id)||{})};
+ return {...base,...(s?.worldV4?.personnel?.[id]||{}),...(s?.free?.find(w=>w.id===id)||{})};
 }
 // Update the authoritative personnel record, not a detached lookup object.
  // Only personal fields survive a contract change; never overwrite contract terms.
@@ -1344,13 +1344,19 @@ function retireChance(age){return age>=38?Math.min(.6,(age-37)*.12):0}
    const old=w.careerStatus;
    if(old?.v===1&&Number.isFinite(old.debutAge)&&STANDING.includes(w.standing)){
     const patch=careerStatusPatch(w,old,w.standing);
-    if(w.careerStage!==patch.careerStage||w.tier!==patch.tier)updatePersonnel(s,w.id,patch);
+    if(w.careerStage!==patch.careerStage||w.tier!==patch.tier){
+     if(w.careerStage&&w.careerStage!==patch.careerStage){
+      const change={id:w.id,week:now,from:statusLabel(w),to:statusLabel(patch)};
+      patch.careerStatus={...old,history:[...(old.history||[]),change].slice(-12)};
+     }
+     updatePersonnel(s,w.id,patch);
+    }
     continue;
    }
-   const initial=base.tier||w.tier;
+   const initial=base.tier||w.tier||(age>=35?'Veteran':(w.heat||0)>=65?'Star':age<=25?'Prospect':'Established');
    const prior=initial==='Rookie'?0:initial==='Prospect'?2:initial==='Veteran'?Math.max(12,(base.age||age)-21):Math.max(5,(base.age||age)-22);
    const debutAge=(base.age||age)-prior;
-   const standing=initial==='Star'?'Star':initial==='Veteran'||initial==='Prospect'?'Mid-card':'Lower card';
+   const standing=initial==='Star'?'Star':initial==='Rookie'?'Lower card':'Mid-card';
    const record={v:1,debutAge,lastReview:now-1,matches:w.matches||0,starSum:w.starSum||0,idleWeeks:0,pending:null,streak:0,starWeeks:0,titleWins:0,legend:false,history:[]};
    // Old saves migrate using the years already aged since the authored profile.
    // Do not manufacture prior championship wins or historical promotions.
@@ -1382,16 +1388,18 @@ function retireChance(age){return age>=38?Math.min(.6,(age-37)*.12):0}
    record.idleWeeks=matches?0:old.idleWeeks+elapsed;
    record.titleWins=old.titleWins+titleLog.filter(t=>t.how==='match'&&t.to===w.id&&t.week>old.lastReview&&t.week<=week).length;
    const champion=Object.values(s.territory?.titles||{}).some(divs=>Object.values(divs).some(t=>t?.holder===w.id));
-   let target=heat>=68&&matches>=2&&form>=2.85&&(billing===2||champion)?3:
-    heat>=53&&matches>=1&&form>=2.55&&(billing>=1||champion)?2:
+   const draw=heat+Math.max(-12,Math.min(16,(form-2.5)*12))+billing*6+(champion?8:0);
+   let target=draw>=78&&matches>=2&&form>=2.85&&(billing===2||champion)?3:
+    draw>=59&&matches>=1&&form>=2.55&&(billing>=1||champion)?2:
     heat>=32&&(matches>0||record.idleWeeks<8)?1:0;
    // A star can weather a short injury or bad month; sustained weak form or
    // inactivity costs standing. Strong experienced workers can earn it back.
-   if(w.standing==='Star'&&heat>=58&&matches>=1&&form>=2.65&&(billing>=1||champion))target=3;
+   if(w.standing==='Star'&&draw>=68&&matches>=1&&form>=2.65&&(billing>=1||champion))target=3;
    if(record.idleWeeks>=8)target=Math.min(target,1);
    const current=Math.max(0,STANDING.indexOf(w.standing));
-   record.pending=target===current?null:target;
-   record.streak=target===current?0:old.pending===target?old.streak+1:1;
+   const direction=Math.sign(target-current);
+   record.pending=direction||null;
+   record.streak=!direction?0:old.pending===direction?old.streak+1:1;
    let standing=w.standing;
    if(record.streak>=2){
     standing=STANDING[current+Math.sign(target-current)];record.streak=0;record.pending=null;
