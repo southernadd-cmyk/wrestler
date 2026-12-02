@@ -11,6 +11,34 @@ function fixture(r,seed=901){
  return {cid:'fixture',seed,p:json(s.promoters[0]),slot:'mid',minutes:10,finish:'win_clean',
   teams:[a,b].map(t=>({id:t.id,name:t.name,members:t.members.map((id,i)=>({...r.OfficeTagCircuit.worker(s,id),fatigue:i?5:45}))}))};
 }
+// The real entrance must retain its signed outcome and its ordered venue cues.
+{
+ const r=boot(),E=r.OfficeTagMatch;
+ for(const [side,kind,ok,story] of [
+  ['w','scooter',false,' enters on a mobility scooter. The battery gives out halfway down the aisle.'],
+  ['f','scooter',false,' enters on a mobility scooter. The battery gives out halfway down the aisle.'],
+  ['w','smoke',true,' emerges through a wall of smoke. It looks tremendous.']
+ ]){
+  const o=fixture(r),worker=o.teams[side==='w'?0:1].members[0],line=worker.short+story;
+  o.sheet={flags:{entranceStunt:{side,ok,line}},entrance:[line]};
+  const T=E.create(o);
+  assert.equal(T.M.entranceScripts[side].kind,kind);
+  const frames=[];for(let i=0;i<10&&!frames.some(f=>f.kind==='entrance');i++)frames.push(E.next(T));
+  const lines=frames.find(f=>f.kind==='entrance').lines;
+  assert.deepEqual(Array.from(lines.filter(l=>l.tagEntranceSide),l=>l.tagEntranceSide),['f','w']);
+  const cue=lines.find(l=>l.tagEntranceSide===side);
+  assert.ok(cue.text.includes(line));
+  assert.ok(cue.text.includes(o.teams[side==='w'?0:1].members[1].name));
+  assert.equal(lines.filter(l=>l.kind==='bell').length,1);
+  if(kind==='smoke'){
+   assert.equal(cue.lightingCue,'smoke');
+   assert.ok(lines.findIndex(l=>l.lightingCue==='normal')>lines.indexOf(cue));
+  }
+  const restored=E.restore(json(T));
+  assert.deepEqual(json(restored.M.entranceScripts),json(T.M.entranceScripts));
+ }
+ console.log('PASS signed tag entrance stunts, both teams, arena cues and checkpoint restore');
+}
 function run(r,T,resume=false){
  let n=0;while(!T.done&&n++<1200){
   r.OfficeTagMatch.next(T);
