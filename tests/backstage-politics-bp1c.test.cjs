@@ -31,6 +31,7 @@ assert.equal(advice().kind,'mutual-caution');
 const real=begin(),saved=s.backstagePolitics;
 delete s.backstagePolitics;
 const fallback=begin();s.backstagePolitics=saved;
-for(const key of ['mood','fx','heat','bond'])assert.deepEqual(JSON.parse(JSON.stringify(real[key]??null)),JSON.parse(JSON.stringify(fallback[key]??null)),'legacy numerical parity '+key);
+for(const key of ['fx','heat','bond'])assert.deepEqual(JSON.parse(JSON.stringify(real[key]??null)),JSON.parse(JSON.stringify(fallback[key]??null)),'no automatic match bonuses '+key);
+assert.equal(real.mood.w,fallback.mood.w-3);assert.equal(real.mood.f,fallback.mood.f-3);
 assert.equal(P.planningAdvice({backstagePolitics:{version:99}},a,b,w.short,f.short),null);
 console.log('PASS BP1C: directional planning advice, evidence gate, no double modifiers, legacy fallback and pure reads');
