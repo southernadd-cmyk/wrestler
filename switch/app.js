@@ -538,7 +538,7 @@ function guidedDesk(note=''){
  screen(s().card.length||tagNights?'Dennis: ready for match night':'Dennis: the week is ready',(note?note+'\n':'')+s().card.length+' matches booked. '+money(b.after)+' projected balance after costs. '+(b.today.length+b.deadline.length?'There are still '+(b.today.length+b.deadline.length)+' unsigned urgent invitations. ':'')+'Existing training plans continue. '+guideObjective(s())+' Nothing is automatically signed or spent.',[
  a('continue',s().card.length||tagNights?'Start match night':'Finish the week',advance),a('stable','Review your stable',()=>stable(()=>guidedDesk())),...(TAGS?[a('tags','Tag teams',()=>tagTeams(()=>guidedDesk()))]:[]),a('ringfax','Read Ringfax',()=>ringfaxHome(()=>guidedDesk())),moreChoice]);
 }
-function more(){screen('More office options',summary(),[a('finances','Finances and objectives',finances),a('results','Recent results',()=>results()),a('progress','Career progress',()=>careerProgress()),a('ringfax','Ringfax',()=>ringfaxHome(more)),a('mode','Management mode: '+(guided()?'Guided':'Full'),()=>modeScreen(more)),a('pause','Pause / settings',()=>pause(()=>more())),back(()=>desk('','more',true))]);}
+function more(){screen('More office options',summary(),[a('finances','Finances and objectives',finances),a('circuit','The circuit',()=>circuit(()=>more())),a('results','Recent results',()=>results()),a('progress','Career progress',()=>careerProgress()),a('ringfax','Ringfax',()=>ringfaxHome(more)),a('mode','Management mode: '+(guided()?'Guided':'Full'),()=>modeScreen(more)),a('pause','Pause / settings',()=>pause(()=>more())),back(()=>desk('','more',true))]);}
 // Ringfax is read-only; keep the existing editorial generator and quiz rules.
 const RF=window.OfficeRingfax;
 const rfKicker='RINGFAX · REGIONAL WRESTLING TELETEXT';
@@ -792,6 +792,155 @@ function profileText(w){
  return [(w.handle?'“'+w.handle+'”. ':'')+[G.statusLabel?.(w),w.style,(D.DIVISIONS[D.divisionOf(w)]?.name||'')+' division'].filter(Boolean).join(', ')+'.',titleText(w.id),
   'Morale '+w.morale+', loyalty '+w.loyal+', fatigue '+w.fatigue+'. Weekly wage '+money(w.wage)+'. '+(w.injury?'Injured for '+w.injury+' '+plural(w.injury,'week')+'.':w.program?.type==='camp'?'Away at camp.':'Available for work.'),
   ...ambitionLines(w).slice(0,1),promise,w.bio||''].filter(Boolean).join('\n');
+}
+// The circuit (Switch catch-up S5): the desktop's world screens, read as text. Promotion records,
+// booking sheets, rival stables (with approaches), rivalries, awards, the Hall of Fame, all-time
+// records and circuit news. Only Make an approach changes the career, and it is confirmed first.
+function stars(n){return Number.isFinite(n)&&n>0?ratingText(n):'no rating yet';}
+function promoterStanding(p){
+ if(p.blacklist>0)return 'Will not book you for '+p.blacklist+' '+plural(p.blacklist,'week')+'.';
+ if(s().rep<p.minRep)return 'Needs reputation '+p.minRep+'.';
+ if(p.trust<15)return 'Not returning calls.';
+ return 'Booking.';
+}
+function businessText(pid){
+ const v=window.OfficeBusiness?.view(pid);if(!v)return '';
+ const f=v.finance;
+ return 'Business: '+v.tone.toLowerCase()+', '+({up:'rising',down:'falling',flat:'steady'}[v.trend]||'steady')+'. Crowd '+v.crowd+' (usual '+v.base+'), buzz '+v.buzz+', '+money(v.money)+' in the bank.'+(f?' Last show '+(f.net>=0?'made ':'lost ')+money(Math.abs(f.net))+'.':'');
+}
+function promotionText(p){
+ const plan=D.PLANS?.[p.likes]?.name,dates=[...s().card,...s().futureBookings].filter(c=>c.pid===p.id).length,offers=s().offers.filter(o=>o.pid===p.id).length;
+ return [p.name+'. '+p.desc+', '+p.venue+'. Booker '+p.voice+'.'+(plan?' Favoured plan: '+plan.toLowerCase()+'.':''),promoterStanding(p),
+  'Your trust '+p.trust+'. Reach '+p.reach+'. '+p.matches+' '+plural(p.matches,'match','matches')+' worked. Best rating '+stars(p.best)+'.',
+  businessText(p.id),dates+' signed '+plural(dates,'date')+' and '+offers+' '+plural(offers,'offer')+' with this promotion.'].filter(Boolean).join('\n');
+}
+function dateLines(pid){
+ return [...s().card.map(c=>({...c,eventAbs:c.eventAbs??G.abs()})),...s().futureBookings].filter(c=>c.pid===pid).sort((x,y)=>x.eventAbs-y.eventAbs).map(c=>periodText(c.eventAbs)[0].toUpperCase()+periodText(c.eventAbs).slice(1)+': '+personName(c.wid)+' v '+personName(c.rid)+', '+money(c.purse)+'.');
+}
+function championRows(pid){
+ return D.DIVISION_ORDER.map(div=>{const held=OfficeTerritory.title(pid,div);return {id:held?.holder||'vacant-'+div,holder:held?.holder||null,label:beltName(pid,div)+': '+(held?.holder?personName(held.holder)+', '+(held.defences||0)+' '+plural(held.defences||0,'defence'):'vacant')};});
+}
+function lineageLines(pid,div){
+ const h=G.titleLineage(s(),pid,div);
+ return [...(h.partial?['Earlier history is incomplete; old defence counts are not classified as wins.']:[]),...(h.reigns.length?h.reigns.slice().reverse().map(r=>(r.name||personName(r.holder))+': '+periodText(r.start)+' to '+(r.end===null?'the present':periodText(r.end))+', '+r.weeks+' '+plural(r.weeks,'week')+'. '+(r.wonBy==='match'?'Won in a match':r.wonBy==='inaugural award'?'Awarded as the first champion':'Began: '+(r.wonBy||'unknown'))+(r.endedBy?(r.endedBy==='match'?'; lost in a match':'; ended: '+r.endedBy):'')+'. '+r.defenceWins+' defence '+plural(r.defenceWins,'win')+', '+r.retentions+' '+plural(r.retentions,'retention')+(r.priorDefences?' plus '+r.priorDefences+' earlier':'')+'.'):['No champion yet.'])];
+}
+function allTimeLines(scope={}){
+ const r=G.allTimeRecords(s(),scope);
+ const holder=h=>(h.members.length>1?h.members.map(personName).join(' and '):h.name)+(h.pid?' ('+beltName(h.pid,h.div)+', '+periodText(h.start)+(h.end===null?', ongoing':' to '+periodText(h.end))+')':h.matches?' ('+h.matches+' matches)':'');
+ return ['Match records since '+periodText(r.matchFrom||1)+'; title history since '+periodText(r.titleFrom||1)+'. Retired wrestlers and ties included.',
+  ...r.metrics.map(m=>{
+   if(!m.holders.length)return m.label+': no qualifying record.';
+   const v=m.holders[0].value,mark=m.format==='rating'?ratingText(v):m.format==='weeks'?v+' '+plural(v,'week'):String(v);
+   return m.label+': '+mark+'. '+m.holders.slice(0,3).map(holder).join('; ')+(m.holders.length>3?'; and '+(m.holders.length-3)+' more tied':'')+'.';
+  })];
+}
+function awardLines(){
+ return G.annualAwards(s()).flatMap(a=>['Season '+a.season+(a.complete?'':' (in progress)')+'.',...Object.entries(G.AWARD_NAMES).map(([kind,label])=>{
+  const w=a.winners.find(x=>x.kind===kind);if(!w)return label+': no eligible winner.';
+  const e=w.evidence;
+  return label+': '+(kind==='match'?e.a.map(personName).join(' and ')+' v '+e.b.map(personName).join(' and ')+', '+ratingText(e.stars)+', '+periodText(e.week)+' at '+promoName(e.pid):w.name+(kind==='improved'?', plus '+e.improvement+' combined skill points over '+e.matches+' matches':', '+e.matches+' matches, '+e.wins+' wins, average '+ratingText(e.average)))+'.';
+ })]);
+}
+function hallLines(){
+ const rows=G.hallOfFame(s());
+ return [G.HALL_CRITERIA+' Only confirmed results count.',...(rows.length?rows.map(r=>{const e=r.evidence;return r.name+', inducted '+periodText(r.inductedWeek)+(r.retiredWeek?', retired '+periodText(r.retiredWeek):'')+'. '+e.reasons.join(', ')+'. '+e.matches+' matches, average '+ratingText(e.average)+', '+e.titles+' title wins, '+e.defences+' defence wins, '+e.awards+' Wrestler of the Year awards, '+e.starWeeks+' Star weeks.';}):['No qualifying retired wrestlers have been inducted yet. The circuit reviews retirements at the end of each season.'])];
+}
+function newsLines(){return (s().territory?.reports||[]).slice(0,4).flatMap(r=>r.lines.map(l=>(Number.isFinite(r.week)?periodText(r.week)[0].toUpperCase()+periodText(r.week).slice(1)+': ':'')+l));}
+function sheetSections(pid){
+ const v=window.OfficeBooking?.view(pid);if(!v)return null;
+ const live=v.live.map(x=>x.typeName+', '+(D.DIVISIONS[x.div]?.name||x.div)+' division: '+x.aName+(x.type==='title'?' chasing ':x.type==='rise'?' climbing towards ':' v ')+x.bName+'. Heat '+x.heat+'. '+(x.next?(x.next.kind==='payoff'||x.next.kind==='blowoff'?(x.type==='title'?'Title match':'The last match')+' '+periodText(x.next.at):'Match '+(x.played+1)+' of '+x.total+', '+periodText(x.next.at)):'')+'.'+(x.record.length?' '+x.record.map(r=>r.winner+' beat '+r.loser).join('; ')+'.':''));
+ const pv=window.OfficeProgrammes?.view(pid),mine=pv?[...pv.live,...pv.done.slice(0,3)].map(x=>'Your programme: '+x.wName+', '+x.typeName+' v '+x.rName+', '+(x.status||'live')+'. '+(x.status==='live'?(x.beats.find(b=>!b.done&&!b.missed)?'Next '+periodText(x.beats.find(b=>!b.done&&!b.missed).at)+', '+x.beats.filter(b=>b.done).length+' of '+x.beats.length+' played.':'Finishing.'):(x.text||''))):[];
+ const lobby=(window.OfficeManagers?.lobbyAt(pid)||[]).map(l=>l.manager+' ('+l.team+') is pushing '+l.name+(l.want?', who wants '+l.want.toLowerCase():'')+'.');
+ return {v,blurb:v.blurb,
+  card:[...(v.firstLook?['Opening plans: no circuit matches have been played yet.']:[]),...(v.upcoming.length?v.upcoming.map(m=>(D.DIVISIONS[m.div]?.name||m.div)+': '+m.aName+' v '+m.bName+(m.title?', title match':m.storyline?', '+m.storyline.toLowerCase():'')+'.'):['No circuit matches pencilled in for next week.'])],
+  board:[...live,...mine].length?[...live,...mine]:['No multi-match storyline is active. The booker still puts together a weekly card.'],
+  lobby:lobby.length?lobby:['No manager is working this booker this week.'],
+  ended:v.done.length?v.done.map(x=>x.typeName+': '+(x.text||x.status).replace(/\.$/,'')+(x.ended?' ('+periodText(x.ended)+')':'')+'.'):['No storyline has finished here yet.']};
+}
+function rivalryLines(f){
+ const w=personName(f.wid),o=personName(f.rid),p=window.OfficeRivalry?.profile?.(f.wid,f.rid),ready=f.heat>=70&&f.matches>=2&&!f.closed;
+ const out=[w+' v '+o+'. Heat '+Math.round(f.heat)+'. '+(f.closed?'Finished':ready?'Ready for the blow-off':'Building')+'. '+(f.segments||0)+' '+plural(f.segments||0,'promo')+'.'];
+ if(p?.meetings){const r=p.record||{},draw=Math.max(0,(r.meetings||0)-(r.w||0)-(r.f||0));out.push('Head to head: '+w+' '+(r.w||0)+', '+o+' '+(r.f||0)+(draw?', '+draw+' no decision':'')+'.');
+  const m=p.last;if(m)out.push('Last match: '+(m.outcome==='nc'?'no contest':m.outcome==='dq'?(m.winner==='w'?'opponent disqualified':'your wrestler disqualified'):m.outcome==='double'?'finish broken':m.winner==='w'?w+' won':m.winner==='f'?o+' won':'no decision')+(Number.isFinite(m.abs)&&m.abs>0?', '+periodText(m.abs):'')+'.');
+  if(p.stance)out.push('Your wrestler is '+p.stance.w+'; the opponent is '+p.stance.f+'.');
+  out.push(...(p.open||[]).filter(x=>x.text).slice(0,2).map(x=>x.text));
+ }else out.push('No recorded matches yet.');
+ out.push(f.angle||'The score will be settled in the ring.');
+ return out;
+}
+function approachText(v){
+ const st=s(),full=st.roster.length>=5;
+ const why=full?'Your locker room is full. Release someone first.':v.mood==='Settled'?v.short+' is happy at '+v.team+'. An approach would only annoy '+v.manager+'.':v.cooldown?v.short+' has already heard from you. Try again in '+v.cooldown+' '+plural(v.cooldown,'week')+'.':st.focus<1?'No management meetings left this week.':st.cash<v.fee?'You have '+money(st.cash)+'. Not enough for the fee.':'';
+ return {can:!why,why:why||'Uses one of '+st.focus+' meetings left. If '+v.short+' says yes, the fee goes to '+v.team+'. Either way, '+v.manager+' hears about it.'};
+}
+function circuit(ret){
+ const here=()=>circuit(ret),st=s(),stables=window.OfficeApproaches?.stables()||[],feuds=Object.values(st.feuds||{}).filter(f=>f.heat>0||f.closed);
+ screen('The circuit','Season '+st.season+', week '+st.week+'. '+st.promoters.length+' promotions and '+stables.length+' rival stables. Records and forecasts from the circuit; reading them changes nothing.',[
+  a('promoters','Promoters, records and booking sheets',()=>paged('Promoters',st.promoters,0,(p,r)=>promotionRecord(p,r),here,p=>p.name+' — trust '+p.trust+'. '+promoterStanding(p))),
+  a('stables','Rival stables — '+stables.length,()=>paged('Rival stables',stables,0,(t,r)=>rivalStable(t.id,r),here,t=>t.name+' — '+t.manager+', '+t.wrestlers.length+' '+plural(t.wrestlers.length,'wrestler'))),
+  a('rivalries','Rivalries — '+feuds.length,()=>rivalries(here)),
+  a('honours','Awards, Hall of Fame and records',()=>honours(here)),
+  a('news','Circuit news',()=>reportPages('Circuit news',newsLines().length?newsLines():['Other promotions report their results after you advance the week.'],here)),
+  back(ret)]);
+}
+function promotionRecord(p,ret){
+ p=s().promoters.find(x=>x.id===p.id)||p;
+ const here=()=>promotionRecord(p,ret),dates=dateLines(p.id),divs=[...D.DIVISION_ORDER,...(s().titleHistory?.belts?.[p.id+':tags']?['tags']:[])];
+ screen(p.name+' — promotion record',promotionText(p),[
+  a('dates','Signed dates — '+dates.length,()=>reportPages('Signed dates',dates.length?dates:['No dates signed with this promoter.'],here)),
+  a('champions','Current champions',()=>peopleList('Current champions',championRows(p.id).filter(x=>x.holder),here,'Every championship here is vacant.')),
+  a('lineages','Championship lineages',()=>paged('Championship lineages',divs.map(div=>({id:div,name:beltName(p.id,div)+' — '+G.titleLineage(s(),p.id,div).reigns.length+' '+plural(G.titleLineage(s(),p.id,div).reigns.length,'reign')})),0,(x,r)=>reportPages(beltName(p.id,x.id),lineageLines(p.id,x.id),r),here)),
+  a('records','All-time promotion records',()=>reportPages('All-time records — '+p.name,allTimeLines({pid:p.id}),here)),
+  a('sheet','Booking sheet',()=>bookingSheet(p,here)),
+  back(ret)],{portrait:null});
+}
+function bookingSheet(p,ret){
+ const here=()=>bookingSheet(p,ret),x=sheetSections(p.id);
+ if(!x){screen('Booking sheet unavailable','This promotion has no booking sheet.',[back(ret)]);return;}
+ screen('Booking sheet — '+p.name,[p.voice+', booker at '+p.name+'. '+x.blurb,businessText(p.id),'The card is a forecast, not a signed result. Bookers may change their minds before the bell.'].filter(Boolean).join('\n'),[
+  a('card','Next circuit card, '+periodText(x.v.upcomingWeek)+' — '+x.v.upcoming.length,()=>reportPages('Next circuit card',x.card,here)),
+  a('board','On the board — '+x.v.live.length,()=>reportPages('On the board',x.board,here)),
+  a('lobby','Managers in the booker’s ear',()=>reportPages('Managers in the booker’s ear',x.lobby,here)),
+  a('ended','How the last ones ended',()=>reportPages('How the last ones ended',x.ended,here)),
+  back(ret)]);
+}
+function rivalStable(id,ret){
+ const team=(window.OfficeApproaches?.stables()||[]).find(t=>t.id===id);
+ if(!team){screen('Stable unavailable','This stable is no longer on the circuit.',[back(ret)]);return;}
+ const here=()=>rivalStable(id,ret),order={'Wants out':0,Restless:1};
+ const rows=team.wrestlers.slice().sort((x,y)=>(order[x.mood]??2)-(order[y.mood]??2)||x.name.localeCompare(y.name));
+ const grudge=team.grudge>=2?team.manager+' has not forgotten the last time you came knocking.':team.grudge===1?team.manager+' knows you have been asking around.':'';
+ screen(team.name,[team.manager+', '+team.name+'. '+team.blurb,grudge,s().focus+' of 2 management meetings left this week.'].filter(Boolean).join('\n'),[
+  a('roster','Wrestlers — '+rows.length,()=>paged(team.name+' wrestlers',rows,0,(w,r)=>rivalWrestler(w.id,r),here,w=>w.name+' — '+w.mood+', '+(w.wants?'wants '+w.wants[0].toLowerCase()+w.wants.slice(1):'wants nothing in particular')+', '+(w.weeksLeft==null?'no end date':w.weeksLeft===0?'contract up now':w.weeksLeft+' '+plural(w.weeksLeft,'week')+' left'))),
+  back(ret)]);
+}
+function rivalWrestler(id,ret){
+ const v=window.OfficeApproaches?.view(id);
+ if(!v||v.teamId==null){screen('Wrestler unavailable','They are no longer with a rival stable.',[back(ret)]);return;}
+ const here=()=>rivalWrestler(id,ret),act=approachText(v);
+ const lines=[(v.handle&&v.handle!==v.name?'“'+v.handle+'”. ':'')+[G.statusLabel?.(v),v.style,v.team].filter(Boolean).join(', ')+'.',
+  'Ring '+v.ring+', psychology '+v.psych+', safety '+v.safe+', microphone '+v.mic+', heat '+v.heat+'.',
+  ...(v.belts||[]).map(b=>'Current champion: '+b.name+'. '+v.team+' will want more for them.'),
+  ...(v.tagTeam?[v.short+' is half of '+v.tagTeam.name+' with '+v.tagTeam.partnerName+'. Signing them breaks the team up'+(v.tagTeam.belts.length?' and vacates the '+v.tagTeam.belts.map(b=>b.name).join(' and '):'')+', and '+v.manager+' will take it personally.']:[]),
+  'Wants: '+(v.wants||'nothing in particular')+'. Mood: '+v.mood+', '+String(v.read||'').toLowerCase()+'.',
+  'Contract: '+(v.weeksLeft==null?'no end date':v.weeksLeft===0?'up this week':v.weeksLeft+' '+plural(v.weeksLeft,'week')+' left')+'. Wage '+money(v.wage)+' a week. Fee '+money(v.fee)+'.',
+  'You could offer: '+v.pitch,act.why];
+ screen(v.name,lines.join('\n'),[
+  ...(act.can?[a('approach','Make an approach — '+money(v.fee),()=>confirm('Approach '+v.name+'?',act.why,'Make the approach',()=>{const res=OfficeApproaches.approach(id);screen(res.error?'Approach not made':'Approach made',res.error||res.text,[back(()=>rivalStable(v.teamId,ret))]);},here))]:[]),
+  a('record','Wrestler record',()=>wrestlerRecord(id,here)),back(ret)],{portrait:v});
+}
+function rivalries(ret){
+ const here=()=>rivalries(ret),feuds=Object.values(s().feuds||{}).filter(f=>f.heat>0||f.closed).sort((x,y)=>y.heat-x.heat).map(f=>({...f,id:f.wid+':'+f.rid}));
+ if(!feuds.length){screen('Rivalries','No rivalries yet. Book a match to begin a storyline, then choose a microphone approach before the bell.',[back(ret)]);return;}
+ paged('Rivalries',feuds,0,(f,r)=>{const show=()=>screen(personName(f.wid)+' v '+personName(f.rid),rivalryLines(f).join('\n'),[a('yours',personName(f.wid),()=>person(f.wid,show)),a('opponent',personName(f.rid),()=>person(f.rid,show)),back(r)]);show();},ret,f=>personName(f.wid)+' v '+personName(f.rid)+' — heat '+Math.round(f.heat)+(f.closed?', finished':''));
+}
+function honours(ret){
+ const here=()=>honours(ret);
+ screen('Awards, Hall of Fame and records','Annual awards, the circuit Hall of Fame and all-time circuit records. Only confirmed results count.',[
+  a('awards','Annual awards',()=>reportPages('Annual awards',awardLines().length?awardLines():['The first awards are given at the end of season 1.'],here)),
+  a('hall','Hall of Fame — '+G.hallOfFame(s()).length,()=>reportPages('Hall of Fame',hallLines(),here)),
+  a('records','All-time circuit records',()=>reportPages('All-time circuit records',allTimeLines(),here)),
+  back(ret)]);
 }
 function stable(returnTo=()=>desk('','stable',true)){const here=()=>stable(returnTo),opts=[...(s().roster.length?[a('roster','Your wrestlers',()=>paged('Your wrestlers',s().roster,0,profile,here)),a('locker','Locker room',()=>lockerRoom(here))]:[]),a('scout','Scout and sign wrestlers',()=>scout(here)),a('coach','Coaching staff',()=>coaches(here)),a('reports','Training reports',()=>trainingReports(here)),back(returnTo)];screen('Your stable',s().roster.length+' of 5 contract places filled.',opts);}
 function scout(returnTo=stable,restoreId=null){screen('Find talent','Choose a division. The shortlist is ordered by signing fee; every affordable free agent is available.',D.DIVISION_ORDER.map(div=>a(div,D.DIVISIONS[div].name+' division',()=>scoutList(div,returnTo))).concat(back(returnTo)),{restoreId});}

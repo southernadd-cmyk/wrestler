@@ -198,7 +198,8 @@ jobs:
                   add tests/switch-accessibility.test.cjs
                   add tests/switch-planning.test.cjs
                   add tests/switch-broadcast.test.cjs
-                  add tests/switch-people.test.cjs ;;
+                  add tests/switch-people.test.cjs
+                  add tests/switch-world.test.cjs ;;
                 tests/*.test.cjs)
                   add "$file" ;;
                 *)
