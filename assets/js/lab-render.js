@@ -4951,24 +4951,24 @@ function buildCRTTexture(width,height,light){
  const g=surface.getContext('2d');if(!g)return null;
  const scale=width/W;
  // Barely visible warm phosphor bias and soft edge falloff.
- g.fillStyle='rgba(231,208,177,.018)';g.fillRect(0,0,width,height);
+ g.fillStyle='rgba(231,208,177,.045)';g.fillRect(0,0,width,height);
  g.save();g.translate(width*.5,height*.5);g.scale(1,height/width);
  const edge=g.createRadialGradient(0,0,width*.27,0,0,width*.70);
  edge.addColorStop(0,'rgba(7,11,22,0)');
- edge.addColorStop(.63,'rgba(7,11,22,.025)');
- edge.addColorStop(1,'rgba(7,11,22,'+(light?.10:.16)+')');
+ edge.addColorStop(.63,'rgba(7,11,22,.055)');
+ edge.addColorStop(1,'rgba(7,11,22,'+(light?.22:.28)+')');
  g.fillStyle=edge;g.fillRect(-width*.5,-width*.5,width,width);g.restore();
  // Static scanlines: low contrast and sparse enough to preserve sprites.
- const step=Math.max(2,Math.round(2*scale)),lineHeight=Math.max(1,Math.round(scale*.5));
- g.fillStyle=light?'rgba(9,13,23,.025)':'rgba(9,13,23,.045)';
+ const step=Math.max(2,Math.round(3*scale)),lineHeight=Math.max(1,Math.round(scale*.8));
+ g.fillStyle=light?'rgba(9,13,23,.14)':'rgba(9,13,23,.18)';
  for(let y=step-1;y<height;y+=step)g.fillRect(0,y,width,lineHeight);
  // Seeded fine grain is baked once, not regenerated on animation frames.
  let seed=0x4f464649;
  const random=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
- const count=light?900:2800,grain=Math.max(1,Math.round(scale*.6));
+ const count=light?1400:3000,grain=Math.max(1,Math.round(scale*.6));
  for(let i=0;i<count;i++){
   const x=Math.floor(random()*width),y=Math.floor(random()*height),white=random()>.5;
-  g.fillStyle=white?'rgba(255,245,228,.055)':'rgba(8,11,20,.055)';
+  g.fillStyle=white?'rgba(255,245,228,.12)':'rgba(8,11,20,.12)';
   g.fillRect(x,y,grain,grain);
  }
  return {surface,width,height,light};
