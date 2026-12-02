@@ -209,6 +209,7 @@ function markRetired(s,worker,week=baseWeek(s)){
  const world=activeWorld(s);if(!world)return;
  putPersonnel(s,worker);
  world.contracts[worker.id]={...createContract('retired',worker.id,null,week),retiredWeek:week};
+ G.addCareerMilestone(s,worker.id,'retired','retired',week,{age:worker.age??null});
  s.free=s.free.filter(w=>w.id!==worker.id);
  for(const team of s.territory.teams)team.roster=team.roster.filter(id=>id!==worker.id);
 }
