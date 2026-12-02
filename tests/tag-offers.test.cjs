@@ -226,3 +226,23 @@ function run(r,T){let n=0;while(!T.done&&n++<2500){r.OfficeTagMatch.next(T);if(T
  assert.ok(played>=2&&cancelled>=1,'tag deals reach the record ('+played+' played, '+cancelled+' cancelled, '+negotiated+' negotiated)');
  console.log('PASS tag deals on the record: '+played+' played, '+cancelled+' cancelled, '+negotiated+' negotiated; remembered against the team');
 }
+
+// Offers follow the circuit's weekly booking: a rival the circuit books that week (a launch
+// tournament semi-final, say) is never offered for the same date, so every offer can be signed.
+{
+ let seen=0,thisWeek=0;
+ for(const seed of [3,7,11,17,36,43,91,101]){
+  const r=boot(seed),G=r.OfficeGame,B=r.OfficeTagBookings;team(r);
+  for(let week=0;week<6;week++){
+   G.endWeek();const now=G.abs();
+   const circuit=new Set((G.S.tagCircuit.results||[]).filter(x=>x.week===now).flatMap(x=>x.participants));
+   for(const o of G.S.offers.filter(x=>x.format==='tag')){
+    seen++;if(o.eventAbs===now)thisWeek++;
+    assert.ok(B.candidates(G.S,o).length,'offer '+o.id+' (seed '+seed+', week '+now+') can be signed');
+    if(o.eventAbs===now)assert.ok(!o.bMembers.some(id=>circuit.has(id)),'the rival is not working a circuit match that week');
+   }
+  }
+ }
+ assert.ok(seen>=40&&thisWeek>=10,'offers checked ('+seen+', '+thisWeek+' this week)');
+ console.log('PASS every tag offer can be signed: '+seen+' offers ('+thisWeek+' for this week) after the circuit books its week');
+}
