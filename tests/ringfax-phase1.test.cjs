@@ -211,6 +211,31 @@ assert.ok(h,'the fixture must be a genuinely settled career result');
  assert.deepEqual(R.fanProfiles(legacy),initial,'older saves get the same default reader identities');
 }
 
+// RF4: opinions disagree about the same observable match, not private plans.
+{
+ const clean={...h,finish:'win_clean',outcome:'booked',stars:4,crowd:25};
+ const dirty={...clean,finish:'win_dirty',crowd:85};
+ const dq={...clean,finish:'win_clean',outcome:'dq',crowd:85};
+ const nc={...clean,outcome:'nc'};
+ const by=(m,kind)=>R.voices(m,8).find(f=>f.kind===kind).quote;
+ assert.equal(R.fanMatchFacts(dq).winner,h.foe,'actual DQ overrides the planned winner');
+ assert.equal(R.fanMatchFacts(nc).winner,null,'no contest has no winner');
+ assert.equal(R.fanMatchFacts(dirty).finish,'dirty');
+ assert.match(by(dirty,'traditional'),/dirty/);
+ assert.match(by(dirty,'heel'),/villain/);
+ assert.match(by(clean,'contrarian'),/quiet crowd/);
+ assert.match(by({...clean,stars:2,crowd:85},'contrarian'),/listen to that crowd/);
+ assert.notEqual(by(clean,'spectacle'),by({...clean,crowd:85},'spectacle'));
+ const incident={...clean,after:{story:{v:1,cid:h.cid,kind:'attack'}}};
+ assert.match(by(incident,'technical'),/post-match row/);
+ assert.match(by(incident,'heel'),/after the bell/);
+ assert.equal(R.fanMatchFacts({...incident,after:{story:{v:1,cid:'other',kind:'attack'}}}).angle,null);
+ assert.equal(R.fanMatchFacts({...clean,outcome:undefined}).winner,null,'unsettled booking cannot supply a winner');
+ const privateChange={...clean,bookedFinish:'lose_clean',contractHonoured:false,notes:['Private dispute'],morale:0};
+ assert.deepEqual(R.voices(privateChange,8),R.voices(clean,8),'private plans and notes cannot leak to fans');
+ assert.deepEqual(R.voices(dirty,8),R.voices(dirty,8),'event-based copy remains deterministic');
+}
+
 const prior=JSON.stringify(s),postSeed=s.seed;
 const expected=JSON.stringify(R.voices(h,3));
 assert.equal(JSON.stringify(R.voices(h,3)),expected,'fan voices are deterministic');
