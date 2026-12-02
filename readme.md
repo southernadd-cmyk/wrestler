@@ -1,8 +1,8 @@
 <p align="center">
-  <img src="docs/readme/masthead.svg" alt="THE OFFICE — a vintage British wrestling newsletter, issue v0.9" width="100%">
+  <img src="docs/readme/masthead.svg" alt="THE OFFICE — a vintage British wrestling newsletter, issue v0.95" width="100%">
 </p>
 
-<p align="center"><strong>ISSUE v0.9</strong> &nbsp; • &nbsp; 2 DECEMBER 2026 &nbsp; • &nbsp; THE TERRITORY HAS ITS SAY</p>
+<p align="center"><strong>ISSUE v0.95</strong> &nbsp; • &nbsp; 2 DECEMBER 2026 &nbsp; • &nbsp; MAKING HISTORY</p>
 
 <p align="center"><strong>THE MATCHES ARE SCRIPTED. THE PEOPLE AREN'T.</strong></p>
 
@@ -76,6 +76,8 @@ BETA-VISION presents the actual match as an animated retro television broadcast,
 ### A CIRCUIT THAT REMEMBERS
 
 Results, promos, backstage rows, debts of trust and rivalries feed into later weeks. One match can start a programme; five meetings between the same pair needn't tell the same story. The match engine, career bookers and character memories use deterministic simulation so saves can be resumed and investigated, rather than invented history being filled in behind your back.
+
+Permanent career records, championship lineages, season awards and the Hall of Fame preserve the achievements of both your stable and the wider circuit. Career records continue beyond retirement, and existing saves retain only the evidence actually available.
 
 [**Engine architecture**](docs/architecture.md) · [**Graph Lab**](https://southernadd-cmyk.github.io/wrestler/tools/graph-lab/) · [**Match-structure development**](https://github.com/southernadd-cmyk/wrestler/pull/194)
 
@@ -204,45 +206,41 @@ The 80-wrestler circuit includes technical specialists, brawlers, flyers, vetera
 
 ## THE MAIN EVENT
 
-*The latest issue · v0.9 · 2 December 2026*
+*The latest issue · v0.95 · 2 December 2026*
 
-### THE TERRITORY HAS ITS SAY
+### MAKING HISTORY
 
-*From the editor: everyone in wrestling has an opinion. At least now you know whose it is.*
+*From the editor: the bell rings for the last time. What does the territory remember?*
 
-**Ringfax has a new editorial desk.** The circuit's own wrestling teletext service now reports on the stories behind the results. Six regular journalists cover the week's biggest developments, regional shows, rising talent, title rivalries and the arguments that follow a match. News selection is driven by recorded events in your career, rather than a random headline or another copy of the rankings.
+**Every career leaves a record.** The circuit now keeps permanent match totals, wins, losses, no contests, ratings and best performances for your wrestlers and the wider roster. Career stages and card standing evolve with results, experience and age; a veteran is not automatically a star. Retirement no longer erases the wrestler's achievements.
 
-**Four promotions, four different stories.** Page 104 visits the local circuit, page 105 looks at rival stables, and the title columns rotate their coverage across promotions and divisions. On the Grapevine, explicitly published backstage rumours are marked as hearsay; private agency plans and unsigned offers are not presented as public news.
+**The championship has a history of its own.** Follow the lineage of each belt, with its holders, reign lengths, successful defences and how the title changed hands. Wrestler records bring together championship history, former stables, repeated opponents and dated milestones, including academy debuts, breakthroughs and comebacks.
 
-### THE READERS WRITE BACK
+### THE ANNUAL HONOURS
 
-**Eight familiar names.** Ringfax's regular readers develop loyalties and remember their favourites. The traditionalists, technicians, spectacle fans and contrarians interpret the same matches differently. Letters can provoke replies in later editions, and the argument doesn't have to end when the show does.
+At the end of each fully recorded 16-week season, the circuit judges **Wrestler of the Year, Match of the Year, Best Newcomer and Most Improved** using recorded results and development. The awards cover the entire territory, not just your stable.
 
-**Everyone's a pundit.** Confirmed player singles bookings now attract reader predictions. Page 504 carries the fan polls; page 503 tracks the prediction league. Readers score points for correctly anticipating the recorded winner, not the planned finish. No-contest or otherwise void fixtures do not count.
+The **Hall of Fame** recognises retired wrestlers whose recorded careers meet the criteria for championship success, annual honours or sustained star performances. Inductees retain their achievements in the archive. The record book also preserves all-time match, rating and championship records, including shared records and retired holders.
 
-### FROM THE ARCHIVE
+Find annual honours and circuit records in **Office → Objectives**, promotion records on promoter profiles, and division records in the card pyramids.
 
-**Old news stays old news.** Ringfax saves selected published articles at the end of each week. The headline, review and letters archives retain up to 32 weekly editions — two seasons of coverage — without rewriting the past using today's career state. Existing saves begin collecting editions as you play.
+### FROM THE RINGFAX DESK
 
 | Page | On air |
 | --- | --- |
-| 100 | Main index |
-| 101–105 | Headlines, circuit news, Grapevine, regional reports and rival stables |
-| 200–201 | After the Bell and the critics |
-| 300–302 | Ones to Watch, The Long View and Title Talk |
-| 500–504 | Fanzone, letters, debate, prediction league and fan polls |
-| 506–509 | Headline, review and letter archives; Then and Now |
-| 777 | Ringfax quiz |
+| 510 | Season Awards |
+| 511 | Hall of Fame |
+| 512 | Record Book |
 
-**The original teletext lives on.** The 40-column, 25-row screen keeps its bold colours and block lettering. The coloured Fastext shortcuts change with the section, F1–F4 follow those shortcuts, and Escape returns to the index. Archives hold their pages by default, with first/last controls for navigating longer histories.
-
-### FROM THE ACCESSIBILITY DESK
-
-The [Switch Edition](https://southernadd-cmyk.github.io/wrestler/switch/) includes the new editorial, fan and archive pages in its accessible directory. It retains its separate saves. Dedicated switch-user playtesting and live mobile checks of the new archive controls remain outstanding.
+The new pages join the existing editorial and fan coverage. Colour commentary can refer to recorded meetings, career totals and annual awards rather than making up a wrestler's past. The [Switch Edition](https://southernadd-cmyk.github.io/wrestler/switch/) includes the new history pages in its spoken archive directory, plus career records on wrestler profiles.
 
 ### FROM THE TESTING DESK
 
-The final fixed-seed integration run completed 49 weekly settlements, including three full seasons and a post-load week, with 159 sampled player match results and 132 scored predictions per reader. Three season-end JSON round trips and the 32-edition archive cap were checked. The targeted regression suites passed in 11 seconds; simulated match results do not replace human playtesting. [Development review](docs/ringfax-v0.9-review.md) · [Final integration](https://github.com/southernadd-cmyk/wrestler/pull/906) · [CI results](https://github.com/southernadd-cmyk/wrestler/actions/runs/46884378344)
+Existing careers are migrated without inventing missing match results or dates; historical coverage is shown in the records. Awards are not retrospectively assigned to incomplete seasons. Tag championship history is supported; detailed tag records by promotion will follow with the tag-team release.
+
+All three CI runs for the combined CH5–CH8 changes passed, including the final integrated commit. Targeted regression checks are green; the full simulation suite and browser journeys were not run by the final CI job. Long-career calibration of induction thresholds and dedicated switch-user playtesting remain outstanding.
+
+[Career history integration](https://github.com/southernadd-cmyk/wrestler/pull/915) · [Final CI results](https://github.com/southernadd-cmyk/wrestler/actions/runs/46947861717)
 
 <p align="center"><img src="docs/readme/three-stars.svg" alt="" width="100%"></p>
 <p align="center"><img src="docs/readme/07-archive.svg" alt="BACK ISSUES — THE OFFICE NEWSLETTER ARCHIVE" width="100%"></p>
@@ -253,6 +251,7 @@ The final fixed-seed integration run completed 49 weekly settlements, including 
 
 | Edition | Main story |
 | --- | --- |
+| **v0.9** · 2 Dec 2026 | **The Territory Has Its Say** — Ringfax editorial coverage, reader predictions, fan debate and published archives. [Release guide](docs/v0.9-release.md). |
 | **v0.85** · 2 Dec 2026 | **Behind Closed Doors** — backstage politics, mentoring, mediation, professional trust and the Locker Room. [Release guide](docs/v0.85-release.md). |
 | **v0.8** · 29 Nov 2026 | **Live from Ringside** — BETA-VISION, animated matches, entrance music, live incidents and compulsory post-bell decisions. [Release guide](docs/v0.8-release.md). |
 | **v0.7** · 27 Nov 2026 | **The Words Before the Bell** — expanded promo formats, individual dialogue, shared psychology and deeper match planning. [Release guide](docs/v0.7-release.md). |
