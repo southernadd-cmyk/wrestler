@@ -150,6 +150,7 @@
    // BP6 compares sustained opportunity gaps outside this travel loop.
   }
   bpFairWeek(s,fairness);
+  bpGossipWeek(s,now);
   boilOver(now);
   if(now-b.lastScene>=2){const sc=scene();if(sc){G.msg?.(sc);b.lastScene=now;}}
  }
@@ -185,6 +186,7 @@
    const n=score(a.id,v.id);
    if(n<=-25&&!b.grudges[a.id]&&(a.ego||0)>=(v.ego||0)){
     b.grudges[a.id]={against:v.id,due:now+2,resolved:false};
+    bpStartGossip(s,a.id,v.id,now);
     const circleAdvice=bpCircleAdvice(s,a.id,v.id);
     const mediator=bpMediator(s,a.id,v.id);
     const fairnessAdvice=bpFairAdvice(s,a.id,v.id);
@@ -291,6 +293,9 @@
   else if(m.dtype==='bond_friends'){
    if(opt==='yes'){shift(aid,bid,10,'training','Train together on the off days.','train:'+mid);(b.trainingPairs??=[]).push(pairKey(aid,bid));text='They’ve booked the leisure centre for Tuesdays. Lane three.';}
    else{for(const x of [a,c])x.morale=G.clamp((x.morale||50)-2);text='They are on their own programmes. They are not happy about it.';}
+  }
+  if(m.dtype==='bond_grudge'&&b.grudges[aid]?.against===bid&&b.grudges[aid].resolved){
+   for(const r of bpGossipRecords(s))if(r.origin===aid&&r.subject===bid)r.closed=true;
   }
   m.answer=opt;m.outcome=text;m.read=true;G.save();return text;
  };
@@ -719,11 +724,96 @@
   if(c.promiseDue)parts.push('There is also a booking-related ambition promise due soon. Check the existing promise before making another.');
   return parts.length?parts.join(' '):null;
  }
+ // BP7: information about a real private complaint, not a verified
+ // allegation. A source, limited audience and short lifetime are explicit.
+ const BP_GOSSIP_LIFE=4,BP_GOSSIP_CAP=12;
+ function bpGossipRecords(s){
+  const rows=s?.backstagePolitics?.version===BP_VERSION?s.backstagePolitics.gossip:null;
+  return Array.isArray(rows)?rows.filter(r=>bpObject(r)&&bpKey(r.origin,r.subject)&&Number.isInteger(r.at)&&r.id==='complaint:'+r.origin+':'+r.subject+':'+r.at&&Array.isArray(r.holders)): [];
+ }
+ function bpGossipContact(s,from,excluded){
+  const choices=[];
+  for(const w of s.roster||[]){
+   if(!bpKey(from,w.id)||excluded.has(w.id))continue;
+   const r=bpRead(s,from,w.id);
+   if(r.evidence.length<2||r.affinity<8||r.trust<45||r.resentment>=20||r.jealousy>=30)continue;
+   choices.push({id:w.id,weight:r.trust+r.affinity});
+  }
+  choices.sort((a,b)=>b.weight-a.weight||(a.id<b.id?-1:a.id>b.id?1:0));
+  return choices[0]?.id||null;
+ }
+ function bpStartGossip(s,origin,subject,at){
+  if(!bpKey(origin,subject)||!Number.isInteger(at)||!Array.isArray(s.roster))return;
+  const st=s?.backstagePolitics?.version===BP_VERSION?s.backstagePolitics:null;
+  if(!st||!s.roster.some(w=>w.id===origin)||!s.roster.some(w=>w.id===subject))return;
+  const id='complaint:'+origin+':'+subject+':'+at,rows=bpGossipRecords(s);
+  if(rows.some(r=>r.id===id))return;
+  const contact=bpGossipContact(s,origin,new Set([origin,subject]));
+  if(!contact)return;
+  st.gossip=[...rows,{id,origin,subject,at,last:at,closed:false,reported:false,holders:[
+   {id:origin,from:null,at,confidence:100,depth:0},
+   {id:contact,from:origin,at,confidence:80,depth:1}
+  ]}].slice(-BP_GOSSIP_CAP);
+ }
+ // View from a named wrestler's perspective. Never return another person's
+ // source trail or unseen audience, and never claim an allegation is proven.
+ function bpGossipKnown(s,id,at=bpWeek(s)){
+  if(!bpId(id)||!s?.roster?.some(w=>w.id===id))return [];
+  return bpGossipRecords(s).filter(r=>at>=r.at&&at-r.at<BP_GOSSIP_LIFE).flatMap(r=>{
+   const h=r.holders.find(h=>h?.id===id);
+   if(!h)return [];
+   return [{id:r.id,origin:r.origin,subject:r.subject,heardFrom:h.from,heardAt:h.at,confidence:h.confidence,
+    status:h.depth===0?'own complaint':h.depth===1?'direct account':'hearsay',closed:!!r.closed}];
+  });
+ }
+ function bpGossipWeek(s,at){
+  const st=s?.backstagePolitics;
+  if(st?.version!==BP_VERSION||!Array.isArray(st.gossip))return;
+  const roster=new Map((s.roster||[]).map(w=>[w.id,w]));
+  const rows=bpGossipRecords(s).filter(r=>at>=r.at&&at-r.at<BP_GOSSIP_LIFE);
+  st.gossip=rows.slice(-BP_GOSSIP_CAP);
+  // One private report per week globally; no extra mandatory inbox decision.
+  let notified=false;
+  for(const r of st.gossip){
+   if(r.closed||r.last>=at)continue;
+   r.last=at;
+   const g=bpOwn(s.bonds?.grudges,r.origin);
+   if(!roster.has(r.origin)||!roster.has(r.subject)||!g||g.against!==r.subject||g.resolved){r.closed=true;continue;}
+   const known=new Set(r.holders.map(h=>h.id));known.add(r.subject);
+   const recipients=r.holders.filter(h=>h.depth>0&&h.at<at&&roster.has(h.id)).sort((a,b)=>b.depth-a.depth||(a.id<b.id?-1:1));
+   let spread=false;
+   for(const h of recipients){
+    const worker=roster.get(h.id),d=bpDisposition(s,worker,r.origin)?.scores;
+    if(!d||h.depth>=2||r.holders.length>=3)continue;
+    // Discretion resists gossip; opportunism can overcome it. One hop at a
+    // time, no recursive same-week propagation, no random career draws.
+    if(!(Number.isFinite(d.discretion)&&d.discretion<60||Number.isFinite(d.opportunism)&&d.opportunism>=70))continue;
+    const next=bpGossipContact(s,h.id,known);if(!next)continue;
+    r.holders.push({id:next,from:h.id,at,confidence:Math.max(0,h.confidence-30),depth:h.depth+1});
+    spread=true;break;
+   }
+   if(!r.reported&&!notified){
+    // A professional intermediary may privately warn Dennis. A second-hop
+    // listener may also report the story, but that is explicitly hearsay.
+    const witness=recipients.find(h=>{
+     const w=roster.get(h.id),d=bpDisposition(s,w,r.origin)?.scores;
+     return h.depth===2||(w.pro??0)>=70&&Number.isFinite(d?.mediation)&&d.mediation>=60;
+    });
+    if(witness){
+     const name=id=>roster.get(id)?.short||roster.get(id)?.name||id;
+     G.msg?.({from:'Your road agent',subject:'A private grievance is getting around',kind:'info',
+      body:[name(witness.id)+' has '+(witness.depth===1?'heard directly from ':'heard a second-hand account about ')+name(r.origin)+' being unhappy working with '+name(r.subject)+'.',
+       'Dennis: that tells us the complaint has reached someone else. It does not establish who is at fault. Keep it private and check the facts before taking sides.']});
+     r.reported=true;notified=true;
+    }
+   }
+  }
+ }
  // Existing consumers retain their legacy numerical rules except the
  // explicitly selected and validated BP4 mediation choice.
 
  // Directional data is collected only for recognised, sourced events.
- root.OfficeBackstagePolitics=Object.freeze({VERSION:BP_VERSION,AXES:BP_AXES,key:bpKey,read:bpRead,migrate:bpMigrate,planningAdvice:bpPlanningAdvice,disposition:bpDisposition,complaint:bpComplaint,circles:bpCircles,circleAdvice:bpCircleAdvice,influence:bpInfluence,mediator:bpMediator,mentors:bpActiveMentors,mentorTraining:bpMentorTraining,pruneMentors:bpPruneMentors,fairness:bpFairness,fairAdvice:bpFairAdvice});
+ root.OfficeBackstagePolitics=Object.freeze({VERSION:BP_VERSION,AXES:BP_AXES,key:bpKey,read:bpRead,migrate:bpMigrate,planningAdvice:bpPlanningAdvice,disposition:bpDisposition,complaint:bpComplaint,circles:bpCircles,circleAdvice:bpCircleAdvice,influence:bpInfluence,mediator:bpMediator,mentors:bpActiveMentors,mentorTraining:bpMentorTraining,pruneMentors:bpPruneMentors,fairness:bpFairness,fairAdvice:bpFairAdvice,gossipKnown:bpGossipKnown});
 
  root.OfficeBonds={state,get,score,label,shift,list,pairKey};
 })(typeof window!=='undefined'?window:globalThis);
