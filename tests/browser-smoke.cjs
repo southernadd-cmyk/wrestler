@@ -530,7 +530,7 @@ async function responsiveAudit(browser,name,viewport){
   await page.locator('#modal [data-dlg="identity-save"]').click();
   await page.locator('#app').waitFor({state:'visible'});
   await commentaryHeightAudit(page,name,viewport);
-  const screens=['desk','inbox','squad','scouting','offers','fixtures','pyramid','promoters','rivalries','results','sheets'];
+  const screens=['desk','inbox','squad','locker','scouting','offers','fixtures','pyramid','promoters','rivalries','results','sheets'];
   for(const screen of screens){
    await page.evaluate(s=>window.OfficeUI.go(s),screen);
    const geom=await page.evaluate(()=>{

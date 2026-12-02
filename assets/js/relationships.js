@@ -1115,8 +1115,34 @@
   const p=bpOwn(s.worldV4.agencies,teamId)?.politics,r=bpOwn(p?.cases,id);
   return p?.version===1&&r?.status==='unresolved'&&Number.isInteger(r.last)&&at>=r.last&&at-r.last<=3?Math.min(3,r.level||0):0;
  }
+ // BP13: manager-facing read model. Only current stable members and actual
+ // received messages/arrangements. No hidden AI cases or gossip holder graph.
+ function bpLockerBrief(s,at=bpWeek(s)){
+  const roster=Array.isArray(s?.roster)?s.roster:[],ids=new Set(roster.map(w=>w.id)),known=id=>ids.has(id);
+  const messages=(s?.inbox||[]).filter(m=>m.kind==='decision'&&!m.answer&&['bond_grudge','bond_retention','bond_mentor','bond_friends','bond_score','bond_vouch'].includes(m.dtype)&&known(m.args?.[0]));
+  const disputes=bpDisputes(s).filter(d=>known(d.origin)&&known(d.against)&&(d.status==='open'||Number.isInteger(d.closed)&&at>=d.closed&&at-d.closed<=4));
+  const arrangements=bpActiveMentors(s,at).map(m=>({kind:'mentoring',a:m.mentor,b:m.pupil,end:m.end}));
+  const pairs=[];
+  for(let i=0;i<roster.length;i++)for(let j=i+1;j<roster.length;j++){
+   const a=roster[i].id,b=roster[j].id;
+   if(!bpKey(a,b))continue;
+   const p=bpOwn(s?.bonds?.pairs,pairKey(a,b)),n=p?.score||0,work=bpPlanningAdvice(s,a,b,roster[i].short,roster[j].short);
+   if(bpTravelApart(s,a,b,at))arrangements.push({kind:'travel',a,b,end:s.backstagePolitics.travelApart[pairKey(a,b)].end});
+   // Qualitative assessment only; no numeric private axes or invented alliances.
+   const regard=label(n)||(n>=15?'Getting on':n<=-15?'Some friction':null);
+   if(regard||work)pairs.push({a,b,regard,work:work?.text||null,reason:p?.history?.[0]?.text||null});
+  }
+  const circles=bpCircles(s).map(c=>c.members.slice());
+  const support=roster.flatMap(w=>{const supporters=bpInfluence(s,w.id)?.supporters||[];return supporters.length>=2?[{id:w.id,peers:supporters.map(p=>p.id)}]:[];});
+  const retention=roster.flatMap(w=>{
+   const r=s?.backstagePolitics?.version===BP_VERSION?bpOwn(s.backstagePolitics.retention,w.id):null;
+   return bpRetentionInterest(s,w.id,at)?[{id:w.id,status:'Listening to outside offers',end:r.until}]:[];
+  });
+  const reports=(s?.inbox||[]).filter(m=>m.kind==='info'&&m.subject==='A private grievance is getting around'&&Number.isInteger(m.season)&&Number.isInteger(m.week)&&at-((m.season-1)*16+m.week)>=0&&at-((m.season-1)*16+m.week)<4).slice(0,3).map(m=>({id:m.id,subject:m.subject,at:(m.season-1)*16+m.week}));
+  return {messages:messages.map(m=>({id:m.id,subject:m.subject,from:m.from})),disputes,arrangements,pairs,circles,support,retention,reports};
+ }
  // Directional data is collected only for recognised, sourced events.
- root.OfficeBackstagePolitics=Object.freeze({VERSION:BP_VERSION,AXES:BP_AXES,key:bpKey,read:bpRead,migrate:bpMigrate,planningAdvice:bpPlanningAdvice,disposition:bpDisposition,complaint:bpComplaint,circles:bpCircles,circleAdvice:bpCircleAdvice,influence:bpInfluence,mediator:bpMediator,mentors:bpActiveMentors,mentorTraining:bpMentorTraining,pruneMentors:bpPruneMentors,fairness:bpFairness,fairAdvice:bpFairAdvice,gossipKnown:bpGossipKnown,disputes:bpDisputes,disputeExchange:bpDisputeExchange,travelApart:bpTravelApart,workingRelationship:bpWorkingRelationship,tagTurnCaution:bpTagTurnCaution,retentionInterest:bpRetentionInterest,circuitPolitics:bpCircuitPolitics,aiPressure:bpAIPressure});
+ root.OfficeBackstagePolitics=Object.freeze({VERSION:BP_VERSION,AXES:BP_AXES,key:bpKey,read:bpRead,migrate:bpMigrate,planningAdvice:bpPlanningAdvice,disposition:bpDisposition,complaint:bpComplaint,circles:bpCircles,circleAdvice:bpCircleAdvice,influence:bpInfluence,mediator:bpMediator,mentors:bpActiveMentors,mentorTraining:bpMentorTraining,pruneMentors:bpPruneMentors,fairness:bpFairness,fairAdvice:bpFairAdvice,gossipKnown:bpGossipKnown,disputes:bpDisputes,disputeExchange:bpDisputeExchange,travelApart:bpTravelApart,workingRelationship:bpWorkingRelationship,tagTurnCaution:bpTagTurnCaution,retentionInterest:bpRetentionInterest,circuitPolitics:bpCircuitPolitics,aiPressure:bpAIPressure,lockerBrief:bpLockerBrief});
 
  root.OfficeBonds={state,get,score,label,shift,list,pairKey};
 })(typeof window!=='undefined'?window:globalThis);
