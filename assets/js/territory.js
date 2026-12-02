@@ -312,7 +312,10 @@ function evolve(){const s=G.S,t=ensure();if(!s||!t)return;
   else reports.push(line||p.name+': '+winner.name+' defeated '+loser.name+'.');
  }
  root.OfficeTagCircuit?.settle(s,week,plan?.tags||[],reports);
- if(s.worldV4?.version===4)root.OfficeWorldV4.evolve(s,t,week,reports);
+ if(s.worldV4?.version===4){
+  root.OfficeBackstagePolitics?.circuitPolitics(s,t,week);
+  root.OfficeWorldV4.evolve(s,t,week,reports);
+ }
  else if(week%5===0){
   const team=t.teams.filter(x=>x.roster.length<5).sort((a,b)=>a.roster.length-b.roster.length||b.rep-a.rep)[0];
   if(team){
