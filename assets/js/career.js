@@ -615,6 +615,58 @@ function personnel(s,id){
  function hallOfFame(s){
   return JSON.parse(JSON.stringify(Object.values(s?.hallOfFame?.inductees||{}))).sort((a,b)=>b.inductedWeek-a.inductedWeek||a.name.localeCompare(b.name)||a.id.localeCompare(b.id));
  }
+ // CH7: records are derived from the permanent ledgers, not cached rankings.
+ // Retired wrestlers remain eligible; ties are preserved. Never combine legacy
+ // counters with confirmed results, or infer the missing promotion/format cross-tab.
+ function allTimeRecords(s,{pid=null,div=null}={}){
+  const matchRows=[],titleRows={},reigns=[],awardRows={};
+  const name=id=>D.findWrestler(id)?.name||id;
+  const inDivision=id=>!div||div==='tags'||D.divisionOf(id)===div;
+  const entry=(id,value,detail={})=>({id,name:name(id),members:[id],value,...detail});
+  const board=(key,label,rows,format='number')=>{
+   const eligible=rows.filter(x=>Number.isFinite(x.value)&&x.value>0);
+   const best=eligible.reduce((max,x)=>Math.max(max,x.value),0);
+   return {key,label,format,holders:eligible.filter(x=>x.value===best).sort((a,b)=>a.name.localeCompare(b.name)||a.id.localeCompare(b.id))};
+  };
+  for(const [id,row] of Object.entries(s.careerLedger?.workers||{})){
+   if(!inDivision(id))continue;
+   const totals=div==='tags'?(pid?null:row.formats?.tag):pid?row.promotions?.[pid]:row;
+   if(totals?.matches>0)matchRows.push({id,...totals});
+  }
+  for(const line of Object.values(s.titleHistory?.belts||{})){
+   if(pid&&line.pid!==pid||div&&line.div!==div)continue;
+   for(const reign of line.reigns){
+    const earned=['match','tournament final'].includes(reign.wonBy);
+    for(const id of reign.members){
+     const row=titleRows[id]??={wins:0,defences:0};
+     row.wins+=earned?1:0;row.defences+=reign.defenceWins||0;
+    }
+    // A partial reign may have begun before tracking. Do not award a length
+    // record from an uncertain start or a fabricated end.
+    if(!reign.partial&&reign.endedBy!=='history gap'&&reign.endedBy!=='earlier history incomplete'){
+     const weeks=Math.max(0,(reign.end??careerWeek(s))-reign.start);
+     reigns.push({id:line.pid+':'+line.div+':'+reign.start+':'+reign.holder,name:reign.name,members:reign.members.slice(),value:weeks,pid:line.pid,div:line.div,start:reign.start,end:reign.end});
+    }
+   }
+  }
+  if(!pid&&div!=='tags')for(const edition of s.annualAwards?.archive||[]){
+   if(!edition.complete)continue;
+   for(const winner of edition.winners)if(winner.kind==='wrestler')for(const id of winner.ids)if(inDivision(id))awardRows[id]=(awardRows[id]||0)+1;
+  }
+  const metrics=[];
+  if(!(pid&&div==='tags')){
+   metrics.push(board('matches','Most recorded matches',matchRows.map(r=>entry(r.id,r.matches))),
+    board('wins','Most recorded wins',matchRows.map(r=>entry(r.id,r.wins))),
+    board('fourPlus','Most four-star or better matches',matchRows.map(r=>entry(r.id,r.fourPlus))),
+    board('average','Highest average rating (10+ matches)',matchRows.filter(r=>r.matches>=10).map(r=>entry(r.id,Math.round(100*r.starSum/r.matches)/100,{matches:r.matches})),'rating'),
+    board('best','Highest match rating',matchRows.map(r=>entry(r.id,r.best)),'rating'));
+  }
+  metrics.push(board('titles','Most earned title wins',Object.entries(titleRows).map(([id,r])=>entry(id,r.wins))),
+   board('defences','Most successful title defences',Object.entries(titleRows).map(([id,r])=>entry(id,r.defences))),
+   board('reign','Longest confirmed reign',reigns,'weeks'));
+  if(!pid&&div!=='tags')metrics.push(board('awards','Most Wrestler of the Year awards',Object.entries(awardRows).map(([id,n])=>entry(id,n))));
+  return {pid,div,matchFrom:s.careerLedger?.fromWeek??null,titleFrom:s.titleHistory?.fromWeek??null,awardsFrom:s.annualAwards?.fromWeek??null,metrics};
+ }
  function emptyCareerTotals(){return {matches:0,wins:0,losses:0,noContests:0,starSum:0,best:0,fourPlus:0};}
  function prepareCareerLedger(s){
   if(s.careerLedger?.v===1)return s.careerLedger;
@@ -1908,5 +1960,5 @@ function applyRegisteredResult(c,fin){
  if(missing.length)throw new Error('Incomplete match settlement pipeline: '+missing.join(', '));
  return resultPipeline.apply(this,arguments);
 }
-root.OfficeGame={get S(){return S},set S(x){S=hydrate(x)},prepareCareerStatuses,reviewCareerStatuses,statusLabel,prepareCareerLedger,careerRecord,recordCareerBout,prepareTitleHistory,recordTitleHistory,titleLineage,wrestlerReigns,prepareCareerMilestones,addCareerMilestone,careerMilestones,prepareCareerTimeline,recordOwnershipSpell,wrestlerTimeline,prepareAnnualAwards,settleAnnualAwards,annualAwards,AWARD_NAMES,prepareHallOfFame,reviewHallOfFame,hallOfFame,HALL_CRITERIA,rand,matchPreparation,defaultPlan,isTag,isTagOffer,participantsOf,sideMembers,msg,fresh,normaliseIdentity,suggestIdentity,IDENTITY_ARCHIVE,setIdentity,load,save,saveStatus,atomicSettlement,reportError,systemErrors,resultRecorded,importCareer,recoverNight,hasSave,wipe,sign,signingForecast,release,setTraining,setIntensity,setSession,sessionOptions,sessionTip,trainingForecast,trainingAdvice,trainingReview,rehearsed,micLevel,MIC_STYLES,SESSION_CAP,startProgram,cancelProgram,COACHES,hireCoach,fireCoach,coachWage,checkIn,INTENSITY,trainingCost,trainingBill,monthStatus,circuitStatus,CIRCUIT_TARGETS,meeting,talkMove,makeOffers,purse,book,unbook,applyResult:applyRegisteredResult,registerResultStage,resultStageOrder,answer,pending,endWeek,goalList,W,F,P,feud,leave,available,availableAt,bookingConflict,reconcileOwnership,inCamp,booked,bookedAt,wages,OVERHEAD,money,projected,overhead,abs,eligible,clamp,ageRoster,retireChance,scoutBand,scoutWatch,personalRecord,personnel,updatePersonnel,matchFatigue,trainingWeekPlan,ageWorker,opponentReady,offerCandidates,officeBrief};
+root.OfficeGame={get S(){return S},set S(x){S=hydrate(x)},prepareCareerStatuses,reviewCareerStatuses,statusLabel,prepareCareerLedger,careerRecord,recordCareerBout,prepareTitleHistory,recordTitleHistory,titleLineage,wrestlerReigns,prepareCareerMilestones,addCareerMilestone,careerMilestones,prepareCareerTimeline,recordOwnershipSpell,wrestlerTimeline,prepareAnnualAwards,settleAnnualAwards,annualAwards,AWARD_NAMES,prepareHallOfFame,reviewHallOfFame,hallOfFame,HALL_CRITERIA,allTimeRecords,rand,matchPreparation,defaultPlan,isTag,isTagOffer,participantsOf,sideMembers,msg,fresh,normaliseIdentity,suggestIdentity,IDENTITY_ARCHIVE,setIdentity,load,save,saveStatus,atomicSettlement,reportError,systemErrors,resultRecorded,importCareer,recoverNight,hasSave,wipe,sign,signingForecast,release,setTraining,setIntensity,setSession,sessionOptions,sessionTip,trainingForecast,trainingAdvice,trainingReview,rehearsed,micLevel,MIC_STYLES,SESSION_CAP,startProgram,cancelProgram,COACHES,hireCoach,fireCoach,coachWage,checkIn,INTENSITY,trainingCost,trainingBill,monthStatus,circuitStatus,CIRCUIT_TARGETS,meeting,talkMove,makeOffers,purse,book,unbook,applyResult:applyRegisteredResult,registerResultStage,resultStageOrder,answer,pending,endWeek,goalList,W,F,P,feud,leave,available,availableAt,bookingConflict,reconcileOwnership,inCamp,booked,bookedAt,wages,OVERHEAD,money,projected,overhead,abs,eligible,clamp,ageRoster,retireChance,scoutBand,scoutWatch,personalRecord,personnel,updatePersonnel,matchFatigue,trainingWeekPlan,ageWorker,opponentReady,offerCandidates,officeBrief};
 })(typeof window!=='undefined'?window:globalThis);
