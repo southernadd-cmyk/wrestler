@@ -1,0 +1,11 @@
+# BP4 — Informal influence and locker-room leadership
+
+A wrestler can earn influence through the trust and professional respect of actual colleagues. `influence(save,id)` derives incoming supporters with at least two evidence references, trust >=60, respect >=8, resentment <25 and jealousy <30. No title, heat bonus, age shortcut or saved leadership class. Influence disappears when someone leaves the current roster, while historical relationships remain intact. BP2 supplies contextual willingness to mediate; personality is not sufficient without the relevant relationships.
+
+An existing stablemate grievance may offer a fourth choice, **Ask [wrestler] to mediate**. The third party must be on the current roster, trusted by both disputants, willing to mediate with each (fuzzy score >=60), and not exhausted (fatigue <80). Select by the weaker incoming connection plus willingness; ties are stable by ID. The option is private and free; it does not promise friendship or force allies to take sides. Revalidate the exact named mediator and dispute when the player chooses. If no longer eligible, leave the existing decision open for another response. If the dispute is already resolved or its participants have left, close without effects.
+
+A successful truce improves the existing bond by 24, reduces each side's resentment by 8 (bounded), resolves the existing grudge and saves through the ordinary decision path. No additional morale, cash, heat, skill, trust or match rating awards; no extra incident or RNG draw. Replay protection is the existing answered decision plus event source ledger. This is a narrow consequential integration, not a full dispute engine (BP8).
+
+Thresholds are provisional and intentionally conservative. The existing career audit now captures mediator offers and selections. `node tools/backstage-politics-influence-audit.cjs` compares four fixed seeds, 48 weeks each, with only the BP4 option disabled versus enabled. The baseline is the immediately preceding behaviour, not a replay of the original BP0 commit; sampled match results and cash injection remain limitations. Run the comparison before merging BP4, record its actual output, and do not infer live-match balance from sampled results.
+
+Focused regression: `node tests/backstage-politics-bp4.test.cjs`. No CI workflow added.

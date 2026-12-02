@@ -187,10 +187,12 @@
    if(n<=-25&&!b.grudges[a.id]&&(a.ego||0)>=(v.ego||0)){
     b.grudges[a.id]={against:v.id,due:now+2,resolved:false};
     const circleAdvice=bpCircleAdvice(s,a.id,v.id);
+    const mediator=bpMediator(s,a.id,v.id);
     return {from:a.name,subject:a.short+' and '+v.short+' need sorting out',kind:'decision',dtype:'bond_grudge',args:[a.id,v.id],
-     body:[bpComplaint(s,a,v,now)?.text||'“I’m not sharing a dressing room with '+v.short+' again. Ask anyone why.”','Road agent: '+(get(a.id,v.id)?.history[0]?.text||'They have history.')+' Leave it and it will come out somewhere you don’t want it.',...(circleAdvice?['Road agent: '+circleAdvice]:[])],
+     body:[bpComplaint(s,a,v,now)?.text||'“I’m not sharing a dressing room with '+v.short+' again. Ask anyone why.”','Road agent: '+(get(a.id,v.id)?.history[0]?.text||'They have history.')+' Leave it and it will come out somewhere you don’t want it.',...(circleAdvice?['Road agent: '+circleAdvice]:[]),...(mediator?['Road agent: '+mediator.name+' has earned the trust of both of them. Might be worth asking for a quiet word.']:[])],
      options:[{id:'sit',label:'Sit them down together',hint:'Clears the air if they are professionals. Makes it worse if they are not.'},
       {id:'bonus',label:'Give '+a.short+' £60 and a word',hint:'£60. Buys calm, not friendship.'},
+      ...(mediator?[{id:'mediate:'+mediator.id,label:'Ask '+mediator.name+' to mediate',hint:'Free. A trusted colleague can help them reach a truce, not force a friendship.'}]:[]),
       {id:'leave',label:'Let them sort it out',hint:'Free. It may come out in a car park, or in a leak to the other side.'}]};
    }
   }
@@ -247,7 +249,18 @@
   if(!a||!c)text='That has sorted itself out.';
   else if(m.dtype==='bond_grudge'){
    const g=b.grudges[aid];
-   if(opt==='sit'){const pro=((a.pro||60)+(c.pro||60))/2;
+   if(opt.startsWith('mediate:')){
+    const id=opt.slice(8),active=s.roster.some(w=>w.id===aid)&&s.roster.some(w=>w.id===bid);
+    if(!active||!g||g.against!==bid||g.resolved){text='That dispute is no longer active. No one needs to step in.';}
+    else{
+     const mediator=bpMediator(s,aid,bid,id);
+     if(!mediator)return 'That colleague is no longer in a position to mediate. Choose another response.';
+     shift(aid,bid,24,'mediated','Agreed a truce after '+mediator.name+' heard both sides.','mediate:'+mid);
+     g.resolved=true;
+     text=mediator.name+' heard both sides in private. They agreed to leave the row there for now. No money changed hands, and nobody was asked to pick a side.';
+    }
+   }
+   else if(opt==='sit'){const pro=((a.pro||60)+(c.pro||60))/2;
     if(pro>=72){shift(aid,bid,30,'cleared','Sat down together and cleared the air.','sit:'+mid);if(g)g.resolved=true;text='It took an hour and a pot of tea. They shook hands. '+a.short+' even laughed.';}
     else{shift(aid,bid,-10,'row','A sit-down that turned into a row.','sit:'+mid);text='It was loud. The caretaker came in to see what was going on. It is worse now.';}}
    else if(opt==='bonus'){if(s.cash<60)return 'You need £60 for that. Choose another response.';
@@ -351,6 +364,7 @@
    case 'training':return both({affinity:4,respect:2});
    case 'vouched':return forward({affinity:3,respect:2});
    case 'cleared':return both({resentment:-10,affinity:3});
+   case 'mediated':return both({resentment:-8});
    case 'calmed':case 'cooled':return forward({resentment:-5});
    case 'row':return both({resentment:4,affinity:-2});
    case 'support':case 'mouthpiece':return forward({trust:4,affinity:2});
@@ -526,9 +540,42 @@
   if(bFriends.length)parts.push(names.get(b)+' is close to '+bFriends.map(id=>names.get(id)).join(', ')+'.');
   return parts.length?parts.join(' ')+' That doesn’t mean their friends agree with them.':null;
  }
- // Legacy callers still settle the same scores, outcomes and inbox choices.
+ // BP4: informal influence is earned from incoming relationships, not
+ // card position, age, heat, friendship alone or a saved leadership title.
+ function bpInfluence(s,id){
+  if(s?.backstagePolitics?.version!==BP_VERSION||!Array.isArray(s.roster))return null;
+  const worker=s.roster.find(w=>w?.id===id);if(!worker)return null;
+  const peers=s.roster.filter(w=>bpKey(w?.id,id)).map(w=>w.id).sort();
+  const supporters=[];
+  for(const peer of new Set(peers)){
+   const r=bpRead(s,peer,id);
+   if(r.evidence.length>=2&&r.trust>=60&&r.respect>=8&&r.resentment<25&&r.jealousy<30)
+    supporters.push({id:peer,confidence:Math.round((r.trust+Math.min(100,50+r.respect))/2)});
+  }
+  const disposition=bpDisposition(s,worker);
+  return {id, supporters,leadership:disposition?.scores.leadership??null,mediation:disposition?.scores.mediation??null};
+ }
+ function bpMediator(s,a,b,only=null){
+  if(!bpKey(a,b)||!Array.isArray(s?.roster)||!s.roster.some(w=>w?.id===a)||!s.roster.some(w=>w?.id===b))return null;
+  const choices=[];
+  for(const w of s.roster){
+   if(!bpId(w?.id)||w.id===a||w.id===b||(only!=null&&w.id!==only)||(w.fatigue??0)>=80)continue;
+   const influence=bpInfluence(s,w.id);
+   const x=influence?.supporters.find(v=>v.id===a),y=influence?.supporters.find(v=>v.id===b);
+   if(!x||!y)continue;
+   const da=bpDisposition(s,w,a)?.scores.mediation,db=bpDisposition(s,w,b)?.scores.mediation;
+   if(!Number.isFinite(da)||!Number.isFinite(db)||Math.min(da,db)<60)continue;
+   // The weaker of the two relationships matters more than popularity.
+   choices.push({id:w.id,name:w.short||w.name||w.id,weight:Math.min(x.confidence,y.confidence)+Math.min(da,db)/4});
+  }
+  choices.sort((x,y)=>y.weight-x.weight||(x.id<y.id?-1:x.id>y.id?1:0));
+  return choices[0]||null;
+ }
+ // Existing consumers retain their legacy numerical rules except the
+ // explicitly selected and validated BP4 mediation choice.
+
  // Directional data is collected only for recognised, sourced events.
- root.OfficeBackstagePolitics=Object.freeze({VERSION:BP_VERSION,AXES:BP_AXES,key:bpKey,read:bpRead,migrate:bpMigrate,planningAdvice:bpPlanningAdvice,disposition:bpDisposition,complaint:bpComplaint,circles:bpCircles,circleAdvice:bpCircleAdvice});
+ root.OfficeBackstagePolitics=Object.freeze({VERSION:BP_VERSION,AXES:BP_AXES,key:bpKey,read:bpRead,migrate:bpMigrate,planningAdvice:bpPlanningAdvice,disposition:bpDisposition,complaint:bpComplaint,circles:bpCircles,circleAdvice:bpCircleAdvice,influence:bpInfluence,mediator:bpMediator});
 
  root.OfficeBonds={state,get,score,label,shift,list,pairKey};
 })(typeof window!=='undefined'?window:globalThis);
