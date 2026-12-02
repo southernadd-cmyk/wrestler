@@ -840,6 +840,39 @@ async function laptopLayoutAudit(browser,name,viewport){
  }finally{await context.close()}
 }
 
+// Run this populated-screen journey even in the existing focused layout mode.
+async function lockerRoomAudit(browser,name,viewport){
+ const context=await browser.newContext({viewport});
+ const page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
+ try{
+  await page.goto(URL,{waitUntil:'domcontentloaded'});
+  await page.locator('[data-title="new"]').click();
+  await page.locator('#modal [data-dlg="identity-save"]').click();
+  await page.locator('#app').waitFor({state:'visible'});
+  await page.evaluate(()=>{
+   const G=window.OfficeGame,B=window.OfficeBonds,s=G.S; s.cash=99999;
+   if(G.sign('rex'))throw Error('Locker room fixture sign failed');
+   const other=s.free.find(w=>w.id!=='rex');if(!other||G.sign(other.id))throw Error('Locker room fixture second sign failed');
+   const [a,b]=s.roster;B.shift(a.id,b.id,60,'test','Worked together on the road.','bp-review:friend');
+   s.bonds.trainingPairs=[B.pairKey(a.id,b.id)];
+   G.msg({kind:'decision',dtype:'bond_friends',args:[a.id,b.id],from:a.name,subject:'Training discussion',body:['Discuss the current arrangement.'],options:[{id:'no',label:'Keep existing arrangement',hint:'No change'}]});
+   G.msg({kind:'info',from:'Your road agent',subject:'A private grievance is getting around',body:['This is an unverified account.']});
+   G.save();window.OfficeUI.go('locker');
+  });
+  assert.match(await page.locator('#view').innerText(),/Joint training/);
+  assert.match(await page.locator('#view').innerText(),/rumours are not facts/);
+  const overflow=await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth);
+  assert.ok(overflow<=2,name+': populated Locker room overflows viewport');
+  await page.getByRole('button',{name:'Read decision: Training discussion',exact:true}).click();
+  assert.match(await page.locator('#view .letter h2').innerText(),/Training discussion/);
+  await page.evaluate(()=>window.OfficeUI.go('locker'));
+  await page.getByRole('button',{name:'Read report: A private grievance is getting around',exact:true}).click();
+  assert.match(await page.locator('#view .letter h2').innerText(),/A private grievance is getting around/);
+  assert.deepEqual(errors,[],name+': locker room script errors');
+  console.log('PASS populated locker room '+name+': joint training, decision and rumour navigation');
+ }finally{await context.close();}
+}
+
 (async()=>{
  const browser=await chromium.launch({headless:true,args:['--no-sandbox']});
  try{
@@ -847,6 +880,8 @@ async function laptopLayoutAudit(browser,name,viewport){
   await laptopLayoutAudit(browser,'laptop-1024',{width:1024,height:768});
   await laptopLayoutAudit(browser,'desktop-wide',{width:1920,height:1080});
   await laptopLayoutAudit(browser,'phone',{width:390,height:844});
+  await lockerRoomAudit(browser,'locker-desktop',{width:1024,height:768});
+  await lockerRoomAudit(browser,'locker-phone',{width:390,height:844});
   if(process.env.OFFICE_LAYOUT_ONLY==='1')return;
   await journey(browser,'desktop',{width:1280,height:720});
   await journey(browser,'phone',{width:390,height:844});

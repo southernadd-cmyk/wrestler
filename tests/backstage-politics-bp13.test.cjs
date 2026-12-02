@@ -18,4 +18,13 @@ assert.equal(brief.pairs.length,1);assert.ok(brief.pairs[0].reason.includes('Rec
 assert.ok(brief.reports.some(m=>m.id==='bp13-rumour'));assert.ok(!JSON.stringify(brief).includes('PRIVATE HOLDER GRAPH'));
 assert.ok(!Object.hasOwn(brief.pairs[0],'score'));assert.ok(!Object.hasOwn(brief.pairs[0],'trust'));
 assert.equal(P.lockerBrief({...s,roster:[a]},at).disputes.length,0);
+// Existing agreements must appear accurately without reviving departed pairs.
+B.shift(a.id,b.id,100,'test','Reconciled','bp13:training');
+s.bonds.trainingPairs=[B.pairKey(a.id,b.id),B.pairKey(a.id,b.id),'unknown|rex'];
+const saved=JSON.stringify(s);
+assert.equal(P.lockerBrief(s,at).arrangements.filter(x=>x.kind==='joint_training').length,1);
+assert.equal(JSON.stringify(s),saved);
+b.injury=1;assert.ok(P.lockerBrief(s,at).arrangements.find(x=>x.kind==='joint_training').paused);b.injury=0;
+assert.equal(P.lockerBrief({...s,roster:[a]},at).arrangements.length,0);
+assert.ok(!P.lockerBrief({...s,roster:[a]},at).messages.some(m=>m.id==='bp13-pending'));
 console.log('PASS BP13: actionable brief, read-only projection, qualitative assessment and private gossip isolation');
