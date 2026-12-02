@@ -292,6 +292,25 @@ assert.ok(h,'the fixture must be a genuinely settled career result');
  assert.ok(pages[509].subpages[0].some(r=>r.text.includes('THEN AND NOW')));
  assert.equal(JSON.stringify(loaded),state,'archive browsing stays read-only');
  assert.equal(loaded.seed,fixture.seed);
+ // RF11: archive reads are held by default; remote and keys agree.
+ assert.ok(R.press('go',506,loaded));
+ assert.ok(R.screen(loaded).rows[24].text.includes('HOLD'));
+ assert.ok(R.view(loaded).includes('class="rf-archive-jumps"'));
+ assert.ok(R.key('End',loaded));
+ assert.equal(R.screen(loaded).sub,R.screen(loaded).subpages-1);
+ assert.ok(R.key('Home',loaded));
+ assert.equal(R.screen(loaded).sub,0);
+ for(const page of [104,105,503,504,506,507,508,509]){
+  for(const [i,key] of ['F1','F2','F3','F4'].entries()){
+   assert.ok(R.press('go',page,loaded));
+   const link=R.screen(loaded).rows[23].segments[i];
+   assert.equal(link.text.length,10,'Fastext uses ten cells per shortcut');
+   assert.ok(R.key(key,loaded));
+   assert.equal(R.screen(loaded).page,link.page,'keyboard matches displayed link');
+  }
+ }
+ assert.ok(R.key('Escape',loaded));
+ assert.equal(R.screen(loaded).page,100);
  const bounded=JSON.parse(snapshot);
  for(let i=2;i<=35;i++){
   bounded.season=Math.floor((i-1)/16)+1;bounded.week=(i-1)%16+1;
