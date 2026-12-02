@@ -531,9 +531,44 @@
    .slice().sort((a,b)=>b.heat-a.heat||a.id.localeCompare(b.id));
   return {best,injuries,events,rumours,strategies,prospects,stories};
  }
+ // RF2: pure edition-scoped shortlist, based on settled public events.
+ // Retain a player result for one edition after the match week, then expire it.
+ function editorialDesk(s,desk=circuitDesk(s)){
+  const now=((s?.season||1)-1)*16+(s?.week||1),territory=s?.territory||{};
+  const events=[],seen=new Set();
+  const push=e=>{if(!seen.has(e.id)){seen.add(e.id);events.push(e);}};
+  const rating=n=>Number.isFinite(n)?Math.max(0,Math.min(5,n))*4:0;
+  const boutKey=(pid,a,b,at)=>[at,pid,...[a,b].sort()].join('|');
+  const player=recents(s).filter(h=>h.name&&h.foe&&Number.isInteger(h.season)&&Number.isInteger(h.week))
+   .map(h=>({h,at:(h.season-1)*16+h.week})).filter(x=>x.at>=now-1&&x.at<=now);
+  for(const {h,at} of player){
+   const after=h.after?.story;
+   const publicStory=after?.v===1&&after.cid===h.cid&&typeof after.text==='string';
+   push({id:'player:'+h.cid,kind:'player',at,h,score:rating(h.stars)+12+
+    (publicStory?14:0)+(['dq','nc'].includes(h.outcome)?10:0)+(h.title?8:0)-(now-at)*5});
+  }
+  const playerKeys=new Set(player.filter(x=>x.h.pid&&x.h.wid&&x.h.rid)
+   .map(({h,at})=>boutKey(h.pid,h.wid,h.rid,at)));
+  const current=territory.lastResults?.week===now?territory.lastResults.matches||[]:[];
+  for(const m of current){
+   if(!m?.pid||!m.a||!m.b||![m.a,m.b].includes(m.winner))continue;
+   const key=boutKey(m.pid,m.a,m.b,now);
+   if(playerKeys.has(key))continue;
+   push({id:'circuit:'+(m.id||key),kind:'circuit',at:now,m,score:rating(m.stars)+(m.title?8:0)});
+  }
+  for(const t of territory.titleLog||[]){
+   if(t?.week!==now||t.how!=='match'||!t.pid||!t.to)continue;
+   push({id:'title:'+now+':'+t.pid+':'+t.div+':'+t.to,kind:'title',at:now,t,score:48});
+  }
+  for(const x of desk.injuries){
+   push({id:'injury:'+now+':'+x.pid+':'+x.id,kind:'injury',at:now,x,score:25+Math.min(8,x.weeks)});
+  }
+  events.sort((a,b)=>b.score-a.score||b.at-a.at||hash(a.id+'|'+now)-hash(b.id+'|'+now)||a.id.localeCompare(b.id));
+  return {now,events,lead:events[0]||null,player:events.find(e=>e.kind==='player')?.h||null};
+ }
  function build(s){
   syncQuizWeek(s);
-  const h=latest(s),recent=recents(s),P={};
+  const recent=recents(s),P={};
   const identity=root.OfficeGame?.normaliseIdentity?.(s?.identity)||{manager:'The manager',stable:'Your stable'};
   // The blue header already shows an article title, so don't repeat it
   // as the first editorial line. This applies consistently to every page.
@@ -549,8 +584,9 @@
   const circuitTitles=s?.territory?.titles||{};
   const bookings=scheduled(s);
   const openingWeek=(s?.week||1)===1&&(s?.season||1)===1;
-  const desk=circuitDesk(s);
-  const circuitLead=desk.best&&(desk.best.stars>=(h?.stars||0)||!h||((h.season-1)*16+h.week)<((s.season-1)*16+s.week)-1);
+  const desk=circuitDesk(s),edition=editorialDesk(s,desk);
+  const h=edition.player,lead=edition.lead;
+  const circuitLead=lead?.kind==='circuit';
   // A source-grounded brief fills available room, never creates an orphan
   // second subpage. The article's repeated title is stripped by add().
   const addOpeningNote=(title,lines,heading,copy,colour='white')=>{
@@ -581,16 +617,28 @@
   ];
   add(100,'RINGFAX INDEX',a);
 
-  a=[item(h||circuitLead?'THE EDITORIAL LEAD':'WELCOME TO THE CIRCUIT','yellow'),item('')];
-  if(circuitLead){
-   const m=desk.best,loser=m.winner===m.a?m.b:m.a;
+  a=[item(lead?'THE EDITORIAL LEAD':openingWeek?'WELCOME TO THE CIRCUIT':'THE NEWS DESK','yellow'),item('')];
+  if(lead?.kind==='title'){
+   const t=lead.t;
+   paragraphs(a,'NEW CHAMPION','cyan');
+   paragraphs(a,wrestlerName(t.to)+' has claimed '+promotionName(t.pid)+' gold.');
+   paragraphs(a,'The challenger becomes the wrestler everyone wants to beat.','green');
+   a.push(item(''),item(' CIRCUIT NEWS: PAGE 102','cyan'));
+  }else if(lead?.kind==='injury'){
+   const x=lead.x;
+   paragraphs(a,'INJURY NEWS','cyan');
+   paragraphs(a,wrestlerName(x.id)+' was injured at '+promotionName(x.pid)+'.');
+   paragraphs(a,'Estimated absence: '+x.weeks+' week(s).','yellow');
+   a.push(item(''),item(' CIRCUIT NEWS: PAGE 102','cyan'));
+  }else if(circuitLead){
+   const m=lead.m,loser=m.winner===m.a?m.b:m.a;
    paragraphs(a,'THE CIRCUIT HAS ITS SAY','cyan');
    paragraphs(a,wrestlerName(m.winner)+' defeated '+wrestlerName(loser)+' at '+promotionName(m.pid)+'.');
    a.push(item(''));
-   paragraphs(a,'Rated '+m.stars.toFixed(2)+' stars'+(m.minutes?' over '+m.minutes+' minutes':'')+'. The next crowd will expect an answer.','green');
+   paragraphs(a,(Number.isFinite(m.stars)?'Rated '+m.stars.toFixed(2)+' stars'+(m.minutes?' over '+m.minutes+' minutes':'')+'. ':'')+'The next crowd will expect an answer.','green');
    a.push(item(''),item(' CIRCUIT NEWS: PAGE 102','cyan'));
   }else if(h){
-   paragraphs(a,'THE BELL HAS RUNG','cyan');
+   paragraphs(a,lead.at===edition.now?'THE BELL HAS RUNG':'LAST WEEK IN THE RING','cyan');
    paragraphs(a,h.name+' met '+h.foe+' at '+(h.promoter||promotionName(h.pid)||'the circuit')+'.');
    a.push(item(''));
    if(h.outcome==='dq'||h.outcome==='nc')
@@ -600,6 +648,10 @@
    else
     paragraphs(a,identity.stable+' has another performance to answer for. The argument about it has only begun.','green');
    a.push(item(''),item(' MORE COMMENT: 200 AND 201','cyan'));
+  }else if(!openingWeek){
+   paragraphs(a,'NO NEW VERIFIED HEADLINE','cyan');
+   paragraphs(a,'The desk is waiting for a confirmed result or development. No old result is being presented as fresh news.');
+   a.push(item(''),item(' CIRCUIT NEWS: PAGE 102','cyan'));
   }else{
    paragraphs(a,'FOUR PROMOTIONS. DIFFERENT TASTES.','cyan');
    paragraphs(a,'On one circuit, brawls and technical wrestling are chasing the same fans.');
@@ -648,7 +700,8 @@
    }
    a.push(item(' THIS WEEK IN THE RING','cyan'));
    if(verified.length){
-    const match=desk.best||verified[0],loser=match.winner===match.a?match.b:match.a;
+    const alternative=edition.events.find(e=>e.kind==='circuit'&&e.id!==lead?.id);
+    const match=alternative?.m||desk.best||verified[0],loser=match.winner===match.a?match.b:match.a;
     paragraphs(a,wrestlerName(match.winner)+' beat '+wrestlerName(loser)+(Number.isFinite(match.stars)?' ('+match.stars.toFixed(2)+' stars).':'.'));
    }else paragraphs(a,'No new verified circuit results. The next stories remain unwritten.');
    a.push(item(''));
@@ -722,8 +775,16 @@
   if(a.length>17)a=[...a.slice(0,15),item(''),item(' OPINION, NOT A CONTRACT','yellow')];
   add(103,'THE GRAPEVINE',a);
   a=[item('FROM THE ROAD','yellow'),item(' THE CIRCUIT HAS MANY FACES','cyan'),item('')];
+  const roadReports=edition.events.filter(e=>e.kind==='circuit'&&e.id!==lead?.id);
   const roadShows=[promos[0],promos.at(-1)].filter(Boolean);
-  for(const p of roadShows){
+  if(roadReports.length){
+   for(const e of roadReports.slice(0,2)){
+    const m=e.m,loser=m.winner===m.a?m.b:m.a;
+    paragraphs(a,promotionName(m.pid).toUpperCase(),'green');
+    paragraphs(a,wrestlerName(m.winner)+' defeated '+wrestlerName(loser)+'.');
+    a.push(item(''));
+   }
+  }else for(const p of roadShows){
    a.push(item(' '+p.venue.toUpperCase(),'green'));
    paragraphs(a,'At '+p.name+', expect '+p.desc.toLowerCase()+'.');
    a.push(item(''));
@@ -745,7 +806,7 @@
    const story=h.after?.story;
    paragraphs(a,story?.v===1&&story.cid===h.cid?story.text:'The record tells you who won. It cannot say what the audience remembers.','yellow');
   }else{
-   paragraphs(a,'NO BELL HAS RUNG YET','green');
+   paragraphs(a,openingWeek?'NO BELL HAS RUNG YET':'NO FRESH PLAYER MATCH','green');
    paragraphs(a,'Will the crowd remember the winner, the underdog or one moment that changes everything?');
    a.push(item(''));
    paragraphs(a,'The match record will keep the result. This page will report the reaction.','yellow');
@@ -1396,7 +1457,7 @@
    if(n>1){C.sub=(C.sub+1)%n;root.document.dispatchEvent(new root.Event('ringfax-page-rotated'));}
   },8000);
  }
- root.OfficeRingfax={build,circuitDesk,screen,view,fit,press,key,voices,quizInfo,
+ root.OfficeRingfax={build,circuitDesk,editorialDesk,screen,view,fit,press,key,voices,quizInfo,
   get quizQuestions(){return QUIZ_QUESTIONS.map(q=>({...q,a:q.a.slice()}));},
   reset:()=>{C.page=100;C.sub=0;C.entry='';C.hold=false;quizReset();}};
 })(typeof window!=='undefined'?window:globalThis);
