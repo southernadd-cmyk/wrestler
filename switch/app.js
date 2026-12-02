@@ -488,7 +488,7 @@ const rfKicker='RINGFAX · REGIONAL WRESTLING TELETEXT';
 function ringfaxHome(ret){
  screen('Ringfax — page 100','Season '+s().season+', week '+s().week+'. News, opinions and the weekly wrestling quiz. The career waits while you read.',[
   a('news','News and results',()=>ringfaxDirectory('News and results',[101,102,103,104,105,200,201],ret)),
-  a('features','Features and fan letters',()=>ringfaxDirectory('Features and fan letters',[300,301,302,500,501,502],ret)),
+  a('features','Features and fan letters',()=>ringfaxDirectory('Features and fan letters',[300,301,302,500,501,502,503,504],ret)),
   a('rankings','Championships and rankings',()=>ringfaxRankings(ret)),
   a('quiz','Weekly wrestling quiz',()=>ringfaxQuiz(ret)),a('pause','Pause / settings',()=>pause(()=>ringfaxHome(ret))),back(ret)],{kicker:rfKicker});
 }
