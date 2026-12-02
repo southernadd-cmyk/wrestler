@@ -1429,7 +1429,8 @@
   }
   return P;
  }
- const fast=[101,200,300,500];
+ const ARCHIVE_NAV=[506,507,508,509];
+ const archiveMode=page=>ARCHIVE_NAV.includes(page);
  // 4 x 4 pixel-cell letters, sized like a real teletext mosaic masthead.
  // Every row remains exactly forty character cells (no SVG or raster image).
  // A 5×7 ORIGINAL bitmap alphabet used for the Ringfax channel ident.
@@ -1499,14 +1500,25 @@
   {text:'300 WATCH ',page:300,colour:'yellow'},
   {text:'500 FANS  ',page:500,colour:'cyan'}
  ];
+ // RF11: the same context-sensitive Fastext strip drives touch and F1-F4.
+ const fastLink=(page,label,colour)=>({page,text:(page+' '+label).padEnd(10,' ').slice(0,10),colour});
+ function pageLinks(page,exists=true){
+  if(page===777)return quizFooter();
+  if(archiveMode(page))return [fastLink(100,'INDEX','red'),fastLink(506,'NEWS','green'),fastLink(507,'REVIEW','yellow'),fastLink(page===508?509:508,page===508?'HIST':'MAIL','cyan')];
+  if([503,504].includes(page))return [fastLink(100,'INDEX','red'),fastLink(503,'LEAGUE','green'),fastLink(504,'POLLS','yellow'),fastLink(500,'FANS','cyan')];
+  if([500,501,502].includes(page))return [fastext[0],fastLink(501,'MAIL','green'),fastLink(502,'DEBATE','yellow'),fastext[3]];
+  if([103,104,105].includes(page))return [fastLink(100,'INDEX','red'),fastLink(102,'NEWS','green'),fastLink(104,'ROAD','yellow'),fastLink(105,'RIVALS','cyan')];
+  if(!exists)return [fastLink(100,'INDEX','red'),fastext[0],fastext[2],fastext[3]];
+  return fastext;
+ }
  function clock(){
   const now=new Date();
   const digits=x=>String(x).padStart(2,'0');
   return digits(now.getHours())+':'+digits(now.getMinutes())+'/'+digits(now.getSeconds());
  }
  function pageCount(p){return p?.subpages?.length||Math.max(1,Math.ceil((p?.lines?.length||0)/17));}
- function screen(s){
-  const pages=build(s),p=pages[C.page]||null;
+ function screen(s,pages=build(s)){
+  const p=pages[C.page]||null;
   const full=p?.lines||[item('PAGE NOT FOUND','red'),item(''),item('ENTER A VALID PAGE NUMBER','yellow')];
   const chunks=p?.subpages?p.subpages.map(rows=>rows.slice()):[];
   if(!p?.subpages)for(let i=0;i<full.length;i+=17)chunks.push(full.slice(i,i+17));
@@ -1522,9 +1534,7 @@
   const pageInfo=chunks.length>1?'  '+(sub+1)+'/'+chunks.length:'';
   rows.push(item(' '+title.slice(0,35-pageInfo.length).padEnd(35-pageInfo.length,' ')+pageInfo,'white','blue'));
   for(let i=0;i<17;i++)rows.push(body[i]||item(''));
-  const links=C.page===777?quizFooter():[500,501,502].includes(C.page)?
-   [fastext[0],{text:'501 MAIL  ',page:501,colour:'green'},
-    {text:'502 DEBATE',page:502,colour:'yellow'},fastext[3]]:fastext;
+  const links=pageLinks(C.page,!!p);
   rows.push({...item(links.map(f=>f.text).join('')) ,segments:links});
   rows.push(item(chunks.length>1?
    'PAGE '+(C.entry||num).padEnd(3,' ')+' '+(C.hold?'HOLD':'AUTO')+'  < > SUBPAGES':
@@ -1546,17 +1556,17 @@
    if(!/^[0-9]$/.test(text(value)))return false;
    C.entry=(C.entry+value).slice(0,3);
    if(C.entry.length===3){const next=Number(C.entry);if(next===777&&C.page!==777)quizReset();
-    C.page=next;C.sub=0;C.entry='';C.hold=next===777;}
+    C.page=next;C.sub=0;C.entry='';C.hold=next===777||archiveMode(next);}
   }else if(action==='go'){
    const p=Number(value);if(!Number.isInteger(p)||p<0||p>999)return false;
    if(p===777&&C.page!==777)quizReset();
-   C.page=p;C.sub=0;C.entry='';C.hold=p===777;
+   C.page=p;C.sub=0;C.entry='';C.hold=p===777||archiveMode(p);
   }else if(action==='clear')C.entry='';
   else if(action==='backspace')C.entry=C.entry.slice(0,-1);
-  else if(action==='left'||action==='right'){
+  else if(['left','right','first','last'].includes(action)){
    const len=pageCount(pages[C.page]);
    if(len<2)return false;
-   C.sub=(C.sub+(action==='left'?-1:1)+len)%len;C.hold=true;
+   C.sub=action==='first'?0:action==='last'?len-1:(C.sub+(action==='left'?-1:1)+len)%len;C.hold=true;
   }else if(action==='hold'){
    if(pageCount(pages[C.page])<2||C.page===777)return false;
    C.hold=!C.hold;
@@ -1570,10 +1580,12 @@
   if(k==='ArrowRight')return press('right',null,s);
   if(k===' '||k==='Spacebar')return press('hold',null,s);
   if(k==='Backspace')return press('backspace',null,s);
-  if(k==='Escape'&&C.page===777)return press('go',100,s);
+  if(k==='Escape'&&C.page!==100)return press('go',100,s);
+  if(k==='Home'&&archiveMode(C.page))return press('first',null,s);
+  if(k==='End'&&archiveMode(C.page))return press('last',null,s);
   const i=['F1','F2','F3','F4'].indexOf(k);
-  if(i>=0){const link=C.page===777?quizFooter()[i]:null;
-   return link?press(link.action,link.value,s):press('go',[500,501,502].includes(C.page)?[101,501,502,500][i]:fast[i],s);
+  if(i>=0){const link=pageLinks(C.page,!!build(s||root.OfficeGame?.S)[C.page])[i];
+   return press(link.action||'go',link.value??link.page,s);
   }
   return false;
  }
@@ -1682,7 +1694,7 @@
 
  function view(s){
   const art=SECRET_ASCII_RAW[C.page]||null;
-  const v=screen(s),pages=build(s),favourites=[
+  const pages=build(s),v=screen(s,pages),favourites=[
    [100,'Index','Home'],[101,'Headline','Editorial'],[102,(s?.week||1)===1?'Outlook':'News','Scene reports'],
    [200,'After Bell','Reaction'],[300,'Watchlist','Editors picks'],[302,'Title Talk','Opinion'],
    [500,'Fanzone','Fan discussion'],[501,'Letters','Reader mail']
@@ -1777,7 +1789,7 @@
    '<span class="rf-edition">S'+(s?.season||1)+' W'+(s?.week||1)+' <span class="rf-edition-page">P'+v.page+'</span></span></header>'+
    '<div class="rf-mini-nav">'+
    '<button data-rf-action="go" data-rf-value="100" type="button">100 INDEX</button>'+
-   '<button data-rf-action="go" data-rf-value="200" type="button">200 RESULTS</button>'+
+   '<button data-rf-action="go" data-rf-value="200" type="button">200 AFTER BELL</button>'+
    '<button data-rf-action="go" data-rf-value="500" type="button">500 FANS</button></div>'+
    '<div id="rf-screen" class="rf-screen'+(C.page===777?' rf-quiz-screen':art?' rf-ascii-screen':'')+'" role="region" aria-label="Ringfax teletext page">'+
     (C.page===777?'<div class="rf-teletext-grid" aria-hidden="true">'+rows+'</div>'+quizHeader+quizPresentation():art?artPanel:rows)+'</div>'+
@@ -1796,13 +1808,14 @@
     '<button type="button" data-rf-action="left" aria-label="Previous Ringfax subpage">◀ PREV</button>'+
     '<span aria-label="Subpage '+(v.sub+1)+' of '+v.subpages+'">'+(v.sub+1)+' / '+v.subpages+'</span>'+
     '<button type="button" data-rf-action="right" aria-label="Next Ringfax subpage">NEXT ▶</button></div>'+
+    (archiveMode(v.page)?'<div class="rf-archive-jumps" role="group" aria-label="Jump within archive"><button type="button" data-rf-action="first" aria-label="First archive subpage">FIRST</button><button type="button" data-rf-action="last" aria-label="Last archive subpage">LAST</button></div>':'')+
     '<button type="button" class="rf-hold" data-rf-action="hold" aria-pressed="'+C.hold+'">'+
       (C.hold?'▶ RESUME AUTOMATIC PAGES':'Ⅱ HOLD THIS SUBPAGE')+'</button>':'')+
    '<details class="rf-keypad"><summary>TELETEXT NUMBER PAD <span aria-hidden="true">▾</span></summary>'+
    '<div class="rf-pad-grid">'+pads+'<button type="button" data-rf-action="clear">CLEAR</button></div></details>'+
    (refs?'<div class="rf-records">'+refs+'</div>':'')+
    '<p class="rf-help">Choose a page or enter three digits. F1–F4 open the coloured sections.'+
-   (v.subpages>1?' Arrow keys change subpages.':'')+'</p>'+
+   (v.subpages>1?' Arrow keys change subpages.':'')+(archiveMode(v.page)?' Home/End jump through the archive.':'')+' Escape returns to the index.</p>'+
    '<details class="rf-access"><summary>Read this page as plain text</summary><pre>'+escape(art?art.art:v.rows.map(r=>r.text.trimEnd()).join('\n'))+'</pre></details>'+
    '<p class="rf-disclaimer">Fan comments are fictional; match results come from your career.</p>'+
    '</aside>'+
