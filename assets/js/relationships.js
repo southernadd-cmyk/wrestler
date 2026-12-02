@@ -187,7 +187,7 @@
    if(n<=-25&&!b.grudges[a.id]&&(a.ego||0)>=(v.ego||0)){
     b.grudges[a.id]={against:v.id,due:now+2,resolved:false};
     return {from:a.name,subject:a.short+' and '+v.short+' need sorting out',kind:'decision',dtype:'bond_grudge',args:[a.id,v.id],
-     body:['“I’m not sharing a dressing room with '+v.short+' again. Ask anyone why.”','Road agent: '+(get(a.id,v.id)?.history[0]?.text||'They have history.')+' Leave it and it will come out somewhere you don’t want it.'],
+     body:[bpComplaint(s,a,v,now)?.text||'“I’m not sharing a dressing room with '+v.short+' again. Ask anyone why.”','Road agent: '+(get(a.id,v.id)?.history[0]?.text||'They have history.')+' Leave it and it will come out somewhere you don’t want it.'],
      options:[{id:'sit',label:'Sit them down together',hint:'Clears the air if they are professionals. Makes it worse if they are not.'},
       {id:'bonus',label:'Give '+a.short+' £60 and a word',hint:'£60. Buys calm, not friendship.'},
       {id:'leave',label:'Let them sort it out',hint:'Free. It may come out in a car park, or in a leak to the other side.'}]};
@@ -412,9 +412,71 @@
   if(tensions.length===2)return result('mutual-friction',nameA+' and '+nameB+' have had some friction. Keep the planning conversation specific to the match rather than assuming either will make trouble.');
   return null;
  }
+ // BP2 — contextual political dispositions. These are derived tendencies,
+ // not saved traits, role classes, predictions or hidden gameplay bonuses.
+ const BP_KERNEL=root.OfficePsychology;
+ const BP_CURVES={ego:[25,50,80],professionalism:[30,60,85],loyalty:[25,55,80],fatigue:[20,50,80],
+  experience:[15,45,75],pressure:[20,50,80],recognition:[15,50,85],mentoringGoal:[15,50,85],
+  resentment:[10,35,70],jealousy:[10,35,70],trust:[25,50,75],affinity:[25,50,75]};
+ const BP_OUTPUTS=['leadership','mediation','mentorship','solidarity','advocacy','opportunism','confrontation','discretion'];
+ const BP_RULES=[
+  ['leadership','professionalism.high',84,1],['leadership','experience.high',82,.8],['leadership','ego.high',70,.6],
+  ['leadership','professionalism.low',30,1],['leadership','experience.low',35,.8],
+  ['mediation','professionalism.high',90,1.4],['mediation','loyalty.high',78,.8],['mediation','ego.low',75,.7],
+  ['mediation','resentment.high',22,1.4],['mediation','professionalism.low',25,1],['mediation','fatigue.high',35,.7],
+  ['mentorship','experience.high',80,1],['mentorship','mentoringGoal.high',94,1.6],['mentorship','professionalism.high',75,.7],
+  ['mentorship','experience.low',20,1],['mentorship','ego.high',40,.6],['mentorship','pressure.high',35,.5],
+  ['solidarity','loyalty.high',90,1.4],['solidarity','affinity.high',83,1],['solidarity','trust.high',80,.8],
+  ['solidarity','loyalty.low',22,1.3],['solidarity','resentment.high',25,1],['solidarity','trust.low',25,.8],
+  ['advocacy','ego.high',82,1],['advocacy','recognition.high',88,1.2],['advocacy','pressure.high',85,1],
+  ['advocacy','pressure.low',34,.8],['advocacy','ego.low',32,.6],
+  ['opportunism','loyalty.low',83,1.2],['opportunism','pressure.high',76,.8],['opportunism','jealousy.high',88,1],
+  ['opportunism','loyalty.high',22,1.3],['opportunism','professionalism.high',30,.6],
+  ['confrontation','ego.high',76,.9],['confrontation','resentment.high',94,1.4],['confrontation','jealousy.high',82,.9],
+  ['confrontation','pressure.high',75,.8],['confrontation','professionalism.high',28,1],['confrontation','ego.low',25,.8],
+  ['confrontation','resentment.low',30,.8],
+  ['discretion','professionalism.high',85,1.2],['discretion','loyalty.high',76,.8],['discretion','ego.low',75,.7],
+  ['discretion','professionalism.low',35,1],['discretion','ego.high',38,.6],['discretion','resentment.high',37,.8]
+ ].map(([output,grade,value,weight],i)=>({id:'bp2-'+i,output,value,weight,when:[grade]}));
+ const BP_MODEL=BP_KERNEL?.createModel({curves:BP_CURVES,outputs:BP_OUTPUTS,rules:BP_RULES});
+ function bpDisposition(s,worker,targetId){
+  if(!BP_MODEL||!worker||!bpId(worker.id))return null;
+  const known=n=>Number.isFinite(n)?clamp(n,0,100):null;
+  const ambition=bpOwn(s?.ambitions?.w,worker.id);
+  const rel=targetId?bpRead(s,worker.id,targetId):null;
+  const experienced=rel?.evidence.length>0;
+  const age=worker.age;
+  // Age is an imperfect experience proxy; use no fabricated career length.
+  const values={ego:known(worker.ego),professionalism:known(worker.pro),loyalty:known(worker.loyal),fatigue:known(worker.fatigue),
+   experience:Number.isFinite(age)?known((age-18)*4):null,pressure:Number.isFinite(ambition?.sat)?known(100-ambition.sat):null,
+   recognition:typeof ambition?.kind==='string'?(['push','title','stage','respect'].includes(ambition.kind)?100:0):null,
+   mentoringGoal:typeof ambition?.kind==='string'?(ambition.kind==='mentor'?100:0):null,
+   resentment:experienced?rel.resentment:null,jealousy:experienced?rel.jealousy:null,trust:experienced?rel.trust:null,
+   affinity:experienced?known((rel.affinity+100)/2):null};
+  const result=BP_MODEL.evaluate(values);
+  return {values,scores:result.scores,fired:result.fired};
+ }
+ // Separate seeded selection: never consume the career PRNG or invent a
+ // grievance. Use only when an existing, eligible complaint has been chosen.
+ function bpHash(text){let h=2166136261;for(const ch of text){h^=ch.charCodeAt(0);h=Math.imul(h,16777619);}return (h>>>0)/4294967296;}
+ function bpComplaint(s,worker,target,at){
+  const d=bpDisposition(s,worker,target?.id);
+  if(!d||!target)return null;
+  const q=d.scores,score=k=>Number.isFinite(q[k])?q[k]:50;
+  const choices=[
+   ['direct',score('confrontation'), '“I need this sorted. I’m not pretending everything is fine with '+target.short+'.”'],
+   ['constructive',score('mediation'), '“We’ve got a problem, me and '+target.short+'. Can we sit down and sort it properly?”'],
+   ['private',score('discretion'), '“Can I have a private word about '+target.short+'? I don’t want to make a scene.”'],
+   ['assertive',score('advocacy'), '“I need you to listen to my side of this with '+target.short+'. Something needs to change.”']
+  ];
+  const weights=choices.map(c=>Math.pow(Math.max(1,c[1]-20),2));
+  let pick=bpHash([s?.careerSeed??s?.seed??0,at,worker.id,target.id,'bp2-grudge'].join('|'))*weights.reduce((a,b)=>a+b,0);
+  for(let i=0;i<choices.length;i++){pick-=weights[i];if(pick<0)return {style:choices[i][0],text:choices[i][2]};}
+  return {style:choices[3][0],text:choices[3][2]};
+ }
  // Legacy callers still settle the same scores, outcomes and inbox choices.
  // Directional data is collected only for recognised, sourced events.
- root.OfficeBackstagePolitics=Object.freeze({VERSION:BP_VERSION,AXES:BP_AXES,key:bpKey,read:bpRead,migrate:bpMigrate,planningAdvice:bpPlanningAdvice});
+ root.OfficeBackstagePolitics=Object.freeze({VERSION:BP_VERSION,AXES:BP_AXES,key:bpKey,read:bpRead,migrate:bpMigrate,planningAdvice:bpPlanningAdvice,disposition:bpDisposition,complaint:bpComplaint});
 
  root.OfficeBonds={state,get,score,label,shift,list,pairKey};
 })(typeof window!=='undefined'?window:globalThis);
