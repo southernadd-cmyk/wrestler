@@ -249,6 +249,36 @@ console.log('PASS CH5: evidence, eligibility, no-contest exclusion, duplicate re
 }
 console.log('PASS CH6: retirement, evidenced distinction, defence wins, idempotency, persistence and migration');
 
+// CH7: scoped record holders come from permanent evidence, with ties.
+{
+ const s=fresh(),pid='crown',otherPid='dock',id='rex',opponent='silas',div=D.divisionOf(id);
+ const bout=(key,p,a,b,stars,winner)=>G.recordCareerBout(s,{id:key,week:G.abs(),pid:p,a:[a],b:[b],stars,winner});
+ for(let i=0;i<10;i++)assert.ok(bout('records-'+i,pid,id,opponent,4,'a'));
+ assert.ok(bout('records-other',otherPid,'mara','lyra',5,'a'));
+ const get=(key,scope={})=>G.allTimeRecords(s,scope).metrics.find(x=>x.key===key).holders;
+ assert.equal(get('wins')[0].id,id);assert.equal(get('wins')[0].value,10);
+ assert.equal(get('matches').length,2,'both wrestlers share the appearance record');
+ assert.equal(get('best')[0].value,5);assert.equal(get('best',{pid})[0].value,4);
+ assert.equal(get('best',{div:D.divisionOf('mara')})[0].value,5);
+ assert.equal(get('average',{pid})[0].value,4);assert.equal(get('average',{pid:otherPid}).length,0);
+ assert.equal(get('wins',{pid,div})[0].id,id);
+ assert.equal(G.allTimeRecords(s,{pid,div:'tags'}).metrics.some(m=>m.key==='matches'),false);
+ const current=T.title(pid,div),after={holder:id,since:G.abs(),defences:0};
+ G.recordTitleHistory(s,pid,div,current,after,G.abs(),'match');
+ G.recordTitleHistory(s,pid,div,after,after,G.abs(),'match','win');
+ G.recordTitleHistory(s,pid,div,after,after,G.abs(),'match','retention');
+ s.week+=4;
+ assert.equal(get('titles',{pid,div})[0].id,id);
+ assert.equal(get('defences',{pid,div})[0].value,1);
+ assert.ok(get('reign',{pid,div}).some(x=>x.members.includes(id)&&x.value===4));
+ G.release(id);root.OfficeWorldV4.markRetired(s,G.personnel(s,id),G.abs());
+ assert.equal(get('wins')[0].id,id,'retirement does not erase records');
+ const snapshot=JSON.stringify(G.allTimeRecords(s));
+ s.history=[];G.save();G.load();
+ assert.equal(JSON.stringify(G.allTimeRecords(G.S)),snapshot);
+}
+console.log('PASS CH7: scoped records, tied holders, minimum samples, title evidence and retirement');
+
 // An explicitly announced two-out-of-three-falls programme payoff is signed
 // once, retains its stipulation across future bookings and adds five minutes.
 {
