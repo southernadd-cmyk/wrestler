@@ -318,7 +318,13 @@ function previewLifecycle(s,week){
  developPersonnel(copy,current,{preview:true});
  recoverPersonnel(copy,current);
  G.reviewCareerStatuses(copy,current);
- if(s.week===16){agePersonnel(copy,s.season,{preview:true});G.prepareCareerStatuses(copy);}
+ if(s.week===16)agePersonnel(copy,s.season,{preview:true});
+ // Recovery has already been applied to the copied personnel. Date the
+ // projection at the target show so opponentReady cannot subtract the
+ // same week again (notably for a tag partner still injured for one week).
+ copy.season=Math.floor((week-1)/16)+1;
+ copy.week=(week-1)%16+1;
+ if(s.week===16)G.prepareCareerStatuses(copy);
  return copy;
 }
 function ownership(s,id){return activeWorld(s)?.contracts[id]||null}
