@@ -789,7 +789,7 @@
    const roster=new Set(team.roster);
    const results=matches.filter(m=>roster.has(m.a)||roster.has(m.b));
    return {id:team.id,name:team.name,manager:team.manager,
-    wins:results.filter(m=>roster.has(m.winner)),losses:results.filter(m=>!roster.has(m.winner)),
+    wins:results.filter(m=>roster.has(m.winner)),losses:results.filter(m=>roster.has(m.winner===m.a?m.b:m.a)),
     roster:team.roster.slice()};
   });
   return {now,reports,rivals,focus:reports[(now-1)%Math.max(1,reports.length)]||null};
