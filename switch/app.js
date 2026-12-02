@@ -392,7 +392,7 @@ const SHORT_NOUNS=/^(Crowd|Rivalry|Feud heat|Feud|Production|Promoter|Mic|Morale
 function compactTag(t){
  if(SHORT_FIXED[t])return SHORT_FIXED[t];
  const w=arrowWords(t);
- return SHORT_NOUNS.test(w)||!/[▲▼]/.test(t)?w[0].toLowerCase()+w.slice(1):w;
+ return SHORT_NOUNS.test(w)||!/[▲▼]/.test(t)?noteCase(w):w;
 }
 function cap1(t){return t?t[0].toUpperCase()+t.slice(1):t;}
 // Risk first, then a category note, up to three effects, any warning and the fit. When the budget is
@@ -1119,6 +1119,9 @@ const FINISH_EXPLANATIONS={win_clean:'Your wrestler is expected to win fairly.',
 // Promo polish (Switch catch-up S6). The desktop shows an option's effects as columns and arrows;
 // the Switch reads them as named effects. Arrows become words so speech never says "triangle".
 const RISK_WORDS=['Safe','Steady','Risky','Very risky'];
+// A note read mid-sentence starts in lower case, unless it starts with a person ("Knox’s style",
+// "Mercer objects", "Dennis recommends"), whose name keeps its capital.
+function noteCase(t){t=String(t);return /^\S+[’']s\b|^\S+ (objects|recommends)$/.test(t)?t:t.charAt(0).toLowerCase()+t.slice(1);}
 function arrowWords(t){return String(t).replace(/▲ or ▼/g,' up or down').replace(/▲▲/g,' well up').replace(/▼▼/g,' well down').replace(/▲/g,' up').replace(/▼/g,' down').replace(/\s+/g,' ').trim();}
 function effectText(tags){
  const groups=[['Risk',t=>RISK_WORDS.includes(t),t=>t.toLowerCase()],
@@ -1134,7 +1137,7 @@ function effectText(tags){
  const labelled=rest.filter(t=>/^[A-Z][^:]*: /.test(t)&&!/[▲▼]/.test(t));rest=rest.filter(t=>!labelled.includes(t));
  const moved=rest.filter(t=>/[▲▼]/.test(t)),notes=rest.filter(t=>!/[▲▼]/.test(t));
  for(const t of moved){const m=arrowWords(t).match(/^(.*?) ((?:well )?(?:up or down|up|down))$/);out.push(m&&m[1]?m[1]+': '+m[2]+'.':arrowWords(t)+'.');}
- if(notes.length)out.push('Also: '+notes.map(t=>t[0].toLowerCase()+t.slice(1)).join(', ')+'.');
+ if(notes.length)out.push('Also: '+notes.map(noteCase).join(', ')+'.');
  out.push(...labelled.map(t=>t.replace(/\.$/,'')+'.'));
  return out.join(' ');
 }

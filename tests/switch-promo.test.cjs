@@ -14,7 +14,7 @@ function lift(name){
  return app.slice(at,i+1);
 }
 const consts=['RISK_WORDS','FINISH_EXPLANATIONS'].map(n=>app.match(new RegExp('^const '+n+'=.*$','m'))[0]);
-const names=['arrowWords','effectText','swingText','crowdTrace','segmentFilterable','segmentCategories','segmentList','finishExplanation'];
+const names=['noteCase','arrowWords','effectText','swingText','crowdTrace','segmentFilterable','segmentCategories','segmentList','finishExplanation'];
 const sw={};
 vm.runInNewContext(consts.join('\n')+'\n'+names.map(lift).join('\n')+'\n'+names.map(n=>'out.'+n+'='+n+';').join('\n'),{out:sw,Math,Set,String});
 const bad=/undefined|NaN|null|\[object|[▲▼]/;

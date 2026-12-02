@@ -16,7 +16,7 @@ function lift(name){
  return app.slice(at,i+1);
 }
 const line=n=>app.match(new RegExp('^const '+n+'=.*$','m'))[0];
-const names=['joinSpoken','arrowWords','effectText','wordCount','firstSentence','spokenChoice','compactTag','cap1','shortRead'];
+const names=['joinSpoken','noteCase','arrowWords','effectText','wordCount','firstSentence','spokenChoice','compactTag','cap1','shortRead'];
 const sw={};
 vm.runInNewContext([line('RISK_WORDS'),line('DESC_KEY'),line('SHORT_FIXED'),line('SHORT_NOUNS'),"let descMode='short';",...names.map(lift),...names.map(n=>'out.'+n+'='+n+';'),'out.CAP=SPOKEN_CAP;'].join('\n'),{out:sw,String,localStorage:{getItem:()=>null}});
 const CAP=sw.CAP,bad=/undefined|NaN|null|\[object|[▲▼]|\.\.|, \./;
@@ -59,6 +59,9 @@ assert.equal(sw.spokenChoice({label:'Broadcast picture: Off',hint:'A still pictu
 assert.equal(sw.shortRead('Count the minutes they can last',['Risky','Wins the crowd','Stokes the rivalry','Wrong for tonight ▼▼']),'Risky. Wins crowd, stokes rivalry. Very poor fit tonight.');
 assert.equal(sw.shortRead('Watching tape of Barr',['Intense','Crowd ▼','Production ▼','Risk: feud too cold']),'Intense. Crowd down, production down. Feud too cold.');
 assert.equal(sw.shortRead('Complain about the journey',['Very risky','Stokes the rivalry','Gaz ▼']),'Very risky. Stokes rivalry, Gaz down.');
+// Names keep their capital mid-sentence; ordinary notes do not.
+assert.equal(sw.effectText(['Moya’s style','More risk','Knox objects','Dennis recommends','Works the neck']),'Also: Moya’s style, more risk, Knox objects, Dennis recommends, works the neck.');
+assert.equal(sw.shortRead('Hit the ropes',['Small gain','Rain’s style']),'Rain’s style. Small gain.');
 // 4. Wiring: the scan speaks spokenChoice; Settings offers Short / Full; every decision screen has
 // Details and conversation (or the full text in its review menu) and stays at five choices.
 assert.match(app,/getLabel:x=>spokenChoice\(x\)/);
