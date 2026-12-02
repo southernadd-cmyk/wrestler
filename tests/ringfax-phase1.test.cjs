@@ -105,6 +105,40 @@ assert.ok(weekTwoNews[102].lines.some(row=>row.text.includes('PROMOTION BUZZ')),
  'buzz is covered editorially without reproducing numeric standings');
 assert.ok(weekTwoNews[102].lines.length<=17,'weekly edition fits one page');
 assert.equal(JSON.stringify(weekTwo),weekTwoBefore,'week two editorial cannot change state');
+// RF8: all venues get reports, with rotating editorial title coverage.
+{
+ const venues=root.OfficeData.PROMOS,divisions=root.OfficeData.DIVISION_ORDER;
+ const focused=new Set();
+ for(let week=1;week<=venues.length;week++){
+  const sample=JSON.parse(JSON.stringify(weekTwo));sample.week=week;
+  const before=JSON.stringify(sample),coverage=R.circuitCoverage(sample),pages=R.build(sample);
+  assert.equal(coverage.reports.length,venues.length);
+  focused.add(coverage.focus.pid);
+  assert.deepEqual(coverage.focus.titles.map(t=>t.div),Array.from(divisions));
+  for(const race of coverage.focus.titles)
+   assert.equal(race.holder,sample.territory.titles[coverage.focus.pid][race.div].holder);
+  assert.ok(pages[302].lines.some(l=>l.text.includes('WOMENS TITLE')));
+  assert.ok(pages[302].lines.some(l=>l.text.includes('MENS TITLE')));
+  assert.ok(pages[302].lines.length<=17);
+  assert.ok(pages[100].lines.some(l=>l.text.includes('105 RIVAL STABLES')));
+  assert.equal(pages[105].subpages.length,sample.territory.teams.length);
+  assert.ok(pages[105].subpages.every(rows=>rows.length<=17));
+  if(week>1){
+   assert.equal(pages[104].subpages.length,venues.length);
+   assert.ok(pages[104].subpages.every(rows=>rows.length<=17));
+   if(week!==2)assert.ok(coverage.reports.every(p=>!p.bouts.length),'old results do not leak into regional news');
+  }
+  assert.equal(JSON.stringify(sample),before);
+ }
+ assert.equal(focused.size,venues.length,'every promotion receives a title feature in the rotation');
+ const coverage=R.circuitCoverage(weekTwo);
+ assert.equal(coverage.reports.find(p=>p.pid==='dock').bouts[0].winner,challenger);
+ const fixture=JSON.parse(JSON.stringify(weekTwo));
+ fixture.territory.teams=[{id:'test-rival',name:'Test Rival',manager:'Test Manager',roster:[challenger,oldHolder]}];
+ const team=R.circuitCoverage(fixture).rivals[0];
+ assert.equal(team.wins.length,1);
+ assert.equal(team.losses.length,1);
+}
 const noReport=JSON.parse(JSON.stringify(weekTwo));
 delete noReport.territory.lastResults;
 noReport.territory.titleLog=[];
