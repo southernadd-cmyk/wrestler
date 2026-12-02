@@ -1504,7 +1504,7 @@
  const fastLink=(page,label,colour)=>({page,text:(page+' '+label).padEnd(10,' ').slice(0,10),colour});
  function pageLinks(page,exists=true){
   if(page===777)return quizFooter();
-  if(archiveMode(page))return [fastLink(100,'INDEX','red'),fastLink(506,'NEWS','green'),fastLink(507,'REVIEW','yellow'),fastLink(page===508?509:508,page===508?'HIST':'MAIL','cyan')];
+  if(archiveMode(page))return [fastLink(100,'INDEX','red'),...[[506,'NEWS'],[507,'REVIEW'],[508,'MAIL'],[509,'HISTORY']].filter(([id])=>id!==page).map(([id,label],i)=>fastLink(id,label,['green','yellow','cyan'][i]))];
   if([503,504].includes(page))return [fastLink(100,'INDEX','red'),fastLink(503,'LEAGUE','green'),fastLink(504,'POLLS','yellow'),fastLink(500,'FANS','cyan')];
   if([500,501,502].includes(page))return [fastext[0],fastLink(501,'MAIL','green'),fastLink(502,'DEBATE','yellow'),fastext[3]];
   if([103,104,105].includes(page))return [fastLink(100,'INDEX','red'),fastLink(102,'NEWS','green'),fastLink(104,'ROAD','yellow'),fastLink(105,'RIVALS','cyan')];
