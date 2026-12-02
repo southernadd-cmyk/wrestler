@@ -132,14 +132,14 @@
  const originalEnd=G.endWeek;
  G.endWeek=function(...args){
   const s=G.S,wk=s?{season:s.season,week:s.week}:null,played=s?s.card.map(c=>({...c})):[];
+  const fairness=s&&wk?bpFairSnapshot(s,wk):null;
   const out=originalEnd(...args);
-  try{if(s&&wk)weekly(wk,played);}catch(e){G.reportError('relationships/weekly',e)}
+  try{if(s&&wk){weekly(wk,played,fairness);G.save();}}catch(e){G.reportError('relationships/weekly',e)}
   return out;
  };
- function weekly(wk,played){
+ function weekly(wk,played,fairness){
   const s=G.S,b=state(),now=week(),roster=s.roster.slice();
-  const workedThisWeek=new Set(s.history.filter(h=>h.season===wk.season&&h.week===wk.week).map(h=>h.wid));
-  const big=new Set(s.history.filter(h=>h.season===wk.season&&h.week===wk.week&&D.SLOTS[h.slot]?.rank>=2).map(h=>h.wid));
+  const workedThisWeek=new Set(s.history.filter(h=>h.season===wk.season&&h.week===wk.week).flatMap(h=>h.members?.w||[h.wid]));
   for(let i=0;i<roster.length;i++)for(let j=i+1;j<roster.length;j++){
    const a=roster[i],c=roster[j],tag=wk.season+'-'+wk.week;
    // Shared journeys bring people together, unless both of them want the front seat.
@@ -147,10 +147,9 @@
     if((a.ego||0)>=70&&(c.ego||0)>=70)shift(a.id,c.id,-2,'van','Two big egos in one van.','travel:'+tag);
     else shift(a.id,c.id,3,'travel','Shared the drive to the shows.','travel:'+tag);
    }
-   // A proud wrestler left at home while a stablemate headlines takes it personally.
-   for(const [x,y] of [[a,c],[c,a]])if(big.has(y.id)&&!workedThisWeek.has(x.id)&&(x.ego||0)>=65)
-    shift(x.id,y.id,-8,'jealousy',x.short+' sat at home while '+y.short+' was featured.','jealous:'+tag+':'+x.id);
+   // BP6 compares sustained opportunity gaps outside this travel loop.
   }
+  bpFairWeek(s,fairness);
   boilOver(now);
   if(now-b.lastScene>=2){const sc=scene();if(sc){G.msg?.(sc);b.lastScene=now;}}
  }
@@ -188,8 +187,9 @@
     b.grudges[a.id]={against:v.id,due:now+2,resolved:false};
     const circleAdvice=bpCircleAdvice(s,a.id,v.id);
     const mediator=bpMediator(s,a.id,v.id);
+    const fairnessAdvice=bpFairAdvice(s,a.id,v.id);
     return {from:a.name,subject:a.short+' and '+v.short+' need sorting out',kind:'decision',dtype:'bond_grudge',args:[a.id,v.id],
-     body:[bpComplaint(s,a,v,now)?.text||'“I’m not sharing a dressing room with '+v.short+' again. Ask anyone why.”','Road agent: '+(get(a.id,v.id)?.history[0]?.text||'They have history.')+' Leave it and it will come out somewhere you don’t want it.',...(circleAdvice?['Road agent: '+circleAdvice]:[]),...(mediator?['Road agent: '+mediator.name+' has earned the trust of both of them. Might be worth asking for a quiet word.']:[])],
+     body:[bpComplaint(s,a,v,now)?.text||'“I’m not sharing a dressing room with '+v.short+' again. Ask anyone why.”','Road agent: '+(get(a.id,v.id)?.history[0]?.text||'They have history.')+' Leave it and it will come out somewhere you don’t want it.',...(circleAdvice?['Road agent: '+circleAdvice]:[]),...(fairnessAdvice?['Road agent: '+fairnessAdvice]:[]),...(mediator?['Road agent: '+mediator.name+' has earned the trust of both of them. Might be worth asking for a quiet word.']:[])],
      options:[{id:'sit',label:'Sit them down together',hint:'Clears the air if they are professionals. Makes it worse if they are not.'},
       {id:'bonus',label:'Give '+a.short+' £60 and a word',hint:'£60. Buys calm, not friendship.'},
       ...(mediator?[{id:'mediate:'+mediator.id,label:'Ask '+mediator.name+' to mediate',hint:'Free. A trusted colleague can help them reach a truce, not force a friendship.'}]:[]),
@@ -363,6 +363,7 @@
    case 'travel':return both({affinity:2});
    case 'van':return both({affinity:-1,resentment:1});
    case 'jealousy':return forward({jealousy:6,resentment:2,affinity:-1});
+   case 'opportunity_gap':return forward({jealousy:4,resentment:1});
    case 'match':return d>0?both({respect:3,trust:2}):both({respect:-1});
    // The rating event already covers breakthrough; don't double-award it.
    case 'chemistry':return both({trust:4});
@@ -642,11 +643,87 @@
   const active=bpActiveMentors(s,at);
   st.mentors=Object.fromEntries(active.filter(m=>m.mentor!==outgoing&&m.pupil!==outgoing).map(m=>[bpKey(m.mentor,m.pupil),m]));
  }
+ // BP6 — compare treatment over weeks in which both peers were available.
+ // Snapshots precede weekly training, injury recovery, departures and ageing.
+ function bpFairSnapshot(s,wk){
+  const at=(wk.season-1)*16+wk.week;
+  const rows={};
+  for(const w of s.roster||[]){
+   if(!bpId(w.id))continue;
+   const rank=[...(s.history||[])].filter(h=>h.season===wk.season&&h.week===wk.week&&(h.members?.w||[h.wid]).includes(w.id)).reduce((best,h)=>Math.max(best,D.SLOTS[h.slot]?.rank??0),-1);
+   const known=[w.ring,w.psych,w.heat].every(Number.isFinite);
+   const amb=bpOwn(s.ambitions?.w,w.id);
+   rows[w.id]={available:rank>=0||(!w.injury&&w.program?.type!=='camp'),rank,joined:Number.isFinite(w.joined)?w.joined:null,
+    division:D.divisionOf?.(w)??null,ability:known?Math.round(w.ring*.4+w.psych*.25+w.heat*.35):null,
+    wage:Number.isFinite(w.wage)?w.wage:null,ego:Number.isFinite(w.ego)?w.ego:50,
+    goal:amb?.kind||null,promise:['push','title','stage'].includes(amb?.kind)&&Number.isFinite(amb?.promise?.by)?amb.promise.by:null};
+  }
+  return {at,rows};
+ }
+ function bpFairness(s,a,b){
+  if(!bpKey(a,b)||s?.backstagePolitics?.version!==BP_VERSION||!Array.isArray(s.roster)||!s.roster.some(w=>w.id===a)||!s.roster.some(w=>w.id===b))return null;
+  const log=s.backstagePolitics.fairWeeks;if(!Array.isArray(log)||!log.length)return null;
+  const last=log.at(-1),x=bpOwn(last.rows,a),y=bpOwn(last.rows,b);
+  if(!x||!y||!x.division||x.division!==y.division||!Number.isFinite(x.ability)||!Number.isFinite(y.ability)||y.ability-x.ability>12||x.goal==='body')return null;
+  const rows=log.filter(w=>w.at>=last.at-3&&bpOwn(w.rows,a)?.available&&bpOwn(w.rows,b)?.available&&bpOwn(w.rows,a)?.joined===x.joined&&bpOwn(w.rows,b)?.joined===y.joined&&w.at>=(x.joined??0)&&w.at>=(y.joined??0));
+  const feature=r=>r.rank>=2;
+  const aFeatured=rows.filter(w=>feature(w.rows[a])).length,bFeatured=rows.filter(w=>feature(w.rows[b])).length;
+  const aWorked=rows.filter(w=>w.rows[a].rank>=0).length,bWorked=rows.filter(w=>w.rows[b].rank>=0).length;
+  const missed=rows.filter(w=>feature(w.rows[b])&&!feature(w.rows[a])).length;
+  const opportunity=rows.length>=3&&missed>=2&&bFeatured-aFeatured>=2&&(x.ego>=65||['push','title','stage'].includes(x.goal));
+  const wage=rows.length>=3&&Number.isFinite(x.wage)&&Number.isFinite(y.wage)&&x.wage>0&&y.wage-x.wage>=40&&y.wage>=x.wage*1.2;
+  return {a,b,at:last.at,weeks:rows.length,aFeatured,bFeatured,aWorked,bWorked,opportunity,wage,aWage:x.wage,bWage:y.wage,
+   promiseDue:x.promise!=null&&x.promise<=last.at+1};
+ }
+ function bpFairWeek(s,snapshot){
+  if(!snapshot||!Number.isInteger(snapshot.at))return;
+  const st=s.backstagePolitics==null?bpMigrate(s):s.backstagePolitics;
+  if(st?.version!==BP_VERSION||!bpObject(st.relations))return;
+  const previous=Array.isArray(st.fairWeeks)?st.fairWeeks.filter(w=>bpObject(w?.rows)&&Number.isInteger(w.at)): [];
+  if(previous.some(w=>w.at>=snapshot.at))return;
+  st.fairWeeks=[...previous.filter(w=>w.at>=snapshot.at-3),snapshot].slice(-4);
+  if(!bpObject(st.fairLast))st.fairLast={};
+  const ids=s.roster.map(w=>w.id).filter(bpId).sort();
+  for(const a of ids){
+   const comparisons=ids.filter(b=>b!==a).map(b=>bpFairness(s,a,b)).filter(Boolean);
+   const currentGap=c=>{const x=bpOwn(snapshot.rows,a),y=bpOwn(snapshot.rows,c.b);return !!(x?.available&&y?.available&&x.rank<2&&y.rank>=2);};
+   const candidates=comparisons.filter(c=>c.opportunity&&currentGap(c)).sort((x,y)=>(y.bFeatured-y.aFeatured)-(x.bFeatured-x.aFeatured)||(x.b<y.b?-1:1));
+   // At most one peer-directed grievance per actor every three weeks.
+   if(candidates.length&&snapshot.at-(bpOwn(st.fairLast,a)??-99)>=3){
+    const c=candidates[0],x=s.roster.find(w=>w.id===a),y=s.roster.find(w=>w.id===c.b);
+    const r=bpRead(s,a,c.b);
+    if(r.jealousy<40){
+     shift(a,c.b,-3,'opportunity_gap',x.short+' feels overlooked: '+c.aFeatured+' featured weeks against '+y.short+'’s '+c.bFeatured+' across '+c.weeks+' comparable weeks.','fair:'+snapshot.at+':'+a);
+     st.fairLast[a]=snapshot.at;
+    }
+   }
+   // A fairer recent run reduces envy, without undoing unrelated hurt or betrayal.
+   for(const c of comparisons){
+    const x=bpOwn(snapshot.rows,a),y=bpOwn(snapshot.rows,c.b);
+    const fairNow=x?.available&&y?.available&&x.rank>=2;
+    const fairRun=!c.opportunity&&c.aFeatured>=c.bFeatured&&x?.available&&y?.available;
+    if(c.weeks<3||(!fairNow&&!fairRun))continue;
+    const r=bpRead(s,a,c.b),key=bpKey(a,c.b);
+    if(r.jealousy>0&&bpOwn(st.relations,key)){
+     r.jealousy=Math.max(0,r.jealousy-2);st.relations[key]=bpNormalise(r);
+    }
+   }
+  }
+  for(const id of Object.keys(st.fairLast))if(!ids.includes(id))delete st.fairLast[id];
+ }
+ function bpFairAdvice(s,a,b){
+  const c=bpFairness(s,a,b);if(!c)return null;
+  const parts=[];
+  if(c.opportunity)parts.push('Recent billing: '+c.aFeatured+' featured weeks against '+c.bFeatured+' in '+c.weeks+' comparable weeks. That can feel unfair, even when the promoter makes the final call.');
+  if(c.wage)parts.push('Weekly pay is £'+c.aWage+' against £'+c.bWage+' for a broadly comparable colleague. That is a contract concern, not proof of favouritism.');
+  if(c.promiseDue)parts.push('There is also a booking-related ambition promise due soon. Check the existing promise before making another.');
+  return parts.length?parts.join(' '):null;
+ }
  // Existing consumers retain their legacy numerical rules except the
  // explicitly selected and validated BP4 mediation choice.
 
  // Directional data is collected only for recognised, sourced events.
- root.OfficeBackstagePolitics=Object.freeze({VERSION:BP_VERSION,AXES:BP_AXES,key:bpKey,read:bpRead,migrate:bpMigrate,planningAdvice:bpPlanningAdvice,disposition:bpDisposition,complaint:bpComplaint,circles:bpCircles,circleAdvice:bpCircleAdvice,influence:bpInfluence,mediator:bpMediator,mentors:bpActiveMentors,mentorTraining:bpMentorTraining,pruneMentors:bpPruneMentors});
+ root.OfficeBackstagePolitics=Object.freeze({VERSION:BP_VERSION,AXES:BP_AXES,key:bpKey,read:bpRead,migrate:bpMigrate,planningAdvice:bpPlanningAdvice,disposition:bpDisposition,complaint:bpComplaint,circles:bpCircles,circleAdvice:bpCircleAdvice,influence:bpInfluence,mediator:bpMediator,mentors:bpActiveMentors,mentorTraining:bpMentorTraining,pruneMentors:bpPruneMentors,fairness:bpFairness,fairAdvice:bpFairAdvice});
 
  root.OfficeBonds={state,get,score,label,shift,list,pairKey};
 })(typeof window!=='undefined'?window:globalThis);
