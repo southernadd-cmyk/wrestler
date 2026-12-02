@@ -1337,7 +1337,9 @@ function tagReport(fin){
 }
 function restoreTagPresentation(production){
  betaLines=T.log.slice(-41).map(l=>{const q=D.BOOTH?.[l.who];return {t:l.t,text:l.text,kind:l.kind||'',big:!!l.big,who:l.who||'',speaker:q?{name:q.name,short:q.short,img:q.img}:null};});
- if(!(production.committed||M.stage!=='entrance'||T.log.length))return;
+ arenaLighting=T.log.findLast(l=>l.lightingCue)?.lightingCue||'normal';
+ for(const l of T.log){if(l.ringCue)ringVisual[l.ringCue.kind]=l.ringCue.state;if(l.bellCue){ringVisual.bell=l.bellCue;if(l.bellCue==='broken_pan')ringVisual.panBroken=true;}}
+ if(!(production.committed||M.stage!=='entrance'))return;
  mode=T.done||production.committed?'result':'live';skipEntrance=true;sfx.endEntrance();$('skipEntrances').disabled=true;
  move('w',427,290,'guard');move('f',541,290,'guard');
  for(const side of ['w','f'])if(world[side+'Apron'])move(side+'Apron',...TAG_CORNER[side].apron,'stand');
@@ -1402,6 +1404,7 @@ function tagEnter(side){
  enterRing(side);
  const a=world[side+'Apron'],lead=world[side];if(!a)return;
  const q=M.entranceScripts?.[side],home=TAG_CORNER[side].apron;
+ if(!skipEntrance&&!lead.entranceTrack&&!q){lead.entranceTrack=entranceTrack(side,{kind:'ordinary',ok:true});lead.path=null;}
  const right=['fire_doors','bag','icecream'].includes(q?.kind)&&!skipEntrance;
  const special=['rope_descent','abseil','wall_bars','crowd_entry'].includes(q?.kind);
  const start=right?[920,125]:[508,29];
@@ -1415,9 +1418,13 @@ function tagEnter(side){
  // For aerial/alternative entrances the partner takes the safe aisle instead.
  if(special)return;
  const track=lead.entranceTrack;
- const keys=track.filter(k=>k.t<.73&&k.z===0||k.t<.73&&/Ride$/.test(k.pose)).map(k=>({
-  t:k.t*.82,x:Math.max(195,Math.min(940,k.x+(right?18:-28))),y:Math.max(24,Math.min(435,k.y-12)),pose:'stand',z:0
- }));
+ const keys=track.filter(k=>k.t<.73&&(k.z===0||/Ride$/.test(k.pose))).map(k=>{
+  let x=Math.max(195,Math.min(940,k.x+(right?18:-28))),y=Math.max(24,Math.min(435,k.y-12));
+  // A stunt may take the lead inside the ropes before the partner gets there.
+  // Keep the companion outside rather than following them through the ring.
+  if(x>260&&x<710&&y>135&&y<425){if(y<185)y=120;else if(y>360)y=447;else x=x<485?218:736;}
+  return {t:k.t*.82,x,y,pose:'stand',z:0};
+ });
  if(!keys.length||keys[0].t!==0)keys.unshift({t:0,x:start[0],y:start[1],pose:'stand',z:0});
  const last=keys.at(-1),lane=last.x>690?736:218;
  // Stay out of the ring; cross behind it along the back aisle if necessary.
