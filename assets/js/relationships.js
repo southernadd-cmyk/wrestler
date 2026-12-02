@@ -109,10 +109,14 @@
    const st=begin0(c,w,f,p,opts);
    try{
     const b=G.S?state():null,n=b?score(w.id,f.id):0,say=t=>st.log.push({who:'Dennis',side:'agent',text:t,kind:'agent'});
+    const advice=bpPlanningAdvice(G.S,w.id,f.id,w.short,f.short);
     if(n>=35){st.mood.w+=3;st.mood.f+=3;st.fx.bonus=(st.fx.bonus||0)+1;st.fx.crowd=(st.fx.crowd||0)+1;st.bond={score:n,label:label(n)};
-     say(w.short+' and '+f.short+' get on. They’ve already started finishing each other’s spots. That always shows from the cheap seats.');}
+     if(!advice)say(w.short+' and '+f.short+' get on. They’ve already started finishing each other’s spots. That always shows from the cheap seats.');}
     else if(n<=-35){st.mood.w-=3;st.mood.f-=3;st.fx.crowd=(st.fx.crowd||0)+2;st.heat=Math.max(st.heat||0,40);st.bond={score:n,label:label(n)};
-     say(w.short+' and '+f.short+' can’t stand each other, and not for the cameras. It’ll look real. It might be real.');}
+     if(!advice)say(w.short+' and '+f.short+' can’t stand each other, and not for the cameras. It’ll look real. It might be real.');}
+    // Advice is a first consumer, not another modifier: retain the existing
+    // numerical effects until the career and match baselines are verified.
+    if(advice){st.relationshipAdvice=advice;say(advice.text);}
     const leak=b?.leaks[w.id];
     if(leak&&!leak.used){leak.used=c.id;st.mood.w-=4;st.fx.crowd=(st.fx.crowd||0)-2;
      say('Bad news. '+f.short+' knows what '+w.short+' had planned. Somebody talked. I asked around: it was '+short(leak.by)+'.');
@@ -275,8 +279,8 @@
   return out;
  };
 
- // BP1A: optional, sparse directional relationship foundation. No existing
- // gameplay consumer reads this yet. Queries never mutate saves or use RNG.
+ // BP1A–C: optional, sparse directional relationship foundation.
+ // Queries never mutate saves or use RNG.
  const BP_VERSION=1;
  const BP_AXES=Object.freeze({affinity:Object.freeze([-100,100,0]),respect:Object.freeze([-100,100,0]),trust:Object.freeze([0,100,50]),resentment:Object.freeze([0,100,0]),jealousy:Object.freeze([0,100,0])});
  const bpId=id=>typeof id==='string'&&/^[a-zA-Z0-9_-]{1,100}$/.test(id);
@@ -378,9 +382,39 @@
   }
   return true;
  }
+ // BP1C: bounded, evidence-led road-agent advice. No inference from
+ // migrated affinity alone and no disclosure of hidden numbers in dialogue.
+ function bpPlanningAdvice(s,a,b,nameA,nameB){
+  if(!bpKey(a,b)||s?.backstagePolitics?.version!==BP_VERSION)return null;
+  const x=bpRead(s,a,b),y=bpRead(s,b,a);
+  const directions=[[x,y,nameA,nameB],[y,x,nameB,nameA]];
+  const witnessed=z=>z.evidence.length>0;
+  const trustConcern=z=>witnessed(z)&&z.trust<=38;
+  const strong=z=>witnessed(z)&&z.trust>=60&&z.respect>=6;
+  const friction=z=>witnessed(z)&&(z.resentment>=12||z.jealousy>=18);
+  const result=(kind,text)=>({kind,text});
+  const concerns=directions.filter(([z])=>trustConcern(z));
+  if(concerns.length===2)return result('mutual-caution',nameA+' and '+nameB+' have both got reasons to be cautious. Agree the risky bits explicitly and keep the finish clear.');
+  if(concerns.length===1){
+   const [z,other,who,against]=concerns[0];
+   return result('one-sided-caution',who+' may be wary of working with '+against+'. Don’t assume they are both comfortable with the same risks. Talk through the difficult spots first.');
+  }
+  if(strong(x)&&strong(y)){
+   if(friction(x)||friction(y)||x.affinity<=-20||y.affinity<=-20)
+    return result('professional-friction',nameA+' and '+nameB+' have put good work together before, even if things are strained away from the ring. Build on the agreed work, not the personal friction.');
+   return result('mutual-professional',nameA+' and '+nameB+' have built up a good professional understanding. Agree the main beats and give them room to work between them.');
+  }
+  const tensions=directions.filter(([z])=>friction(z));
+  if(tensions.length===1){
+   const [, ,who,against]=tensions[0];
+   return result('one-sided-friction',who+' has had some frustration around '+against+'. That does not tell us whether they work badly together. Hear both out before you settle the layout.');
+  }
+  if(tensions.length===2)return result('mutual-friction',nameA+' and '+nameB+' have had some friction. Keep the planning conversation specific to the match rather than assuming either will make trouble.');
+  return null;
+ }
  // Legacy callers still settle the same scores, outcomes and inbox choices.
  // Directional data is collected only for recognised, sourced events.
- root.OfficeBackstagePolitics=Object.freeze({VERSION:BP_VERSION,AXES:BP_AXES,key:bpKey,read:bpRead,migrate:bpMigrate});
+ root.OfficeBackstagePolitics=Object.freeze({VERSION:BP_VERSION,AXES:BP_AXES,key:bpKey,read:bpRead,migrate:bpMigrate,planningAdvice:bpPlanningAdvice});
 
  root.OfficeBonds={state,get,score,label,shift,list,pairKey};
 })(typeof window!=='undefined'?window:globalThis);
