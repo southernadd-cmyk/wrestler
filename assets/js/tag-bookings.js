@@ -187,6 +187,7 @@
   b.fixtures.push(c);
   // Kept or broken, a tag deal goes on the promoter's record like a singles one.
   root.OfficeNegotiationCareer?.tagSigned(offer,c);
+  root.OfficeRingfax?.publishTagPrediction?.(s,c);
   G.save();return {booking:c};
  }
  function cancel(s,id){
@@ -196,6 +197,7 @@
   c.status='cancelled';c.reason='Withdrawn by the manager';
   const p=s.promoters.find(p=>p.id===c.pid);p.trust=clamp(p.trust-6);
   root.OfficeNegotiationCareer?.cancelled(id);
+  root.OfficeRingfax?.voidPrediction?.(s,id);
   G.save();return {booking:c};
  }
  function reconcile(s){
