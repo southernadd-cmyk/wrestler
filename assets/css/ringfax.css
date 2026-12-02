@@ -363,3 +363,14 @@ button.rf-bz-fast:hover,button.rf-bz-fast:focus-visible{background:#00f;
 .rf-ascii-footer{position:absolute;inset:auto 0 0;height:8%;z-index:2;
  display:grid;grid-template-rows:repeat(2,minmax(0,1fr));
  background:#000}
+
+/* RF11: compact archive remote, kept outside the original raster grid. */
+.rf-archive-jumps{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:3px;margin-top:4px}
+.rf-archive-jumps button{border:1px solid #00f;border-radius:0;background:#000;color:#0ff;min-height:32px;font:19px/1 'VT323',monospace;padding:3px;cursor:pointer}
+.rf-archive-jumps button:hover,.rf-archive-jumps button:focus-visible{background:#00f;color:#ff0}
+@media(max-width:720px){
+ .rf-archive-jumps{grid-column:2;grid-row:auto;margin:0;gap:2px}
+ .rf-archive-jumps button{min-height:27px;font-size:15px}
+ .rf-wrap:has(.rf-archive-jumps) .rf-hold{grid-column:1;grid-row:3}
+ .rf-wrap:has(.rf-archive-jumps) .rf-access{grid-column:1/-1}
+}
