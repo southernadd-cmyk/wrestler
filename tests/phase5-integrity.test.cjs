@@ -181,6 +181,33 @@ console.log('PASS CH3: evidence-backed milestones, rating thresholds, hiatuses a
 }
 console.log('PASS CH4: real affiliations, symmetric head-to-head records, reload and migration');
 
+// CH5: a full season is judged on settled bouts across the circuit, not
+// just your own wrestlers. A single perfect match cannot win the annual MVP.
+{
+ const s=fresh(),pid='crown',id='rex',other='silas';
+ const bout=(key,a,b,stars,winner='a')=>G.recordCareerBout(s,{id:key,week:G.abs(),pid,a:[a],b:[b],stars,winner});
+ for(let i=0;i<6;i++){s.week=i+1;assert.ok(bout('award-main-'+i,id,other,4));}
+ assert.ok(bout('award-perfect','dee','kit',5));
+ assert.equal(bout('award-perfect','dee','kit',5),false);
+ assert.ok(bout('award-nc','mara','lyra',5,null));
+ // Skill gain is measured against the start of the season, before ageing.
+ G.W(id).ring+=5;
+ const result=G.settleAnnualAwards(s,1);
+ assert.equal(result.complete,true);assert.equal(result.bouts,8);
+ assert.equal(result.winners.find(x=>x.kind==='wrestler').ids[0],id);
+ assert.equal(result.winners.find(x=>x.kind==='match').evidence.id,'award-perfect');
+ assert.equal(result.winners.find(x=>x.kind==='improved').ids[0],id);
+ assert.ok(!result.winners.some(x=>x.kind==='newcomer'),'one match is not enough for a newcomer award');
+ assert.ok(G.careerMilestones(s,id).some(e=>e.kind==='award'&&e.award==='wrestler'));
+ const snapshot=JSON.stringify(s.annualAwards);
+ assert.equal(G.settleAnnualAwards(s,1),null);assert.equal(JSON.stringify(s.annualAwards),snapshot);
+ G.save();G.load();assert.equal(JSON.stringify(G.S.annualAwards),snapshot);
+ const legacy=JSON.parse(JSON.stringify(G.S));delete legacy.annualAwards;G.S=legacy;
+ assert.equal(G.settleAnnualAwards(G.S,1).complete,false);
+ assert.equal(G.annualAwards(G.S)[0].winners.length,0);
+}
+console.log('PASS CH5: evidence, eligibility, no-contest exclusion, duplicate receipts, awards persistence and incomplete seasons');
+
 // An explicitly announced two-out-of-three-falls programme payoff is signed
 // once, retains its stipulation across future bookings and adds five minutes.
 {
