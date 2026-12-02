@@ -325,7 +325,7 @@ function personnel(s,id){
  function recordCareerBout(s,bout){
   const {id,week,pid,format='singles',a,b,winner,stars}=bout||{};
   const members=[...(Array.isArray(a)?a:[]),...(Array.isArray(b)?b:[])],size=format==='tag'?2:1;
-  if(typeof id!=='string'||!id||!Number.isInteger(week)||week!==(s.season-1)*16+s.week||
+  if(!Array.isArray(a)||!Array.isArray(b)||typeof id!=='string'||!id||!Number.isInteger(week)||week!==(s.season-1)*16+s.week||
    !D.PROMOS.some(p=>p.id===pid)||!['singles','tag'].includes(format)||
    a?.length!==size||b?.length!==size||new Set(members).size!==size*2||
    !members.every(id=>typeof id==='string'&&D.findWrestler?.(id))||
