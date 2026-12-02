@@ -523,7 +523,7 @@ function create(o){
  if(prep.psych)comply+=Math.min(6,prep.psych*1.3);if(talk==='money')comply+=15;if(talk==='fire')comply-=ego>=75?18:9;if(talk==='calm')comply+=4;
  comply=clamp(Math.round(comply),12,96);
  let crowd=22+w.heat*.27+(o.feudHeat||0)*.28+slot.crowd+p.reach*.06+(talk==='fire'?5:0)+(o.blowoff?8:0)+Math.min(3,(prep.mic||0)*.75)+(o.promo?.crowdShift||0);
- const fit=(p.likes===o.plan.game?6:0)+(D.STYLE_PLAN[w.style]===o.plan.game?3:0)+(D.STYLE_PLAN[f.style]===o.plan.game?1.5:0)+Math.min(4,(prep.ring||0)*.95)+Math.min(3,(prep.psych||0)*.6);
+ const fit=(p.likes===o.plan.game?2.5:0)+(D.STYLE_PLAN[w.style]===o.plan.game?3:0)+(D.STYLE_PLAN[f.style]===o.plan.game?1.5:0)+Math.min(4,(prep.ring||0)*.95)+Math.min(3,(prep.psych||0)*.6);
  let riskMul=plan.risk*(talk==='calm'?.7:talk==='fire'?1.2:1)*(o.flags?.pushThrough?1.4:1)*(1-Math.min(.22,(prep.safe||0)*.05));
  if(o.sheet?.signed)riskMul*=1+Math.max(0,60-o.sheet.opponentConsent)*.002;
  const minutes=o.minutes||slot.mins;
@@ -704,17 +704,17 @@ function earnedPlanQuality(M){
 // The rating, itemised: what each part added to (or took off) the stars. stars() is their sum.
 function starParts(M){
  if(!M.qN)return [];
- const avgQ=(M.qSum+M.bonus)/M.qN;
- const parts=[['work','The wrestling',1.1+(M.qSum/M.qN-40)*.068],['moments','Big moments',M.bonus/M.qN*.068],
-  ['crowd','The crowd',(M.crowdPeak-65)*.01],['nearfalls','Near falls',Math.min(3,M.nearfalls)*(M.crowdPeak>=65?.12:.04)],['botches','Mistakes',-M.botches*.2]];
+ const avgCrowd=M.crowdSum>0?clamp(M.crowdSum/M.qN,0,100):M.crowd;
+ // The sustained wrestling quality is decisive; crowd and false finishes
+ // contribute modestly rather than turning routine good work into classics.
+ const parts=[['work','The wrestling',2.55+(M.qSum/M.qN-60)*.095],['moments','Big moments',M.bonus/M.qN*.095],
+  ['crowd','The crowd',(avgCrowd-65)*.004+(M.crowdPeak-65)*.002],['nearfalls','Near falls',Math.min(2,M.nearfalls)*clamp((avgCrowd-40)/45,0,1)*.08],['botches','Mistakes',-M.botches*.25]];
  if(M.shortened)parts.push(['short','Cut short',-.45]);
  if(M.sheetAdj)parts.push(['layout','The agreed layout',M.sheetAdj]);
- if(M.minutes>=15&&avgQ>=60)parts.push(['length','Long match, held together',.2]);
  const execution=spectacularExecutionOf(M);
  if(execution)parts.push(['showcase','Clean high-risk execution',execution]);
  const construction=constructionOf(M);
  if(construction.score)parts.push(['psychology','Sequences and psychology',construction.score]);
- if(M.outcome==='double')parts.push(['double','Double count-out',.25]);
  return parts;
 }
 function stars(M,final=false){
