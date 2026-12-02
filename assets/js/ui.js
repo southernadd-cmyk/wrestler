@@ -564,6 +564,29 @@ function ambitionPanel(w){
 /* ======================= CONTEXTUAL RECORDS =======================
    Read-only wrestler and promotion records assembled from existing career state.
    No new game rules or save fields. */
+function titleReignHTML(r){
+ const date=esc(weekLabel(r.start))+' – '+(r.end===null?'Present':esc(weekLabel(r.end)));
+ const who=r.div==='tags'?esc(r.name):recordLink('w',r.holder,r.name);
+ const how=esc(r.wonBy||'unknown')+(r.endedBy?' · ended: '+esc(r.endedBy):'');
+ return '<tr><td>'+who+'<small class="dim"> '+how+'</small></td><td>'+date+(r.partial?' *':'')+'</td><td class="n">'+r.weeks+'</td><td class="n">'+r.defenceWins+' / '+r.retentions+(r.priorDefences?' + '+r.priorDefences+' earlier':'')+'</td></tr>';
+}
+function promotionLineagesHTML(s,pid){
+ const divisions=[...D.DIVISION_ORDER,...(s.titleHistory?.belts?.[pid+':tags']?['tags']:[])];
+ return divisions.map(div=>{
+  const h=G.titleLineage(s,pid,div),name=div==='tags'?(window.OfficeTagCircuit?.belt(pid)?.name||'Tag Team Championship'):D.belt(pid,div).name;
+  return '<details class="well pad"><summary>'+esc(name)+' · '+h.reigns.length+' '+plural(h.reigns.length,'reign')+'</summary>'+
+   (h.partial?'<p class="dim">* Earlier history is incomplete; old defence counts are not classified as wins.</p>':'')+
+   (h.reigns.length?'<table class="grid"><thead><tr><th>Champion</th><th>Reign</th><th>Weeks</th><th>Defence wins / retentions</th></tr></thead><tbody>'+h.reigns.slice().reverse().map(r=>titleReignHTML({...r,div})).join('')+'</tbody></table>':'<p class="dim">No champion yet.</p>')+'</details>';
+ }).join('');
+}
+function wrestlerReignsHTML(s,id){
+ const rows=G.wrestlerReigns(s,id);
+ if(!rows.length)return '<p class="dim">No recorded championship reigns.</p>';
+ return '<ul class="cons">'+rows.map(r=>{
+  const belt=r.div==='tags'?(window.OfficeTagCircuit?.belt(r.pid)?.name||'Tag Team Championship'):D.belt(r.pid,r.div).name;
+  return '<li>'+recordLink('p',r.pid,belt)+' · '+esc(weekLabel(r.start))+' – '+(r.end===null?'Present':esc(weekLabel(r.end)))+' · '+r.weeks+' '+plural(r.weeks,'week')+' · '+r.defenceWins+' defence wins / '+r.retentions+' retentions'+(r.partial?' (partial record)':'')+'</li>';
+ }).join('')+'</ul>';
+}
 function renderRecord(){
  const s=S(),[kind,id]=String(route.id||'').split(':');
  if(kind==='p'){
@@ -583,7 +606,7 @@ function renderRecord(){
   const facts=`<div class="facts"><div><small>Your trust</small><b>${p.trust}</b></div><div><small>Reach</small><b>${p.reach}</b></div><div><small>Matches worked</small><b>${p.matches}</b></div><div><small>Best rating</small><b>${p.best?starsText(p.best):'–'}</b></div></div>`;
   paint('s-split even',
    win('Promotion record',head+facts+links+'<h3 class="section-h">Business</h3><p>'+bizCell(p)+'</p><h3 class="section-h">Upcoming dates</h3>'+upcoming,{keep:'record-p',actions:recordBack()})+
-   win('Territory history','<h3 class="section-h">Current champions</h3><ul class="cons">'+champions+'</ul><h3 class="section-h">Offers on the table</h3><p>'+offers.length+' '+plural(offers.length,'offer')+' from this promotion.</p><h3 class="section-h">How to work here</h3><p>Promoters book the winner. Your stable earns trust by delivering the agreed match and keeping its commitments.</p>',{h:'h3',keep:'record-p-history'})
+   win('Territory history','<h3 class="section-h">Current champions</h3><ul class="cons">'+champions+'</ul><h3 class="section-h">Championship lineages</h3>'+promotionLineagesHTML(s,p.id)+'<h3 class="section-h">Offers on the table</h3><p>'+offers.length+' '+plural(offers.length,'offer')+' from this promotion.</p><h3 class="section-h">How to work here</h3><p>Promoters book the winner. Your stable earns trust by delivering the agreed match and keeping its commitments.</p>',{h:'h3',keep:'record-p-history'})
   );return;
  }
  if(kind!=='w'){route={s:'desk',id:null};return renderDesk()}
@@ -612,7 +635,7 @@ function renderRecord(){
  const belts=titles.length?'<p>'+titles.map(t=>'<span class="tag hot">'+esc(t.name)+'</span>').join(' ')+'</p>':'';
  paint('s-split even',
   win('Wrestler record',head+belts+`<p>${esc(w.bio||'No biography is on file.')}</p><h3 class="section-h">Attributes</h3><div class="well pad attrs">`+stat('Ring','ring')+stat('Psychology','psych')+stat('Safety','safe')+stat('Mic','mic')+stat('Heat','heat')+'</div>'+statLegend+'<p class="dim">Finisher: '+esc(w.finisher||'Not recorded')+'</p><div class="record-actions">'+next+'</div>',{actions:recordBack(),keep:'record-w'})+
-  win('Career and connections',careerRecordHTML(s,id)+'<h3 class="section-h">Promotion rankings</h3>'+rankings+'<h3 class="section-h">Against your stable</h3>'+results+'<h3 class="section-h">Rivalries</h3>'+feuds,{h:'h3',keep:'record-w-history'})
+  win('Career and connections',careerRecordHTML(s,id)+'<h3 class="section-h">Championship reigns</h3>'+wrestlerReignsHTML(s,id)+'<h3 class="section-h">Promotion rankings</h3>'+rankings+'<h3 class="section-h">Against your stable</h3>'+results+'<h3 class="section-h">Rivalries</h3>'+feuds,{h:'h3',keep:'record-w-history'})
  );
 }
 
@@ -643,7 +666,7 @@ function renderProfile(){
  const train=`<h3 class="section-h">This week</h3>${trainControls(w)}<p class="dim" style="margin-top:6px">${esc(trainNote(w))}</p><p class="dim">${esc(sessionNote(w))}</p>${built}<h3 class="section-h">Development programme</h3>${program}${w.prepHistory?.length?`<p class="dim" style="margin-top:8px">Last completed: ${esc(w.prepHistory[0].focus)} +${w.prepHistory[0].gains} (${weekLabel(w.prepHistory[0].week)}).</p>`:''}`;
  const feuds=Object.values(s.feuds).filter(f=>f.wid===w.id&&f.heat>0&&!f.closed);
  const hist=s.history.filter(x=>x.wid===w.id).slice(0,6);
- const record=`${careerRecordHTML(s,w.id)}
+ const record=`${careerRecordHTML(s,w.id)}<h3 class="section-h">Championship reigns</h3>${wrestlerReignsHTML(s,w.id)}
   ${ratingsChart(w,s.history.filter(x=>x.wid===w.id))}<h3 class="section-h">Recent matches</h3>${hist.length?`<div class="well"><table class="grid"><tbody>${hist.map(x=>`<tr><td>S${x.season} W${x.week}</td><td>v ${esc(x.foe)}</td><td class="n"><span class="stars">${starsText(x.stars)||'DUD'}</span></td></tr>`).join('')}</tbody></table></div>`:'<p class="dim">No matches yet.</p>'}
   <h3 class="section-h">What they remember</h3><p class="dim">Trust in your judgement: ${OfficeMemory.trust(w.id)}/100. Memories persist after matches and conversations.</p>${OfficeMemory.view(w.id).entries.slice(0,5).length?'<ul class="cons">'+OfficeMemory.view(w.id).entries.slice(0,5).map(e=>'<li>'+esc(e.text)+'</li>').join('')+'</ul>':'<p class="dim">No defining moments yet.</p>'}
   <h3 class="section-h">What they want</h3>${ambitionPanel(w)}

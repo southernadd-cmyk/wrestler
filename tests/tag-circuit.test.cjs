@@ -44,6 +44,13 @@ for(const finish of ['pinfall','submission','dq','countout','nc']){
   assert.equal(row.bestMatch.opponents.length,2);
  }
  assert.equal(C.title(s,pid).holder,['pinfall','submission'].includes(finish)?b.id:a.id,'title consequence follows '+finish);
+ const line=G.titleLineage(s,pid,'tags'),transferred=['pinfall','submission'].includes(finish),reign=line.reigns.at(-1);
+ assert.equal(reign.holder,transferred?b.id:a.id);
+ assert.equal(reign.retentions,transferred?0:1);
+ assert.equal(reign.defenceWins,0,'losing or drawing retains belts without a defence win');
+ assert.deepEqual(json(reign.members),json(transferred?b.members:a.members));
+ if(transferred)assert.equal(line.reigns.at(-2).end,G.abs());
+ assert.ok(G.wrestlerReigns(s,reign.members[0]).some(x=>x.pid===pid&&x.div==='tags'));
  assert.equal(Object.keys(s.tagCircuit.results[0].condition).length,4,'four individual condition updates');
  assert.equal(s.cash,cash,'rival bouts do not pay the player');
  const once=JSON.stringify(s);C.settle(s,G.abs(),[m],[]);assert.equal(JSON.stringify(s),once,'settles once');
@@ -53,6 +60,8 @@ console.log('PASS clean title changes, champion advantage and exactly-once four-
  const r=boot(9),G=r.OfficeGame,C=r.OfficeTagCircuit,s=G.S,t=s.tagTeams.teams.find(t=>t.id===C.title(s,'dock').holder);
  assert.ok(r.OfficeWorldV4.releaseAI(s,t.members[0],G.abs()));G.save();
  assert.equal(t.status,'split');assert.equal(C.title(s,'dock'),null);assert.equal(s.tagCircuit.titleLog[0].to,null);
+ const reign=G.titleLineage(s,'dock','tags').reigns.at(-1);
+ assert.equal(reign.holder,t.id);assert.equal(reign.end,G.abs());assert.equal(reign.endedBy,'partnership ended');
  assert.ok(!C.rank(s,'dock').some(x=>x.id===t.id),'departed partnership leaves current ladder');
  console.log('PASS ownership departure archives the team and vacates the championship');
 }

@@ -33,7 +33,9 @@
  function changeTitle(s,pid,id,week,how){
   const c=state(s),p=c.promotions[pid],from=p.title.holder,t=id?team(s,id):null;
   if(from===id)return;
+  const before=p.title;
   p.title={holder:id,since:id?week:null,defences:0,lastDefended:id?week:null};
+  G.recordTitleHistory(s,pid,'tags',before,p.title,week,how);
   c.titleLog.unshift({week,pid,from,to:id,how,name:t?.name||null,members:t?.members.slice()||[]});c.titleLog=c.titleLog.slice(0,80);
  }
  function reconcile(s,week=abs(s)){
@@ -252,8 +254,10 @@
    const held=title(s,m.pid),titleMatch=m.title&&held&&[m.a,m.b].includes(held.holder);
    let titleChanged=false;
    if(titleMatch){
+    const transfers=m.winner&&['pinfall','submission'].includes(m.finish)&&m.winner!==held.holder;
+    if(!transfers)G.recordTitleHistory(s,m.pid,'tags',held,held,week,'match',m.winner===held.holder?'win':'retained');
     held.defences++;held.lastDefended=week;
-    if(m.winner&&['pinfall','submission'].includes(m.finish)&&m.winner!==held.holder){changeTitle(s,m.pid,m.winner,week,'match');titleChanged=true;}
+    if(transfers){changeTitle(s,m.pid,m.winner,week,'match');titleChanged=true;}
    }
    for(const t of [a,b]){
     // A team formed this week can work before the weekly ladder registration.

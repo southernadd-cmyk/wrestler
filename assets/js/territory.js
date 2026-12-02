@@ -63,8 +63,9 @@ function holderValid(s,t,pid,div,id){
 // Award a belt to the highest-ranked eligible worker in that division.
 function crown(s,t,pid,div,how){
  const top=promotionRank(pid,div,t,s).find(w=>holderValid(s,t,pid,div,w.id));
- const titles=t.titles[pid]??={};
+ const titles=t.titles[pid]??={},before=titles[div];
  titles[div]={holder:top?.id||null,since:absWeek(s),defences:0};
+ G.recordTitleHistory(s,pid,div,before,titles[div],absWeek(s),how);
  if(top){t.titleLog.unshift({week:absWeek(s),pid,div,from:null,to:top.id,how});t.titleLog=t.titleLog.slice(0,40);}
  return top||null;
 }
@@ -101,8 +102,9 @@ function reconcileOrdinaryTitles(){
 function changeTitle(t,pid,div,to,from,how){
  const s=G.S,b=t.titles[pid][div];
  if(!b||![from,to].includes(b.holder)||!holderValid(s,t,pid,div,b.holder)||!holderValid(s,t,pid,div,to))return false;
- if(b.holder===to){b.defences++;return false;}
+ if(b.holder===to){G.recordTitleHistory(s,pid,div,b,b,absWeek(s),how,'win');b.defences++;return false;}
  t.titles[pid][div]={holder:to,since:absWeek(s),defences:0};
+ G.recordTitleHistory(s,pid,div,b,t.titles[pid][div],absWeek(s),how);
  t.titleLog.unshift({week:absWeek(s),pid,div,from,to,how});t.titleLog=t.titleLog.slice(0,40);
  return true;
 }
@@ -345,7 +347,7 @@ G.registerResultStage('territory',originalApply=>function(c,fin){
  }else if(c.title&&t.titles[c.title.pid]?.[c.title.div]){
   const {pid,div}=c.title,b=D.belt(pid,div),w=G.W(c.wid)||G.F(c.wid),f=G.F(c.rid),held=t.titles[pid][div];
   // Champion's advantage: a DQ or no-contest can win the match, but never transfers the belt.
-  if(won===null||!resolution.beltChangeAllowed){if(held.holder===c.wid||held.holder===c.rid)held.defences++;}
+  if(won===null||!resolution.beltChangeAllowed){if(held.holder===c.wid||held.holder===c.rid){const actualWinner=won===null?null:won?c.wid:c.rid;G.recordTitleHistory(G.S,pid,div,held,held,absWeek(G.S),'match',actualWinner===held.holder?'win':'retained');held.defences++;}}
   else{
    const winner=won?c.wid:c.rid,loser=won?c.rid:c.wid;
    if(changeTitle(t,pid,div,winner,loser,'match'))G.msg?.({from:'The Office',subject:`New ${b.short} holder`,kind:'info',body:[`${(won?w:f).name} beat ${(won?f:w).name} for the ${b.name}.`,won?'The belt comes home with your wrestler. Expect promoters to want it defended.':'Your wrestler leaves without the belt.']});
