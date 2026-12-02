@@ -139,6 +139,7 @@ function fresh(identity){
  prepareCareerLedger(S);
  prepareTitleHistory(S);
  prepareCareerMilestones(S);
+ prepareCareerTimeline(S);
  root.OfficeTagCircuit?.prepare(S);
  root.OfficeRingfax?.prepareFans(S);
  makeOffers();save();return S;
@@ -170,6 +171,7 @@ function hydrate(x){
  prepareCareerLedger(x);
  prepareTitleHistory(x);
  prepareCareerMilestones(x);
+ prepareCareerTimeline(x);
  root.OfficeTagTeams?.reconcile(x);
  root.OfficeTagCircuit?.restore(x);
  root.OfficeRingfax?.prepareFans(x);
@@ -443,6 +445,55 @@ function personnel(s,id){
   const record=s?.careerMilestones?.workers?.[id];
   return JSON.parse(JSON.stringify(record?.events||[])).sort((a,b)=>b.week-a.week);
  }
+ // CH4: membership spells and aggregate head-to-head records are independent
+ // of the active contracts, recent feud heat and detailed match reports.
+ function ownershipSnapshot(s,c){
+  if(!c)return null;
+  return {owner:c.owner,agencyId:c.agencyId||null,name:c.owner==='player'?s.identity?.stable||'Your stable':c.owner==='ai'?s.territory?.teams.find(t=>t.id===c.agencyId)?.name||c.agencyId:c.owner==='market'?'Free agent':c.owner==='retired'?'Retired':'Independent'};
+ }
+ function recordOwnershipSpell(s,id,contract,week,partial=false){
+  const t=s.careerTimeline;if(!t||!contract||!Number.isInteger(week))return;
+  const rows=t.ownership[id]??=[],previous=rows.at(-1),next=ownershipSnapshot(s,contract);
+  if(previous&&previous.owner===next.owner&&previous.agencyId===next.agencyId)return;
+  if(previous){if(week<previous.start)return;previous.end=week;}
+  rows.push({...next,start:week,end:null,partial});
+ }
+ function prepareCareerTimeline(s){
+  if(s.careerTimeline?.v===1)return s.careerTimeline;
+  const now=careerWeek(s);
+  s.careerTimeline={v:1,fromWeek:now,ownership:{},pairs:{}};
+  for(const [id,c] of Object.entries(s.worldV4?.contracts||{})){
+   // Renewal dates are not reliable original joining dates. Older saves start
+   // their recorded ownership spell at the migration date, not a guessed date.
+   recordOwnershipSpell(s,id,c,c.owner==='retired'&&Number.isInteger(c.retiredWeek)?c.retiredWeek:now,now>1);
+  }
+  return s.careerTimeline;
+ }
+ function recordCareerPair(s,a,b,week,pid,winner,stars,format){
+  const t=s.careerTimeline;if(!t)return;
+  // Tag opposition is not a singles rivalry. Preserve it separately.
+  const ids=[a,b].sort(),key=format+':'+ids.join(':');
+  const row=t.pairs[key]??={ids,format,first:week,last:week,matches:0,wins:[0,0],noContests:0,starSum:0,best:0,bestAt:null,promotions:{}};
+  row.matches++;row.last=week;
+  if(winner===null)row.noContests++;else row.wins[ids.indexOf(winner)]++;
+  row.starSum+=stars;
+  if(row.bestAt===null||stars>row.best){row.best=stars;row.bestAt=week;}
+  row.promotions[pid]=(row.promotions[pid]||0)+1;
+ }
+ function wrestlerTimeline(s,id){
+  const t=s.careerTimeline,spells=JSON.parse(JSON.stringify(t?.ownership[id]||[]));
+  const rivals=Object.values(t?.pairs||{}).filter(p=>p.ids.includes(id)).map(p=>{
+   const i=p.ids.indexOf(id);
+   return {opponent:p.ids[1-i],format:p.format,first:p.first,last:p.last,matches:p.matches,wins:p.wins[i],losses:p.wins[1-i],noContests:p.noContests,average:p.starSum/p.matches,best:p.best,bestAt:p.bestAt,promotions:{...p.promotions}};
+  }).sort((a,b)=>b.matches-a.matches||b.best-a.best||a.opponent.localeCompare(b.opponent));
+  const events=careerMilestones(s,id).map(e=>({...e,source:'milestone'}));
+  for(const spell of spells)events.push({source:'ownership',kind:'ownership',week:spell.start,...spell});
+  for(const reign of wrestlerReigns(s,id)){
+   events.push({source:'title',kind:'title-reign',week:reign.start,...reign});
+   if(reign.end!==null)events.push({source:'title',kind:'title-ended',week:reign.end,...reign});
+  }
+  return {fromWeek:t?.fromWeek??null,spells,rivals,events:events.sort((a,b)=>b.week-a.week)};
+ }
  function emptyCareerTotals(){return {matches:0,wins:0,losses:0,noContests:0,starSum:0,best:0,fourPlus:0};}
  function prepareCareerLedger(s){
   if(s.careerLedger?.v===1)return s.careerLedger;
@@ -492,6 +543,7 @@ function personnel(s,id){
     accumulateCareer(row.formats[format]??=emptyCareerTotals(),stars,outcome);
    }
   }
+  for(const x of a)for(const y of b)recordCareerPair(s,x,y,week,pid,winner===null?null:winner==='a'?x:y,stars,format);
   r.ids.push(id);return true;
  }
  const F=id=>personnel(S,id)||root.OfficeTagBookings?.profile(S,id)||undefined;
@@ -1731,5 +1783,5 @@ function applyRegisteredResult(c,fin){
  if(missing.length)throw new Error('Incomplete match settlement pipeline: '+missing.join(', '));
  return resultPipeline.apply(this,arguments);
 }
-root.OfficeGame={get S(){return S},set S(x){S=hydrate(x)},prepareCareerStatuses,reviewCareerStatuses,statusLabel,prepareCareerLedger,careerRecord,recordCareerBout,prepareTitleHistory,recordTitleHistory,titleLineage,wrestlerReigns,prepareCareerMilestones,addCareerMilestone,careerMilestones,rand,matchPreparation,defaultPlan,isTag,isTagOffer,participantsOf,sideMembers,msg,fresh,normaliseIdentity,suggestIdentity,IDENTITY_ARCHIVE,setIdentity,load,save,saveStatus,atomicSettlement,reportError,systemErrors,resultRecorded,importCareer,recoverNight,hasSave,wipe,sign,signingForecast,release,setTraining,setIntensity,setSession,sessionOptions,sessionTip,trainingForecast,trainingAdvice,trainingReview,rehearsed,micLevel,MIC_STYLES,SESSION_CAP,startProgram,cancelProgram,COACHES,hireCoach,fireCoach,coachWage,checkIn,INTENSITY,trainingCost,trainingBill,monthStatus,circuitStatus,CIRCUIT_TARGETS,meeting,talkMove,makeOffers,purse,book,unbook,applyResult:applyRegisteredResult,registerResultStage,resultStageOrder,answer,pending,endWeek,goalList,W,F,P,feud,leave,available,availableAt,bookingConflict,reconcileOwnership,inCamp,booked,bookedAt,wages,OVERHEAD,money,projected,overhead,abs,eligible,clamp,ageRoster,retireChance,scoutBand,scoutWatch,personalRecord,personnel,updatePersonnel,matchFatigue,trainingWeekPlan,ageWorker,opponentReady,offerCandidates,officeBrief};
+root.OfficeGame={get S(){return S},set S(x){S=hydrate(x)},prepareCareerStatuses,reviewCareerStatuses,statusLabel,prepareCareerLedger,careerRecord,recordCareerBout,prepareTitleHistory,recordTitleHistory,titleLineage,wrestlerReigns,prepareCareerMilestones,addCareerMilestone,careerMilestones,prepareCareerTimeline,recordOwnershipSpell,wrestlerTimeline,rand,matchPreparation,defaultPlan,isTag,isTagOffer,participantsOf,sideMembers,msg,fresh,normaliseIdentity,suggestIdentity,IDENTITY_ARCHIVE,setIdentity,load,save,saveStatus,atomicSettlement,reportError,systemErrors,resultRecorded,importCareer,recoverNight,hasSave,wipe,sign,signingForecast,release,setTraining,setIntensity,setSession,sessionOptions,sessionTip,trainingForecast,trainingAdvice,trainingReview,rehearsed,micLevel,MIC_STYLES,SESSION_CAP,startProgram,cancelProgram,COACHES,hireCoach,fireCoach,coachWage,checkIn,INTENSITY,trainingCost,trainingBill,monthStatus,circuitStatus,CIRCUIT_TARGETS,meeting,talkMove,makeOffers,purse,book,unbook,applyResult:applyRegisteredResult,registerResultStage,resultStageOrder,answer,pending,endWeek,goalList,W,F,P,feud,leave,available,availableAt,bookingConflict,reconcileOwnership,inCamp,booked,bookedAt,wages,OVERHEAD,money,projected,overhead,abs,eligible,clamp,ageRoster,retireChance,scoutBand,scoutWatch,personalRecord,personnel,updatePersonnel,matchFatigue,trainingWeekPlan,ageWorker,opponentReady,offerCandidates,officeBrief};
 })(typeof window!=='undefined'?window:globalThis);

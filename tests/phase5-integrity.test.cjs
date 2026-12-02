@@ -147,6 +147,40 @@ console.log('PASS CH2: title changes, actual defence wins, retention, durable li
 }
 console.log('PASS CH3: evidence-backed milestones, rating thresholds, hiatuses and migration');
 
+// CH4: affiliations survive contract changes and repeated opposition is
+// symmetric, independent of recent reports, and separated by format.
+{
+ const s=fresh(),id='rex',opponent='silas',pid='crown';
+ const own=G.wrestlerTimeline(s,id).spells;
+ assert.equal(own.at(-1).owner,'player');assert.equal(own.at(-2).owner,'market');
+ assert.equal(own.at(-2).end,own.at(-1).start);
+ const name=s.identity.stable,team=s.territory.teams[0];
+ G.release(id);
+ assert.equal(G.wrestlerTimeline(s,id).spells.at(-1).owner,'market');
+ const before=G.wrestlerTimeline(s,id).spells.length;
+ assert.ok(root.OfficeWorldV4.hire(s,team.id,id,G.abs()));
+ const spells=G.wrestlerTimeline(s,id).spells;
+ assert.equal(spells.length,before+1);assert.equal(spells.at(-1).agencyId,team.id);
+ assert.ok(spells.some(x=>x.name===name&&x.owner==='player'));
+ root.OfficeWorldV4.reconcile(s);
+ assert.equal(G.wrestlerTimeline(s,id).spells.length,spells.length);
+ const bout=(key,winner)=>G.recordCareerBout(s,{id:key,week:G.abs(),pid,a:[id],b:[opponent],winner,stars:4});
+ assert.ok(bout('ch4-one','a'));assert.ok(bout('ch4-two','b'));assert.ok(bout('ch4-three',null));assert.equal(bout('ch4-three',null),false);
+ for(const [x,y] of [[id,opponent],[opponent,id]]){
+  const pair=G.wrestlerTimeline(s,x).rivals.find(p=>p.opponent===y);
+  assert.equal(pair.matches,3);assert.equal(pair.wins,1);assert.equal(pair.losses,1);assert.equal(pair.noContests,1);
+  assert.equal(pair.average,4);assert.equal(pair.promotions[pid],3);
+ }
+ assert.ok(G.wrestlerTimeline(s,id).events.some(e=>e.kind==='ownership'&&e.agencyId===team.id));
+ const snapshot=JSON.stringify(s.careerTimeline);s.history=[];s.feuds={};G.save();G.load();
+ assert.equal(JSON.stringify(G.S.careerTimeline),snapshot);
+ const legacy=JSON.parse(JSON.stringify(G.S));delete legacy.careerTimeline;legacy.week=5;G.S=legacy;
+ const migrated=G.wrestlerTimeline(G.S,id);
+ assert.equal(migrated.spells.length,1);assert.equal(migrated.spells[0].start,5);assert.ok(migrated.spells[0].partial);
+ assert.equal(migrated.rivals.length,0,'no invented earlier head-to-head outcomes');
+}
+console.log('PASS CH4: real affiliations, symmetric head-to-head records, reload and migration');
+
 // An explicitly announced two-out-of-three-falls programme payoff is signed
 // once, retains its stipulation across future bookings and adds five minutes.
 {

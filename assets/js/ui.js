@@ -613,7 +613,7 @@ function renderRecord(){
  const w=G.W(id)||s.free.find(x=>x.id===id)||G.F(id);
  if(!w){route={s:'pyramid',id:null};return renderPyramid()}
  const stable=OfficeTerritory.stableFor(id),free=s.free.some(x=>x.id===id),division=D.divisionOf(id);
- const statusText=stable?'Contracted to '+stable.name:free?'Free agent':'Independent / other circuit';
+ const statusText=s.worldV4?.contracts[id]?.owner==='retired'?'Retired':s.roster.some(x=>x.id===id)?'Contracted to '+s.identity.stable:stable?'Contracted to '+stable.name:free?'Free agent':'Independent / other circuit';
  const stat=(label,key)=>`<div class="attr"><span title="${esc(STAT_HELP[key]||'')}">${esc(label)}</span><span>${Number.isFinite(w[key])?att(w[key]):'–'}</span>${Number.isFinite(w[key])?bar(w[key],bandBar(w[key])):'<span></span>'}</div>`;
  const head=`<div class="record-head">${face('wrestler',w.id,w.name,'portrait x2')}<div><h2 class="record-name">${esc(w.name)}</h2><p>${w.handle?'“'+esc(w.handle)+'” · ':''}${esc(w.style||'Wrestler')} · ${esc(G.statusLabel(w))}</p><p class="dim">${esc(statusText)} · ${esc(D.DIVISIONS[division]?.name||'Circuit')} division</p></div></div>`;
  const titles=OfficeTerritory.titlesOf(id),ranks=s.promoters.flatMap(p=>{
@@ -635,18 +635,21 @@ function renderRecord(){
  const belts=titles.length?'<p>'+titles.map(t=>'<span class="tag hot">'+esc(t.name)+'</span>').join(' ')+'</p>':'';
  paint('s-split even',
   win('Wrestler record',head+belts+`<p>${esc(w.bio||'No biography is on file.')}</p><h3 class="section-h">Attributes</h3><div class="well pad attrs">`+stat('Ring','ring')+stat('Psychology','psych')+stat('Safety','safe')+stat('Mic','mic')+stat('Heat','heat')+'</div>'+statLegend+'<p class="dim">Finisher: '+esc(w.finisher||'Not recorded')+'</p><div class="record-actions">'+next+'</div>',{actions:recordBack(),keep:'record-w'})+
-  win('Career and connections',careerRecordHTML(s,id)+'<h3 class="section-h">Championship reigns</h3>'+wrestlerReignsHTML(s,id)+'<h3 class="section-h">Career milestones</h3>'+milestoneHTML(s,id)+'<h3 class="section-h">Promotion rankings</h3>'+rankings+'<h3 class="section-h">Against your stable</h3>'+results+'<h3 class="section-h">Rivalries</h3>'+feuds,{h:'h3',keep:'record-w-history'})
+  win('Career and connections',careerRecordHTML(s,id)+'<h3 class="section-h">Championship reigns</h3>'+wrestlerReignsHTML(s,id)+'<h3 class="section-h">Career timeline</h3>'+milestoneHTML(s,id)+'<h3 class="section-h">Promotion rankings</h3>'+rankings+'<h3 class="section-h">Against your stable</h3>'+results+'<h3 class="section-h">Rivalries</h3>'+feuds,{h:'h3',keep:'record-w-history'})
  );
 }
 
 function milestoneHTML(s,id){
- const rows=G.careerMilestones(s,id);
+ const timeline=G.wrestlerTimeline(s,id),rows=timeline.events;
  if(!rows.length)return '<p class="dim">No career milestones recorded yet.</p>';
  const describe=e=>{
   const promotion=e.pid?D.PROMOS.find(p=>p.id===e.pid)?.name:'';
   const place=promotion?' at '+promotion:'';
   const belt=e.div==='tags'?window.OfficeTagCircuit?.belt(e.pid)?.name:e.div?D.belt(e.pid,e.div)?.name:null;
   switch(e.kind){
+   case 'ownership':return (e.partial?'Known affiliation: ':e.owner==='retired'?'Status: ':e.owner==='ai'||e.owner==='player'?'Joined ': 'Became ')+e.name+'.';
+   case 'title-reign':return 'Championship reign began: '+(belt||'championship')+' ('+e.wonBy+').';
+   case 'title-ended':return 'Championship reign ended: '+(belt||'championship')+' ('+e.endedBy+').';
    case 'academy':return 'Entered the circuit through the academy'+(e.age?' aged '+e.age:'')+'.';
    case 'first-bout':return (e.debut?'In-ring debut':'First recorded bout')+place+'.';
    case 'first-win':return 'First recorded win'+place+'.';
@@ -664,7 +667,10 @@ function milestoneHTML(s,id){
   }
  };
  const list='<ul class="cons">'+rows.map(e=>'<li><b>'+esc(weekLabel(e.week))+'</b> · '+esc(describe(e))+'</li>').join('')+'</ul>';
- return '<details class="well pad" open><summary>'+rows.length+' '+plural(rows.length,'milestone')+'</summary>'+list+'</details>';
+ const affiliations='<ul class="cons">'+timeline.spells.slice().reverse().map(x=>'<li>'+esc(x.name)+' · '+esc(weekLabel(x.start))+' – '+(x.end===null?'Present':esc(weekLabel(x.end)))+(x.partial?' (earlier history unknown)':'')+'</li>').join('')+'</ul>';
+ const rivals=timeline.rivals.filter(x=>x.matches>=2);
+ const headToHead=rivals.length?'<table class="grid"><thead><tr><th>Opponent</th><th>Format</th><th>W–L–NC</th><th>Avg.</th><th>Last met</th></tr></thead><tbody>'+rivals.map(x=>'<tr><td>'+recordLink('w',x.opponent,D.findWrestler(x.opponent)?.name||x.opponent)+'</td><td>'+esc(x.format)+'</td><td>'+x.wins+'–'+x.losses+'–'+x.noContests+'</td><td>'+x.average.toFixed(2)+'</td><td>'+esc(weekLabel(x.last))+'</td></tr>').join('')+'</tbody></table>':'<p class="dim">No repeated opponents recorded yet.</p>';
+ return '<p class="dim">Affiliations and head-to-head records tracked since '+esc(weekLabel(timeline.fromWeek||1))+'.</p><details class="well pad" open><summary>Stable history</summary>'+affiliations+'</details><details class="well pad"><summary>Career timeline · '+rows.length+' events</summary>'+list+'</details><details class="well pad"><summary>Repeated opponents · '+rivals.length+'</summary>'+headToHead+'</details>';
 }
 function careerRecordHTML(s,id){
  const r=G.careerRecord(s,id),avg=r.matches?(r.starSum/r.matches).toFixed(2):'–';
@@ -693,7 +699,7 @@ function renderProfile(){
  const train=`<h3 class="section-h">This week</h3>${trainControls(w)}<p class="dim" style="margin-top:6px">${esc(trainNote(w))}</p><p class="dim">${esc(sessionNote(w))}</p>${built}<h3 class="section-h">Development programme</h3>${program}${w.prepHistory?.length?`<p class="dim" style="margin-top:8px">Last completed: ${esc(w.prepHistory[0].focus)} +${w.prepHistory[0].gains} (${weekLabel(w.prepHistory[0].week)}).</p>`:''}`;
  const feuds=Object.values(s.feuds).filter(f=>f.wid===w.id&&f.heat>0&&!f.closed);
  const hist=s.history.filter(x=>x.wid===w.id).slice(0,6);
- const record=`${careerRecordHTML(s,w.id)}<h3 class="section-h">Championship reigns</h3>${wrestlerReignsHTML(s,w.id)}<h3 class="section-h">Career milestones</h3>${milestoneHTML(s,w.id)}
+ const record=`${careerRecordHTML(s,w.id)}<h3 class="section-h">Championship reigns</h3>${wrestlerReignsHTML(s,w.id)}<h3 class="section-h">Career timeline</h3>${milestoneHTML(s,w.id)}
   ${ratingsChart(w,s.history.filter(x=>x.wid===w.id))}<h3 class="section-h">Recent matches</h3>${hist.length?`<div class="well"><table class="grid"><tbody>${hist.map(x=>`<tr><td>S${x.season} W${x.week}</td><td>v ${esc(x.foe)}</td><td class="n"><span class="stars">${starsText(x.stars)||'DUD'}</span></td></tr>`).join('')}</tbody></table></div>`:'<p class="dim">No matches yet.</p>'}
   <h3 class="section-h">What they remember</h3><p class="dim">Trust in your judgement: ${OfficeMemory.trust(w.id)}/100. Memories persist after matches and conversations.</p>${OfficeMemory.view(w.id).entries.slice(0,5).length?'<ul class="cons">'+OfficeMemory.view(w.id).entries.slice(0,5).map(e=>'<li>'+esc(e.text)+'</li>').join('')+'</ul>':'<p class="dim">No defining moments yet.</p>'}
   <h3 class="section-h">What they want</h3>${ambitionPanel(w)}
