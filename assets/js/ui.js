@@ -612,10 +612,20 @@ function renderRecord(){
  const belts=titles.length?'<p>'+titles.map(t=>'<span class="tag hot">'+esc(t.name)+'</span>').join(' ')+'</p>':'';
  paint('s-split even',
   win('Wrestler record',head+belts+`<p>${esc(w.bio||'No biography is on file.')}</p><h3 class="section-h">Attributes</h3><div class="well pad attrs">`+stat('Ring','ring')+stat('Psychology','psych')+stat('Safety','safe')+stat('Mic','mic')+stat('Heat','heat')+'</div>'+statLegend+'<p class="dim">Finisher: '+esc(w.finisher||'Not recorded')+'</p><div class="record-actions">'+next+'</div>',{actions:recordBack(),keep:'record-w'})+
-  win('Career and connections','<h3 class="section-h">Promotion rankings</h3>'+rankings+'<h3 class="section-h">Against your stable</h3>'+results+'<h3 class="section-h">Rivalries</h3>'+feuds,{h:'h3',keep:'record-w-history'})
+  win('Career and connections',careerRecordHTML(s,id)+'<h3 class="section-h">Promotion rankings</h3>'+rankings+'<h3 class="section-h">Against your stable</h3>'+results+'<h3 class="section-h">Rivalries</h3>'+feuds,{h:'h3',keep:'record-w-history'})
  );
 }
 
+function careerRecordHTML(s,id){
+ const r=G.careerRecord(s,id),avg=r.matches?(r.starSum/r.matches).toFixed(2):'–';
+ const summary='<p class="dim">Recorded since '+esc(weekLabel(r.fromWeek||1))+'. Includes player and circuit matches.</p>';
+ const earlier=r.prior?'<p class="dim">Earlier save counters: '+r.prior.matches+' matches, '+r.prior.wins+' recorded wins. Detailed outcomes before this record began are incomplete.</p>':'';
+ const best=r.bestMatch?'<p class="dim">Best: '+esc(starsText(r.bestMatch.stars)||'DUD')+' · '+esc(weekLabel(r.bestMatch.week))+' · '+esc(D.PROMOS.find(p=>p.id===r.bestMatch.pid)?.name||r.bestMatch.pid)+' · v '+r.bestMatch.opponents.map(id=>recordLink('w',id,D.findWrestler(id)?.name||id)).join(' &amp; ')+'</p>':'';
+ const rows=D.PROMOS.filter(p=>r.promotions[p.id]).map(p=>{const x=r.promotions[p.id];return '<tr><td>'+recordLink('p',p.id,p.name)+'</td><td class="n">'+x.matches+'</td><td class="n">'+x.wins+'</td><td class="n">'+x.losses+'</td><td class="n">'+x.noContests+'</td></tr>';}).join('');
+ return '<h3 class="section-h">Career record</h3>'+summary+earlier+
+ '<p><b>'+r.matches+'</b> matches · '+r.wins+' wins · '+r.losses+' losses · '+r.noContests+' no contests</p><p>Average: '+avg+' · '+r.fourPlus+' four-star or better matches</p>'+best+
+ (rows?'<div class="well"><table class="grid"><thead><tr><th>Promotion</th><th>M</th><th>W</th><th>L</th><th>NC</th></tr></thead><tbody>'+rows+'</tbody></table></div>':'');
+}
 function renderProfile(){
  const s=S(),w=G.W(route.id);
  if(!w){route={s:'squad',id:null};return renderSquad()}
@@ -633,7 +643,7 @@ function renderProfile(){
  const train=`<h3 class="section-h">This week</h3>${trainControls(w)}<p class="dim" style="margin-top:6px">${esc(trainNote(w))}</p><p class="dim">${esc(sessionNote(w))}</p>${built}<h3 class="section-h">Development programme</h3>${program}${w.prepHistory?.length?`<p class="dim" style="margin-top:8px">Last completed: ${esc(w.prepHistory[0].focus)} +${w.prepHistory[0].gains} (${weekLabel(w.prepHistory[0].week)}).</p>`:''}`;
  const feuds=Object.values(s.feuds).filter(f=>f.wid===w.id&&f.heat>0&&!f.closed);
  const hist=s.history.filter(x=>x.wid===w.id).slice(0,6);
- const record=`<div class="facts"><div><small>Matches</small><b>${w.matches}</b></div><div><small>Wins</small><b>${w.wins}</b></div><div><small>Average</small><b>${w.matches?starsText(Math.round(w.starSum/w.matches*4)/4)||'DUD':'–'}</b></div><div><small>Best</small><b>${w.matches?starsText(w.best)||'DUD':'–'}</b></div></div>
+ const record=`${careerRecordHTML(s,w.id)}
   ${ratingsChart(w,s.history.filter(x=>x.wid===w.id))}<h3 class="section-h">Recent matches</h3>${hist.length?`<div class="well"><table class="grid"><tbody>${hist.map(x=>`<tr><td>S${x.season} W${x.week}</td><td>v ${esc(x.foe)}</td><td class="n"><span class="stars">${starsText(x.stars)||'DUD'}</span></td></tr>`).join('')}</tbody></table></div>`:'<p class="dim">No matches yet.</p>'}
   <h3 class="section-h">What they remember</h3><p class="dim">Trust in your judgement: ${OfficeMemory.trust(w.id)}/100. Memories persist after matches and conversations.</p>${OfficeMemory.view(w.id).entries.slice(0,5).length?'<ul class="cons">'+OfficeMemory.view(w.id).entries.slice(0,5).map(e=>'<li>'+esc(e.text)+'</li>').join('')+'</ul>':'<p class="dim">No defining moments yet.</p>'}
   <h3 class="section-h">What they want</h3>${ambitionPanel(w)}
