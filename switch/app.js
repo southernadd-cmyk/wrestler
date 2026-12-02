@@ -322,12 +322,13 @@ function settings(returnTo,fresh=true,restoreId=null){
 function desk(note='',restoreId=null,full=false){
  if(s()?.switchAfter||s()?.after?.autonomous){afterScreen();return;}
  if(active){matchScreen(note);return;}
+ if(TAGS&&s()?.tagBookings?.active){tagMatch(note);return;}
  if(planning&&planning.room&&s().card.some(c=>c.id===planning.cid)){if(planning.onMic)preMatch();else roomScreen();return;}
  if(s().switchWeekReview?.pending){weeklyReview();return;}
  if(s().over){screen('Career ended','Your career has ended. You can review the final balance or start again.',[a('new','Main menu',()=>mainMenu()),a('pause','Pause',()=>pause(()=>desk()))]);return;}
  if(guided()&&!full){guidedDesk(note);return;}
  const n=G.pending().length,b=G.officeBrief();
- const list=[a('inbox',n?'Inbox — '+n+' decisions waiting':'Inbox',()=>inbox()),a('stable',s().roster.length?'Manage your stable':'Sign your first wrestler',()=>stable()),a('offers','Booking offers — '+(b.today.length+b.deadline.length)+' urgent',()=>offers()),a('week',s().card.length?'Prepare for match night':'Advance the week',()=>advance()),a('more','More office options',()=>more()),...(guided()?[a('guide','Back to Guided office',()=>guidedDesk())]:[])];
+ const list=[a('inbox',n?'Inbox — '+n+' decisions waiting':'Inbox',()=>inbox()),a('stable',s().roster.length?'Manage your stable':'Sign your first wrestler',()=>stable()),...(TAGS?[a('tags','Tag teams',()=>tagTeams())]:[]),...(TAGS&&TA?TA.waiting(s()).map(x=>a('after-'+x.id,'After the bell: '+x.aName+' versus '+x.bName,()=>tagAfter(x.id))):[]),a('offers','Booking offers — '+(b.today.length+b.deadline.length)+' urgent',()=>offers()),a('week',s().card.length||tagPending().length?'Prepare for match night':'Advance the week',()=>advance()),a('more','More office options',()=>more()),...(guided()?[a('guide','Back to Guided office',()=>guidedDesk())]:[])];
  screen('Your desk',(note?note+'\n\n':'')+s().identity.stable+'. '+s().roster.length+' wrestlers under contract. '+s().card.length+' matches booked. '+n+' messages need a decision. '+money(b.after)+' projected bank balance after signed purses and costs.',list,{restoreId});
 }
 // The guide is a presentation of actual career decisions, not an autoplay manager.
@@ -390,7 +391,7 @@ function guideTrainingAdvice(w){
 function guideOffer(state,brief,seen,now){
  const urgent=new Set([...brief.today,...brief.deadline].map(x=>x.id));
  const special=new Set(['Regional Showcase','Television Audition','Season Finale','Title match','Title defence']);
- const rows=state.offers.filter(o=>!seen.has('offer:'+o.id)&&(urgent.has(o.id)||(o.eventAbs>now&&o.eventAbs<=now+2&&(special.has(o.tag)||o.title||o.pid==='union'))));
+ const rows=state.offers.filter(o=>!(TAGS&&TB.isTagOffer(o))&&!seen.has('offer:'+o.id)&&(urgent.has(o.id)||(o.eventAbs>now&&o.eventAbs<=now+2&&(special.has(o.tag)||o.title||o.pid==='union'))));
  const score=({o,w,p,pay})=>pay-w.fatigue*4+(D.STYLE_PLAN[w.style]===p.likes?80:0)+(o.pid==='union'&&!state.goals?.union?150:0)+(o.title?100:0);
  const candidates=rows.flatMap(o=>{
   const p=G.P(o.pid);if(!p)return [];
@@ -472,8 +473,13 @@ function guidedDesk(note=''){
    ...(candidates.length>1?[a('other','Choose another wrestler',()=>offer(o,()=>guidedDesk()))]:[]),
    a('skip','Leave offer for now',skip),moreChoice],{portrait:w});return;
  }
- screen(s().card.length?'Dennis: ready for match night':'Dennis: the week is ready',(note?note+'\n':'')+s().card.length+' matches booked. '+money(b.after)+' projected balance after costs. '+(b.today.length+b.deadline.length?'There are still '+(b.today.length+b.deadline.length)+' unsigned urgent invitations. ':'')+'Existing training plans continue. '+guideObjective(s())+' Nothing is automatically signed or spent.',[
- a('continue',s().card.length?'Start match night':'Finish the week',advance),a('stable','Review your stable',()=>stable(()=>guidedDesk())),a('ringfax','Read Ringfax',()=>ringfaxHome(()=>guidedDesk())),moreChoice]);
+ const tagOffered=TAGS?s().offers.find(o=>TB.isTagOffer(o)&&!seen.has('offer:'+o.id)&&TB.offers(s(),o.a).some(x=>x.id===o.id)):null;
+ if(tagOffered){const id='offer:'+tagOffered.id;
+  screen('Dennis: a tag team offer',(note?note+'\n':'')+tagOfferLabel(tagOffered)+'. '+money(TB.offers(s(),tagOffered.a).find(x=>x.id===tagOffered.id).purse)+' for the team.',[
+   a('review','Review the tag offer',()=>{guideMark(id);tagOffer(tagOffered,()=>guidedDesk());}),a('skip','Leave it for now',()=>{guideMark(id);guidedDesk();}),moreChoice]);return;}
+ const tagNights=tagPending().length;
+ screen(s().card.length||tagNights?'Dennis: ready for match night':'Dennis: the week is ready',(note?note+'\n':'')+s().card.length+' matches booked. '+money(b.after)+' projected balance after costs. '+(b.today.length+b.deadline.length?'There are still '+(b.today.length+b.deadline.length)+' unsigned urgent invitations. ':'')+'Existing training plans continue. '+guideObjective(s())+' Nothing is automatically signed or spent.',[
+ a('continue',s().card.length||tagNights?'Start match night':'Finish the week',advance),a('stable','Review your stable',()=>stable(()=>guidedDesk())),...(TAGS?[a('tags','Tag teams',()=>tagTeams(()=>guidedDesk()))]:[]),a('ringfax','Read Ringfax',()=>ringfaxHome(()=>guidedDesk())),moreChoice]);
 }
 function more(){screen('More office options',summary(),[a('finances','Finances and objectives',finances),a('results','Recent results',()=>results()),a('progress','Career progress',()=>careerProgress()),a('ringfax','Ringfax',()=>ringfaxHome(more)),a('mode','Management mode: '+(guided()?'Guided':'Full'),()=>modeScreen(more)),a('pause','Pause / settings',()=>pause(()=>more())),back(()=>desk('','more',true))]);}
 // Ringfax is read-only; keep the existing editorial generator and quiz rules.
@@ -674,8 +680,8 @@ function trainingReports(returnTo=stable){
   showReport();
  },returnTo);
 }
-function offers(){const rows=s().offers.filter(o=>G.offerCandidates(o).length);paged('Available booking offers',rows,0,offer,()=>desk('','offers',true),o=>G.P(o.pid).name+' · versus '+G.F(o.rid).name);}
-function offer(o,returnTo){const candidates=G.offerCandidates(o);paged(G.P(o.pid).name+' — choose your wrestler',candidates,0,(w,ret)=>offerTerms(o,w,ret),returnTo,w=>w.name+' · '+money(o.programme?OfficeProgrammes.totalPurse(o,w):G.purse(o,w)));}
+function offers(){const rows=s().offers.filter(o=>G.offerCandidates(o).length);paged('Available booking offers',rows,0,offer,()=>desk('','offers',true),o=>TAGS&&TB.isTagOffer(o)?tagOfferLabel(o):G.P(o.pid).name+' · versus '+G.F(o.rid).name);}
+function offer(o,returnTo){if(TAGS&&TB.isTagOffer(o)){tagOffer(o,returnTo);return;}const candidates=G.offerCandidates(o);paged(G.P(o.pid).name+' — choose your wrestler',candidates,0,(w,ret)=>offerTerms(o,w,ret),returnTo,w=>w.name+' · '+money(o.programme?OfficeProgrammes.totalPurse(o,w):G.purse(o,w)));}
 const FINISH_EXPLANATIONS={win_clean:'Your wrestler is expected to win fairly.',win_dirty:'Your wrestler is expected to win by cheating.',lose_protected:'Your wrestler is expected to lose but still look strong.',lose_clean:'Your wrestler is expected to lose fairly.',win_dq:'Your wrestler is expected to win because the opponent is disqualified.',lose_dq:'Your wrestler is expected to lose by disqualification.'};
 function bookingTerms(o,w,terms=o){
  const x={...o,...terms};
@@ -757,7 +763,8 @@ function advance(){
  OfficeTerritory.reconcileOrdinaryTitles();
  if(!s().roster.length&&s().week===1){screen('Build your stable','Sign your first wrestler before continuing.',[a('scout','Find talent',scout),back(()=>desk())]);return;}
  const b=G.officeBrief();
- confirm(s().card.length?'Start match night?':'Advance without a match?',s().card.length+' booked matches. '+b.today.length+' bookable offers this week and '+b.deadline.length+' future offers expiring. Projected bank after costs '+money(b.after)+'.',s().card.length?'Start match night':'Advance week',()=>s().card.length?prepare():endWeek(),()=>desk());
+ const nights=s().card.length+tagPending().length;
+ confirm(nights?'Start match night?':'Advance without a match?',nights+' booked matches. '+b.today.length+' bookable offers this week and '+b.deadline.length+' future offers expiring. Projected bank after costs '+money(b.after)+'.',nights?'Start match night':'Advance week',()=>nights?prepare():endWeek(),()=>desk());
 }
 function persistPlanning(){
  try{if(planning)localStorage.setItem(PLAN_KEY,JSON.stringify({careerSeed:s().careerSeed,period:G.abs(),plan:planning}));else localStorage.removeItem(PLAN_KEY);planSaveError='';return true;}
@@ -773,6 +780,7 @@ const structureDescriptions={traditional:'Start strong, take the pressure, fight
 function prepare(page=0,manual=false,restoreId=null){
  if(s()?.switchAfter||s()?.after?.autonomous){afterScreen();return;}
  if(planning?.room&&s().card.some(c=>c.id===planning.cid)){roomScreen();return;}
+ if(TAGS&&tagPending().length){tagNight(tagPending()[0]);return;}
  const c=s().card.slice().sort((a,b)=>D.SLOTS[a.slot].rank-D.SLOTS[b.slot].rank)[0];
  if(!c){endWeek();return;}
  const w=G.W(c.wid),f=G.F(c.rid),choices=[{id:'traditional',label:'Traditional'},...OfficeSheets.STRUCTURES.catalogue()],pages=Math.ceil(choices.length/3);
@@ -1319,7 +1327,7 @@ function careerProgress(){
 }
 function endWeek(){
  if(s()?.switchAfter||s()?.after?.autonomous){afterScreen();return;}
- if(s().card.length||active||G.pending().length){desk('Finish booked matches and inbox decisions first.');return;}
+ if(s().card.length||active||G.pending().length||tagPending().length){desk('Finish booked matches and inbox decisions first.');return;}
  const period=G.abs(),season=s().season,week=s().week,preCash=s().cash,preRep=s().rep;
  G.atomicSettlement(()=>{G.endWeek();s().switchWeekReview=buildWeekReview(s(),period,season,week,preCash,preRep);});
  weeklyReview();
@@ -1332,6 +1340,140 @@ applyAppearance();
 window.addEventListener('storage',e=>{if(e.key===APPEARANCE_KEY||e.key===null)localVisual=readVisual(APPEARANCE_KEY);if(e.key===HUB_APPEARANCE_KEY||e.key===APPEARANCE_KEY||e.key===null){applyAppearance();if(refreshSettings)refreshSettings();}});
 M.subscribe(()=>{if(refreshSettings)refreshSettings();});
 V.onSettingsChange(()=>{if(refreshSettings)refreshSettings();});
+// ---- Tag teams, in builds that run them (Phase G4) ----
+// The whole tag flow on switch controls: teams, tag offers, the team meeting, the face-off,
+// a spoken match that names every wrestler, the result and the scene after the bell. With
+// tag teams off none of these modules load, TAGS is false and nothing here is offered.
+const TT=window.OfficeTagTeams,TB=window.OfficeTagBookings,TM=window.OfficeTagMatch,TP=window.OfficeTagPromo,TA=window.OfficeTagAfter,TG=window.OfficeTagGrievances;
+const TAGS=!!(TT&&TB&&TM);
+function tagPending(){return TAGS&&s()?TB.pending(s()):[];}
+const tagShort=id=>G.W(id)?.short||G.F(id)?.short||D.findWrestler?.(id)?.short||id;
+const tagName=id=>G.W(id)?.name||G.F(id)?.name||D.findWrestler?.(id)?.name||id;
+const RHYTHM_WORDS={quick:'quick tags',normal:'normal tags',long:'long stints'};
+function tagOfferLabel(o){return 'Tag: '+o.aName+' versus '+o.bName+' · '+G.P(o.pid).name+' · '+(o.eventAbs===G.abs()?'this week':'in '+(o.eventAbs-G.abs())+' weeks')+(o.tag?' · '+o.tag:'');}
+function tagTeams(returnTo=()=>desk('','tags',true)){
+ const mine=TT.list(s(),'player'),here=()=>tagTeams(returnTo),free=s().roster.filter(w=>!TT.teamOf(s(),w.id));
+ screen('Tag teams',mine.length?mine.length+(mine.length===1?' team.':' teams.')+' Choose one to review it.':'No tag teams yet. Pair two of your wrestlers to form one.',[
+  ...mine.map(t=>a(t.id,t.name+' — '+t.members.map(tagShort).join(' and ')+(t.grievance?.status==='crisis'?' — crisis':t.status==='paused'?' — on hold':''),()=>tagTeam(t,here))),
+  ...(free.length>=2?[a('form','Form a new team',()=>tagForm(here))]:[]),back(returnTo)]);
+}
+function tagForm(ret,first=null){
+ const free=s().roster.filter(w=>!TT.teamOf(s(),w.id)&&w.id!==first);
+ paged(first?'Choose a partner for '+tagShort(first):'Choose the first wrestler',free,0,w=>{
+  if(!first){tagForm(ret,w.id);return;}
+  const r=TT.create(s(),first,w.id,'');
+  if(r.error){screen('Team not formed',r.error,[back(ret)]);return;}
+  TB.makeOffers?.(s(),G.rand,{only:r.team.id});G.save();tagTeam(r.team,ret,'Partnership formed: '+r.team.name+'.');
+ },ret,w=>w.name+' — '+w.style);
+}
+function tagTeam(t,ret,note=''){
+ t=TT.get(s(),t.id);if(!t){ret();return;}
+ const R=TT.rel(t),[x,y]=t.members,here=()=>tagTeam(t,ret),g=t.grievance,crisis=g?.status==='crisis',offersNow=TB.offers(s(),t.id);
+ const body=(note?note+'\n\n':'')+t.name+': '+tagName(x)+' and '+tagName(y)+'. '+(t.status==='paused'?'On hold. ':'')+t.record.wins+(t.record.wins===1?' win, ':' wins, ')+(t.record.losses||0)+((t.record.losses||0)===1?' loss.':' losses.')+'\n'+
+  'Chemistry '+R.chemistry+'. '+tagShort(x)+' trusts '+tagShort(y)+' '+R.trust[x]+'; '+tagShort(y)+' trusts '+tagShort(x)+' '+R.trust[y]+'. Commitment: '+tagShort(x)+' '+R.commitment[x]+', '+tagShort(y)+' '+R.commitment[y]+'.'+
+  (crisis?'\nCrisis: '+tagShort(g.member)+' has stopped listening and may refuse tags in the ring.':g&&['open','promised','cooling'].includes(g.status)?'\n'+tagShort(g.member)+' has an open grievance.':'')+
+  (R.reasons[0]?'\nLatest: '+R.reasons[0].text:'');
+ const act=opt=>{const r=TG.address(s(),t.id,opt);tagTeam(t,ret,r.error||r.text);};
+ const pauseOrResume=t.status==='paused'?a('resume','Resume the partnership',()=>{const r=TT.resume(s(),t.id);G.save();tagTeam(t,ret,r.error||'Back together.');})
+  :a('pause','Put the team on hold',()=>{if(crisis){act('pause');return;}const r=TT.pause(s(),t.id);G.save();tagTeam(t,ret,r.error||'The team is on hold.');});
+ screen(t.name,body,[
+  ...(crisis?[a('talk','Deal with the crisis: talk it through (one meeting)',()=>act('talk')),a('promise','Deal with the crisis: make a promise',()=>act('promise'))]:[]),
+  ...(offersNow.length?[a('offers','Tag offers for this team — '+offersNow.length,()=>paged('Tag offers for '+t.name,offersNow,0,o=>tagOffer(o,here),here,tagOfferLabel))]:[]),
+  pauseOrResume,
+  a('split','Split the team',()=>confirm('Split '+t.name+'?','Both stay in your stable and the team ends. Signed tag dates must be finished or cancelled first.','Split them',()=>{if(crisis){act('split');return;}const r=TT.split(s(),t.id);G.save();if(r.error){tagTeam(t,ret,r.error);return;}ret();},here)),
+  back(ret)],{portrait:G.W(x)});
+}
+// A tag offer: book it for the team, or negotiate it through the same bargaining screens.
+function tagOffer(o,ret){
+ const live=TB.offers(s(),o.a).find(x=>x.id===o.id);
+ if(!live){screen('Offer gone','That tag offer is no longer available.',[back(ret)]);return;}
+ screen('Tag offer · '+G.P(live.pid).name,tagOfferLabel(live)+'.\nBooked finish: '+(D.FINISHES[live.finish]?.name||live.finish)+'. '+(FINISH_EXPLANATIONS[live.finish]||'').replace('Your wrestler','Your team')+'\n'+money(live.purse)+' for the team.'+(live.tournament?'\nA tournament match: win to go through.':''),[
+  a('accept','Accept the tag booking',()=>{const r=TB.book(s(),live.key||live.id);G.save();if(r.error){screen('Not booked',r.error,[back(ret)]);return;}screen('Tag match signed',live.aName+' versus '+live.bName+' is signed. All four wrestlers are reserved for that date.',[back(ret)]);}),
+  a('talk','Negotiate the terms',()=>negotiation(live.id,live.a,0,'main','',ret)),
+  back(ret)]);
+}
+// ---- Match night ----
+function tagNight(c){
+ c=s().tagBookings?.fixtures.find(x=>x.id===c.id);if(!c){desk();return;}
+ if(s().tagBookings.active?.cid===c.id){tagMatch();return;}
+ if(!c.plan){tagMeeting(c);return;}
+ if(!c.promo&&TP){tagPromoStart(c);return;}
+ tagStart(c);
+}
+// The team meeting: each press cycles one choice; Dennis's plan is the starting point.
+function tagMeeting(c,draft=null){
+ const P=TB.planFor(s(),c.id);if(!P){desk('That tag match is no longer signed.');return;}
+ const [x,y]=c.aMembers,d=draft||{game:P.base.game,leash:'script',talk:'none',starter:x,tags:'normal',finisher:null};
+ const set=(k,v)=>tagMeeting(c,{...d,[k]:v});
+ screen('Team meeting',c.aName+' versus '+c.bName+'. Booked finish: '+(D.FINISHES[c.finish]?.name||c.finish)+'.\n'+
+  (P.rival?'Across the ring: '+P.rival.manager+' sends '+c.bName+' out with '+P.rival.word+'. '+tagShort(P.rival.starter)+' starts for them.\n':'')+
+  'Your plan: '+tagShort(d.starter)+' starts, '+RHYTHM_WORDS[d.tags]+(d.finisher?', and '+tagShort(d.finisher)+(P.winning?' scores the fall.':' takes the fall.'):', and whoever is legal at the end finishes it.'),[
+  a('agree','Agree this plan',()=>tagAgree(c,d)),
+  a('starter','Who starts: '+tagShort(d.starter),()=>set('starter',d.starter===x?y:x)),
+  a('tags','Tag rhythm: '+RHYTHM_WORDS[d.tags],()=>set('tags',{quick:'normal',normal:'long',long:'quick'}[d.tags])),
+  a('finisher',(P.winning?'Who scores: ':'Who takes the fall: ')+(d.finisher?tagShort(d.finisher):'no preference'),()=>set('finisher',!d.finisher?x:d.finisher===x?y:null)),
+  back(()=>desk('','',true))],{portrait:G.W(d.starter)});
+}
+function tagAgree(c,d,insist=false){
+ const r=TB.plan(s(),c.id,d,{insist});
+ if(r.error){desk(r.error);return;}
+ if(r.objections){screen('Objections',r.objections.map(o=>o.reason).join(' ')+'\nInsisting costs each of them 4 morale, and they work the match resentful.',[a('insist','Insist',()=>tagAgree(c,d,true)),a('change','Change the plan',()=>tagMeeting(c,d))]);return;}
+ tagNight(c);
+}
+// The face-off before the bell: the singles duel, both partners in the ring.
+function tagPromoStart(c){
+ screen('Face-off before the bell',c.aName+' and '+c.bName+' meet in the ring before the match. Your spokesperson does the talking; partners may chip in.',[
+  a('promo','Do the face-off',()=>{showNotice('Preparing the microphone…');Promise.resolve(window.OfficePromoBanks?.load(TP.bankIds(c))||[]).catch(()=>[]).then(banks=>{let st=TB.promoState(s(),c.id);if(!st){st=TP.begin(s(),c.id,{banks:banks||[]});TB.promoState(s(),c.id,st);}tagPromo(c,st,0);});}),
+  a('skip','Skip the face-off',()=>{TB.promoDone(s(),c.id,null);tagNight(c);})]);
+}
+function tagPromo(c,st,shown){
+ const v=TP.view(st),fresh=st.log.slice(shown),said=e=>(e.speaker?e.speaker+': ':'')+e.line,parts=fresh.map(e=>({text:said(e)}));
+ if(st.stage==='done'){const res=TP.result(st);screen('The face-off is over',st.log.slice(-6).map(said).join('\n')+'\n\n'+(res.reaction||''),[a('ring','To the ring',()=>{TB.promoDone(s(),c.id,res);tagNight(c);})],{speechParts:[...parts,{text:res.reaction||''}].filter(p=>p.text)});return;}
+ screen('Face-off · '+(v.name||c.aName),st.log.slice(-6).map(said).join('\n')+'\nThe room: '+(v.meterWord||''),
+  v.options.map(o=>a(o.id,o.label+(o.hint?'. '+o.hint:''),()=>{const before=st.log.length;TP.choose(st,o.id);TB.promoState(s(),c.id,st);tagPromo(c,st,before);})).concat(a('skip','Stop and go to the ring',()=>{TB.promoDone(s(),c.id,null);tagNight(c);})),
+  {speechParts:parts.length?parts:null});
+}
+// ---- The match ----
+function tagStart(c){try{TB.start(s(),c.id);}catch(e){desk(e.message);return;}G.save();tagMatch('Bell time: '+c.aName+' versus '+c.bName+'.');}
+// The engine as saved; after a reload it is restored through the bookings, which own it.
+function tagEngine(){const b=s()?.tagBookings;if(!b?.active)return null;if(typeof b.active.engine?.M?.r!=='function')TB.start(s(),b.active.cid);return b.active.engine;}
+function tagSave(T){T.M.rState=T.M.r.getState();G.save();}
+// Who is in the ring and who is waiting: spoken and shown every time.
+function tagStatus(T){
+ const L=side=>T.people[T.legal[side]],P=side=>TM.partner(T,side);
+ return X.fmt(T.M.t)+'. Legal: '+L('w').worker.name+' for '+T.sides.w.name+', stamina '+Math.round(L('w').stamina)+'; '+L('f').worker.name+' for '+T.sides.f.name+', stamina '+Math.round(L('f').stamina)+
+  '. On the apron: '+P('w').worker.short+', stamina '+Math.round(P('w').stamina)+'; '+P('f').worker.short+', stamina '+Math.round(P('f').stamina)+'. Crowd '+Math.round(T.M.crowd)+'.';
+}
+function tagFrames(T,max){const lines=[];let n=0;while(!T.done&&!T.M.decision&&n++<400&&lines.length<max){const f=TM.next(T);if(f)lines.push(...f.lines);}tagSave(T);return lines;}
+function tagMatch(note='',commentary=[]){
+ const T=tagEngine();if(!T){desk(note);return;}
+ const c=s().tagBookings.fixtures.find(x=>x.id===s().tagBookings.active.cid),status=tagStatus(T);
+ const speech=commentary.length||note?boothSpeech.parts(commentary,[note,status].filter(Boolean).join(' ')):null;
+ const shown=(note?note+'\n\n':'')+(commentary.length?commentary.map(l=>l.text).join('\n')+'\n\n':'')+status;
+ const opts={kicker:'LIVE FROM RINGSIDE',portrait:T.people[T.legal.w].worker,speechParts:speech};
+ if(T.done){screen('The final bell',shown,[a('result','Review the result',()=>tagSettle(c))],opts);return;}
+ if(T.M.decision){const d=T.M.decision;screen(d.title,d.body+'\n'+shown,d.options.map(o=>a(o.id,o.label+'. '+o.hint,()=>{TM.resolve(T,o.id);tagSave(T);tagMatch();})),opts);return;}
+ const calls=Object.keys(X.CALLS).filter(id=>X.canCall(T.M,id)),asked=T.requests.w||T.approach?.side==='w';
+ screen('At ringside · '+T.sides.w.name+' versus '+T.sides.f.name,shown,[
+  a('next','Continue — the next moments',()=>tagMatch('',tagFrames(T,5))),
+  a('tag',asked?'Tag requested — waiting for an opening':'Call for a tag',()=>{if(!asked&&TM.requestTag(T,'w')){tagSave(T);tagMatch(T.people[T.legal.w].worker.short+' looks for '+TM.partner(T,'w').worker.short+' in the corner.');}else tagMatch('No tag can be made just now.');}),
+  ...(calls.length?[a('calls','Give a ringside instruction',()=>screen('Ringside instruction',status,[...calls.map(id=>a(id,X.CALLS[id].name+'. '+X.CALLS[id].hint,()=>{TM.call(T,id);tagSave(T);tagMatch(X.CALLS[id].name+'.');})),back(()=>tagMatch())]))]:[]),
+  a('auto',T.auto.w?'Partners call their own tags: on':'Partners call their own tags: off',()=>{T.auto.w=!T.auto.w;tagSave(T);tagMatch(T.auto.w?'Your partners will tag when they need to.':'Only you call the tags now.');}),
+  a('end','Skip to the end',()=>{const ls=tagFrames(T,99999);tagMatch('',ls.slice(-4));}),
+  a('status','Read match status',()=>narrateMatch([{text:status}]))],opts);
+}
+function tagSettle(c){
+ let out;try{out=G.atomicSettlement(()=>TB.settle(s(),c.id));}catch(e){screen('Result not recorded',e.message+' Your match is saved; try again.',[a('retry','Try again',()=>tagSettle(c)),back(()=>desk())]);return;}
+ const r=out.result,line=(r.winner?(r.winner===r.a?r.aName:r.bName)+' win by '+r.finish:'No contest')+'. '+r.stars+' stars. '+money(r.purse)+' for the team.',cons=(out.consequences||[]).map(x=>x.text);
+ screen('Full time',line+'\n'+cons.join('\n'),[...(TA?[a('after','After the bell',()=>tagAfter(c.id))]:[]),a('office','Back to the office',()=>desk())],{speechParts:[{text:line+' '+cons.slice(0,4).join(' ')}]});
+}
+// After the bell: the team's call, applied by the career, then everyone walks out.
+function tagAfter(id){
+ const st=TA.begin(s(),id),v=st&&TA.view(s(),id);if(!v){desk();return;}
+ const body=v.log.join('\n')+(v.cons.length?'\n\n'+v.cons.map(x=>x.text).join('\n'):'');
+ if(v.stage==='choose'){screen(v.title,body+'\n\n'+v.ask,v.options.map(o=>a(o.id,o.label+'. '+o.hint+' ('+o.tags.join(', ')+')',()=>{TA.choose(s(),id,o.id);tagAfter(id);})),{speechParts:[{text:v.log.join(' ')+' '+v.ask}]});return;}
+ screen(v.title,body,[a('office','Back to the office',()=>desk())],{speechParts:[{text:v.log.join(' ')+' '+v.cons.map(x=>x.text).join(' ')}]});
+}
 const duringNarration=(handler)=>e=>{
  const lock=narrationLock,k=e.code==='NumpadEnter'?'Enter':e.code;
  if(lock&&['Space','Enter'].includes(k)){
