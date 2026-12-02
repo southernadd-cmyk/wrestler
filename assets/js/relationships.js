@@ -205,7 +205,7 @@
   const hurt=r.trust<=45&&r.resentment>=16;
   const envy=fair&&r.jealousy>=12&&r.resentment>=6;
   const recent=(p.history||[]).filter(h=>h.d<0&&now-h.week<=6&&now>=h.week);
-  const events=r.evidence.filter(e=>String(e).includes('corner_failed')||String(e).includes('credit_conflict'));
+  const events=r.evidence.filter(e=>String(e).endsWith(':corner-failed')||String(e).endsWith(':mouth-credit'));
   const repeated=(r.resentment>=10||r.jealousy>=10&&r.resentment>=8)&&events.length>=2&&recent.some(h=>['corner_failed','credit_conflict'].includes(h.kind));
   return (hurt||envy||repeated)&&recent.length>0;
  }

@@ -150,7 +150,7 @@
   const st=state();if(st.done[c.id])return out;st.done[c.id]=1;
   const add=(text,tone=0)=>out.push({text,tone});
   const w=G.W(c.wid),x=G.W(k.id),p=G.P(c.pid),f=G.F(c.rid);if(!w||!x||!p)return out;
-  const bond=(a,b,d,kind,text)=>root.OfficeBonds?.shift?.(a,b,d,kind,text,c.id+':corner');
+  const bond=(a,b,d,kind,text)=>root.OfficeBonds?.shift?.(a,b,d,kind,text,c.id+(kind==='corner_failed'?':corner-failed':':corner'));
   x.fatigue=clamp(x.fatigue+(k.job==='runin'?5:2));
   if(k.job==='support'){
    supportSettle([w],x,c.id,k.lift,add);
