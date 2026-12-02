@@ -263,6 +263,44 @@ s.card.push(c);G.applyResult(c,fin);
 }
 const h=s.history.find(x=>x.cid===c.id);
 assert.ok(h,'the fixture must be a genuinely settled career result');
+// RF10: dated snapshots, rather than reconstructing the past from today's save.
+{
+ const fixture=JSON.parse(JSON.stringify(s));
+ const now=(fixture.season-1)*16+fixture.week;
+ const before=JSON.stringify(fixture);
+ assert.ok(R.build(fixture)[506].lines.some(r=>r.text.includes('ARCHIVE IS EMPTY')));
+ assert.equal(JSON.stringify(fixture),before,'reading does not publish an edition');
+ R.advanceFans(fixture);
+ assert.equal(fixture.ringfaxFans.archive.length,1);
+ assert.equal(fixture.ringfaxFans.archive[0].week,now);
+ const first=JSON.stringify(fixture.ringfaxFans.archive[0]);
+ const snapshot=JSON.stringify(fixture);
+ assert.equal(R.archiveEdition(fixture,now),false,'an edition cannot be overwritten');
+ assert.equal(JSON.stringify(fixture),snapshot);
+ const loaded=JSON.parse(snapshot);R.prepareFans(loaded);
+ assert.equal(JSON.stringify(loaded.ringfaxFans.archive[0]),first);
+ loaded.week++;loaded.history=[];delete loaded.territory.lastResults;
+ R.advanceFans(loaded);
+ assert.equal(loaded.ringfaxFans.archive.length,2);
+ assert.equal(JSON.stringify(loaded.ringfaxFans.archive[1]),first,'old edition remains unchanged');
+ const state=JSON.stringify(loaded),pages=R.build(loaded);
+ for(const id of [506,507,508,509]){
+  assert.ok(pages[id].subpages.length);
+  assert.ok(pages[id].subpages.every(rows=>rows.length<=17));
+ }
+ assert.ok(pages[506].subpages.some(rows=>rows[0].text.includes('S1 W1')));
+ assert.ok(pages[509].subpages[0].some(r=>r.text.includes('THEN AND NOW')));
+ assert.equal(JSON.stringify(loaded),state,'archive browsing stays read-only');
+ assert.equal(loaded.seed,fixture.seed);
+ const bounded=JSON.parse(snapshot);
+ for(let i=2;i<=35;i++){
+  bounded.season=Math.floor((i-1)/16)+1;bounded.week=(i-1)%16+1;
+  assert.ok(R.archiveEdition(bounded,i));
+ }
+ assert.equal(bounded.ringfaxFans.archive.length,32);
+ assert.equal(bounded.ringfaxFans.archive[0].week,35);
+ assert.equal(bounded.ringfaxFans.archive.at(-1).week,4);
+}
 // RF3: stable reader profiles, evolving allegiances, and bounded weekly processing.
 {
  const fixture=JSON.parse(JSON.stringify(s));
