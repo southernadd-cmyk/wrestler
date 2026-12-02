@@ -53,6 +53,19 @@ function run(seed,{seasons=5,policy='lean'}={}){
    if(!Number.isFinite(f.money)||!Number.isFinite(f.crowd))error(wk,'invalid promotion finances '+p.id);
    if(x&&x.net!==x.gate+x.sponsors-x.production-x.talent-x.marquee+x.savings)error(wk,'unbalanced promotion statement '+p.id);
   }
+  // CH8: inspect permanent history during the existing long-career audit.
+  for(const [id,row] of Object.entries(s.careerLedger?.workers||{})){
+   if(row.matches!==row.wins+row.losses+row.noContests||row.fourPlus>row.matches||row.starSum>row.matches*5)error(wk,'career totals disagree: '+id);
+  }
+  const editions=s.annualAwards?.archive||[],seasonsSeen=new Set();
+  for(const e of editions){
+   if(seasonsSeen.has(e.season)||e.season>=s.season)error(wk,'invalid annual edition '+e.season);
+   seasonsSeen.add(e.season);
+   if(!e.complete&&e.winners.length)error(wk,'incomplete season has awards');
+  }
+  for(const h of G.hallOfFame(s)){
+   if(w.contracts[h.id]?.owner!=='retired'||!h.evidence.reasons.length||h.inductedWeek>wk||h.evidence.matches<32||h.evidence.average<3.2)error(wk,'invalid Hall of Fame entry '+h.id);
+  }
   const n=snapshot(),active=Object.values(n.div).reduce((x,y)=>x+y,0);
   limits.minCash=Math.min(limits.minCash,s.cash);limits.maxCash=Math.max(limits.maxCash,s.cash);
   limits.minActive=Math.min(limits.minActive,active);
@@ -130,11 +143,12 @@ function run(seed,{seasons=5,policy='lean'}={}){
  }
  ledger.otherNet=final.cash-initial-ledger.matchReceipts+ledger.signingCosts+ledger.weeklyWages+ledger.weeklyOverhead+ledger.trainingAndCoaching;
  return {seed,policy,requestedWeeks:seasons*16,weeks,initialCash:initial,finalCash:final.cash,ledger,
-  outcome:G.S.over?.reason||'active',matches,fixtureCount,signings,releases,reloads,emptyOfferWeeks,emptyCircuitWeeks,limits,yearly,errors,findings};
+  outcome:G.S.over?.reason||'active',matches,fixtureCount,signings,releases,reloads,emptyOfferWeeks,emptyCircuitWeeks,limits,yearly,errors,findings,
+  history:{workers:Object.keys(G.S.careerLedger?.workers||{}).length,awards:(G.S.annualAwards?.archive||[]).length,inductees:G.hallOfFame(G.S).length,records:G.allTimeRecords(G.S).metrics.map(m=>({key:m.key,value:m.holders[0]?.value??null,tied:m.holders.length})),historyBytes:Buffer.byteLength(JSON.stringify([G.S.careerLedger,G.S.titleHistory,G.S.careerMilestones,G.S.careerTimeline,G.S.annualAwards,G.S.hallOfFame]),'utf8')}};
 }
 function summary(r){return {seed:r.seed,policy:r.policy,weeks:r.weeks,requestedWeeks:r.requestedWeeks,outcome:r.outcome,initialCash:r.initialCash,finalCash:r.finalCash,
  ledger:r.ledger,matches:r.matches,signings:r.signings,releases:r.releases,reloads:r.reloads,emptyOfferWeeks:r.emptyOfferWeeks,emptyCircuitWeeks:r.emptyCircuitWeeks,
- limits:r.limits,final:r.yearly.at(-1),errors:r.errors,findings:r.findings};}
+ limits:r.limits,final:r.yearly.at(-1),errors:r.errors,findings:r.findings,history:r.history};}
 if(require.main===module){
  const seasons=Number(process.argv[2]||10),seeds=Number(process.argv[3]||4);
  if(!Number.isInteger(seasons)||seasons<1||seasons>30||!Number.isInteger(seeds)||seeds<1||seeds>100)throw Error('Use 1–30 seasons and 1–100 seeds.');
