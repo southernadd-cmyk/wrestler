@@ -300,11 +300,18 @@
    events.push(receipt(T,'corner_support',{side:'w',second:T.corner.id,lift:T.corner.lift}));
   }
   if(!entrance){partnerSave(T,lines,events);if(!M.final&&!M.decision)interfere(T,lines,events);}
-  if(entrance)return frame(T,'entrance',[
-   T.sides.f.name+': '+T.sides.f.members.map(id=>T.people[id].worker.name).join(' and ')+'.',
-   T.sides.w.name+': '+T.sides.w.members.map(id=>T.people[id].worker.name).join(' and ')+'.',
-   'Two in the ring, two on the apron. The referee checks both corners. Ding ding!'
-  ],events);
+  // Preserve the real engine's entrance, lighting, equipment and bell cues in order.
+  // Only the introductory wording changes; the legal starter owns the authored stunt.
+  if(entrance)return frame(T,'entrance',lines.map(l=>{
+   const side=l.text.startsWith(M.f.name+' comes out first.')?'f':l.text.startsWith('Here comes '+M.w.name+'.')?'w':null;
+   if(side){
+    const names=T.sides[side].members.map(id=>T.people[id].worker.name).join(' and ');
+    const prefix=side==='f'?M.f.name+' comes out first.':'Here comes '+M.w.name+'.';
+    return {...l,tagEntranceSide:side,text:T.sides[side].name+': '+names+'.'+l.text.slice(prefix.length)};
+   }
+   if(l.kind==='bell')return {...l,text:'Two in the ring, two on the apron. The referee checks both corners. '+l.text};
+   return l;
+  }),events);
   for(const side of ['w','f']){const req=T.requests[side];if(req&&M.t-req.lastDenied>=30){
    req.lastDenied=M.t;lines.push({t:E.fmt(M.t),kind:'story',text:legal(T,side).worker.short+' is still looking for a route back to the tag corner.'});
    events.push(receipt(T,'tag_denied',{side,from:req.from,to:req.to}));
