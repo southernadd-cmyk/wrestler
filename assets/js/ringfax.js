@@ -455,7 +455,89 @@
   const readers=Object.fromEntries(fanProfiles(s).map(f=>[f.id,f]));
   const threads=Array.isArray(s.ringfaxFans?.threads)?s.ringfaxFans.threads.filter(t=>t&&typeof t.id==='string'&&Number.isInteger(t.week)&&typeof t.topic==='string'&&Array.isArray(t.comments)).slice(0,12):[];
   const publicRumours=Array.isArray(s.ringfaxFans?.publicRumours)?s.ringfaxFans.publicRumours.filter(r=>r&&typeof r.id==='string'&&Number.isInteger(r.week)&&typeof r.stable==='string').slice(0,12):[];
-  s.ringfaxFans={v:1,lastWeek:last,readers,threads,publicRumours};
+  const predictions=Array.isArray(s.ringfaxFans?.predictions)?s.ringfaxFans.predictions.filter(p=>p&&typeof p.cid==='string'&&Number.isInteger(p.eventAbs)&&Array.isArray(p.picks)).slice(0,32):[];
+  const scores=Object.fromEntries(HANDLES.map(([name])=>{
+   const prior=s.ringfaxFans?.predictionScores?.[name];
+   const played=Number.isSafeInteger(prior?.played)&&prior.played>=0?prior.played:0;
+   const correct=Number.isSafeInteger(prior?.correct)&&prior.correct>=0?Math.min(played,prior.correct):0;
+   return [name,{played,correct}];
+  }));
+  s.ringfaxFans={v:1,lastWeek:last,readers,threads,publicRumours,predictions,predictionScores:scores};
+ }
+ // RF9: confirmed singles bookings publish a fixed set of reader picks.
+ // The booked winner, contractual finish and private wrestler stats are never used.
+ function publishPrediction(s,c){
+  if(!s||!c?.id||!c.wid||!c.rid||c.wid===c.rid||!c.pid||!Number.isInteger(c.eventAbs)||c.format==='tag')return false;
+  const now=((s.season||1)-1)*16+(s.week||1);
+  if(c.eventAbs<now||(s.history||[]).some(h=>h.cid===c.id)||(s.resultIds||[]).includes(c.id))return false;
+  prepareFans(s);
+  const f=s.ringfaxFans,rows=f.predictions;
+  if(rows.some(p=>p.cid===c.id))return false;
+  const picks=fanProfiles(s).map(reader=>{
+   let pick;
+   if([c.wid,c.rid].includes(reader.favourite))pick=reader.favourite;
+   else {
+    const ids=[c.wid,c.rid].sort();
+    pick=ids[hash(c.id+'|prediction|'+reader.id)%2];
+    const style=id=>person(id)?.style;
+    if(reader.kind==='technical'&&ids.filter(id=>style(id)==='Technical').length===1)pick=ids.find(id=>style(id)==='Technical');
+    if(reader.kind==='spectacle'&&ids.filter(id=>style(id)==='Spectacle').length===1)pick=ids.find(id=>style(id)==='Spectacle');
+   }
+   return {name:reader.name,pick};
+  });
+  rows.unshift({cid:c.id,pid:c.pid,a:c.wid,b:c.rid,aName:wrestlerName(c.wid),bName:wrestlerName(c.rid),
+   eventAbs:c.eventAbs,published:now,status:'open',picks});
+  // Never evict unresolved fixtures to make room for old scores.
+  f.predictions=[...rows.filter(p=>p.status==='open'),...rows.filter(p=>p.status!=='open')].slice(0,32);
+  return true;
+ }
+ function settlePrediction(s,h){
+  const p=s?.ringfaxFans?.predictions?.find(p=>p.cid===h?.cid&&p.status==='open');
+  if(!p||h.format==='tag'||h.pid!==p.pid||h.wid!==p.a||h.rid!==p.b||
+   (h.season-1)*16+h.week!==p.eventAbs||!['booked','dq','nc','double'].includes(h.outcome))return false;
+  const out=root.OfficeOutcome?.interpret(h,{actualOutcome:h.outcome,bookedFinish:h.bookedFinish});
+  if(!out)return false;
+  if(!out.winner){p.status='void';return true;}
+  p.winner=out.winner==='w'?p.a:p.b;p.status='settled';
+  for(const vote of p.picks){
+   const score=s.ringfaxFans.predictionScores[vote.name];
+   if(score){score.played++;if(vote.pick===p.winner)score.correct++;}
+  }
+  return true;
+ }
+ function voidPrediction(s,cid){
+  const p=s?.ringfaxFans?.predictions?.find(p=>p.cid===cid&&p.status==='open');
+  if(p){p.status='void';return true;}return false;
+ }
+ function predictionLeague(s){
+  const scores=s?.ringfaxFans?.predictionScores||{};
+  return HANDLES.map(([name])=>({name,played:scores[name]?.played||0,correct:scores[name]?.correct||0}))
+   .sort((a,b)=>b.correct-a.correct||a.played-b.played||a.name.localeCompare(b.name));
+ }
+ function predictionPages(s){
+  const rows=s?.ringfaxFans?.predictions||[];
+  const now=((s?.season||1)-1)*16+(s?.week||1);
+  const active=rows.filter(p=>p.status==='open'&&p.eventAbs>=now).sort((a,b)=>a.eventAbs-b.eventAbs||a.cid.localeCompare(b.cid));
+  const poll=active.slice(0,4).map(p=>{
+   const a=p.picks.filter(v=>v.pick===p.a).length,b=p.picks.filter(v=>v.pick===p.b).length;
+   const lines=[item('WHO WINS? / READER POLL','yellow')];
+   paragraphs(lines,promotionName(p.pid)+' / '+eventWeek(p),'cyan');
+   paragraphs(lines,p.aName+' v '+p.bName);lines.push(item(''));
+   paragraphs(lines,p.aName+': '+a+' votes','green');paragraphs(lines,p.bName+': '+b+' votes','green');
+   lines.push(item(''));paragraphs(lines,'Eight Ringfax readers. Opinion, not the booked result.','yellow');
+   return lines;
+  });
+  const recent=rows.filter(p=>p.status!=='open').sort((a,b)=>b.eventAbs-a.eventAbs).slice(0,3).map(p=>{
+   const lines=[item('PREDICTION VERDICT / '+eventWeek(p),'yellow')];
+   paragraphs(lines,p.aName+' v '+p.bName,'cyan');
+   paragraphs(lines,p.status==='void'?'VOID - no scoring result.':'Winner: '+(p.winner===p.a?p.aName:p.bName));lines.push(item(''));
+   for(const v of p.picks)lines.push(item(v.name+' '+(p.status==='void'?'VOID':v.pick===p.winner?'CORRECT':'WRONG'),v.pick===p.winner?'green':'white'));
+   return lines;
+  });
+  const league=[item('READER PREDICTION LEAGUE','yellow'),item(' CORRECT / SCORED / ACCURACY','cyan'),item('')];
+  for(const f of predictionLeague(s))league.push(item(f.name.padEnd(14)+String(f.correct).padStart(3)+' / '+String(f.played).padStart(3)+' / '+(f.played?Math.round(100*f.correct/f.played)+'%':'--')));
+  league.push(item(''),item(' ONE POINT PER CORRECT PICK','green'),item(' VOID BOUTS DO NOT COUNT','cyan'));
+  return {league:[league,...recent],poll:poll.length?poll:[[item('NO CONFIRMED FIXTURES TO POLL','yellow'),item(''),...wrap('Reader votes appear when a singles booking is confirmed.').map(x=>item(x))]]};
  }
  // Only the politics settlement path can publish an explicit leak. The
  // editorial renderer never inspects private gossip records or witnesses.
@@ -507,6 +589,7 @@
    }
    if(!f.support)f.favourite=null;
   }
+  for(const p of s.ringfaxFans.predictions)if(p.status==='open'&&p.eventAbs<=now)voidPrediction(s,p.cid);
   publishCorrespondence(s,now);
   s.ringfaxFans.lastWeek=now;
  }
@@ -836,6 +919,7 @@
    pair('302 TITLE TALK','500 FANZONE','white'),
    pair('501 LETTERS','777 RINGFAX QUIZ','cyan'),
    pair('502 THE ARGUMENT','105 RIVAL STABLES','white'),
+   pair('503 PREDICTIONS','504 FAN POLLS','cyan'),
    ...(s?.tagTeams&&root.OfficeTagCircuit?[pair('303 TAG TEAMS','','green')]:[]),
    item(' --------------------------------','blue'),
    item(' '+identity.stable.toUpperCase().slice(0,37),'yellow'),
@@ -1239,6 +1323,9 @@
   add(501,'READERS LETTERS',allLetters,letterPages);
   const argumentsPages=correspondencePages(s);
   add(502,'THE ARGUMENT',argumentsPages.flat(),argumentsPages);
+  const predictions=predictionPages(s);
+  add(503,'PREDICTION LEAGUE',predictions.league.flat(),predictions.league);
+  add(504,'FAN POLLS',predictions.poll.flat(),predictions.poll);
   add(777,'RINGFAX QUIZ',quizPage());
   // 303: the tag teams beat, in builds that run tag teams. Read-only, like every page.
   const TC=root.OfficeTagCircuit;
@@ -1333,7 +1420,7 @@
   100:['RINGFAX','yellow'],101:['HEADLINE','cyan'],102:['SEASON','yellow'],
   103:['GRAPEVINE','green'],104:['THE ROAD','cyan'],105:['RIVALS','green'],200:['AFTER','green'],
   201:['CRITIC','yellow'],300:['WATCH','green'],301:['STORIES','yellow'],302:['TALK','cyan'],
-  500:['FANZONE','magenta'],501:['LETTERS','yellow'],502:['ARGUMENT','cyan'],777:['RINGFAX','yellow'],
+  500:['FANZONE','magenta'],501:['LETTERS','yellow'],502:['ARGUMENT','cyan'],503:['PREDICT','yellow'],504:['POLL','green'],777:['RINGFAX','yellow'],
   150:['ARCHIVE','yellow'],450:['SPLASH','cyan'],630:['SPIN','green'],890:['REIGN','yellow']
  };
  function mosaic(word){
@@ -1715,7 +1802,7 @@
    if(n>1){C.sub=(C.sub+1)%n;root.document.dispatchEvent(new root.Event('ringfax-page-rotated'));}
   },8000);
  }
- root.OfficeRingfax={build,circuitDesk,editorialDesk,circuitCoverage,journalists,criticOpinion,fanProfiles,prepareFans,advanceFans,fanMatchFacts,recordPublicRumour,publicRumours,screen,view,fit,press,key,voices,quizInfo,
+ root.OfficeRingfax={build,circuitDesk,editorialDesk,publishPrediction,settlePrediction,voidPrediction,predictionLeague,circuitCoverage,journalists,criticOpinion,fanProfiles,prepareFans,advanceFans,fanMatchFacts,recordPublicRumour,publicRumours,screen,view,fit,press,key,voices,quizInfo,
   get quizQuestions(){return QUIZ_QUESTIONS.map(q=>({...q,a:q.a.slice()}));},
   reset:()=>{C.page=100;C.sub=0;C.entry='';C.hold=false;quizReset();}};
 })(typeof window!=='undefined'?window:globalThis);
