@@ -33,7 +33,7 @@ function career(){
  const {s,m,third,peer,option}=career(),cash=s.cash,before=B.score('lyra',peer.id),resent=P.read(s,'lyra',peer.id).resentment;
  const out=G.answer(m.id,option.id);assert.match(out,/No money changed hands/);assert.equal(s.cash,cash);
  assert.equal(B.score('lyra',peer.id),Math.min(100,before+24));assert.equal(P.read(s,'lyra',peer.id).resentment,Math.max(0,resent-8));
- assert.equal(s.bonds.grudges[m.args[0]].resolved,true);
+ assert.equal(s.bonds.grudges[B.pairKey(...m.args)].resolved,true);
  const after=JSON.stringify(s.backstagePolitics);G.answer(m.id,option.id);assert.equal(JSON.stringify(s.backstagePolitics),after);
  G.save();assert.ok(G.load());assert.equal(JSON.stringify(G.S.backstagePolitics),after);
 }
