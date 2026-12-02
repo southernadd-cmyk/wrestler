@@ -460,6 +460,15 @@ function awardsHTML(s){
  }).join('');
  return criteria+(archive||'<p class="dim">The first awards will be issued after a fully recorded season.</p>');
 }
+function hallOfFameHTML(s){
+ const rows=G.hallOfFame(s);
+ const criteria='<p class="dim">'+esc(G.HALL_CRITERIA)+' Only confirmed results count; incomplete earlier records are not reconstructed.</p>';
+ const archive=rows.map(r=>{
+  const e=r.evidence;
+  return '<tr><td>'+recordLink('w',r.id,r.name)+'<p class="dim">Inducted '+esc(weekLabel(r.inductedWeek))+(r.retiredWeek?' · retired '+esc(weekLabel(r.retiredWeek)):'')+'</p></td><td>'+esc(e.reasons.join(' · '))+'<p class="dim">'+e.matches+' matches · '+e.average.toFixed(2)+' average · '+e.titles+' title wins · '+e.defences+' defence wins · '+e.awards+' Wrestler of the Year awards · '+e.starWeeks+' Star weeks</p></td></tr>';
+ }).join('');
+ return criteria+(archive?'<div class="well"><table class="grid"><thead><tr><th>Inductee</th><th>Career distinction</th></tr></thead><tbody>'+archive+'</tbody></table></div>':'<p class="dim">No qualifying retired wrestlers have been inducted yet. The circuit reviews retirements at the end of each season.</p>');
+}
 function renderObjectives(){
  const s=S();
  const goals=`<table class="grid"><thead><tr><th style="width:2em"></th><th>Objective</th><th class="n">Reward</th></tr></thead><tbody>${G.goalList().map(g=>`<tr><td class="c">${g.done?'<span class="good">✓</span>':'<span class="dim">○</span>'}</td><td>${esc(g.text)}</td><td class="n">£200</td></tr>`).join('')}</tbody></table>`;
@@ -468,7 +477,7 @@ function renderObjectives(){
  else if(s.season===1){
   side=win('Regional circuit checkpoints',`<p class="lede">Bonuses for genuine results between weeks 5 and 16.</p><div class="well"><table class="grid"><thead><tr><th>Week</th><th>Target</th><th>Progress</th><th class="n">Bonus</th></tr></thead><tbody>${Object.keys(G.CIRCUIT_TARGETS).map(week=>{const r=G.circuitStatus(Number(week));const done=s.circuitReviews.find(x=>x.week===r.week);return `<tr><td>${r.week}</td><td class="wrap"><b>${esc(r.title)}</b><br><span class="dim">${r.required} matches, one at ${r.quality}★${r.feature?', a featured slot':''}</span></td><td>${done?done.met?'<span class="good">✓ Earned</span>':'<span class="bad">✗ Missed</span>':`${r.played}/${r.required} played${r.qualityMet?'':', quality needed'}${r.feature&&!r.hasFeature?', feature needed':''}`}</td><td class="n">${money(r.reward)}</td></tr>`}).join('')}</tbody></table></div>`,{body:'',keep:'circ'});
  }else side=win('Your career',`<p>Season ${s.season}. ${careerMatchCount(s)} matches worked, reputation ${s.rep}.</p>`,{});
- paint('s-split even',win(`Season ${s.season} objectives`,`<p class="lede">Checked at the end of week 16. Each one met is worth £200 on top of sponsorship.</p><div class="well">${goals}</div><h3 class="section-h">Annual awards</h3>${awardsHTML(s)}`)+side);
+ paint('s-split even',win(`Season ${s.season} objectives`,`<p class="lede">Checked at the end of week 16. Each one met is worth £200 on top of sponsorship.</p><div class="well">${goals}</div><h3 class="section-h">Annual awards</h3>${awardsHTML(s)}<h3 class="section-h">Circuit Hall of Fame</h3>${hallOfFameHTML(s)}`)+side);
 }
 
 /* ======================= ROSTER ======================= */
@@ -628,7 +637,7 @@ function renderRecord(){
  const w=G.W(id)||s.free.find(x=>x.id===id)||G.F(id);
  if(!w){route={s:'pyramid',id:null};return renderPyramid()}
  const stable=OfficeTerritory.stableFor(id),free=s.free.some(x=>x.id===id),division=D.divisionOf(id);
- const statusText=s.worldV4?.contracts[id]?.owner==='retired'?'Retired':s.roster.some(x=>x.id===id)?'Contracted to '+s.identity.stable:stable?'Contracted to '+stable.name:free?'Free agent':'Independent / other circuit';
+ const statusText=s.worldV4?.contracts[id]?.owner==='retired'?(s.hallOfFame?.inductees?.[id]?'Retired · Hall of Fame':'Retired'):s.roster.some(x=>x.id===id)?'Contracted to '+s.identity.stable:stable?'Contracted to '+stable.name:free?'Free agent':'Independent / other circuit';
  const stat=(label,key)=>`<div class="attr"><span title="${esc(STAT_HELP[key]||'')}">${esc(label)}</span><span>${Number.isFinite(w[key])?att(w[key]):'–'}</span>${Number.isFinite(w[key])?bar(w[key],bandBar(w[key])):'<span></span>'}</div>`;
  const head=`<div class="record-head">${face('wrestler',w.id,w.name,'portrait x2')}<div><h2 class="record-name">${esc(w.name)}</h2><p>${w.handle?'“'+esc(w.handle)+'” · ':''}${esc(w.style||'Wrestler')} · ${esc(G.statusLabel(w))}</p><p class="dim">${esc(statusText)} · ${esc(D.DIVISIONS[division]?.name||'Circuit')} division</p></div></div>`;
  const titles=OfficeTerritory.titlesOf(id),ranks=s.promoters.flatMap(p=>{
@@ -666,6 +675,7 @@ function milestoneHTML(s,id){
    case 'title-reign':return 'Championship reign began: '+(belt||'championship')+' ('+e.wonBy+').';
    case 'title-ended':return 'Championship reign ended: '+(belt||'championship')+' ('+e.endedBy+').';
    case 'award':return e.label+' · Season '+e.season+'.';
+   case 'hall-of-fame':return 'Inducted into the circuit Hall of Fame: '+e.reasons.join(' · ')+'.';
    case 'academy':return 'Entered the circuit through the academy'+(e.age?' aged '+e.age:'')+'.';
    case 'first-bout':return (e.debut?'In-ring debut':'First recorded bout')+place+'.';
    case 'first-win':return 'First recorded win'+place+'.';
