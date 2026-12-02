@@ -114,7 +114,7 @@ function selectedAgePreview(){return $('agePreview').value;}
 function warmSelectedPortraits(){
  const portraits=window.OfficePortraits;
  if(!portraits?.portraitCell)return;
- for(const id of [$('worker').value,$('opponent').value]){
+ for(const id of [$('worker').value,$('opponent').value,$('workerPartner')?.value,$('opponentPartner')?.value]){
   const worker=D.TALENT.find(x=>x.id===id)||D.FOES.find(x=>x.id===id);
   if(!worker)continue;
   // Warm the same age-specific asset that will be shown in this lab bout.
@@ -534,7 +534,22 @@ function addOptions(el,items,selected){
 }
 addOptions($('worker'),D.TALENT.map(w=>[w.id,w.name]),'rex');
 function opponents(prefer){const div=D.divisionOf($('worker').value);addOptions($('opponent'),D.FOES.filter(w=>D.divisionOf(w.id)===div).map(w=>[w.id,w.name]),prefer);}
-opponents('silas');$('worker').onchange=()=>{opponents();warmSelectedPortraits();};$('opponent').onchange=warmSelectedPortraits;$('agePreview').onchange=warmSelectedPortraits;
+const tagSelection=!!TagE&&new URLSearchParams(location.search).get('tag')==='1'&&!!$('workerPartner')&&!!$('opponentPartner');
+function partnerOptions(el,list,excluded,prefer){
+ const div=D.divisionOf($('worker').value);
+ const candidates=list.filter(x=>!excluded.includes(x.id)&&D.divisionOf(x.id)===div&&!x.injury);
+ addOptions(el,candidates.map(x=>[x.id,x.name]),candidates.some(x=>x.id===prefer)?prefer:undefined);
+}
+function partners(wp=$('workerPartner')?.value,fp=$('opponentPartner')?.value){
+ if(!tagSelection)return;
+ const excluded=[$('worker').value,$('opponent').value];
+ partnerOptions($('workerPartner'),D.TALENT,excluded,wp);
+ partnerOptions($('opponentPartner'),D.FOES,[...excluded,$('workerPartner').value],fp);
+}
+opponents('silas');partners();$('worker').onchange=()=>{opponents($('opponent').value);if(!$('opponent').value)opponents();partners();warmSelectedPortraits();};
+$('opponent').onchange=()=>{partners();warmSelectedPortraits();};
+if(tagSelection){$('workerPartner').onchange=()=>{partners();warmSelectedPortraits();};$('opponentPartner').onchange=warmSelectedPortraits;}
+$('agePreview').onchange=warmSelectedPortraits;
 addOptions($('promotion'),D.PROMOS.map(p=>[p.id,p.name]),'crown');
 addOptions($('plan'),Object.entries(D.PLANS).map(([id,p])=>[id,p.name||p.label||id]),'story');
 addOptions($('managerPortrait'),window.OfficePortraits.PLAYER_PORTRAITS.map((p,i)=>[String(i),p.label]),'0');
@@ -544,6 +559,7 @@ const stuntCatalog=(()=>{
 })();
 if($('stuntPreview'))addOptions($('stuntPreview'),[['none','No entrance stunt'],...stuntCatalog.map(e=>[e.id,e.label+' — '+e.pitch])],'none');
 const settings={stuntPreview:'stuntPreview',stuntResult:'stuntResult',stuntSide:'stuntSide',beltPreview:'beltPreview',cameraView:'cameraView',agePreview:'agePreview',managerPortrait:'managerPortrait',worker:'w',opponent:'f',promotion:'promotion',plan:'plan',finish:'finish',slot:'slot',feudHeat:'feudHeat',seed:'seed',minutes:'minutes',entranceIncident:'entranceIncident',cornerJob:'cornerJob',rivalCorner:'rivalCorner',auto:'auto',speed:'speed',sfx:'sfx'};
+if(tagSelection)Object.assign(settings,{workerPartner:'wp',opponentPartner:'fp'});
 function restoreSettings(){
  const query=new URLSearchParams(location.search);
  for(const [id,key] of Object.entries(settings)){const el=$(id),value=query.get(key);if(value===null)continue;
@@ -551,6 +567,7 @@ function restoreSettings(){
   else if(el.tagName==='SELECT'){if(Array.from(el.options).some(o=>o.value===value))el.value=value;}
   else if(el.type==='number'){const n=Number(value);if(value.trim()!==''&&Number.isInteger(n)&&n>=Number(el.min)&&n<=Number(el.max))el.value=String(n);}
   if(id==='worker')opponents();
+  if(id==='worker'||id==='opponent'||id==='workerPartner')partners();
  }
 }
 function persistSettings(){const values={};for(const [id,key] of Object.entries(settings)){const el=$(id);if(el.type==='number'&&!el.validity.valid)continue;values[key]=el.type==='checkbox'?(el.checked?'1':'0'):el.value;}window.parent.postMessage({type:'ring-settings',settings:values},'*');}
@@ -1260,11 +1277,11 @@ const tagLab=()=>!!TagE&&new URL(location.href).searchParams.get('tag')==='1';
 // to tag, and where the incoming wrestler steps in. w works the near-left post, f the far-right.
 const TAG_CORNER={w:{apron:[268,418],corner:[294,398],inside:[322,372]},f:{apron:[702,146],corner:[676,164],inside:[648,188]}};
 function startTagLab(w,f,p,seed,c){
- const div=D.divisionOf(w.id),pick=(list,not)=>list.find(x=>!not.includes(x.id)&&D.divisionOf(x.id)===div&&!x.injury);
- const wp=pick(D.TALENT,[w.id,f.id]),fp=pick(D.FOES,[w.id,f.id,wp?.id]);
- if(!wp||!fp)throw Error('No partners available for a tag match in this division.');
- G.S.roster.push({...wp});
- T=TagE.create({cid:c.id,seed,p,slot:c.slot,feudHeat:c.feudHeat,finish:c.finish,minutes:Number($('minutes').value),identity:{manager:'Ring Lab',stable:'Test Stable'},
+ const div=D.divisionOf(w.id),valid=x=>x&&D.divisionOf(x.id)===div&&!x.injury;
+ const wp=D.TALENT.find(x=>x.id===$('workerPartner').value),fp=D.FOES.find(x=>x.id===$('opponentPartner').value);
+ if(!valid(wp)||!valid(fp)||new Set([w.id,f.id,wp.id,fp.id]).size!==4)throw Error('Select four different eligible wrestlers in the same division.');
+ if(!G.W(wp.id))G.S.roster.push({...wp});
+ T=TagE.create({cid:c.id,seed,p,slot:c.slot,feudHeat:c.feudHeat,finish:c.finish,minutes:Number($('minutes').value),plan:{game:$('plan').value,leash:'script',talk:'none'},identity:{manager:'Ring Lab',stable:'Test Stable'},
   teams:[{id:'tt-lab-w',name:w.short+' & '+wp.short,members:[{...w},{...wp}]},{id:'tt-lab-f',name:f.short+' & '+fp.short,members:[{...f},{...fp}]}]});
  return T.M;
 }
