@@ -787,7 +787,7 @@
   const strategies=(territory.teams||[]).map(team=>({team,plan:world.agencies?.[team.id]?.strategy}))
    .filter(x=>x.plan?.target&&x.plan.until>=absolute&&x.team.roster.includes(x.plan.target));
   const prospects=Object.entries(world.personnel||{}).filter(([id,w])=>['ai','independent','market'].includes(world.contracts?.[id]?.owner)&&
-   ['Rookie','Prospect'].includes(person(id)?.tier)&&w.startSkills)
+   ['Rookie','Prospect'].includes(w.careerStage||w.tier||person(id)?.tier)&&w.startSkills)
    .map(([id,w])=>({id,gain:['ring','mic','psych','safe'].reduce((n,k)=>n+Math.max(0,(w[k]||0)-(w.startSkills[k]||0)),0),best:w.best||0}))
    .filter(x=>x.gain>=2).sort((a,b)=>b.gain-a.gain||b.best-a.best||a.id.localeCompare(b.id));
   const stories=Object.values(territory.booking?.promos||{}).flatMap(p=>p.live||[])
