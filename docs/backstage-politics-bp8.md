@@ -1,0 +1,7 @@
+# BP8 — Dispute lifecycle
+
+Latest episode per unordered stablemate pair, retaining origin, subject, cause (latest negative bond event kind), opening/deadline, closure outcome and cumulative harm baseline. One active episode per pair, up to two concurrent disputes. Strongest negative bond first; complaint origin chosen by ego and directional resentment/jealousy, deterministic ties. Existing scene cadence one per two weeks; three-week decision window permits overlap. Recurrence requires four weeks since closure and at least eight additional negative bond points since then. Multiple causes within one pair are consolidated.
+
+All existing responses remain. Successful direct reconciliation, mediation or paid calming closes the specific episode; stale decisions cannot affect a newer one. Natural easing above trigger threshold, departure and expiry close only that case. At most one escalation per week; existing car-park/leak outcomes retained, unused leaks cannot be overwritten. Escalation closes pending decisions and stops gossip. Declining/failed sit-down still permits escalation. Old actor-keyed save records migrate on weekly processing or decision settlement; resolved records are not replayed. Old pending decisions retain compatibility. Historical relationships remain intact.
+
+Focused regression covers overlapping episodes, recurrence, stale answers, deadline, departure and old saves. BP4 test reads pair-keyed records. Existing diagnostic runner tracks independent cases. Thresholds provisional; full career balancing remains BP14.

@@ -135,7 +135,15 @@ function fresh(identity){
  msg({from:'The office',subject:'Season 1 objectives',kind:'info',body:[`This season, ${S.identity.stable} is expected to:`,...goalList().map(g=>'• '+g.text)]});
  root.OfficeTerritory?.prepare(S,true);
  root.OfficeWorldV4?.activate(S);
+ prepareCareerStatuses(S);
+ prepareCareerLedger(S);
+ prepareTitleHistory(S);
+ prepareCareerMilestones(S);
+ prepareCareerTimeline(S);
+ prepareAnnualAwards(S);
+ prepareHallOfFame(S);
  root.OfficeTagCircuit?.prepare(S);
+ root.OfficeRingfax?.prepareFans(S);
  makeOffers();save();return S;
 }
 function goalList(){const n=S.season;return [
@@ -161,8 +169,16 @@ function hydrate(x){
  for(const w of x.roster){w.age??=D.findWrestler?.(w.id)?.age??30;w.training??='ring';w.intensity??='light';w.progress??={};w.flags??={};w.promise??=null;w.startSkills??={ring:w.ring,mic:w.mic,psych:w.psych,safe:w.safe};w.program??=null;w.prep??={};w.prepHistory??=[];w.trend??=[];w.session??=null;w.learned??=[];w.learning??=null;w.micWork??={};w.rehearsedAt??=null;w.wear??={};w.niggle??=0;w.nigglePart??=null;w.relapse??=null;if(w.injury && !Number.isInteger(w.injurySince))w.injurySince=(x.season-1)*16+x.week-1;}
  root.OfficeTerritory?.prepare(x);
  root.OfficeWorldV4?.activate(x);
+ prepareCareerStatuses(x);
+ prepareCareerLedger(x);
+ prepareTitleHistory(x);
+ prepareCareerMilestones(x);
+ prepareCareerTimeline(x);
+ prepareAnnualAwards(x);
+ prepareHallOfFame(x);
  root.OfficeTagTeams?.reconcile(x);
  root.OfficeTagCircuit?.restore(x);
+ root.OfficeRingfax?.prepareFans(x);
  return x;
 }
 // Import is transactional with respect to the active career reference. Reject
@@ -262,7 +278,8 @@ const W=id=>S.roster.find(w=>w.id===id)||root.OfficeTagBookings?.profile(S,id)||
 // Personal state survives a contract; market price and contract obligations do not.
 const PERSONAL_FIELDS=['age','ceiling','ring','mic','psych','safe','heat','morale','loyal','fatigue',
  'injury','injurySince','wear','niggle','nigglePart','relapse','retireWarned',
- 'learned','learning','micWork','progress','trend','prepHistory','matches','wins','starSum','best','startSkills'];
+ 'learned','learning','micWork','progress','trend','prepHistory','matches','wins','starSum','best','startSkills',
+ 'tier','careerStage','standing','careerStatus'];
 function personalRecord(w){
  const record={};
  for(const k of PERSONAL_FIELDS)if(w[k]!==undefined)record[k]=w[k];
@@ -286,6 +303,439 @@ function personnel(s,id){
   world.personnel??={};world.personnel[id]=merged;
   const free=s.free.find(w=>w.id===id);if(free)Object.assign(free,personalRecord(merged));
   return personnel(s,id);
+ }
+ // Career records are independent of contracts and the rolling match reports.
+ // A save predating this ledger has incomplete earlier evidence: keep its
+ // surviving counters as a separate baseline, never invent missing outcomes.
+ // A compact lineage per championship: one entry per reign, not per match.
+ function titleHolderSnapshot(s,div,id,source){
+  if(div!=='tags')return {holder:id,name:D.findWrestler(id)?.name||id,members:[id]};
+  const team=s.tagTeams?.teams.find(t=>t.id===id);
+  return {holder:id,name:source?.name||team?.name||id,members:[...(source?.members?.length?source.members:team?.members||[])]};
+ }
+ function startReign(s,div,id,week,how,source=null,partial=false){
+  return {...titleHolderSnapshot(s,div,id,source),start:week,end:null,wonBy:how,endedBy:null,
+   retentions:0,defenceWins:0,priorDefences:0,partial};
+ }
+ function prepareTitleHistory(s){
+  if(s.titleHistory?.v===1)return s.titleHistory;
+  const now=(s.season-1)*16+s.week,history={v:1,fromWeek:now,belts:{}};
+  const seed=(pid,div,current,logs)=>{
+   const key=pid+':'+div,line=history.belts[key]={pid,div,reigns:[],partial:now>1};
+   for(const e of logs.slice().reverse()){
+    if(e.pid!==pid||(div!=='tags'&&e.div!==div)||!Number.isInteger(e.week)||e.week>now)continue;
+    const last=line.reigns.at(-1);
+    if(last&&last.end===null&&last.holder!==e.to){last.end=e.week;last.endedBy=e.how;}
+    if(e.to&&(!last||last.holder!==e.to||last.end!==null))
+     line.reigns.push(startReign(s,div,e.to,e.week,e.how,e,now>1));
+   }
+   const last=line.reigns.at(-1);
+   if(last&&last.end===null&&last.holder!==current?.holder){last.end=now;last.endedBy='earlier history incomplete';}
+   if(current?.holder){
+    let active=line.reigns.at(-1);
+    if(!active||active.end!==null||active.holder!==current.holder){
+     active=startReign(s,div,current.holder,Number.isInteger(current.since)?current.since:now,'existing champion',null,true);
+     line.reigns.push(active);
+    }
+    active.priorDefences=current.defences||0;
+   }
+  };
+  for(const p of D.PROMOS)for(const div of D.DIVISION_ORDER)
+   seed(p.id,div,s.territory?.titles?.[p.id]?.[div],s.territory?.titleLog||[]);
+  for(const [pid,p] of Object.entries(s.tagCircuit?.promotions||{}))
+   seed(pid,'tags',p.title,s.tagCircuit.titleLog||[]);
+  s.titleHistory=history;return history;
+ }
+ // Called at the actual belt mutation. Forecasts may use the same functions
+ // on their own copy but never write the active career.
+ function recordTitleHistory(s,pid,div,before,after,week,how,defence=null){
+  if(!s?.titleHistory)return;
+  const h=s.titleHistory,key=pid+':'+div,line=h.belts[key]??={pid,div,reigns:[],partial:false};
+  let active=line.reigns.at(-1);
+  if(active?.end!==null)active=null;
+  // Imported or manually reconstructed titles may predate the available log.
+  if((active?.holder||null)!==(before?.holder||null)){
+   if(active){active.end=week;active.endedBy='history gap';}
+   active=null;line.partial=true;
+   if(before?.holder){
+    active=startReign(s,div,before.holder,Number.isInteger(before.since)?before.since:week,'existing champion',null,true);
+    active.priorDefences=before.defences||0;line.reigns.push(active);
+   }
+  }
+  if(defence&&active&&before?.holder===after?.holder){active.retentions++;if(defence==='win')active.defenceWins++;return;}
+  if((before?.holder||null)===(after?.holder||null))return;
+  if(active){active.end=week;active.endedBy=how;}
+  if(after?.holder){const reign=startReign(s,div,after.holder,week,how);line.reigns.push(reign);milestoneTitle(s,pid,div,reign);}
+ }
+ function titleLineage(s,pid,div){
+  const line=s?.titleHistory?.belts?.[pid+':'+div],now=(s.season-1)*16+s.week;
+  if(!line)return {pid,div,partial:false,reigns:[]};
+  const out=JSON.parse(JSON.stringify(line));
+  out.reigns=out.reigns.map(r=>({...r,weeks:Math.max(0,(r.end??now)-r.start)}));
+  return out;
+ }
+ function wrestlerReigns(s,id){
+  return Object.values(s?.titleHistory?.belts||{}).flatMap(b=>titleLineage(s,b.pid,b.div).reigns.filter(r=>r.members.includes(id)).map(r=>({...r,pid:b.pid,div:b.div}))).sort((a,b)=>b.start-a.start);
+ }
+ // CH3: dated, durable highlights with stable per-worker event keys.
+ // These are observed career facts, not a reconstruction of unplayed history.
+ function milestoneWorker(s,id){
+  const all=s.careerMilestones?.workers;if(!all)return null;
+  return all[id]??={events:[],everStar:false};
+ }
+ function addCareerMilestone(s,id,key,kind,week,detail={}){
+  if(!s.careerMilestones||!id||!Number.isInteger(week)||week<1)return false;
+  const row=milestoneWorker(s,id);
+  if(row.events.some(e=>e.key===key))return false;
+  row.events.push({key,kind,week,...detail});return true;
+ }
+ function milestoneTitle(s,pid,div,reign){
+  for(const id of reign.members){
+   const format=div==='tags'?'tag':'singles',detail={pid,div,holder:reign.holder,name:reign.name,how:reign.wonBy};
+   addCareerMilestone(s,id,'first-reign:'+format,'first-reign',reign.start,detail);
+   if(reign.wonBy==='match'||reign.wonBy==='tournament final')
+    addCareerMilestone(s,id,'first-title-win:'+format,'first-title-win',reign.start,detail);
+  }
+ }
+ function prepareCareerMilestones(s){
+  if(s.careerMilestones?.v===1)return s.careerMilestones;
+  const now=careerWeek(s);
+  s.careerMilestones={v:1,fromWeek:now,workers:{}};
+  for(const [id,contract] of Object.entries(s.worldV4?.contracts||{})){
+   const w=s.roster.find(x=>x.id===id)||personnel(s,id);
+   const row=milestoneWorker(s,id);
+   row.everStar=w?.standing==='Star'||(w?.careerStatus?.starWeeks||0)>0||
+    (w?.careerStatus?.history||[]).some(e=>e.from?.endsWith('Star')||e.to?.endsWith('Star'));
+   if(w?.entrySeason&&id.startsWith('academy-'))
+    addCareerMilestone(s,id,'academy','academy',(w.entrySeason-1)*16+1,{age:D.findWrestler(id)?.age??null});
+   if(contract.owner==='retired'&&Number.isInteger(contract.retiredWeek))
+    addCareerMilestone(s,id,'retired','retired',contract.retiredWeek,{age:w?.age??null});
+   const old=s.careerLedger?.workers?.[id];
+   if(old?.first)addCareerMilestone(s,id,'first-bout','first-bout',old.first,{debut:!!w?.entrySeason&&!old.prior?.matches&&s.careerLedger.fromWeek<=(w.entrySeason-1)*16+1});
+   if(old?.bestMatch&&old.best>=4)addCareerMilestone(s,id,'previous-best','previous-best',old.bestMatch.week,{pid:old.bestMatch.pid,stars:old.best,opponents:old.bestMatch.opponents});
+  }
+  const reigns=Object.values(s.titleHistory?.belts||{}).flatMap(b=>b.reigns.map(r=>({r,pid:b.pid,div:b.div}))).sort((a,b)=>a.r.start-b.r.start);
+  for(const {r,pid,div} of reigns)milestoneTitle(s,pid,div,r);
+  return s.careerMilestones;
+ }
+ function milestoneStatus(s,w,patch,week){
+  const row=milestoneWorker(s,w.id);if(!row)return;
+  if(w.standing==='Star')row.everStar=true;
+  if(patch.standing==='Star'&&w.standing!=='Star'){
+   const returning=row.everStar;
+   addCareerMilestone(s,w.id,returning?'star-return:'+week:'breakthrough',returning?'star-return':'breakthrough',week,{from:w.standing});
+   row.everStar=true;
+  }
+  if(patch.careerStage!==w.careerStage&&['Prospect','Established','Veteran','Legend'].includes(patch.careerStage))
+   addCareerMilestone(s,w.id,'stage:'+patch.careerStage,'stage',week,{stage:patch.careerStage});
+ }
+ function milestoneBout(s,wid,row,match){
+  const w=s.roster.find(x=>x.id===wid)||personnel(s,wid);
+  const detail={pid:match.pid,stars:match.stars,opponents:match.opponents,format:match.format};
+  if(!row.matches)addCareerMilestone(s,wid,'first-bout','first-bout',match.week,{...detail,
+   debut:!!w?.entrySeason&&!row.prior?.matches&&s.careerLedger.fromWeek<=(w.entrySeason-1)*16+1});
+  if(match.outcome==='wins'&&!row.wins&&!row.prior?.wins)
+   addCareerMilestone(s,wid,'first-win','first-win',match.week,detail);
+  if(row.last&&match.week-row.last>=9)addCareerMilestone(s,wid,'return:'+match.week,'return',match.week,{...detail,absence:match.week-row.last-1});
+  for(const threshold of [4,4.5,5]){
+   if(match.stars>=threshold&&Math.max(row.best,row.prior?.best||0)<threshold)
+    addCareerMilestone(s,wid,'rating:'+threshold,'rating',match.week,{...detail,threshold});
+  }
+  for(const threshold of [25,50,100,200,300,500]){
+   if(row.matches+1===threshold)addCareerMilestone(s,wid,'matches:'+threshold,'matches',match.week,{matches:threshold});
+  }
+ }
+ function careerMilestones(s,id){
+  const record=s?.careerMilestones?.workers?.[id];
+  return JSON.parse(JSON.stringify(record?.events||[])).sort((a,b)=>b.week-a.week);
+ }
+ // CH4: membership spells and aggregate head-to-head records are independent
+ // of the active contracts, recent feud heat and detailed match reports.
+ function ownershipSnapshot(s,c){
+  if(!c)return null;
+  return {owner:c.owner,agencyId:c.agencyId||null,name:c.owner==='player'?s.identity?.stable||'Your stable':c.owner==='ai'?s.territory?.teams.find(t=>t.id===c.agencyId)?.name||c.agencyId:c.owner==='market'?'Free agent':c.owner==='retired'?'Retired':'Independent'};
+ }
+ function recordOwnershipSpell(s,id,contract,week,partial=false){
+  const t=s.careerTimeline;if(!t||!contract||!Number.isInteger(week))return;
+  const rows=t.ownership[id]??=[],previous=rows.at(-1),next=ownershipSnapshot(s,contract);
+  if(previous&&previous.owner===next.owner&&previous.agencyId===next.agencyId)return;
+  if(previous){if(week<previous.start)return;previous.end=week;}
+  rows.push({...next,start:week,end:null,partial});
+ }
+ function prepareCareerTimeline(s){
+  if(s.careerTimeline?.v===1)return s.careerTimeline;
+  const now=careerWeek(s);
+  s.careerTimeline={v:1,fromWeek:now,ownership:{},pairs:{}};
+  for(const [id,c] of Object.entries(s.worldV4?.contracts||{})){
+   // Renewal dates are not reliable original joining dates. Older saves start
+   // their recorded ownership spell at the migration date, not a guessed date.
+   recordOwnershipSpell(s,id,c,c.owner==='retired'&&Number.isInteger(c.retiredWeek)?c.retiredWeek:now,now>1);
+  }
+  return s.careerTimeline;
+ }
+ function recordCareerPair(s,a,b,week,pid,winner,stars,format){
+  const t=s.careerTimeline;if(!t)return;
+  // Tag opposition is not a singles rivalry. Preserve it separately.
+  const ids=[a,b].sort(),key=format+':'+ids.join(':');
+  const row=t.pairs[key]??={ids,format,first:week,last:week,matches:0,wins:[0,0],noContests:0,starSum:0,best:0,bestAt:null,promotions:{}};
+  row.matches++;row.last=week;
+  if(winner===null)row.noContests++;else row.wins[ids.indexOf(winner)]++;
+  row.starSum+=stars;
+  if(row.bestAt===null||stars>row.best){row.best=stars;row.bestAt=week;}
+  row.promotions[pid]=(row.promotions[pid]||0)+1;
+ }
+ function wrestlerTimeline(s,id){
+  const t=s.careerTimeline,spells=JSON.parse(JSON.stringify(t?.ownership[id]||[]));
+  const rivals=Object.values(t?.pairs||{}).filter(p=>p.ids.includes(id)).map(p=>{
+   const i=p.ids.indexOf(id);
+   return {opponent:p.ids[1-i],format:p.format,first:p.first,last:p.last,matches:p.matches,wins:p.wins[i],losses:p.wins[1-i],noContests:p.noContests,average:p.starSum/p.matches,best:p.best,bestAt:p.bestAt,promotions:{...p.promotions}};
+  }).sort((a,b)=>b.matches-a.matches||b.best-a.best||a.opponent.localeCompare(b.opponent));
+  const events=careerMilestones(s,id).map(e=>({...e,source:'milestone'}));
+  for(const spell of spells)events.push({source:'ownership',kind:'ownership',week:spell.start,...spell});
+  for(const reign of wrestlerReigns(s,id)){
+   events.push({source:'title',kind:'title-reign',week:reign.start,...reign});
+   if(reign.end!==null)events.push({source:'title',kind:'title-ended',week:reign.end,...reign});
+  }
+  return {fromWeek:t?.fromWeek??null,spells,rivals,events:events.sort((a,b)=>b.week-a.week)};
+ }
+ // CH5: annual evidence, retained winners rather than an unbounded match log.
+ // The circuit is settled on entry to each week; player bouts settle during it.
+ // Close awards at seasonEnd, before retirement, ageing and the next circuit.
+ const AWARD_NAMES={wrestler:'Wrestler of the Year',match:'Match of the Year',newcomer:'Best Newcomer',improved:'Most Improved'};
+ function awardSkill(w){
+  const values=['ring','psych','mic','safe'].map(k=>w?.[k]);
+  return values.every(Number.isFinite)?values.reduce((a,b)=>a+b,0):null;
+ }
+ function startAwardSeason(s,season,complete){
+  if(!s.annualAwards||s.annualAwards.current?.season===season)return;
+  const baseline={};
+  for(const w of statusWorkers(s)){
+   baseline[w.id]={skill:awardSkill(w),newcomer:w.entrySeason===season||season===1&&w.careerStage==='Rookie'};
+  }
+  s.annualAwards.current={season,complete,workers:{},baseline,best:null,bouts:0};
+ }
+ function prepareAnnualAwards(s){
+  if(s.annualAwards?.v===1)return s.annualAwards;
+  s.annualAwards={v:1,fromWeek:careerWeek(s),archive:[],current:null};
+  const played=s.careerLedger?.receipts?.week===careerWeek(s)&&s.careerLedger.receipts.ids.length||
+   s.history?.some(h=>h.season===s.season&&h.week===s.week)||s.territory?.lastResults?.week===careerWeek(s);
+  // No retrospective awards for seasons whose complete evidence is absent.
+  startAwardSeason(s,s.season,s.week===1&&!played);
+  return s.annualAwards;
+ }
+ function recordAwardBout(s,bout){
+  const y=s.annualAwards?.current;if(!y||!y.complete||y.season!==s.season)return;
+  const {id,week,pid,format='singles',a,b,winner,stars}=bout;
+  y.bouts++;
+  for(const [side,ids] of [['a',a],['b',b]])for(const wid of ids){
+   const row=y.workers[wid]??={matches:0,wins:0,starSum:0,fourPlus:0};
+   row.matches++;row.wins+=winner===side?1:0;row.starSum+=stars;row.fourPlus+=stars>=4?1:0;
+  }
+  // Do not award a non-finish as match of the year. Stable tie-break by
+  // recorded date and receipt id; no RNG and no home-stable bonus.
+  if(winner!==null&&(!y.best||stars>y.best.stars||stars===y.best.stars&&(week<y.best.week||week===y.best.week&&id<y.best.id)))
+   y.best={id,week,pid,format,a:a.slice(),b:b.slice(),stars,winner};
+ }
+ function awardTitleWins(s,id,season){
+  const first=(season-1)*16+1,last=season*16;
+  return Object.values(s.titleHistory?.belts||{}).reduce((n,b)=>n+b.reigns.filter(r=>r.members.includes(id)&&r.start>=first&&r.start<=last&&['match','tournament final'].includes(r.wonBy)).length,0);
+ }
+ function settleAnnualAwards(s,season){
+  const store=s.annualAwards,y=store?.current;
+  if(!y||y.season!==season||store.archive.some(a=>a.season===season))return null;
+  const archive={season,complete:y.complete,bouts:y.bouts,winners:[]};
+  if(y.complete){
+   const rows=Object.entries(y.workers).map(([id,r])=>{
+    const avg=r.starSum/r.matches,titles=awardTitleWins(s,id,season);
+    const w=s.roster.find(x=>x.id===id)||personnel(s,id),before=y.baseline[id]?.skill,after=awardSkill(w);
+    const improvement=Number.isFinite(before)&&Number.isFinite(after)?after-before:null;
+    // Quality is the largest contributor. Wins matter, but booking alone
+    // cannot outscore sustained good performances. Cap volume/title bonuses.
+    const score=avg*20+(r.wins/r.matches)*12+Math.min(12,r.matches)*.8+Math.min(3,titles)*3;
+    return {id,name:w?.name||id,matches:r.matches,wins:r.wins,average:Math.round(avg*100)/100,fourPlus:r.fourPlus,titles,improvement,score,newcomer:!!y.baseline[id]?.newcomer};
+   });
+   const ordered=rows.filter(r=>r.matches>=6).sort((a,b)=>b.score-a.score||b.average-a.average||a.id.localeCompare(b.id));
+   const newcomer=rows.filter(r=>r.newcomer&&r.matches>=4).sort((a,b)=>b.score-a.score||b.average-a.average||a.id.localeCompare(b.id))[0];
+   const improved=rows.filter(r=>r.matches>=4&&r.improvement>0).sort((a,b)=>b.improvement-a.improvement||b.score-a.score||a.id.localeCompare(b.id))[0];
+   for(const [kind,row] of [['wrestler',ordered[0]],['newcomer',newcomer],['improved',improved]])if(row)
+    archive.winners.push({kind,ids:[row.id],name:row.name,evidence:{matches:row.matches,wins:row.wins,average:row.average,titles:row.titles,improvement:row.improvement}});
+   if(y.best){
+    const m=y.best,names=ids=>ids.map(id=>D.findWrestler(id)?.name||id).join(' & ');
+    archive.winners.push({kind:'match',ids:[...m.a,...m.b],name:names(m.a)+' v '+names(m.b),evidence:{...m}});
+   }
+  }
+  store.archive.push(archive);
+  for(const winner of archive.winners)for(const id of winner.ids)
+   addCareerMilestone(s,id,'award:'+season+':'+winner.kind,'award',season*16,{season,award:winner.kind,label:AWARD_NAMES[winner.kind]});
+  if(s===S)msg({from:'Ringfax',subject:'Season '+season+' annual awards',kind:'info',body:archive.complete?
+   archive.winners.length?archive.winners.map(w=>AWARD_NAMES[w.kind]+': '+w.name+'.'):['No awards made: insufficient eligible results.']:
+   ['Awards were not issued because complete season records are unavailable.']});
+  return archive;
+ }
+ function annualAwards(s){
+  return JSON.parse(JSON.stringify(s?.annualAwards?.archive||[])).reverse();
+ }
+ // CH6: honour retired talent for recorded distinction, not authored reputation.
+ const HALL_CRITERIA='Retired wrestlers need at least 32 recorded matches and a 3.20 average, plus one of: three earned titles and five defence wins; two Wrestler of the Year awards (or one award and two earned titles); or 48 recorded Star-standing weeks and 20 four-star or better matches.';
+ function prepareHallOfFame(s){
+  if(s.hallOfFame?.v===1)return s.hallOfFame;
+  s.hallOfFame={v:1,fromWeek:careerWeek(s),inductees:{}};
+  // Existing retired workers are assessed on the migration date, not an invented past date.
+  reviewHallOfFame(s,careerWeek(s),false);
+  return s.hallOfFame;
+ }
+ function hallEvidence(s,id){
+  const w=personnel(s,id),r=careerRecord(s,id),reigns=wrestlerReigns(s,id);
+  const titles=reigns.filter(r=>['match','tournament final'].includes(r.wonBy)).length;
+  const defences=reigns.reduce((n,r)=>n+(r.defenceWins||0),0);
+  const awards=(s.annualAwards?.archive||[]).filter(a=>a.complete&&a.winners.some(x=>x.kind==='wrestler'&&x.ids.includes(id))).length;
+  const average=r.matches?r.starSum/r.matches:0,starWeeks=w?.careerStatus?.starWeeks||0;
+  const reasons=[];
+  if(r.matches>=32&&average>=3.2){
+   if(titles>=3&&defences>=5)reasons.push('Championship legacy');
+   if(awards>=2||awards>=1&&titles>=2)reasons.push('Annual award excellence');
+   if(starWeeks>=48&&r.fourPlus>=20)reasons.push('Sustained star performances');
+  }
+  return {matches:r.matches,wins:r.wins,average:Math.round(average*100)/100,fourPlus:r.fourPlus,titles,defences,awards,starWeeks,fromWeek:r.fromWeek,reasons};
+ }
+ function reviewHallOfFame(s,week=careerWeek(s),notify=true){
+  const store=s.hallOfFame;if(!store||!Number.isInteger(week)||week<1)return [];
+  const added=[];
+  for(const [id,contract] of Object.entries(s.worldV4?.contracts||{})){
+   if(contract.owner!=='retired'||store.inductees[id])continue;
+   const w=personnel(s,id);if(!w)continue;
+   const evidence=hallEvidence(s,id);if(!evidence.reasons.length)continue;
+   const row={id,name:w.name,retiredWeek:Number.isInteger(contract.retiredWeek)?contract.retiredWeek:null,inductedWeek:week,evidence};
+   store.inductees[id]=row;added.push(row);
+   addCareerMilestone(s,id,'hall-of-fame','hall-of-fame',week,{reasons:evidence.reasons.slice()});
+  }
+  if(notify&&s===S&&added.length)msg({from:'Ringfax',subject:'Circuit Hall of Fame',kind:'info',body:added.map(r=>r.name+' inducted: '+r.evidence.reasons.join('; ')+'.')});
+  return JSON.parse(JSON.stringify(added));
+ }
+ function hallOfFame(s){
+  return JSON.parse(JSON.stringify(Object.values(s?.hallOfFame?.inductees||{}))).sort((a,b)=>b.inductedWeek-a.inductedWeek||a.name.localeCompare(b.name)||a.id.localeCompare(b.id));
+ }
+ // CH7: records are derived from the permanent ledgers, not cached rankings.
+ // Retired wrestlers remain eligible; ties are preserved. Never combine legacy
+ // counters with confirmed results, or infer the missing promotion/format cross-tab.
+ function allTimeRecords(s,{pid=null,div=null}={}){
+  const matchRows=[],titleRows={},reigns=[],awardRows={};
+  const name=id=>D.findWrestler(id)?.name||id;
+  const inDivision=id=>!div||div==='tags'||D.divisionOf(id)===div;
+  const entry=(id,value,detail={})=>({id,name:name(id),members:[id],value,...detail});
+  const board=(key,label,rows,format='number')=>{
+   const eligible=rows.filter(x=>Number.isFinite(x.value)&&x.value>0);
+   const best=eligible.reduce((max,x)=>Math.max(max,x.value),0);
+   return {key,label,format,holders:eligible.filter(x=>x.value===best).sort((a,b)=>a.name.localeCompare(b.name)||a.id.localeCompare(b.id))};
+  };
+  for(const [id,row] of Object.entries(s.careerLedger?.workers||{})){
+   if(!inDivision(id))continue;
+   const totals=div==='tags'?(pid?null:row.formats?.tag):pid?row.promotions?.[pid]:row;
+   if(totals?.matches>0)matchRows.push({id,...totals});
+  }
+  for(const line of Object.values(s.titleHistory?.belts||{})){
+   if(pid&&line.pid!==pid||div&&line.div!==div)continue;
+   for(const reign of line.reigns){
+    const earned=['match','tournament final'].includes(reign.wonBy);
+    for(const id of reign.members){
+     const row=titleRows[id]??={wins:0,defences:0};
+     row.wins+=earned?1:0;row.defences+=reign.defenceWins||0;
+    }
+    // A partial reign may have begun before tracking. Do not award a length
+    // record from an uncertain start or a fabricated end.
+    if(!reign.partial&&reign.endedBy!=='history gap'&&reign.endedBy!=='earlier history incomplete'){
+     const weeks=Math.max(0,(reign.end??careerWeek(s))-reign.start);
+     reigns.push({id:line.pid+':'+line.div+':'+reign.start+':'+reign.holder,name:reign.name,members:reign.members.slice(),value:weeks,pid:line.pid,div:line.div,start:reign.start,end:reign.end});
+    }
+   }
+  }
+  if(!pid&&div!=='tags')for(const edition of s.annualAwards?.archive||[]){
+   if(!edition.complete)continue;
+   for(const winner of edition.winners)if(winner.kind==='wrestler')for(const id of winner.ids)if(inDivision(id))awardRows[id]=(awardRows[id]||0)+1;
+  }
+  const metrics=[];
+  if(!(pid&&div==='tags')){
+   metrics.push(board('matches','Most recorded matches',matchRows.map(r=>entry(r.id,r.matches))),
+    board('wins','Most recorded wins',matchRows.map(r=>entry(r.id,r.wins))),
+    board('fourPlus','Most four-star or better matches',matchRows.map(r=>entry(r.id,r.fourPlus))),
+    board('average','Highest average rating (10+ matches)',matchRows.filter(r=>r.matches>=10).map(r=>entry(r.id,Math.round(100*r.starSum/r.matches)/100,{matches:r.matches})),'rating'),
+    board('best','Highest match rating',matchRows.map(r=>entry(r.id,r.best)),'rating'));
+  }
+  metrics.push(board('titles','Most earned title wins',Object.entries(titleRows).map(([id,r])=>entry(id,r.wins))),
+   board('defences','Most successful title defences',Object.entries(titleRows).map(([id,r])=>entry(id,r.defences))),
+   board('reign','Longest confirmed reign',reigns,'weeks'));
+  if(!pid&&div!=='tags')metrics.push(board('awards','Most Wrestler of the Year awards',Object.entries(awardRows).map(([id,n])=>entry(id,n))));
+  return {pid,div,matchFrom:s.careerLedger?.fromWeek??null,titleFrom:s.titleHistory?.fromWeek??null,awardsFrom:s.annualAwards?.fromWeek??null,metrics};
+ }
+ // CH8: snapshot confirmed career facts before a match.
+ function careerCommentary(s,wid,fid,pid){
+  const lines=[],name=id=>D.findWrestler(id)?.name||id;
+  const pair=Object.values(s.careerTimeline?.pairs||{}).find(p=>p.format==='singles'&&p.ids.includes(wid)&&p.ids.includes(fid));
+  if(pair?.matches>=3){
+   const [x,y]=pair.ids,lead=pair.wins[0]>pair.wins[1]?0:pair.wins[1]>pair.wins[0]?1:-1;
+   lines.push(name(x)+' and '+name(y)+' have met '+pair.matches+' times on the recorded circuit'+(lead>=0?'; '+name(pair.ids[lead])+' leads '+pair.wins[lead]+' to '+pair.wins[1-lead]:'; their recorded wins are level')+'.');
+  }
+  for(const id of [wid,fid]){
+   const row=s.careerLedger?.workers?.[id],local=row?.promotions?.[pid];
+   if(local?.wins>=10)lines.push(name(id)+' has '+local.wins+' recorded wins for this promotion.');
+   else if(row?.matches>=50)lines.push(name(id)+' has worked '+row.matches+' recorded matches on this circuit.');
+   const wins=(s.annualAwards?.archive||[]).filter(e=>e.complete&&e.winners.some(w=>w.kind==='wrestler'&&w.ids.includes(id)));
+   if(wins.length)lines.push(name(id)+' won Wrestler of the Year in season '+wins.at(-1).season+'.');
+  }
+  return lines.slice(0,4);
+ }
+ function emptyCareerTotals(){return {matches:0,wins:0,losses:0,noContests:0,starSum:0,best:0,fourPlus:0};}
+ function prepareCareerLedger(s){
+  if(s.careerLedger?.v===1)return s.careerLedger;
+  const from=(s.season-1)*16+s.week;
+  const ledger={v:1,fromWeek:from,workers:{},receipts:{week:0,ids:[]}};
+  if(from>1||s.history?.length||s.territory?.lastResults?.matches?.length){
+   for(const id of new Set([...Object.keys(s.worldV4?.contracts||{}),...s.roster.map(w=>w.id),...s.free.map(w=>w.id)])){
+    const w=s.roster.find(x=>x.id===id)||personnel(s,id);
+    if(!w||!Number.isFinite(w.matches)||w.matches<=0)continue;
+    ledger.workers[id]={...emptyCareerTotals(),first:null,last:null,bestMatch:null,promotions:{},formats:{},
+     prior:{matches:w.matches,wins:w.wins||0,starSum:w.starSum||0,best:w.best||0}};
+   }
+  }
+  s.careerLedger=ledger;return ledger;
+ }
+ function careerRecord(s,id){
+  const ledger=s?.careerLedger,row=ledger?.workers?.[id];
+  return { ...JSON.parse(JSON.stringify(row||{...emptyCareerTotals(),first:null,last:null,bestMatch:null,promotions:{},formats:{}})),fromWeek:ledger?.fromWeek??null };
+ }
+ function accumulateCareer(t,stars,result){
+  t.matches++;t[result]++;t.starSum+=stars;t.best=Math.max(t.best,stars);if(stars>=4)t.fourPlus++;
+ }
+ // Accept settled bouts only, not offers, previews, or the intended finish.
+ // Receipts are bounded to the current settlement week; older events cannot
+ // re-enter the ledger. All participants are validated before any mutation.
+ function recordCareerBout(s,bout){
+  const {id,week,pid,format='singles',a,b,winner,stars}=bout||{};
+  const members=[...(Array.isArray(a)?a:[]),...(Array.isArray(b)?b:[])],size=format==='tag'?2:1;
+  if(!Array.isArray(a)||!Array.isArray(b)||typeof id!=='string'||!id||!Number.isInteger(week)||week!==(s.season-1)*16+s.week||
+   !D.PROMOS.some(p=>p.id===pid)||!['singles','tag'].includes(format)||
+   a?.length!==size||b?.length!==size||new Set(members).size!==size*2||
+   !members.every(id=>typeof id==='string'&&D.findWrestler?.(id))||
+   ![null,'a','b'].includes(winner)||!Number.isFinite(stars)||stars<0||stars>5)return false;
+  const l=prepareCareerLedger(s),r=l.receipts;
+  if(week<l.fromWeek||week<r.week||week===r.week&&r.ids.includes(id))return false;
+  if(r.week!==week){r.week=week;r.ids=[];}
+  for(const [side,ids,opponents] of [['a',a,b],['b',b,a]]){
+   const outcome=winner===null?'noContests':winner===side?'wins':'losses';
+   for(const wid of ids){
+    const row=l.workers[wid]??={...emptyCareerTotals(),first:null,last:null,bestMatch:null,promotions:{},formats:{}};
+    const match={id,week,pid,format,stars,opponents:opponents.slice(),outcome};
+    milestoneBout(s,wid,row,match);
+    if(!row.bestMatch||stars>row.best)row.bestMatch=match;
+    row.first??=week;row.last=week;
+    accumulateCareer(row,stars,outcome);
+    accumulateCareer(row.promotions[pid]??=emptyCareerTotals(),stars,outcome);
+    accumulateCareer(row.formats[format]??=emptyCareerTotals(),stars,outcome);
+   }
+  }
+  for(const x of a)for(const y of b)recordCareerPair(s,x,y,week,pid,winner===null?null:winner==='a'?x:y,stars,format);
+  recordAwardBout(s,{id,week,pid,format,a,b,winner,stars});
+  r.ids.push(id);return true;
  }
  const F=id=>personnel(S,id)||root.OfficeTagBookings?.profile(S,id)||undefined;
 const P=id=>S.promoters.find(p=>p.id===id);
@@ -333,6 +783,7 @@ function pending(){return S.inbox.filter(m=>m.kind==='decision'&&!m.answer)}
    unsigned offers are removed without a promoter penalty. */
 function reconcileOwnership(id,{outgoing=false,reason='Roster change'}={}){
  if(!S||!id)return {cancelled:0,offers:0};
+ if(outgoing)root.OfficeBackstagePolitics?.pruneMentors(S,abs(),id);
  const before=[...S.card,...S.futureBookings];
  // Programmes are indivisible: close each once, even when three contracted beats refer to this ID.
  root.OfficeProgrammes?.withdrawForTransfer?.(id,reason);
@@ -479,13 +930,14 @@ function trainingWeekPlan(w,context=null){
  const stat=D.TRAINING[w.training]?.stat,intensity=INTENSITY[w.intensity||'light']||INTENSITY.light;
  if(!stat)return {kind:'other',cost,worked};
  const cur=w[stat],camp=w.program?.type==='camp',specialist=!context?.independent&&S.coach&&COACHES[S.coach].stat===stat?COACHES[S.coach].boost:0;
- const rookie=w.tier==='Rookie'&&cur<68?1.4:1;
- const growth=(camp?1.9:intensity.gain)*(1+specialist)*rookie*(cur>=88?.24:cur>=80?.5:1)*ceilingRoom(w,cur)*(w.fatigue>=70?.6:1);
+ const rookie=(w.careerStage||w.tier)==='Rookie'&&cur<68?1.4:1;
+ const mentor=context?.independent?null:context&&Object.prototype.hasOwnProperty.call(context,'mentor')?context.mentor:root.OfficeBackstagePolitics?.mentorTraining(S,w,stat);
+ const growth=((camp?1.9:intensity.gain)*(1+specialist)*rookie+(mentor?.bonus||0))*(cur>=88?.24:cur>=80?.5:1)*ceilingRoom(w,cur)*(w.fatigue>=70?.6:1);
  const bank=(w.progress?.[stat]||0)+growth;
  const fatigue=clamp(w.fatigue+(camp?13:intensity.fat)+(worked?5:0));
  const next=Math.min(99,cur+Math.floor(bank)),risk=(camp?.015:intensity.risk)*(fatigue>=65?2.5:1)*(worked?1.5:1);
  return {kind:'skill',stat,cost,worked,growth,skillAfter:next,gain:next-cur,progress:next>=99?0:Math.round((bank%1)*100),
-   progressBank:bank-Math.floor(bank),fatigue,risk,riskPct:risk*100,coached:!!specialist,camp,
+   progressBank:bank-Math.floor(bank),fatigue,risk,riskPct:risk*100,coached:!!specialist,camp,...(mentor?{mentor:mentor.name}:{}),
    detail:'Projection of weekly training before any Dennis session or other end-of-week events.'};
 }
 function trainingForecast(w){
@@ -673,7 +1125,8 @@ function purse(o,w){
  // A tag offer pays the team: every fee calculation, negotiation included, uses the team fee.
  if(isTagOffer(o))return root.OfficeTagBookings?.teamFee(S,o)??0;
  const p=P(o.pid),s=D.SLOTS[o.slot],fin=D.FINISHES[o.finish];
- const tier={Star:1.5,Veteran:1.1,Prospect:1,Rookie:.8}[w?.tier]||1;
+ const tier=w?.standing==='Star'?1.5:w?.standing==='Rising star'?1.2:
+  {Star:1.5,Veteran:1.1,Prospect:1,Rookie:.8,'Lower card':.85,'Mid-card':1}[w?.tier]||1;
  // Reputation improves terms quickly in the early career, but national
  // exposure is already priced into promoter reach and the card position.
  // Diminishing returns prevent those three premiums from compounding unchecked.
@@ -759,9 +1212,11 @@ function book(oid,wid){
  const contract={id:uid('c'),pid:o.pid,rid:o.rid,wid,slot:o.slot,minutes:D.SLOTS[o.slot].mins+(o.tag==='Blow-off'?5:0),finish:o.finish,purse:purse(o,w),tag:o.tag,feudHeat:fd&&!fd.closed?fd.heat:0,blowoff:o.tag==='Blow-off',eventAbs:o.eventAbs,...(o.title?{title:{...o.title}}:{})};if(o.eventAbs===abs())S.card.push(contract);else S.futureBookings.push(contract);
  S.offers=S.offers.filter(x=>x.id!==oid);
  if(o.pid==='union')S.goals.union=true;
+ root.OfficeRingfax?.publishPrediction(S,contract);
  save();return null;
 }
 function unbook(cid){const c=[...S.card,...S.futureBookings].find(x=>x.id===cid);if(!c)return;const p=P(c.pid);p.trust=clamp(p.trust-6);S.card=S.card.filter(x=>x.id!==cid);S.futureBookings=S.futureBookings.filter(x=>x.id!==cid);
+ root.OfficeRingfax?.voidPrediction(S,cid);
  msg({from:p.voice+', '+p.name,subject:'Pulled from the card',kind:'info',body:[`“You’ve left me with a hole on the card. I’ll remember it.”`,`${p.name} trust −6.`]});save()}
 
 /* ---------- results ---------- */
@@ -897,9 +1352,11 @@ function unbook(cid){const c=[...S.card,...S.futureBookings].find(x=>x.id===cid)
   if(c.programme)S.goals.programmeChapters=(S.goals.programmeChapters||0)+1;
  }
  const result=root.OfficeOutcome.interpret(c,fin);
+ recordCareerBout(S,{id:'player:'+c.id,week:abs(),pid:c.pid,format:tag?'tag':'singles',a:mine.map(x=>x.id),b:foes.map(x=>x.id),winner:result.winner==='w'?'a':result.winner==='f'?'b':null,stars:fin.stars});
  S.history.unshift({cid:c.id,week:S.week,season:S.season,wid:w.id,name:tag?wName:w.name,rid:f.id,foe:tag?fName:f.name,pid:p.id,promoter:p.name,slot:c.slot,finish:c.finish,bookedFinish:result.bookedFinish,contractHonoured:result.contractHonoured,outcome:result.actualOutcome,title:c.title?{...c.title}:null,stip:c.stip||null,programme:c.programme?{...c.programme}:null,stars:fin.stars,crowd:fin.crowd,purse:pay,tag:c.tag,notes:out.map(o=>o.text),log:(fin.log||[]).slice(-90),
   ...(tag?{...tagFields,scorer:fin.scorer||null,loser:fin.loser||null,route:fin.finishRoute||null}:{})});
  S.history=S.history.slice(0,40);
+ root.OfficeRingfax?.settlePrediction(S,S.history[0]);
  S.card=S.card.filter(x=>x.id!==c.id);
  save();return out;
 }
@@ -1204,10 +1661,11 @@ function endWeek(){
  if(root.OfficeTagBookings?.pending(S).length)throw Error('Complete or cancel the signed tag matches before advancing the week.');
  const trainingBefore=S.business.training;
  const lines=[];const pay=wages(),oh=overhead(),cw=coachWage();
+ const mentorPlans=new Map(S.roster.map(w=>[w.id,root.OfficeBackstagePolitics?.mentorTraining(S,w,D.TRAINING[w.training]?.stat)||null]));
  const review={a:abs(),coachCost:cw,entries:[]};S.cash-=pay+oh+cw;lines.push(`Wages ${money(pay)}, overheads ${money(oh)}${cw?`, coach ${money(cw)}`:''}.`);if(S.rep>30){S.rep--;}
  for(const w of S.roster){
   const before={ring:w.ring,mic:w.mic,psych:w.psych,safe:w.safe,fatigue:w.fatigue,heat:w.heat,injury:w.injury||0};
-  const plan=trainingWeekPlan(w);
+  const plan=trainingWeekPlan(w,{mentor:mentorPlans.get(w.id)});
   const focus=w.training,intensityName=w.intensity,session=w.session||null,weeklyCost=plan.cost,lineStart=lines.length;
   const worked=plan.worked,isInjured=!!w.injury;
   if(plan.kind==='rest'){
@@ -1223,6 +1681,7 @@ function endWeek(){
    w[stat]=plan.skillAfter;w.fatigue=plan.fatigue;
    w.prep??={};w.prep[stat]=Math.min(4,(w.prep[stat]||0)+1+(camp?1:0));
    if(risk>0&&rand()<risk){w.injury=Math.max(w.injury||0,ri(1,3));w.injurySince=abs();lines.push(`${w.short} strained something in training. Out ${w.injury} week(s).`)}
+   if(plan.mentor)lines.push(w.short+': psychology drills with '+plan.mentor+' (extra training progress).');
    if(spent||gained)lines.push(`${w.short}: ${camp?'residential camp':intensity.name.toLowerCase()} in ${D.TRAINING[focus].name.toLowerCase()}, ${money(spent)}; ${gained?`${stat} +${gained}`:'progress banked'}, fatigue ${w.fatigue}.`);if(w.program)w.program.gains+=gained;
   }
   runSession(w,worked,lines);
@@ -1259,8 +1718,11 @@ function endWeek(){
  S.focus=2;
  root.OfficeWorldV4?.developPersonnel(S,abs());
  root.OfficeWorldV4?.recoverPersonnel(S,abs());
+ reviewCareerStatuses(S,abs());
+ root.OfficeRingfax?.advanceFans(S);
  S.week++;
  if(S.week>16){seasonEnd();}
+ root.OfficeBackstagePolitics?.pruneMentors(S,abs());
  // Pre-signed bookings move onto the live card when their date arrives.
  const due=S.futureBookings.filter(c=>c.eventAbs===abs());S.futureBookings=S.futureBookings.filter(c=>c.eventAbs>abs());
  for(const c of due){const w=W(c.wid);if(!opponentReady(S,c.rid)){msg({from:'Your road agent',subject:'Opponent unavailable',kind:'info',body:[`${F(c.rid)?.name||'The opponent'} cannot work the scheduled match. The booking has been cancelled without a trust penalty.`]});continue;}if(!w||w.injury||inCamp(w)){const p=P(c.pid);if(p)p.trust=clamp(p.trust-4);msg({from:'Your road agent',subject:'Booking lost to unavailability',kind:'info',body:[`${w?.name||'A wrestler'} cannot fulfil the ${P(c.pid)?.name||'promoter'} booking this week. Trust −4. Plan around injuries and training commitments.`]});}else S.card.push(c)}
@@ -1279,18 +1741,148 @@ function seasonEnd(){
  const g=goalList(),done=g.filter(x=>x.done).length,grant=S.rep*8+done*200;
  S.cash+=grant;
  msg({from:'The office',subject:`Season ${S.season} review`,kind:'info',body:[`${done} of 4 objectives met.`,...g.map(x=>(x.done?'✓ ':'✗ ')+x.text),`Sponsorship and bonuses: ${money(grant)}.`]});
+ settleAnnualAwards(S,S.season);
  const aged=ageRoster();
  root.OfficeWorldV4?.agePersonnel(S,S.season);
  root.OfficeTerritory?.settleRetiredTitles(S);
+ reviewHallOfFame(S,S.season*16+1);
  S.season++;S.week=1;S.goals={};
  root.OfficeAcademy?.intake(S,S.season);
+ prepareCareerStatuses(S);
+ startAwardSeason(S,S.season,true);
  msg({from:'The office',subject:`Season ${S.season} objectives`,kind:'info',body:[`This season, ${S.identity.stable} is expected to:`,...goalList().map(x=>'• '+x.text)]});
  return aged;
 }
 // Season-end ageing. Rumours come one season before a retirement, so the player gets warning.
 // Player retirement uses the career RNG; the wider circuit uses independent seeded decisions.
 function retireChance(age){return age>=38?Math.min(.6,(age-37)*.12):0}
-function ageWorker(w){
+// Career stage measures experience; standing measures current drawing power.
+ // All state lives with the worker, not with the contract or static cast.
+ const STANDING=['Lower card','Mid-card','Rising star','Star'];
+ const careerWeek=s=>(s.season-1)*16+s.week;
+ function careerStageOf(w,record){
+  const years=Math.max(0,(w.age||record.debutAge)-record.debutAge);
+  if(record.legend)return 'Legend';
+  if(years>=12)return 'Veteran';
+  if(years<2&&(w.age||0)<29)return 'Rookie';
+  if(years<5&&(w.age||0)<31)return 'Prospect';
+  return 'Established';
+ }
+ function legacyTier(stage,standing){
+  if(stage==='Rookie'||stage==='Prospect')return stage;
+  if(standing==='Star')return 'Star';
+  if(stage==='Veteran'||stage==='Legend')return 'Veteran';
+  return standing;
+ }
+ function statusLabel(w){
+  return w?.careerStage&&w?.standing?[w.careerStage,w.standing].join(' · '):(w?.tier||'Circuit wrestler');
+ }
+ function statusWorkers(s){
+  const ids=new Set([...s.roster.map(w=>w.id),...s.free.map(w=>w.id),
+   ...Object.keys(s.worldV4?.contracts||{}).filter(id=>s.worldV4.contracts[id].owner!=='retired')]);
+  return [...ids].map(id=>s.roster.find(w=>w.id===id)||personnel(s,id)).filter(Boolean);
+ }
+ function careerStatusPatch(w,record,standing){
+  const careerStage=careerStageOf(w,record);
+  return {careerStatus:record,careerStage,standing,tier:legacyTier(careerStage,standing)};
+ }
+ function prepareCareerStatuses(s){
+  const now=careerWeek(s);
+  for(const w of statusWorkers(s)){
+   const base=D.findWrestler?.(w.id)||w,age=Number.isFinite(w.age)?w.age:base.age||30;
+   const old=w.careerStatus;
+   if(old?.v===1&&Number.isFinite(old.debutAge)&&STANDING.includes(w.standing)){
+    const patch=careerStatusPatch(w,old,w.standing);
+    if(w.careerStage!==patch.careerStage||w.tier!==patch.tier){
+     if(w.careerStage&&w.careerStage!==patch.careerStage){
+      const change={id:w.id,week:now,from:statusLabel(w),to:statusLabel(patch)};
+      patch.careerStatus={...old,history:[...(old.history||[]),change].slice(-12)};
+      milestoneStatus(s,w,patch,now);
+     }
+     updatePersonnel(s,w.id,patch);
+    }
+    continue;
+   }
+   const initial=base.tier||w.tier||(age>=35?'Veteran':(w.heat||0)>=65?'Star':age<=25?'Prospect':'Established');
+   const prior=initial==='Rookie'?0:initial==='Prospect'?2:initial==='Veteran'?Math.max(12,(base.age||age)-21):Math.max(5,(base.age||age)-22);
+   const debutAge=(base.age||age)-prior;
+   const standing=initial==='Star'?'Star':initial==='Rookie'?'Lower card':'Mid-card';
+   const record={v:1,debutAge,lastReview:now-1,matches:w.matches||0,starSum:w.starSum||0,idleWeeks:0,pending:null,streak:0,starWeeks:0,titleWins:0,legend:false,history:[]};
+   // Old saves migrate using the years already aged since the authored profile.
+   // Do not manufacture prior championship wins or historical promotions.
+   updatePersonnel(s,w.id,careerStatusPatch({...w,age},record,standing));
+  }
+ }
+ function reviewCareerStatuses(s,week){
+  if(week%4!==0)return [];
+  prepareCareerStatuses(s);
+  const changes=[],titleLog=s.territory?.titleLog||[],cards=s.territory?.cards||{};
+  // Read the promotion ladders once. A high slot alone is not enough to be a star.
+  const prominence=new Map();
+  for(const [pid,card] of Object.entries(cards)){
+   for(const div of D.DIVISION_ORDER){
+    const ranked=Object.entries(card).filter(([id])=>D.divisionOf(id)===div&&['player','ai','independent'].includes(s.worldV4?.contracts?.[id]?.owner))
+     .sort((a,b)=>b[1].score-a[1].score||b[1].wins-a[1].wins||a[0].localeCompare(b[0]));
+    for(const [i,[id,row]] of ranked.entries()){
+     if(!row.matches)continue;
+     const slot=i*12<2*ranked.length?2:i*12<5*ranked.length?1:0;
+     prominence.set(id,Math.max(prominence.get(id)||0,slot));
+    }
+   }
+  }
+  for(const w of statusWorkers(s)){
+   const old=w.careerStatus;if(!old||old.lastReview>=week)continue;
+   const record={...old,history:[...(old.history||[])]};
+   const elapsed=Math.min(4,week-old.lastReview),matches=Math.max(0,(w.matches||0)-old.matches),sum=Math.max(0,(w.starSum||0)-old.starSum);
+   const form=matches?sum/matches:0,billing=prominence.get(w.id)||0;
+   let heat=w.heat||0;
+   record.idleWeeks=matches?0:old.idleWeeks+elapsed;
+   record.titleWins=old.titleWins+titleLog.filter(t=>t.how==='match'&&t.to===w.id&&t.week>old.lastReview&&t.week<=week).length;
+   const champion=Object.values(s.territory?.titles||{}).some(divs=>Object.values(divs).some(t=>t?.holder===w.id));
+   // AI and independent talent need the same opportunity to build a following
+   // as a managed wrestler. Use settled performance, not the booked winner.
+   // Market inactivity gradually costs existing drawing power.
+   const offRoster=!s.roster.some(x=>x.id===w.id);
+   if(offRoster){
+    const momentum=matches?Math.round((form-2.5)*3)+(billing===2?2:billing===1?1:0)+(champion?1:0):
+     record.idleWeeks>=8?-3:0;
+    heat=clamp(heat+Math.max(-4,Math.min(5,momentum)));
+   }
+   const agePressure=Math.max(0,Math.min(12,((w.age||30)-38)*1.5));
+   const draw=heat+Math.max(-12,Math.min(16,(form-2.5)*12))+billing*6+(champion?8:0)-agePressure;
+   let target=draw>=78&&matches>=2&&form>=2.85&&(billing===2||champion)?3:
+    draw>=59&&matches>=1&&form>=2.55&&(billing>=1||champion)?2:
+    heat>=32&&(matches>0||record.idleWeeks<8)?1:0;
+   // A star can weather a short injury or bad month; sustained weak form or
+   // inactivity costs standing. Strong experienced workers can earn it back.
+   if(w.standing==='Star'&&draw>=68&&matches>=1&&form>=2.65&&(billing>=1||champion))target=3;
+   if(record.idleWeeks>=8)target=Math.min(target,1);
+   const current=Math.max(0,STANDING.indexOf(w.standing));
+   const direction=Math.sign(target-current);
+   record.pending=direction||null;
+   record.streak=!direction?0:old.pending===direction?old.streak+1:1;
+   let standing=w.standing;
+   if(record.streak>=2){
+    standing=STANDING[current+Math.sign(target-current)];record.streak=0;record.pending=null;
+   }
+   if(standing==='Star'&&matches>0&&form>=2.65)record.starWeeks+=elapsed;
+   if(record.starWeeks>=48&&record.titleWins>=3&&careerStageOf(w,record)==='Veteran')record.legend=true;
+   record.matches=w.matches||0;record.starSum=w.starSum||0;record.lastReview=week;
+   const patch=careerStatusPatch(w,record,standing);
+   if(patch.careerStage!==w.careerStage||standing!==w.standing){
+    const change={id:w.id,week,from:statusLabel(w),to:statusLabel(patch)};
+    record.history=[...record.history,change].slice(-12);changes.push(change);
+    milestoneStatus(s,w,patch,week);
+   }
+   updatePersonnel(s,w.id,{...patch,...(offRoster?{heat}:{})});
+  }
+  if(s===S){
+   const own=changes.filter(c=>s.roster.some(w=>w.id===c.id));
+   if(own.length)msg({from:'Your road agent',subject:'Career standing review',kind:'info',body:own.map(c=>W(c.id).name+': '+c.from+' → '+c.to+'.')});
+  }
+  return changes;
+ }
+ function ageWorker(w){
  w.age=(w.age??30)+1;
  w.ceiling??=clamp(Math.max(w.ring,w.mic,w.psych)+12,0,95);
  if(w.age<=25){
@@ -1385,5 +1977,5 @@ function applyRegisteredResult(c,fin){
  if(missing.length)throw new Error('Incomplete match settlement pipeline: '+missing.join(', '));
  return resultPipeline.apply(this,arguments);
 }
-root.OfficeGame={get S(){return S},set S(x){S=hydrate(x)},rand,matchPreparation,defaultPlan,isTag,isTagOffer,participantsOf,sideMembers,msg,fresh,normaliseIdentity,suggestIdentity,IDENTITY_ARCHIVE,setIdentity,load,save,saveStatus,atomicSettlement,reportError,systemErrors,resultRecorded,importCareer,recoverNight,hasSave,wipe,sign,signingForecast,release,setTraining,setIntensity,setSession,sessionOptions,sessionTip,trainingForecast,trainingAdvice,trainingReview,rehearsed,micLevel,MIC_STYLES,SESSION_CAP,startProgram,cancelProgram,COACHES,hireCoach,fireCoach,coachWage,checkIn,INTENSITY,trainingCost,trainingBill,monthStatus,circuitStatus,CIRCUIT_TARGETS,meeting,talkMove,makeOffers,purse,book,unbook,applyResult:applyRegisteredResult,registerResultStage,resultStageOrder,answer,pending,endWeek,goalList,W,F,P,feud,leave,available,availableAt,bookingConflict,reconcileOwnership,inCamp,booked,bookedAt,wages,OVERHEAD,money,projected,overhead,abs,eligible,clamp,ageRoster,retireChance,scoutBand,scoutWatch,personalRecord,personnel,updatePersonnel,matchFatigue,trainingWeekPlan,ageWorker,opponentReady,offerCandidates,officeBrief};
+root.OfficeGame={get S(){return S},set S(x){S=hydrate(x)},prepareCareerStatuses,reviewCareerStatuses,statusLabel,prepareCareerLedger,careerRecord,recordCareerBout,prepareTitleHistory,recordTitleHistory,titleLineage,wrestlerReigns,prepareCareerMilestones,addCareerMilestone,careerMilestones,prepareCareerTimeline,recordOwnershipSpell,wrestlerTimeline,prepareAnnualAwards,settleAnnualAwards,annualAwards,AWARD_NAMES,prepareHallOfFame,reviewHallOfFame,hallOfFame,HALL_CRITERIA,allTimeRecords,careerCommentary,rand,matchPreparation,defaultPlan,isTag,isTagOffer,participantsOf,sideMembers,msg,fresh,normaliseIdentity,suggestIdentity,IDENTITY_ARCHIVE,setIdentity,load,save,saveStatus,atomicSettlement,reportError,systemErrors,resultRecorded,importCareer,recoverNight,hasSave,wipe,sign,signingForecast,release,setTraining,setIntensity,setSession,sessionOptions,sessionTip,trainingForecast,trainingAdvice,trainingReview,rehearsed,micLevel,MIC_STYLES,SESSION_CAP,startProgram,cancelProgram,COACHES,hireCoach,fireCoach,coachWage,checkIn,INTENSITY,trainingCost,trainingBill,monthStatus,circuitStatus,CIRCUIT_TARGETS,meeting,talkMove,makeOffers,purse,book,unbook,applyResult:applyRegisteredResult,registerResultStage,resultStageOrder,answer,pending,endWeek,goalList,W,F,P,feud,leave,available,availableAt,bookingConflict,reconcileOwnership,inCamp,booked,bookedAt,wages,OVERHEAD,money,projected,overhead,abs,eligible,clamp,ageRoster,retireChance,scoutBand,scoutWatch,personalRecord,personnel,updatePersonnel,matchFatigue,trainingWeekPlan,ageWorker,opponentReady,offerCandidates,officeBrief};
 })(typeof window!=='undefined'?window:globalThis);

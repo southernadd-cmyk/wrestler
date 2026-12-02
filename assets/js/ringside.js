@@ -150,7 +150,7 @@
   const st=state();if(st.done[c.id])return out;st.done[c.id]=1;
   const add=(text,tone=0)=>out.push({text,tone});
   const w=G.W(c.wid),x=G.W(k.id),p=G.P(c.pid),f=G.F(c.rid);if(!w||!x||!p)return out;
-  const bond=(a,b,d,kind,text)=>root.OfficeBonds?.shift?.(a,b,d,kind,text,c.id+':corner');
+  const bond=(a,b,d,kind,text)=>root.OfficeBonds?.shift?.(a,b,d,kind,text,c.id+(kind==='corner_failed'?':corner-failed':':corner'));
   x.fatigue=clamp(x.fatigue+(k.job==='runin'?5:2));
   if(k.job==='support'){
    supportSettle([w],x,c.id,k.lift,add);
@@ -163,9 +163,11 @@
    const dt=strict(p)?-1:1;p.trust=clamp(p.trust+dt);
    add({distract:x.short+'’s distraction worked',refbump:'The referee bump went to plan',runin:x.short+'’s run-in worked'}[k.job]+'. '+x.short+' heat +2, bond +6; '+p.name+' trust '+(dt>0?'+1':'−1')+'.',1);
   }else if(k.hurtRef){
+   bond(w.id,x.id,-6,'corner_failed','A ringside job ended with the referee genuinely hurt.');
    p.trust=clamp(p.trust-4);G.S.cash-=50;
    add('The referee was really hurt. £50 for the doctor and '+p.voice+' is not happy: trust −4.',-1);
   }else{
+   if(k.dq||k.ejected)bond(w.id,x.id,k.dq?-10:-5,'corner_failed',k.dq?'The ringside intervention cost them the match.':'Their second was ejected during a failed ringside job.');
    const dt=strict(p)?-3:-1;p.trust=clamp(p.trust+dt);x.morale=clamp(x.morale-3);
    add(k.dq?x.short+'’s run-in cost '+w.short+' the match. '+x.short+' morale −3.':x.short+' was thrown out by the referee. '+p.name+' trust '+dt+', '+x.short+' morale −3.',-1);
   }

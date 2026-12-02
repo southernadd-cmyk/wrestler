@@ -1,8 +1,8 @@
 <p align="center">
-  <img src="docs/readme/masthead.svg" alt="THE OFFICE — a vintage British wrestling newsletter, issue v0.8" width="100%">
+  <img src="docs/readme/masthead.svg" alt="THE OFFICE — a vintage British wrestling newsletter, issue v0.9" width="100%">
 </p>
 
-<p align="center"><strong>ISSUE v0.8</strong> &nbsp; • &nbsp; 29 NOVEMBER 2026 &nbsp; • &nbsp; LIVE FROM RINGSIDE</p>
+<p align="center"><strong>ISSUE v0.9</strong> &nbsp; • &nbsp; 2 DECEMBER 2026 &nbsp; • &nbsp; THE TERRITORY HAS ITS SAY</p>
 
 <p align="center"><strong>THE MATCHES ARE SCRIPTED. THE PEOPLE AREN'T.</strong></p>
 
@@ -32,7 +32,7 @@
 
 1. **Sign a wrestler.** Start a **New career** and open **Roster → Free agents**. You've got **£2,250** and room for **five contracts**. Look beyond ring skill: wages, personality, microphone work and condition all matter.
 2. **Find a booking.** Open **Bookings → Offers**. Check the opponent, money, billing and proposed finish. Negotiate if you've got a case; pushing too hard can cost you.
-3. **Run the office.** Read the inbox, choose a training focus, check fatigue and use your management meetings wisely. The other managers aren't sitting idle.
+3. **Run the office.** Read the inbox, check **Roster → Locker room**, choose a training focus, check fatigue and use your management meetings wisely. The other managers aren't sitting idle.
 4. **Work the show.** Press **Continue** when you're ready. Dennis, your road agent, helps you agree a match layout and any backstage decisions. Choose a pre-match promo segment, then ring the bell. Select **Start with sound** (or play without sound) and watch the animated bout on BETA-VISION, with live commentary and ringside calls. Entrances are skippable.
 5. **Collect the consequences.** Read the full-time report, complete **After the bell**, then finish the show or move to the next match. Check the next offers when you return to the office. A good match can build a rivalry; a broken promise can come back weeks later.
 
@@ -56,6 +56,10 @@ You manage the wrestlers, not the entire promotion. The six rival managers compe
 The starting circuit has **80 fictional wrestlers**, each with attributes, moves, relationships, ambitions and a way of speaking. A reserve of **120 named and illustrated rookies** feeds the circuit as seasons pass; they begin in the free-agent market and can be signed by you or a rival manager. Wrestling style, technical background and weekly training are different things: a fearless flyer can still be poor on the microphone; a safe pair of hands may have no taste for a big spot.
 
 Wrestlers develop, get tired, carry injuries and remember slights. You can train them, rehearse with Dennis and read his assessment of likely gains and risks. As seasons pass, youngsters mature, veterans lose a step and some leave the business. Portraits change with their age; the academy intake brings new faces through without letting the active circuit grow without limit. A wrestler is a person on your payroll, not a stat you can endlessly grind.
+
+### THE DRESSING ROOM
+
+**Backstage politics** grows from the wrestlers' own histories and ambitions. Review professional relationships and private complaints through Dennis in **Roster → Locker room**. You can agree mentoring arrangements, mediate disputes and respond to concerns about contracts and opportunities. Friendship is no guarantee of professional trust, and gossip is not a confirmed fact.
 
 ### THE AGENTS' ROOM AND THE MIC
 
@@ -200,31 +204,45 @@ The 80-wrestler circuit includes technical specialists, brawlers, flyers, vetera
 
 ## THE MAIN EVENT
 
-*The latest issue · v0.8 · 29 November 2026*
+*The latest issue · v0.9 · 2 December 2026*
 
-### LIVE FROM RINGSIDE
+### THE TERRITORY HAS ITS SAY
 
-*From the television desk: put the kettle on and turn the sound up. Match night has come to the screen.*
+*From the editor: everyone in wrestling has an opinion. At least now you know whose it is.*
 
-**Introducing BETA-VISION.** The regular edition now shows the bout on its own retro television, with animated wrestlers, live commentary, crowd atmosphere, the signed layout timeline and ringside instructions alongside it. Ring the bell in the usual way: no separate replay tab or test screen. The original commentary display remains selectable under **Game → Settings & saves → Match display**. [Match-night integration](https://github.com/southernadd-cmyk/wrestler/pull/691)
+**Ringfax has a new editorial desk.** The circuit's own wrestling teletext service now reports on the stories behind the results. Six regular journalists cover the week's biggest developments, regional shows, rising talent, title rivalries and the arguments that follow a match. News selection is driven by recorded events in your career, rather than a random headline or another copy of the rankings.
 
-**The wrestling you see is the wrestling that happened.** The ring view follows the same production match graph, signed dramatic structure, fatigue, counters, conditions, referee decisions and ringside interference that determine your career result. Named holds, throws, strikes, aerial moves and failed attempts have distinct choreography; anticipation, contact, recoil, selling and grounded footwork make the exchanges easier to read. Broadcast cameras follow the action, including the apron and ringside. [Animation coverage](https://github.com/southernadd-cmyk/wrestler/pull/656) · [Contact polish](https://github.com/southernadd-cmyk/wrestler/pull/658)
+**Four promotions, four different stories.** Page 104 visits the local circuit, page 105 looks at rival stables, and the title columns rotate their coverage across promotions and divisions. On the Grapevine, explicitly published backstage rumours are marked as hearsay; private agency plans and unsigned offers are not presented as public news.
 
-**Faces in the ring and in the seats.** Wrestlers' ring appearances draw on their actual portraits, age variants, physiques and individual attire; managers and the referee have their own presentation. Venues differ, attendance varies with the show and unused talent portraits help populate the crowd. Reactions follow the match rather than a permanently cheering audience. [Ring likeness](https://github.com/southernadd-cmyk/wrestler/pull/665) · [Crowd portraits](https://github.com/southernadd-cmyk/wrestler/pull/679)
+### THE READERS WRITE BACK
 
-**Turn the sound up.** The roster has 200 locally hosted entrance clips. Music follows the actual entrant, including backstage incidents and the winner's exit; recorded crowd reactions and ring bells accompany the action. At the start of a match, choose **Start with sound** to grant browser audio permission, or play without sound. Entrances can be skipped and playback speed can be changed. Browser audio restrictions or unavailable recordings can still affect playback. [Entrance music](https://github.com/southernadd-cmyk/wrestler/pull/614) · [Audio activation](https://github.com/southernadd-cmyk/wrestler/pull/693)
+**Eight familiar names.** Ringfax's regular readers develop loyalties and remember their favourites. The traditionalists, technicians, spectacle fans and contrarians interpret the same matches differently. Letters can provoke replies in later editions, and the argument doesn't have to end when the show does.
 
-### THE MANAGER AT RINGSIDE
+**Everyone's a pundit.** Confirmed player singles bookings now attract reader predictions. Page 504 carries the fan polls; page 503 tracks the prediction league. Readers score points for correctly anticipating the recorded winner, not the planned finish. No-contest or otherwise void fixtures do not count.
 
-**You're still in charge of the decisions, not the wrestling.** Call a change of pace, a big spot, the crowd or the finish. When a wrestler gets stiff, suffers an injury, runs short of television time or faces a crowd demanding a different winner, the relevant decision appears on the live screen. The wrestlers' actual responses and the outcome are recorded in your career. [Live decisions](https://github.com/southernadd-cmyk/wrestler/pull/680)
+### FROM THE ARCHIVE
 
-**Read the report before the microphone goes live.** The full-time screen has Overview, Performance, Match plan and Commentary tabs, comparing the booked finish, actual result, rating, crowd, condition, accepted calls and the agreed layout. Then everyone goes through **After the bell**: make the angle and microphone decisions before progressing to the next booking or finishing the show. [Match report](https://github.com/southernadd-cmyk/wrestler/pull/687) · [After the bell](https://github.com/southernadd-cmyk/wrestler/pull/692)
+**Old news stays old news.** Ringfax saves selected published articles at the end of each week. The headline, review and letters archives retain up to 32 weekly editions — two seasons of coverage — without rewriting the past using today's career state. Existing saves begin collecting editions as you play.
 
-**No second payday for the same match.** Match commands and post-bell decisions are checkpointed against the real career. Settlement checks the result and match evidence; the same match cannot be paid twice. Refreshing a newly settled match resumes the outstanding scene. The embedded broadcast is designed to keep television and commentary together on mobile. [Career recovery](https://github.com/southernadd-cmyk/wrestler/pull/689) · [Mobile layout](https://github.com/southernadd-cmyk/wrestler/pull/683)
+| Page | On air |
+| --- | --- |
+| 100 | Main index |
+| 101–105 | Headlines, circuit news, Grapevine, regional reports and rival stables |
+| 200–201 | After the Bell and the critics |
+| 300–302 | Ones to Watch, The Long View and Title Talk |
+| 500–504 | Fanzone, letters, debate, prediction league and fan polls |
+| 506–509 | Headline, review and letter archives; Then and Now |
+| 777 | Ringfax quiz |
+
+**The original teletext lives on.** The 40-column, 25-row screen keeps its bold colours and block lettering. The coloured Fastext shortcuts change with the section, F1–F4 follow those shortcuts, and Escape returns to the index. Archives hold their pages by default, with first/last controls for navigating longer histories.
 
 ### FROM THE ACCESSIBILITY DESK
 
-**A separate way into the territory.** The [Switch Edition](https://southernadd-cmyk.github.io/wrestler/switch/) is a playable accessibility edition for switch scanning and spoken interaction, with its own interface and saves. It uses the shared career and match engines, with reduced navigation effort, spoken ratings and selectable match commentary lengths. BETA-VISION is the regular edition's presentation; the Switch Edition retains its accessible match interface. Actual switch-user playtesting remains important. [Switch Edition notes](switch/README.md)
+The [Switch Edition](https://southernadd-cmyk.github.io/wrestler/switch/) includes the new editorial, fan and archive pages in its accessible directory. It retains its separate saves. Dedicated switch-user playtesting and live mobile checks of the new archive controls remain outstanding.
+
+### FROM THE TESTING DESK
+
+The final fixed-seed integration run completed 49 weekly settlements, including three full seasons and a post-load week, with 159 sampled player match results and 132 scored predictions per reader. Three season-end JSON round trips and the 32-edition archive cap were checked. The targeted regression suites passed in 11 seconds; simulated match results do not replace human playtesting. [Development review](docs/ringfax-v0.9-review.md) · [Final integration](https://github.com/southernadd-cmyk/wrestler/pull/906) · [CI results](https://github.com/southernadd-cmyk/wrestler/actions/runs/46884378344)
 
 <p align="center"><img src="docs/readme/three-stars.svg" alt="" width="100%"></p>
 <p align="center"><img src="docs/readme/07-archive.svg" alt="BACK ISSUES — THE OFFICE NEWSLETTER ARCHIVE" width="100%"></p>
@@ -235,7 +253,8 @@ The 80-wrestler circuit includes technical specialists, brawlers, flyers, vetera
 
 | Edition | Main story |
 | --- | --- |
-| **v0.8** · 29 Nov 2026 | **Live from Ringside** — BETA-VISION, animated matches, entrance music, live incidents and compulsory post-bell decisions. [Main Event](#the-main-event). |
+| **v0.85** · 2 Dec 2026 | **Behind Closed Doors** — backstage politics, mentoring, mediation, professional trust and the Locker Room. [Release guide](docs/v0.85-release.md). |
+| **v0.8** · 29 Nov 2026 | **Live from Ringside** — BETA-VISION, animated matches, entrance music, live incidents and compulsory post-bell decisions. [Release guide](docs/v0.8-release.md). |
 | **v0.7** · 27 Nov 2026 | **The Words Before the Bell** — expanded promo formats, individual dialogue, shared psychology and deeper match planning. [Release guide](docs/v0.7-release.md). |
 | **v0.65** · 23 Nov 2026 | **The Territory Talks Back** — match structures, better ringside decisions, career depth and Ringfax. [Release guide](docs/v0.65-release.md). |
 | **v0.6.0** · 21 Nov 2026 | **Earn the Finish** — five distinct match plans, legitimate near falls and earned long-match recovery. [Release guide](docs/v0.6-release.md). |

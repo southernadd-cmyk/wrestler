@@ -33,6 +33,14 @@ for(const [page,title] of Object.entries(editorialTitles)){
  assert.equal(edition[page].title,title,'page '+page+' is an editorial feature');
  assert.ok(edition[page].lines.some(row=>row.text.trim()),'page '+page+' is substantive');
 }
+// RF7: regular bylines and contrasting editorial lenses.
+const staff=R.journalists();
+assert.equal(staff.length,6);
+assert.equal(new Set(staff.map(j=>j.name)).size,6);
+assert.equal(new Set(staff.map(j=>j.bias)).size,6);
+for(const [p,name] of [[101,'ELEANOR WARD'],[103,'MICK HARGREAVES'],[104,'JO PRICE'],[201,'MARTIN VALE'],[300,'RUTH ELLIS'],[301,'LEAH MORGAN']]){
+ assert.ok(edition[p].lines.some(l=>l.text.includes(name)),'recurring byline on page '+p);
+}
 const fullEdition=Object.values(edition).filter(p=>p.number!==777).flatMap(p=>p.lines)
  .map(r=>r.text.trim()).join('\n');
 for(const duplicate of [
@@ -97,6 +105,40 @@ assert.ok(weekTwoNews[102].lines.some(row=>row.text.includes('PROMOTION BUZZ')),
  'buzz is covered editorially without reproducing numeric standings');
 assert.ok(weekTwoNews[102].lines.length<=17,'weekly edition fits one page');
 assert.equal(JSON.stringify(weekTwo),weekTwoBefore,'week two editorial cannot change state');
+// RF8: all venues get reports, with rotating editorial title coverage.
+{
+ const venues=root.OfficeData.PROMOS,divisions=root.OfficeData.DIVISION_ORDER;
+ const focused=new Set();
+ for(let week=1;week<=venues.length;week++){
+  const sample=JSON.parse(JSON.stringify(weekTwo));sample.week=week;
+  const before=JSON.stringify(sample),coverage=R.circuitCoverage(sample),pages=R.build(sample);
+  assert.equal(coverage.reports.length,venues.length);
+  focused.add(coverage.focus.pid);
+  assert.deepEqual(Array.from(coverage.focus.titles,t=>t.div),Array.from(divisions));
+  for(const race of coverage.focus.titles)
+   assert.equal(race.holder,sample.territory.titles[coverage.focus.pid][race.div].holder);
+  assert.ok(pages[302].lines.some(l=>l.text.includes('WOMENS TITLE')));
+  assert.ok(pages[302].lines.some(l=>l.text.includes('MENS TITLE')));
+  assert.ok(pages[302].lines.length<=17);
+  assert.ok(pages[100].lines.some(l=>l.text.includes('105 RIVAL STABLES')));
+  assert.equal(pages[105].subpages.length,sample.territory.teams.length);
+  assert.ok(pages[105].subpages.every(rows=>rows.length<=17));
+  if(week>1){
+   assert.equal(pages[104].subpages.length,venues.length);
+   assert.ok(pages[104].subpages.every(rows=>rows.length<=17));
+   if(week!==2)assert.ok(coverage.reports.every(p=>!p.bouts.length),'old results do not leak into regional news');
+  }
+  assert.equal(JSON.stringify(sample),before);
+ }
+ assert.equal(focused.size,venues.length,'every promotion receives a title feature in the rotation');
+ const coverage=R.circuitCoverage(weekTwo);
+ assert.equal(coverage.reports.find(p=>p.pid==='dock').bouts[0].winner,challenger);
+ const fixture=JSON.parse(JSON.stringify(weekTwo));
+ fixture.territory.teams=[{id:'test-rival',name:'Test Rival',manager:'Test Manager',roster:[challenger,oldHolder]}];
+ const team=R.circuitCoverage(fixture).rivals[0];
+ assert.equal(team.wins.length,1);
+ assert.equal(team.losses.length,1);
+}
 const noReport=JSON.parse(JSON.stringify(weekTwo));
 delete noReport.territory.lastResults;
 noReport.territory.titleLog=[];
@@ -121,6 +163,27 @@ assert.equal(JSON.stringify(s),original,'opening and reading the teletext cannot
 assert.equal(s.seed,seed,'Ringfax cannot consume the main career RNG');
 // The original opening letters were 20 rows and broke TICKETSTUB's final
 // sentence onto a nearly empty second page. All four now stay together.
+// RF2: the editorial desk is edition-scoped, deterministic and read-only.
+{
+ const fixture=JSON.parse(JSON.stringify(weekTwo));
+ const RF=R, same=fixture.territory.lastResults.matches[0];
+ fixture.territory.lastResults.matches.push({...same});
+ fixture.history=[{cid:'old',season:1,week:1,name:'Old wrestler',foe:'Old opponent',stars:5},
+  {cid:'future',season:1,week:3,name:'Future wrestler',foe:'Future opponent',stars:5}];
+ const before=JSON.stringify(fixture);
+ const desk=RF.editorialDesk(fixture);
+ assert.equal(desk.lead.kind,'title','a title change outranks ordinary match quality');
+ assert.equal(desk.events.filter(e=>e.kind==='circuit').length,1,'duplicate circuit results produce one candidate');
+ assert.ok(desk.events.some(e=>e.id==='player:old'),'last week remains eligible for one edition');
+ assert.ok(!desk.events.some(e=>e.id==='player:future'),'future history must never appear in news');
+ assert.deepEqual(RF.editorialDesk(fixture),desk,'reopening Ringfax does not reroll editorial selection');
+ assert.equal(JSON.stringify(fixture),before,'editorial shortlist is read-only');
+ assert.ok(RF.build(fixture)[101].lines.some(row=>row.text.includes('NEW CHAMPION')));
+ fixture.week=5;
+ assert.equal(RF.editorialDesk(fixture).lead,null,'expired results do not become fresh headlines');
+ assert.ok(RF.build(fixture)[101].lines.some(row=>row.text.includes('NO NEW VERIFIED HEADLINE')));
+}
+
 const openingLetters=grid(501);
 assert.equal(openingLetters.subpages,1,'week-one readers letters must fit on one page');
 assert.equal(R.build(s)[501].subpages.length,1,'single editorial page, not 17-row slicing');
@@ -152,9 +215,225 @@ const c={id:'ringfax-p1-fixture',pid:'dock',wid:'rex',rid:'silas',
 const fin={stars:3.5,crowd:70,crowdPeak:75,outcome:'booked',botches:0,
  script:.85,adj:{purseMul:1,rep:0,trust:0,heat:0,morale:0},
  minutes:12,plan:'safe',stamina:60,injury:0,ignored:0,callsUsed:[],log:[]};
+// RF9: forecasts are recorded before the actual result, never from the finish.
+{
+ const left=JSON.parse(JSON.stringify(s)),right=JSON.parse(JSON.stringify(s));
+ assert.ok(R.publishPrediction(left,c));
+ assert.ok(R.publishPrediction(right,{...c,finish:'win_clean'}));
+ assert.deepEqual(left.ringfaxFans.predictions,right.ringfaxFans.predictions,'private finish cannot influence the reader vote');
+ assert.equal(left.ringfaxFans.predictions[0].picks.length,8);
+ const frozen=JSON.stringify(left);
+ assert.equal(R.publishPrediction(left,c),false);
+ R.build(left);
+ assert.equal(JSON.stringify(left),frozen);
+ assert.equal(left.seed,s.seed,'prediction does not consume career RNG');
+ const pages=R.build(left);
+ assert.ok(pages[504].lines.some(l=>l.text.includes('READER POLL')));
+ assert.ok(pages[503].lines.some(l=>l.text.includes('PREDICTION LEAGUE')));
+ assert.ok(pages[504].subpages.every(rows=>rows.length<=17));
+ const voided=JSON.parse(frozen);
+ R.prepareFans(voided);
+ assert.ok(R.voidPrediction(voided,c.id));
+ assert.ok(R.predictionLeague(voided).every(f=>f.played===0));
+ assert.equal(R.voidPrediction(voided,c.id),false);
+ const dq=JSON.parse(frozen);
+ R.prepareFans(dq);
+ const result={cid:c.id,pid:c.pid,wid:c.wid,rid:c.rid,season:s.season,week:s.week,finish:'win_clean',outcome:'dq'};
+ assert.ok(R.settlePrediction(dq,result));
+ assert.equal(dq.ringfaxFans.predictions[0].winner,c.rid,'actual DQ trumps booked result');
+ assert.equal(R.settlePrediction(dq,result),false);
+ const nc=JSON.parse(frozen);
+ R.prepareFans(nc);
+ assert.ok(R.settlePrediction(nc,{...result,outcome:'nc'}));
+ assert.equal(nc.ringfaxFans.predictions[0].status,'void');
+ assert.ok(R.predictionLeague(nc).every(f=>f.played===0));
+}
+assert.ok(R.publishPrediction(s,c));
 s.card.push(c);G.applyResult(c,fin);
+{
+ const record=s.ringfaxFans.predictions.find(p=>p.cid===c.id);
+ assert.equal(record.status,'settled');
+ assert.equal(record.winner,c.rid);
+ assert.equal(R.predictionLeague(s).reduce((n,f)=>n+f.played,0),8);
+ assert.equal(R.predictionLeague(s).reduce((n,f)=>n+f.correct,0),record.picks.filter(p=>p.pick===c.rid).length);
+ assert.equal(R.publishPrediction(s,c),false,'finished fixtures cannot be predicted');
+ const restored=JSON.parse(JSON.stringify(s));R.prepareFans(restored);
+ assert.equal(JSON.stringify(R.predictionLeague(restored)),JSON.stringify(R.predictionLeague(s)));
+ assert.ok(R.build(s)[503].subpages.every(rows=>rows.length<=17));
+}
 const h=s.history.find(x=>x.cid===c.id);
 assert.ok(h,'the fixture must be a genuinely settled career result');
+// RF10: dated snapshots, rather than reconstructing the past from today's save.
+{
+ const fixture=JSON.parse(JSON.stringify(s));
+ const now=(fixture.season-1)*16+fixture.week;
+ const before=JSON.stringify(fixture);
+ assert.ok(R.build(fixture)[506].lines.some(r=>r.text.includes('ARCHIVE IS EMPTY')));
+ assert.equal(JSON.stringify(fixture),before,'reading does not publish an edition');
+ R.advanceFans(fixture);
+ assert.equal(fixture.ringfaxFans.archive.length,1);
+ assert.equal(fixture.ringfaxFans.archive[0].week,now);
+ const first=JSON.stringify(fixture.ringfaxFans.archive[0]);
+ const snapshot=JSON.stringify(fixture);
+ assert.equal(R.archiveEdition(fixture,now),false,'an edition cannot be overwritten');
+ assert.equal(JSON.stringify(fixture),snapshot);
+ const loaded=JSON.parse(snapshot);R.prepareFans(loaded);
+ assert.equal(JSON.stringify(loaded.ringfaxFans.archive[0]),first);
+ loaded.week++;loaded.history=[];delete loaded.territory.lastResults;
+ R.advanceFans(loaded);
+ assert.equal(loaded.ringfaxFans.archive.length,2);
+ assert.equal(JSON.stringify(loaded.ringfaxFans.archive[1]),first,'old edition remains unchanged');
+ const state=JSON.stringify(loaded),pages=R.build(loaded);
+ for(const id of [506,507,508,509]){
+  assert.ok(pages[id].subpages.length);
+  assert.ok(pages[id].subpages.every(rows=>rows.length<=17));
+ }
+ assert.ok(pages[506].subpages.some(rows=>rows[0].text.includes('S1 W1')));
+ assert.ok(pages[509].subpages[0].some(r=>r.text.includes('THEN AND NOW')));
+ assert.equal(JSON.stringify(loaded),state,'archive browsing stays read-only');
+ assert.equal(loaded.seed,fixture.seed);
+ // RF11: archive reads are held by default; remote and keys agree.
+ assert.ok(R.press('go',506,loaded));
+ assert.ok(R.screen(loaded).rows[24].text.includes('HOLD'));
+ assert.ok(R.view(loaded).includes('class="rf-archive-jumps"'));
+ assert.ok(R.key('End',loaded));
+ assert.equal(R.screen(loaded).sub,R.screen(loaded).subpages-1);
+ assert.ok(R.key('Home',loaded));
+ assert.equal(R.screen(loaded).sub,0);
+ for(const page of [104,105,503,504,506,507,508,509]){
+  for(const [i,key] of ['F1','F2','F3','F4'].entries()){
+   assert.ok(R.press('go',page,loaded));
+   const link=R.screen(loaded).rows[23].segments[i];
+   assert.equal(link.text.length,10,'Fastext uses ten cells per shortcut');
+   assert.ok(R.key(key,loaded));
+   assert.equal(R.screen(loaded).page,link.page,'keyboard matches displayed link');
+  }
+ }
+ assert.ok(R.key('Escape',loaded));
+ assert.equal(R.screen(loaded).page,100);
+ const bounded=JSON.parse(snapshot);
+ for(let i=2;i<=35;i++){
+  bounded.season=Math.floor((i-1)/16)+1;bounded.week=(i-1)%16+1;
+  assert.ok(R.archiveEdition(bounded,i));
+ }
+ assert.equal(bounded.ringfaxFans.archive.length,32);
+ assert.equal(bounded.ringfaxFans.archive[0].week,35);
+ assert.equal(bounded.ringfaxFans.archive.at(-1).week,4);
+}
+// RF3: stable reader profiles, evolving allegiances, and bounded weekly processing.
+{
+ const fixture=JSON.parse(JSON.stringify(s));
+ const initial=R.fanProfiles(fixture);
+ assert.equal(initial.length,8);
+ assert.equal(new Set(initial.map(f=>f.id)).size,8);
+ assert.equal(new Set(initial.map(f=>f.taste)).size,8);
+ assert.ok(initial.every(f=>f.home),'every reader has a home promotion');
+ const seed=fixture.seed;
+ R.advanceFans(fixture);
+ const readers=R.fanProfiles(fixture);
+ const home=readers.filter(f=>f.home===h.pid);
+ assert.ok(home.length>0);
+ assert.ok(home.every(f=>f.favourite===h.rid&&f.support===3),'actual winner earns home fans');
+ const saved=JSON.stringify(fixture);
+ R.advanceFans(fixture);
+ assert.equal(JSON.stringify(fixture),saved,'weekly processing cannot repeat');
+ assert.equal(fixture.seed,seed,'reader choices use no career RNG');
+ const loaded=JSON.parse(saved);
+ R.prepareFans(loaded);
+ assert.deepEqual(R.fanProfiles(loaded),readers,'save round trip retains reader identity and allegiance');
+ const readOnly=JSON.stringify(loaded);
+ const reactions=R.voices(h,8,loaded);
+ assert.ok(reactions.some(f=>f.quote.includes(h.foe)&&f.quote.includes('following')));
+ R.build(loaded);
+ assert.equal(JSON.stringify(loaded),readOnly,'reading fan views does not change their history');
+ loaded.week++;
+ loaded.history=[{...h,cid:'rf3-follow-up',week:loaded.week}];
+ R.advanceFans(loaded);
+ assert.ok(R.fanProfiles(loaded).filter(f=>f.home===h.pid).every(f=>f.support===5),'repeat wins build a following');
+ const legacy=JSON.parse(saved);delete legacy.ringfaxFans;
+ R.prepareFans(legacy);
+ assert.deepEqual(R.fanProfiles(legacy),initial,'older saves get the same default reader identities');
+}
+
+// RF4: opinions disagree about the same observable match, not private plans.
+{
+ const clean={...h,finish:'win_clean',outcome:'booked',stars:4,crowd:25};
+ const dirty={...clean,finish:'win_dirty',crowd:85};
+ const dq={...clean,finish:'win_clean',outcome:'dq',crowd:85};
+ const nc={...clean,outcome:'nc'};
+ const by=(m,kind)=>R.voices(m,8).find(f=>f.kind===kind).quote;
+ assert.equal(R.fanMatchFacts(dq).winner,h.foe,'actual DQ overrides the planned winner');
+ assert.equal(R.fanMatchFacts(nc).winner,null,'no contest has no winner');
+ assert.equal(R.fanMatchFacts(dirty).finish,'dirty');
+ assert.match(by(dirty,'traditional'),/dirty/);
+ assert.match(by(dirty,'heel'),/villain/);
+ assert.match(by(clean,'contrarian'),/quiet crowd/);
+ assert.match(by({...clean,stars:2,crowd:85},'contrarian'),/listen to that crowd/);
+ assert.notEqual(by(clean,'spectacle'),by({...clean,crowd:85},'spectacle'));
+ const incident={...clean,after:{story:{v:1,cid:h.cid,kind:'attack'}}};
+ assert.match(by(incident,'technical'),/post-match row/);
+ assert.match(by(incident,'heel'),/after the bell/);
+ assert.equal(R.fanMatchFacts({...incident,after:{story:{v:1,cid:'other',kind:'attack'}}}).angle,null);
+ assert.equal(R.fanMatchFacts({...clean,outcome:undefined}).winner,null,'unsettled booking cannot supply a winner');
+ const privateChange={...clean,bookedFinish:'lose_clean',contractHonoured:false,notes:['Private dispute'],morale:0};
+ assert.deepEqual(R.voices(privateChange,8),R.voices(clean,8),'private plans and notes cannot leak to fans');
+ assert.deepEqual(R.voices(dirty,8),R.voices(dirty,8),'event-based copy remains deterministic');
+}
+
+// RF5: publication and replies are career records, not render-time invention.
+{
+ const sample=JSON.parse(JSON.stringify(s));
+ const empty=R.build(sample)[502];
+ assert.ok(empty.lines.some(l=>l.text.includes('No published correspondence')));
+ const before=JSON.stringify(sample);
+ R.build(sample);
+ assert.equal(JSON.stringify(sample),before);
+ R.advanceFans(sample);
+ const first=sample.ringfaxFans.threads[0];
+ assert.ok(first&&first.sourceId==='player:'+h.cid);
+ assert.equal(first.comments.length,2);
+ assert.ok(first.comments.every(f=>f.replyToId===null&&f.sourceId===first.sourceId));
+ const published=JSON.stringify(sample);
+ R.advanceFans(sample);
+ assert.equal(JSON.stringify(sample),published,'no duplicate weekly correspondence');
+ const restored=JSON.parse(published);
+ R.prepareFans(restored);
+ restored.week++;
+ restored.history=[];
+ R.advanceFans(restored);
+ const continued=restored.ringfaxFans.threads.find(t=>t.id===first.id);
+ assert.equal(continued.comments.length,3,'a later edition replies even without a new player bout');
+ const reply=continued.comments[2];
+ assert.ok(continued.comments.slice(0,2).some(f=>f.id===reply.replyToId&&f.name!==reply.name));
+ assert.equal(reply.sourceId,first.sourceId);
+ assert.equal(reply.week,first.week+1);
+ const page=R.build(restored)[502];
+ assert.ok(page.lines.some(l=>l.text.includes('REPLY')));
+ assert.ok(page.subpages.every(rows=>rows.length<=17));
+ assert.ok(R.build(restored)[100].lines.some(l=>l.text.includes('502 THE ARGUMENT')));
+ R.press('go',500,restored);
+ R.key('F3',restored);
+ assert.equal(R.screen(restored).page,502,'fan Fastext and keyboard lead to arguments');
+ assert.ok(R.screen(restored).rows.every(l=>l.text.length===40));
+ const final=JSON.stringify(restored);
+ R.advanceFans(restored);R.build(restored);
+ assert.equal(JSON.stringify(restored),final);
+ R.press('go',100,s);
+}
+
+{
+ const controversial={...h,finish:'win_dirty',outcome:'booked',stars:4,crowd:85};
+ assert.match(R.criticOpinion(controversial,'critic'),/disappointed/);
+ assert.match(R.criticOpinion(controversial,'counter'),/reaction/);
+ const quiet={...h,finish:'win_clean',outcome:'booked',stars:4,crowd:20};
+ assert.match(R.criticOpinion(quiet,'critic'),/deserves credit/);
+ assert.match(R.criticOpinion(quiet,'counter'),/quiet crowd/);
+ assert.equal(R.criticOpinion({...quiet,notes:['private'],contractHonoured:false},'critic'),R.criticOpinion(quiet,'critic'));
+ const saved=JSON.stringify(s);
+ const column=R.build(s)[201];
+ assert.ok(column.lines.some(l=>l.text.includes('LEAH MORGAN / COUNTER-ARGUMENT')));
+ assert.equal(JSON.stringify(s),saved,'editorial opinions do not change the game');
+}
 const prior=JSON.stringify(s),postSeed=s.seed;
 const expected=JSON.stringify(R.voices(h,3));
 assert.equal(JSON.stringify(R.voices(h,3)),expected,'fan voices are deterministic');
@@ -319,4 +598,52 @@ R.press('go',777,s);
 assert.equal(R.quizInfo().stage,'intro','re-entering the hidden page gives a fresh quiz');
 R.press('go',100,s);
 
+// RF12: exercise the actual career lifecycle across three seasons.
+{
+ const {play}=require('./_world.cjs');
+ let checked=0,latestScores=null,largestArchive=0,fixtures=0,reloads=0;
+ const {problems,stats}=play(3,48,root=>{
+  const G=root.OfficeGame,R=root.OfficeRingfax;
+  const previous=G.endWeek;
+  G.endWeek=function(...args){
+   const now=G.abs(),result=previous.apply(this,args),state=G.S,fan=state.ringfaxFans;
+   const label='RF12 week '+now;
+   assert.equal(fan.lastWeek,now,label+' advances fan state once');
+   assert.equal(fan.archive[0].week,now,label+' archives the completed edition');
+   assert.equal(new Set(fan.archive.map(e=>e.week)).size,fan.archive.length,label+' unique editions');
+   assert.ok(fan.archive.length<=32);
+   largestArchive=Math.max(largestArchive,fan.archive.length);
+   assert.ok(fan.threads.length<=12&&fan.predictions.length<=32&&fan.publicRumours.length<=12);
+   const scores=R.predictionLeague(state);
+   for(const f of scores){
+    const old=latestScores?.find(x=>x.name===f.name);
+    assert.ok(f.correct<=f.played&&f.correct>=0&&f.played>=0);
+    if(old)assert.ok(f.correct>=old.correct&&f.played>=old.played,label+' cumulative score never decreases');
+   }
+   latestScores=Array.from(scores);
+   fixtures=Math.max(fixtures,...scores.map(f=>f.played));
+   assert.ok(fan.predictions.filter(p=>p.status==='open').every(p=>p.eventAbs>now),label+' no expired poll');
+   const snapshot=JSON.stringify(state),edition=R.build(state);
+   for(const id of [100,101,102,103,104,105,200,201,300,301,302,500,501,502,503,504,506,507,508,509]){
+    const page=edition[id];assert.ok(page,label+' missing page '+id);
+    assert.ok(page.lines.every(r=>r.text.length===40),label+' row width '+id);
+    if(page.subpages)assert.ok(page.subpages.every(rows=>rows.length<=17),label+' subpage overflow '+id);
+   }
+   assert.ok(edition[100].lines.length<=17,label+' index fits the raster');
+   assert.equal(JSON.stringify(state),snapshot,label+' reading is pure');
+   if(now%16===0){
+    // Round trip the actual browser save, rather than reconstructing articles.
+    const saved=JSON.stringify(state.ringfaxFans),loaded=JSON.parse(snapshot);
+    R.prepareFans(loaded);
+    assert.equal(JSON.stringify(loaded.ringfaxFans),saved,label+' all editorial records survive JSON round trip');
+    reloads++;
+   }
+   checked++;return result;
+  };
+ });
+ assert.deepEqual(problems,[],problems.join('\n'));
+ assert.ok(stats.weeks===48,'three complete seasons simulated');
+ assert.ok(checked>=48&&largestArchive===32&&fixtures>0&&reloads>=3,'season, archive and prediction paths exercised');
+ console.log('PASS RF12: '+checked+' weekly settlements, '+stats.matches+' player matches, '+fixtures+' scored predictions per reader, '+reloads+' season-end JSON round trips, bounded archive '+largestArchive);
+}
 console.log('PASS Ringfax Phase 1 + secret quiz: read-only, 40x25 pages, actual results, deterministic Fanzone, remote and route');

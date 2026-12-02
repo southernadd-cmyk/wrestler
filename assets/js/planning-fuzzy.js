@@ -83,7 +83,7 @@
   // Existing career ambitions are read directly, never initialized here.
   const ambition=career?.ambitions?.w?.[id];
   const goal=ambition&&['title','push','money','body','rivalry','respect','stage','mentor'].includes(ambition.kind)&&(!Number.isFinite(ambition.since)||!Number.isFinite(room.contract?.eventAbs)||ambition.since<=room.contract.eventAbs)?{kind:ambition.kind,since:finite(ambition.since),satisfaction:stat(ambition.sat)}:null;
-  return {id,opponentId:rid,style:str(worker.style),tier:str(worker.tier),identity:identity?Object.fromEntries(['source','delivery','motivation','vulnerability','trigger','tactic','boundary','underPressure'].map(k=>[k,str(identity[k])])):null,
+  return {id,opponentId:rid,style:str(worker.style),tier:str(worker.tier),careerStage:str(worker.careerStage),identity:identity?Object.fromEntries(['source','delivery','motivation','vulnerability','trigger','tactic','boundary','underPressure'].map(k=>[k,str(identity[k])])):null,
    values:{...K.workerInputs(worker),fatigue:stat(worker.fatigue),safetyAbility:stat(worker.safe),ringAbility:stat(worker.ring),morale:stat(worker.morale),professionalTrust:stat(professional?.score)},
    injury:finite(worker.injury),age:finite(worker.age),careerGoal:goal,
    relationship:{regard,...(professional?{professional}:{}),sharedBond:finite(pair?.score),betrayed:typeof pair?.betrayed==='boolean'?pair.betrayed:null,
@@ -177,7 +177,7 @@
   if(rows(p.relationship?.memories).some(m=>m.kind==='humiliation'))cues['history.ownHumiliation']=1;
   if(goal==='mentor')cues['goal.mentor']=1;
   const partner=snapshot.participants[sideOther(side)];
-  if(p.tier==='Veteran'&&['Rookie','Prospect'].includes(partner?.tier))cues['pair.veteranDeveloping']=1;
+  if(['Veteran','Legend'].includes(p.careerStage||p.tier)&&['Rookie','Prospect'].includes(partner?.careerStage||partner?.tier))cues['pair.veteranDeveloping']=1;
   // A recorded request followed by an adapted delivery is modest pair
   // evidence, not proof that this actor alone improvised successfully.
   if(rows(p.relationship?.talks).some(t=>t.requestedBy===p.id&&t.delivered==='adapted'))cues['history.requestedAdaptation']=1;

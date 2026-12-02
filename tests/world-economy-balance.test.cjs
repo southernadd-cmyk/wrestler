@@ -117,14 +117,136 @@ console.log('PASS different careers play different seeded worlds, and a save kee
  console.log('PASS rookie season: ring '+y0+' → '+young.ring+' (veteran +'+growSenior+')');
 }
 
-// Two multi-season full-system careers, with identical seed replay invariants;
-// supplement the dedicated world-soak suite rather than duplicating its 4 careers.
+// Career experience and standing remain separate, across ownership and saves.
 {
- const results=[play(13,48),play(27,48)];
- for(const [i,r] of results.entries()){
-  assert.deepEqual(r.problems,[],'world seed '+[13,27][i]+': '+r.problems.join('\n'));
+ G.fresh();const s=G.S;s.cash=100000;
+ assert.equal(G.sign('dee'),null);assert.equal(G.sign('mara'),null);
+ const rookie=G.W('dee'),star=G.W('mara');
+ assert.equal(rookie.careerStage,'Rookie');assert.equal(star.standing,'Star');
+ const start=JSON.stringify(rookie.careerStatus),seed=s.seed;
+ G.prepareCareerStatuses(s);assert.equal(JSON.stringify(rookie.careerStatus),start);
+ // Four-week reviews require repeated evidence; one bad month is not enough.
+ G.reviewCareerStatuses(s,4);assert.equal(star.standing,'Star');
+ G.reviewCareerStatuses(s,8);assert.notEqual(star.standing,'Star');
+ assert.equal(s.seed,seed,'career reviews consume no career RNG');
+ // An experienced performer can climb back to star standing without being a prospect.
+ star.age=42;star.heat=90;
+ const card=s.territory.cards.dock;
+ card[star.id]={score:100,matches:10,wins:10};
+ for(const week of [12,16,20,24,28,32]){
+  star.matches+=4;star.starSum+=16;
+  G.reviewCareerStatuses(s,week);
+ }
+ assert.ok(['Veteran','Legend'].includes(star.careerStage));assert.equal(star.standing,'Star');
+ // A rookie must graduate; a bad or inactive performer does not need to become a star.
+ rookie.age+=2;G.prepareCareerStatuses(s);assert.equal(rookie.careerStage,'Prospect');
+ rookie.age+=3;G.prepareCareerStatuses(s);assert.equal(rookie.careerStage,'Established');
+ rookie.age+=15;G.prepareCareerStatuses(s);assert.equal(rookie.careerStage,'Veteran');
+ assert.notEqual(rookie.tier,'Rookie');assert.notEqual(rookie.tier,'Prospect');
+ const before=JSON.stringify(rookie.careerStatus);G.save();G.load();
+ assert.equal(JSON.stringify(G.W('dee').careerStatus),before);
+ const old=copy(G.S);for(const w of [...old.roster,...old.free,...Object.values(old.worldV4.personnel||{})]){
+  delete w.careerStatus;delete w.careerStage;delete w.standing;
+ }
+ G.S=old;assert.equal(G.W('dee').careerStage,'Veteran','legacy older rookies migrate from their actual age');
+ // Off-roster personnel have the same graduation rules.
+ const outsider=D.ALL.find(w=>w.tier==='Prospect'&&['ai','independent'].includes(G.S.worldV4.contracts[w.id]?.owner));
+ assert.ok(outsider);
+ G.updatePersonnel(G.S,outsider.id,{age:outsider.age+15});G.prepareCareerStatuses(G.S);
+ assert.equal(G.personnel(G.S,outsider.id).careerStage,'Veteran');
+ console.log('PASS career statuses: graduation, demotion, resurgence, save migration and AI progression');
+}
+
+// Extend one existing integration seed, rather than adding another full
+// regression suite. Observe the real weekly settlement and annual intake.
+{
+ const standing=['Lower card','Mid-card','Rising star','Star'];
+ const stages=['Rookie','Prospect','Established','Veteran','Legend'];
+ const seen=new Map(),everStar=new Set(),initialStars=new Set(),newStars=new Set(),academyStars=new Set(),academyGraduates=new Set();
+ const annual=[],counts={up:0,down:0,starEntries:0,starExits:0,retiredStars:0,recoveries:0,graduates:0,legends:0,transfers:0};
+ const failures=[];
+ let maxStarShare=0,observations=0;
+ const hook=root=>{
+  const g=root.OfficeGame,original=g.endWeek;
+  function inspect(s,now,initial=false){
+   const active=Object.entries(s.worldV4.contracts).filter(([,c])=>c.owner!=='retired');
+   const tally={season:Math.floor(now/16),active:active.length,academy:s.academy?.arrived.length||0,
+    stages:Object.fromEntries(stages.map(x=>[x,0])),standing:Object.fromEntries(standing.map(x=>[x,0]))};
+   const ids=new Set(active.map(([id])=>id));
+   for(const [id,prev] of seen)if(!ids.has(id)&&prev.active){
+    prev.active=false;
+    if(prev.standing==='Star')counts.retiredStars++;
+   }
+   for(const [id,contract] of active){
+    const w=s.roster.find(x=>x.id===id)||g.personnel(s,id),record=w?.careerStatus;
+    if(!record||!stages.includes(w.careerStage)||!standing.includes(w.standing)){
+     failures.push('week '+now+': missing classification '+id);continue;
+    }
+    const years=w.age-record.debutAge;
+    if((w.careerStage==='Rookie'&&years>=2)||(w.careerStage==='Prospect'&&years>=5))
+     failures.push('week '+now+': overdue graduation '+id);
+    if(w.standing==='Star'&&record.idleWeeks>=12)
+     failures.push('week '+now+': inactive star '+id);
+    if(record.history.length>12||!Number.isFinite(record.starWeeks)||record.starWeeks<0||!Number.isFinite(record.titleWins))
+     failures.push('week '+now+': invalid status record '+id);
+    const prev=seen.get(id);
+    if(prev){
+     if(prev.owner!==contract.owner||prev.agencyId!==contract.agencyId)counts.transfers++;
+     if(prev.debutAge!==record.debutAge||w.age<prev.age||record.starWeeks<prev.starWeeks||record.titleWins<prev.titleWins)
+      failures.push('week '+now+': career history reset '+id);
+     const delta=standing.indexOf(w.standing)-standing.indexOf(prev.standing);
+     if(delta>0)counts.up++;
+     if(delta<0)counts.down++;
+     if(w.standing==='Star'&&prev.standing!=='Star'){
+      counts.starEntries++;
+      if(everStar.has(id))counts.recoveries++;
+     }
+     if(prev.standing==='Star'&&w.standing!=='Star')counts.starExits++;
+     if(['Rookie','Prospect'].includes(prev.stage)&&!['Rookie','Prospect'].includes(w.careerStage))counts.graduates++;
+     if(w.careerStage==='Legend'&&prev.stage!=='Legend')counts.legends++;
+    }
+    if(w.standing==='Star'){
+     everStar.add(id);
+     if(initial)initialStars.add(id);
+     else if(!initialStars.has(id))newStars.add(id);
+     if(id.startsWith('academy-'))academyStars.add(id);
+    }
+    if(id.startsWith('academy-')&&!['Rookie','Prospect'].includes(w.careerStage))academyGraduates.add(id);
+    tally.stages[w.careerStage]++;tally.standing[w.standing]++;
+    seen.set(id,{active:true,owner:contract.owner,agencyId:contract.agencyId,age:w.age,debutAge:record.debutAge,
+     stage:w.careerStage,standing:w.standing,starWeeks:record.starWeeks,titleWins:record.titleWins});
+   }
+   maxStarShare=Math.max(maxStarShare,tally.standing.Star/Math.max(1,tally.active));
+   observations++;
+   if(initial||now%16===0)annual.push(tally);
+  }
+  g.endWeek=function(...args){
+   const now=g.abs();
+   if(now===1&&!observations)inspect(g.S,0,true);
+   const result=original.apply(this,args);
+   inspect(g.S,now);
+   return result;
+  };
+ };
+ const long=play(13,320,hook);
+ for(const row of annual)console.log('CS2 YEAR '+JSON.stringify(row));
+ const final=annual.at(-1);
+ const summary={weeks:long.stats.weeks,matches:long.stats.matches,observations,uniqueWorkers:seen.size,initialStars:initialStars.size,
+  newStars:newStars.size,academyStars:academyStars.size,academyGraduates:academyGraduates.size,
+  maxStarShare:Math.round(maxStarShare*100),...counts,final};
+ console.log('CS2 SUMMARY '+JSON.stringify(summary));
+ assert.deepEqual(failures.slice(0,20),[],'career progression integrity');
+ assert.deepEqual(long.problems,[],'20-season world seed 13: '+long.problems.join('\\n'));
+ assert.equal(long.stats.weeks,320,'complete twenty seasons');
+ assert.ok(counts.graduates>0&&academyGraduates.size>0,'new generations graduate');
+ assert.ok(counts.up>0&&counts.down>0&&counts.starEntries>0&&counts.starExits>0,'standing moves both ways');
+ assert.ok(newStars.size>0,'new stars replace the initial main-event generation');
+ assert.ok(maxStarShare<.4,'star status remains selective');
+ const short=play(27,48);
+ assert.deepEqual(short.problems,[],'world seed 27: '+short.problems.join('\\n'));
+ for(const r of [long,short]){
   assert.ok(r.stats.weeks>=40,'multiple seasons completed');
-  assert.ok(r.stats.programmes>0&&r.stats.matches>0&&r.stats.predicted>=(r.stats.weeks-r.stats.breaks)*.75,'circuit prediction checked on most non-break weeks: '+r.stats.predicted+' of '+(r.stats.weeks-r.stats.breaks));
+  assert.ok(r.stats.programmes>0&&r.stats.matches>0&&r.stats.predicted>=(r.stats.weeks-r.stats.breaks)*.75,'circuit prediction checked on most non-break weeks');
  }
 }
-console.log('PASS two additional 48-week complete-world careers with consistent finances and bookings');
+console.log('PASS CS2: twenty-season career status audit and second three-season career');

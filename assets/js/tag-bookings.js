@@ -25,7 +25,7 @@
  // A team as the negotiation layers see one wrestler: both partners' average
  // drawing power and professionalism, the lead's style, the better tier, the
  // bigger ego and the longer injury. Rebuilt on every read; nothing is stored.
- const TIER=['Rookie','Prospect','Veteran','Star'];
+ const TIER=['Rookie','Lower card','Prospect','Mid-card','Veteran','Rising star','Star'];
  function profile(s,id){
   if(typeof id!=='string'||!id.startsWith('tt-'))return null;
   const t=s?.tagTeams?.teams.find(t=>t.id===id);if(!t)return null;
@@ -260,7 +260,7 @@
    if(s.tagBookings.fixtures.some(x=>x.status==='signed'&&x.id!==c.id&&[x.a,x.b].includes(c.a)))
     out.push({id:choice.turn,kind:'turn',firm:true,reason:'The team has other signed dates. Finish or cancel them before booking the break-up.'});
    else if((wv?.ego||0)>=75)out.push({id:v,kind:'turn',firm:true,reason:wv.short+' will not be left lying so their partner gets the push.'});
-   else if(bond<=-35)out.push({id:v,kind:'turn',firm:true,reason:wv.short+' does not trust '+ws[choice.turn].short+' to keep it a story.'});
+   else if(root.OfficeBackstagePolitics?.tagTurnCaution(s,v,choice.turn)??(bond<=-35))out.push({id:v,kind:'turn',firm:true,reason:wv.short+' does not trust '+ws[choice.turn].short+' to keep it a story.'});
   }
   const bench=other(choice.starter),b=ws[bench],a=ws[choice.starter];
   if(b&&a&&(b.ego||0)>=75&&(b.heat||0)>(a.heat||0))

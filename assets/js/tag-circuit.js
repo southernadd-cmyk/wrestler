@@ -33,7 +33,9 @@
  function changeTitle(s,pid,id,week,how){
   const c=state(s),p=c.promotions[pid],from=p.title.holder,t=id?team(s,id):null;
   if(from===id)return;
+  const before=p.title;
   p.title={holder:id,since:id?week:null,defences:0,lastDefended:id?week:null};
+  G.recordTitleHistory(s,pid,'tags',before,p.title,week,how);
   c.titleLog.unshift({week,pid,from,to:id,how,name:t?.name||null,members:t?.members.slice()||[]});c.titleLog=c.titleLog.slice(0,80);
  }
  function reconcile(s,week=abs(s)){
@@ -252,8 +254,10 @@
    const held=title(s,m.pid),titleMatch=m.title&&held&&[m.a,m.b].includes(held.holder);
    let titleChanged=false;
    if(titleMatch){
+    const transfers=m.winner&&['pinfall','submission'].includes(m.finish)&&m.winner!==held.holder;
+    if(!transfers)G.recordTitleHistory(s,m.pid,'tags',held,held,week,'match',m.winner===held.holder?'win':'retained');
     held.defences++;held.lastDefended=week;
-    if(m.winner&&['pinfall','submission'].includes(m.finish)&&m.winner!==held.holder){changeTitle(s,m.pid,m.winner,week,'match');titleChanged=true;}
+    if(transfers){changeTitle(s,m.pid,m.winner,week,'match');titleChanged=true;}
    }
    // Scores before the result, so both sides move by the same amount in opposite directions.
    const before={[a.id]:standing(s,m.pid,a).score,[b.id]:standing(s,m.pid,b).score};
@@ -308,6 +312,7 @@
    // Each wrestler's record, fatigue and injury through the singles circuit settlement.
    for(const id of m.participants)root.OfficeTerritory.settleCircuitCondition(s,week,{stars,condition:{[id]:condition[id]}},m.winner===m[sideOf(id)]?id:null);
    const result=record(s,m,{stars,condition}),titleChanged=result.titleChanged,titleMatch=result.title;
+   G.recordCareerBout(s,{id:'circuit-tag:'+m.id,week,pid:m.pid,format:'tag',a:m.aMembers,b:m.bMembers,winner:m.winner===m.a?'a':m.winner===m.b?'b':null,stars});
    const name=D.PROMOS.find(p=>p.id===m.pid).name,winner=m.winner===a.id?a:b,loser=m.winner===a.id?b:a;
    for(const id of m.participants)if(condition[id].injury)reports.push(name+': '+(worker(s,id)?.name||id)+' picked up an injury in a tag bout. Expected absence: '+condition[id].injury+' week(s).');
    // A stable's standing moves with its team's result, as it does with a singles result.

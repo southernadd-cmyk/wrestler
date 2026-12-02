@@ -1,0 +1,30 @@
+'use strict';
+const assert=require('node:assert/strict'),{engine}=require('./_world.cjs');
+const {root}=engine(41),G=root.OfficeGame,B=root.OfficeBonds,P=root.OfficeBackstagePolitics;
+G.fresh();G.S.cash=99999;assert.equal(G.sign('rex')??null,null);
+const s=G.S,a=G.W('rex'),peer=s.free.find(w=>w.id!==a.id);
+assert.equal(G.sign(peer.id)??null,null);const b=G.W(peer.id),at=G.abs();
+B.shift(a.id,b.id,-40,'test','Recorded disagreement','bp13:row');
+s.inbox.push({id:'bp13-pending',kind:'decision',dtype:'bond_grudge',args:[a.id,b.id],subject:'A dispute',from:a.name,answer:null});
+s.bonds.grudges[B.pairKey(a.id,b.id)]={origin:a.id,against:b.id,opened:at,due:at+3,resolved:false};
+s.inbox.push({id:'bp13-rumour',kind:'info',subject:'A private grievance is getting around',season:s.season,week:s.week});
+// Unknown legacy-only events do not initialise directional politics. Explicitly migrate the fixture before adding private gossip.
+assert.ok(P.migrate(s));
+s.backstagePolitics.gossip=[{secret:'PRIVATE HOLDER GRAPH'}];
+const old=JSON.stringify(s),brief=P.lockerBrief(s,at);
+assert.equal(JSON.stringify(s),old);
+assert.ok(brief.messages.some(m=>m.id==='bp13-pending'));assert.equal(brief.disputes.length,1);
+assert.equal(brief.pairs.length,1);assert.ok(brief.pairs[0].reason.includes('Recorded disagreement'));
+assert.ok(brief.reports.some(m=>m.id==='bp13-rumour'));assert.ok(!JSON.stringify(brief).includes('PRIVATE HOLDER GRAPH'));
+assert.ok(!Object.hasOwn(brief.pairs[0],'score'));assert.ok(!Object.hasOwn(brief.pairs[0],'trust'));
+assert.equal(P.lockerBrief({...s,roster:[a]},at).disputes.length,0);
+// Existing agreements must appear accurately without reviving departed pairs.
+B.shift(a.id,b.id,100,'test','Reconciled','bp13:training');
+s.bonds.trainingPairs=[B.pairKey(a.id,b.id),B.pairKey(a.id,b.id),'unknown|rex'];
+const saved=JSON.stringify(s);
+assert.equal(P.lockerBrief(s,at).arrangements.filter(x=>x.kind==='joint_training').length,1);
+assert.equal(JSON.stringify(s),saved);
+b.injury=1;assert.ok(P.lockerBrief(s,at).arrangements.find(x=>x.kind==='joint_training').paused);b.injury=0;
+assert.equal(P.lockerBrief({...s,roster:[a]},at).arrangements.length,0);
+assert.ok(!P.lockerBrief({...s,roster:[a]},at).messages.some(m=>m.id==='bp13-pending'));
+console.log('PASS BP13: actionable brief, read-only projection, qualitative assessment and private gossip isolation');

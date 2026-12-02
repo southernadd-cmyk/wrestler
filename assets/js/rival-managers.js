@@ -37,7 +37,7 @@
   if(kind==='technical')return (w.ring||60)*.3+(w.psych||60)*.25;
   if(kind==='development')return (['Rookie','Prospect'].includes(w.tier)?28:0)+Math.max(0,32-(w.age||30))*.8;
   if(kind==='showcase')return (w.heat||50)*.3+(w.style==='Spectacle'?16:0);
-  if(kind==='championship')return (w.heat||50)*.22+(w.ring||60)*.18+(w.tier==='Star'?12:0);
+  if(kind==='championship')return (w.heat||50)*.22+(w.ring||60)*.18+((w.standing||w.tier)==='Star'?12:0);
   return 0;
  }
  function strategy(s,team,week){
@@ -140,7 +140,7 @@
    const q=agency.strategy=strategy(s,team,week);
    if(agency.cash<agency.weeklyPayroll*(1+prof.thrift))continue;
    const picks=team.roster.filter(id=>w.contracts[id]?.owner==='ai')
-    .map(id=>({id,v:pressure(s,id)*prof.push+(info(id).style===team.style?8:0)+(prof.tiers?.includes(info(id).tier)?15:0)+(info(id).heat||50)*.1+(q?.mode==='invest'&&q.target===id?18:0)+hash(team.id+id+week)*5}))
+    .map(id=>({id,v:pressure(s,id)*prof.push+(info(id).style===team.style?8:0)+(prof.tiers?.some(t=>t==='Star'?(info(id).standing||info(id).tier)===t:(info(id).careerStage||info(id).tier)===t)?15:0)+(info(id).heat||50)*.1+(q?.mode==='invest'&&q.target===id?18:0)+(root.OfficeBackstagePolitics?.aiPressure(s,team.id,id,week)||0)*6+hash(team.id+id+week)*5}))
     .sort((x,y)=>y.v-x.v||x.id.localeCompare(y.id)).slice(0,prof.push>=.8&&q?.mode!=='consolidate'?2:1);
    let moved=false;
    for(const {id} of picks){
@@ -184,9 +184,9 @@
     const prof=profile(team.id),agency=w.agencies[team.id];
     if(prof.poach<.5)continue;
     const target=t.teams.filter(x=>x!==team&&x.roster.length>3).flatMap(x=>x.roster.map(id=>({id,from:x})))
-     .filter(x=>w.contracts[x.id]?.owner==='ai'&&!titled.has(x.id)&&(ambition(s,x.id)?.sat??50)<35)
+     .filter(x=>w.contracts[x.id]?.owner==='ai'&&!titled.has(x.id)&&((ambition(s,x.id)?.sat??50)<35||((ambition(s,x.id)?.sat??50)<50&&(root.OfficeBackstagePolitics?.aiPressure(s,x.from.id,x.id,week)||0)>=3)))
      .filter(x=>agency.cash>=(info(x.id).fee||1000)+agency.weeklyPayroll*3)
-     .map(x=>({...x,v:((info(x.id).ring||60)+(info(x.id).heat||50))/2+(info(x.id).style===team.style?10:0)+(prof.tiers?.includes(info(x.id).tier)?12:0)+strategicFit(team,info(x.id))*.35}))
+     .map(x=>({...x,v:((info(x.id).ring||60)+(info(x.id).heat||50))/2+(info(x.id).style===team.style?10:0)+(prof.tiers?.some(t=>t==='Star'?(info(x.id).standing||info(x.id).tier)===t:(info(x.id).careerStage||info(x.id).tier)===t)?12:0)+strategicFit(team,info(x.id))*.35}))
      .sort((x,y)=>y.v-x.v||x.id.localeCompare(y.id))[0];
     if(!target)continue;
     // A full stable makes room by letting its weakest wrestler go, but only for somebody clearly better.
@@ -265,16 +265,17 @@
   const w=s.worldV4;
   const sore=Object.values(a.grudge||{}).some(n=>n>=2);
   if(week-a.lastBid<(sore?BID_GAP-2:BID_GAP)||s.inbox.some(m=>m.dtype==='agent_bid'&&!m.answer))return;
-  const roster=s.roster.filter(x=>(x.heat||0)>=45&&((x.loyal||50)<50||(ambition(s,x.id)?.sat??50)<35));
+  const interest=id=>root.OfficeBackstagePolitics?.retentionInterest(s,id,week)===true;
+  const roster=s.roster.filter(x=>(x.heat||0)>=45&&!s.inbox.some(m=>m.dtype==='bond_retention'&&!m.answer&&m.args?.[0]===x.id)&&((x.loyal??50)<50||(ambition(s,x.id)?.sat??50)<35||interest(x.id)));
   for(const wr of roster.sort((x,y)=>(x.loyal||50)-(y.loyal||50)||x.id.localeCompare(y.id))){
    // A manager with a grudge against you comes for your wrestlers whatever their usual appetite.
    const team=t.teams.filter(x=>w.agencies[x.id]&&(profile(x.id).poach>=.4||(a.grudge?.[x.id]||0)>=2)&&V4.canAfford(s,x.id,wr.id))
-    .map(x=>({x,v:(info(wr.id).style===x.style?20:0)+profile(x.id).poach*30+(profile(x.id).tiers?.includes(wr.tier)?10:0)+w.agencies[x.id].cash/1000+(a.grudge?.[x.id]||0)*15}))
+    .map(x=>({x,v:(info(wr.id).style===x.style?20:0)+profile(x.id).poach*30+(profile(x.id).tiers?.some(t=>t==='Star'?(wr.standing||wr.tier)===t:(wr.careerStage||wr.tier)===t)?10:0)+w.agencies[x.id].cash/1000+(a.grudge?.[x.id]||0)*15}))
     .sort((p,q)=>q.v-p.v||p.x.id.localeCompare(q.x.id))[0]?.x;
    if(!team)continue;
    const fee=Math.round((wr.fee||1000)*(.7+profile(team.id).poach*.4)/10)*10;
    a.lastBid=week;
-   const wants=(ambition(s,wr.id)?.sat??50)<35||(wr.loyal||50)<45;
+   const wants=(ambition(s,wr.id)?.sat??50)<35||(wr.loyal??50)<45||interest(wr.id);
    G.msg?.({from:`${team.manager}, ${team.name}`,subject:`An offer for ${wr.short}`,kind:'decision',dtype:'agent_bid',args:[wr.id,team.id,fee],
     body:[`“I’ll be straight with you. I want ${wr.name}, and I’ll pay ${G.money(fee)} to make it happen today.”`,
      `Road agent: ${wants?`${wr.short} has been listening. I would not count on them staying happy if you say no.`:`${wr.short} hasn’t asked to go. Saying no might even help.`}`],
@@ -302,7 +303,7 @@
   if(!m.options.some(o=>o.id===opt))return 'Choose one of the available responses.';
   if(opt==='bonus'&&s.cash<BONUS)return `Not enough cash for the ${G.money(BONUS)} bonus. Choose another response.`;
   const [wid,teamId,fee]=m.args,wr=G.W(wid),team=s.territory.teams.find(x=>x.id===teamId);let text;
-  const wants=wr&&((ambition(s,wid)?.sat??50)<35||(wr.loyal||50)<45);
+  const wants=wr&&((ambition(s,wid)?.sat??50)<35||(wr.loyal??50)<45||root.OfficeBackstagePolitics?.retentionInterest(s,wid)===true);
   if(!wr||!team)text='The offer has lapsed.';
   else if(opt==='bonus'){s.cash-=BONUS;wr.loyal=G.clamp((wr.loyal||50)+20);wr.morale=G.clamp((wr.morale||50)+5);const e=ambition(s,wid);if(e)e.sat=clamp(e.sat+5);
    text=`${wr.short} takes the ${G.money(BONUS)} and stays. ${team.manager} has moved on, for now. Loyalty +20.`;}
