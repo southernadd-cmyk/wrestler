@@ -52,9 +52,13 @@ const S=G.S,wk=()=>({season:S.season,week:S.week});
 S.history.unshift({...wk(),wid:a,rid:'silas',slot:'opener',stars:2},{...wk(),wid:b,rid:'malik',slot:'main',stars:3});
 G.endWeek();answerAll();
 assert.equal(B.score(a,b),3,'they shared the drive');
+// BP6: a comparable colleague getting one better booking is not enough.
+Object.assign(G.W(a),{ring:70,psych:70,heat:70,injury:0,program:null,ego:80});
+Object.assign(G.W(b),{ring:70,psych:70,heat:70,injury:0,program:null});
+// The original fixture may use different divisions; only compare like with like.
 S.history.unshift({...wk(),wid:b,rid:'malik',slot:'main',stars:3});
 G.endWeek();answerAll();
-assert.ok(B.score(a,b)<3,'the proud one sat at home and minded');
+assert.equal(B.score(a,b),3,'one missed week is not a sustained opportunity gap');
 
 // 5. A grudge: the scene asks you to settle it; leave it and it boils over.
 B.shift(a,b,-60,'test','A row over billing.','seed-grudge');
