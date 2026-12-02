@@ -598,4 +598,52 @@ R.press('go',777,s);
 assert.equal(R.quizInfo().stage,'intro','re-entering the hidden page gives a fresh quiz');
 R.press('go',100,s);
 
+// RF12: exercise the actual career lifecycle across three seasons.
+{
+ const {play}=require('./_world.cjs');
+ let checked=0,latestScores=null,largestArchive=0,fixtures=0,reloads=0;
+ const {problems,stats}=play(3,48,root=>{
+  const G=root.OfficeGame,R=root.OfficeRingfax;
+  const previous=G.endWeek;
+  G.endWeek=function(...args){
+   const now=G.abs(),result=previous.apply(this,args),state=G.S,fan=state.ringfaxFans;
+   const label='RF12 week '+now;
+   assert.equal(fan.lastWeek,now,label+' advances fan state once');
+   assert.equal(fan.archive[0].week,now,label+' archives the completed edition');
+   assert.equal(new Set(fan.archive.map(e=>e.week)).size,fan.archive.length,label+' unique editions');
+   assert.ok(fan.archive.length<=32);
+   largestArchive=Math.max(largestArchive,fan.archive.length);
+   assert.ok(fan.threads.length<=12&&fan.predictions.length<=32&&fan.publicRumours.length<=12);
+   const scores=R.predictionLeague(state);
+   for(const f of scores){
+    const old=latestScores?.find(x=>x.name===f.name);
+    assert.ok(f.correct<=f.played&&f.correct>=0&&f.played>=0);
+    if(old)assert.ok(f.correct>=old.correct&&f.played>=old.played,label+' cumulative score never decreases');
+   }
+   latestScores=Array.from(scores);
+   fixtures=Math.max(fixtures,...scores.map(f=>f.played));
+   assert.ok(fan.predictions.filter(p=>p.status==='open').every(p=>p.eventAbs>now),label+' no expired poll');
+   const snapshot=JSON.stringify(state),edition=R.build(state);
+   for(const id of [100,101,102,103,104,105,200,201,300,301,302,500,501,502,503,504,506,507,508,509]){
+    const page=edition[id];assert.ok(page,label+' missing page '+id);
+    assert.ok(page.lines.every(r=>r.text.length===40),label+' row width '+id);
+    if(page.subpages)assert.ok(page.subpages.every(rows=>rows.length<=17),label+' subpage overflow '+id);
+   }
+   assert.ok(edition[100].lines.length<=17,label+' index fits the raster');
+   assert.equal(JSON.stringify(state),snapshot,label+' reading is pure');
+   if(now%16===0){
+    // Round trip the actual browser save, rather than reconstructing articles.
+    const saved=JSON.stringify(state.ringfaxFans),loaded=JSON.parse(snapshot);
+    R.prepareFans(loaded);
+    assert.equal(JSON.stringify(loaded.ringfaxFans),saved,label+' all editorial records survive JSON round trip');
+    reloads++;
+   }
+   checked++;return result;
+  };
+ });
+ assert.deepEqual(problems,[],problems.join('\n'));
+ assert.ok(stats.weeks===48,'three complete seasons simulated');
+ assert.ok(checked>=48&&largestArchive===32&&fixtures>0&&reloads>=3,'season, archive and prediction paths exercised');
+ console.log('PASS RF12: '+checked+' weekly settlements, '+stats.matches+' player matches, '+fixtures+' scored predictions per reader, '+reloads+' season-end JSON round trips, bounded archive '+largestArchive);
+}
 console.log('PASS Ringfax Phase 1 + secret quiz: read-only, 40x25 pages, actual results, deterministic Fanzone, remote and route');
