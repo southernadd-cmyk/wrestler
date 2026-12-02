@@ -489,7 +489,7 @@ function ringfaxHome(ret){
  screen('Ringfax — page 100','Season '+s().season+', week '+s().week+'. News, opinions and the weekly wrestling quiz. The career waits while you read.',[
   a('news','News and results',()=>ringfaxDirectory('News and results',[101,102,103,104,105,200,201],ret)),
   a('features','Features and fan letters',()=>ringfaxDirectory('Features and fan letters',[300,301,302,500,501,502,503,504],ret)),
-  a('archive','Ringfax archive',()=>ringfaxDirectory('Ringfax archive',[506,507,508,509],ret)),
+  a('archive','Ringfax archive',()=>ringfaxDirectory('Ringfax archive',[506,507,508,509,510,511,512],ret)),
   a('rankings','Championships and rankings',()=>ringfaxRankings(ret)),
   a('quiz','Weekly wrestling quiz',()=>ringfaxQuiz(ret)),a('pause','Pause / settings',()=>pause(()=>ringfaxHome(ret))),back(ret)],{kicker:rfKicker});
 }
@@ -599,9 +599,21 @@ function profile(w,returnTo){
  w=G.W(w.id);if(!w){stable();return;}
  const again=()=>profile(w,returnTo),amb=window.OfficeAmbitions?.view(w.id);
  screen(w.name,w.style+'. '+(w.bio||'')+'\nMorale '+w.morale+', loyalty '+w.loyal+', fatigue '+w.fatigue+'. Ring '+w.ring+', psychology '+w.psych+', safety '+w.safe+', microphone '+w.mic+'. Weekly wage '+money(w.wage)+'. '+(w.injury?'Injured for '+w.injury+' weeks.':'Available for work.')+(amb?'\nWants: '+amb.name+'. '+amb.mood+'. '+amb.progress:'')+(w.promise?.status==='open'?'\nFeatured-match promise due by career week '+w.promise.deadline+'.':''),[
- a('train','Wrestler development',()=>training(w,returnTo)),a('meeting','Private meeting',()=>privateMeeting(w,again)),a('contract','Contract and wages',()=>workerContract(w,again)),back(returnTo)],{portrait:w});
+ a('history','Career record',()=>workerHistory(w.id,again)),a('train','Wrestler development',()=>training(w,returnTo)),a('meeting','Private meeting',()=>privateMeeting(w,again)),a('contract','Contract and wages',()=>workerContract(w,again)),back(returnTo)],{portrait:w});
 }
-function developmentAction(w,method,value,message,returnTo){
+function workerHistory(id,ret,page=0){
+  const r=G.careerRecord(s(),id),w=G.W(id)||G.F(id),rows=[
+   G.statusLabel(w)+'. '+r.matches+' recorded matches, '+r.wins+' wins, '+r.losses+' losses and '+r.noContests+' no contests.',
+   r.matches?'Average rating '+(r.starSum/r.matches).toFixed(2)+' stars. '+r.fourPlus+' matches rated four stars or better.':'No recorded match results yet.',
+   ...G.wrestlerReigns(s(),id).map(x=>(x.div==='tags'?'Tag team championship':D.belt(x.pid,x.div)?.name||'Championship')+'. '+x.weeks+' weeks, '+x.defenceWins+' defence wins.'),
+   ...G.careerMilestones(s(),id).map(e=>'Career week '+e.week+': '+(e.kind==='award'?e.label:e.kind==='hall-of-fame'?'Hall of Fame induction':e.kind==='rating'?e.threshold+' star milestone':e.kind==='matches'?e.matches+' recorded matches':e.kind.replace(/-/g,' '))+'.')
+  ];
+  const n=Math.max(1,Math.ceil(rows.length/4)),i=Math.max(0,Math.min(page,n-1));
+  screen(w?.name+' – career history',rows.slice(i*4,i*4+4).join('\n'),[
+   ...(i+1<n?[a('next','Next page',()=>workerHistory(id,ret,i+1))]:[]),
+   ...(i>0?[a('previous','Previous page',()=>workerHistory(id,ret,i-1))]:[]),back(ret)],{portrait:w});
+ }
+ function developmentAction(w,method,value,message,returnTo){
  const error=method(w.id,value);
  screen(error?'Not available':'Development updated',error||message,[back(returnTo)],{portrait:G.W(w.id)});
 }
@@ -1047,7 +1059,7 @@ function startMatch(c,P,promoRes=null){
  if(focus&&!w.injury)prep[focus]=(prep[focus]||0)+(w.intensity==='hard'?2:w.intensity==='standard'?1.5:.6);
  const fatigue=w.training==='rest'||w.training==='promo'?0:w.program?.type==='camp'?8:w.intensity==='hard'?15:w.intensity==='standard'?5:0;
  OfficeProgrammeArcs.prepare(c,P.arcChoice,promoRes);G.save();
- const match=X.create({w:{...w,fatigue:G.clamp(w.fatigue+fatigue)},f,p,ladder:switchLadder(c),slot:c.slot,minutes:sh.minutes||c.minutes,finish:c.finish,stip:c.stip||null,feudHeat:Math.max(c.feudHeat||0,G.feud(w.id,f.id)?.heat||0),blowoff:c.blowoff,promo:promoRes,plan:{game:sh.game,leash:sh.leash||(w.psych>=75&&w.ego<75?'free':'script'),talk:sh.talk||'none'},preparation:prep,flags:{...w.flags,...sh.flags},memory:OfficeMemory.context(w.id,f.id),sheet:matchSheet,livePsychologyVersion:structureExecution?1:undefined,sequenceTimingVersion:structureExecution?1:undefined,sequenceDependencyVersion:structureExecution?1:undefined,sequenceHandoverVersion:structureExecution?1:undefined,sequenceRecoveryProjectionVersion:structureExecution?1:undefined,sequenceRecoveryPacingVersion:structureExecution?1:undefined,sequenceAlternativeReadinessVersion:structureExecution?1:undefined,bigSpotArbitrationVersion:3,structureExecution,identity:G.normaliseIdentity(s().identity),seed:Math.floor(Math.random()*2**31)});
+ const match=X.create({w:{...w,fatigue:G.clamp(w.fatigue+fatigue)},f,p,ladder:switchLadder(c),careerFacts:G.careerCommentary(s(),w.id,f.id,p.id),slot:c.slot,minutes:sh.minutes||c.minutes,finish:c.finish,stip:c.stip||null,feudHeat:Math.max(c.feudHeat||0,G.feud(w.id,f.id)?.heat||0),blowoff:c.blowoff,promo:promoRes,plan:{game:sh.game,leash:sh.leash||(w.psych>=75&&w.ego<75?'free':'script'),talk:sh.talk||'none'},preparation:prep,flags:{...w.flags,...sh.flags},memory:OfficeMemory.context(w.id,f.id),sheet:matchSheet,livePsychologyVersion:structureExecution?1:undefined,sequenceTimingVersion:structureExecution?1:undefined,sequenceDependencyVersion:structureExecution?1:undefined,sequenceHandoverVersion:structureExecution?1:undefined,sequenceRecoveryProjectionVersion:structureExecution?1:undefined,sequenceRecoveryPacingVersion:structureExecution?1:undefined,sequenceAlternativeReadinessVersion:structureExecution?1:undefined,bigSpotArbitrationVersion:3,structureExecution,identity:G.normaliseIdentity(s().identity),seed:Math.floor(Math.random()*2**31)});
  OfficeRivalCorner.attach(match,c);active={cid:c.id,M:match};const saved=persistMatch();if(saved){planning=null;persistPlanning();}if(guided()&&V.getSettings().ttsEnabled)startBroadcast();else matchScreen('The bell is about to ring.');
 }
 function contextualAdvice(m,canCall){
