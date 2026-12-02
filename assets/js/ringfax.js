@@ -744,6 +744,32 @@
   events.sort((a,b)=>b.score-a.score||b.at-a.at||hash(a.id+'|'+now)-hash(b.id+'|'+now)||a.id.localeCompare(b.id));
   return {now,events,lead:events[0]||null,player:events.find(e=>e.kind==='player')?.h||null};
  }
+ // RF7: recurring columnists, each with a consistent editorial lens.
+ const JOURNALISTS=Object.freeze({
+  editor:{name:'Eleanor Ward',beat:'news',bias:'verified results and consequences'},
+  insider:{name:'Mick Hargreaves',beat:'grapevine',bias:'sceptical about rumours'},
+  road:{name:'Jo Price',beat:'road',bias:'local crowds and live atmosphere'},
+  critic:{name:'Martin Vale',beat:'critic',bias:'ring craft and decisive finishes'},
+  counter:{name:'Leah Morgan',beat:'comment',bias:'crowd engagement and character'},
+  scout:{name:'Ruth Ellis',beat:'watchlist',bias:'emerging talent and development'}
+ });
+ function journalists(){return Object.values(JOURNALISTS).map(j=>({...j}));}
+ function criticOpinion(h,role){
+  const f=fanMatchFacts(h);
+  if(role==='counter'){
+   if(f.hot)return ['dq','dirty','nc'].includes(f.finish)?
+    'That ending got a reaction. Not every good story needs a clean result.':
+    'The room was alive. That is what makes people come back.';
+   if(f.cold)return 'A quiet crowd tells me the story did not land.';
+   if(['attack','scuffle','dispute','challenge'].includes(f.angle))return 'The story after the bell may be the real attraction.';
+   return 'Give me a reason to care who wins the next bout.';
+  }
+  if(['dq','dirty','nc'].includes(f.finish))return 'The ending disappointed me. Let the wrestling decide.';
+  if(f.high)return 'Strong ring work deserves credit, even without a roaring crowd.';
+  if(f.low)return 'The wrestling fell short. A loud crowd cannot fix that.';
+  if(f.finish==='clean')return 'A decisive result is a good foundation. Build on it.';
+  return 'I want the work between the bells to tell the story.';
+ }
  function build(s){
   syncQuizWeek(s);
   const recent=recents(s),P={};
@@ -796,7 +822,7 @@
   ];
   add(100,'RINGFAX INDEX',a);
 
-  a=[item(lead?'THE EDITORIAL LEAD':openingWeek?'WELCOME TO THE CIRCUIT':'THE NEWS DESK','yellow'),item('')];
+  a=[item(lead?'THE EDITORIAL LEAD':openingWeek?'WELCOME TO THE CIRCUIT':'THE NEWS DESK','yellow'),item(' BY ELEANOR WARD','cyan')];
   if(lead?.kind==='title'){
    const t=lead.t;
    paragraphs(a,'NEW CHAMPION','cyan');
@@ -849,7 +875,7 @@
 
   // Page 102 begins as a season editorial, then becomes the latest news.
   if(openingWeek){
-   a=[item('THE SEASON AHEAD','yellow'),item('')];
+   a=[item('THE SEASON AHEAD','yellow'),item(' BY ELEANOR WARD','cyan')];
    paragraphs(a,'THE BIG QUESTION','cyan');
    paragraphs(a,'Can '+(promos[0]?.venue||'a small hall')+
     ' create as much noise as '+(promos.at(-1)?.venue||'a big arena')+'?');
@@ -869,7 +895,7 @@
    const bulletin=territory.lastResults?.week===absolute?territory.lastResults.matches||[]:[];
    const verified=bulletin.filter(m=>m?.pid&&m?.a&&m?.b&&(m.winner===m.a||m.winner===m.b));
    const moved=(territory.titleLog||[]).filter(m=>m?.week===absolute&&m?.how==='match'&&m?.to&&m?.pid);
-   a=[item('CIRCUIT NEWS / S'+s.season+' W'+s.week,'yellow'),item('')];
+   a=[item('CIRCUIT NEWS / S'+s.season+' W'+s.week,'yellow'),item(' BY ELEANOR WARD','cyan')];
    if(moved.length){
     a.push(item(' TITLE CHANGES','cyan'));
     const c=moved[0];
@@ -921,7 +947,7 @@
    add(102,'CIRCUIT NEWS',newsPages.flat(),newsPages.length>1?newsPages:null);
   }
   // The Offers screen owns contracts. Ringfax covers opinion, not transactions.
-  a=[item('THE GRAPEVINE','yellow'),item(' NOT A CONFIRMED FIXTURE LIST','cyan'),item('')];
+  a=[item('THE GRAPEVINE','yellow'),item(' NOT A CONFIRMED FIXTURE LIST','cyan'),item(' BY MICK HARGREAVES','green')];
   const leaked=publicRumours(s)[0];
   if(leaked){
    paragraphs(a,'UNVERIFIED LOCKER-ROOM TALK','green');
@@ -951,7 +977,7 @@
   }
   a.push(item(''));
   paragraphs(a,'THE REAL QUESTION','cyan');
-  paragraphs(a,'Whose style will work in a room that does not already love them?');
+  paragraphs(a,leaked?'A rumour is not evidence. I want an independent account.':'I will believe the next move when it is made public.');
   a.push(item(''),item(' OPINION, NOT A CONTRACT','yellow'));
   if(!h&&promos[0]&&promos.at(-1))addOpeningNote('THE GRAPEVINE',a,
    'THE SCOUTS ARGUE',promos[0].voice+' looks for '+promos[0].desc.toLowerCase()+
@@ -959,7 +985,7 @@
   // Keep the lead and navigation together within a single teletext page.
   if(a.length>17)a=[...a.slice(0,15),item(''),item(' OPINION, NOT A CONTRACT','yellow')];
   add(103,'THE GRAPEVINE',a);
-  a=[item('FROM THE ROAD','yellow'),item(' THE CIRCUIT HAS MANY FACES','cyan'),item('')];
+  a=[item('FROM THE ROAD','yellow'),item(' THE CIRCUIT HAS MANY FACES','cyan'),item(' BY JO PRICE','green')];
   const roadReports=edition.events.filter(e=>e.kind==='circuit'&&e.id!==lead?.id);
   const roadShows=[promos[0],promos.at(-1)].filter(Boolean);
   if(roadReports.length){
@@ -974,13 +1000,13 @@
    paragraphs(a,'At '+p.name+', expect '+p.desc.toLowerCase()+'.');
    a.push(item(''));
   }
-  paragraphs(a,'A good bout in a warehouse may feel very different on a national broadcast.','yellow');
+  paragraphs(a,roadReports.length?'The local crowd matters as much as the big stage. Every town deserves its own story.':'Give me a packed little hall over an indifferent arena any day.','yellow');
   a.push(item(''),item(' WHAT DO THE FANS THINK? P500','cyan'));
   if(promos[1]&&promos[2])addOpeningNote('FROM THE ROAD',a,'TWO MORE STOPS',
    promos[1].venue+' and '+promos[2].venue+
    ' promise very different nights on the same circuit.');
   add(104,'FROM THE ROAD',a);
-  a=[item('AFTER THE BELL','yellow'),item(' A VIEW FROM THE CHEAP SEATS','cyan'),item('')];
+  a=[item('AFTER THE BELL','yellow'),item(' A VIEW FROM THE CHEAP SEATS','cyan'),item(' BY JO PRICE','green')];
   if(h){
    paragraphs(a,h.name+' and '+h.foe+' have left the ring.');
    a.push(item(''));
@@ -1001,27 +1027,19 @@
    promos[0].venue+' will judge the fight, while '+promos[1].venue+
    ' may remember one big moment. Neither has seen a result yet.','green');
   add(200,'AFTER THE BELL',a);
-  a=[item('THE CRITICS CORNER','yellow'),item(' OPINION, NOT A SCOREBOARD','cyan'),item('')];
+  a=[item('THE CRITICS CORNER','yellow'),item(' OPINION, NOT A SCOREBOARD','cyan'),item(' BY MARTIN VALE','green')];
   if(h){
    paragraphs(a,'REVIEW: '+h.name+' v '+h.foe,'yellow');
    a.push(item(''));
-   const facts=fanMatchFacts(h);
-   const tone=['dq','dirty','nc'].includes(facts.finish)?
-    'The ending is the argument. Good wrestling does not guarantee a popular result.':
-    facts.high&&facts.cold?'Fine wrestling, but a quiet room. The two verdicts need not agree.':
-    facts.low&&facts.hot?'The wrestling was uneven, but the crowd was invested.':
-    facts.hot?'The crowd gave this bout a reason to be remembered.':
-    'Plenty to discuss, even if the verdict is unlikely to be unanimous.';
-   paragraphs(a,tone);
+   paragraphs(a,criticOpinion(h,'critic'));
    a.push(item(''));
-   const f=voices(h,2,s)[1];
-   a.push(item(' THE COUNTER-ARGUMENT','green'));
-   paragraphs(a,'"'+f.quote+'"');
+   a.push(item(' LEAH MORGAN / COUNTER-ARGUMENT','green'));
+   paragraphs(a,criticOpinion(h,'counter'));
   }else{
    paragraphs(a,'WHAT MAKES A GREAT MATCH?','green');
    paragraphs(a,'One spectacular move? A quiet technical contest? Or a finish the crowd will remember?');
    a.push(item(''));
-   paragraphs(a,'We will argue about the work once the season gets under way.','yellow');
+   paragraphs(a,'LEAH MORGAN: I will be watching the crowd, Martin.','yellow');
   }
   a.push(item(''),item(' WRITE BACK ON PAGE 501','cyan'));
   if(!h)addOpeningNote('THE CRITIC',a,'THE CRITICS TEST',
@@ -1042,7 +1060,7 @@
     'The best story makes a crowd care before the finish.';
    return {name:wrestlerName(id),style,angle};
   };
-  a=[item('ONES TO WATCH','yellow'),item(' EDITORS PICKS / NOT RANKINGS','cyan'),item('')];
+  a=[item('ONES TO WATCH','yellow'),item(' EDITORS PICKS / NOT RANKINGS','cyan'),item(' BY RUTH ELLIS','green')];
   const subjects=desk.prospects.length?desk.prospects.slice(0,2).map(x=>[x.id,x]):picks.slice(0,2);
   for(const [i,entry] of subjects.entries()){
    const subject=makeSpotlight(entry[0]);
@@ -1055,7 +1073,7 @@
   if(picks.length)addOpeningNote('ONES TO WATCH',a,'WHAT TO WATCH',
    'These names are in the frame, but their next crowd will decide what the headlines are.','green');
   add(300,'ONES TO WATCH',a);
-  a=[item('THE LONG VIEW','yellow'),item(' STORYLINES / READER THEORIES','cyan'),item('')];
+  a=[item('THE LONG VIEW','yellow'),item(' STORYLINES / READER THEORIES','cyan'),item(' BY LEAH MORGAN','green')];
   const ongoing=Object.values(s?.feuds||{}).filter(f=>f&&f.heat>0&&!f.closed)
    .sort((x,y)=>y.heat-x.heat);
   if(desk.stories.length){
@@ -1084,7 +1102,7 @@
   const division=D?.DIVISION_ORDER?.[0]||'men',titlePromo=promos[0];
   const holder=titlePromo&&circuitTitles[titlePromo.id]?.[division]?.holder;
   const contender=titlePromo&&leader(s,titlePromo.id,division,holder);
-  a=[item('TITLE TALK','yellow'),item(' PRESSURE, NOT A BELT DIRECTORY','cyan'),item('')];
+  a=[item('TITLE TALK','yellow'),item(' PRESSURE, NOT A BELT DIRECTORY','cyan'),item(' BY MARTIN VALE','green')];
   if(holder){
    paragraphs(a,wrestlerName(holder)+' has the gold at '+titlePromo.name+'.','yellow');
    a.push(item(''));
@@ -1648,7 +1666,7 @@
    if(n>1){C.sub=(C.sub+1)%n;root.document.dispatchEvent(new root.Event('ringfax-page-rotated'));}
   },8000);
  }
- root.OfficeRingfax={build,circuitDesk,editorialDesk,fanProfiles,prepareFans,advanceFans,fanMatchFacts,recordPublicRumour,publicRumours,screen,view,fit,press,key,voices,quizInfo,
+ root.OfficeRingfax={build,circuitDesk,editorialDesk,journalists,criticOpinion,fanProfiles,prepareFans,advanceFans,fanMatchFacts,recordPublicRumour,publicRumours,screen,view,fit,press,key,voices,quizInfo,
   get quizQuestions(){return QUIZ_QUESTIONS.map(q=>({...q,a:q.a.slice()}));},
   reset:()=>{C.page=100;C.sub=0;C.entry='';C.hold=false;quizReset();}};
 })(typeof window!=='undefined'?window:globalThis);
