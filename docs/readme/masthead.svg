@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 435" role="img" aria-labelledby="t d">
-<title id="t">THE OFFICE — Pro Wrestling Management Newsletter</title><desc id="d">An old-school wrestling newsletter masthead printed in cream, navy, black and red, issue v1.0.</desc>
+<title id="t">THE OFFICE — Wrestling Management Newsletter</title><desc id="d">An old-school wrestling newsletter masthead printed in cream, navy, black and red, issue v1.0.</desc>
 <defs><pattern id="dots" width="12" height="12" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1.4" fill="#0f2035" opacity=".22"/></pattern><pattern id="diagonals" patternUnits="userSpaceOnUse" width="14" height="14" patternTransform="rotate(35)"><rect width="14" height="14" fill="#c52c26"/><rect width="6" height="14" fill="#af2321"/></pattern></defs>
 <rect width="1440" height="435" fill="#efe1c3"/><rect x="17" y="18" width="1406" height="399" fill="none" stroke="#162338" stroke-width="7"/>
 <rect x="30" y="31" width="1380" height="371" fill="none" stroke="#162338" stroke-width="2"/>
