@@ -121,6 +121,27 @@ assert.equal(JSON.stringify(s),original,'opening and reading the teletext cannot
 assert.equal(s.seed,seed,'Ringfax cannot consume the main career RNG');
 // The original opening letters were 20 rows and broke TICKETSTUB's final
 // sentence onto a nearly empty second page. All four now stay together.
+// RF2: the editorial desk is edition-scoped, deterministic and read-only.
+{
+ const fixture=JSON.parse(JSON.stringify(weekTwo));
+ const RF=R, same=fixture.territory.lastResults.matches[0];
+ fixture.territory.lastResults.matches.push({...same});
+ fixture.history=[{cid:'old',season:1,week:1,name:'Old wrestler',foe:'Old opponent',stars:5},
+  {cid:'future',season:1,week:3,name:'Future wrestler',foe:'Future opponent',stars:5}];
+ const before=JSON.stringify(fixture);
+ const desk=RF.editorialDesk(fixture);
+ assert.equal(desk.lead.kind,'title','a title change outranks ordinary match quality');
+ assert.equal(desk.events.filter(e=>e.kind==='circuit').length,1,'duplicate circuit results produce one candidate');
+ assert.ok(desk.events.some(e=>e.id==='player:old'),'last week remains eligible for one edition');
+ assert.ok(!desk.events.some(e=>e.id==='player:future'),'future history must never appear in news');
+ assert.deepEqual(RF.editorialDesk(fixture),desk,'reopening Ringfax does not reroll editorial selection');
+ assert.equal(JSON.stringify(fixture),before,'editorial shortlist is read-only');
+ assert.ok(RF.build(fixture)[101].lines.some(row=>row.text.includes('NEW CHAMPION')));
+ fixture.week=5;
+ assert.equal(RF.editorialDesk(fixture).lead,null,'expired results do not become fresh headlines');
+ assert.ok(RF.build(fixture)[101].lines.some(row=>row.text.includes('NO NEW VERIFIED HEADLINE')));
+}
+
 const openingLetters=grid(501);
 assert.equal(openingLetters.subpages,1,'week-one readers letters must fit on one page');
 assert.equal(R.build(s)[501].subpages.length,1,'single editorial page, not 17-row slicing');
