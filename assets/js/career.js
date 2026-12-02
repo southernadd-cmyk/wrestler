@@ -140,6 +140,7 @@ function fresh(identity){
  prepareTitleHistory(S);
  prepareCareerMilestones(S);
  prepareCareerTimeline(S);
+ prepareAnnualAwards(S);
  root.OfficeTagCircuit?.prepare(S);
  root.OfficeRingfax?.prepareFans(S);
  makeOffers();save();return S;
@@ -172,6 +173,7 @@ function hydrate(x){
  prepareTitleHistory(x);
  prepareCareerMilestones(x);
  prepareCareerTimeline(x);
+ prepareAnnualAwards(x);
  root.OfficeTagTeams?.reconcile(x);
  root.OfficeTagCircuit?.restore(x);
  root.OfficeRingfax?.prepareFans(x);
@@ -494,6 +496,83 @@ function personnel(s,id){
   }
   return {fromWeek:t?.fromWeek??null,spells,rivals,events:events.sort((a,b)=>b.week-a.week)};
  }
+ // CH5: annual evidence, retained winners rather than an unbounded match log.
+ // The circuit is settled on entry to each week; player bouts settle during it.
+ // Close awards at seasonEnd, before retirement, ageing and the next circuit.
+ const AWARD_NAMES={wrestler:'Wrestler of the Year',match:'Match of the Year',newcomer:'Best Newcomer',improved:'Most Improved'};
+ function awardSkill(w){
+  const values=['ring','psych','mic','safe'].map(k=>w?.[k]);
+  return values.every(Number.isFinite)?values.reduce((a,b)=>a+b,0):null;
+ }
+ function startAwardSeason(s,season,complete){
+  if(!s.annualAwards||s.annualAwards.current?.season===season)return;
+  const baseline={};
+  for(const w of statusWorkers(s)){
+   baseline[w.id]={skill:awardSkill(w),newcomer:w.entrySeason===season||season===1&&w.careerStage==='Rookie'};
+  }
+  s.annualAwards.current={season,complete,workers:{},baseline,best:null,bouts:0};
+ }
+ function prepareAnnualAwards(s){
+  if(s.annualAwards?.v===1)return s.annualAwards;
+  s.annualAwards={v:1,fromWeek:careerWeek(s),archive:[],current:null};
+  const played=s.careerLedger?.receipts?.week===careerWeek(s)&&s.careerLedger.receipts.ids.length||
+   s.history?.some(h=>h.season===s.season&&h.week===s.week)||s.territory?.lastResults?.week===careerWeek(s);
+  // No retrospective awards for seasons whose complete evidence is absent.
+  startAwardSeason(s,s.season,s.week===1&&!played);
+  return s.annualAwards;
+ }
+ function recordAwardBout(s,bout){
+  const y=s.annualAwards?.current;if(!y||!y.complete||y.season!==s.season)return;
+  const {id,week,pid,format='singles',a,b,winner,stars}=bout;
+  y.bouts++;
+  for(const [side,ids] of [['a',a],['b',b]])for(const wid of ids){
+   const row=y.workers[wid]??={matches:0,wins:0,starSum:0,fourPlus:0};
+   row.matches++;row.wins+=winner===side?1:0;row.starSum+=stars;row.fourPlus+=stars>=4?1:0;
+  }
+  // Do not award a non-finish as match of the year. Stable tie-break by
+  // recorded date and receipt id; no RNG and no home-stable bonus.
+  if(winner!==null&&(!y.best||stars>y.best.stars||stars===y.best.stars&&(week<y.best.week||week===y.best.week&&id<y.best.id)))
+   y.best={id,week,pid,format,a:a.slice(),b:b.slice(),stars,winner};
+ }
+ function awardTitleWins(s,id,season){
+  const first=(season-1)*16+1,last=season*16;
+  return Object.values(s.titleHistory?.belts||{}).reduce((n,b)=>n+b.reigns.filter(r=>r.members.includes(id)&&r.start>=first&&r.start<=last&&['match','tournament final'].includes(r.wonBy)).length,0);
+ }
+ function settleAnnualAwards(s,season){
+  const store=s.annualAwards,y=store?.current;
+  if(!y||y.season!==season||store.archive.some(a=>a.season===season))return null;
+  const archive={season,complete:y.complete,bouts:y.bouts,winners:[]};
+  if(y.complete){
+   const rows=Object.entries(y.workers).map(([id,r])=>{
+    const avg=r.starSum/r.matches,titles=awardTitleWins(s,id,season);
+    const w=s.roster.find(x=>x.id===id)||personnel(s,id),before=y.baseline[id]?.skill,after=awardSkill(w);
+    const improvement=Number.isFinite(before)&&Number.isFinite(after)?after-before:null;
+    // Quality is the largest contributor. Wins matter, but booking alone
+    // cannot outscore sustained good performances. Cap volume/title bonuses.
+    const score=avg*20+(r.wins/r.matches)*12+Math.min(12,r.matches)*.8+Math.min(3,titles)*3;
+    return {id,name:w?.name||id,matches:r.matches,wins:r.wins,average:Math.round(avg*100)/100,fourPlus:r.fourPlus,titles,improvement,score,newcomer:!!y.baseline[id]?.newcomer};
+   });
+   const ordered=rows.filter(r=>r.matches>=6).sort((a,b)=>b.score-a.score||b.average-a.average||a.id.localeCompare(b.id));
+   const newcomer=rows.filter(r=>r.newcomer&&r.matches>=4).sort((a,b)=>b.score-a.score||b.average-a.average||a.id.localeCompare(b.id))[0];
+   const improved=rows.filter(r=>r.matches>=4&&r.improvement>0).sort((a,b)=>b.improvement-a.improvement||b.score-a.score||a.id.localeCompare(b.id))[0];
+   for(const [kind,row] of [['wrestler',ordered[0]],['newcomer',newcomer],['improved',improved]])if(row)
+    archive.winners.push({kind,ids:[row.id],name:row.name,evidence:{matches:row.matches,wins:row.wins,average:row.average,titles:row.titles,improvement:row.improvement}});
+   if(y.best){
+    const m=y.best,names=ids=>ids.map(id=>D.findWrestler(id)?.name||id).join(' & ');
+    archive.winners.push({kind:'match',ids:[...m.a,...m.b],name:names(m.a)+' v '+names(m.b),evidence:{...m}});
+   }
+  }
+  store.archive.push(archive);
+  for(const winner of archive.winners)for(const id of winner.ids)
+   addCareerMilestone(s,id,'award:'+season+':'+winner.kind,'award',season*16,{season,award:winner.kind,label:AWARD_NAMES[winner.kind]});
+  if(s===S)msg({from:'Ringfax',subject:'Season '+season+' annual awards',kind:'info',body:archive.complete?
+   archive.winners.length?archive.winners.map(w=>AWARD_NAMES[w.kind]+': '+w.name+'.'):['No awards made: insufficient eligible results.']:
+   ['Awards were not issued because complete season records are unavailable.']});
+  return archive;
+ }
+ function annualAwards(s){
+  return JSON.parse(JSON.stringify(s?.annualAwards?.archive||[])).reverse();
+ }
  function emptyCareerTotals(){return {matches:0,wins:0,losses:0,noContests:0,starSum:0,best:0,fourPlus:0};}
  function prepareCareerLedger(s){
   if(s.careerLedger?.v===1)return s.careerLedger;
@@ -544,6 +623,7 @@ function personnel(s,id){
    }
   }
   for(const x of a)for(const y of b)recordCareerPair(s,x,y,week,pid,winner===null?null:winner==='a'?x:y,stars,format);
+  recordAwardBout(s,{id,week,pid,format,a,b,winner,stars});
   r.ids.push(id);return true;
  }
  const F=id=>personnel(S,id)||root.OfficeTagBookings?.profile(S,id)||undefined;
@@ -1550,12 +1630,14 @@ function seasonEnd(){
  const g=goalList(),done=g.filter(x=>x.done).length,grant=S.rep*8+done*200;
  S.cash+=grant;
  msg({from:'The office',subject:`Season ${S.season} review`,kind:'info',body:[`${done} of 4 objectives met.`,...g.map(x=>(x.done?'✓ ':'✗ ')+x.text),`Sponsorship and bonuses: ${money(grant)}.`]});
+ settleAnnualAwards(S,S.season);
  const aged=ageRoster();
  root.OfficeWorldV4?.agePersonnel(S,S.season);
  root.OfficeTerritory?.settleRetiredTitles(S);
  S.season++;S.week=1;S.goals={};
  root.OfficeAcademy?.intake(S,S.season);
  prepareCareerStatuses(S);
+ startAwardSeason(S,S.season,true);
  msg({from:'The office',subject:`Season ${S.season} objectives`,kind:'info',body:[`This season, ${S.identity.stable} is expected to:`,...goalList().map(x=>'• '+x.text)]});
  return aged;
 }
@@ -1783,5 +1865,5 @@ function applyRegisteredResult(c,fin){
  if(missing.length)throw new Error('Incomplete match settlement pipeline: '+missing.join(', '));
  return resultPipeline.apply(this,arguments);
 }
-root.OfficeGame={get S(){return S},set S(x){S=hydrate(x)},prepareCareerStatuses,reviewCareerStatuses,statusLabel,prepareCareerLedger,careerRecord,recordCareerBout,prepareTitleHistory,recordTitleHistory,titleLineage,wrestlerReigns,prepareCareerMilestones,addCareerMilestone,careerMilestones,prepareCareerTimeline,recordOwnershipSpell,wrestlerTimeline,rand,matchPreparation,defaultPlan,isTag,isTagOffer,participantsOf,sideMembers,msg,fresh,normaliseIdentity,suggestIdentity,IDENTITY_ARCHIVE,setIdentity,load,save,saveStatus,atomicSettlement,reportError,systemErrors,resultRecorded,importCareer,recoverNight,hasSave,wipe,sign,signingForecast,release,setTraining,setIntensity,setSession,sessionOptions,sessionTip,trainingForecast,trainingAdvice,trainingReview,rehearsed,micLevel,MIC_STYLES,SESSION_CAP,startProgram,cancelProgram,COACHES,hireCoach,fireCoach,coachWage,checkIn,INTENSITY,trainingCost,trainingBill,monthStatus,circuitStatus,CIRCUIT_TARGETS,meeting,talkMove,makeOffers,purse,book,unbook,applyResult:applyRegisteredResult,registerResultStage,resultStageOrder,answer,pending,endWeek,goalList,W,F,P,feud,leave,available,availableAt,bookingConflict,reconcileOwnership,inCamp,booked,bookedAt,wages,OVERHEAD,money,projected,overhead,abs,eligible,clamp,ageRoster,retireChance,scoutBand,scoutWatch,personalRecord,personnel,updatePersonnel,matchFatigue,trainingWeekPlan,ageWorker,opponentReady,offerCandidates,officeBrief};
+root.OfficeGame={get S(){return S},set S(x){S=hydrate(x)},prepareCareerStatuses,reviewCareerStatuses,statusLabel,prepareCareerLedger,careerRecord,recordCareerBout,prepareTitleHistory,recordTitleHistory,titleLineage,wrestlerReigns,prepareCareerMilestones,addCareerMilestone,careerMilestones,prepareCareerTimeline,recordOwnershipSpell,wrestlerTimeline,prepareAnnualAwards,settleAnnualAwards,annualAwards,AWARD_NAMES,rand,matchPreparation,defaultPlan,isTag,isTagOffer,participantsOf,sideMembers,msg,fresh,normaliseIdentity,suggestIdentity,IDENTITY_ARCHIVE,setIdentity,load,save,saveStatus,atomicSettlement,reportError,systemErrors,resultRecorded,importCareer,recoverNight,hasSave,wipe,sign,signingForecast,release,setTraining,setIntensity,setSession,sessionOptions,sessionTip,trainingForecast,trainingAdvice,trainingReview,rehearsed,micLevel,MIC_STYLES,SESSION_CAP,startProgram,cancelProgram,COACHES,hireCoach,fireCoach,coachWage,checkIn,INTENSITY,trainingCost,trainingBill,monthStatus,circuitStatus,CIRCUIT_TARGETS,meeting,talkMove,makeOffers,purse,book,unbook,applyResult:applyRegisteredResult,registerResultStage,resultStageOrder,answer,pending,endWeek,goalList,W,F,P,feud,leave,available,availableAt,bookingConflict,reconcileOwnership,inCamp,booked,bookedAt,wages,OVERHEAD,money,projected,overhead,abs,eligible,clamp,ageRoster,retireChance,scoutBand,scoutWatch,personalRecord,personnel,updatePersonnel,matchFatigue,trainingWeekPlan,ageWorker,opponentReady,offerCandidates,officeBrief};
 })(typeof window!=='undefined'?window:globalThis);
