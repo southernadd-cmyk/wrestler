@@ -96,6 +96,7 @@ function intake(s,season){
   const week=(season-1)*16+1;
   root.OfficeGame.addCareerMilestone(s,w.id,'academy','academy',week,{age:w.age});
   world.contracts[w.id]={owner:'market',agencyId:null,signedWeek:week,expiresWeek:null,wage:w.wage};
+  root.OfficeGame.recordOwnershipSpell(s,w.id,world.contracts[w.id],week);
   s.free.push({...w});
   world.personnel??={};world.personnel[w.id]=root.OfficeGame.personalRecord(w);
   const primary={Brawl:'dock',Spectacle:'pulse',Story:'crown',Technical:'union'}[w.style];
