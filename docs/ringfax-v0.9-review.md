@@ -6,13 +6,13 @@ RF2–RF11 introduced an editorial desk, eight persistent readers, public-event 
 
 ## Verification
 
-`node tests/ringfax-phase1.test.cjs` now includes a fixed-seed 48-week career using the existing world simulation driver. It checks weekly archive uniqueness and bounds, cumulative prediction scores, expired polls, page widths, subpage limits, read-only rendering and season-end JSON round trips. The driver also checks core career invariants and performs its ordinary save hydration and extra week. Report actual CI results before marking the release complete. The simulated bouts use sampled results rather than interactive play.
+`node tests/ringfax-phase1.test.cjs` now includes a fixed-seed 48-week career using the existing world simulation driver. It checks weekly archive uniqueness and bounds, cumulative prediction scores, expired polls, page widths, subpage limits, read-only rendering and season-end JSON round trips. The driver also checks core career invariants and performs its ordinary save hydration and extra week. [Final integration CI](https://github.com/southernadd-cmyk/wrestler/actions/runs/46884378344) passed: 49 weekly settlements, 159 player matches, 132 scored predictions per reader, three season-end JSON round trips, 32-edition archive cap. Targeted regression duration: 11 seconds. The browser job was skipped. The simulated bouts use sampled results rather than interactive play.
 
 ## Release gate
 
-- Targeted simulation and Ringfax regression checks green.
-- Check real desktop and phone layout, archive navigation and Switch Edition with a human playthrough; those checks are not yet verified in this review.
-- Update the newsletter masthead, Main Event and back-issues links to v0.9 after integration is accepted.
+- [x] Targeted simulation and Ringfax regression checks green.
+- [ ] Check real desktop and phone layout, archive navigation and Switch Edition with a human playthrough; those checks are not yet verified in this review.
+- [x] Update the newsletter masthead, Main Event and back-issues links to v0.9.
 
 ## Known boundaries
 
