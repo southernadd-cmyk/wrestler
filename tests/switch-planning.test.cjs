@@ -1,0 +1,85 @@
+'use strict';
+// Switch catch-up S2: the backstage planning board, spoken. Real rooms from the engine are read
+// with the Switch's own helpers, lifted from switch/app.js: each move card says what the move does
+// and who performs it, each finishing route says what it needs and why Dennis recommends it, the
+// finish preparation is counted, timing windows are given in minutes, the sequence of falls can
+// be chosen, and an agreement the engine would refuse is never offered.
+const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
+const {script}=require('./_source.cjs');
+const cut=script.indexOf('/* THE OFFICE — interface v3');
+const root={addEventListener(){}};
+vm.runInNewContext(script.slice(0,cut),{window:root,Date,Math,JSON,console});
+const {OfficeData:D,OfficeRoom:Room,OfficeMemory}=root;
+const app=fs.readFileSync(path.join(__dirname,'../switch/app.js'),'utf8').replace(/\r\n/g,'\n');
+function lift(name){
+ const at=app.search(new RegExp('^function '+name+'\\(','m'));assert.ok(at>=0,'switch/app.js defines '+name);
+ let i=app.indexOf('){',at)+1,d=0;for(;i<app.length;i++){if(app[i]==='{')d++;else if(app[i]==='}'&&--d===0)break;}
+ return app.slice(at,i+1);
+}
+const names=['routeNeeds','finishHint','moveFacts','preparationText','finishStatus','finishBlocked','roomMinutes','windowText','professionalText','roomReview'];
+const sw={};
+vm.runInNewContext(names.map(lift).join('\n')+'\n'+names.map(n=>'out.'+n+'='+n+';').join('\n'),{OfficeMemory,out:sw,Math,Array,Number,String});
+const clean=t=>assert.ok(!/undefined|NaN|null|\[object|▲|▼/.test(t),'reads cleanly: '+t);
+
+const w=D.TALENT.find(x=>x.style==='Technical'),f=D.FOES[0],p=D.PROMOS[0];
+const room=(stip,structure)=>{
+ const c={id:'s2-'+(stip||'singles'),wid:w.id,rid:f.id,pid:p.id,slot:'main',finish:'win_clean',minutes:15,eventAbs:100,purse:400,...(stip?{stip}:{})};
+ const st=Room.begin(c,w,f,p,structure?{structure,structurePlanning:true,finishLedPlanning:true}:{});
+ st.queue=[];Room.act(st,'plan_story');assert.equal(st.stage,'board');return {c,st,v:Room.view(st)};
+};
+
+// A structured room: move cards, finishing routes, preparation and timing windows.
+{
+ const {c,st,v}=room(null,{id:'classic_american',lead:'w'});
+ const recommended=v.finishes.find(o=>o.recommended);
+ assert.ok(recommended,'Dennis recommends a finish');
+ const hint=sw.finishHint(recommended,st);clean(hint);
+ assert.ok(hint.includes(recommended.reason),'the recommendation gives its reason: '+hint);
+ assert.ok(hint.includes(st.w.short)||/Nothing extra|Focused damage/.test(hint),'what the route needs in the ring: '+hint);
+ const prep=sw.preparationText(v);clean(prep);
+ assert.match(prep,/^\d+ of \d+ \w[\w ]* planned/,'the preparation count: '+prep);
+ const status=sw.finishStatus(v);clean(status);assert.match(status,/^(Needs revision|Must be earned in the ring|No additional finish threshold)\. /);
+ const minutes=sw.roomMinutes(st,c);assert.equal(minutes,st.sheet?.minutes||15);
+ for(const r of v.board){const t=sw.windowText(r,minutes);assert.match(t,/^minutes \d+ to \d+$/,'every objective has a timing window');}
+ let facts=0;
+ for(const r of v.board)for(const card of r.cards){
+  const lead=r.actor==='w'?st.w.short:r.actor==='f'?st.f.short:null,t=sw.moveFacts(card,lead,v.finishPlan?.preparation?.unit);clean(t);
+  if(card.id.endsWith('_open')){assert.equal(t,'','the open card needs no hint');continue;}
+  if(card.comparison?.crowd!=null)assert.match(t,/crowd (negative|neutral|low|medium|high)/);
+  if(card.comparison?.effort!=null)assert.match(t,/stamina (plus|minus|no change)/);
+  if(card.comparison?.part)assert.ok(t.includes(card.comparison.part),'the body part');
+  if(card.performer&&card.performer!==lead)assert.ok(t.includes('by '+card.performer),'who performs it');
+  if(card.risk)assert.match(t,/high risk/);if(card.impossible)assert.match(t,/will not work/);
+  if(card.contribution>0)assert.match(t,/plus \d+ /);
+  facts++;
+ }
+ assert.ok(facts>=8,'named move cards are described ('+facts+')');
+ assert.equal(sw.finishBlocked(v,st),false,'a clean board can be agreed');
+ // A move the wrestler cannot legally perform blocks the agreement, as the engine does.
+ const blockedView={...v,finishPlan:{...v.finishPlan,blocked:1,kind:'warning',summary:'Warning: build sustained pressure contains an impossible or prohibited spot.'}};
+ assert.equal(sw.finishBlocked(blockedView,st),true,'a blocked finish is detected');
+ assert.match(sw.finishStatus(blockedView),/^Needs revision\. .*Warning/);
+ const review=sw.roomReview(v,st);clean(review);assert.ok(review.includes(prep),'the review repeats the preparation');
+}
+// The impossible card and the arrow tags read as words.
+{
+ const t=sw.moveFacts({id:'x',performer:'Doyle',comparison:{effort:-2,crowd:-1,part:'Leg / knee',focus:2},risk:true,impossible:true,contribution:1,tags:['Doyle ▲','Stark ▼','Possible counter: a rope break','Dennis’s suggestion']},'Stark','reversals');
+ assert.equal(t,'by Doyle · Leg / knee, focused damage plus 2 · stamina plus 2 · crowd negative · plus 1 reversal · high risk · will not work · Doyle likes it · Stark dislikes it · counter: a rope break');
+}
+// Two out of three falls: the sequence can be planned.
+{
+ const {v}=room('falls',null);
+ assert.ok(v.fallChoices?.length>=5,'fall choices exist for a falls match');
+ assert.deepEqual([...new Set(v.fallChoices.map(o=>o.fallGroup))].slice(0,2),['Sequence','First fall']);
+}
+// Wiring: the screens use the helpers and never offer a refused agreement.
+const screenSrc=lift('roomScreen');
+assert.match(screenSrc,/section==='falls'/,'the falls screen');
+assert.match(screenSrc,/a\('falls','Sequence of falls'/,'reachable from the board');
+assert.match(screenSrc,/\.\.\.\(blocked\?\[\]:\[a\('agree'/,'agree is withheld while blocked');
+assert.match(screenSrc,/if\(finishBlocked\(v,st\)\)\{show\('Dennis: the running order needs revision'/,'the guided board warns instead of offering a refused agreement');
+assert.match(screenSrc,/hint:moveFacts\(o,lead,unit\)/,'move cards are read out');
+assert.match(screenSrc,/hint:finishHint\(o,st\)/,'finishing routes are read out');
+// The pages stay three choices long: no planning screen builds more than three choices before navigation.
+assert.match(screenSrc,/rows\.slice\(i\*3,i\*3\+3\)/);
+console.log('PASS Switch planning: move cards, finish preparation and reasons, timing windows, falls and blocked agreements');

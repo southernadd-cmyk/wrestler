@@ -818,14 +818,54 @@ function beginRoom(c,choice){
  screen('Backstage','Preparing the wrestlers’ conversation.',[a('cancel','Cancel',()=>{planLoadToken++;prepare();}),a('pause','Pause / help',()=>{planLoadToken++;pause(()=>beginRoom(c,choice));})],{portrait:w});
  Promise.resolve(OfficePlanningDialogue.loadPair(w,f)).catch(()=>[]).then(begin);
 }
+// The desktop planning board, spoken (Switch catch-up S2). Every fact comes from the
+// engine's room view: move metadata, finish preparation, objections and warnings.
+function routeNeeds(o,st){
+ return {limb_finish:'Focused damage 4 or more'+(o.target?' on '+st.f.short+'’s '+o.target:''),submission_defeat:'Focused damage to our wrestler 4 or more',injury_gives:'Focused damage to our wrestler 3 or more',reversal_finisher:'3 reversals by '+st.w.short,finisher_reversed:'3 reversals by '+st.f.short}[o.route]||o.requirement||'Nothing extra in the ring';
+}
+function finishHint(o,st){
+ return [routeNeeds(o,st),...(o.tags||[]).filter(t=>/objects|Hard to set up|recommends/.test(t)),o.recommended&&o.reason?o.reason:''].filter(Boolean).join(' · ');
+}
+function moveFacts(card,lead,unit){
+ if(card.id?.endsWith('_open'))return '';
+ const d=card.comparison,out=[];
+ if(card.performer&&card.performer!==lead)out.push('by '+card.performer);
+ if(d?.part)out.push(d.part+(d.focus?', focused damage plus '+d.focus:''));else if(d?.focus)out.push('focused damage plus '+d.focus);
+ if(d?.effort!=null)out.push('stamina '+(d.effort<0?'plus '+Math.abs(d.effort):d.effort>0?'minus '+d.effort:'no change'));
+ if(d?.crowd!=null)out.push('crowd '+(d.crowd<0?'negative':d.crowd===0?'neutral':d.crowd>=4?'high':d.crowd>=2?'medium':'low'));
+ if(card.contribution>0)out.push('plus '+card.contribution+' '+(card.contribution===1&&unit==='reversals'?'reversal':unit||'setup'));
+ if(card.risk)out.push('high risk');
+ if(card.impossible)out.push('will not work');
+ out.push(...(card.tags||[]).filter(t=>!/suggestion|risk|not work|finish setup|support the finish|No named move|^Base stamina cost |^Works the |^Wears them down$|^Recovery opportunity$|^Helps finish setup$/i.test(t)).map(t=>t.replace(/^Possible counter: /,'counter: ').replace(/ ▲$/,' likes it').replace(/ ▼$/,' dislikes it')));
+ return out.join(' · ');
+}
+function preparationText(v){
+ const m=v.finishPlan?.preparation;if(!m)return '';
+ return m.planned+' of '+m.required+' '+m.unit+' planned'+(m.performer?' for '+m.performer:'')+'. '+(m.planned>=m.required?'The called spots could support the finish if performed successfully.':'Choose supporting spots or earn the remainder in the ring.')+(m.unit==='focused damage'?(m.estimated?' Best compatible target'+(m.target?': '+m.target:'')+'. The actual target is decided in the ring.':' Focused target: '+(m.victim?m.victim+'’s ':'')+(m.targetLabel||m.target)+'. Only '+(m.performer||'the required wrestler')+'’s attacks on that target count.'):'');
+}
+function finishStatus(v){
+ const f=v.finishPlan;if(!f)return '';
+ return (f.kind==='warning'?'Needs revision. ':f.kind==='conditional'?'Must be earned in the ring. ':'No additional finish threshold. ')+f.summary;
+}
+function finishBlocked(v,st){return !!(st.structurePlanning&&v.finishPlan?.blocked);}
+function roomMinutes(st,c){return st.sheet?.minutes||Math.max(5,(c?.minutes||st.minutes||12)+(st.fx?.minutes||0));}
+function windowText(r,minutes){
+ if(!Array.isArray(r.window))return '';
+ const a=Math.round(r.window[0]*minutes),b=Math.max(a+1,Math.round(r.window[1]*minutes));
+ return 'minutes '+a+' to '+b;
+}
+function professionalText(st){
+ const note=st.structurePlanning?OfficeMemory.professionalSummary?.(st.planningEvidence?.participants?.w?.relationship?.professional):null;
+ return note?'Previous working experience: '+note:'';
+}
 function roomText(v,st){
  const latest=v.log.slice(-3).map(x=>x.who+': '+x.text).join('\n');
  const moods=st.w.short+' is '+v.moods.w.word+'. '+st.f.short+' is '+v.moods.f.word+'.';
  return latest+'\n'+v.ask+'\n'+moods;
 }
-function roomReview(v){
+function roomReview(v,st=null){
  const b=v.structureBrief;
- return [v.finishPlan?.label?'Finish: '+v.finishPlan.label:'',v.finishPlan?.requirement||'',v.finishPlan?.summary||'',b?b.label+'. '+b.lead+' leads. '+b.approach+'. '+b.focus+'. '+b.advice:'',...(v.review||v.board||[]).map(x=>x.name+': '+(x.current||'Called in the ring')),v.story?.verdict||''].filter(Boolean).join('\n');
+ return [v.finishPlan?.label?'Finish: '+v.finishPlan.label:'',v.finishPlan?.requirement||'',finishStatus(v),preparationText(v),b?b.label+'. '+b.lead+' leads. '+b.approach+'. '+b.focus+'. '+b.advice:'',...(v.review||v.board||[]).map(x=>x.name+': '+(x.current||'Called in the ring')),st?professionalText(st):'',v.story?.verdict||''].filter(Boolean).join('\n');
 }
 // On a successful new decision, show only the newly spoken lines. History and
 // explicit re-entry retain context; this cursor is never persisted to the career.
@@ -872,7 +912,7 @@ function roomScreen(page=0,section='main',extra='',previousCount=null,historyRet
    })]:[]),a('custom','Plan the details myself',detailed),a('pause','Pause',pauseHere)],{portrait:st.w});return;
  }
  if(assisted&&section==='main'&&v.stage==='review'&&v.options.some(x=>x.id==='review_ok')){
-  show('Dennis: final agreement',body+'\n'+roomReview(v)+'\nApprove the agreed finish and send them out with a calm reminder to work safely, or adjust it yourself.',[
+  show('Dennis: final agreement',body+'\n'+roomReview(v,st)+'\nApprove the agreed finish and send them out with a calm reminder to work safely, or adjust it yourself.',[
    a('approve','Approve & go to the microphone',()=>{OfficeRoom.act(st,'review_ok');if(OfficeRoom.view(st).options.some(x=>x.id==='talk_calm'))OfficeRoom.act(st,'talk_calm');if(st.stage==='done'&&st.sheet?.signed){planning.onMic=true;persistPlanning();preMatch();}else{persistPlanning();root();}},'Approve the layout and give a calm safety reminder.'),
    a('custom','Review or change the details',detailed),a('pause','Pause',pauseHere)],{portrait:st.w});return;
  }
@@ -882,33 +922,44 @@ function roomScreen(page=0,section='main',extra='',previousCount=null,historyRet
  }
  if(v.stage==='board'){
   if(assisted&&section==='main'&&v.options.some(x=>x.id==='board_ok')){
-   show('Dennis: agree the running order',v.ask+'\n'+roomReview(v),[a('agree','Accept the suggested running order',()=>act('board_ok')),a('custom','Change the finish or called spots',detailed),a('pause','Pause',pauseHere)],{portrait:st.w});return;
+   if(finishBlocked(v,st)){show('Dennis: the running order needs revision',v.ask+'\n'+roomReview(v,st)+'\nResolve the objectives named in the warning before agreeing.',[a('custom','Change the finish or called spots',detailed),a('pause','Pause',pauseHere)],{portrait:st.w});return;}
+   show('Dennis: agree the running order',v.ask+'\n'+roomReview(v,st),[a('agree','Accept the suggested running order',()=>act('board_ok')),a('custom','Change the finish or called spots',detailed),a('pause','Pause',pauseHere)],{portrait:st.w});return;
   }
   if(section==='finish'){
-   show('Choose the finishing route',body+'\n'+(v.finishPlan?.summary||''),pageChoices(v.finishes||[],o=>act(o.id,true),root),{portrait:st.w});return;
+   const routes=(v.finishes||[]).map(o=>({...o,hint:finishHint(o,st),tags:[]}));
+   show('Choose the finishing route',body+'\n'+[finishStatus(v),preparationText(v)].filter(Boolean).join('\n'),pageChoices(routes,o=>act(o.id,true),root),{portrait:st.w});return;
+  }
+  if(section==='falls'){
+   const rows=(v.fallChoices||[]).map(o=>({...o,label:o.fallGroup+': '+o.label,tags:[]}));
+   show('Sequence of falls','Two out of three falls. The final fall uses the agreed finish.\n'+[...new Set(rows.map(o=>o.fallGroup))].map(g=>g+': '+(v.fallChoices.find(o=>o.fallGroup===g&&o.selected)?.label||'not chosen')).join('\n'),pageChoices(rows,o=>act(o.id,true),root),{portrait:st.w});return;
   }
   if(section==='target'){
    show('Choose the body part','The called moves will work the selected target.',pageChoices(v.targetChoices||[],o=>act(o.id,true),root),{portrait:st.w});return;
   }
   if(section==='objectives'){
-   const rows=v.board.map(r=>({id:r.slot,label:r.name,hint:r.current||'Called in the ring'}));
-   show(st.structurePlanning?'Dramatic objectives':'Called spots','Choose an objective to edit.\n'+rows.map(r=>r.label+': '+r.hint).join('\n'),pageChoices(rows,o=>roomScreen(0,'objective:'+o.id),root));return;
+   const minutes=roomMinutes(st,c),lead=r=>r.actor==='w'?st.w.short:r.actor==='f'?st.f.short:'Either';
+   const rows=v.board.map(r=>({id:r.slot,label:r.name,hint:[lead(r),windowText(r,minutes),r.current||'Called in the ring',r.contribution?'plus '+r.contribution+' '+(v.finishPlan?.preparation?.unit||'setup'):''].filter(Boolean).join(' · ')}));
+   show(st.structurePlanning?'Dramatic objectives':'Called spots','Choose an objective to edit. A '+minutes+' minute match.\n'+rows.map(r=>r.label+': '+r.hint).join('\n')+(preparationText(v)?'\n'+preparationText(v):''),pageChoices(rows,o=>roomScreen(0,'objective:'+o.id),root));return;
   }
   if(section.startsWith('objective:')){
    const row=v.board.find(r=>r.slot===section.slice(10));
    if(!row){root();return;}
-   const rows=row.cards.map(o=>({...o,hint:o.who+'’s idea'}));
-   show(row.name,row.ask+'\nCurrently: '+(row.current||'Called in the ring')+'.\n'+v.log.slice(-2).map(x=>x.who+': '+x.text).join('\n'),pageChoices(rows,o=>act(o.id,true),()=>roomScreen(0,'objectives')));return;
+   const lead=row.actor==='w'?st.w.short:row.actor==='f'?st.f.short:null,unit=v.finishPlan?.preparation?.unit;
+   const rows=row.cards.map(o=>({...o,tags:[],hint:moveFacts(o,lead,unit)}));
+   const when=windowText(row,roomMinutes(st,c));
+   show(row.name,row.ask+'\n'+(when?when[0].toUpperCase()+when.slice(1)+'. ':'')+'Currently: '+(row.current||'Called in the ring')+'.\n'+v.log.slice(-2).map(x=>x.who+': '+x.text).join('\n'),pageChoices(rows,o=>act(o.id,true),()=>roomScreen(0,'objectives')));return;
   }
-  show(v.title,body+'\n'+roomReview(v),[
+  const blocked=finishBlocked(v,st);
+  show(v.title,body+'\n'+roomReview(v,st)+(blocked?'\nThe running order cannot be agreed yet: resolve the objectives named in the warning.':''),[
    ...(v.finishes?.length?[a('finish','Choose finishing route',()=>roomScreen(0,'finish'))]:[]),
    ...(v.targetChoices?.length?[a('target','Choose the body part',()=>roomScreen(0,'target'))]:[]),
+   ...(v.fallChoices?.length?[a('falls','Sequence of falls',()=>roomScreen(0,'falls'))]:[]),
    a('objectives',st.structurePlanning?'Edit dramatic objectives':'Edit called spots',()=>roomScreen(0,'objectives')),
-   a('agree','Agree finish and running order',()=>act('board_ok')),
+   ...(blocked?[]:[a('agree','Agree finish and running order',()=>act('board_ok'))]),
    a('history','Review conversation',()=>roomScreen(0,'history','',null,returnHere))
   ],{portrait:st.w});return;
  }
- const text=v.stage==='review'?body+'\n'+roomReview(v):body;
+ const text=v.stage==='review'?body+'\n'+roomReview(v,st):body;
  const rows=v.options||[],pages=Math.max(1,Math.ceil(rows.length/3)),i=Math.max(0,Math.min(page,pages-1));
  const choices=rows.slice(i*3,i*3+3).map(o=>a(o.id,fmt(o),()=>act(o.id),hint(o)));
  if(pages>1)choices.push(a('next','More responses — page '+((i+1)%pages+1),()=>roomScreen((i+1)%pages)));
