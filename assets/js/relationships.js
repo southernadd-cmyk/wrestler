@@ -686,7 +686,8 @@
   const ids=s.roster.map(w=>w.id).filter(bpId).sort();
   for(const a of ids){
    const comparisons=ids.filter(b=>b!==a).map(b=>bpFairness(s,a,b)).filter(Boolean);
-   const candidates=comparisons.filter(c=>c.opportunity).sort((x,y)=>(y.bFeatured-y.aFeatured)-(x.bFeatured-x.aFeatured)||(x.b<y.b?-1:1));
+   const currentGap=c=>{const x=bpOwn(snapshot.rows,a),y=bpOwn(snapshot.rows,c.b);return !!(x?.available&&y?.available&&x.rank<2&&y.rank>=2);};
+   const candidates=comparisons.filter(c=>c.opportunity&&currentGap(c)).sort((x,y)=>(y.bFeatured-y.aFeatured)-(x.bFeatured-x.aFeatured)||(x.b<y.b?-1:1));
    // At most one peer-directed grievance per actor every three weeks.
    if(candidates.length&&snapshot.at-(bpOwn(st.fairLast,a)??-99)>=3){
     const c=candidates[0],x=s.roster.find(w=>w.id===a),y=s.roster.find(w=>w.id===c.b);
@@ -698,7 +699,10 @@
    }
    // A fairer recent run reduces envy, without undoing unrelated hurt or betrayal.
    for(const c of comparisons){
-    if(c.weeks<3||c.opportunity||c.aFeatured<c.bFeatured)continue;
+    const x=bpOwn(snapshot.rows,a),y=bpOwn(snapshot.rows,c.b);
+    const fairNow=x?.available&&y?.available&&x.rank>=2;
+    const fairRun=!c.opportunity&&c.aFeatured>=c.bFeatured&&x?.available&&y?.available;
+    if(c.weeks<3||(!fairNow&&!fairRun))continue;
     const r=bpRead(s,a,c.b),key=bpKey(a,c.b);
     if(r.jealousy>0&&bpOwn(st.relations,key)){
      r.jealousy=Math.max(0,r.jealousy-2);st.relations[key]=bpNormalise(r);
