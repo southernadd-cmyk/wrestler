@@ -34,6 +34,10 @@ function run(outcome,extras={}){
   assert.equal(row.promotions[c.pid].matches,1);
   assert.equal(row.formats.singles.matches,1);
   assert.equal(row.bestMatch.opponents[0],side==='w'?c.rid:c.wid);
+  const milestones=G.careerMilestones(s,id);
+  assert.equal(milestones.filter(x=>x.kind==='first-bout').length,1);
+  assert.equal(milestones.find(x=>x.kind==='first-bout').debut,false);
+  assert.equal(milestones.filter(x=>x.kind==='first-win').length,actual.winner===side?1:0);
  }
  const state=JSON.stringify(s);
  const replay=G.applyResult(c,f);
@@ -107,6 +111,7 @@ console.log('PASS CH1: actual outcomes, circuit records, rolling history, transf
  assert.equal(line.reigns.at(-2).end,G.abs());assert.equal(line.reigns.at(-2).endedBy,'match');
  assert.equal(line.reigns.at(-1).holder,'rex');assert.equal(line.reigns.at(-1).wonBy,'match');
  assert.ok(G.wrestlerReigns(s,'rex').some(x=>x.pid===pid&&x.div===div));
+ assert.ok(G.careerMilestones(s,'rex').some(e=>e.kind==='first-title-win'&&e.pid===pid&&e.div===div));
  const once=JSON.stringify(s.titleHistory);G.applyResult(match,finish());
  assert.equal(JSON.stringify(s.titleHistory),once);
  s.territory.titleLog=[];G.save();G.load();
@@ -118,6 +123,29 @@ console.log('PASS CH1: actual outcomes, circuit records, rolling history, transf
  assert.equal(JSON.stringify(G.S.titleHistory),migrated);
 }
 console.log('PASS CH2: title changes, actual defence wins, retention, durable lineage and migration');
+
+// Direct ledger receipts exercise rating thresholds and a real gap in work.
+// Existing career counters are not silently treated as known historical dates.
+{
+ const s=fresh(),id='rex',pid='crown';
+ const bout=(key,stars)=>G.recordCareerBout(s,{id:key,week:G.abs(),pid,a:[id],b:['silas'],winner:'a',stars});
+ assert.ok(bout('ch3-a',4.5));
+ assert.equal(bout('ch3-a',4.5),false);
+ assert.ok(bout('ch3-b',5));
+ assert.equal(G.careerMilestones(s,id).filter(e=>e.kind==='rating').length,3);
+ s.week+=9;assert.ok(bout('ch3-c',3));
+ const milestones=G.careerMilestones(s,id);
+ assert.equal(milestones.find(e=>e.kind==='return').absence,8);
+ assert.equal(milestones.filter(e=>e.kind==='first-win').length,1);
+ const snapshot=JSON.stringify(s.careerMilestones);
+ G.save();G.load();assert.equal(JSON.stringify(G.S.careerMilestones),snapshot);
+ const legacy=JSON.parse(JSON.stringify(G.S));delete legacy.careerMilestones;G.S=legacy;
+ const old=G.careerMilestones(G.S,id);
+ assert.ok(old.some(e=>e.kind==='first-bout'&&e.week===1));
+ assert.ok(old.some(e=>e.kind==='previous-best'&&e.stars===5));
+ assert.ok(!old.some(e=>e.kind==='first-win'||e.kind==='return'),'unknown dates are not reconstructed');
+}
+console.log('PASS CH3: evidence-backed milestones, rating thresholds, hiatuses and migration');
 
 // An explicitly announced two-out-of-three-falls programme payoff is signed
 // once, retains its stipulation across future bookings and adds five minutes.
