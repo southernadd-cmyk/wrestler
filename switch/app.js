@@ -364,7 +364,17 @@ function appearance(returnTo,fresh=true){
  screen('Appearance','Choose the appearance that is easiest to read. Use Hub / default inherits available settings on this site, or the Office defaults. Local overrides apply only to Switch Edition.',fields.map(([key,label])=>a(key,label+': '+visualLabel(key),()=>{cycleVisual(key);appearance(returnTo,false);})).concat(back(returnTo)),{fresh,announce:fresh});
  refreshSettings=()=>appearance(returnTo,false);
 }
+// Reset progress (§7): the item arms first and erases only on a second, deliberate select. Any
+// other choice, or leaving Settings, disarms it. Only the Switch Edition career is erased.
+let resetArm=false;
+function resetProgress(){
+ active=null;persistMatch();planning=null;planLoadToken++;persistPlanning();
+ G.wipe();window.OfficeRingfax?.reset?.();
+ screen('Progress reset','Your Switch Edition career has been erased. Your settings and the regular game are unchanged. Start a new career from the main menu.',[a('menu','Main menu',()=>mainMenu())]);
+}
 function settings(returnTo,fresh=true,restoreId=null){
+ const armed=resetArm;resetArm=false;
+ if(armed)V.speak('Reset progress is armed. Choose it again to erase your Switch Edition career. Any other choice cancels.');
  screen('Settings',window.NarbePlatform.settings.hasHubParent()?'Access settings are shared with Benny’s Hub.':'Access settings are saved in this browser on this site. Settings from a Hub on another site cannot be copied automatically.',[
  a('tts','Text to Speech: '+(V.getSettings().ttsEnabled?'On':'Off'),()=>{V.toggleTTS();settings(returnTo,false);}),
  a('voice','Voice: '+V.getVoiceDisplayName(V.getCurrentVoice()),()=>{V.cycleVoice();settings(returnTo,false);}),
@@ -373,6 +383,7 @@ function settings(returnTo,fresh=true,restoreId=null){
  a('appearance','Appearance',()=>appearance(()=>settings(returnTo,true,'appearance'))),
  a('auto','Auto Scan: '+(M.getSettings().autoScan?'On — One Switch':'Off — Two Switches'),()=>{if(M.getSettings().autoScan)confirm('Use two switches?','You need Space to move the highlight and Enter to select. Cancel if you only use one switch.','Use two switches',()=>{M.setAutoScan(false);settings(returnTo,true,'auto');},()=>settings(returnTo,true,'auto'));else{M.setAutoScan(true);settings(returnTo,false);}}),
  a('speed','Scan Speed: '+M.getScanInterval()/1000+' seconds',()=>{M.cycleScanSpeed();settings(returnTo,false);}),
+ ...(G.hasSave()?[a('reset','Reset progress'+(armed?': armed — choose again to erase':''),()=>{if(armed){resetProgress();return;}resetArm=true;settings(returnTo,false,'reset');},armed?'This erases your Switch Edition career. Any other choice cancels.':'Choose once to arm, then again to erase your Switch Edition career. Settings and the regular game are kept.')]:[]),
  back(returnTo)],{fresh,announce:fresh,restoreId});
  refreshSettings=()=>settings(returnTo,false);
 }
