@@ -279,6 +279,24 @@ console.log('PASS CH6: retirement, evidenced distinction, defence wins, idempote
 }
 console.log('PASS CH7: scoped records, tied holders, minimum samples, title evidence and retirement');
 
+// CH8: Ringfax and match context use only durable career evidence.
+{
+ const s=fresh(),pid='crown',id='rex',opp='silas';
+ for(let i=0;i<10;i++)assert.ok(G.recordCareerBout(s,{id:'history-'+i,week:G.abs(),pid,a:[id],b:[opp],winner:'a',stars:4}));
+ const before=JSON.stringify(s),facts=G.careerCommentary(s,id,opp,pid);
+ assert.ok(facts.some(x=>x.includes('10 times')));
+ assert.ok(facts.some(x=>x.includes('10 recorded wins')));
+ assert.equal(JSON.stringify(s),before,'commentary snapshot is read-only');
+ const rf=root.OfficeRingfax,pages=rf.build(s);
+ for(const n of [510,511,512]){
+  assert.ok(pages[n]);assert.ok(pages[n].subpages.every(rows=>rows.length<=17));
+ }
+ assert.ok(pages[100].lines.some(l=>l.text.includes('512 RECORD BOOK')));
+ assert.ok(pages[512].lines.some(l=>l.text.includes('Most recorded wins')));
+ assert.equal(JSON.stringify(s),before,'reading career history is read-only');
+}
+console.log('PASS CH8: career commentary snapshot and historical Ringfax pages');
+
 // An explicitly announced two-out-of-three-falls programme payoff is signed
 // once, retains its stipulation across future bookings and adds five minutes.
 {
