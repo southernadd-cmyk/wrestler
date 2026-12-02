@@ -250,7 +250,8 @@
   const c=(s.tagBookings?.fixtures||[]).find(c=>c.id===id&&c.status==='signed');if(!c)return null;
   const members=c.aMembers.map(m=>G.W(m)).filter(Boolean),base=G.defaultPlan(members);
   return {fixture:c,members,base,freeLeash:base.leash==='free',winning:!!D.FINISHES[c.finish]?.win,
-   games:Object.keys(D.PLANS),styles:TAG_STYLES.slice(),current:c.plan||null,corners:cornerOptions(s,c),rival:rivalPlan(s,c)};
+   games:Object.keys(D.PLANS),styles:TAG_STYLES.slice(),current:c.plan||null,corners:cornerOptions(s,c),rival:rivalPlan(s,c),
+   entrances:root.OfficeRoom?.daftFor?members.map(w=>({id:w.id,pitch:root.OfficeRoom.daftFor({seed:c.seed},w).pitch})):[]};
  }
  function objections(s,c,choice){
   const out=[],ws=Object.fromEntries(c.aMembers.map(m=>[m,G.W(m)]));
@@ -283,6 +284,7 @@
    finisher:c.aMembers.includes(choice.finisher)?choice.finisher:null,
    corner:P.corners.some(x=>x.id===choice.corner&&!x.refuse)?choice.corner:null,
    speaker:c.aMembers.includes(choice.speaker)?choice.speaker:null,
+   entranceIdea:choice.entranceIdea===true&&P.entrances.length>0,
    turn:root.OfficeTagAfter&&c.aMembers.includes(choice.turn)?choice.turn:null};
   const against=objections(s,c,pick);
   if(against.length&&!insist)return {objections:against,plan:pick};
@@ -313,7 +315,12 @@
   const teams=[['a','aMembers'],['b','bMembers']].map(([key,members])=>({id:c[key],name:c[key+'Name'],
    members:order(c[members],key==='a'?c.plan?.starter:rival.starter).map(prepared),chemistry:root.OfficeTagTeams?.rel?.(team(s,c[key]))?.chemistry??null,
    refusing:root.OfficeTagGrievances?.refusing?.(s,c[key])||null}));
-  const engine=E.create({cid:c.id,seed:c.seed,p:copy(s.promoters.find(p=>p.id===c.pid)),teams,finish:c.finish,minutes:c.minutes,slot:c.slot,
+  // The agreed idea belongs to the legal starter, so the partner accompanies
+  // them without borrowing their vehicle, costume or other personal prop.
+  const room=root.OfficeRoom,entrant=teams[0].members[0];
+  const stunt=c.plan?.entranceIdea&&room?.entranceStuntOutcome?room.entranceStuntOutcome(c.seed,entrant,'w'):null;
+  const sheet=stunt?{flags:{entranceStunt:stunt},entrance:[stunt.line],fx:{crowd:stunt.ok?4:-3}}:null;
+  const engine=E.create({cid:c.id,seed:c.seed,p:copy(s.promoters.find(p=>p.id===c.pid)),teams,finish:c.finish,minutes:c.minutes,slot:c.slot,...(sheet?{sheet}:{}),
    // The same unagreed plan as a singles match: the starter's style, a free leash only if both partners have earned it.
    identity:copy(s.identity),plan:c.plan?{game:c.plan.game,leash:c.plan.leash,talk:c.plan.talk}:G.defaultPlan(teams[0].members),
    tagPlan:c.plan?{tags:c.plan.tags,finisher:c.plan.finisher,overruled:c.plan.overruled||[]}:null,
