@@ -2,9 +2,9 @@
 // Observational BP baseline for full careers, using the established world soak.
 // Its match outcomes are sampled, not complete engine bouts.
 const {play}=require('../tests/_world.cjs');
-function run(seed,weeks){
+function run(seed,weeks,sourceTransform=null){
  let root,observations=0,pairWeeks=0,alliedPairWeeks=0,rivalPairWeeks=0,peakPairs=0,peakPending=0;
- const seen=new Map(),capture=m=>{if(m?.kind==='decision'&&m.dtype)seen.set(m.id,{type:m.dtype,answer:m.answer});};
+ const seen=new Map(),capture=m=>{if(m?.kind==='decision'&&m.dtype)seen.set(m.id,{type:m.dtype,answer:m.answer,mediatorOffered:m.options?.some(o=>String(o.id).startsWith('mediate:'))||false});};
  function observe(){
   const s=root.OfficeGame.S;if(!s)return;
   for(const m of s.inbox)capture(m);
@@ -20,14 +20,16 @@ function run(seed,weeks){
   root=x;const G=x.OfficeGame,end=G.endWeek,answer=G.answer;
   G.endWeek=function(...args){const out=end.apply(this,args);observe();return out;};
   G.answer=function(...args){const m=G.S.inbox.find(x=>x.id===args[0]);capture(m);const out=answer.apply(this,args);capture(m);return out;};
- });
- const decisions={},answered={};for(const m of seen.values()){
+ },null,sourceTransform);
+ const decisions={},answered={};let mediatorOffered=0,mediatorSelected=0;for(const m of seen.values()){
   decisions[m.type]=(decisions[m.type]||0)+1;
   if(m.answer)answered[m.type]=(answered[m.type]||0)+1;
+  if(m.mediatorOffered)mediatorOffered++;
+  if(String(m.answer||'').startsWith('mediate:'))mediatorSelected++;
  }
  return {seed,requestedWeeks:weeks,weeks:r.stats.weeks,matches:r.stats.matches,
   observationsIncludingReloadWeek:observations,pairWeeks,alliedPairWeeks,rivalPairWeeks,peakPairs,peakPending,
-  decisions,answered,problems:r.problems,systemErrors:root.OfficeGame.S.systemErrors||[]};
+  decisions,answered,mediatorOffered,mediatorSelected,problems:r.problems,systemErrors:root.OfficeGame.S.systemErrors||[]};
 }
 if(require.main===module){
  const weeks=Number(process.argv[2]||48),seeds=(process.argv[3]||'13,27,41,91').split(',').map(Number);
