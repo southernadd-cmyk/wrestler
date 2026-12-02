@@ -32,7 +32,22 @@ G.fresh();G.S.cash=99999;
 assert.equal(G.sign('lyra')??null,null);
 const peer=G.S.free.find(w=>w.id!=='lyra'&&(w.ego||0)<65);assert.ok(peer);assert.equal(G.sign(peer.id)??null,null);
 G.S.inbox=[];B.shift('lyra',peer.id,-60,'test','A real disagreement','bp2:grudge');G.S.bonds.lastScene=-99;
-G.endWeek();const m=G.S.inbox.find(x=>x.dtype==='bond_grudge');assert.ok(m);
-const expected=P.complaint(G.S,G.W(m.args[0]),G.W(m.args[1]),G.abs());
-assert.ok(expected&&m.body[0]===expected.text);assert.equal(m.options.map(x=>x.id).join(','),'sit,bonus,leave');
+// Capture at publication, before outer weekly wrappers can change ambition
+// satisfaction, loyalty or fatigue. The delivered dialogue is a historical
+// snapshot, not a live query on the final state of the new week.
+const publish=G.msg,observed=[];
+G.msg=function(message){
+ if(message.dtype==='bond_grudge'){
+  const [from,to]=message.args;
+  const expected=P.complaint(G.S,G.W(from),G.W(to),G.abs());
+  observed.push({actual:message.body[0],expected:expected?.text});
+ }
+ return publish.apply(this,arguments);
+};
+try{G.endWeek();}finally{G.msg=publish;}
+const m=G.S.inbox.find(x=>x.dtype==='bond_grudge');assert.ok(m);
+assert.equal(observed.length,1,'one grievance published');
+assert.ok(observed[0].expected,'political dialogue was eligible at publication');
+assert.equal(observed[0].actual,observed[0].expected,'dialogue uses the state at publication');
+assert.equal(m.body[0],observed[0].actual,'published dialogue persists unchanged');assert.equal(m.options.map(x=>x.id).join(','),'sit,bonus,leave');
 console.log('PASS BP2: contextual dispositions, personality differences, evidence, independent deterministic selection, existing grievance integration');
