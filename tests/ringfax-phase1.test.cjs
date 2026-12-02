@@ -236,6 +236,47 @@ assert.ok(h,'the fixture must be a genuinely settled career result');
  assert.deepEqual(R.voices(dirty,8),R.voices(dirty,8),'event-based copy remains deterministic');
 }
 
+// RF5: publication and replies are career records, not render-time invention.
+{
+ const sample=JSON.parse(JSON.stringify(s));
+ const empty=R.build(sample)[502];
+ assert.ok(empty.lines.some(l=>l.text.includes('No published correspondence')));
+ const before=JSON.stringify(sample);
+ R.build(sample);
+ assert.equal(JSON.stringify(sample),before);
+ R.advanceFans(sample);
+ const first=sample.ringfaxFans.threads[0];
+ assert.ok(first&&first.sourceId==='player:'+h.cid);
+ assert.equal(first.comments.length,2);
+ assert.ok(first.comments.every(f=>f.replyToId===null&&f.sourceId===first.sourceId));
+ const published=JSON.stringify(sample);
+ R.advanceFans(sample);
+ assert.equal(JSON.stringify(sample),published,'no duplicate weekly correspondence');
+ const restored=JSON.parse(published);
+ R.prepareFans(restored);
+ restored.week++;
+ restored.history=[];
+ R.advanceFans(restored);
+ const continued=restored.ringfaxFans.threads.find(t=>t.id===first.id);
+ assert.equal(continued.comments.length,3,'a later edition replies even without a new player bout');
+ const reply=continued.comments[2];
+ assert.ok(continued.comments.slice(0,2).some(f=>f.id===reply.replyToId&&f.name!==reply.name));
+ assert.equal(reply.sourceId,first.sourceId);
+ assert.equal(reply.week,first.week+1);
+ const page=R.build(restored)[502];
+ assert.ok(page.lines.some(l=>l.text.includes('REPLY')));
+ assert.ok(page.subpages.every(rows=>rows.length<=17));
+ assert.ok(R.build(restored)[100].lines.some(l=>l.text.includes('502 THE ARGUMENT')));
+ R.press('go',500,restored);
+ R.key('F3',restored);
+ assert.equal(R.screen(restored).page,502,'fan Fastext and keyboard lead to arguments');
+ assert.ok(R.screen(restored).rows.every(l=>l.text.length===40));
+ const final=JSON.stringify(restored);
+ R.advanceFans(restored);R.build(restored);
+ assert.equal(JSON.stringify(restored),final);
+ R.press('go',100,s);
+}
+
 const prior=JSON.stringify(s),postSeed=s.seed;
 const expected=JSON.stringify(R.voices(h,3));
 assert.equal(JSON.stringify(R.voices(h,3)),expected,'fan voices are deterministic');
