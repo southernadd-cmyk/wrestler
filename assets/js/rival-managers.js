@@ -265,7 +265,8 @@
   const w=s.worldV4;
   const sore=Object.values(a.grudge||{}).some(n=>n>=2);
   if(week-a.lastBid<(sore?BID_GAP-2:BID_GAP)||s.inbox.some(m=>m.dtype==='agent_bid'&&!m.answer))return;
-  const roster=s.roster.filter(x=>(x.heat||0)>=45&&((x.loyal||50)<50||(ambition(s,x.id)?.sat??50)<35));
+  const interest=id=>root.OfficeBackstagePolitics?.retentionInterest(s,id,week)===true;
+  const roster=s.roster.filter(x=>(x.heat||0)>=45&&!s.inbox.some(m=>m.dtype==='bond_retention'&&!m.answer&&m.args?.[0]===x.id)&&((x.loyal??50)<50||(ambition(s,x.id)?.sat??50)<35||interest(x.id)));
   for(const wr of roster.sort((x,y)=>(x.loyal||50)-(y.loyal||50)||x.id.localeCompare(y.id))){
    // A manager with a grudge against you comes for your wrestlers whatever their usual appetite.
    const team=t.teams.filter(x=>w.agencies[x.id]&&(profile(x.id).poach>=.4||(a.grudge?.[x.id]||0)>=2)&&V4.canAfford(s,x.id,wr.id))
@@ -274,7 +275,7 @@
    if(!team)continue;
    const fee=Math.round((wr.fee||1000)*(.7+profile(team.id).poach*.4)/10)*10;
    a.lastBid=week;
-   const wants=(ambition(s,wr.id)?.sat??50)<35||(wr.loyal||50)<45;
+   const wants=(ambition(s,wr.id)?.sat??50)<35||(wr.loyal??50)<45||interest(wr.id);
    G.msg?.({from:`${team.manager}, ${team.name}`,subject:`An offer for ${wr.short}`,kind:'decision',dtype:'agent_bid',args:[wr.id,team.id,fee],
     body:[`“I’ll be straight with you. I want ${wr.name}, and I’ll pay ${G.money(fee)} to make it happen today.”`,
      `Road agent: ${wants?`${wr.short} has been listening. I would not count on them staying happy if you say no.`:`${wr.short} hasn’t asked to go. Saying no might even help.`}`],
@@ -302,7 +303,7 @@
   if(!m.options.some(o=>o.id===opt))return 'Choose one of the available responses.';
   if(opt==='bonus'&&s.cash<BONUS)return `Not enough cash for the ${G.money(BONUS)} bonus. Choose another response.`;
   const [wid,teamId,fee]=m.args,wr=G.W(wid),team=s.territory.teams.find(x=>x.id===teamId);let text;
-  const wants=wr&&((ambition(s,wid)?.sat??50)<35||(wr.loyal||50)<45);
+  const wants=wr&&((ambition(s,wid)?.sat??50)<35||(wr.loyal??50)<45||root.OfficeBackstagePolitics?.retentionInterest(s,wid)===true);
   if(!wr||!team)text='The offer has lapsed.';
   else if(opt==='bonus'){s.cash-=BONUS;wr.loyal=G.clamp((wr.loyal||50)+20);wr.morale=G.clamp((wr.morale||50)+5);const e=ambition(s,wid);if(e)e.sat=clamp(e.sat+5);
    text=`${wr.short} takes the ${G.money(BONUS)} and stays. ${team.manager} has moved on, for now. Loyalty +20.`;}

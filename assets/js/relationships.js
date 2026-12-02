@@ -160,6 +160,7 @@
   bpDisputeStore(s,now);
   bpGossipWeek(s,now);
   boilOver(now);
+  bpRetentionWeek(s,now);
   if(now-b.lastScene>=2){const sc=scene();if(sc){G.msg?.(sc);b.lastScene=now;}}
  }
  // BP8: pair-scoped dispute lifecycle; migrate legacy actor-keyed records.
@@ -238,6 +239,8 @@
  function scene(){
   const s=G.S,b=state(),roster=s.roster,now=week();
   const pending=new Set(s.inbox.filter(m=>String(m.dtype).startsWith('bond_')&&!m.answer).map(m=>m.dtype));
+  // A sustained retention concern takes priority over a new social scene.
+  const retention=bpRetentionOffer(s,now);if(retention)return retention;
   // 1. A grudge between stablemates: settle it now, or it festers.
   const candidate=bpDisputeCandidate(s,now);
   if(candidate){
@@ -310,7 +313,12 @@
   if(m.answer)return null;
   if(!m.options.some(o=>o.id===opt))return 'Choose one of the available responses.';
   const [aid,bid]=m.args,a=G.W(aid)||G.F(aid),c=G.W(bid)||G.F(bid)||s.free.find(x=>x.id===bid),b=state();let text='';
-  if(m.dtype==='bond_mentor'){
+  if(m.dtype==='bond_retention'){
+   const result=bpRetentionAnswer(s,m,opt,week());
+   if(result.error)return result.error;
+   text=result.text;
+  }
+  else if(m.dtype==='bond_mentor'){
    const at=(m.season-1)*16+m.week;
    if(opt==='accept'){
     const accepted=bpAcceptMentor(s,aid,bid,week(),at);
@@ -937,8 +945,99 @@
   return (bpOwn(s?.bonds?.pairs,pairKey(receiver,actor))?.score||0)<=-35;
  }
 
+ // BP11: sustained dissatisfaction following an actual escalated dispute.
+ // The existing bid and ownership systems remain authoritative.
+ function bpRetentionConcern(s,id,at){
+  const w=s?.roster?.find(x=>x.id===id);
+  if(!w||!Number.isFinite(w.loyal)||!Number.isFinite(w.morale)||w.loyal>45||w.morale>50)return null;
+  const candidates=Object.entries(s.bonds?.grudges||{}).filter(([key,g])=>g?.outcome==='escalated'&&Number.isInteger(g.closed)&&at>=g.closed&&at-g.closed<=6&&[g.origin,g.against].includes(id))
+   .map(([key,g])=>({key,g,peer:g.origin===id?g.against:g.origin,score:bpOwn(s.bonds?.pairs,key)?.score||0}))
+   .filter(c=>c.score<=-35&&s.roster.some(x=>x.id===c.peer));
+  candidates.sort((a,b)=>b.g.closed-a.g.closed||a.score-b.score||(a.key<b.key?-1:1));
+  const c=candidates[0];return c?{id,peer:c.peer,episode:c.key+':'+c.g.opened}:null;
+ }
+ function bpRetentionBlocked(s,id){
+  return (s.inbox||[]).some(m=>!m.answer&&['unhappy','poach','agent_bid','amb_ask','raise'].includes(m.dtype)&&m.args?.[0]===id);
+ }
+ function bpRetentionHear(s,a,b){
+  const x=s.roster.find(w=>w.id===a),y=s.roster.find(w=>w.id===b);
+  if(!x||!y)return false;
+  return (x.pro??0)>=72&&(y.pro??0)>=72||!!bpMediator(s,a,b);
+ }
+ function bpRetentionInterest(s,id,at=bpWeek(s)){
+  if(s?.backstagePolitics?.version!==BP_VERSION)return false;
+  const r=bpOwn(s.backstagePolitics.retention,id);
+  return !!(r?.status==='listening'&&Number.isInteger(r.until)&&at<r.until&&bpRetentionConcern(s,id,at)?.episode===r.episode);
+ }
+ function bpRetentionWeek(s,at){
+  const st=s?.backstagePolitics;
+  if(st?.version!==BP_VERSION)return;
+  if(!bpObject(st.retention))st.retention={};
+  const roster=new Set(s.roster.map(w=>w.id));
+  for(const [id,r] of Object.entries(st.retention)){
+   if(!roster.has(id)){
+    for(const m of s.inbox||[])if(m.dtype==='bond_retention'&&!m.answer&&m.args?.[0]===id){m.answer='expired';m.read=true;m.outcome='The wrestler has left the stable.';}
+    delete st.retention[id];continue;
+   }
+   const c=bpRetentionConcern(s,id,at);
+   if(r.status==='asked'&&(!c||c.episode!==r.episode||at>=r.until)){
+    for(const m of s.inbox||[])if(m.dtype==='bond_retention'&&!m.answer&&m.args?.[0]===id&&m.retentionAt===r.asked){m.answer='expired';m.read=true;m.outcome=c?'The request expired. They may now listen to outside offers.':'The immediate reason for leaving has eased.';}
+    r.status=c&&c.episode===r.episode?'listening':'closed';r.until=at+4;
+   }
+   if(r.status==='listening'&&(!c||c.episode!==r.episode||at>=r.until))r.status='closed';
+  }
+  for(const id of [...roster].sort()){
+   const c=bpRetentionConcern(s,id,at),old=bpOwn(st.retention,id);
+   if(!c){if(old?.status==='watching')delete st.retention[id];continue;}
+   if(old?.episode===c.episode){
+    if(old.status==='watching'&&old.last!==at){old.weeks=old.last===at-1?old.weeks+1:1;old.last=at;}
+    continue;
+   }
+   if(old?.status==='asked')continue;
+   st.retention[id]={episode:c.episode,peer:c.peer,weeks:1,last:at,status:'watching'};
+  }
+ }
+ function bpRetentionOffer(s,at){
+  const st=s?.backstagePolitics;
+  if(st?.version!==BP_VERSION||!bpObject(st.retention)||at-(st.lastRetention??-99)<4||
+   (s.inbox||[]).some(m=>m.dtype==='bond_retention'&&!m.answer))return null;
+  const choice=s.roster.filter(w=>{
+   const r=bpOwn(st.retention,w.id);
+   return r?.status==='watching'&&r.weeks>=2&&bpRetentionConcern(s,w.id,at)?.episode===r.episode&&!bpRetentionBlocked(s,w.id);
+  }).sort((a,b)=>a.loyal-b.loyal||a.morale-b.morale||(a.id<b.id?-1:1))[0];
+  if(!choice)return null;
+  const r=st.retention[choice.id],peer=s.roster.find(w=>w.id===r.peer);
+  r.status='asked';r.asked=at;r.until=at+3;st.lastRetention=at;
+  return {from:choice.name,subject:choice.short+' is considering leaving',kind:'decision',dtype:'bond_retention',args:[choice.id,peer.id],retentionAt:at,
+   body:['“After what happened with '+peer.short+', I’m not sure I want to stay here. I need this dealt with, or I’ll start listening to offers.”',
+    'Dennis: this is about the real disagreement that escalated recently, not dressing-room gossip. They have been unhappy for at least two weekly reviews. There is no confirmed outside offer in this letter.'],
+   options:[...(bpRetentionHear(s,choice.id,peer.id)?[{id:'hear',label:'Arrange a private reconciliation',hint:'A genuine attempt to settle the grievance. No fee or new booking promise.'}]:[]),
+    {id:'release',label:'Agree to let them leave',hint:'Immediate mutual release; no transfer fee. Existing booking cancellation rules apply.'},
+    {id:'refuse',label:'Keep the contract as it stands',hint:'Loyalty −6. They may be more receptive to rival bids.'}]};
+ }
+ function bpRetentionAnswer(s,m,opt,at){
+  const [id,peer]=m.args,st=s?.backstagePolitics,r=bpOwn(st?.retention,id),w=s.roster.find(x=>x.id===id);
+  const c=bpRetentionConcern(s,id,at);
+  if(!w||r?.status!=='asked'||r.asked!==m.retentionAt||r.peer!==peer||c?.episode!==r.episode||at>=r.until){
+   if(r?.status==='asked'&&r.asked===m.retentionAt)r.status='closed';
+   return {text:'The request is no longer active. No contract change has been made.'};
+  }
+  if(opt==='hear'){
+   if(!bpRetentionHear(s,id,peer))return {error:'A reconciliation is no longer suitable. Choose another response.'};
+   const mediator=bpMediator(s,id,peer);
+   shift(id,peer,20,'cleared','Held a private reconciliation after the retention request.','retention:'+m.id);
+   w.loyal=G.clamp(w.loyal+4);r.status='closed';
+   return {text:(mediator?mediator.name:'Dennis')+' heard both sides. '+w.short+' agrees to stay for now. No new promise or payment was made.'};
+  }
+  if(opt==='release'){
+   r.status='closed';G.leave(w,0);
+   return {text:w.short+' has left by mutual agreement and is now a free agent. No transfer fee was paid.'};
+  }
+  w.loyal=G.clamp(w.loyal-6);r.status='listening';r.until=at+4;
+  return {text:w.short+' stays under the existing contract for now, but is open to rival offers. Loyalty −6.'};
+ }
  // Directional data is collected only for recognised, sourced events.
- root.OfficeBackstagePolitics=Object.freeze({VERSION:BP_VERSION,AXES:BP_AXES,key:bpKey,read:bpRead,migrate:bpMigrate,planningAdvice:bpPlanningAdvice,disposition:bpDisposition,complaint:bpComplaint,circles:bpCircles,circleAdvice:bpCircleAdvice,influence:bpInfluence,mediator:bpMediator,mentors:bpActiveMentors,mentorTraining:bpMentorTraining,pruneMentors:bpPruneMentors,fairness:bpFairness,fairAdvice:bpFairAdvice,gossipKnown:bpGossipKnown,disputes:bpDisputes,disputeExchange:bpDisputeExchange,travelApart:bpTravelApart,workingRelationship:bpWorkingRelationship,tagTurnCaution:bpTagTurnCaution});
+ root.OfficeBackstagePolitics=Object.freeze({VERSION:BP_VERSION,AXES:BP_AXES,key:bpKey,read:bpRead,migrate:bpMigrate,planningAdvice:bpPlanningAdvice,disposition:bpDisposition,complaint:bpComplaint,circles:bpCircles,circleAdvice:bpCircleAdvice,influence:bpInfluence,mediator:bpMediator,mentors:bpActiveMentors,mentorTraining:bpMentorTraining,pruneMentors:bpPruneMentors,fairness:bpFairness,fairAdvice:bpFairAdvice,gossipKnown:bpGossipKnown,disputes:bpDisputes,disputeExchange:bpDisputeExchange,travelApart:bpTravelApart,workingRelationship:bpWorkingRelationship,tagTurnCaution:bpTagTurnCaution,retentionInterest:bpRetentionInterest});
 
  root.OfficeBonds={state,get,score,label,shift,list,pairKey};
 })(typeof window!=='undefined'?window:globalThis);
