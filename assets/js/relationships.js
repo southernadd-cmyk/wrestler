@@ -204,7 +204,10 @@
   const fair=!!(current&&(current.opportunity||current.workload||current.payConcern));
   const hurt=r.trust<=45&&r.resentment>=16;
   const envy=fair&&r.jealousy>=12&&r.resentment>=6;
-  return (hurt||envy)&&p.history?.some(h=>h.d<0&&now-h.week<=6&&now>=h.week);
+  const recent=(p.history||[]).filter(h=>h.d<0&&now-h.week<=6&&now>=h.week);
+  const events=r.evidence.filter(e=>String(e).endsWith(':corner-failed')||String(e).endsWith(':mouth-credit'));
+  const repeated=(r.resentment>=10||r.jealousy>=10&&r.resentment>=8)&&events.length>=2&&recent.some(h=>['corner_failed','credit_conflict'].includes(h.kind));
+  return (hurt||envy||repeated)&&recent.length>0;
  }
  function bpDisputeCandidate(s,now){
   const bonds=state(s),rows=bpDisputeStore(s,now),roster=s.roster.slice().sort((a,b)=>a.id<b.id?-1:1),choices=[];
@@ -479,6 +482,8 @@
    case 'calmed':case 'cooled':return forward({resentment:-5});
    case 'row':return both({resentment:4,affinity:-2});
    case 'support':return forward({trust:4,respect:3,affinity:2});
+   case 'corner_failed':return forward({trust:-5,resentment:5});
+   case 'credit_conflict':return forward({jealousy:5,resentment:4});
    case 'mouthpiece':return forward({trust:d>=8?4:2,respect:d>=8?3:0,affinity:2});
    case 'team':return both({affinity:3});
    case 'loyalty':return reverse({trust:5,affinity:3});
@@ -699,13 +704,15 @@
  function bpMentorEligible(s,mentor,pupil,at){
   if(s?.backstagePolitics?.version!==BP_VERSION||!bpKey(mentor,pupil)||!Array.isArray(s.roster))return false;
   const a=s.roster.find(w=>w.id===mentor),b=s.roster.find(w=>w.id===pupil);
-  if(!a||!b||!Number.isFinite(a.age)||!Number.isFinite(b.age)||(a.age<30||a.age-b.age<5)&&!((a.matches??0)-(b.matches??0)>=15&&a.age>=b.age)||!Number.isFinite(a.psych)||!Number.isFinite(b.psych)||a.psych-b.psych<8)return false;
-  if(a.injury||b.injury||a.program||b.program||(a.fatigue??0)>=65||(b.fatigue??0)>=65)return false;
+  if(!a||!b||!Number.isFinite(a.age)||!Number.isFinite(b.age)||!Number.isFinite(a.psych)||!Number.isFinite(b.psych)||a.psych-b.psych<8)return false;
+  if(a.injury||b.injury||a.program||b.program)return false;
+  const experienced=a.age>=30&&a.age-b.age>=5||(a.matches??0)-(b.matches??0)>=15||a.psych>=65&&a.psych-b.psych>=12;
+  if(!experienced)return false;
   if(bpActiveMentors(s,at).some(m=>[m.mentor,m.pupil].some(id=>id===mentor||id===pupil)))return false;
   const r=bpRead(s,pupil,mentor),v=bpRead(s,mentor,pupil);
   if(r.evidence.length<2||v.evidence.length<2||r.affinity<8||v.affinity<8||r.trust<50||v.trust<45||r.resentment>=15||v.resentment>=15||r.jealousy>=25||v.jealousy>=25)return false;
   const d=bpDisposition(s,a,pupil)?.scores.mentorship;
-  return Number.isFinite(d)&&d>=55&&(s.ambitions?.w?.[mentor]?.kind==='mentor'||(a.pro??0)>=75);
+  return Number.isFinite(d)&&(d>=55&&(s.ambitions?.w?.[mentor]?.kind==='mentor'||(a.pro??0)>=75)||d>=48&&(a.pro??0)>=70&&r.respect>=6&&v.trust>=45);
  }
  function bpMentorOffer(s,at){
   if(s?.backstagePolitics?.version!==BP_VERSION||!Array.isArray(s.roster))return null;
@@ -718,7 +725,7 @@
    if(!bpObject(s.backstagePolitics.mentorOffers))s.backstagePolitics.mentorOffers={};
    s.backstagePolitics.mentorOffers[key]=at;
    return {from:a.name,subject:a.short+' offers to work with '+b.short,kind:'decision',dtype:'bond_mentor',args:[a.id,b.id],
-    body:['“'+b.short+' and I have talked about working on the psychology of a match. We’d both like to give it a go.”','Road agent: four weeks of light or standard psychology training for '+b.short+'. No extra fee. Rest or other training takes priority; the arrangement expires after four calendar weeks.'],
+    body:['“'+b.short+' and I have talked about working on the psychology of a match. We’d both like to give it a go.”','Road agent: four weeks of light or standard psychology training for '+b.short+'. No extra fee. Rest, fatigue, injury and other training take priority; the arrangement expires after four calendar weeks.'],
     options:[{id:'accept',label:'Agree to four weeks of mentoring',hint:'Modest extra psychology training progress when both are available.'},{id:'decline',label:'Keep their training separate',hint:'No penalty; they can continue their normal programmes.'}]};
   }
   return null;
@@ -752,10 +759,11 @@
   const rows={};
   for(const w of s.roster||[]){
    if(!bpId(w.id))continue;
-   const rank=[...(s.history||[])].filter(h=>h.season===wk.season&&h.week===wk.week&&(h.members?.w||[h.wid]).includes(w.id)).reduce((best,h)=>Math.max(best,D.SLOTS[h.slot]?.rank??0),-1);
+   const worked=(s.history||[]).filter(h=>h.season===wk.season&&h.week===wk.week&&(h.members?.w||[h.wid]).includes(w.id));
+   const rank=worked.reduce((best,h)=>Math.max(best,D.SLOTS[h.slot]?.rank??0),-1);
    const known=[w.ring,w.psych,w.heat].every(Number.isFinite);
    const amb=bpOwn(s.ambitions?.w,w.id);
-   rows[w.id]={available:rank>=0||(!w.injury&&w.program?.type!=='camp'),rank,joined:Number.isFinite(w.joined)?w.joined:null,
+   rows[w.id]={available:rank>=0||(!w.injury&&w.program?.type!=='camp'),rank,matchCount:worked.length,joined:Number.isFinite(w.joined)?w.joined:null,
     division:D.divisionOf?.(w)??null,ability:known?Math.round(w.ring*.4+w.psych*.25+w.heat*.35):null,
     wage:Number.isFinite(w.wage)?w.wage:null,ego:Number.isFinite(w.ego)?w.ego:50,
     goal:amb?.kind||null,satisfaction:Number.isFinite(amb?.sat)?amb.sat:null,promise:['push','title','stage'].includes(amb?.kind)&&Number.isFinite(amb?.promise?.by)?amb.promise.by:null};
@@ -776,9 +784,11 @@
   const wage=rows.length>=3&&Number.isFinite(x.wage)&&Number.isFinite(y.wage)&&x.wage>0&&y.wage-x.wage>=40&&y.wage>=x.wage*1.2;
   // Lower-billed talent can resent being left off ordinary cards, not just main events.
   const recognition=['push','title','stage','respect'].includes(x.goal)&&x.satisfaction!=null&&x.satisfaction<45;
-  const workload=rows.length>=3&&bWorked-aWorked>=2&&recognition;
+  const aMatches=rows.reduce((n,w)=>n+(w.rows[a].matchCount??(w.rows[a].rank>=0?1:0)),0),bMatches=rows.reduce((n,w)=>n+(w.rows[b].matchCount??(w.rows[b].rank>=0?1:0)),0);
+  const fewerCards=rows.filter(w=>(w.rows[b].matchCount??(w.rows[b].rank>=0?1:0))>(w.rows[a].matchCount??(w.rows[a].rank>=0?1:0))).length;
+  const workload=rows.length>=3&&(bWorked-aWorked>=2&&recognition||bMatches-aMatches>=3&&fewerCards>=2&&(recognition||x.ego>=65));
   const payConcern=wage&&x.goal==='money'&&x.satisfaction!=null&&x.satisfaction<45&&rows.filter(w=>w.rows[b].wage-w.rows[a].wage>=40&&w.rows[b].wage>=w.rows[a].wage*1.2).length>=3;
-  return {a,b,at:last.at,weeks:rows.length,aFeatured,bFeatured,aWorked,bWorked,opportunity,wage,workload,payConcern,aWage:x.wage,bWage:y.wage,
+  return {a,b,at:last.at,weeks:rows.length,aFeatured,bFeatured,aWorked,bWorked,aMatches,bMatches,opportunity,wage,workload,payConcern,aWage:x.wage,bWage:y.wage,
    promiseDue:x.promise!=null&&x.promise<=last.at+1};
  }
  function bpFairWeek(s,snapshot){
@@ -796,7 +806,7 @@
    const candidates=comparisons.flatMap(c=>{
     const x=bpOwn(snapshot.rows,a),y=bpOwn(snapshot.rows,c.b);
     if(c.opportunity&&currentGap(c))return [{...c,kind:'opportunity_gap',severity:c.bFeatured-c.aFeatured+2}];
-    if(c.workload&&x?.available&&y?.available&&x.rank<0&&y.rank>=0)return [{...c,kind:'workload_gap',severity:c.bWorked-c.aWorked}];
+    if(c.workload&&x?.available&&y?.available&&(x.matchCount??0)<(y.matchCount??0))return [{...c,kind:'workload_gap',severity:Math.max(c.bWorked-c.aWorked,c.bMatches-c.aMatches)}];
     if(c.payConcern)return [{...c,kind:'pay_gap',severity:2}];
     return [];
    }).sort((x,y)=>y.severity-x.severity||(x.b<y.b?-1:1));
@@ -805,7 +815,7 @@
     const c=candidates[0],x=s.roster.find(w=>w.id===a),y=s.roster.find(w=>w.id===c.b);
     const r=bpRead(s,a,c.b);
     if(r.jealousy<40){
-     const reason=c.kind==='pay_gap'?x.short+' is unhappy about their pay: £'+c.aWage+' against '+y.short+'’s £'+c.bWage+' a week.':c.kind==='workload_gap'?x.short+' feels left out: worked '+c.aWorked+' weeks against '+y.short+'’s '+c.bWorked+' across '+c.weeks+' available weeks.':x.short+' feels overlooked: '+c.aFeatured+' featured weeks against '+y.short+'’s '+c.bFeatured+' across '+c.weeks+' comparable weeks.';
+     const reason=c.kind==='pay_gap'?x.short+' is unhappy about their pay: £'+c.aWage+' against '+y.short+'’s £'+c.bWage+' a week.':c.kind==='workload_gap'?x.short+' feels left out: worked '+c.aMatches+' matches against '+y.short+'’s '+c.bMatches+' across '+c.weeks+' comparable weeks.':x.short+' feels overlooked: '+c.aFeatured+' featured weeks against '+y.short+'’s '+c.bFeatured+' across '+c.weeks+' comparable weeks.';
      shift(a,c.b,-3,c.kind,reason,'fair:'+snapshot.at+':'+a);
      st.fairLast[a]=snapshot.at;
     }
@@ -828,7 +838,7 @@
   const c=bpFairness(s,a,b);if(!c)return null;
   const parts=[];
   if(c.opportunity)parts.push('Recent billing: '+c.aFeatured+' featured weeks against '+c.bFeatured+' in '+c.weeks+' comparable weeks. That can feel unfair, even when the promoter makes the final call.');
-  if(c.workload)parts.push('Recent workload: '+c.aWorked+' worked weeks against '+c.bWorked+' in '+c.weeks+' comparable weeks.');
+  if(c.workload)parts.push('Recent workload: '+c.aMatches+' matches against '+c.bMatches+' in '+c.weeks+' comparable weeks.');
   if(c.wage)parts.push('Weekly pay is £'+c.aWage+' against £'+c.bWage+' for a broadly comparable colleague. That is a contract concern, not proof of favouritism.');
   if(c.promiseDue)parts.push('There is also a booking-related ambition promise due soon. Check the existing promise before making another.');
   return parts.length?parts.join(' '):null;
@@ -982,10 +992,10 @@
  // The existing bid and ownership systems remain authoritative.
  function bpRetentionConcern(s,id,at){
   const w=s?.roster?.find(x=>x.id===id);
-  if(!w||!Number.isFinite(w.loyal)||!Number.isFinite(w.morale)||w.loyal>45||w.morale>50)return null;
+  if(!w||!Number.isFinite(w.loyal)||!Number.isFinite(w.morale)||w.loyal>55||w.morale>60)return null;
   const candidates=Object.entries(s.bonds?.grudges||{}).filter(([key,g])=>g?.outcome==='escalated'&&Number.isInteger(g.closed)&&at>=g.closed&&at-g.closed<=6&&[g.origin,g.against].includes(id))
    .map(([key,g])=>({key,g,peer:g.origin===id?g.against:g.origin,score:bpOwn(s.bonds?.pairs,key)?.score||0}))
-   .filter(c=>(c.score<=-35||bpDirectionalConcern(s,id,c.peer,at))&&s.roster.some(x=>x.id===c.peer));
+   .filter(c=>(c.score<=-35&&w.loyal<=45&&w.morale<=50||c.g.origin===id&&bpDirectionalConcern(s,id,c.peer,at))&&s.roster.some(x=>x.id===c.peer));
   candidates.sort((a,b)=>b.g.closed-a.g.closed||a.score-b.score||(a.key<b.key?-1:1));
   const c=candidates[0];return c?{id,peer:c.peer,episode:c.key+':'+c.g.opened}:null;
  }
