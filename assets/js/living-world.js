@@ -31,6 +31,7 @@ function reconcile(s){
  // Older builds could leave an orphan player contract after retirement.
  for(const [id,c] of Object.entries(world.contracts))if(c.owner==='player'&&!player.has(id)){
   world.contracts[id]={...c,owner:'retired',agencyId:null,expiresWeek:null,retiredWeek:baseWeek(s)};
+  G.recordOwnershipSpell(s,id,world.contracts[id],baseWeek(s),true);
  }
  const stableIds=new Map();
  for(const [id,c] of Object.entries(world.contracts)){
@@ -92,6 +93,7 @@ function markPlayer(s,id){
  const w=activeWorld(s);if(!w)return;
  if(!D.findWrestler(id))throw Error('Unknown wrestler '+id);
  w.contracts[id]=createContract('player',id,null,baseWeek(s));
+ G.recordOwnershipSpell(s,id,w.contracts[id],baseWeek(s));
  // The live player record is now authoritative; discard the inactive snapshot.
  if(w.personnel)delete w.personnel[id];
  reconcile(s);
@@ -100,6 +102,7 @@ function markMarket(s,id){
  const w=activeWorld(s);if(!w)return;
  if(!D.findWrestler(id))throw Error('Unknown wrestler '+id);
  w.contracts[id]=createContract('market',id,null,baseWeek(s));
+ G.recordOwnershipSpell(s,id,w.contracts[id],baseWeek(s));
  reconcile(s);
 }
 // Whether an agency has the room and the budget to take on this worker.
@@ -120,6 +123,7 @@ function hire(s,teamId,id,week=baseWeek(s)){
  const market=s.free.find(p=>p.id===id);
  if(market){w.personnel??={};w.personnel[id]=G.personalRecord(market);}
  w.contracts[id]=createContract('ai',id,teamId,week);
+ G.recordOwnershipSpell(s,id,w.contracts[id],week);
  agency.hires++;
  // A transfer must put the worker onto at least one promotion's actual card.
  const primary={Brawl:'dock',Spectacle:'pulse',Story:'crown',Technical:'union'}[worker.style];
@@ -136,6 +140,7 @@ function releaseAI(s,id,week=baseWeek(s)){
  const agency=w.agencies[contract.agencyId];
  agency.releases++;
  w.contracts[id]=createContract('market',id,null,week);
+ G.recordOwnershipSpell(s,id,w.contracts[id],week);
  reconcile(s);
  event(w,week,D.findWrestler(id).name+' left '+club(s,contract.agencyId).name+' and entered the free-agent market.');
  return true;
@@ -209,6 +214,7 @@ function markRetired(s,worker,week=baseWeek(s)){
  const world=activeWorld(s);if(!world)return;
  putPersonnel(s,worker);
  world.contracts[worker.id]={...createContract('retired',worker.id,null,week),retiredWeek:week};
+ G.recordOwnershipSpell(s,worker.id,world.contracts[worker.id],week);
  G.addCareerMilestone(s,worker.id,'retired','retired',week,{age:worker.age??null});
  s.free=s.free.filter(w=>w.id!==worker.id);
  for(const team of s.territory.teams)team.roster=team.roster.filter(id=>id!==worker.id);
