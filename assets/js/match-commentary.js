@@ -117,7 +117,7 @@ function vic(M,tag,chance=1,opt={},list=null){
 }
 // Where the two of them sit on tonight's card and on this promoter's card pyramid.
 function vicCard(M){
- const out=[],L=M.o.ladder,promo=M.p.name;
+ const out=Array.isArray(M.o.careerFacts)?M.o.careerFacts.slice():[],L=M.o.ladder,promo=M.p.name;
  if(M.o.slot==='main')out.push('Main event at {venue}. This is what they all came for.');
  if(M.o.slot==='opener')out.push('Opening match, {pbp}. Set the tone and get them warmed up.');
  if(!L)return out;
