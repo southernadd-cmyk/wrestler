@@ -2736,7 +2736,7 @@
  }
  function begin(c,w,f,p,opts={}){
   const seed=String(c.id)+'|room|'+w.id+'|'+f.id+'|'+(c.eventAbs||0);
-  const lite=x=>({id:x.id,name:x.name,short:x.short,style:x.style,tier:x.tier||null,ring:x.ring||60,psych:x.psych||50,safe:x.safe||65,pro:x.pro||60,ego:x.ego||50,mic:x.mic||50,heat:x.heat||40,fatigue:x.fatigue||0,injury:x.injury||0,finisher:x.finisher,sub:!!x.sub,learned:(x.learned||[]).slice()});
+  const lite=x=>({id:x.id,name:x.name,short:x.short,style:x.style,tier:x.tier||null,careerStage:x.careerStage||null,ring:x.ring||60,psych:x.psych||50,safe:x.safe||65,pro:x.pro||60,ego:x.ego||50,mic:x.mic||50,heat:x.heat||40,fatigue:x.fatigue||0,injury:x.injury||0,finisher:x.finisher,sub:!!x.sub,learned:(x.learned||[]).slice()});
   const pid=p?.id&&NOTES[p.id]?p.id:'dock';
   const st={v:3,cid:c.id,seed,game:null,finish:c.finish,slot:c.slot,minutes:c.minutes||10,heat:Math.max(c.feudHeat||0,opts.heat||0),
    w:lite(w),f:lite(f),promoter:{id:pid,name:p?.name||'the promoter',voice:p?.voice||'The promoter',likes:p?.likes||null,tv:!!p?.tv},
