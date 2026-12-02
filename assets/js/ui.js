@@ -472,7 +472,7 @@ function hallOfFameHTML(s){
 function allTimeRecordsHTML(s,scope={}){
  const records=G.allTimeRecords(s,scope);
  const coverage='<p class="dim">Match records since '+esc(weekLabel(records.matchFrom||1))+'; title history tracked since '+esc(weekLabel(records.titleFrom||1))+'. Retired wrestlers and ties included. Earlier incomplete results are not assumed.</p>'+
-  (scope.div==='tags'&&scope.pid?'<p class="dim">Tag championship records only: existing match totals do not split tag appearances by promotion.</p>':scope.div&&scope.div!=='tags'?'<p class="dim">Individual match totals for wrestlers in this division (including any tag appearances); championship records for this division only.</p>':'<p class="dim">Individual match totals include singles and tag appearances'+(scope.div==='tags'?' in the tag format only':'')+'.</p>');
+  (scope.div==='tags'&&scope.pid?'<p class="dim">Tag championship records only: existing match totals do not split tag appearances by promotion.</p>':scope.div&&scope.div!=='tags'?'<p class="dim">Individual match totals for wrestlers in this division (including any tag appearances); championship records for this division only.</p>':scope.div==='tags'?'<p class="dim">Individual match totals include tag appearances only.</p>':'<p class="dim">Individual match totals include singles and tag appearances.</p>');
  const rows=records.metrics.map(m=>{
   if(!m.holders.length)return '<tr><td>'+esc(m.label)+'</td><td class="dim">No qualifying record</td><td>–</td></tr>';
   const holder=h=>{
