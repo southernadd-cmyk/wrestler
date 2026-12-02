@@ -64,7 +64,7 @@ assert.equal(B.score(a,b),3,'one missed week is not a sustained opportunity gap'
 B.shift(a,b,-60,'test','A row over billing.','seed-grudge');
 G.S.bonds.lastScene=-99;G.endWeek();
 const scene=G.S.inbox.find(m=>m.dtype==='bond_grudge'&&!m.answer);assert.ok(scene,'the grudge becomes a backstage scene');
-assert.equal(scene.options.length,3);G.answer(scene.id,'leave');
+assert.deepEqual(Array.from(scene.options,o=>o.id).filter(id=>id!=='travel_apart'&&!id.startsWith('mediate:')),['sit','bonus','leave'],'core grievance responses remain available');G.answer(scene.id,'leave');
 const before=G.W(b).fatigue;for(let i=0;i<3;i++){G.endWeek();answerAll();}
 const proudW=D.findWrestler(a);
 if((proudW.ego||0)>=70&&(proudW.loyal??55)<60){
