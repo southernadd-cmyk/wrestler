@@ -1,6 +1,6 @@
 # The Office — contributor documentation
 
-**Current edition: v0.8 — Live from Ringside.** [Play](https://southernadd-cmyk.github.io/wrestler/) · [Player guide and release notes](../readme.md) · [Graph Lab](https://southernadd-cmyk.github.io/wrestler/tools/graph-lab/)
+**Current edition: v0.85 — Behind Closed Doors.** [Play](https://southernadd-cmyk.github.io/wrestler/) · [Player guide and release notes](../readme.md) · [Graph Lab](https://southernadd-cmyk.github.io/wrestler/tools/graph-lab/)
 
 Start here to find the relevant system, its design history and the evidence used to test it. The shipped code and current tests take precedence over historical proposals and measurements.
 
@@ -62,6 +62,7 @@ The documents below are retained in place rather than moved to an archive direct
 | Development | [Training backgrounds](phase4-training-backgrounds.md), [technical identities](phase5-training-identity-expansion.md), [training audit CSV](phase5-roster-training-audit.csv) |
 | Finances and bookings | [Opening finances](early-career-finances.md), [negotiation balance](negotiation-balance-phase6.md), [long-career audit](v07-long-career-audit.md) |
 | Save and history continuity | [Career continuity](career-continuity-audit.md), [wrestler memory](wrestler-memory.md), [rivalries](rivalries-v3-12.md), [repeated rivalry automation](repeated-rivalry-automation.md) |
+| Backstage politics | [Final integration review](backstage-politics-final-review.md), [career benchmark](backstage-politics-bp14.md) |
 | Promos | [Promo graph](promo-graph.md), [creative loop](creative-loop-v3-2.md) |
 
 ### Interface and Ringfax
@@ -70,7 +71,7 @@ The documents below are retained in place rather than moved to an archive direct
 
 ### Historical releases and design snapshots
 
-[v0.6.0](v0.6-release.md) · [v0.5.0](v0.5-release.md) · [v0.4.0](v0.4-release.md) · [Early match graph](match-graph.md) · [Match variety](match-variety.md) · [Match sheets](graph-sheet-v3-1.md) · [Graph expansion](graph-expansion-v3-3.md).
+[v0.8](v0.8-release.md) · [v0.6.0](v0.6-release.md) · [v0.5.0](v0.5-release.md) · [v0.4.0](v0.4-release.md) · [Early match graph](match-graph.md) · [Match variety](match-variety.md) · [Match sheets](graph-sheet-v3-1.md) · [Graph expansion](graph-expansion-v3-3.md).
 
 ### Frozen audit evidence
 
