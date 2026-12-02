@@ -38,6 +38,11 @@ const guided=()=>managementMode==='guided';
 const BROADCAST_KEY='the-office-switch-broadcast-length',BROADCAST_MODES=['condensed','highlights','full'];
 let broadcastLength='condensed';try{const saved=localStorage.getItem(BROADCAST_KEY);if(BROADCAST_MODES.includes(saved))broadcastLength=saved;}catch(_){}
 const broadcastName=()=>broadcastLength[0].toUpperCase()+broadcastLength.slice(1);
+// The broadcast picture (S3): an optional still of the match, off unless chosen. It is
+// decoration only: never a choice, never focusable, and everything it shows is spoken.
+const PICTURE_KEY='the-office-switch-broadcast-picture';
+let broadcastPicture=false,pictureFailed=false,pictureLine=null;try{broadcastPicture=localStorage.getItem(PICTURE_KEY)==='on';}catch(_){}
+function toggleBroadcastPicture(){broadcastPicture=!broadcastPicture;pictureFailed=false;try{localStorage.setItem(PICTURE_KEY,broadcastPicture?'on':'off');}catch(_){}}
 function cycleBroadcastLength(){
  broadcastLength=BROADCAST_MODES[(BROADCAST_MODES.indexOf(broadcastLength)+1)%BROADCAST_MODES.length];
  try{localStorage.setItem(BROADCAST_KEY,broadcastLength);}catch(_){}
@@ -51,6 +56,7 @@ function nextPresented(run,withAdvice=false){
   if(!m.queue.length&&(m.done||m.decision))return null;
   const line=X.next(m);
   if(!line)return null;
+  pictureLine={m,line};
   const keep=window.OfficeBoothSpeech.keepLine(broadcastLength,line,m,cursor);
   const boundary=!m.queue.length&&(m.done||m.decision);
   if(keep||boundary||(withAdvice&&contextualAdvice(m,X.canCall))||i===39)return line;
@@ -173,6 +179,9 @@ function renderPresentation(title,body,portrait,scene,kicker){
   if(scene.fact)card.append(node('div','matchFact',scene.fact));
   if(stage==='ring')liveCard={w:scene.w.id,f:scene.f.id,venue:scene.venue,fact:scene.fact,wSt:Number.isFinite(scene.wSt),fSt:Number.isFinite(scene.fSt)};
  }
+ const picture=$('broadcastPicture');
+ try{picture.hidden=!(broadcastPicture&&scene?.picture);if(picture.hidden)picture.replaceChildren();else drawPicture(picture,scene.picture);}
+ catch(e){console.error(e);picture.hidden=true;picture.replaceChildren();if(!pictureFailed){pictureFailed=true;showNotice('Broadcast picture unavailable. Commentary continues.');}}
  $('portrait').hidden=!portrait||!card.hidden;
  if(!$('portrait').hidden){$('face').hidden=false;$('face').src=portrait.id==='dennis'?'assets/portraits/dennis.png':faceUrl(portrait);$('face').alt=portrait.name;}
  read.hidden=!scene?.read?.length;
@@ -194,7 +203,54 @@ function matchScene(c,w,f,stage,read=[]){
  const p=G.P(c.pid);return {stage,w,f,venue:p?.name||'MATCH NIGHT',fact:(D.SLOTS[c.slot]?.name||'Match')+' · '+(D.FINISHES[c.finish]?.name||'Booked result'),read};
 }
 function momentumText(m){return !Number.isFinite(m.mom)?'Momentum not available':m.mom>=25?'Momentum: '+m.w.short:m.mom<=-25?'Momentum: '+m.f.short:'Momentum: even';}
-function liveScene(m,c){return {...matchScene(c,m.w,m.f,'ring',[clockText(m,' / '),livePhase(m),m.qN&&X.liveStars?ratingText(X.liveStars(m)):'Not yet rated','Crowd '+Math.round(m.crowd)+' / 100',momentumText(m),'Calls left '+m.calls]),wSt:m.wSt,fSt:m.fSt,fact:'LIVE FROM RINGSIDE'};}
+function liveScene(m,c){return {...matchScene(c,m.w,m.f,'ring',[clockText(m,' / '),livePhase(m),m.qN&&X.liveStars?ratingText(X.liveStars(m)):'Not yet rated','Crowd '+Math.round(m.crowd)+' / 100',momentumText(m),'Calls left '+m.calls]),wSt:m.wSt,fSt:m.fSt,fact:'LIVE FROM RINGSIDE',picture:broadcastPicture?pictureFrame(m,c):null};}
+// One still frame per commentary line, chosen from the line and the match state. Nothing here
+// changes the match; the frame only shows what the commentary has just said.
+function pictureFrame(m,c,line=pictureLine?.m===m?pictureLine.line:null){
+ const name=x=>m[x].short||m[x].name,lead=!Number.isFinite(m.mom)||Math.abs(m.mom)<12?null:m.mom>0?'w':'f';
+ const light=['torch','blackout','smoke_alarm'].includes(m.lightingState)?'dark':['dim','smoke'].includes(m.lightingState)?'dim':'';
+ const frame=(kind,caption,side=null)=>({kind,caption:caption[0].toUpperCase()+caption.slice(1),side,light:kind==='lights'?'dark':light});
+ if(m.done&&!m.queue.length){const win=/^win/.test(c?.finish||'')?'w':/^lose/.test(c?.finish||'')?'f':null;return frame('final',win?'Winner: '+m[win].name:'Full time',win);}
+ if(line?.crowdIncident)return frame('sign','The front row');
+ if(line?.lightingCue)return frame('lights','The lights');
+ if(line?.kind==='bell')return frame('bell','The bell');
+ if(line?.kind==='count')return frame('cover','Cover by '+name(lead||'w'),lead||'w');
+ if(line&&m.t===0&&line.kind==='play'){const w=line.text.includes(m.w.name),f=line.text.includes(m.f.name);if(w!==f)return frame('entrance','Entrance: '+(w?m.w.name:m.f.name),w?'w':'f');}
+ if(line?.kind==='crowd')return frame('crowd','The crowd');
+ if(!line||m.t===0)return frame('corners','Before the bell');
+ return lead?frame('control',name(lead)+' in control',lead):frame('even','Even contest');
+}
+// A still television frame, drawn from shapes: no animation, no flashing, and no text except
+// a short caption that repeats what the commentary has said.
+function drawPicture(host,p){
+ const fig=(x,y,cls,pose)=>{
+  if(pose==='down')return '<g class="'+cls+'"><rect x="'+(x-13)+'" y="'+(y-7)+'" width="24" height="8" rx="3"/><circle cx="'+(x+15)+'" cy="'+(y-3)+'" r="5"/></g>';
+  const arm=pose==='raise'?'<rect x="'+(x+4)+'" y="'+(y-42)+'" width="3" height="18" rx="1"/>':'';
+  const lean=pose==='stagger'?' transform="rotate(-14 '+x+' '+y+')"':'';
+  return '<g class="'+cls+'"'+lean+'>'+arm+'<rect x="'+(x-5)+'" y="'+(y-22)+'" width="10" height="22" rx="3"/><circle cx="'+x+'" cy="'+(y-27)+'" r="5"/></g>';
+ };
+ const ref=x=>'<g class="bp-ref"><rect x="'+(x-4)+'" y="70" width="8" height="19" rx="2"/><circle cx="'+x+'" cy="65" r="4"/></g>';
+ const side=x=>x==='f'?'bp-away':'bp-home',other=x=>x==='f'?'bp-home':'bp-away';
+ let people;
+ if(p.kind==='entrance')people=fig(30,118,side(p.side),'stand');
+ else if(p.kind==='aisle')people=fig(22,120,'bp-away','stand')+fig(42,116,'bp-home','stand');
+ else if(p.kind==='corners'||p.kind==='bell')people=fig(85,90,'bp-home','stand')+fig(235,90,'bp-away','stand')+ref(160);
+ else if(p.kind==='cover')people=fig(160,92,other(p.side),'down')+'<g class="'+side(p.side)+'"><rect x="146" y="78" width="22" height="8" rx="3"/><circle cx="142" cy="80" r="5"/></g>'+ref(200);
+ else if(p.kind==='control')people=fig(140,90,side(p.side),'stand')+fig(180,92,other(p.side),'stagger')+ref(230);
+ else if(p.kind==='final')people=(p.side?fig(160,90,side(p.side),'raise')+fig(225,92,other(p.side),'down'):fig(120,90,'bp-home','stand')+fig(200,90,'bp-away','stand'))+ref(185);
+ else people=fig(145,90,'bp-home','stand')+fig(175,90,'bp-away','stand')+ref(220);
+ const crowd=Array.from({length:21},(_,i)=>'<circle cx="'+(8+i*15.2)+'" cy="'+(16+(i%2)*3)+'" r="6"/>').join('');
+ const signAt=p.kind==='sign'?222:120;
+ const sign=['sign','crowd'].includes(p.kind)?'<g class="bp-sign"><rect x="'+signAt+'" y="4" width="34" height="16" rx="1"/><rect x="'+(signAt+16)+'" y="20" width="2" height="8"/></g>':'';
+ const light=p.light==='dark'?'<rect class="bp-dark" width="320" height="130"/><circle class="bp-torch" cx="62" cy="34" r="5"/><circle class="bp-torch" cx="258" cy="34" r="5"/>':p.light==='dim'?'<rect class="bp-dim" width="320" height="130"/>':'';
+ host.innerHTML='<svg viewBox="0 0 320 130" focusable="false" role="presentation" preserveAspectRatio="xMidYMid meet">'+
+  '<rect class="bp-arena" width="320" height="130"/><g class="bp-crowd">'+crowd+'</g>'+sign+
+  '<polygon class="bp-ramp" points="0,112 60,104 60,124 0,130"/><rect class="bp-mat" x="60" y="40" width="200" height="60"/><rect class="bp-apron" x="56" y="100" width="208" height="14"/>'+
+  '<g class="bp-rope"><rect x="60" y="44" width="200" height="2"/><rect x="60" y="54" width="200" height="2"/><rect x="60" y="64" width="200" height="2"/></g>'+
+  '<g class="bp-post"><rect x="56" y="34" width="6" height="70"/><rect x="258" y="34" width="6" height="70"/></g>'+people+
+  '<g class="bp-rope bp-front"><rect x="60" y="74" width="200" height="2"/><rect x="60" y="86" width="200" height="2"/><rect x="60" y="98" width="200" height="2"/></g>'+light+'</svg>';
+ host.append(node('span','bpCaption',p.caption||''));
+}
 const back=(fn)=>a('back','Back',fn);
 function confirm(title,body,yes,fn,cancel){screen(title,body,[a('cancel','Cancel',cancel),a('confirm',yes,fn)]);}
 function mainMenu(restoreId=null){
@@ -313,6 +369,7 @@ function settings(returnTo,fresh=true,restoreId=null){
  a('tts','Text to Speech: '+(V.getSettings().ttsEnabled?'On':'Off'),()=>{V.toggleTTS();settings(returnTo,false);}),
  a('voice','Voice: '+V.getVoiceDisplayName(V.getCurrentVoice()),()=>{V.cycleVoice();settings(returnTo,false);}),
  a('broadcast-length','Broadcast length: '+broadcastName(),()=>{cycleBroadcastLength();settings(returnTo,false);},'Condensed or Highlights shortens the commentary, not the match. Full plays every line.'),
+ a('picture','Broadcast picture: '+(broadcastPicture?'On':'Off'),()=>{toggleBroadcastPicture();settings(returnTo,false);},'A still picture of the match beside the commentary. It is never selected, and the commentary says everything it shows.'),
  a('appearance','Appearance',()=>appearance(()=>settings(returnTo,true,'appearance'))),
  a('auto','Auto Scan: '+(M.getSettings().autoScan?'On — One Switch':'Off — Two Switches'),()=>{if(M.getSettings().autoScan)confirm('Use two switches?','You need Space to move the highlight and Enter to select. Cancel if you only use one switch.','Use two switches',()=>{M.setAutoScan(false);settings(returnTo,true,'auto');},()=>settings(returnTo,true,'auto'));else{M.setAutoScan(true);settings(returnTo,false);}}),
  a('speed','Scan Speed: '+M.getScanInterval()/1000+' seconds',()=>{M.cycleScanSpeed();settings(returnTo,false);}),
@@ -1112,7 +1169,17 @@ function startMatch(c,P,promoRes=null){
  const fatigue=w.training==='rest'||w.training==='promo'?0:w.program?.type==='camp'?8:w.intensity==='hard'?15:w.intensity==='standard'?5:0;
  OfficeProgrammeArcs.prepare(c,P.arcChoice,promoRes);G.save();
  const match=X.create({w:{...w,fatigue:G.clamp(w.fatigue+fatigue)},f,p,ladder:switchLadder(c),careerFacts:G.careerCommentary(s(),w.id,f.id,p.id),slot:c.slot,minutes:sh.minutes||c.minutes,finish:c.finish,stip:c.stip||null,feudHeat:Math.max(c.feudHeat||0,G.feud(w.id,f.id)?.heat||0),blowoff:c.blowoff,promo:promoRes,plan:{game:sh.game,leash:sh.leash||(w.psych>=75&&w.ego<75?'free':'script'),talk:sh.talk||'none'},preparation:prep,flags:{...w.flags,...sh.flags},memory:OfficeMemory.context(w.id,f.id),sheet:matchSheet,livePsychologyVersion:structureExecution?1:undefined,sequenceTimingVersion:structureExecution?1:undefined,sequenceDependencyVersion:structureExecution?1:undefined,sequenceHandoverVersion:structureExecution?1:undefined,sequenceRecoveryProjectionVersion:structureExecution?1:undefined,sequenceRecoveryPacingVersion:structureExecution?1:undefined,sequenceAlternativeReadinessVersion:structureExecution?1:undefined,bigSpotArbitrationVersion:3,structureExecution,identity:G.normaliseIdentity(s().identity),seed:Math.floor(Math.random()*2**31)});
- OfficeRivalCorner.attach(match,c);active={cid:c.id,M:match};const saved=persistMatch();if(saved){planning=null;persistPlanning();}if(guided()&&V.getSettings().ttsEnabled)startBroadcast();else matchScreen('The bell is about to ring.');
+ OfficeRivalCorner.attach(match,c);active={cid:c.id,M:match};pictureLine=null;const saved=persistMatch();if(saved){planning=null;persistPlanning();}
+ const ring=()=>{if(guided()&&V.getSettings().ttsEnabled)startBroadcast();else matchScreen('The bell is about to ring.');};
+ const story=entranceStory(match);if(story.length)entrancesScreen(story,ring);else ring();
+}
+// The agreed entrance story from the signed sheet (stunts, gear, the wrong music), which the
+// desktop shows on BETA-VISION. On the Switch it is read out before the bell.
+function entranceStory(m){return (m.o?.sheet?.entrance||[]).filter(t=>typeof t==='string'&&t.trim());}
+function entrancesScreen(story,ring){
+ const m=active.M,c=s().card.find(x=>x.id===active.cid);
+ const scene={...liveScene(m,c),picture:broadcastPicture?{kind:'aisle',caption:'The entrances',side:null,light:''}:null};
+ screen('The entrances',story.join('\n'),[a('bell','Go to ringside',ring,'The opening bell and the live broadcast.')],{kicker:'LIVE FROM RINGSIDE · ENTRANCES',portrait:m.w,scene});
 }
 function contextualAdvice(m,canCall){
  if(m.stage!=='live'||m.done||m.decision||m.queue.length||m.calls<=0||m.t<45)return null;

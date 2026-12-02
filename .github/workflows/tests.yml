@@ -196,7 +196,8 @@ jobs:
                   add tests/switch-speech-repeat.test.cjs
                   add tests/switch-first-launch.test.cjs
                   add tests/switch-accessibility.test.cjs
-                  add tests/switch-planning.test.cjs ;;
+                  add tests/switch-planning.test.cjs
+                  add tests/switch-broadcast.test.cjs ;;
                 tests/*.test.cjs)
                   add "$file" ;;
                 *)

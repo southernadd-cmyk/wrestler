@@ -1,0 +1,72 @@
+'use strict';
+// Switch catch-up S3: BETA-VISION on the Switch. The agreed entrance story is read before the
+// bell, and an optional still picture of the broadcast sits beside the commentary. The picture
+// is off by default, hidden from assistive technology, never focusable or clickable, drawn
+// without animation or flashing, and hidden when the screen is too short to keep the choices
+// in view. A real bout is played through the engine and every frame is checked.
+const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
+const {script}=require('./_source.cjs');
+const cut=script.indexOf('/* THE OFFICE — interface v3');
+const root={addEventListener(){}};
+vm.runInNewContext(script.slice(0,cut),{window:root,Date,Math,JSON,console});
+const {OfficeData:D,OfficeMatch:X}=root;
+const read=f=>fs.readFileSync(path.join(__dirname,'..',f),'utf8').replace(/\r\n/g,'\n');
+const app=read('switch/app.js'),html=read('switch/index.html'),css=read('switch/style.css'),readme=read('switch/README.md');
+function lift(name){
+ const at=app.search(new RegExp('^function '+name+'\\(','m'));assert.ok(at>=0,'switch/app.js defines '+name);
+ let i=app.indexOf('){',at)+1,d=0;for(;i<app.length;i++){if(app[i]==='{')d++;else if(app[i]==='}'&&--d===0)break;}
+ return app.slice(at,i+1);
+}
+const names=['pictureFrame','drawPicture','entranceStory'],sw={};
+const host=()=>({innerHTML:'',kids:[],append(x){this.kids.push(x);}});
+vm.runInNewContext('let pictureLine=null;\n'+names.map(lift).join('\n')+'\n'+names.map(n=>'out.'+n+'='+n+';').join('\n')+'\nout.setLine=v=>{pictureLine=v;};',
+ {out:sw,Math,Array,Number,String,node:(tag,cls,text)=>({tag,cls,text})});
+
+// Every frame of a real bout: a known kind, a clean caption, and a picture with nothing to focus.
+const KINDS=['corners','entrance','bell','cover','control','even','crowd','sign','lights','final'];
+const w=D.TALENT[0],f=D.FOES[0],p=D.PROMOS[0],c={finish:'win_clean'};
+const m=X.create({w,f,p,slot:'main',minutes:10,finish:'win_clean',plan:{game:'story',leash:'script',talk:'none'},preparation:{},flags:{},seed:7});
+const seen=new Set();let n=0,entrances=0;
+for(;n<3000;n++){
+ if(m.decision){X.resolve(m,m.decision.options[0].id);continue;}
+ const line=X.next(m);if(!line){if(m.done)break;continue;}
+ sw.setLine({m,line});const fr=sw.pictureFrame(m,c);
+ assert.ok(KINDS.includes(fr.kind),'a known frame: '+fr.kind);seen.add(fr.kind);
+ assert.ok(fr.caption&&!/undefined|NaN|null/.test(fr.caption),'a clean caption: '+fr.caption);
+ if(fr.kind==='entrance'){entrances++;assert.ok(line.text.includes(m[fr.side].name),'the entrance frame shows who the commentary names');}
+ if(line.kind==='bell')assert.equal(fr.kind,m.done&&!m.queue.length?'final':'bell');
+ const h=host();sw.drawPicture(h,fr);
+ assert.match(h.innerHTML,/^<svg [^>]*focusable="false"/);
+ assert.ok(!/<a\b|tabindex|<animate|<set\b|onclick|<text\b|<foreignObject/i.test(h.innerHTML),'nothing to focus, click, read or animate');
+ assert.equal(h.kids.length,1);assert.equal(h.kids[0].text,fr.caption,'the caption repeats the frame');
+}
+assert.ok(m.done,'the bout finishes');
+assert.equal(entrances,2,'both entrances are shown');
+for(const k of ['entrance','bell','cover'])assert.ok(seen.has(k),'frame seen: '+k+' ('+[...seen]+')');
+assert.ok(seen.has('control')||seen.has('even'),'the action is shown');
+sw.setLine(null);assert.equal(sw.pictureFrame(m,c).kind,'final','the final bell screen shows the result');assert.equal(sw.pictureFrame(m,c).caption,'Winner: '+m.w.name,'the booked winner raises an arm');
+assert.equal(sw.pictureFrame(m,{finish:'lose_clean'}).caption,'Winner: '+m.f.name);
+// Lighting cues darken the frame; nothing flashes, the frame changes only with the next line.
+assert.equal(sw.pictureFrame({...m,done:false,t:30,lightingState:'torch'},c,{kind:'story',text:'x',lightingCue:'torch'}).light,'dark');
+assert.equal(sw.pictureFrame({...m,done:false,t:30,lightingState:'dim'},c,{kind:'play',text:'x'}).light,'dim');
+assert.equal(sw.pictureFrame({...m,done:false,t:30},c,{kind:'story',text:'x',crowdIncident:{role:'heckler',beat:'show_sign'}}).kind,'sign');
+
+// The entrance story: the signed sheet's entrance lines, in order, blanks left out.
+assert.equal(JSON.stringify(sw.entranceStory({o:{sheet:{entrance:['Vale walks out in total silence.',' ',null,'Doyle comes out in a tracksuit.']}}})),JSON.stringify(['Vale walks out in total silence.','Doyle comes out in a tracksuit.']));
+assert.equal(JSON.stringify(sw.entranceStory({o:{}})),JSON.stringify([]));
+assert.match(read('assets/js/agents-room.js'),/entrance:st\.entrance\.slice\(\)/,'the signed sheet carries the entrance story');
+const start=lift('startMatch');
+assert.match(start,/const story=entranceStory\(match\);if\(story\.length\)entrancesScreen\(story,ring\);else ring\(\);/,'entrances are read before the bell');
+assert.match(lift('entrancesScreen'),/a\('bell','Go to ringside',ring/,'the entrances screen waits for a choice');
+
+// Off by default; a setting among the game's own options; never a choice or a focus stop.
+assert.match(app,/let broadcastPicture=false,.*localStorage\.getItem\(PICTURE_KEY\)==='on'/,'off unless chosen');
+assert.match(lift('settings'),/a\('picture','Broadcast picture: '\+\(broadcastPicture\?'On':'Off'\)/);
+assert.match(html,/<div id="broadcastPicture" aria-hidden="true" inert hidden><\/div>/,'hidden from assistive technology and inert');
+assert.ok(!/broadcastPicture[^;]*\ba\(/.test(lift('renderPresentation')),'the picture never adds a choice');
+const rules=css.match(/#broadcastPicture[^{]*\{[^}]*\}/g).join('\n');
+assert.match(rules,/pointer-events:none/);assert.ok(!/animation|transition/.test(rules),'no animation');
+assert.match(css,/@media\(max-height:600px\)\{#broadcastPicture\{display:none\}\}/,'hidden when the choices need the room');
+assert.match(lift('renderPresentation'),/showNotice\('Broadcast picture unavailable\. Commentary continues\.'\)/,'a failure hides the picture and says so');
+assert.match(readme,/### Broadcast picture and entrances \(S3\)/);
+console.log('PASS Switch broadcast: '+n+' engine lines framed ('+[...seen].join(', ')+'), entrance story before the bell, picture off by default and never focusable');
