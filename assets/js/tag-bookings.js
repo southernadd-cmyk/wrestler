@@ -75,9 +75,9 @@
  // future dates after one week.
  const MAX_OFFERS=6;
  function tagPurse(s,o,members){
-  // Each member's singles fee for this slot and finish, at 70%: a team earns more
+  // Each member's singles fee for this slot and finish, at 85%: a team earns more
   // than one singles match but less than two separate ones.
-  return Math.round(members.reduce((n,id)=>n+(G.purse(o,C.worker(s,id))||0)*.7,0)/10)*10;
+  return Math.round(members.reduce((n,id)=>n+(G.purse(o,C.worker(s,id))||0)*.85,0)/10)*10;
  }
  // The fee for a tag offer as it stands, including any negotiated change.
  const teamFee=(s,o)=>tagPurse(s,{pid:o.pid,slot:o.slot,finish:o.finish,boost:o.boost,bump:o.bump},o.aMembers);
