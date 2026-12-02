@@ -208,6 +208,47 @@ console.log('PASS CH4: real affiliations, symmetric head-to-head records, reload
 }
 console.log('PASS CH5: evidence, eligibility, no-contest exclusion, duplicate receipts, awards persistence and incomplete seasons');
 
+// CH6: sustained recorded success is honoured only after retirement.
+{
+ const s=fresh(),id='rex',opponent='silas',pid='crown',div=D.divisionOf(id);
+ for(let week=1;week<=8;week++){
+  s.week=week;
+  for(let i=0;i<4;i++)assert.ok(G.recordCareerBout(s,{id:'hall-'+week+'-'+i,week:G.abs(),pid,a:[id],b:[opponent],winner:'a',stars:4}));
+ }
+ const belt=holder=>({holder,since:G.abs(),defences:0});
+ let current=T.title(pid,div);
+ for(let i=0;i<3;i++){
+  G.recordTitleHistory(s,pid,div,current,belt(id),G.abs(),'match');
+  current=belt(id);
+  if(i===2)break;
+  G.recordTitleHistory(s,pid,div,current,belt(opponent),G.abs(),'match');
+  current=belt(opponent);
+ }
+ for(let i=0;i<5;i++)G.recordTitleHistory(s,pid,div,current,current,G.abs(),'match','win');
+ G.recordTitleHistory(s,pid,div,current,current,G.abs(),'match','retention');
+ assert.equal(G.reviewHallOfFame(s).length,0,'active wrestlers are not eligible');
+ G.release(id);
+ const world=root.OfficeWorldV4;
+ world.markRetired(s,G.personnel(s,id),G.abs());
+ world.markRetired(s,G.personnel(s,opponent),G.abs());
+ const added=G.reviewHallOfFame(s);
+ assert.equal(added.length,1);assert.equal(added[0].id,id);
+ assert.equal(added[0].evidence.matches,32);assert.equal(added[0].evidence.titles,3);
+ assert.equal(added[0].evidence.defences,5);assert.equal(added[0].evidence.average,4);
+ assert.ok(added[0].evidence.reasons.includes('Championship legacy'));
+ assert.ok(!s.hallOfFame.inductees[opponent],'retirement and ratings alone are insufficient');
+ assert.ok(G.careerMilestones(s,id).some(e=>e.kind==='hall-of-fame'));
+ const snapshot=JSON.stringify(s.hallOfFame);
+ assert.equal(G.reviewHallOfFame(s).length,0);assert.equal(JSON.stringify(s.hallOfFame),snapshot);
+ G.save();G.load();assert.equal(JSON.stringify(G.S.hallOfFame),snapshot);
+ const legacy=JSON.parse(JSON.stringify(G.S));delete legacy.hallOfFame;
+ legacy.careerMilestones.workers[id].events=legacy.careerMilestones.workers[id].events.filter(e=>e.kind!=='hall-of-fame');
+ legacy.week=9;G.S=legacy;
+ assert.equal(G.hallOfFame(G.S)[0].inductedWeek,9,'migration uses actual review date');
+ assert.equal(G.hallOfFame(G.S)[0].retiredWeek,8);
+}
+console.log('PASS CH6: retirement, evidenced distinction, defence wins, idempotency, persistence and migration');
+
 // An explicitly announced two-out-of-three-falls programme payoff is signed
 // once, retains its stipulation across future bookings and adds five minutes.
 {
