@@ -770,6 +770,30 @@
   if(f.finish==='clean')return 'A decisive result is a good foundation. Build on it.';
   return 'I want the work between the bells to tell the story.';
  }
+ // RF8: each promotion gets its own coverage, and title features rotate
+ // on the calendar rather than being hard-wired to the first promotion.
+ function circuitCoverage(s){
+  const now=((s?.season||1)-1)*16+(s?.week||1),t=s?.territory||{};
+  const promos=D?.PROMOS||[];
+  const matches=(t.lastResults?.week===now?t.lastResults.matches||[]:[])
+   .filter(m=>m?.pid&&m.a&&m.b&&[m.a,m.b].includes(m.winner));
+  const reports=promos.map(p=>{
+   const bouts=matches.filter(m=>m.pid===p.id).sort((a,b)=>(b.stars||0)-(a.stars||0)||String(a.a).localeCompare(String(b.a)));
+   const titles=(D?.DIVISION_ORDER||[]).map(div=>{
+    const holder=t.titles?.[p.id]?.[div]?.holder||null;
+    return {div,holder,contender:leader(s,p.id,div,holder)?.[0]||null};
+   });
+   return {pid:p.id,name:p.name,venue:p.venue,desc:p.desc,bouts,titles};
+  });
+  const rivals=(t.teams||[]).filter(team=>team?.id&&team.name&&Array.isArray(team.roster)).map(team=>{
+   const roster=new Set(team.roster);
+   const results=matches.filter(m=>roster.has(m.a)||roster.has(m.b));
+   return {id:team.id,name:team.name,manager:team.manager,
+    wins:results.filter(m=>roster.has(m.winner)),losses:results.filter(m=>roster.has(m.winner===m.a?m.b:m.a)),
+    roster:team.roster.slice()};
+  });
+  return {now,reports,rivals,focus:reports[(now-1)%Math.max(1,reports.length)]||null};
+ }
  function build(s){
   syncQuizWeek(s);
   const recent=recents(s),P={};
@@ -788,7 +812,7 @@
   const circuitTitles=s?.territory?.titles||{};
   const bookings=scheduled(s);
   const openingWeek=(s?.week||1)===1&&(s?.season||1)===1;
-  const desk=circuitDesk(s),edition=editorialDesk(s,desk);
+  const desk=circuitDesk(s),edition=editorialDesk(s,desk),coverage=circuitCoverage(s);
   const h=edition.player,lead=edition.lead;
   const circuitLead=lead?.kind==='circuit';
   // A source-grounded brief fills available room, never creates an orphan
@@ -811,7 +835,7 @@
    pair('300 WATCHLIST','301 STORYLINES','cyan'),
    pair('302 TITLE TALK','500 FANZONE','white'),
    pair('501 LETTERS','777 RINGFAX QUIZ','cyan'),
-   pair('502 THE ARGUMENT','','white'),
+   pair('502 THE ARGUMENT','105 RIVAL STABLES','white'),
    ...(s?.tagTeams&&root.OfficeTagCircuit?[pair('303 TAG TEAMS','','green')]:[]),
    item(' --------------------------------','blue'),
    item(' '+identity.stable.toUpperCase().slice(0,37),'yellow'),
@@ -1005,7 +1029,39 @@
   if(promos[1]&&promos[2])addOpeningNote('FROM THE ROAD',a,'TWO MORE STOPS',
    promos[1].venue+' and '+promos[2].venue+
    ' promise very different nights on the same circuit.');
-  add(104,'FROM THE ROAD',a);
+  if(openingWeek)add(104,'FROM THE ROAD',a);
+  else{
+   const roadPages=coverage.reports.map(p=>{
+    const rows=[item(p.name.toUpperCase(),'yellow'),item(' BY JO PRICE','green')];
+    paragraphs(rows,p.venue,'cyan');rows.push(item(''));
+    if(p.bouts.length){
+     const m=p.bouts.find(m=>!lead?.m||m!==lead.m)||p.bouts[0];
+     paragraphs(rows,wrestlerName(m.winner)+' beat '+wrestlerName(m.winner===m.a?m.b:m.a)+'.');
+     const alternate=p.bouts.find(x=>x!==m&&D?.divisionOf?.(x.a)!==D?.divisionOf?.(m.a));
+     if(alternate)paragraphs(rows,wrestlerName(alternate.winner)+' also won on the card.','green');
+     rows.push(item(''));
+     paragraphs(rows,'The local audience will be looking for the next chapter.','yellow');
+    }else paragraphs(rows,'No verified result from this venue in the current edition.');
+    return rows;
+   });
+   add(104,'FROM THE ROAD',roadPages.length?roadPages.flat():a,roadPages.length?roadPages:null);
+  }
+  const rivalPages=coverage.rivals.map(team=>{
+   const rows=[item(team.name.toUpperCase(),'yellow'),item(' BY ELEANOR WARD','green')];
+   paragraphs(rows,'Managed by '+(team.manager||'an independent manager')+'.','cyan');
+   rows.push(item(''));
+   if(team.wins.length||team.losses.length){
+    const m=team.wins[0]||team.losses[0];
+    paragraphs(rows,wrestlerName(m.winner)+' won at '+promotionName(m.pid)+'.');
+    paragraphs(rows,team.wins.length+' wins and '+team.losses.length+' defeats in the recorded circuit results.');
+   }else paragraphs(rows,'No verified circuit result for this stable this edition.');
+   if(team.roster.length){
+    rows.push(item(''));
+    paragraphs(rows,'Watch '+wrestlerName(team.roster[(coverage.now-1)%team.roster.length])+'. The next appearance is a chance to make a mark.','yellow');
+   }
+   return rows;
+  });
+  add(105,'RIVAL STABLES',rivalPages.length?rivalPages.flat():[item('No rival stable records available.')],rivalPages.length?rivalPages:null);
   a=[item('AFTER THE BELL','yellow'),item(' A VIEW FROM THE CHEAP SEATS','cyan'),item(' BY JO PRICE','green')];
   if(h){
    paragraphs(a,h.name+' and '+h.foe+' have left the ring.');
@@ -1099,25 +1155,18 @@
   add(301,'THE LONG VIEW',a);
   // Card Ladder already owns champion tables. This editorial only examines
   // the pressure around a genuine title, without reproducing the rankings.
-  const division=D?.DIVISION_ORDER?.[0]||'men',titlePromo=promos[0];
-  const holder=titlePromo&&circuitTitles[titlePromo.id]?.[division]?.holder;
-  const contender=titlePromo&&leader(s,titlePromo.id,division,holder);
+  const titlePromo=coverage.focus;
   a=[item('TITLE TALK','yellow'),item(' PRESSURE, NOT A BELT DIRECTORY','cyan'),item(' BY MARTIN VALE','green')];
-  if(holder){
-   paragraphs(a,wrestlerName(holder)+' has the gold at '+titlePromo.name+'.','yellow');
-   a.push(item(''));
-   if(contender)
-    paragraphs(a,'Could '+wrestlerName(contender[0])+' make that reign uncomfortable? A question, not a booking.');
-   else paragraphs(a,'Who is ready to ask the champion the difficult questions?');
-  }else paragraphs(a,'An open belt creates opportunity. The next result could change the story.','yellow');
-  a.push(item(''));
-  paragraphs(a,'A title only matters when somebody makes fans believe it is worth fighting for.','green');
-  const otherDivision=D?.DIVISION_ORDER?.[1]||'women';
-  const otherHolder=titlePromo&&circuitTitles[titlePromo.id]?.[otherDivision]?.holder;
-  const otherContender=titlePromo&&leader(s,titlePromo.id,otherDivision,otherHolder);
-  if(otherHolder&&otherContender)addOpeningNote('TITLE TALK',a,
-   'THE OTHER TITLE',wrestlerName(otherHolder)+' holds the other Dockside belt.'+
-   ' Could '+wrestlerName(otherContender[0])+' make their reign uncomfortable?');
+  if(titlePromo){
+   paragraphs(a,titlePromo.name.toUpperCase(),'yellow');
+   for(const race of titlePromo.titles){
+    a.push(item(''),item(race.div==='women'?' WOMENS TITLE':' MENS TITLE','cyan'));
+    paragraphs(a,race.holder?wrestlerName(race.holder)+' holds the gold.':'The belt is vacant.');
+    if(race.contender)paragraphs(a,'Could '+wrestlerName(race.contender)+' challenge?');
+    else paragraphs(a,'The next contender must earn a chance.');
+   }
+  }else paragraphs(a,'No title record is available.');
+  if(a.length<16)a.push(item(''),item(' QUESTIONS, NOT CONFIRMED BOOKINGS','yellow'));
   add(302,'TITLE TALK',a);
   // Opening-week letters are explicitly opinions about the season, not invented match results.
   const opening=openingFans(s);
@@ -1282,7 +1331,7 @@
 
  const BANNERS={
   100:['RINGFAX','yellow'],101:['HEADLINE','cyan'],102:['SEASON','yellow'],
-  103:['GRAPEVINE','green'],104:['THE ROAD','cyan'],200:['AFTER','green'],
+  103:['GRAPEVINE','green'],104:['THE ROAD','cyan'],105:['RIVALS','green'],200:['AFTER','green'],
   201:['CRITIC','yellow'],300:['WATCH','green'],301:['STORIES','yellow'],302:['TALK','cyan'],
   500:['FANZONE','magenta'],501:['LETTERS','yellow'],502:['ARGUMENT','cyan'],777:['RINGFAX','yellow'],
   150:['ARCHIVE','yellow'],450:['SPLASH','cyan'],630:['SPIN','green'],890:['REIGN','yellow']
@@ -1666,7 +1715,7 @@
    if(n>1){C.sub=(C.sub+1)%n;root.document.dispatchEvent(new root.Event('ringfax-page-rotated'));}
   },8000);
  }
- root.OfficeRingfax={build,circuitDesk,editorialDesk,journalists,criticOpinion,fanProfiles,prepareFans,advanceFans,fanMatchFacts,recordPublicRumour,publicRumours,screen,view,fit,press,key,voices,quizInfo,
+ root.OfficeRingfax={build,circuitDesk,editorialDesk,circuitCoverage,journalists,criticOpinion,fanProfiles,prepareFans,advanceFans,fanMatchFacts,recordPublicRumour,publicRumours,screen,view,fit,press,key,voices,quizInfo,
   get quizQuestions(){return QUIZ_QUESTIONS.map(q=>({...q,a:q.a.slice()}));},
   reset:()=>{C.page=100;C.sub=0;C.entry='';C.hold=false;quizReset();}};
 })(typeof window!=='undefined'?window:globalThis);
