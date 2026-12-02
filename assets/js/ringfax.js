@@ -539,7 +539,6 @@
   league.push(item(''),item(' ONE POINT PER CORRECT PICK','green'),item(' VOID BOUTS DO NOT COUNT','cyan'));
   return {league:[league,...recent],poll:poll.length?poll:[[item('NO CONFIRMED FIXTURES TO POLL','yellow'),item(''),...wrap('Reader votes appear when a singles booking is confirmed.').map(x=>item(x))]]};
  }
- }
  // Only the politics settlement path can publish an explicit leak. The
  // editorial renderer never inspects private gossip records or witnesses.
  function recordPublicRumour(s,report){
