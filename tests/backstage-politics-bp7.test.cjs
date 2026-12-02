@@ -49,4 +49,29 @@ function setup({discreet=false}={}){
  G.endWeek();assert.equal(P.gossipKnown(s,d.id).length,0,'discreet professional does not tell another wrestler');
  const note=s.inbox.find(x=>x.subject==='A private grievance is getting around');assert.ok(note);assert.match(note.body.join(' '),/heard directly/);
 }
+// RF6: a private gossip chain is not automatically a public article.
+{
+ const {s,a,b,c,d}=setup(),R=root.OfficeRingfax;
+ const page=()=>R.build(G.S)[103].lines.map(l=>l.text.trim()).join(' ');
+ assert.equal(R.publicRumours(s).length,0);
+ assert.doesNotMatch(page(),/UNVERIFIED LOCKER-ROOM TALK/);
+ G.endWeek();
+ assert.ok(P.gossipKnown(s,d.id).some(x=>x.status==='hearsay'));
+ assert.equal(R.publicRumours(s).length,0,'a new second-hop listener cannot leak immediately');
+ Object.assign(d,{ego:95,pro:15,loyal:10,age:25,fatigue:0});
+ const q=P.disposition(s,d,a.id).scores;
+ assert.ok(q.discretion<45||q.opportunism>=70,'fixture qualifies as an indiscreet press source');
+ G.endWeek();
+ assert.equal(R.publicRumours(s).length,1,'eligible second-hand listener can leak');
+ assert.match(page(),/UNVERIFIED LOCKER-ROOM TALK/);
+ assert.match(page(),/no independent confirmation/i);
+ const publicRow=R.publicRumours(s)[0];
+ assert.deepEqual(Object.keys(publicRow).sort(),['id','stable','week']);
+ const before=JSON.stringify(s);R.build(s);R.build(s);
+ assert.equal(JSON.stringify(s),before,'reading cannot publish or alter a rumour');
+ G.save();assert.ok(G.load());assert.equal(R.publicRumours(G.S).length,1);
+ assert.equal(R.recordPublicRumour(G.S,{...publicRow,kind:'grievance_hearsay'}),false,'duplicate receipt cannot be published');
+ G.endWeek();G.endWeek();
+ assert.equal(R.publicRumours(G.S).length,0,'old hearsay expires from the active edition');
+}
 console.log('PASS BP7: source trail, private audience, one-hop relay, hearsay confidence, discretion, resolved dispute and expiry');
