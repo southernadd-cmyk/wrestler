@@ -197,16 +197,27 @@
    m.outcome=outcome==='escalated'?'The deadline passed. The disagreement has already escalated.':outcome==='departed'?'One of them has left the stable. The decision is closed.':'The immediate disagreement has eased. No decision is needed.';
   }
  }
+ function bpDirectionalConcern(s,a,b,now){
+  const p=bpOwn(s.bonds?.pairs,pairKey(a,b)),r=bpRead(s,a,b);
+  if(!r||!p||r.evidence.length<2)return false;
+  const current=bpFairness(s,a,b);
+  const fair=!!(current&&(current.opportunity||current.workload||current.payConcern));
+  const hurt=r.trust<=45&&r.resentment>=16;
+  const envy=fair&&r.jealousy>=12&&r.resentment>=6;
+  return (hurt||envy)&&p.history?.some(h=>h.d<0&&now-h.week<=6&&now>=h.week);
+ }
  function bpDisputeCandidate(s,now){
   const bonds=state(s),rows=bpDisputeStore(s,now),roster=s.roster.slice().sort((a,b)=>a.id<b.id?-1:1),choices=[];
   if(Object.values(rows).filter(g=>!g.resolved).length>=2)return null;
   for(let i=0;i<roster.length;i++)for(let j=i+1;j<roster.length;j++){
    const x=roster[i],y=roster[j],key=pairKey(x.id,y.id),p=bonds.pairs[key],prior=rows[key];
-   if(!p||p.score>-25||prior&&!prior.resolved)continue;
+   if(!p||prior&&!prior.resolved)continue;
+   const xConcern=bpDirectionalConcern(s,x.id,y.id,now),yConcern=bpDirectionalConcern(s,y.id,x.id,now);
+   if(p.score>-25&&!xConcern&&!yConcern)continue;
    if(prior&&(now-(prior.closed??prior.due)<4||(p.bpHarm||0)-(prior.harm||0)<8))continue;
    const r=bpRead(s,x.id,y.id),v=bpRead(s,y.id,x.id);
    const pressure=(w,rel)=>(w.ego||0)+rel.resentment+rel.jealousy*.5;
-   const [actor,target]=pressure(x,r)>=pressure(y,v)?[x,y]:[y,x];
+   const [actor,target]=xConcern!==yConcern?(xConcern?[x,y]:[y,x]):pressure(x,r)>=pressure(y,v)?[x,y]:[y,x];
    choices.push({a:actor,v:target,key,p,prior});
   }
   choices.sort((x,y)=>x.p.score-y.p.score||(x.key<y.key?-1:1));
@@ -219,10 +230,15 @@
    if(g.resolved)continue;
    const a=roster.get(g.origin),v=roster.get(g.against);
    if(!a||!v){bpCloseDispute(s,g,now,'departed');continue;}
-   if(score(a.id,v.id)>-25){bpCloseDispute(s,g,now,'eased');continue;}
+   const bond=score(a.id,v.id);
+   if(bond>-25&&!bpDirectionalConcern(s,a.id,v.id,now)){bpCloseDispute(s,g,now,'eased');continue;}
    if(now<g.due||escalated)continue;
    const id='dispute:'+a.id+':'+v.id+':'+g.opened;
-   if((a.ego||0)>=70&&(a.loyal??55)<60){
+   if(bond>-25){
+    // A grievance among friends is not grounds to invent an assault or leak.
+    a.morale=G.clamp((a.morale??50)-4);a.loyal=G.clamp((a.loyal??50)-3);
+    G.msg?.({from:'Your road agent',subject:a.short+' is still unhappy',kind:'info',body:['The concern involving '+v.short+' was not resolved. '+a.short+' is still working, but feels let down by management. Morale −4, loyalty −3.']});
+   }else if((a.ego||0)>=70&&(a.loyal??55)<60){
     v.fatigue=G.clamp((v.fatigue||0)+15);v.morale=G.clamp((v.morale||50)-6);
     shift(a.id,v.id,-35,'betrayal',a.short+' jumped '+v.short+' in the car park.',id+':jump','actor');
     Mem?.remember(v.id,'betrayed',v.short+' remembers being jumped in the car park by '+a.short+', a stablemate.',null,-3,0,id+':jump');
@@ -246,6 +262,7 @@
   if(candidate){
     const {a,v,key,p,prior}=candidate;
     const cause=p.history?.find(h=>h.d<0)?.kind||'disagreement';
+   const directionalOnly=p.score>-25;
     b.grudges[key]={origin:a.id,against:v.id,opened:now,due:now+3,resolved:false,harm:p.bpHarm||0,cause,closed:null,outcome:null};
     bpStartGossip(s,a.id,v.id,now);
     const circleAdvice=bpCircleAdvice(s,a.id,v.id);
@@ -254,13 +271,15 @@
     const exchange=bpDisputeExchange(s,a,v,now);
     const travel=bpTravelEligible(s,a.id,v.id,now);
     return {from:a.name,subject:a.short+' and '+v.short+' need sorting out',kind:'decision',dtype:'bond_grudge',args:[a.id,v.id],disputeAt:now,
-     body:[bpComplaint(s,a,v,now)?.text||'“I’m not sharing a dressing room with '+v.short+' again. Ask anyone why.”',...exchange,'Road agent: '+(p.history?.find(h=>h.d<0)?.text||'They have history.')+' Leave it and it will come out somewhere you don’t want it.',...(prior?['Road agent: this is a fresh grievance since the previous settlement.']:[]),...(circleAdvice?['Road agent: '+circleAdvice]:[]),...(fairnessAdvice?['Road agent: '+fairnessAdvice]:[]),...(mediator?['Road agent: '+mediator.name+' has earned the trust of both of them. Might be worth asking for a quiet word.']:[])],
+     body:[bpComplaint(s,a,v,now)?.text||'“I’m not sharing a dressing room with '+v.short+' again. Ask anyone why.”',...exchange,'Road agent: '+(p.history?.find(h=>h.d<0)?.text||'They have history.')+(directionalOnly?' Leave it and they may lose faith in management.':' Leave it and it will come out somewhere you don’t want it.'),...(prior?['Road agent: this is a fresh grievance since the previous settlement.']:[]),...(circleAdvice?['Road agent: '+circleAdvice]:[]),...(fairnessAdvice?['Road agent: '+fairnessAdvice]:[]),...(mediator?['Road agent: '+mediator.name+' has earned the trust of both of them. Might be worth asking for a quiet word.']:[])],
      options:[{id:'sit',label:'Sit them down together',hint:'Clears the air if they are professionals. Makes it worse if they are not.'},
       {id:'bonus',label:'Give '+a.short+' £60 and a word',hint:'£60. Buys calm, not friendship.'},
       ...(mediator?[{id:'mediate:'+mediator.id,label:'Ask '+mediator.name+' to mediate',hint:'Free. A trusted colleague can help them reach a truce, not force a friendship.'}]:[]),
       ...(travel?[{id:'travel_apart',label:'Agree three weeks of separate travel',hint:'Free. Stops shared-journey bonding and van arguments for this pair; no booking changes. A practical truce, not a friendship.'}]:[]),
-      {id:'leave',label:'Let them sort it out',hint:'Free. It may come out in a car park, or in a leak to the other side.'}]};
+      {id:'leave',label:'Let them sort it out',hint:directionalOnly?'Free. The unresolved grievance may damage morale and loyalty.':'Free. It may come out in a car park, or in a leak to the other side.'}]};
   }
+  // An earned mentoring opportunity takes precedence over routine social requests.
+  if(!pending.has('bond_mentor')){const offer=bpMentorOffer(s,now);if(offer)return offer;}
   // 2. A grudge with someone on the other side: settle it in the ring, or talk them down.
   for(const w of roster){
    if(pending.has('bond_score'))break;
@@ -285,12 +304,11 @@
       {id:'later',label:'Not now',hint:w.short+' is a little disappointed.'}]};
    }
   }
-  // 4. An experienced colleague and a younger wrestler propose a short mentoring arrangement.
-  if(!pending.has('bond_mentor')){const offer=bpMentorOffer(s,now);if(offer)return offer;}
   // 5. Close friends in the stable want to look out for each other.
   for(let i=0;i<roster.length;i++)for(let j=i+1;j<roster.length;j++){
    const a=roster[i],c=roster[j];
-   if(score(a.id,c.id)>=50&&!pending.has('bond_friends')&&!b.done['friends:'+pairKey(a.id,c.id)]){
+   if(score(a.id,c.id)>=50&&!pending.has('bond_friends')&&!b.done['friends:'+pairKey(a.id,c.id)]&&now-(b.lastFriends??-99)>=8&&!(b.trainingPairs||[]).some(k=>k.split('|').some(id=>id===a.id||id===c.id))){
+    b.lastFriends=now;
     b.done['friends:'+pairKey(a.id,c.id)]=1;
     return {from:a.name,subject:a.short+' and '+c.short,kind:'decision',dtype:'bond_friends',args:[a.id,c.id],
      body:['“'+c.short+' and I have been working out together. We want to run our own drills on the off days, if that’s all right.”','Road agent: they get on, and it shows.'],
@@ -379,7 +397,7 @@
  const end2=G.endWeek;
  G.endWeek=function(...args){
   const out=end2(...args);
-  try{const b=state();for(const k of b?.trainingPairs||[]){const [x,y]=k.split('|').map(id=>G.W(id));if(x&&y&&score(x.id,y.id)>=35)for(const w of [x,y])w.fatigue=G.clamp((w.fatigue||0)-3);}}catch(e){G.reportError('relationships/training',e)}
+  try{const b=state();if(b?.trainingPairs){b.trainingPairs=[...new Set(b.trainingPairs)].filter(k=>{const [x,y]=k.split('|').map(id=>G.W(id));return x&&y&&score(x.id,y.id)>=35;});for(const k of b.trainingPairs){const [x,y]=k.split('|').map(id=>G.W(id));if(!x.injury&&!y.injury&&!x.program&&!y.program)for(const w of [x,y])w.fatigue=G.clamp((w.fatigue||0)-3);}G.save();}}catch(e){G.reportError('relationships/training',e)}
   return out;
  };
 
@@ -446,6 +464,7 @@
    case 'van':return both({affinity:-1,resentment:1});
    case 'jealousy':return forward({jealousy:6,resentment:2,affinity:-1});
    case 'opportunity_gap':return forward({jealousy:4,resentment:1});
+   case 'workload_gap':case 'pay_gap':return forward({jealousy:4,resentment:3});
    case 'match':return d>0?both({respect:3,trust:2}):both({respect:-1});
    // The rating event already covers breakthrough; don't double-award it.
    case 'chemistry':return both({trust:4});
@@ -453,13 +472,14 @@
    case 'humiliation':return forward({resentment:3});
    case 'protected':return forward({trust:3});
    case 'discipline':return reverse({trust:6,respect:2});
-   case 'training':return both({affinity:4,respect:2});
+   case 'training':return both({affinity:4,respect:2,trust:2});
    case 'vouched':return forward({affinity:3,respect:2});
    case 'cleared':return both({resentment:-10,affinity:3});
    case 'mediated':return both({resentment:-8});
    case 'calmed':case 'cooled':return forward({resentment:-5});
    case 'row':return both({resentment:4,affinity:-2});
-   case 'support':case 'mouthpiece':return forward({trust:4,affinity:2});
+   case 'support':return forward({trust:4,respect:3,affinity:2});
+   case 'mouthpiece':return forward({trust:d>=8?4:2,respect:d>=8?3:0,affinity:2});
    case 'team':return both({affinity:3});
    case 'loyalty':return reverse({trust:5,affinity:3});
    case 'blame':case 'walkout':return reverse({resentment:6,trust:-4});
@@ -679,13 +699,13 @@
  function bpMentorEligible(s,mentor,pupil,at){
   if(s?.backstagePolitics?.version!==BP_VERSION||!bpKey(mentor,pupil)||!Array.isArray(s.roster))return false;
   const a=s.roster.find(w=>w.id===mentor),b=s.roster.find(w=>w.id===pupil);
-  if(!a||!b||!Number.isFinite(a.age)||!Number.isFinite(b.age)||a.age<32||b.age>27||a.age-b.age<7||!Number.isFinite(a.psych)||!Number.isFinite(b.psych)||a.psych-b.psych<10)return false;
+  if(!a||!b||!Number.isFinite(a.age)||!Number.isFinite(b.age)||(a.age<30||a.age-b.age<5)&&!((a.matches??0)-(b.matches??0)>=15&&a.age>=b.age)||!Number.isFinite(a.psych)||!Number.isFinite(b.psych)||a.psych-b.psych<8)return false;
   if(a.injury||b.injury||a.program||b.program||(a.fatigue??0)>=65||(b.fatigue??0)>=65)return false;
   if(bpActiveMentors(s,at).some(m=>[m.mentor,m.pupil].some(id=>id===mentor||id===pupil)))return false;
   const r=bpRead(s,pupil,mentor),v=bpRead(s,mentor,pupil);
   if(r.evidence.length<2||v.evidence.length<2||r.affinity<8||v.affinity<8||r.trust<50||v.trust<45||r.resentment>=15||v.resentment>=15||r.jealousy>=25||v.jealousy>=25)return false;
   const d=bpDisposition(s,a,pupil)?.scores.mentorship;
-  return Number.isFinite(d)&&d>=60&&(s.ambitions?.w?.[mentor]?.kind==='mentor'||(a.pro??0)>=80);
+  return Number.isFinite(d)&&d>=55&&(s.ambitions?.w?.[mentor]?.kind==='mentor'||(a.pro??0)>=75);
  }
  function bpMentorOffer(s,at){
   if(s?.backstagePolitics?.version!==BP_VERSION||!Array.isArray(s.roster))return null;
@@ -738,7 +758,7 @@
    rows[w.id]={available:rank>=0||(!w.injury&&w.program?.type!=='camp'),rank,joined:Number.isFinite(w.joined)?w.joined:null,
     division:D.divisionOf?.(w)??null,ability:known?Math.round(w.ring*.4+w.psych*.25+w.heat*.35):null,
     wage:Number.isFinite(w.wage)?w.wage:null,ego:Number.isFinite(w.ego)?w.ego:50,
-    goal:amb?.kind||null,promise:['push','title','stage'].includes(amb?.kind)&&Number.isFinite(amb?.promise?.by)?amb.promise.by:null};
+    goal:amb?.kind||null,satisfaction:Number.isFinite(amb?.sat)?amb.sat:null,promise:['push','title','stage'].includes(amb?.kind)&&Number.isFinite(amb?.promise?.by)?amb.promise.by:null};
   }
   return {at,rows};
  }
@@ -754,7 +774,11 @@
   const missed=rows.filter(w=>feature(w.rows[b])&&!feature(w.rows[a])).length;
   const opportunity=rows.length>=3&&missed>=2&&bFeatured-aFeatured>=2&&(x.ego>=65||['push','title','stage'].includes(x.goal));
   const wage=rows.length>=3&&Number.isFinite(x.wage)&&Number.isFinite(y.wage)&&x.wage>0&&y.wage-x.wage>=40&&y.wage>=x.wage*1.2;
-  return {a,b,at:last.at,weeks:rows.length,aFeatured,bFeatured,aWorked,bWorked,opportunity,wage,aWage:x.wage,bWage:y.wage,
+  // Lower-billed talent can resent being left off ordinary cards, not just main events.
+  const recognition=['push','title','stage','respect'].includes(x.goal)&&x.satisfaction!=null&&x.satisfaction<45;
+  const workload=rows.length>=3&&bWorked-aWorked>=2&&recognition;
+  const payConcern=wage&&x.goal==='money'&&x.satisfaction!=null&&x.satisfaction<45&&rows.filter(w=>w.rows[b].wage-w.rows[a].wage>=40&&w.rows[b].wage>=w.rows[a].wage*1.2).length>=3;
+  return {a,b,at:last.at,weeks:rows.length,aFeatured,bFeatured,aWorked,bWorked,opportunity,wage,workload,payConcern,aWage:x.wage,bWage:y.wage,
    promiseDue:x.promise!=null&&x.promise<=last.at+1};
  }
  function bpFairWeek(s,snapshot){
@@ -769,13 +793,20 @@
   for(const a of ids){
    const comparisons=ids.filter(b=>b!==a).map(b=>bpFairness(s,a,b)).filter(Boolean);
    const currentGap=c=>{const x=bpOwn(snapshot.rows,a),y=bpOwn(snapshot.rows,c.b);return !!(x?.available&&y?.available&&x.rank<2&&y.rank>=2);};
-   const candidates=comparisons.filter(c=>c.opportunity&&currentGap(c)).sort((x,y)=>(y.bFeatured-y.aFeatured)-(x.bFeatured-x.aFeatured)||(x.b<y.b?-1:1));
+   const candidates=comparisons.flatMap(c=>{
+    const x=bpOwn(snapshot.rows,a),y=bpOwn(snapshot.rows,c.b);
+    if(c.opportunity&&currentGap(c))return [{...c,kind:'opportunity_gap',severity:c.bFeatured-c.aFeatured+2}];
+    if(c.workload&&x?.available&&y?.available&&x.rank<0&&y.rank>=0)return [{...c,kind:'workload_gap',severity:c.bWorked-c.aWorked}];
+    if(c.payConcern)return [{...c,kind:'pay_gap',severity:2}];
+    return [];
+   }).sort((x,y)=>y.severity-x.severity||(x.b<y.b?-1:1));
    // At most one peer-directed grievance per actor every three weeks.
    if(candidates.length&&snapshot.at-(bpOwn(st.fairLast,a)??-99)>=3){
     const c=candidates[0],x=s.roster.find(w=>w.id===a),y=s.roster.find(w=>w.id===c.b);
     const r=bpRead(s,a,c.b);
     if(r.jealousy<40){
-     shift(a,c.b,-3,'opportunity_gap',x.short+' feels overlooked: '+c.aFeatured+' featured weeks against '+y.short+'’s '+c.bFeatured+' across '+c.weeks+' comparable weeks.','fair:'+snapshot.at+':'+a);
+     const reason=c.kind==='pay_gap'?x.short+' is unhappy about their pay: £'+c.aWage+' against '+y.short+'’s £'+c.bWage+' a week.':c.kind==='workload_gap'?x.short+' feels left out: worked '+c.aWorked+' weeks against '+y.short+'’s '+c.bWorked+' across '+c.weeks+' available weeks.':x.short+' feels overlooked: '+c.aFeatured+' featured weeks against '+y.short+'’s '+c.bFeatured+' across '+c.weeks+' comparable weeks.';
+     shift(a,c.b,-3,c.kind,reason,'fair:'+snapshot.at+':'+a);
      st.fairLast[a]=snapshot.at;
     }
    }
@@ -783,8 +814,8 @@
    for(const c of comparisons){
     const x=bpOwn(snapshot.rows,a),y=bpOwn(snapshot.rows,c.b);
     const fairNow=x?.available&&y?.available&&x.rank>=2;
-    const fairRun=!c.opportunity&&c.aFeatured>=c.bFeatured&&x?.available&&y?.available;
-    if(c.weeks<3||(!fairNow&&!fairRun))continue;
+    const fairRun=!c.opportunity&&!c.workload&&!c.payConcern&&c.aFeatured>=c.bFeatured&&x?.available&&y?.available;
+    if(c.weeks<3||c.payConcern||c.workload||(!fairNow&&!fairRun))continue;
     const r=bpRead(s,a,c.b),key=bpKey(a,c.b);
     if(r.jealousy>0&&bpOwn(st.relations,key)){
      r.jealousy=Math.max(0,r.jealousy-2);st.relations[key]=bpNormalise(r);
@@ -797,6 +828,7 @@
   const c=bpFairness(s,a,b);if(!c)return null;
   const parts=[];
   if(c.opportunity)parts.push('Recent billing: '+c.aFeatured+' featured weeks against '+c.bFeatured+' in '+c.weeks+' comparable weeks. That can feel unfair, even when the promoter makes the final call.');
+  if(c.workload)parts.push('Recent workload: '+c.aWorked+' worked weeks against '+c.bWorked+' in '+c.weeks+' comparable weeks.');
   if(c.wage)parts.push('Weekly pay is £'+c.aWage+' against £'+c.bWage+' for a broadly comparable colleague. That is a contract concern, not proof of favouritism.');
   if(c.promiseDue)parts.push('There is also a booking-related ambition promise due soon. Check the existing promise before making another.');
   return parts.length?parts.join(' '):null;
@@ -953,7 +985,7 @@
   if(!w||!Number.isFinite(w.loyal)||!Number.isFinite(w.morale)||w.loyal>45||w.morale>50)return null;
   const candidates=Object.entries(s.bonds?.grudges||{}).filter(([key,g])=>g?.outcome==='escalated'&&Number.isInteger(g.closed)&&at>=g.closed&&at-g.closed<=6&&[g.origin,g.against].includes(id))
    .map(([key,g])=>({key,g,peer:g.origin===id?g.against:g.origin,score:bpOwn(s.bonds?.pairs,key)?.score||0}))
-   .filter(c=>c.score<=-35&&s.roster.some(x=>x.id===c.peer));
+   .filter(c=>(c.score<=-35||bpDirectionalConcern(s,id,c.peer,at))&&s.roster.some(x=>x.id===c.peer));
   candidates.sort((a,b)=>b.g.closed-a.g.closed||a.score-b.score||(a.key<b.key?-1:1));
   const c=candidates[0];return c?{id,peer:c.peer,episode:c.key+':'+c.g.opened}:null;
  }
