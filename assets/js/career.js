@@ -1384,11 +1384,22 @@ function retireChance(age){return age>=38?Math.min(.6,(age-37)*.12):0}
    const old=w.careerStatus;if(!old||old.lastReview>=week)continue;
    const record={...old,history:[...(old.history||[])]};
    const elapsed=Math.min(4,week-old.lastReview),matches=Math.max(0,(w.matches||0)-old.matches),sum=Math.max(0,(w.starSum||0)-old.starSum);
-   const form=matches?sum/matches:0,heat=w.heat||0,billing=prominence.get(w.id)||0;
+   const form=matches?sum/matches:0,billing=prominence.get(w.id)||0;
+   let heat=w.heat||0;
    record.idleWeeks=matches?0:old.idleWeeks+elapsed;
    record.titleWins=old.titleWins+titleLog.filter(t=>t.how==='match'&&t.to===w.id&&t.week>old.lastReview&&t.week<=week).length;
    const champion=Object.values(s.territory?.titles||{}).some(divs=>Object.values(divs).some(t=>t?.holder===w.id));
-   const draw=heat+Math.max(-12,Math.min(16,(form-2.5)*12))+billing*6+(champion?8:0);
+   // AI and independent talent need the same opportunity to build a following
+   // as a managed wrestler. Use settled performance, not the booked winner.
+   // Market inactivity gradually costs existing drawing power.
+   const offRoster=!s.roster.some(x=>x.id===w.id);
+   if(offRoster){
+    const momentum=matches?Math.round((form-2.5)*3)+(billing===2?2:billing===1?1:0)+(champion?1:0):
+     record.idleWeeks>=8?-3:0;
+    heat=clamp(heat+Math.max(-4,Math.min(5,momentum)));
+   }
+   const agePressure=Math.max(0,Math.min(12,((w.age||30)-38)*1.5));
+   const draw=heat+Math.max(-12,Math.min(16,(form-2.5)*12))+billing*6+(champion?8:0)-agePressure;
    let target=draw>=78&&matches>=2&&form>=2.85&&(billing===2||champion)?3:
     draw>=59&&matches>=1&&form>=2.55&&(billing>=1||champion)?2:
     heat>=32&&(matches>0||record.idleWeeks<8)?1:0;
@@ -1412,7 +1423,7 @@ function retireChance(age){return age>=38?Math.min(.6,(age-37)*.12):0}
     const change={id:w.id,week,from:statusLabel(w),to:statusLabel(patch)};
     record.history=[...record.history,change].slice(-12);changes.push(change);
    }
-   updatePersonnel(s,w.id,patch);
+   updatePersonnel(s,w.id,{...patch,...(offRoster?{heat}:{})});
   }
   if(s===S){
    const own=changes.filter(c=>s.roster.some(w=>w.id===c.id));
