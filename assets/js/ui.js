@@ -265,7 +265,7 @@ function th(key,k,label,cls=''){
 /* ---------- navigation ---------- */
 const NAV=[
  ['Office',[['desk','Desk'],['inbox','Inbox'],['objectives','Objectives']]],
- ['Roster',[['squad','Your stable'],['tagteams','Tag teams'],['training','Training'],['scouting','Free agents'],['stables','Rival stables']]],
+ ['Roster',[['squad','Your stable'],['locker','Locker room'],['tagteams','Tag teams'],['training','Training'],['scouting','Free agents'],['stables','Rival stables']]],
  ['Bookings',[['offers','Offers'],['fixtures','Fixtures']]],
  ['Territory',[['pyramid','Card ladder'],['tagpyramid','Tag divisions'],['sheets','Booking sheets'],['promoters','Promoters'],['rivalries','Rivalries'],['results','Results'],['ringfax','Ringfax']]],
  ['Game',[['game','Settings & saves']]]
@@ -318,7 +318,7 @@ function renderRingfax(){paint('s-ringfax',OfficeRingfax.view(S()))}
 function renderTagTeams(){paint('s-full',win('Tag teams',window.OfficeTagTeamsUI.view(S(),face),{keep:'tagteams'}));}
 function renderTagPyramid(pid=route.id){const v=window.OfficeTagCircuitUI.pyramid(S(),pid,face);paint('s-split',win(v.name+' tag pyramid',v.left,{keep:'tagpyramid'})+win('Tag booking office',v.right,{h:'h3',keep:'tagbookings'}));}
 function renderTagMatch(){window.OfficeTagMatchUI.mount(route.id);}
-const SCREENS={tagmatch:renderTagMatch,tagpyramid:renderTagPyramid,tagteams:renderTagTeams,ringfax:renderRingfax,desk:renderDesk,inbox:renderInbox,objectives:renderObjectives,squad:renderSquad,profile:renderProfile,record:renderRecord,training:renderTraining,scouting:renderScouting,stables:renderStables,offers:renderOffers,fixtures:renderFixtures,pyramid:renderPyramid,sheets:renderSheets,promoters:renderPromoters,rivalries:renderRivalries,results:renderResults,game:renderGame};
+const SCREENS={tagmatch:renderTagMatch,tagpyramid:renderTagPyramid,tagteams:renderTagTeams,ringfax:renderRingfax,desk:renderDesk,inbox:renderInbox,objectives:renderObjectives,squad:renderSquad,locker:renderLockerRoom,profile:renderProfile,record:renderRecord,training:renderTraining,scouting:renderScouting,stables:renderStables,offers:renderOffers,fixtures:renderFixtures,pyramid:renderPyramid,sheets:renderSheets,promoters:renderPromoters,rivalries:renderRivalries,results:renderResults,game:renderGame};
 function render(reset=false){
  if(!S())return;
  const keep={};if(!reset)document.querySelectorAll('#view [data-keep]').forEach(el=>keep[el.dataset.keep]=el.scrollTop);
@@ -490,9 +490,32 @@ function renderSquad(){
  const cards=rows.map(w=>`<button class="phone-card" data-openw="${w.id}"><span class="who">${face('wrestler',w.id,w.name)}<span><b>${esc(w.name)}</b>${ownedChamps(w.id)}<small>${esc(w.tier)} · ${esc(w.style)}</small></span></span><span class="phone-card-line"><span>Fatigue ${w.fatigue} · Morale ${w.morale}</span><span>${status(w)}</span></span><small>${money(w.wage)} a week</small></button>`).join('');
  const open=5-s.roster.length;
  const openPlaces=s.roster.length&&open>0?`<div class="open-places"><div><b>${open} open ${plural(open,'place')}</b><span>More wrestlers means more of this week’s offers you can fill.</span></div><button class="btn go" data-go="scouting">Find free agents</button></div>`:'';
- paint('s-full',win(esc(G.normaliseIdentity(s.identity).stable),`${toolbar}${phoneList(table,cards)}${openPlaces}<p class="dim" style="margin-top:10px"><span class="phone-table">Select a wrestler to open their profile. Click a column heading to sort.</span><span class="phone-only">Tap a wrestler to open their profile.</span></p>`,{keep:'squad',note:`${s.roster.length} of 5 places filled. Wages ${money(G.wages())} a week.`,actions:'<button class="btn" data-go="training">Training</button><button class="btn" data-go="scouting">Free agents</button>'}));
+ paint('s-full',win(esc(G.normaliseIdentity(s.identity).stable),`${toolbar}${phoneList(table,cards)}${openPlaces}<p class="dim" style="margin-top:10px"><span class="phone-table">Select a wrestler to open their profile. Click a column heading to sort.</span><span class="phone-only">Tap a wrestler to open their profile.</span></p>`,{keep:'squad',note:`${s.roster.length} of 5 places filled. Wages ${money(G.wages())} a week.`,actions:'<button class="btn" data-go="locker">Locker room</button><button class="btn" data-go="training">Training</button><button class="btn" data-go="scouting">Free agents</button>'}));
 }
 
+// BP13: a compact management view, with decisions linked to the real inbox.
+function renderLockerRoom(){
+ const s=S(),at=G.abs(),P=window.OfficeBackstagePolitics,brief=P?.lockerBrief(s,at);
+ if(!brief||!s.roster.length){
+  paint('s-full',win('Locker room','<div class="empty">Nobody under contract. Sign a wrestler to build your locker room.</div>',{keep:'locker',actions:'<button class="btn" data-go="scouting">Free agents</button>'}));return;
+ }
+ const name=id=>s.roster.find(w=>w.id===id)?.short||id;
+ const link=id=>recordLink('w',id,name(id)),pair=(a,b)=>link(a)+' &amp; '+link(b);
+ const message=(m,label)=>'<button class="btn sm" data-tickmsg="'+esc(m.id)+'" aria-label="'+esc(label+': '+m.subject)+'">'+esc(label)+'</button>';
+ const section=(title,items,empty)=>'<section><h3 class="section-h">'+esc(title)+'</h3>'+(items.length?'<ul class="cons">'+items.map(x=>'<li>'+x+'</li>').join('')+'</ul>':'<p class="dim">'+esc(empty)+'</p>')+'</section>';
+ const status={open:'Unresolved',escalated:'Escalated',reconciled:'Reconciled',mediated:'Mediated',calmed:'Calmed','travel truce':'Separate travel agreed',resolved:'Resolved',eased:'Eased'};
+ const action=section('Decisions requiring attention',brief.messages.map(m=>'<b>'+esc(m.subject)+'</b><br><span class="dim">'+esc(m.from)+'</span> · '+message(m,'Read decision')),'No outstanding locker-room decisions.');
+ const disputes=section('Disputes and recent settlements',brief.disputes.map(d=>pair(d.origin,d.against)+' · <b>'+esc(status[d.status]||d.status)+'</b>'+(d.status==='open'?' · Review by '+esc(weekLabel(d.due)):d.closed?' · '+esc(weekLabel(d.closed)):'') ),'No recent recorded disputes.');
+ const retain=section('Retention concerns',brief.retention.map(r=>link(r.id)+' · '+esc(r.status)+' · Review before '+esc(weekLabel(r.end))), 'No recorded requests to leave or current outside-interest warnings.');
+ const arrangements=section('Agreed arrangements',brief.arrangements.map(r=>r.kind==='mentoring'?link(r.a)+' mentoring '+link(r.b)+' · '+esc(String(r.end-at))+' weeks left · <button class="btn sm" data-go="training">Training</button>':pair(r.a,r.b)+' · Separate travel · '+esc(String(r.end-at))+' weeks left'),'No active mentoring or separate-travel arrangements.');
+ const assessments=section('Working relationships',brief.pairs.map(r=>pair(r.a,r.b)+(r.regard?' · '+esc(r.regard):'')+(r.work?'<br>'+esc(r.work):'')+(r.reason?'<br><span class="dim">Recorded: '+esc(r.reason)+'</span>':'')),'Not enough recorded history to draw useful conclusions.');
+ const connections=section('Dennis’s impressions',[
+  ...brief.circles.map(ids=>ids.map(link).join(', ')+' appear to get on well.'),
+  ...brief.support.map(r=>link(r.id)+' appears to have the confidence of '+r.peers.map(link).join(', ')+'.')
+ ],'No established groups or trusted senior voices observed yet.');
+ const reports=section('Reported rumours',brief.reports.map(m=>esc(m.subject)+' · '+esc(weekLabel(m.at))+' · '+message(m,'Read report')),'No recent reports. Private conversations are not automatically known to management.');
+ paint('s-full',win('Locker room · '+esc(G.normaliseIdentity(s.identity).stable),'<p class="dim">Dennis’s assessment of your own stable, based on recorded events. Impressions are not guarantees; rumours are not facts.</p>'+action+disputes+retain+arrangements+assessments+connections+reports,{keep:'locker',actions:'<button class="btn" data-go="squad">Your stable</button><button class="btn" data-go="inbox">Inbox</button>'}));
+}
 function temperament(w){
  const t=w.ego>=75?'Proud. Resents being told what to do.':w.ego>=60?'Has opinions about how matches should go.':'Takes direction well.';
  const p=w.pro>=85?'Will never break a finish.':w.pro<60?'Unpredictable under pressure.':'Reliable.';
