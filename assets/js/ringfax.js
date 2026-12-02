@@ -943,7 +943,12 @@
   const add=(number,title,lines,subpages=null)=>{
    const body=lines.slice();
    if(!subpages&&body[0]?.text.trim()===title)body.shift();
-   P[number]={number,title,lines:body,...(subpages?{subpages:subpages.map(rows=>rows.slice())}:{})};
+   // Explicit editorial subpages can grow when several stories break at once.
+   // Split overflow into continuation screens rather than hiding rows 18+.
+   const chunks=subpages?.flatMap(rows=>rows.length>17?
+    Array.from({length:Math.ceil(rows.length/17)},(_,i)=>rows.slice(i*17,(i+1)*17)):
+    [rows.slice()]);
+   P[number]={number,title,lines:body,...(chunks?{subpages:chunks}:{})};
   };
     // A proper two-column teletext index, not a conventional app menu.
   // Each 20-character half remains individually clickable in the renderer.
