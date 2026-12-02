@@ -333,6 +333,7 @@ function pending(){return S.inbox.filter(m=>m.kind==='decision'&&!m.answer)}
    unsigned offers are removed without a promoter penalty. */
 function reconcileOwnership(id,{outgoing=false,reason='Roster change'}={}){
  if(!S||!id)return {cancelled:0,offers:0};
+ if(outgoing)root.OfficeBackstagePolitics?.pruneMentors(S,abs(),id);
  const before=[...S.card,...S.futureBookings];
  // Programmes are indivisible: close each once, even when three contracted beats refer to this ID.
  root.OfficeProgrammes?.withdrawForTransfer?.(id,reason);
@@ -480,12 +481,13 @@ function trainingWeekPlan(w,context=null){
  if(!stat)return {kind:'other',cost,worked};
  const cur=w[stat],camp=w.program?.type==='camp',specialist=!context?.independent&&S.coach&&COACHES[S.coach].stat===stat?COACHES[S.coach].boost:0;
  const rookie=w.tier==='Rookie'&&cur<68?1.4:1;
- const growth=(camp?1.9:intensity.gain)*(1+specialist)*rookie*(cur>=88?.24:cur>=80?.5:1)*ceilingRoom(w,cur)*(w.fatigue>=70?.6:1);
+ const mentor=context?.independent?null:context&&Object.prototype.hasOwnProperty.call(context,'mentor')?context.mentor:root.OfficeBackstagePolitics?.mentorTraining(S,w,stat);
+ const growth=((camp?1.9:intensity.gain)*(1+specialist)*rookie+(mentor?.bonus||0))*(cur>=88?.24:cur>=80?.5:1)*ceilingRoom(w,cur)*(w.fatigue>=70?.6:1);
  const bank=(w.progress?.[stat]||0)+growth;
  const fatigue=clamp(w.fatigue+(camp?13:intensity.fat)+(worked?5:0));
  const next=Math.min(99,cur+Math.floor(bank)),risk=(camp?.015:intensity.risk)*(fatigue>=65?2.5:1)*(worked?1.5:1);
  return {kind:'skill',stat,cost,worked,growth,skillAfter:next,gain:next-cur,progress:next>=99?0:Math.round((bank%1)*100),
-   progressBank:bank-Math.floor(bank),fatigue,risk,riskPct:risk*100,coached:!!specialist,camp,
+   progressBank:bank-Math.floor(bank),fatigue,risk,riskPct:risk*100,coached:!!specialist,camp,...(mentor?{mentor:mentor.name}:{}),
    detail:'Projection of weekly training before any Dennis session or other end-of-week events.'};
 }
 function trainingForecast(w){
@@ -1204,10 +1206,11 @@ function endWeek(){
  if(root.OfficeTagBookings?.pending(S).length)throw Error('Complete or cancel the signed tag matches before advancing the week.');
  const trainingBefore=S.business.training;
  const lines=[];const pay=wages(),oh=overhead(),cw=coachWage();
+ const mentorPlans=new Map(S.roster.map(w=>[w.id,root.OfficeBackstagePolitics?.mentorTraining(S,w,D.TRAINING[w.training]?.stat)||null]));
  const review={a:abs(),coachCost:cw,entries:[]};S.cash-=pay+oh+cw;lines.push(`Wages ${money(pay)}, overheads ${money(oh)}${cw?`, coach ${money(cw)}`:''}.`);if(S.rep>30){S.rep--;}
  for(const w of S.roster){
   const before={ring:w.ring,mic:w.mic,psych:w.psych,safe:w.safe,fatigue:w.fatigue,heat:w.heat,injury:w.injury||0};
-  const plan=trainingWeekPlan(w);
+  const plan=trainingWeekPlan(w,{mentor:mentorPlans.get(w.id)});
   const focus=w.training,intensityName=w.intensity,session=w.session||null,weeklyCost=plan.cost,lineStart=lines.length;
   const worked=plan.worked,isInjured=!!w.injury;
   if(plan.kind==='rest'){
@@ -1223,6 +1226,7 @@ function endWeek(){
    w[stat]=plan.skillAfter;w.fatigue=plan.fatigue;
    w.prep??={};w.prep[stat]=Math.min(4,(w.prep[stat]||0)+1+(camp?1:0));
    if(risk>0&&rand()<risk){w.injury=Math.max(w.injury||0,ri(1,3));w.injurySince=abs();lines.push(`${w.short} strained something in training. Out ${w.injury} week(s).`)}
+   if(plan.mentor)lines.push(w.short+': psychology drills with '+plan.mentor+' (extra training progress).');
    if(spent||gained)lines.push(`${w.short}: ${camp?'residential camp':intensity.name.toLowerCase()} in ${D.TRAINING[focus].name.toLowerCase()}, ${money(spent)}; ${gained?`${stat} +${gained}`:'progress banked'}, fatigue ${w.fatigue}.`);if(w.program)w.program.gains+=gained;
   }
   runSession(w,worked,lines);
@@ -1261,6 +1265,7 @@ function endWeek(){
  root.OfficeWorldV4?.recoverPersonnel(S,abs());
  S.week++;
  if(S.week>16){seasonEnd();}
+ root.OfficeBackstagePolitics?.pruneMentors(S,abs());
  // Pre-signed bookings move onto the live card when their date arrives.
  const due=S.futureBookings.filter(c=>c.eventAbs===abs());S.futureBookings=S.futureBookings.filter(c=>c.eventAbs>abs());
  for(const c of due){const w=W(c.wid);if(!opponentReady(S,c.rid)){msg({from:'Your road agent',subject:'Opponent unavailable',kind:'info',body:[`${F(c.rid)?.name||'The opponent'} cannot work the scheduled match. The booking has been cancelled without a trust penalty.`]});continue;}if(!w||w.injury||inCamp(w)){const p=P(c.pid);if(p)p.trust=clamp(p.trust-4);msg({from:'Your road agent',subject:'Booking lost to unavailability',kind:'info',body:[`${w?.name||'A wrestler'} cannot fulfil the ${P(c.pid)?.name||'promoter'} booking this week. Trust −4. Plan around injuries and training commitments.`]});}else S.card.push(c)}
