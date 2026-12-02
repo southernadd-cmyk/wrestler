@@ -48,6 +48,9 @@
     radio('leash','free','Free to improvise',P.freeLeash?'Both have earned your trust.':'Only for trusted veterans: both need psychology 75 and ego under 75.',d.leash==='free',!P.freeLeash)+'</fieldset>'+
    '<fieldset><legend>Before they go out</legend>'+Object.entries(TALK_TEXT).map(([k,[l,h]])=>radio('talk',k,l,h,d.talk===k)).join('')+'</fieldset>'+
    '<fieldset><legend>Who starts</legend>'+c.aMembers.map(m=>radio('starter',m,G.W(m)?.name||m,'',d.starter===m)).join('')+'</fieldset>'+
+   (P.entrances.length?'<fieldset><legend>Entrance idea</legend>'+radio('entranceIdea','no','Normal team entrance','Both walk out together.',!d.entranceIdea)+
+    radio('entranceIdea','yes','Approve the starter’s idea','They perform it while their partner accompanies them. It could go wrong.',!!d.entranceIdea)+
+    P.entrances.map(x=>'<p class="tt-read"><b>'+who(x.id)+':</b> '+esc(x.pitch)+'</p>').join('')+'</fieldset>':'')+
    '<fieldset><legend>Tag rhythm</legend>'+Object.entries(RHYTHM_TEXT).map(([k,[l,h]])=>radio('tags',k,l,h,d.tags===k)).join('')+'</fieldset>'+
    '<fieldset><legend>'+(P.winning?'Who scores the winning fall':'Who takes the fall')+'</legend>'+radio('finisher','','No preference','Whoever is legal at the end.',!d.finisher)+
     c.aMembers.map(m=>radio('finisher',m,G.W(m)?.name||m,'',d.finisher===m)).join('')+'</fieldset>'+
@@ -59,7 +62,7 @@
    (against.length?'<div class="tt-objections" role="alert"><h3>Objections</h3><ul>'+against.map(x=>'<li>'+esc(x.reason)+'</li>').join('')+'</ul><p class="dim">Insisting costs each of them 4 morale, and they work the match resentful.'+(against.some(x=>x.firm)?' A refused turn cannot be insisted on: insisting drops it.':'')+'</p>'+
     '<button type="button" class="btn" data-tt-plan="insist">Insist</button> <button type="button" class="btn" data-tt-plan="change">Change the plan</button></div>':'')+
    '<div class="row" style="margin-top:10px"><button type="submit" class="btn go">Agree the plan</button> <button type="button" class="btn" data-go="tagteams">Back</button></div></form></section></div>';
-  const read=()=>{const f=new FormData($('tt-plan'));return {game:f.get('game'),leash:f.get('leash'),talk:f.get('talk'),starter:f.get('starter'),tags:f.get('tags'),finisher:f.get('finisher')||null,corner:f.get('corner')||null,speaker:f.get('speaker')||null,turn:f.get('turn')||null};};
+  const read=()=>{const f=new FormData($('tt-plan'));return {game:f.get('game'),leash:f.get('leash'),talk:f.get('talk'),starter:f.get('starter'),tags:f.get('tags'),finisher:f.get('finisher')||null,corner:f.get('corner')||null,speaker:f.get('speaker')||null,turn:f.get('turn')||null,entranceIdea:f.get('entranceIdea')==='yes'};};
   const agree=insist=>{const r=B.plan(G.S,id,read(),{insist});if(r.error){toast(r.error);return;}if(r.objections)return renderPlan(id,r.plan,r.objections);mount(id);};
   $('tt-plan').onsubmit=e=>{e.preventDefault();agree(false);};
   for(const b of document.querySelectorAll('[data-tt-plan]'))b.onclick=()=>b.dataset.ttPlan==='insist'?agree(true):renderPlan(id,read(),[]);

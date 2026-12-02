@@ -556,6 +556,12 @@
   if(mine&&rng(st.seed,'daft-own|'+X.id)<2/3)return mine;
   return pool[Math.floor(rng(st.seed,'daft-pool|'+X.id)*pool.length)]||DAFT.stoic;
  }
+ // Shared authored entrance gamble. A tag meeting and singles room can both
+ // approve the same idea without introducing a different outcome roll.
+ function entranceStuntOutcome(seed,X,side,idea=daftFor({seed},X)){
+  const ok=rng(seed,'stunt')<.3+((X.mic||50)+(X.heat||40))/260;
+  return {side,ok,line:(ok?idea.yes:idea.no).replace(/\{W\}/g,X.short)};
+ }
  const knockPart=st=>st.thread?.part||({grand:'shoulder',gruff:'left knee',eager:'ankle',stoic:'lower back',precise:'shoulder',earnest:'neck',sermon:'left hamstring',slippery:'lower back'})[voice(st.w)]||'lower back';
  const SITUATIONS=[
   {id:'note',kind:'room',weight:3,when:x=>!!NOTES[x.st.promoter.id],
@@ -676,8 +682,8 @@
     return [
      {id:'no',label:'“Absolutely not.”',hint:'Firm. Sensible. Possibly a shame.',fx:no,tags:tagsOf(st,no),run(st){log(st,'agent','Thank God.');}},
      {id:'yes',label:'“Go on, then.”',hint:'It could bring the house down. It could also not.',tags:['Gamble',X.short+' ▲','Crowd ▲ or ▼'],
-      run(st){st.mood[s]+=5;const ok=rng(st.seed,'stunt')<.3+((X.mic||50)+(X.heat||40))/260;apply(st,{crowd:ok?4:-3,entrance:(ok?d.yes:d.no).replace(/\{W\}/g,X.short)});
-       st.stunt={side:s,ok};st.flags.entranceStunt={side:s,ok,line:st.entrance.at(-1)};log(st,'agent','I’d like it minuted that I was against this.');}},
+      run(st){st.mood[s]+=5;const outcome=entranceStuntOutcome(st.seed,X,s,d),ok=outcome.ok;apply(st,{crowd:ok?4:-3,entrance:outcome.line});
+       st.stunt={side:s,ok};st.flags.entranceStunt=outcome;log(st,'agent','I’d like it minuted that I was against this.');}},
      {id:'later',label:'“Ask me again when you’re main-eventing.”',hint:'A no that sounds like a maybe.',fx:later,tags:tagsOf(st,later),run(st){log(st,s,pick(['I’m holding you to that.','So that’s not a no.','Main event. Right. Noted.'],st.seed,'later'));}}];}},
   {id:'gear',kind:'flavour',weight:1.5,when:()=>true,
    open(st){log(st,'w','Small problem. My gear is in Rotherham.');log(st,'agent','I don’t know why it’s in Rotherham either. I’ve stopped asking.');},
@@ -3374,5 +3380,5 @@
   }
   G.save();return out;
  });
- root.OfficeRoom={agreedSequence,readSequenceOffer,sequenceCandidates,sequenceEvidence,proposalEvidence,negotiationFor,negotiable,DAFT_OWN,DAFT_MORE,daftFor,keepThreads,liveThreads,THREAD_WEEKS,learnable,promoReconciliation,addVow,begin,act,view,options,pitches,sheet,consent,legal,wants,feed,target,bias,verify,agreed,tagsOf,story,boardView,reconcile,banned,SPINE,SITUATIONS,SLOTS,NOTES,VOICE,LINES,DAFT,ROUTE_NAME,AGENT,voice};
+ root.OfficeRoom={agreedSequence,readSequenceOffer,sequenceCandidates,sequenceEvidence,proposalEvidence,negotiationFor,negotiable,DAFT_OWN,DAFT_MORE,daftFor,entranceStuntOutcome,keepThreads,liveThreads,THREAD_WEEKS,learnable,promoReconciliation,addVow,begin,act,view,options,pitches,sheet,consent,legal,wants,feed,target,bias,verify,agreed,tagsOf,story,boardView,reconcile,banned,SPINE,SITUATIONS,SLOTS,NOTES,VOICE,LINES,DAFT,ROUTE_NAME,AGENT,voice};
 })(typeof window!=='undefined'?window:globalThis);

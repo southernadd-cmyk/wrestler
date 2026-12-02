@@ -243,7 +243,7 @@ function entranceDuration(q,sound,skip,meeting=false){
 function entranceMs(side=litEntrant){
  return entranceDuration(M?.entranceScripts?.[side],sfx.enabled,skipEntrance,side==='w'&&['w','f'].some(s=>M?.entranceScripts?.[s]?.kind==='letter'));
 }
-function entranceSide(l){if(mode!=='entrance'||l.t!=='00:00')return null;if(l.text.startsWith(M.f.name+' comes out first.'))return 'f';if(l.text.startsWith('Here comes '+M.w.name+'.'))return 'w';return null;}
+function entranceSide(l){if(mode!=='entrance'||l.t!=='00:00')return null;if(T&&['w','f'].includes(l.tagEntranceSide))return l.tagEntranceSide;if(l.text.startsWith(M.f.name+' comes out first.'))return 'f';if(l.text.startsWith('Here comes '+M.w.name+'.'))return 'w';return null;}
 function cornerHome(side,i=0){return side==='w'?[249-i*32,350+i*21]:[732+i*36,344+i*25];}
 function cornerRoute(side){return [[side==='w'?193:786,113],[side==='w'?193:786,337]];}
 function cornerDestination(side,index,own,foe,beat){
@@ -1217,7 +1217,7 @@ function lineFrame(l){
  }
  if(l.kind==='bell'&&l.bellCue&&(mode==='entrance'||mode==='live')){ringVisual.bell=l.bellCue;if(l.bellCue==='broken_pan')ringVisual.panBroken=true;bellSignal={at:clock,final:mode!=='entrance'};}
  const side=entranceSide(l);
- if(side){entered++;enterRing(side);phase('Entrances');crowdPulse={...(cue||{kind:'cheer',power:.49,span:1150}),at:clock,span:Math.min(2500,entranceMs(side))/Number($('speed').value)};const musicCue=entranceCues[side],title=sfx.themeTitle(side,musicCue);if(title&&sfx.enabled&&!skipEntrance)log(t,'Entrance audio · '+title,'event');}
+ if(side){entered++;if(T)tagEnter(side);else enterRing(side);phase('Entrances');crowdPulse={...(cue||{kind:'cheer',power:.49,span:1150}),at:clock,span:Math.min(2500,entranceMs(side))/Number($('speed').value)};const musicCue=entranceCues[side],title=sfx.themeTitle(side,musicCue);if(title&&sfx.enabled&&!skipEntrance)log(t,'Entrance audio · '+title,'event');}
  // Audio follows the same sampled crowd reaction as the sprites.
  if(mode==='entrance'&&l.kind==='bell'){$('skipEntrances').disabled=true;sfx.endEntrance();sfx.bell(false,l.bellCue);mode='live';move('w',427,290,'guard');move('f',541,290,'guard');phase('Wrestling');}
  const crowdDelay=(mode==='entrance'||mode==='live'||mode==='result')?crowdIncidentLine(l,clock):0;
@@ -1276,12 +1276,12 @@ const tagLab=()=>!!TagE&&new URL(location.href).searchParams.get('tag')==='1';
 // Each team's corner: the partner's spot on the apron, where the legal wrestler reaches
 // to tag, and where the incoming wrestler steps in. w works the near-left post, f the far-right.
 const TAG_CORNER={w:{apron:[268,418],corner:[294,398],inside:[322,372]},f:{apron:[702,146],corner:[676,164],inside:[648,188]}};
-function startTagLab(w,f,p,seed,c){
+function startTagLab(w,f,p,seed,c,sheet){
  const div=D.divisionOf(w.id),valid=x=>x&&D.divisionOf(x.id)===div&&!x.injury;
  const wp=D.TALENT.find(x=>x.id===$('workerPartner').value),fp=D.FOES.find(x=>x.id===$('opponentPartner').value);
  if(!valid(wp)||!valid(fp)||new Set([w.id,f.id,wp.id,fp.id]).size!==4)throw Error('Select four different eligible wrestlers in the same division.');
  if(!G.W(wp.id))G.S.roster.push({...wp});
- T=TagE.create({cid:c.id,seed,p,slot:c.slot,feudHeat:c.feudHeat,finish:c.finish,minutes:Number($('minutes').value),plan:{game:$('plan').value,leash:'script',talk:'none'},identity:{manager:'Ring Lab',stable:'Test Stable'},
+ T=TagE.create({cid:c.id,seed,p,...(sheet?{sheet}:{}),slot:c.slot,feudHeat:c.feudHeat,finish:c.finish,minutes:Number($('minutes').value),plan:{game:$('plan').value,leash:'script',talk:'none'},identity:{manager:'Ring Lab',stable:'Test Stable'},
   teams:[{id:'tt-lab-w',name:w.short+' & '+wp.short,members:[{...w},{...wp}]},{id:'tt-lab-f',name:f.short+' & '+fp.short,members:[{...f},{...fp}]}]});
  return T.M;
 }
@@ -1301,9 +1301,9 @@ function enqueueTag(){
  const f=TagE.next(T),condition=conditionSnapshot(M);
  if(!f){if(T.done)buffer.push(...(beta&&betaMoment==='match'?[{kind:'debrief'}]:[{kind:'exitF'},{kind:'exitW'},{kind:'complete'}]));return;}
  if(f.kind==='entrance'){
-  buffer.push({kind:'tagEntrance',side:'f'},{kind:'tagEntrance',side:'w'});
-  // The team frame's last line is the opening bell.
-  f.lines.forEach((l,i)=>buffer.push({kind:'line',l:i===f.lines.length-1?{...l,kind:'bell'}:l,condition,crowd:M.crowd}));
+  // The same entrance line starts both team members; environment and bell cues
+  // must stay in the production engine's order, not be replayed after both walkouts.
+  f.lines.forEach(l=>buffer.push({kind:'line',l,condition,crowd:M.crowd}));
   return;
  }
  const approach=f.events.find(e=>e.id==='tag_approach'),contact=f.events.find(e=>e.id==='tag_contact');
@@ -1337,7 +1337,9 @@ function tagReport(fin){
 }
 function restoreTagPresentation(production){
  betaLines=T.log.slice(-41).map(l=>{const q=D.BOOTH?.[l.who];return {t:l.t,text:l.text,kind:l.kind||'',big:!!l.big,who:l.who||'',speaker:q?{name:q.name,short:q.short,img:q.img}:null};});
- if(!(production.committed||M.stage!=='entrance'||T.log.length))return;
+ arenaLighting=T.log.findLast(l=>l.lightingCue)?.lightingCue||'normal';
+ for(const l of T.log){if(l.ringCue)ringVisual[l.ringCue.kind]=l.ringCue.state;if(l.bellCue){ringVisual.bell=l.bellCue;if(l.bellCue==='broken_pan')ringVisual.panBroken=true;}}
+ if(!(production.committed||M.stage!=='entrance'))return;
  mode=T.done||production.committed?'result':'live';skipEntrance=true;sfx.endEntrance();$('skipEntrances').disabled=true;
  move('w',427,290,'guard');move('f',541,290,'guard');
  for(const side of ['w','f'])if(world[side+'Apron'])move(side+'Apron',...TAG_CORNER[side].apron,'stand');
@@ -1396,12 +1398,40 @@ function tagAfterBeat(id){
  else if(id==='turn'){const t=tagAfter.turn,p=t&&near(t.on,24);if(p){go(t.by,...p,'strike',650);hold(t.on,'down',850);}}
 }
 function tagClock(){return paused?(rigPausedAt??performance.now()):performance.now();}
-// Both members of a team walk out: the legal one to the ring, the partner to their apron.
+// The legal starter uses every existing entrance prop/pose. The partner accompanies
+// them on foot, with a separate lane, and goes round the outside to their own apron.
 function tagEnter(side){
  enterRing(side);
- const a=world[side+'Apron'];if(!a)return;
- Object.assign(a,{x:484+(side==='w'?-16:16),y:29,tx:484,ty:29,fromX:484,fromY:29});
- move(a.side,...TAG_CORNER[side].apron,'stand',entranceMs(side)-200,side==='w'?[[484,113],[236,113],[236,418]]:[[484,113],[736,113],[736,146]]);
+ const a=world[side+'Apron'],lead=world[side];if(!a)return;
+ const q=M.entranceScripts?.[side],home=TAG_CORNER[side].apron;
+ if(!skipEntrance&&!lead.entranceTrack&&!q){lead.entranceTrack=entranceTrack(side,{kind:'ordinary',ok:true});lead.path=null;}
+ const right=['fire_doors','bag','icecream'].includes(q?.kind)&&!skipEntrance;
+ const special=['rope_descent','abseil','wall_bars','crowd_entry'].includes(q?.kind);
+ const start=right?[920,125]:[508,29];
+ const route=right?[[798,130],[736,135]]:[[508,113],[218,113],[218,390]];
+ const toApron=side==='w'?(right?[[736,447],[236,447]]:[]):(right?[]:[[218,447],[736,447],[736,146]]);
+ Object.assign(a,{x:start[0],y:start[1],tx:start[0],ty:start[1],fromX:start[0],fromY:start[1]});
+ move(a.side,...home,'stand',entranceMs(side)-200,[...route,...toApron]);
+ if(skipEntrance||!lead.entranceTrack)return;
+ // Follow the timing of ground-based stunts (including scooter stops, botches,
+ // encore and blackouts), but never mount their vehicle, prop or climb with them.
+ // For aerial/alternative entrances the partner takes the safe aisle instead.
+ if(special)return;
+ const track=lead.entranceTrack;
+ const keys=track.filter(k=>k.t<.73&&(k.z===0||/Ride$/.test(k.pose))).map(k=>{
+  let x=Math.max(195,Math.min(940,k.x+(right?18:-28))),y=Math.max(24,Math.min(435,k.y-12));
+  // A stunt may take the lead inside the ropes before the partner gets there.
+  // Keep the companion outside rather than following them through the ring.
+  if(x>260&&x<710&&y>135&&y<425){if(y<185)y=120;else if(y>360)y=447;else x=x<485?218:736;}
+  return {t:k.t*.82,x,y,pose:'stand',z:0};
+ });
+ if(!keys.length||keys[0].t!==0)keys.unshift({t:0,x:start[0],y:start[1],pose:'stand',z:0});
+ const last=keys.at(-1),lane=last.x>690?736:218;
+ // Stay out of the ring; cross behind it along the back aisle if necessary.
+ const tail=side==='w'?(lane===736?[[736,447],[236,447]]:[[218,390]]):(lane===218?[[218,120],[736,120]]:[[736,135]]);
+ tail.forEach(([x,y],i)=>keys.push({t:.72+.21*(i+1)/(tail.length+1),x,y,pose:'stand',z:0}));
+ keys.push({t:1,x:home[0],y:home[1],pose:'stand',z:0});
+ a.entranceTrack=keys;a.start=lead.start;a.duration=lead.duration;a.path=null;a.x=keys[0].x;a.y=keys[0].y;
 }
 // The legal wrestler breaks free and reaches for the partner, who stretches out a hand.
 function tagApproach(side){
@@ -1809,7 +1839,7 @@ function start(production=null){
   const side=$('stuntSide').value==='f'?'f':'w',ok=$('stuntResult').value!=='no',line=(ok?stunt.yes:stunt.no).replaceAll('{W}',(side==='w'?w:f).short);
   sheet={...(sheet||{}),flags:{...sheet?.flags,entranceStunt:{side,ok,line}},entrance:[...(sheet?.entrance||[]),line]};
  }
- if(tagLab())M=startTagLab(w,f,p,seed,c);else M=E.create({w,f,p,seed,slot:c.slot,feudHeat:c.feudHeat,finish:c.finish,minutes:Number($('minutes').value),plan:{game,leash:'script',talk:'none'},identity:{manager:'Ring Lab',stable:'Test Stable'},...(sheet?{sheet}:{})});
+ if(tagLab())M=startTagLab(w,f,p,seed,c,sheet);else M=E.create({w,f,p,seed,slot:c.slot,feudHeat:c.feudHeat,finish:c.finish,minutes:Number($('minutes').value),plan:{game,leash:'script',talk:'none'},identity:{manager:'Ring Lab',stable:'Test Stable'},...(sheet?{sheet}:{})});
  if(!T&&$('rivalCorner').value==='auto')window.OfficeRivalCorner.attach(M,c);
  preview=incident.preview($('entranceIncident').value,c,w,f,p);
  if(stunt&&sheet?.flags?.entranceStunt&&!M.entranceScripts?.[sheet.flags.entranceStunt.side])preview.push(sheet.flags.entranceStunt.line);
