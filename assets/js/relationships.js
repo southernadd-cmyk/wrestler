@@ -21,10 +21,13 @@
  function score(a,b){return get(a,b)?.score||0}
  function label(n){return n>=70?'Close friends':n>=35?'Allies':n<=-70?'Bitter enemies':n<=-35?'Rivals':null}
  // Move a bond and record why. Each reason is kept once per source so replays and reloads never double-count.
- function shift(a,b,d,kind,text,source){
+ function shift(a,b,d,kind,text,source,role){
   const st=state();if(!st||!a||!b||a===b||!d)return null;
   const k=pairKey(a,b),p=st.pairs[k]??={score:0,since:week(),history:[],betrayed:false};
   if(source){if(st.done[source+'|'+k])return null;st.done[source+'|'+k]=1;}
+  // Shadow the accepted event before changing the legacy score so the first
+  // migration cannot count this event once in its seed and again as evidence.
+  bpObserve(G.S,a,b,d,kind,source,role);
   const before=p.score;p.score=clamp(p.score+d);
   p.history.unshift({week:week(),kind,text,d});p.history=p.history.slice(0,6);
   if(kind==='betrayal')p.betrayed=true;
@@ -78,7 +81,7 @@
   else if(fin.stars>0&&fin.stars<=1.5)shift(w.id,f.id,-4,'match','A match that never got going.',c.id+':stars');
   // A long feud stops being business.
   const feud=G.feud?.(w.id,f.id);if(feud&&!feud.closed&&feud.heat>=50)shift(w.id,f.id,-6,'feud','The feud has stopped being business.',c.id+':feud');
-  for(const e of mem){const m=MATCH_BOND[e.kind];if(m)shift(w.id,f.id,m[0],e.kind==='rebellion'?'betrayal':e.kind,m[1],c.id+':'+e.kind);}
+  for(const e of mem){const m=MATCH_BOND[e.kind];if(m)shift(w.id,f.id,m[0],e.kind==='rebellion'?'betrayal':e.kind,m[1],c.id+':'+e.kind,e.kind==='rebellion'?'actor':undefined);}
   // Betrayal from the other side: a friend with an ego, beaten clean, turns after the bell.
   const was=score(w.id,f.id),wonClean=c.finish==='win_clean'&&root.OfficeOutcome.promiseVerdict(c,fin,'win')&&root.OfficeOutcome.promiseVerdict(c,fin,'clean');
   // A post-bell angle agreed before the match (older saves only) has first call on the scene;
@@ -87,7 +90,7 @@
   if(wonClean&&!fin.injury&&!fin.foeHurt&&!fin.evidence?.injured?.w&&!fin.evidence?.injured?.f&&was>=35&&(f.ego||50)>=72&&!(c.afterPlan&&c.afterPlan!=='none')&&
     !G.S.bonds.done[c.id+':turn']){
    G.S.bonds.done[c.id+':turn']=1;
-   shift(w.id,f.id,-45,'betrayal',f.short+' turned on '+w.short+' after losing clean.',c.id+':turned');
+   shift(w.id,f.id,-45,'betrayal',f.short+' turned on '+w.short+' after losing clean.',c.id+':turned','victim');
    w.fatigue=G.clamp((w.fatigue||0)+10);w.morale=G.clamp((w.morale||50)-5);
    const fd=G.feud?.(w.id,f.id);if(fd&&!fd.closed)fd.heat=G.clamp(fd.heat+10);
    Mem?.remember(w.id,'betrayed',w.short+' remembers '+f.short+', a friend, attacking them after the bell.',f.id,-2,-10,c.id+':betrayed');
@@ -113,7 +116,7 @@
     const leak=b?.leaks[w.id];
     if(leak&&!leak.used){leak.used=c.id;st.mood.w-=4;st.fx.crowd=(st.fx.crowd||0)-2;
      say('Bad news. '+f.short+' knows what '+w.short+' had planned. Somebody talked. I asked around: it was '+short(leak.by)+'.');
-     shift(w.id,leak.by,-20,'betrayal',short(leak.by)+' leaked '+short(w.id)+'’s plan to '+f.short+'.','leak:'+c.id);
+     shift(w.id,leak.by,-20,'betrayal',short(leak.by)+' leaked '+short(w.id)+'’s plan to '+f.short+'.','leak:'+c.id,'victim');
      Mem?.remember(w.id,'betrayed',w.short+' remembers '+short(leak.by)+' leaking their plan to '+f.short+'.',null,-2,0,'leak:'+c.id);}
    }catch(e){G.reportError('relationships/backstage',e)}
    return st;
@@ -157,7 +160,7 @@
    if((a.ego||0)>=70&&(a.loyal??55)<60){
     // Jump: an attack after the victim's next show, here and now.
     v.fatigue=G.clamp((v.fatigue||0)+15);v.morale=G.clamp((v.morale||50)-6);
-    shift(a.id,v.id,-35,'betrayal',a.short+' jumped '+v.short+' in the car park.','jump:'+id+':'+now);
+    shift(a.id,v.id,-35,'betrayal',a.short+' jumped '+v.short+' in the car park.','jump:'+id+':'+now,'actor');
     Mem?.remember(v.id,'betrayed',v.short+' remembers being jumped in the car park by '+a.short+', a stablemate.',null,-3,0,'jump:'+id+':'+now);
     G.msg?.({from:'Your road agent',subject:a.short+' jumped '+v.short,kind:'info',body:['“It finally went off. '+a.short+' waited by '+v.short+'’s car after the show. I’ve split them up, but '+v.short+' is in a state.”',v.short+': fatigue +15, morale −6. Those two are not getting in a car together again.']});
    }else{
@@ -323,8 +326,60 @@
   const next={...prior,version:BP_VERSION,relations};
   s.backstagePolitics=next;return next;
  }
- // Migration is explicit in BP1A: old saves are not silently rewritten just
- // by looking at them. BP1B will initialise the store at event settlement.
+ // BP1B shadow adapter: only settled, sourced events with reviewed semantics.
+ // The existing legacy done[source|pair] ledger already prevents replays;
+ // evidence is a short explanation trail, not the deduplication ledger.
+ // Unknown/ambiguous events deliberately remain legacy-only.
+ function bpEffects(kind,d,role){
+  const both=x=>[x,x],forward=x=>[x,null],reverse=x=>[null,x];
+  switch(kind){
+   case 'travel':return both({affinity:2});
+   case 'van':return both({affinity:-1,resentment:1});
+   case 'jealousy':return forward({jealousy:6,resentment:2,affinity:-1});
+   case 'match':return d>0?both({respect:3,trust:2}):both({respect:-1});
+   // The rating event already covers breakthrough; don't double-award it.
+   case 'chemistry':return both({trust:4});
+   case 'hurt':return forward({trust:-6,resentment:3});
+   case 'humiliation':return forward({resentment:3});
+   case 'protected':return forward({trust:3});
+   case 'discipline':return reverse({trust:6,respect:2});
+   case 'training':return both({affinity:4,respect:2});
+   case 'vouched':return forward({affinity:3,respect:2});
+   case 'cleared':return both({resentment:-10,affinity:3});
+   case 'calmed':case 'cooled':return forward({resentment:-5});
+   case 'row':return both({resentment:4,affinity:-2});
+   case 'support':case 'mouthpiece':return forward({trust:4,affinity:2});
+   case 'team':return both({affinity:3});
+   case 'loyalty':return reverse({trust:5,affinity:3});
+   case 'blame':case 'walkout':return reverse({resentment:6,trust:-4});
+   case 'breakup':return both({resentment:4,affinity:-3});
+   case 'betrayal':{
+    const impact={trust:-14,resentment:12,affinity:-8};
+    return role==='victim'?forward(impact):role==='actor'?reverse(impact):null;
+   }
+   case 'leak':return reverse({trust:-5,resentment:4});
+   // Public angles, feud heat and ambiguous credit/grudge text cannot prove
+   // private intent or establish which person actually felt wronged.
+   default:return null;
+  }
+ }
+ function bpObserve(s,a,b,d,kind,source,role){
+  if(!bpKey(a,b)||typeof source!=='string'||!source||source.length>256)return false;
+  const effects=bpEffects(kind,d,role);if(!effects)return false;
+  const prior=s?.backstagePolitics;
+  const st=prior==null?bpMigrate(s):prior.version===BP_VERSION&&bpObject(prior.relations)?prior:null;
+  if(!st)return false;
+  for(const [i,from,to] of [[0,a,b],[1,b,a]]){
+   const delta=effects[i];if(!delta)continue;
+   const key=bpKey(from,to),record=bpRead(s,from,to);
+   for(const [axis,value] of Object.entries(delta))record[axis]+=value;
+   record.evidence=record.evidence.filter(x=>x!==source);record.evidence.push(source);
+   st.relations[key]=bpNormalise(record);
+  }
+  return true;
+ }
+ // Legacy callers still settle the same scores, outcomes and inbox choices.
+ // Directional data is collected only for recognised, sourced events.
  root.OfficeBackstagePolitics=Object.freeze({VERSION:BP_VERSION,AXES:BP_AXES,key:bpKey,read:bpRead,migrate:bpMigrate});
 
  root.OfficeBonds={state,get,score,label,shift,list,pairKey};
