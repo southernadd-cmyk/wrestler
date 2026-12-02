@@ -176,6 +176,41 @@ const fin={stars:3.5,crowd:70,crowdPeak:75,outcome:'booked',botches:0,
 s.card.push(c);G.applyResult(c,fin);
 const h=s.history.find(x=>x.cid===c.id);
 assert.ok(h,'the fixture must be a genuinely settled career result');
+// RF3: stable reader profiles, evolving allegiances, and bounded weekly processing.
+{
+ const fixture=JSON.parse(JSON.stringify(s));
+ const initial=R.fanProfiles(fixture);
+ assert.equal(initial.length,8);
+ assert.equal(new Set(initial.map(f=>f.id)).size,8);
+ assert.equal(new Set(initial.map(f=>f.taste)).size,8);
+ assert.ok(initial.every(f=>f.home),'every reader has a home promotion');
+ const seed=fixture.seed;
+ R.advanceFans(fixture);
+ const readers=R.fanProfiles(fixture);
+ const home=readers.filter(f=>f.home===h.pid);
+ assert.ok(home.length>0);
+ assert.ok(home.every(f=>f.favourite===h.rid&&f.support===3),'actual winner earns home fans');
+ const saved=JSON.stringify(fixture);
+ R.advanceFans(fixture);
+ assert.equal(JSON.stringify(fixture),saved,'weekly processing cannot repeat');
+ assert.equal(fixture.seed,seed,'reader choices use no career RNG');
+ const loaded=JSON.parse(saved);
+ R.prepareFans(loaded);
+ assert.deepEqual(R.fanProfiles(loaded),readers,'save round trip retains reader identity and allegiance');
+ const readOnly=JSON.stringify(loaded);
+ const reactions=R.voices(h,8,loaded);
+ assert.ok(reactions.some(f=>f.quote.includes(h.foe)&&f.quote.includes('following')));
+ R.build(loaded);
+ assert.equal(JSON.stringify(loaded),readOnly,'reading fan views does not change their history');
+ loaded.week++;
+ loaded.history=[{...h,cid:'rf3-follow-up',week:loaded.week}];
+ R.advanceFans(loaded);
+ assert.ok(R.fanProfiles(loaded).filter(f=>f.home===h.pid).every(f=>f.support===5),'repeat wins build a following');
+ const legacy=JSON.parse(saved);delete legacy.ringfaxFans;
+ R.prepareFans(legacy);
+ assert.deepEqual(R.fanProfiles(legacy),initial,'older saves get the same default reader identities');
+}
+
 const prior=JSON.stringify(s),postSeed=s.seed;
 const expected=JSON.stringify(R.voices(h,3));
 assert.equal(JSON.stringify(R.voices(h,3)),expected,'fan voices are deterministic');

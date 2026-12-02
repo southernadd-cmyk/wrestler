@@ -385,8 +385,8 @@
  };
  const HANDLES=[
   ['GRAPPLEGRAN','traditional'],['HEELTURN78','contrarian'],
-  ['MATWORKMICK','technical'],['BALCONYSEAT','underdog'],
-  ['KAYFABEKEV','traditional'],['TICKETSTUB','business'],
+  ['MATWORKMICK','technical'],['BALCONYSEAT','local'],
+  ['KAYFABEKEV','heel'],['TICKETSTUB','business'],
   ['FRONTROWFRAN','underdog'],['BIGSPOTBOB','spectacle']
  ];
  const text=x=>String(x==null?'':x);
@@ -432,11 +432,68 @@
   if(out.winner==='f')return 'WINNER: '+h.foe;
   return 'RESULT NOT AVAILABLE';
  }
- function voices(h,count=3){
+ // RF3: stable reader identities and bounded career-specific allegiances.
+ const FAN_TASTES={
+  traditional:'clean finishes',contrarian:'unexpected results',technical:'ring craft',
+  local:'home promotion',heel:'villains and drama',business:'value for money',
+  underdog:'emerging talent',spectacle:'big moments'
+ };
+ const FAN_HOME=[0,0,0,0,3,0,1,2];
+ function fanProfiles(s){
+  const promos=D?.PROMOS||[];
+  return HANDLES.map(([name,kind],i)=>{
+   const id=name.toLowerCase(),old=s?.ringfaxFans?.readers?.[id];
+   const home=promos[FAN_HOME[i]%Math.max(1,promos.length)]?.id||null;
+   const favourite=typeof old?.favourite==='string'?old.favourite:null;
+   const support=Number.isFinite(old?.support)?Math.max(0,Math.min(12,old.support)):0;
+   return {id,name,kind,taste:FAN_TASTES[kind],home,favourite:support?favourite:null,support:support&&favourite?support:0};
+  });
+ }
+ function prepareFans(s){
+  if(!s)return;
+  const last=Number.isInteger(s.ringfaxFans?.lastWeek)?s.ringfaxFans.lastWeek:0;
+  const readers=Object.fromEntries(fanProfiles(s).map(f=>[f.id,f]));
+  s.ringfaxFans={v:1,lastWeek:last,readers};
+ }
+ function advanceFans(s){
+  if(!s)return;
+  const now=((s.season||1)-1)*16+(s.week||1);
+  if((s.ringfaxFans?.lastWeek||0)>=now)return;
+  prepareFans(s);
+  const bouts=[],seen=new Set();
+  const add=(pid,a,b,winner,stars)=>{
+   if(!pid||!a||!b||![a,b].includes(winner)||!Number.isFinite(stars))return;
+   const key=[pid,...[a,b].sort()].join('|');
+   if(seen.has(key))return;seen.add(key);bouts.push({pid,a,b,winner,stars});
+  };
+  for(const h of recents(s)){
+   if(h.season!==s.season||h.week!==s.week||h.format==='tag'||!h.finish)continue;
+   const out=root.OfficeOutcome?.interpret(h,{actualOutcome:h.outcome,bookedFinish:h.bookedFinish});
+   add(h.pid,h.wid,h.rid,out?.winner==='w'?h.wid:out?.winner==='f'?h.rid:null,h.stars);
+  }
+  if(s.territory?.lastResults?.week===now)
+   for(const m of s.territory.lastResults.matches||[])add(m.pid,m.a,m.b,m.winner,m.stars);
+  for(const f of Object.values(s.ringfaxFans.readers)){
+   for(const m of bouts){
+    if(m.pid!==f.home)continue;
+    if(f.favourite===m.winner){f.support=Math.min(12,f.support+2);continue;}
+    if(f.favourite===m.a||f.favourite===m.b){f.support=Math.max(0,f.support-1);}
+    // A loss alone does not erase a favourite. A new wrestler must earn support.
+    const threshold=f.kind==='spectacle'?3.5:f.kind==='technical'?3.25:2.75;
+    if(m.stars>=threshold&&(!f.favourite||f.support===0)){
+     f.favourite=m.winner;f.support=3;
+    }
+   }
+   if(!f.support)f.favourite=null;
+  }
+  s.ringfaxFans.lastWeek=now;
+ }
+ function voices(h,count=3,s=null){
   if(!h)return [];
   const rotation=hash(h.cid+'|fan')%HANDLES.length,out=[];
   for(let i=0;i<count;i++){
    const [name,kind]=HANDLES[(rotation+i*3)%HANDLES.length];
+   const profile=s?fanProfiles(s).find(f=>f.name===name):null;
    let quote;
    const high=Number.isFinite(h.stars)&&h.stars>=3.5;
    const low=Number.isFinite(h.stars)&&h.stars<2.5;
@@ -445,8 +502,15 @@
     case 'technical':quote=high?'The rating looks fair to me. I would watch a rematch.':low?'The rating speaks for itself. There is room to improve.':'I care about the work between the bells, not the poster.';break;
     case 'spectacle':quote=high?'That gave us something to talk about. More of that, please.':low?'I wanted a night to remember. Next time, perhaps.':'Give me a moment worth remembering and I am happy.';break;
     case 'underdog':quote=high?'I love seeing a good performance get recognised.':low?'One disappointing result should not end a career.':'A wrestler can recover from a poor week. I will keep watching.';break;
+    case 'local':quote=profile?.home===h.pid?'Our lot put on a show. I will be back at the next one.':'I would like to see them in our hall before I judge.';break;
+    case 'heel':quote=high?'Give me a villain worth booing, not another polite handshake.':'The crowd needs someone to get under its skin.';break;
     case 'business':quote=high?'That kind of rating should help sell the next card.':low?'Would that performance bring you back next week?':'Fans spend real money. The next show needs to deliver.';break;
     default:quote=high?'Everyone loves this one? Let us see the follow-up.':low?'I am not writing anyone off on one match.':'Not everyone needs to agree about that match.';
+   }
+   if(profile?.favourite&&(h.wid===profile.favourite||h.rid===profile.favourite)&&h.format!=='tag'){
+    const favourite=h.wid===profile.favourite?h.name:h.foe;
+    quote=low?'Still behind '+favourite+'. One bad night will not change that.':
+     'I have been following '+favourite+'. I want to see more.';
    }
    out.push({id:'fan:'+h.cid+':'+name,name,kind,quote,sourceId:h.cid});
   }
@@ -799,7 +863,7 @@
   if(h){
    paragraphs(a,h.name+' and '+h.foe+' have left the ring.');
    a.push(item(''));
-   const fan=voices(h,1)[0];
+   const fan=voices(h,1,s)[0];
    a.push(item(' '+fan.name+' SAYS:','green'));
    paragraphs(a,'"'+fan.quote+'"');
    a.push(item(''));
@@ -827,7 +891,7 @@
     'Plenty to discuss, even if the verdict is unlikely to be unanimous.';
    paragraphs(a,tone);
    a.push(item(''));
-   const f=voices(h,2)[1];
+   const f=voices(h,2,s)[1];
    a.push(item(' THE COUNTER-ARGUMENT','green'));
    paragraphs(a,'"'+f.quote+'"');
   }else{
@@ -916,7 +980,7 @@
   add(302,'TITLE TALK',a);
   // Opening-week letters are explicitly opinions about the season, not invented match results.
   const opening=openingFans(s);
-  const fans=h?voices(h,8).slice(0,3):openingForum(s);
+  const fans=h?voices(h,8,s).slice(0,3):openingForum(s);
   a=[item('WHAT THE FANS ARE SAYING','yellow'),item('')];
   if(h){
    paragraphs(a,'TOPIC: '+h.name+' v '+h.foe,'cyan');
@@ -942,7 +1006,7 @@
   // Repeat a small title only when a real additional page is required.
   const letterTopic=(s?.week||1)===1?'OPENING WEEK / READERS MAIL':'READERS MAIL / THE CIRCUIT';
   const letterIntro=()=>[item('LETTERS TO RINGFAX','yellow'),item(letterTopic,'cyan')];
-  const people=h?voices(h,8).slice(3,8):opening;
+  const people=h?voices(h,8,s).slice(3,8):opening;
   const letterBlocks=people.map(f=>{
    const lines=[item('FROM: '+f.name,'green')];
    if(h)paragraphs(lines,'RE: '+h.name+' v '+h.foe,'cyan');
@@ -1457,7 +1521,7 @@
    if(n>1){C.sub=(C.sub+1)%n;root.document.dispatchEvent(new root.Event('ringfax-page-rotated'));}
   },8000);
  }
- root.OfficeRingfax={build,circuitDesk,editorialDesk,screen,view,fit,press,key,voices,quizInfo,
+ root.OfficeRingfax={build,circuitDesk,editorialDesk,fanProfiles,prepareFans,advanceFans,screen,view,fit,press,key,voices,quizInfo,
   get quizQuestions(){return QUIZ_QUESTIONS.map(q=>({...q,a:q.a.slice()}));},
   reset:()=>{C.page=100;C.sub=0;C.entry='';C.hold=false;quizReset();}};
 })(typeof window!=='undefined'?window:globalThis);

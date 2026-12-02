@@ -136,6 +136,7 @@ function fresh(identity){
  root.OfficeTerritory?.prepare(S,true);
  root.OfficeWorldV4?.activate(S);
  root.OfficeTagCircuit?.prepare(S);
+ root.OfficeRingfax?.prepareFans(S);
  makeOffers();save();return S;
 }
 function goalList(){const n=S.season;return [
@@ -163,6 +164,7 @@ function hydrate(x){
  root.OfficeWorldV4?.activate(x);
  root.OfficeTagTeams?.reconcile(x);
  root.OfficeTagCircuit?.restore(x);
+ root.OfficeRingfax?.prepareFans(x);
  return x;
 }
 // Import is transactional with respect to the active career reference. Reject
@@ -1263,6 +1265,7 @@ function endWeek(){
  S.focus=2;
  root.OfficeWorldV4?.developPersonnel(S,abs());
  root.OfficeWorldV4?.recoverPersonnel(S,abs());
+ root.OfficeRingfax?.advanceFans(S);
  S.week++;
  if(S.week>16){seasonEnd();}
  root.OfficeBackstagePolitics?.pruneMentors(S,abs());
