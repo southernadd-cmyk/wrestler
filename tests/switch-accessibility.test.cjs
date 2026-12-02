@@ -1,0 +1,54 @@
+'use strict';
+// The Switch Edition against Benny's Hub ACCESSIBILITY.md: the parts that can be read from the
+// source. Settings in the canonical §7 order and wording, the Pause menu with I Need Help, the
+// confirmed exit back to the Hub, Cancel first in every confirmation, Space and Enter as the only
+// keys, choices acting on release, 64 px targets, and the vendored scan bundle current with the
+// upstream changes it depends on (menus open parked). Behaviour is covered by the other switch-*
+// tests; the README's accessibility record says what still needs a person and a switch.
+const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
+const read=f=>fs.readFileSync(path.join(__dirname,'..',f),'utf8').replace(/\r\n/g,'\n');
+const app=read('switch/app.js'),input=read('switch/choice-input.js'),css=read('switch/style.css'),vendor=read('switch/vendor/narbe-choice-voice.js'),readme=read('switch/README.md');
+const fn=name=>{const at=app.search(new RegExp('^function '+name+'\\(','m'));assert.ok(at>=0,name);let i=app.indexOf('){',at)+1,d=0;for(;i<app.length;i++){if(app[i]==='{')d++;else if(app[i]==='}'&&--d===0)break;}return app.slice(at,i+1);};
+const ids=src=>[...src.matchAll(/\ba\('([a-z_-]+)','/g)].map(m=>m[1]);
+
+// §7 Settings: Text to Speech, Voice, the game's own options, Auto Scan, Scan Speed, Back.
+const settings=fn('settings');
+assert.deepEqual(ids(settings),['tts','voice','broadcast-length','appearance','auto','speed'],'settings follow the canonical order');
+assert.match(settings,/back\(returnTo\)\]/,'Back is last');
+assert.match(settings,/'Text to Speech: '/);assert.match(settings,/'Scan Speed: '/);
+assert.match(settings,/'Auto Scan: '\+\(M\.getSettings\(\)\.autoScan\?'On — One Switch':'Off — Two Switches'\)/,'Auto Scan is labelled by what it means');
+assert.match(settings,/confirm\('Use two switches\?'/,'leaving one-switch mode is confirmed');
+assert.ok(!/parking|loopsBeforePark|spaceBrake|waitForSpeech/i.test(settings),'the Hub-only scan preferences are not duplicated');
+assert.match(fn('mainMenu'),/settings\(\(\)=>mainMenu/,'Settings from the main menu');
+// §7 Pause, with I Need Help said twice and forced through speech that is switched off.
+const pause=fn('pause');
+assert.deepEqual(ids(pause),['continue','help','settings','mode','learn','menu','exit'],'the pause menu');
+const help=fn('requestHelp');
+assert.match(help,/'I need help, please! I need help, please!'/);assert.match(help,/force:true/);assert.match(help,/NarbeCommunicationSpeech/);assert.match(help,/holdForSpeech/);assert.match(help,/12000/);
+// §6 and §7: confirmed exit, back to the Hub, and Cancel first wherever a confirmation is asked.
+assert.match(fn('exit'),/confirm\('Exit game\?'[\s\S]*postMessage\(\{action:'focusBackButton'\},'\*'\)/,'exit confirms, then returns to the Hub');
+assert.match(fn('confirm'),/\[a\('cancel','Cancel',cancel\),a\('confirm',yes,fn\)\]/,'Cancel comes first');
+assert.match(fn('mainMenu'),/has\?confirm\('New career\?'/,'replacing a career is confirmed');
+// Every stationary screen offers Pause / help.
+assert.match(fn('screen'),/a\('__pause','Pause \/ help'/);
+// §2 and §4: two keys, acting on release; the shared guard is the only debounce.
+assert.match(input,/\["Space","Enter"\]/);assert.match(input,/NumpadEnter/);
+const keys=[...(input+app).matchAll(/\b(?:code|key)\s*===?\s*["']([A-Za-z]+)["']/g)].map(m=>m[1]);
+assert.ok(keys.every(k=>['Space','Enter','NumpadEnter'].includes(k)),'no third key: '+keys);
+assert.ok(!/["'](?:Escape|ArrowUp|ArrowDown|ArrowLeft|ArrowRight|Tab)["']/.test(input+app),'no third key named anywhere');
+assert.match(input,/function up\(e\)[\s\S]*scan\.select\(\)/,'selection happens on release');
+assert.ok(!/function down\(e\)[^}]*scan\.select\(\)/.test(input),'never on press');
+assert.match(app,/'narbe-input-cancelled'/,'cancelled input clears held keys');
+// §9 targets and highlight.
+assert.match(css,/#choices button\{[^}]*min-height:64px/,'choices are at least 64 px');
+assert.match(css,/#choices button\.scan\[data-braked=true\]\{outline-style:dotted\}/,'a braked scan is shown by a dotted outline');
+// §4 menus open parked; §5 the vendored bundle carries the upstream change.
+assert.match(fn('screen'),/scan\.open\(items,\{restoreId,startParked:restoreId===null&&M\.isParkingEnabled\(\)\}\)/,'new screens open parked');
+assert.match(fn('screen'),/Parked\. Press Enter to start scanning\./);
+assert.match(vendor,/createChoiceScan\(options\) \{ return opensParked\(api, options\); \}/,'scan-manager is current with upstream');
+assert.match(vendor,/function sayable\(text\)/,'platform is current with upstream');
+assert.match(vendor,/upstream: platform\.js[\s\S]*upstream: scan-status-badge\.js[\s\S]*upstream: choice-scan\.js[\s\S]*upstream: scan-manager\.js[\s\S]*upstream: voice-manager\.js/);
+assert.match(vendor,/MIT License/,'attribution kept');
+// The record exists and is honest about what is untested.
+assert.match(readme,/## Accessibility record/);assert.match(readme,/\*\*Not tested:\*\* a physical switch interface/);
+console.log('PASS Switch accessibility contract: settings, pause, help, exit, keys, targets and the vendored scan bundle');

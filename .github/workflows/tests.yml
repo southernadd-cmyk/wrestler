@@ -193,7 +193,8 @@ jobs:
                 switch/*)
                   add tests/switch-match-night.test.cjs
                   add tests/switch-speech-repeat.test.cjs
-                  add tests/switch-first-launch.test.cjs ;;
+                  add tests/switch-first-launch.test.cjs
+                  add tests/switch-accessibility.test.cjs ;;
                 tests/*.test.cjs)
                   add "$file" ;;
                 *)
