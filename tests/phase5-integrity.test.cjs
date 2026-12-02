@@ -181,7 +181,7 @@ console.log('PASS CH3: evidence-backed milestones, rating thresholds, hiatuses a
 }
 console.log('PASS CH4: real affiliations, symmetric head-to-head records, reload and migration');
 
-// CH5: a full season is judged on settled bouts across the circuit, not
+// CH5: annual awards use a full season of settled bouts across the circuit, not
 // just your own wrestlers. A single perfect match cannot win the annual MVP.
 {
  const s=fresh(),pid='crown',id='rex',other='silas';
