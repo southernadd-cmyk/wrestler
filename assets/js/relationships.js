@@ -442,6 +442,7 @@
   const both=x=>[x,x],forward=x=>[x,null],reverse=x=>[null,x];
   switch(kind){
    case 'travel':return both({affinity:2});
+   case 'ai_shared_show':return both({affinity:1});
    case 'van':return both({affinity:-1,resentment:1});
    case 'jealousy':return forward({jealousy:6,resentment:2,affinity:-1});
    case 'opportunity_gap':return forward({jealousy:4,resentment:1});
@@ -1036,8 +1037,86 @@
   w.loyal=G.clamp(w.loyal-6);r.status='listening';r.until=at+4;
   return {text:w.short+' stays under the existing contract for now, but is open to rival offers. Loyalty −6.'};
  }
+ // BP12: private AI stable politics derived from completed circuit receipts.
+ // Explicit save argument: no G.S mutation or career RNG in this simulation.
+ function bpCircuitPolitics(s,t,at){
+  if(!Number.isInteger(at)||t?.lastResults?.week!==at||s?.worldV4?.version!==4)return;
+  const st=s.backstagePolitics==null?bpMigrate(s):s.backstagePolitics;
+  if(st?.version!==BP_VERSION||!bpObject(st.relations)||at<=(st.aiWeek??-1))return;
+  st.aiWeek=at;
+  const world=s.worldV4,owner=id=>{const c=bpOwn(world.contracts,id);return c?.owner==='ai'?c.agencyId:null;};
+  const worked=new Map(),record=(id,pid,slot)=>{
+   if(!owner(id))return;
+   const old=worked.get(id),rank=D.SLOTS[slot]?.rank??-1;
+   if(!old||rank>old.rank)worked.set(id,{pid,rank});
+  };
+  for(const m of t.lastResults.matches||[]){
+   record(m.a,m.pid,m.slotA);record(m.b,m.pid,m.slotB);
+   if(owner(m.a)&&owner(m.b)&&m.stars>=3.5&&bpKey(m.a,m.b))
+    bpObserve(s,m.a,m.b,1,'match','ai-match:'+at+':'+pairKey(m.a,m.b));
+  }
+  for(const m of t.lastResults.tagMatches||[]){
+   // Tag receipts prove attendance; without individual billing, don't
+   // fabricate singles rank or compare them against a singles peer.
+   for(const id of m.participants||[])record(id,m.pid,null);
+  }
+  const worker=id=>G.personnel(s,id),teams=t.teams||[];
+  for(const team of teams){
+   const agency=bpOwn(world.agencies,team.id);if(!agency)continue;
+   const ids=[...new Set(team.roster.filter(id=>owner(id)===team.id&&bpId(id)))].sort();
+   const old=bpObject(agency.politics)&&agency.politics.version===1?agency.politics:null;
+   const history=(Array.isArray(old?.weeks)?old.weeks:[]).filter(x=>Number.isInteger(x.at)&&x.at>=at-3&&x.at<at);
+   const rows={};
+   for(const id of ids){
+    const w=worker(id),m=worked.get(id),c=world.contracts[id];if(!w)continue;
+    rows[id]={rank:m?.rank??-1,division:D.divisionOf(id),ability:[w.ring,w.psych,w.heat].every(Number.isFinite)?Math.round(w.ring*.4+w.psych*.25+w.heat*.35):null,joined:c.signedWeek??null};
+   }
+   const weeks=[...history,{at,rows}].slice(-4),cases={};
+   for(let i=0;i<ids.length;i++)for(let j=i+1;j<ids.length;j++){
+    const a=ids[i],b=ids[j],x=worked.get(a),y=worked.get(b);
+    if(x&&y&&x.pid&&x.pid===y.pid)bpObserve(s,a,b,1,'ai_shared_show','ai-show:'+at+':'+pairKey(a,b));
+   }
+   for(const id of ids){
+    const w=worker(id),x=rows[id],prior=bpOwn(old?.cases,id);
+    if(!w||!x)continue;
+    const choices=[];
+    for(const peer of ids){
+     const y=rows[peer];if(peer===id||!y||x.division!==y.division||x.ability==null||y.ability==null||y.ability-x.ability>12)continue;
+     const comparable=weeks.filter(z=>{const a=bpOwn(z.rows,id),b=bpOwn(z.rows,peer);return a?.rank>=0&&b?.rank>=0&&a.joined===x.joined&&b.joined===y.joined;});
+     const a=comparable.filter(z=>z.rows[id].rank>=2).length,b=comparable.filter(z=>z.rows[peer].rank>=2).length;
+     if(comparable.length>=3&&b-a>=2&&(w.ego>=65||['push','title','stage'].includes(s.ambitions?.w?.[id]?.kind))&&x.rank>=0&&x.rank<2&&y.rank>=2)
+      choices.push({peer,gap:b-a});
+    }
+    choices.sort((a,b)=>b.gap-a.gap||(a.peer<b.peer?-1:1));
+    const c=choices[0];
+    if(c){
+     const same=prior?.peer===c.peer,first=same?prior.first:at;
+     const d=bpDisposition(s,w,c.peer)?.scores;
+     const urgent=Number.isFinite(d?.advocacy)&&d.advocacy>=60;
+     cases[id]={peer:c.peer,first,last:at,level:Math.min(3,(same?prior.level:0)+1),status:'unresolved',urgent};
+     if(!same||at-(prior.lastEvidence??-99)>=3){
+      bpObserve(s,id,c.peer,-1,'opportunity_gap','ai-billing:'+at+':'+id+':'+c.peer);
+      cases[id].lastEvidence=at;
+     }else cases[id].lastEvidence=prior.lastEvidence;
+    }else if(prior&&ids.includes(prior.peer)&&at-prior.last<=3&&x.rank<2){
+     cases[id]={...prior};
+    }else if(prior&&x.rank>=2){
+     // A featured appearance is tangible progress, not a guaranteed title.
+     const r=bpRead(s,id,prior.peer),key=bpKey(id,prior.peer);
+     if(r&&bpOwn(st.relations,key)){r.jealousy=Math.max(0,r.jealousy-2);st.relations[key]=bpNormalise(r);}
+    }
+   }
+   agency.politics={version:1,weeks,cases};
+  }
+ }
+ function bpAIPressure(s,teamId,id,at){
+  const c=bpOwn(s?.worldV4?.contracts,id);
+  if(c?.owner!=='ai'||c.agencyId!==teamId)return 0;
+  const p=bpOwn(s.worldV4.agencies,teamId)?.politics,r=bpOwn(p?.cases,id);
+  return p?.version===1&&r?.status==='unresolved'&&Number.isInteger(r.last)&&at>=r.last&&at-r.last<=3?Math.min(3,r.level||0):0;
+ }
  // Directional data is collected only for recognised, sourced events.
- root.OfficeBackstagePolitics=Object.freeze({VERSION:BP_VERSION,AXES:BP_AXES,key:bpKey,read:bpRead,migrate:bpMigrate,planningAdvice:bpPlanningAdvice,disposition:bpDisposition,complaint:bpComplaint,circles:bpCircles,circleAdvice:bpCircleAdvice,influence:bpInfluence,mediator:bpMediator,mentors:bpActiveMentors,mentorTraining:bpMentorTraining,pruneMentors:bpPruneMentors,fairness:bpFairness,fairAdvice:bpFairAdvice,gossipKnown:bpGossipKnown,disputes:bpDisputes,disputeExchange:bpDisputeExchange,travelApart:bpTravelApart,workingRelationship:bpWorkingRelationship,tagTurnCaution:bpTagTurnCaution,retentionInterest:bpRetentionInterest});
+ root.OfficeBackstagePolitics=Object.freeze({VERSION:BP_VERSION,AXES:BP_AXES,key:bpKey,read:bpRead,migrate:bpMigrate,planningAdvice:bpPlanningAdvice,disposition:bpDisposition,complaint:bpComplaint,circles:bpCircles,circleAdvice:bpCircleAdvice,influence:bpInfluence,mediator:bpMediator,mentors:bpActiveMentors,mentorTraining:bpMentorTraining,pruneMentors:bpPruneMentors,fairness:bpFairness,fairAdvice:bpFairAdvice,gossipKnown:bpGossipKnown,disputes:bpDisputes,disputeExchange:bpDisputeExchange,travelApart:bpTravelApart,workingRelationship:bpWorkingRelationship,tagTurnCaution:bpTagTurnCaution,retentionInterest:bpRetentionInterest,circuitPolitics:bpCircuitPolitics,aiPressure:bpAIPressure});
 
  root.OfficeBonds={state,get,score,label,shift,list,pairKey};
 })(typeof window!=='undefined'?window:globalThis);

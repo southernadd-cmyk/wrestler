@@ -140,7 +140,7 @@
    const q=agency.strategy=strategy(s,team,week);
    if(agency.cash<agency.weeklyPayroll*(1+prof.thrift))continue;
    const picks=team.roster.filter(id=>w.contracts[id]?.owner==='ai')
-    .map(id=>({id,v:pressure(s,id)*prof.push+(info(id).style===team.style?8:0)+(prof.tiers?.includes(info(id).tier)?15:0)+(info(id).heat||50)*.1+(q?.mode==='invest'&&q.target===id?18:0)+hash(team.id+id+week)*5}))
+    .map(id=>({id,v:pressure(s,id)*prof.push+(info(id).style===team.style?8:0)+(prof.tiers?.includes(info(id).tier)?15:0)+(info(id).heat||50)*.1+(q?.mode==='invest'&&q.target===id?18:0)+(root.OfficeBackstagePolitics?.aiPressure(s,team.id,id,week)||0)*6+hash(team.id+id+week)*5}))
     .sort((x,y)=>y.v-x.v||x.id.localeCompare(y.id)).slice(0,prof.push>=.8&&q?.mode!=='consolidate'?2:1);
    let moved=false;
    for(const {id} of picks){
@@ -184,7 +184,7 @@
     const prof=profile(team.id),agency=w.agencies[team.id];
     if(prof.poach<.5)continue;
     const target=t.teams.filter(x=>x!==team&&x.roster.length>3).flatMap(x=>x.roster.map(id=>({id,from:x})))
-     .filter(x=>w.contracts[x.id]?.owner==='ai'&&!titled.has(x.id)&&(ambition(s,x.id)?.sat??50)<35)
+     .filter(x=>w.contracts[x.id]?.owner==='ai'&&!titled.has(x.id)&&((ambition(s,x.id)?.sat??50)<35||((ambition(s,x.id)?.sat??50)<50&&(root.OfficeBackstagePolitics?.aiPressure(s,x.from.id,x.id,week)||0)>=3)))
      .filter(x=>agency.cash>=(info(x.id).fee||1000)+agency.weeklyPayroll*3)
      .map(x=>({...x,v:((info(x.id).ring||60)+(info(x.id).heat||50))/2+(info(x.id).style===team.style?10:0)+(prof.tiers?.includes(info(x.id).tier)?12:0)+strategicFit(team,info(x.id))*.35}))
      .sort((x,y)=>y.v-x.v||x.id.localeCompare(y.id))[0];
