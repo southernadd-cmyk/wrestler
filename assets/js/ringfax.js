@@ -492,8 +492,34 @@
   f.predictions=[...rows.filter(p=>p.status==='open'),...rows.filter(p=>p.status!=='open')].slice(0,32);
   return true;
  }
+ // Your signed tag matches get reader picks too, in builds that run tag teams. Readers pick
+ // the team their favourite wrestler is in; otherwise a fixed coin per reader.
+ function publishTagPrediction(s,c){
+  if(!s?.tagTeams||c?.format!=='tag'||!c.id||!c.a||!c.b||c.a===c.b||!c.pid||!Number.isInteger(c.week)||
+   c.aMembers?.length!==2||c.bMembers?.length!==2)return false;
+  const now=((s.season||1)-1)*16+(s.week||1);
+  if(c.week<now||(s.history||[]).some(h=>h.cid===c.id))return false;
+  prepareFans(s);
+  const f=s.ringfaxFans,rows=f.predictions;
+  if(rows.some(p=>p.cid===c.id))return false;
+  const picks=fanProfiles(s).map(reader=>({name:reader.name,
+   pick:c.aMembers.includes(reader.favourite)?c.a:c.bMembers.includes(reader.favourite)?c.b:[c.a,c.b].sort()[hash(c.id+'|prediction|'+reader.id)%2]}));
+  rows.unshift({cid:c.id,pid:c.pid,format:'tag',a:c.a,b:c.b,aName:c.aName,bName:c.bName,eventAbs:c.week,published:now,status:'open',picks});
+  f.predictions=[...rows.filter(p=>p.status==='open'),...rows.filter(p=>p.status!=='open')].slice(0,32);
+  return true;
+ }
  function settlePrediction(s,h){
   const p=s?.ringfaxFans?.predictions?.find(p=>p.cid===h?.cid&&p.status==='open');
+  if(p&&p.format==='tag'&&h.format==='tag'){
+   if(h.pid!==p.pid||h.teamIds?.[0]!==p.a||h.teamIds?.[1]!==p.b||(h.season-1)*16+h.week!==p.eventAbs||
+    !['booked','dq','nc','double'].includes(h.outcome))return false;
+   const out=root.OfficeOutcome?.interpret(h,{actualOutcome:h.outcome,bookedFinish:h.bookedFinish});
+   if(!out)return false;
+   if(!out.winner){p.status='void';return true;}
+   p.winner=out.winner==='w'?p.a:p.b;p.status='settled';
+   for(const vote of p.picks){const score=s.ringfaxFans.predictionScores[vote.name];if(score){score.played++;if(vote.pick===p.winner)score.correct++;}}
+   return true;
+  }
   if(!p||h.format==='tag'||h.pid!==p.pid||h.wid!==p.a||h.rid!==p.b||
    (h.season-1)*16+h.week!==p.eventAbs||!['booked','dq','nc','double'].includes(h.outcome))return false;
   const out=root.OfficeOutcome?.interpret(h,{actualOutcome:h.outcome,bookedFinish:h.bookedFinish});
@@ -577,11 +603,32 @@
   }
   if(s.territory?.lastResults?.week===now)
    for(const m of s.territory.lastResults.matches||[])add(m.pid,m.a,m.b,m.winner,m.stars);
+  // Tag bouts, in builds that run tag teams: a fan follows wrestlers, so a tag win counts
+  // for both winners and a loss for both losers. A new fan is won over by the winning
+  // member with more heat.
+  if(s.tagTeams){
+   const tagAdd=(pid,id,win,lose,stars)=>{
+    if(!pid||!id||win?.length!==2||lose?.length!==2||!Number.isFinite(stars)||seen.has('tag|'+id))return;
+    seen.add('tag|'+id);const heat=x=>person(x)?.heat??s.roster?.find(w=>w.id===x)?.heat??0;
+    bouts.push({pid,members:[...win,...lose],winners:win,winner:win.slice().sort((x,y)=>heat(y)-heat(x)||x.localeCompare(y))[0],stars});
+   };
+   for(const h of recents(s)){
+    if(h.season!==s.season||h.week!==s.week||h.format!=='tag'||!h.finish||!h.members)continue;
+    const out=root.OfficeOutcome?.interpret(h,{actualOutcome:h.outcome,bookedFinish:h.bookedFinish});
+    if(out?.winner==='w')tagAdd(h.pid,'player:'+h.cid,h.members.w,h.members.f,h.stars);
+    else if(out?.winner==='f')tagAdd(h.pid,'player:'+h.cid,h.members.f,h.members.w,h.stars);
+   }
+   if(s.territory?.lastResults?.week===now)for(const m of s.territory.lastResults.tagMatches||[]){
+    if(m.player||!m.winner)continue;
+    tagAdd(m.pid,m.id,m.winner===m.a?m.aMembers:m.bMembers,m.winner===m.a?m.bMembers:m.aMembers,m.stars);
+   }
+  }
   for(const f of Object.values(s.ringfaxFans.readers)){
    for(const m of bouts){
     if(m.pid!==f.home)continue;
-    if(f.favourite===m.winner){f.support=Math.min(12,f.support+2);continue;}
-    if(f.favourite===m.a||f.favourite===m.b){f.support=Math.max(0,f.support-1);}
+    const won=m.winners||[m.winner],all=m.members||[m.a,m.b];
+    if(won.includes(f.favourite)){f.support=Math.min(12,f.support+2);continue;}
+    if(all.includes(f.favourite)){f.support=Math.max(0,f.support-1);}
     // A loss alone does not erase a favourite. A new wrestler must earn support.
     const threshold=f.kind==='spectacle'?3.5:f.kind==='technical'?3.25:2.75;
     if(m.stars>=threshold&&(!f.favourite||f.support===0)){
@@ -590,7 +637,7 @@
    }
    if(!f.support)f.favourite=null;
   }
-  const live=new Set([...(s.card||[]),...(s.futureBookings||[])].map(c=>c.id));
+  const live=new Set([...(s.card||[]),...(s.futureBookings||[]),...(s.tagBookings?.fixtures||[]).filter(c=>c.status==='signed')].map(c=>c.id));
   for(const p of s.ringfaxFans.predictions)if(p.status==='open'&&(p.eventAbs<=now||!live.has(p.cid)))voidPrediction(s,p.cid);
   publishCorrespondence(s,now);
   s.ringfaxFans.lastWeek=now;
@@ -688,6 +735,11 @@
    if(kind==='spectacle')return f.hot?'What a reaction to that ending!':'Drama is fine, but give me a louder crowd next time.';
   }
   if(f.title&&f.winner&&['traditional','underdog','contrarian'].includes(kind))return pick('title',['That title bout made me take '+f.winner+' seriously.',f.winner+' won the title bout. Who is next?']);
+  if(profile?.favourite&&h.format==='tag'&&h.members&&[...h.members.w,...h.members.f].includes(profile.favourite)){
+   const mine=h.members.w.includes(profile.favourite),team=mine?h.name:h.foe,who=wrestlerName(profile.favourite);
+   if(f.loser===team)return 'I have been following '+who+'. One tag loss changes nothing.';
+   return 'I have been following '+who+'. Good to see them with '+team+'.';
+  }
   if(profile?.favourite&&(h.wid===profile.favourite||h.rid===profile.favourite)&&h.format!=='tag'){
    const favourite=h.wid===profile.favourite?h.name:h.foe;
    if(f.loser===favourite)return 'I have been following '+favourite+'. One defeat changes nothing.';
@@ -1924,7 +1976,7 @@
    if(n>1){C.sub=(C.sub+1)%n;root.document.dispatchEvent(new root.Event('ringfax-page-rotated'));}
   },8000);
  }
- root.OfficeRingfax={build,circuitDesk,editorialDesk,archiveEdition,publishPrediction,settlePrediction,voidPrediction,predictionLeague,circuitCoverage,journalists,criticOpinion,fanProfiles,prepareFans,advanceFans,fanMatchFacts,recordPublicRumour,publicRumours,screen,view,fit,press,key,voices,quizInfo,
+ root.OfficeRingfax={build,circuitDesk,editorialDesk,archiveEdition,publishPrediction,publishTagPrediction,settlePrediction,voidPrediction,predictionLeague,circuitCoverage,journalists,criticOpinion,fanProfiles,prepareFans,advanceFans,fanMatchFacts,recordPublicRumour,publicRumours,screen,view,fit,press,key,voices,quizInfo,
   get quizQuestions(){return QUIZ_QUESTIONS.map(q=>({...q,a:q.a.slice()}));},
   reset:()=>{C.page=100;C.sub=0;C.entry='';C.hold=false;quizReset();}};
 })(typeof window!=='undefined'?window:globalThis);

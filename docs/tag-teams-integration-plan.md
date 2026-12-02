@@ -158,6 +158,7 @@ Each phase ends playable on the test site, with its own checks. Phases A and B a
 - **Switch Edition.** The full tag flow, with speech that names every wrestler.
 - **Mobile.** Usable four-person match night on a phone.
 - **Balance.** Multi-season balance: team survival, opponent variety, title vacancies, earnings per contract slot, and whether singles careers stay worthwhile.
+  - G5 audit: `node tools/tag-balance-audit.cjs [seasons] [seeds]`. Fixed: the ladder now ranks results (a win earns what a loss costs, upsets earn more) instead of match volume; ordinary offers skip your last two opponents; settlement no longer fails when the second partner starts. Tag pay raised from 70% to 85% of each member's singles fee at the same slot: at 70% a tag pair earned roughly half per contract slot of a singles worker.
 
 ## Keeping it tested without slow test runs
 
