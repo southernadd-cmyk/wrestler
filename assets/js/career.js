@@ -763,9 +763,11 @@ function book(oid,wid){
  const contract={id:uid('c'),pid:o.pid,rid:o.rid,wid,slot:o.slot,minutes:D.SLOTS[o.slot].mins+(o.tag==='Blow-off'?5:0),finish:o.finish,purse:purse(o,w),tag:o.tag,feudHeat:fd&&!fd.closed?fd.heat:0,blowoff:o.tag==='Blow-off',eventAbs:o.eventAbs,...(o.title?{title:{...o.title}}:{})};if(o.eventAbs===abs())S.card.push(contract);else S.futureBookings.push(contract);
  S.offers=S.offers.filter(x=>x.id!==oid);
  if(o.pid==='union')S.goals.union=true;
+ root.OfficeRingfax?.publishPrediction(S,contract);
  save();return null;
 }
 function unbook(cid){const c=[...S.card,...S.futureBookings].find(x=>x.id===cid);if(!c)return;const p=P(c.pid);p.trust=clamp(p.trust-6);S.card=S.card.filter(x=>x.id!==cid);S.futureBookings=S.futureBookings.filter(x=>x.id!==cid);
+ root.OfficeRingfax?.voidPrediction(S,cid);
  msg({from:p.voice+', '+p.name,subject:'Pulled from the card',kind:'info',body:[`“You’ve left me with a hole on the card. I’ll remember it.”`,`${p.name} trust −6.`]});save()}
 
 /* ---------- results ---------- */
@@ -904,6 +906,7 @@ function unbook(cid){const c=[...S.card,...S.futureBookings].find(x=>x.id===cid)
  S.history.unshift({cid:c.id,week:S.week,season:S.season,wid:w.id,name:tag?wName:w.name,rid:f.id,foe:tag?fName:f.name,pid:p.id,promoter:p.name,slot:c.slot,finish:c.finish,bookedFinish:result.bookedFinish,contractHonoured:result.contractHonoured,outcome:result.actualOutcome,title:c.title?{...c.title}:null,stip:c.stip||null,programme:c.programme?{...c.programme}:null,stars:fin.stars,crowd:fin.crowd,purse:pay,tag:c.tag,notes:out.map(o=>o.text),log:(fin.log||[]).slice(-90),
   ...(tag?{...tagFields,scorer:fin.scorer||null,loser:fin.loser||null,route:fin.finishRoute||null}:{})});
  S.history=S.history.slice(0,40);
+ root.OfficeRingfax?.settlePrediction(S,S.history[0]);
  S.card=S.card.filter(x=>x.id!==c.id);
  save();return out;
 }
