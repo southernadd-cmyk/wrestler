@@ -86,6 +86,39 @@ assert.equal(JSON.stringify(archived.s),snapshot);
 }
 console.log('PASS CH1: actual outcomes, circuit records, rolling history, transfer and legacy migration');
 
+// Real title settlements, champion's advantage, repeated results, and
+// the permanent lineage surviving eviction of the legacy log.
+{
+ const s=fresh(),pid='crown',div=D.divisionOf('rex'),champ=T.title(pid,div).holder;
+ assert.ok(champ&&champ!=='rex');
+ const fight=(id,extra={})=>{
+  const c={id,pid,wid:'rex',rid:champ,slot:'main',minutes:14,finish:'win_clean',purse:400,eventAbs:G.abs(),title:{pid,div}};
+  s.card.push(c);G.applyResult(c,finish(extra));return c;
+ };
+ const before=G.titleLineage(s,pid,div).reigns.length;
+ fight('ch2-nc',{outcome:'nc',finishRoute:null});
+ let last=G.titleLineage(s,pid,div).reigns.at(-1);
+ assert.equal(last.holder,champ);assert.equal(last.retentions,1);assert.equal(last.defenceWins,0);
+ fight('ch2-dq',{outcome:'dq',finishRoute:'dq_cheap'});
+ last=G.titleLineage(s,pid,div).reigns.at(-1);
+ assert.equal(last.retentions,2);assert.equal(last.defenceWins,1);
+ const match=fight('ch2-change'),line=G.titleLineage(s,pid,div);
+ assert.equal(line.reigns.length,before+1);
+ assert.equal(line.reigns.at(-2).end,G.abs());assert.equal(line.reigns.at(-2).endedBy,'match');
+ assert.equal(line.reigns.at(-1).holder,'rex');assert.equal(line.reigns.at(-1).wonBy,'match');
+ assert.ok(G.wrestlerReigns(s,'rex').some(x=>x.pid===pid&&x.div===div));
+ const once=JSON.stringify(s.titleHistory);G.applyResult(match,finish());
+ assert.equal(JSON.stringify(s.titleHistory),once);
+ s.territory.titleLog=[];G.save();G.load();
+ assert.equal(JSON.stringify(G.S.titleHistory),once,'permanent record independent of rolling log');
+ const legacy=JSON.parse(JSON.stringify(G.S));delete legacy.titleHistory;
+ G.S=legacy;last=G.titleLineage(G.S,pid,div).reigns.at(-1);
+ assert.equal(last.holder,'rex');assert.ok(last.partial);assert.equal(last.defenceWins,0);
+ const migrated=JSON.stringify(G.S.titleHistory);G.save();G.load();
+ assert.equal(JSON.stringify(G.S.titleHistory),migrated);
+}
+console.log('PASS CH2: title changes, actual defence wins, retention, durable lineage and migration');
+
 // An explicitly announced two-out-of-three-falls programme payoff is signed
 // once, retains its stipulation across future bookings and adds five minutes.
 {
