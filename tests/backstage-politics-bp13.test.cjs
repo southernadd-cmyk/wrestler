@@ -8,6 +8,8 @@ B.shift(a.id,b.id,-40,'test','Recorded disagreement','bp13:row');
 s.inbox.push({id:'bp13-pending',kind:'decision',dtype:'bond_grudge',args:[a.id,b.id],subject:'A dispute',from:a.name,answer:null});
 s.bonds.grudges[B.pairKey(a.id,b.id)]={origin:a.id,against:b.id,opened:at,due:at+3,resolved:false};
 s.inbox.push({id:'bp13-rumour',kind:'info',subject:'A private grievance is getting around',season:s.season,week:s.week});
+// Unknown legacy-only events do not initialise directional politics. Explicitly migrate the fixture before adding private gossip.
+assert.ok(P.migrate(s));
 s.backstagePolitics.gossip=[{secret:'PRIVATE HOLDER GRAPH'}];
 const old=JSON.stringify(s),brief=P.lockerBrief(s,at);
 assert.equal(JSON.stringify(s),old);
