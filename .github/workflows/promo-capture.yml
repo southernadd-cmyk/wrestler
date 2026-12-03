@@ -5,6 +5,7 @@ on:
     paths:
       - scripts/capture-promo.cjs
       - scripts/compose-promo.cjs
+      - scripts/compose-promo-trailer.cjs
       - .github/workflows/promo-capture.yml
 permissions:
   contents: read
@@ -27,6 +28,7 @@ jobs:
           cp assets/share-card.png promo-output/00-cover.png
           node scripts/capture-promo.cjs
           node scripts/compose-promo.cjs
+          node scripts/compose-promo-trailer.cjs
       - name: Include original cover artwork
         if: always()
         run: |
@@ -41,4 +43,5 @@ jobs:
             promo-output/beta-vision-raw.webm
             promo-output/phi-layout.json
             promo-output/phi-magazine-ad.html
+            promo-output/the-office-30s-trailer.mp4
           if-no-files-found: error
