@@ -1,0 +1,38 @@
+name: Promotional captures
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - scripts/capture-promo.cjs
+      - .github/workflows/promo-capture.yml
+permissions:
+  contents: read
+jobs:
+  capture:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install capture tools
+        run: |
+          npm install --no-save --no-package-lock --ignore-scripts playwright@1.58.2
+          npx playwright install --with-deps chromium
+      - name: Start local game and capture
+        run: |
+          python3 -m http.server 8765 > /tmp/office-promo-server.log 2>&1 &
+          trap 'kill $!' EXIT
+          for i in {1..20}; do curl -fsS http://127.0.0.1:8765/ >/dev/null && break; sleep 1; done
+          node scripts/capture-promo.cjs
+      - name: Include original cover artwork
+        if: always()
+        run: |
+          mkdir -p promo-output
+          cp assets/share-card.png promo-output/00-cover.png
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: the-office-promo-captures
+          path: |
+            promo-output/*.png
+            promo-output/beta-vision-raw.webm
+          if-no-files-found: error
