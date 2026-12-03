@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Playtest feedback — The Office</title>
+<meta name="theme-color" content="#16225A">
+<style>
+*{box-sizing:border-box}body{margin:0;background:#101630;color:#eee;font:16px/1.5 system-ui,sans-serif}main{max-width:720px;margin:auto;padding:24px 16px 48px}h1{margin:8px 0;font-size:2rem}h2{font-size:1.2rem}a{color:#c5d6ff}header{border-bottom:2px solid #8496d2;padding-bottom:16px;margin-bottom:24px}fieldset{border:1px solid #8496d2;margin:0 0 18px;padding:16px;min-width:0}legend{font-weight:700}label{display:block;margin:12px 0 4px}input,select,textarea,button{font:inherit}select,textarea,input{width:100%;background:#202c53;color:#fff;border:1px solid #9eabd4;border-radius:3px;padding:9px}textarea{resize:vertical}button{padding:10px 16px;border:1px solid #a4b4ed;border-radius:3px;background:#273d7d;color:#fff;cursor:pointer}button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid #ffda82;outline-offset:3px}.actions{display:flex;flex-wrap:wrap;gap:10px}.muted{color:#c1c8e3}.report{margin-top:22px} [hidden]{display:none!important}
+</style>
+</head>
+<body><main>
+<header><a href="./">Return to The Office</a><h1>Playtest feedback</h1><p>The Office — v1.0 public beta</p><p>Tell us what worked, what didn't and whether you'd play again. You do not need to answer every question.</p></header>
+<form id="feedback">
+<fieldset><legend>Your session</legend>
+<label for="experience">Have you played wrestling management games before?</label><select id="experience" name="experience"><option value="">Not answered</option><option>Yes</option><option>No</option></select>
+<label for="device">Device and browser (optional)</label><input id="device" name="device" maxlength="100" placeholder="e.g. Android / Chrome">
+<label for="progress">How far did you get?</label><select id="progress" name="progress"><option value="">Not answered</option><option>Title screen or career setup</option><option>First week, before a match</option><option>Completed a match</option><option>Reached week two or later</option><option>Completed a season</option></select>
+</fieldset>
+<fieldset><legend>Gameplay</legend>
+<label for="getting_started">Ease of getting started</label><select id="getting_started" name="getting_started"><option value="">Not answered / not experienced</option><option>1 — Poor</option><option>2</option><option>3</option><option>4</option><option>5 — Excellent</option></select>
+<label for="enjoyment">Enjoyment</label><select id="enjoyment" name="enjoyment"><option value="">Not answered / not experienced</option><option>1 — Poor</option><option>2</option><option>3</option><option>4</option><option>5 — Excellent</option></select>
+<label for="presentation">Match presentation</label><select id="presentation" name="presentation"><option value="">Not answered / not experienced</option><option>1 — Poor</option><option>2</option><option>3</option><option>4</option><option>5 — Excellent</option></select>
+<label for="depth">Management depth</label><select id="depth" name="depth"><option value="">Not answered / not experienced</option><option>1 — Poor</option><option>2</option><option>3</option><option>4</option><option>5 — Excellent</option></select>
+<label for="again">Would you play again?</label><select id="again" name="again"><option value="">Not answered</option><option>Yes</option><option>Maybe</option><option>No</option></select>
+<label for="liked">What did you enjoy?</label><textarea id="liked" name="liked" rows="3" maxlength="800"></textarea>
+<label for="confusing">What was confusing or frustrating?</label><textarea id="confusing" name="confusing" rows="3" maxlength="800"></textarea>
+</fieldset>
+<fieldset><legend>Bug report (optional)</legend>
+<label for="bug">What happened, what did you expect, and how can we reproduce it?</label><textarea id="bug" name="bug" rows="5" maxlength="1200"></textarea>
+<label for="location">Screen / season / week (if relevant)</label><input id="location" name="location" maxlength="100">
+</fieldset>
+<p class="muted">Nothing is sent automatically. Your report contains only the answers you enter and the beta version label. Do not include names, email addresses, private information or save files. GitHub issues are public and require a GitHub account to post. You can also copy or download your report to share with the developer privately.</p>
+<button type="submit">Prepare feedback</button>
+</form>
+<section class="report" id="report-section" hidden aria-labelledby="report-heading"><h2 id="report-heading" tabindex="-1">Review your report</h2><label for="report">Your feedback (editable)</label><textarea id="report" rows="12" maxlength="6000"></textarea><div class="actions"><button type="button" id="copy">Copy report</button><button type="button" id="download">Download report</button><button type="button" id="github">Open GitHub issue</button></div><p id="status" role="status"></p></section>
+</main><script>
+(function(){
+'use strict';
+const form=document.getElementById('feedback'), report=document.getElementById('report'), status=document.getElementById('status');
+const labels={experience:'Previous wrestling management games',device:'Device / browser',progress:'Progress',getting_started:'Ease of getting started',enjoyment:'Enjoyment',presentation:'Match presentation',depth:'Management depth',again:'Would play again',liked:'Enjoyed',confusing:'Confusing or frustrating',bug:'Bug details',location:'Screen / season / week'};
+form.addEventListener('submit',function(e){
+e.preventDefault();
+const data=new FormData(form);
+const entries=Object.entries(labels).filter(([key])=>String(data.get(key)||'').trim());
+if(!entries.length){document.getElementById('experience').focus();document.getElementById('experience').setCustomValidity('Please answer at least one question.');document.getElementById('experience').reportValidity();document.getElementById('experience').setCustomValidity('');return;}
+report.value='The Office — v1.0 public beta\n\n'+entries.map(([key,label])=>label+': '+String(data.get(key)).trim()).join('\n\n');
+document.getElementById('report-section').hidden=false;status.textContent='Review your report before sharing it.';document.getElementById('report-heading').focus();
+});
+document.getElementById('copy').addEventListener('click',async function(){
+try{await navigator.clipboard.writeText(report.value);status.textContent='Report copied.';}catch(e){report.focus();report.select();status.textContent='Select and copy the report manually.';}
+});
+document.getElementById('download').addEventListener('click',function(){
+const url=URL.createObjectURL(new Blob([report.value],{type:'text/plain;charset=utf-8'}));const link=document.createElement('a');link.href=url;link.download='the-office-feedback.txt';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);status.textContent='Report download requested.';
+});
+document.getElementById('github').addEventListener('click',function(){
+const base='https://github.com/southernadd-cmyk/wrestler/issues/new';
+const query='?title='+encodeURIComponent('Public beta feedback')+'&body='+encodeURIComponent(report.value);
+if((base+query).length>7500){status.textContent='Your report is too long for a prefilled link. Copy it and paste it into a new issue.';window.open(base,'_blank','noopener,noreferrer');return;}
+window.open(base+query,'_blank','noopener,noreferrer');status.textContent='Review and submit the issue on GitHub. It has not been submitted yet.';
+});
+})();
+</script></body></html>
