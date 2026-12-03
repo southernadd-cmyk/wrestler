@@ -32,9 +32,9 @@ fs.writeFileSync(path.join(out,'capture.html'),capturePage);
  try{
   // Use genuine logo from the start screen, not retyped branding.
   const tc=await browser.newContext({viewport:{width:1280,height:800},deviceScaleFactor:2});
-  const title=await tc.newPage();await title.goto(base);await title.locator('.logo').waitFor();
+  const title=await tc.newPage();await title.goto(base);await title.locator('[data-title="new"]').waitFor();await title.locator('#startHeading').waitFor();
   await title.evaluate(()=>document.fonts.ready);
-  await title.locator('.logo').screenshot({path:path.join(out,'logo.png')});await tc.close();
+  await title.locator('#startHeading').screenshot({path:path.join(out,'logo.png')});await tc.close();
   // Canvas fills a normal 720p capture. Record at normal playback speed.
   const ctx=await browser.newContext({viewport:{width:W,height:H},recordVideo:{dir:path.join(out,'raw'),size:{width:W,height:H}},deviceScaleFactor:1});
   const page=await ctx.newPage();await page.goto(base+'match-trailer/capture.html');
