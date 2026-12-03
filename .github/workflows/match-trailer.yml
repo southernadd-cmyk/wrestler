@@ -1,0 +1,49 @@
+name: Match trailer
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - scripts/capture-match-trailer.cjs
+      - scripts/capture-showcase.cjs
+      - scripts/compose-indy-anthem.cjs
+      - .github/workflows/match-trailer.yml
+permissions:
+  contents: read
+jobs:
+  trailer:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 14
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install recording tools
+        run: |
+          npm install --no-save --no-package-lock --ignore-scripts playwright@1.58.2
+          npx playwright install --with-deps chromium
+          if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends ffmpeg
+          fi
+      - name: Record and edit a complete live match
+        run: |
+          python3 -m http.server 8765 > /tmp/match-trailer-server.log 2>&1 &
+          trap 'kill $!' EXIT
+          for i in {1..20}; do curl -fsS http://127.0.0.1:8765/ >/dev/null && break; sleep 1; done
+          node scripts/capture-showcase.cjs
+      - name: Add original indie wrestling anthem
+        run: |
+          node scripts/compose-indy-anthem.cjs match-trailer/indy-anthem.wav
+          mv match-trailer/the-office-showcase-trailer.mp4 match-trailer/showcase-silent.mp4
+          ffmpeg -hide_banner -loglevel error -y -i match-trailer/showcase-silent.mp4 -i match-trailer/indy-anthem.wav -map 0:v:0 -map 1:a:0 -c:v copy -c:a aac -b:a 192k -shortest -movflags +faststart match-trailer/the-office-showcase-trailer.mp4
+          ffprobe -v error -select_streams a:0 -show_entries stream=codec_name -of csv=p=0 match-trailer/the-office-showcase-trailer.mp4 | grep -x aac
+          ffmpeg -hide_banner -loglevel error -y -i match-trailer/indy-anthem.wav -c:a libmp3lame -b:a 192k match-trailer/indy-anthem.mp3
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: the-office-match-trailer
+          path: |
+            match-trailer/the-office-showcase-trailer.mp4
+            match-trailer/*.webm
+            match-trailer/*receipt.json
+            match-trailer/logo.png
+            match-trailer/indy-anthem.mp3
+          if-no-files-found: warn
