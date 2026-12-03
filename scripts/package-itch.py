@@ -15,7 +15,13 @@ MAX_PATH = 240
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, default=ROOT / "dist" / "the-office-html5.zip")
+    parser.add_argument("--approved-file-limit", type=int, default=MAX_FILES, help="Use only after itch.io confirms a higher limit for your account.")
+    parser.add_argument("--candidate", action="store_true", help="Produce a clearly labelled local test ZIP if only file count exceeds the default.")
     args = parser.parse_args()
+    if args.approved_file_limit < MAX_FILES:
+        parser.error("Approved limit cannot be lower than the default")
+    if args.candidate and args.approved_file_limit != MAX_FILES:
+        parser.error("Candidate mode cannot be combined with an approved higher limit")
     output = args.output.resolve()
     tracked = subprocess.check_output(["git", "ls-files", "-z"], cwd=ROOT).decode("utf-8").split("\0")
     names = sorted({n for n in tracked if n in REQUIRED or n.startswith("assets/")})
@@ -44,8 +50,9 @@ def main():
     for folder, (count, size) in sorted(counts.items(), key=lambda p: -p[1][0]):
         print(f"{folder}: {count} files, {size:,} bytes")
     violations = []
-    if len(entries) > MAX_FILES:
-        violations.append(f"File count exceeds itch.io default by {len(entries)-MAX_FILES}")
+    over_count = len(entries) > args.approved_file_limit
+    if over_count and not args.candidate:
+        violations.append(f"File count exceeds configured itch.io limit by {len(entries)-args.approved_file_limit}")
     if total > MAX_TOTAL:
         violations.append("Extracted size exceeds 500 MB")
     for name, data in entries:
@@ -55,6 +62,11 @@ def main():
             violations.append("Single file exceeds 200 MB: " + name)
     if violations:
         raise SystemExit("\n".join(violations) + "\nDo not upload: request increased limits or audit/optimise assets without removing required files.")
+    if args.candidate:
+        output = output.with_name(output.stem + "-candidate-NOT-FOR-UPLOAD.zip")
+        print("CANDIDATE ONLY: Do not upload until itch.io confirms the file limit or a compliant ZIP is built.")
+        if over_count:
+            print(f"Default file limit exceeded by {len(entries)-MAX_FILES}")
     output.parent.mkdir(parents=True, exist_ok=True)
     temp = output.with_suffix(".tmp")
     try:
