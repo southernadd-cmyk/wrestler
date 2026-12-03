@@ -4,6 +4,7 @@ on:
   pull_request:
     paths:
       - scripts/capture-promo.cjs
+      - scripts/compose-promo.cjs
       - .github/workflows/promo-capture.yml
 permissions:
   contents: read
@@ -22,7 +23,10 @@ jobs:
           python3 -m http.server 8765 > /tmp/office-promo-server.log 2>&1 &
           trap 'kill $!' EXIT
           for i in {1..20}; do curl -fsS http://127.0.0.1:8765/ >/dev/null && break; sleep 1; done
+          mkdir -p promo-output
+          cp assets/share-card.png promo-output/00-cover.png
           node scripts/capture-promo.cjs
+          node scripts/compose-promo.cjs
       - name: Include original cover artwork
         if: always()
         run: |
@@ -35,4 +39,6 @@ jobs:
           path: |
             promo-output/*.png
             promo-output/beta-vision-raw.webm
+            promo-output/phi-layout.json
+            promo-output/phi-magazine-ad.html
           if-no-files-found: error
