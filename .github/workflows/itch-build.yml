@@ -1,6 +1,12 @@
 name: Build itch.io ZIP
 on:
   workflow_dispatch:
+    inputs:
+      approved_file_limit:
+        description: "File limit confirmed by itch.io (default 1000)"
+        type: number
+        required: true
+        default: 1000
   pull_request:
     paths:
       - scripts/package-itch.py
@@ -13,9 +19,22 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
-      - name: Package regular edition and check itch.io limits
-        run: python3 scripts/package-itch.py
+      - name: Build local test candidate (not for upload)
+        if: github.event_name == 'pull_request'
+        run: python3 scripts/package-itch.py --candidate
+      - name: Package against approved upload limit
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          APPROVED_FILE_LIMIT: ${{ inputs.approved_file_limit }}
+        run: python3 scripts/package-itch.py --approved-file-limit "$APPROVED_FILE_LIMIT"
       - uses: actions/upload-artifact@v4
+        if: github.event_name == 'pull_request'
+        with:
+          name: the-office-local-test-candidate-NOT-FOR-UPLOAD
+          path: dist/the-office-html5-candidate-NOT-FOR-UPLOAD.zip
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'workflow_dispatch'
         with:
           name: the-office-itch-upload
           path: dist/the-office-html5.zip
