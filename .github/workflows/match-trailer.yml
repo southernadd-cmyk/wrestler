@@ -1,0 +1,39 @@
+name: Match trailer
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - scripts/capture-match-trailer.cjs
+      - .github/workflows/match-trailer.yml
+permissions:
+  contents: read
+jobs:
+  trailer:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install recording tools
+        run: |
+          npm install --no-save --no-package-lock --ignore-scripts playwright@1.58.2
+          npx playwright install --with-deps chromium
+          if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends ffmpeg
+          fi
+      - name: Record and edit a complete live match
+        run: |
+          python3 -m http.server 8765 > /tmp/match-trailer-server.log 2>&1 &
+          trap 'kill $!' EXIT
+          for i in {1..20}; do curl -fsS http://127.0.0.1:8765/ >/dev/null && break; sleep 1; done
+          node scripts/capture-match-trailer.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: the-office-match-trailer
+          path: |
+            match-trailer/the-office-match-trailer.mp4
+            match-trailer/full-match.webm
+            match-trailer/capture-receipt.json
+            match-trailer/end.png
+          if-no-files-found: warn
