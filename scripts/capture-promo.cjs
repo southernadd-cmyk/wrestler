@@ -34,17 +34,17 @@ async function shot(page,name){await ready(page);await page.screenshot({path:pat
  const vctx=await browser.newContext({viewport,deviceScaleFactor:1,recordVideo:{dir:path.join(out,'raw'),size:viewport}});
  const beta=await vctx.newPage();beta.setDefaultTimeout(20000);
  await beta.goto(base+'beta-vision-preview.html',{waitUntil:'domcontentloaded'});
- const frame=beta.frameLocator('#feed');
+ const frame=beta.frameLocator('#feed').frameLocator('#frame');
  await frame.locator('canvas#arena').waitFor({state:'visible'});
  // Skip available entrance presentation so the clip shows actual ring action.
  const skip=frame.locator('#betaSkipEntrance');
  for(let i=0;i<8;i++){
   if(await skip.isVisible())await skip.click().catch(()=>{});
-  const soundChoice=frame.getByRole('button',{name:/without sound|play without sound|start muted/i}).first();
+  const soundChoice=frame.locator('#betaAudioSilent');
   if(await soundChoice.isVisible())await soundChoice.click().catch(()=>{});
   await beta.waitForTimeout(1000);
  }
- await beta.waitForFunction(()=>{const t=document.querySelector('#lineText')?.textContent||'';return t.length>0&&!/Preparing the ring footage/i.test(t);});
+ await beta.waitForFunction(()=>{const t=document.querySelector('#lineText')?.textContent||'';const clock=document.querySelector('#clock')?.textContent||'';return t.length>0&&!/Preparing the ring footage/i.test(t)&&/\d+:\d+/.test(clock)&&clock.trim()!=='00:00';},{},{timeout:30000});
  await shot(beta,'06-beta-vision');
  await beta.waitForTimeout(12000);
  const video=beta.video();await vctx.close();if(video)await video.saveAs(path.join(out,'beta-vision-raw.webm'));
