@@ -4,13 +4,14 @@ on:
   pull_request:
     paths:
       - scripts/capture-match-trailer.cjs
+      - scripts/capture-showcase.cjs
       - .github/workflows/match-trailer.yml
 permissions:
   contents: read
 jobs:
   trailer:
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 14
     steps:
       - uses: actions/checkout@v4
       - name: Install recording tools
@@ -26,14 +27,14 @@ jobs:
           python3 -m http.server 8765 > /tmp/match-trailer-server.log 2>&1 &
           trap 'kill $!' EXIT
           for i in {1..20}; do curl -fsS http://127.0.0.1:8765/ >/dev/null && break; sleep 1; done
-          node scripts/capture-match-trailer.cjs
+          node scripts/capture-showcase.cjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: the-office-match-trailer
           path: |
-            match-trailer/the-office-match-trailer.mp4
-            match-trailer/full-match.webm
-            match-trailer/capture-receipt.json
-            match-trailer/end.png
+            match-trailer/the-office-showcase-trailer.mp4
+            match-trailer/*.webm
+            match-trailer/*receipt.json
+            match-trailer/logo.png
           if-no-files-found: warn
