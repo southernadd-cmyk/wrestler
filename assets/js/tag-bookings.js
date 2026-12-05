@@ -217,6 +217,16 @@
   // made before that could name a team the circuit then books elsewhere that same week,
   // leaving an offer nobody can sign; the endWeek hook below makes them afterwards.
   if(openingWeek)return;
+  // A public challenge is issued just before Finish Show. If the next
+  // week's circuit has filled its date, preserve the still-valid offer
+  // and its agreed terms on the next available date rather than silently
+  // replacing it with an unrelated booking. Never override a signed card.
+  for(const o of s.offers.filter(o=>isTagOffer(o)&&o.afterMatch&&o.expiresAbs>=now&&stillValid(s,o)&&o.eventAbs>=now&&!free(s,o))){
+   for(let when=Math.max(now+1,o.eventAbs+1);when<=now+3;when++){
+    const moved={...o,week:when,eventAbs:when};
+    if(free(s,moved)){Object.assign(o,{week:when,eventAbs:when});break;}
+   }
+  }
   s.offers=s.offers.filter(o=>!isTagOffer(o)||o.eventAbs>=now&&o.expiresAbs>=now&&stillValid(s,o)&&free(s,o));
   const mine=()=>s.offers.filter(isTagOffer);
   const open=(id,pid,kind)=>mine().some(o=>o.a===id&&(!pid||o.pid===pid)&&(!kind||o.tag===kind));
@@ -261,7 +271,7 @@
    }
   }
   // At most six tag offers on the table, soonest reply first, beside the singles cap.
-  const keep=new Set(mine().sort((x,y)=>x.expiresAbs-y.expiresAbs||x.eventAbs-y.eventAbs).slice(0,MAX_OFFERS).map(o=>o.id));
+  const keep=new Set(mine().sort((x,y)=>Number(!!y.afterMatch)-Number(!!x.afterMatch)||x.expiresAbs-y.expiresAbs||x.eventAbs-y.eventAbs).slice(0,MAX_OFFERS).map(o=>o.id));
   s.offers=s.offers.filter(o=>!isTagOffer(o)||keep.has(o.id));
  }
  // Your team's tag offers that can be signed now, with the fee as it stands.
