@@ -1416,11 +1416,11 @@ const tagActor=wid=>Object.values(world).find(a=>a.workerId===wid&&a.visible&&!a
 function tagAfterView(){
  const v=tagAfter,done=v.stage==='done'&&afterShown>=v.log.length;
  return {stage:v.stage!=='done'?'angle':'done',title:v.title,ask:v.ask,stepLabel:v.stage!=='done'?'Choose an action':done?'Complete':'',planLabel:'',
-  log:v.log.slice(0,afterShown).map(text=>({side:'stage',who:null,text})),cons:done||afterShown>=v.log.length?v.cons:[],visual:''};
+  log:v.log.slice(0,afterShown).map((text,i)=>{const q=v.cues?.find(q=>q.index===i&&q.speaker),a=q&&tagActor(q.speaker);return {side:q?(v.cast.ours.includes(q.speaker)?'w':'f'):'stage',who:q?(a?.name||q.speaker):null,text};}),cons:done||afterShown>=v.log.length?v.cons:[],visual:afterVisual};
 }
 function tagAfterReceive(state,choice){
  if(mode==='debrief'){
-  tagAfter=state;afterShown=0;mode='after';betaMoment='after';phase('After the bell');speech=null;releaseRig(tagClock());
+  tagAfter=state;afterShown=0;afterVisual='';mode='after';betaMoment='after';phase('After the bell');speech=null;releaseRig(tagClock());
   // Both teams in the ring: partners climb in beside their legal wrestler.
   move('w',430,292,'stand',900);move('f',545,288,'stand',900);move('ref',485,236,'stand',800);
   if(world.wApron?.visible)move('wApron',404,322,'stand',1500,[TAG_CORNER.w.corner]);
@@ -1435,7 +1435,9 @@ function tagAfterReceive(state,choice){
  betaPublish();return true;
 }
 function tagAfterLine(index){
- const text=tagAfter.log[index]||'',b=tagAfter.beat;afterShown=index+1;
+ const text=tagAfter.log[index]||'',b=tagAfter.beat;afterShown=index+1;speech=null;
+ const cues=tagAfter.cues?.filter(q=>q.index===index)||[];
+ if(cues.length){for(const q of cues){if(q.speaker){const a=tagActor(q.speaker);if(a)speech={side:a.side,name:a.name||q.speaker,text};}buffer.unshift({kind:'tagAfterCue',cue:q});}betaPublish();return 100;}
  if(b&&b.at===index)tagAfterBeat(b.id);
  const reaction=tagAfter.mic?.partnerReaction;if(reaction?.index===index){const a=tagActor(reaction.id);if(a){const p=tagAt(a);move(a.side,p.x,p.y,'talk',850);}}
  if(b?.id==='confront'&&index===b.at+1)tagAfterBeat('answerRefusal');
@@ -1446,9 +1448,87 @@ function tagAfterLine(index){
  betaPublish();return 1800;
 }
 function tagAfterDecision(){
- const v=tagAfter;
+ speech=null;const v=tagAfter;
  choice(v.ask||v.title,v.options,id=>{if(betaCareerPlay){mode='career-wait';window.parent.postMessage({type:'beta-career-event',stage:'tag',id,logLength:v.log.length},'*');}},['none']);
  return 700;
+}
+// Career-authored cue IDs, never prose matching. Each phase has a duration
+// and uses worker IDs rather than assuming the legal wrestler is the speaker.
+function tagAfterCue(q){
+ const ids=q.actors||[],a=ids[0],b=ids[1],c=tagAfter.cast||{};
+ const get=id=>tagActor(id),clock=tagClock();
+ const go=(id,x,y,p='stand',ms=650,route=[],face=null)=>{
+  const w=get(id);if(!w)return;updateActor(w,clock);w.afterFace=face;move(w.side,x,y,p,ms,route);
+ };
+ const hold=(id,p,ms=650,face=null)=>{const w=get(id);if(w)go(id,w.tx,w.ty,p,ms,[],face);};
+ const near=(id,other,p,dx=30,ms=650)=>{const w=get(other),v=get(id);if(w&&v){const sign=v.tx<=w.tx?-1:1;go(id,w.tx+sign*dx,w.ty,p,ms,[], -sign);}};
+ const official=(x,y,p='separate',ms=650)=>{if(world.ref.visible){updateActor(world.ref,clock);move('ref',x,y,p,ms);}};
+ const depart=(id,route,pose='stand',ms=2400)=>{const w=get(id);if(!w)return;updateActor(w,clock);w.afterFace=null;w.leaving=true;move(w.side,484,28,pose,ms,route);};
+ const exitRoute=(id,lane=0)=>{const left=c.ours.includes(id),x=left?236+lane*12:736-lane*12;return [[left?302:674,388-lane*14],[x,405-lane*14],[x,113+lane*9],[484+lane*12,113]];};
+ const facePair=(id,other,p)=>{const v=get(id),w=get(other);if(v&&w)hold(id,p,750,w.tx>=v.tx?1:-1);};
+ const queue=(id,actors,extra={})=>buffer.unshift({kind:'tagAfterCue',cue:{id,actors,...extra}});
+ afterVisual=JSON.stringify({id:q.id,actors:ids});
+ switch(q.id){
+ case 'opening':{
+  if(ids.length===2){const left=c.ours.includes(a),x=left?430:540;go(a,x-22,288,'raisehand',800);go(b,x+22,312,'raisehand',800);official(x,260,'raisehand',800);}
+  if(q.fallen)hold(q.fallen,'down',650);
+  return 1200;}
+ case 'celebrate':
+  ids.forEach((id,i)=>go(id,755-i*22,365-i*18,'wave',2500,[[302+i*15,388],[230+i*18,405],[230+i*18,170+i*18],[735-i*18,170+i*18],[755-i*22,280+i*18]]));
+  return 2750;
+ case 'lapReturn':
+  ids.forEach((id,i)=>go(id,430-i*35,292+i*27,q.cheered?'celebrate':'stand',1250,[[674-i*18,388-i*10]]));return 1500;
+ case 'credit':
+  near(a,b,'offer',24,650);hold(b,'stand');queue('creditRaise',ids);return 700;
+ case 'creditRaise':
+  facePair(a,b,'raisehand');facePair(b,a,'raisehand');return 1100;
+ case 'staredown':
+  ids.slice(0,2).forEach((id,i)=>go(id,454,282+i*35,'guard',750,[],1));
+  ids.slice(2).forEach((id,i)=>go(id,516,282+i*35,'guard',750,[],-1));official(485,265);return 1400;
+ case 'confront':case 'blame':
+  near(a,b,'point',32);facePair(b,a,q.id==='blame'?'kneel':'guard');official(485,242,'stand');return 1500;
+ case 'answerRefusal':case 'answerBlame':case 'hear':case 'back':
+  facePair(a,b,'talk');facePair(b,a,'stand');return 2000;
+ case 'hearEnd':case 'support':case 'settle':case 'backstage':
+  hold(a,'openhands');hold(b,'stand');official(485,265,'separate');return 1000;
+ case 'protect':
+  near(a,b,'kneel',20);hold(b,'down');official(485,275,'beckon');return 1300;
+ case 'escort':
+  hold(b,q.hurt?'hurt':'stand');queue('escortExit',ids,{hurt:q.hurt});return 650;
+ case 'escortExit':
+  depart(a,exitRoute(a,0),'stand',2700);depart(b,exitRoute(b,1),q.hurt?'hurt':'stand',2700);return 2900;
+ case 'walkout':
+  depart(a,exitRoute(a),'stand',2500);hold(b,'point');return 2700;
+ case 'beatdown':case 'fightback':
+  ids.slice(0,2).forEach((id,i)=>near(id,ids[i+2],'run',30,500));queue('attackContact',ids,{worked:q.id==='beatdown'});return 600;
+ case 'attackContact':
+  ids.slice(0,2).forEach((id,i)=>near(id,ids[i+2],'strike',22,430));
+  ids.slice(2).forEach(id=>hold(id,q.worked?'down':'sell',650));official(485,255,'beckon');return 950;
+ case 'security':case 'betrayalExit':
+  applyAfterBeat({ms:1500,extra:{security:q.id==='security'?6:2}});
+  if(q.id==='betrayalExit'){depart(a,exitRoute(a),'stand',2400);depart(b,exitRoute(b,1),'hurt',2700);return 2900;}
+  ids.slice(0,2).forEach((id,i)=>go(id,420,282+i*37,'guard',750,[],1));
+  ids.slice(2).forEach((id,i)=>go(id,550,282+i*37,'guard',750,[],-1));official(485,265);return 1600;
+ case 'workedExit':
+  ids.forEach((id,i)=>depart(id,exitRoute(id,i),'hurt',2500));return 2700;
+ case 'turn':
+  near(a,b,'offer',26,650);hold(b,'stand');queue('turnHit',ids);return 700;
+ case 'turnHit':
+  near(a,b,'strike',21,430);hold(b,'down',650);return 1200;
+ case 'takeMic':
+  hold(b,'stand');official(485,235,'stand');if(get(a))go(a,450,280,'offer',700);return 950;
+ case 'partnerReaction':
+  hold(b,'stand');hold(a,q.stance==='disagree'?'micProtest':q.stance==='guarded'?'talk':'micRespect');return 2300;
+ case 'handmic':case 'challenge':
+  hold(a,'micChallenge',950);hold(b,'stand');return 2300;
+ case 'micWalk':
+  hold(a,'stand');return 850;
+ case 'endAngle':
+  ids.forEach(id=>hold(id,'stand'));return 650;
+ default:
+  if(q.id.startsWith('mic')){const pose={micRespect:'micRespect',micConcede:'micRespect',micBelts:'micRespect',micGloat:'micGloat',micDispute:'micProtest'}[q.id]||'micChallenge';hold(a,pose,950);hold(b,'stand');return 2300;}
+  return 900;
+ }
 }
 function tagAfterBeat(id){
  const c=tagAfter.cast||{},ours=c.ours||[],theirs=c.theirs||[];
@@ -1864,6 +1944,7 @@ function process(){
  case 'tagCheap':return tagCheap(frame.side,frame.seen);
  case 'tagApronReturn':return tagApronReturn(frame.side);
  case 'tagAfterLine':return tagAfterLine(frame.index);
+ case 'tagAfterCue':return tagAfterCue(frame.cue);
  case 'tagAfterDecision':return tagAfterDecision();
  case 'beltBeat':return championshipBeat(frame.beat);
  case 'line':{
@@ -1887,7 +1968,7 @@ function process(){
  case 'afterDecision':{const v=A.view(after);choice(v.ask||v.title,v.options,id=>{const from=after.log.length;if(betaCareerPlay){mode='career-wait';window.parent.postMessage({type:'beta-career-event',stage:v.stage,id,logLength:from},'*');return;}let ok;if(v.stage==='angle'){afterChoice=id;ok=A.choose(after,id);}else if(v.stage==='follow')ok=A.continueAngle(after,id);else ok=A.speak(after,id);if(ok)assignAfterCues(v.stage,id,from);enqueueAfter();},v.stage==='angle'?['staredown','handshake']:v.stage==='follow'?['defuse']:['credit','concede','rematch']);return 700;}
  case 'exitF':speech=null;for(const a of Object.values(world))if(a.side.startsWith('security')&&a.visible&&!a.leaving){a.leaving=true;move(a.side,484,28,'stand',1800,[[302,388],[250,405],[250,113],[484,113]]);}phase('Exits');setStatus(M.f.name+' leaves the ring','Presentation: return to the curtain');exitRing('f');return 2400;
  case 'exitW':if(world.f.visible&&world.f.leaving){updateActor(world.f,performance.now());if(world.f.visible&&!paused){buffer.unshift(frame);return 120;}}world.f.visible=false;sfx.departed('f');setStatus(M.w.name+' leaves the ring','Presentation: return to the curtain');exitRing('w');return 2400;
- case 'complete':if(world.w.visible&&world.w.leaving){updateActor(world.w,performance.now());if(world.w.visible&&!paused){buffer.unshift(frame);return 120;}}finishRun();return 0;
+ case 'complete':{const departing=T?[world.w,world.wApron,world.f,world.fApron]:[world.w];for(const a of departing)if(a?.visible&&a.leaving)updateActor(a,performance.now());if(departing.some(a=>a?.visible&&a.leaving)&&!paused){buffer.unshift(frame);return 120;}finishRun();return 0;}
  default:return 100;
  }
 }
@@ -3281,7 +3362,7 @@ function draw(now){
  if(championship?.stage==='stored'){const p=point(752,269,5);paintChampionship(p[0],p[1]);}
  paintHandheldTransfer(handheldTransfers);
  paintBeltTransfer(poses,clock);
- if(speech&&world[speech.side].visible&&!world[speech.side].leaving){const a=world[speech.side],p=point(a.x,a.y);const x=Math.max(78,Math.min(298,p[0]-52)),y=Math.max(50,p[1]-59);rect(x,y,104,14,'#14223c');rect(x,y,104,1,'#f1ce76');label(M[speech.side].short+' SPEAKS',x+52,y+10,'#f1ce76',8);}
+ if(speech&&world[speech.side]?.visible&&!world[speech.side].leaving){const a=world[speech.side],p=point(a.x,a.y);const x=Math.max(78,Math.min(298,p[0]-52)),y=Math.max(50,p[1]-59);rect(x,y,104,14,'#14223c');rect(x,y,104,1,'#f1ce76');label((speech.name||M[speech.side]?.short||world[speech.side].name||'Wrestler')+' SPEAKS',x+52,y+10,'#f1ce76',8);}
  ctx.restore();
  paintArenaLighting(clock,camera,shake);
  rig.paintCRT();
