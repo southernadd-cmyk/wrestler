@@ -2743,6 +2743,13 @@ const Graph=(function makeGraph(){
     if(ti.escape&&p.control!==ti.escape&&q.reverse)n*=1.65;
     if(ti.pace&&!q.reverse&&['running','strike','lucha','chain'].includes(q.family))n*=1.25;
     if(ti.pace&&['rest','heel'].includes(q.family))n*=.8;
+    // An unmet signed tag objective adds a small preference among the
+    // already-valid actions. The usual counter, cost and physical gates
+    // still decide what actually happens; no control transfer is forced.
+    if(ti.objectiveAttack?.includes(p.control)&&!q.reverse&&!q.counterOf&&!q.blockOf&&
+       (q.down==='d'||q.focus>0||q.crowd>0)&&
+       ['strike','running','power','suplex','ground','neck','aerial','springboard','lucha','corner','rope','chain','submission'].includes(q.family))n*=1.35;
+    if(ti.objectiveEscape&&p.control!==ti.objectiveEscape&&q.reverse)n*=1.25;
    }
    if(M.tagComeback?.side===p.control&&M.t<M.tagComeback.until){
     const q=A[id];
