@@ -258,6 +258,15 @@ async function run(){
    return {shell:await shell?.evaluate(()=>({state:window.__tagAuditState,error:document.getElementById('betaErrorText')?.textContent,notice:document.getElementById('notice')?.textContent,clock:document.getElementById('clock')?.textContent,line:document.getElementById('lineText')?.textContent})).catch(()=>null),
     ring:await inner?.evaluate(()=>({error:document.getElementById('error')?.textContent,visibleError:!document.getElementById('error')?.hidden,clock:document.getElementById('clock')?.textContent,phase:document.getElementById('phase')?.textContent,hidden:document.hidden})).catch(()=>null),errors:errors.slice()};
   };
+  // The real tag broadcast must publish its own layout, not a singles strip.
+  await beta.locator('#layoutTrack .ps-beat').first().waitFor({state:'visible'});
+  assert.match(await beta.locator('#layoutCount').innerText(),/Classic hot tag/);
+  assert.equal(await beta.locator('#layoutTrack .ps-lane').first().locator('.ps-beat').count(),3);
+  const controls=beta.locator('#callDock .calls');
+  assert.equal(await controls.locator('button.call').count(),5);
+  assert.equal(await controls.locator('label.tag-auto').count(),1);
+  const bounds=await controls.locator('button.call, label.tag-auto').evaluateAll(es=>es.map(e=>({top:e.getBoundingClientRect().top,bottom:e.getBoundingClientRect().bottom})));
+  assert.ok(Math.max(...bounds.map(b=>b.top))<Math.min(...bounds.map(b=>b.bottom)),'all desktop tag controls share one row');
   let settled=false,last=null;
   const deadline=Date.now()+120000;
   while(Date.now()<deadline){
