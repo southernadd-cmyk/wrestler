@@ -156,20 +156,20 @@
  }
  function renderPlan(id,draft=null,against=[]){
   const P=B.planFor(G.S,id);if(!P){$('view').innerHTML='<div class="screen s-full"><section class="win"><h2>Tag booking unavailable</h2><button class="btn" data-go="tagteams">Back to tag teams</button></section></div>';return;}
-  const c=P.fixture,d=draft||{game:P.base.game,leash:P.base.leash,talk:'none',starter:c.aMembers[0],tags:'normal',finisher:null};
+  const c=P.fixture,d=draft||{game:P.base.game,leash:P.base.leash,talk:'none',starter:c.aMembers[0],tags:P.identity?.rhythm||'normal',finisher:null};
   const radio=(name,value,label,hint,on,disabled=false)=>'<label class="tt-choice"><input type="radio" name="'+name+'" value="'+esc(value)+'"'+(on?' checked':'')+(disabled?' disabled':'')+'><b>'+esc(label)+'</b><span>'+esc(hint)+'</span></label>';
   const who=m=>esc(G.W(m)?.name||m);
   const opts=P.calledOptions||[],graph=root.OfficeMatch.GRAPH;
   const selectedSpot=i=>opts.find(x=>x.key===d.calledSpots?.[i]);
   const lead=o=>o?.actor?G.W(o.actor)?.short||o.actor:o?'Both partners':'Open';
-  const moveName=o=>o?.actor?graph.A[o.move]?.name||o.move:o?o.move.replace(/^a /,''):'Leave open';
+  const moveName=o=>o?.actor?graph.A[o.move]?.name||o.move:o?o.move.replace(/^a /,'')+(o.key===P.identity?.signature?.key?' · Trademark':''):'Leave open';
   const spotRow=(o,i)=>{
    const n=o?.actor?graph.A[o.move]:null,team=o&&!o.actor;
    const risk=n?.risk?'High risk':team?'Referee warning':'';
-   const detail=n?[n.part?'Target: '+n.part:null,n.focus?'Focused damage +'+n.focus:null].filter(Boolean).join(' · '):team?'Legal tag · both partners fit enough':'';
+   const detail=n?[n.part?'Target: '+n.part:null,n.focus?'Focused damage +'+n.focus:null].filter(Boolean).join(' · '):team?'Opponent stamina −'+o.effect.stamina+' · damage +'+o.effect.damage:'';
    const cost=n?graph.costOf(o.move):null;
-   const stamina=n?(cost>0?'−'+cost:cost<0?'+'+Math.abs(cost):'0'):team?'−2 each':'';
-   const crowd=n?(n.crowd<0?'Negative':!n.crowd?'Neutral':n.crowd>=4?'High':n.crowd>=2?'Medium':'Low'):team?'Medium':'';
+   const stamina=n?(cost>0?'−'+cost:cost<0?'+'+Math.abs(cost):'0'):team?'−'+o.effect.cost+' each':'';
+   const crowd=n?(n.crowd<0?'Negative':!n.crowd?'Neutral':n.crowd>=4?'High':n.crowd>=2?'Medium':'Low'):team?(o.effect.crowd>=4?'High':'Medium'):'';
    const active=(o?.key||'')===(selectedSpot(i)?.key||'');
    return '<button type="button" class="spot-choice-row'+(active?' selected':'')+(!o?' open-choice':'')+'" data-tag-spot="'+i+'" data-value="'+esc(o?.key||'')+'" aria-pressed="'+active+'"><span class="spot-choice-name">'+esc(moveName(o))+'</span>'+(o?'<span class="spot-choice-detail">'+esc(detail||'Standard offence')+'</span><span class="spot-choice-stamina"><small>Stamina </small>'+esc(stamina)+'</span><span class="spot-choice-crowd"><small>Crowd </small>'+esc(crowd)+'</span><span class="spot-choice-meta">'+esc(risk)+'</span>':'')+'</button>';
   };
@@ -181,7 +181,8 @@
 
   $('view').innerHTML='<div class="screen s-full"><section class="win"><h2 class="tbar">Team meeting · '+esc(c.aName)+' v '+esc(c.bName)+'</h2>'+
    '<p class="tt-read">'+esc(D.PROMOS.find(p=>p.id===c.pid)?.name)+' · '+period(c.week)+' · booked finish: <b>'+esc(D.FINISHES[c.finish]?.name||c.finish)+'</b>. The promoter decided the result; you decide how the team gets there.</p>'+
-   (P.rival?'<p class="tt-read">Across the ring: '+esc(P.rival.manager)+' sends '+esc(c.bName)+' out with '+esc(P.rival.word)+'. '+esc(G.F(P.rival.starter)?.short||C.worker?.(G.S,P.rival.starter)?.short||P.rival.starter)+' starts for them.</p>':'')+
+   (P.identity?'<p class="tt-read"><b>Team identity: '+esc(P.identity.name)+'</b> · '+(P.identity.signature?'Trademark: '+esc(P.identity.signature.move)+' ('+P.identity.signature.bouts+' bouts)':'No established trademark yet. Repeat a combination in three bouts and build chemistry to 45.')+'</p>':'')+
+   (P.rival?'<p class="tt-read">Across the ring: '+esc(P.rival.manager)+' sends '+esc(c.bName)+' out with '+esc(P.rival.word)+'. '+esc(G.F(P.rival.starter)?.short||C.worker?.(G.S,P.rival.starter)?.short||P.rival.starter)+' starts for them.'+(P.rival.identity?.signature?' Trademark: '+esc(P.rival.identity.signature.move)+'.':'')+'</p>':'')+
    '<form id="tt-plan" class="tt-plan">'+
    '<fieldset><legend>Game plan</legend>'+P.games.map(g=>radio('game',g,D.PLANS[g]?.name||g,g===P.base.game?'Suits this team':'',d.game===g)).join('')+'</fieldset>'+
    '<fieldset><legend>Leash</legend>'+radio('leash','script','Stick to the plan','They follow your calls.',d.leash!=='free')+
