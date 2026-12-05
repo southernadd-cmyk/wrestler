@@ -258,6 +258,42 @@ function run(r,T,resume=false){
  assert.equal(JSON.stringify(T),state,'report is read-only');
  console.log('PASS witnessed tag construction, wrong performer and blocked action exclusion, bounded receipt credit');
 }
+// Layout objectives are independent of the booked winner and star rating.
+{
+ const r=boot(),E=r.OfficeTagMatch;
+ const T=E.create({...fixture(r,3),tagPlan:{layout:'comeback'}});
+ const [a,b]=T.sides.w.members,[x]=T.sides.f.members;
+ const len=T.M.len,at=p=>Math.round(len*p),before={w:a,f:x},after={w:b,f:x};
+ T.M.stage='live';T.M.t=at(.9);
+ const opening={seq:1,id:'clothesline',graph:true,preControl:'w',control:'w',victim:'f',physical:{area:'ring'},participants:before,t:at(.2)};
+ const isolated={seq:2,id:'tag_isolation',side:'w',worker:a,participants:before,t:at(.5)};
+ const hope={seq:3,id:'tag_hope',side:'w',worker:a,partner:b,participants:before,t:at(.7)};
+ const tag={seq:4,id:'tag_contact',side:'w',from:a,to:b,before,after,participants:after,refereeSaw:true,hot:true,escapedIsolation:{seconds:50},t:at(.72)};
+ T.events=[opening,isolated,hope,tag];
+ assert.deepEqual(Array.from(E.layoutObjectives(T,true),q=>q.status),['witnessed','witnessed','witnessed']);
+ const stable=JSON.stringify(T),rng=T.M.r.getState();
+ E.layoutObjectives(T,true);assert.equal(JSON.stringify(T),stable);assert.equal(T.M.r.getState(),rng);
+ opening.strikeResolution='blocked';assert.equal(E.layoutObjectives(T,true)[0].status,'missed');
+ delete opening.strikeResolution;opening.participants={w:b,f:x};assert.equal(E.layoutObjectives(T,true)[0].status,'missed');
+ opening.participants=before;opening.t=at(.4);assert.equal(E.layoutObjectives(T,true)[0].status,'missed');
+ tag.refereeSaw=false;assert.equal(E.layoutObjectives(T,true)[2].status,'missed');
+ tag.refereeSaw=true;hope.partner=a;assert.equal(E.layoutObjectives(T,true)[2].status,'missed');
+ T.events=[];T.M.t=at(.4);assert.deepEqual(Array.from(E.layoutObjectives(T,true),q=>q.status),['missed','missed','not-reached']);
+ assert.deepEqual(Array.from(E.layoutObjectives(T),q=>q.status),['missed','due','pending']);
+ assert.equal(E.layoutObjectives(E.create(fixture(r,3))).length,0,'unsigned match has no promised objectives');
+ for(const id of Object.keys(E.LAYOUTS)){
+  const o={...fixture(r,36),tagPlan:{layout:id}};
+  const p=run(r,E.create(o)),q=run(r,E.create(o),true);
+  const report=E.report(p).tag.plan.objectives;
+  assert.equal(report.length,3);
+  assert.deepEqual(Array.from(report,x=>x.label),Array.from(E.OBJECTIVE_LABELS[id]));
+  assert.deepEqual(json(report),json(E.report(q).tag.plan.objectives));
+  for(const objective of report)for(const ev of objective.evidence)assert.ok(p.events.some(x=>x.seq===ev.seq&&x.id===ev.id));
+  assert.equal(p.final.stars,p.M.final.stars);
+  assert.equal(p.final.winnerSide,'w');
+ }
+ console.log('PASS phase-specific tag objectives, actual receipt evidence, blocked/wrong/late actions, no unsigned credit and deterministic report');
+}
 // TP6: commentary is grounded in the right partner and actual receipts.
 {
  const r=boot(),E=r.OfficeTagMatch,o=fixture(r,3);
