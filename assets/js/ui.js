@@ -1467,7 +1467,7 @@ function logList(log){return `<ol class="fulllog">${(log||[]).map(l=>`<li class=
 /* ---------- continue ---------- */
 function proceed(){
  const s=S();
- if(s.after?.autonomous&&resumeNight())return;
+ if(resumeTagMatch()||s.after?.autonomous&&resumeNight())return;
  OfficeTerritory.reconcileOrdinaryTitles();
  if(G.pending().length){inboxFilter='action';openMsg=G.pending()[0].id;go('inbox',phoneLayout()?openMsg:null);toast('Reply to the messages marked in red first.');return}
  const tags=window.OfficeTagBookings?.pending(s)||[];
@@ -1510,6 +1510,15 @@ function clearNight(){try{localStorage.removeItem(NIGHT_STORE)}catch(e){}}
 let tvPreviousFocus=null;
 function openTV(){tvPreviousFocus=document.activeElement;clearToast();$('#tv').hidden=false;$('#app').inert=true;$('#tv').setAttribute('tabindex','-1');$('#tv').focus();document.body.style.overflow='hidden'}
 function closeTVFocus(){betaCareerSession?.release();$('#app').inert=false;$('#tv').removeAttribute('tabindex');if(tvPreviousFocus?.isConnected)tvPreviousFocus.focus();tvPreviousFocus=null}
+// A live tag match is stored atomically in the career, not the singles night key.
+function resumeTagMatch(){
+ const s=S(),active=s?.tagBookings?.active;
+ if(!window.OfficeTagMatchUI||!active?.engine)return false;
+ const fixture=s.tagBookings.fixtures.find(c=>c.id===active.cid&&c.status==='signed'&&c.week===G.abs());
+ if(!fixture)return false;
+ go('tagmatch',fixture.id);return true;
+}
+function resumeSavedMatch(){return resumeTagMatch()||resumeNight();}
 function resumeNight(){
  let saved=null;try{saved=JSON.parse(localStorage.getItem(NIGHT_STORE)||'null')}catch(e){}
  saved=G.recoverNight(saved);
@@ -2562,7 +2571,7 @@ document.addEventListener('click',e=>{
  if(d.talkbook){const o=S().offers.find(o=>o.id===d.talkbook);const when=o?.eventAbs;if(d.revert){const res=G.talkMove(d.talkbook,d.wid,'revert');if(res.error)return toast(res.error)}const err=G.book(d.talkbook,d.wid);if(err)return toast(err);$('#modal').close();refreshList('offers');toast(when>G.abs()?`Future booking confirmed for ${weekLabel(when)}.`:`Contract signed for ${money(G.purse(o,G.W(d.wid)))}.`);return}
  if(d.replay!==undefined||d.tagReport){const rows=resultRows(S());showHistoryReport(d.tagReport?rows.find(x=>x.r?.id===d.tagReport):rows.find(x=>x.i===+d.replay));return}
  if(d.act==='export'){const blob=new Blob([JSON.stringify(S())],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=`the-office-s${S().season}w${S().week}.json`;a.click();return}
- if(d.act==='import'){const i=document.createElement('input');i.type='file';i.accept='.json,application/json';i.onchange=()=>{const f=i.files[0];if(!f)return;f.text().then(t=>{try{const x=JSON.parse(t);if(!G.importCareer(x))throw 0;clearNight();night=null;G.save();startApp('desk');if(!resumeNight())toast('Save loaded.')}catch(err){toast('That file isn’t a valid save from v2 to v2.3.')}})};i.click();return}
+ if(d.act==='import'){const i=document.createElement('input');i.type='file';i.accept='.json,application/json';i.onchange=()=>{const f=i.files[0];if(!f)return;f.text().then(t=>{try{const x=JSON.parse(t);if(!G.importCareer(x))throw 0;clearNight();night=null;G.save();startApp('desk');if(!resumeSavedMatch())toast('Save loaded.')}catch(err){toast('That file isn’t a valid save from v2 to v2.3.')}})};i.click();return}
  if(d.act==='profile'){identitySetup('edit');return}
  if(d.act==='newgame'){dialog('Start a new career?','<p>Your current career will be overwritten.</p>',[['Cancel','close'],['Start again','newgame','red']]);return}
  if(d.dlg==='identity-save'){
@@ -2595,7 +2604,7 @@ document.addEventListener('click',e=>{
  }
  if(d.dlg){const m=$('#modal');m.close();if(d.dlg.startsWith('sign:')){const id=d.dlg.slice(5),err=G.sign(id);if(err){render();return toast(err)}const w=G.W(id);selFree=null;refreshList('scouting');return toast(`${w.name} signed. Wages ${money(w.wage)} a week.`)}if(d.dlg.startsWith('raise:')){const r=window.OfficeAmbitions?.giveRaise?.(d.dlg.slice(6));render();toast(r?.error||r?.text||'Wage review unavailable.');return}if(d.dlg.startsWith('withdraw:')){const said=G.unbook(d.dlg.slice(9));render();toast(said||'Programme withdrawn.');return}if(d.dlg.startsWith('release:')){const w=G.W(d.dlg.slice(8));G.release(w.id);past=past.filter(r=>r.id!==w.id);ahead=[];route={s:'squad',id:null};render(true);toast(`${w.name} released.`)}return}
  if(d.title==='new'){newCareerApproved=false;identitySetup('new');return}
- if(d.title==='load'){if(!G.load())return toast('No saved career found.');startApp('desk');if(resumeNight())toast('Match restored, paused at your last decision.');return}
+ if(d.title==='load'){if(!G.load())return toast('No saved career found.');startApp('desk');if(resumeSavedMatch())toast('Match restored at your saved checkpoint.');return}
  if(d.title==='help'){howToPlay();return}
  if(d.plan){night.plan[d.plan]=d.val;if(d.plan==='game'){night.plan.sheet=null;night.plan.focus=null;night.plan.confirmed=false;}t.parentElement.querySelectorAll('.opt').forEach(b=>b.setAttribute('aria-pressed',b===t));persistNight();return}
  if(d.structure||d.structurelead){
