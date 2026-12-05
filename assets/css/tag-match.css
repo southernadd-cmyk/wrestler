@@ -76,11 +76,61 @@
  .tag-plan-actions .btn{min-height:36px}
 }
 
-/* Called moves belong to the same match sheet as the booked finish. */
-.tag-planning-desk .tag-called-field{padding:8px}
-.tag-called-label{display:block;font-size:.85em;margin-bottom:4px;color:var(--dim)}
-.tag-called-field select{display:block;box-sizing:border-box;width:100%;max-width:100%;min-width:0;padding:6px;color:var(--ink);background:var(--paper);font:inherit;border:1px solid var(--ink)}
-.tag-called-hint{font-size:.82em;color:var(--dim);margin:5px 0 0;line-height:1.25}
+/* Running order: use the singles board vocabulary, scoped to the tag desk. */
+.tag-planning-desk .tag-finish-stage .rorder-heading{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 8px;background:var(--stone);color:var(--ink);border-bottom:1px solid var(--ink)}
+.tag-planning-desk .rorder-heading span{font-size:.85em}
+.tag-planning-desk .tag-finish-choice{margin:0 0 10px}
+.tag-planning-desk .tag-finish-choice legend{font-size:.85em}
+.tag-planning-desk .tag-spots-board{min-width:0;border:1px solid var(--ink)}
+.tag-planning-desk .spots-table{width:100%;table-layout:fixed;border-collapse:collapse}
+.tag-planning-desk .spots-table th:first-child{width:26%}
+.tag-planning-desk .spots-table th:nth-child(2){width:20%}
+.tag-planning-desk .spots-table th{text-align:left;background:var(--deep);color:var(--cyan);padding:5px 7px}
+.tag-planning-desk .spots-table td{padding:5px 7px;background:var(--well);color:var(--white);border-bottom:1px solid var(--well-line);white-space:normal;overflow-wrap:anywhere;vertical-align:middle}
+.tag-planning-desk .spots-table tr:nth-child(even) td{background:var(--well-row)}
+.tag-planning-desk .tag-spot-line td small{display:block;font-size:.8em;color:var(--dim)}
+.tag-planning-desk .spot-select{border:1px solid var(--well-line);background:var(--deep);color:var(--white);font:inherit;cursor:pointer;max-width:100%;text-align:left;white-space:normal;padding:5px 7px}
+.tag-planning-desk .spot-select[aria-expanded=true]{color:var(--gold);border-color:var(--gold)}
+.tag-planning-desk .finish-fixed td{color:var(--dim)}
+.tag-planning-desk .spot-expanded td{padding:4px}
+.tag-planning-desk .spot-choice-list{display:grid;width:100%;border:1px solid var(--well-line);background:var(--deep)}
+.tag-planning-desk .spot-choice-heading{display:flex;justify-content:space-between;gap:6px;padding:5px 8px;color:var(--cyan);font-size:.85em;border-bottom:1px solid var(--well-line)}
+.tag-planning-desk .tag-spot-filters{display:flex;flex-wrap:wrap;gap:4px;padding:5px 8px}
+.tag-planning-desk .tag-spot-filters .btn{white-space:normal}
+.tag-planning-desk .spot-choice-columns,.tag-planning-desk .spot-choice-row:not(.open-choice){display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1.4fr) minmax(48px,.55fr) minmax(48px,.55fr) minmax(58px,.65fr);gap:6px}
+.tag-planning-desk .spot-choice-columns{padding:4px 8px;font-size:.78em;color:var(--cyan);border-bottom:1px solid var(--well-line)}
+.tag-planning-desk .spot-choice-columns>span:nth-child(n+3){text-align:right}
+.tag-planning-desk .spot-choice-row{display:grid;align-items:center;width:100%;padding:6px 8px;border:0;border-bottom:1px solid var(--well-line);background:var(--well);color:var(--white);font:inherit;text-align:left;cursor:pointer;white-space:normal}
+.tag-planning-desk .spot-choice-row:nth-child(even){background:var(--well-row)}
+.tag-planning-desk .spot-choice-row.selected{box-shadow:inset 3px 0 var(--gold);background:var(--well-row)}
+.tag-planning-desk .spot-choice-row.selected .spot-choice-name{color:var(--gold)}
+.tag-planning-desk .spot-choice-row:hover,.tag-planning-desk .spot-choice-row:focus-visible,.tag-planning-desk .spot-select:focus-visible{outline:1px solid var(--gold);outline-offset:-1px}
+.tag-planning-desk .spot-choice-name{font-weight:bold;min-width:0;overflow-wrap:anywhere}
+.tag-planning-desk .spot-choice-detail{font-size:.87em;overflow-wrap:anywhere}
+.tag-planning-desk .spot-choice-stamina,.tag-planning-desk .spot-choice-crowd,.tag-planning-desk .spot-choice-meta{font-size:.85em;text-align:right;overflow-wrap:anywhere}
+.tag-planning-desk .spot-choice-meta{color:var(--cyan)}
+.tag-planning-desk .spot-choice-row.open-choice{grid-template-columns:1fr;background:var(--deep)}
+.tag-planning-desk .spot-choice-stamina small,.tag-planning-desk .spot-choice-crowd small{display:none}
+.tag-planning-desk .rorder-verdict{padding:7px 8px;margin:0;background:var(--paper);color:var(--ink);font-size:.85em}
+.tag-planning-desk .tag-timing-shape{display:block;width:100%;max-height:48px;background:var(--deep);margin:5px 0}
+.tag-planning-desk .desk-objectives{list-style:decimal;padding-left:24px;margin:5px 0 8px}
+.tag-planning-desk .desk-objectives li{padding:4px 3px}
+.tag-planning-desk .desk-objectives li span{display:block;color:var(--ink-2)}
+.tag-planning-desk .desk-finish{padding-top:5px;border-top:1px solid var(--ink)}
+@media(max-width:1000px){
+ .tag-planning-desk .spot-choice-columns{display:none}
+ .tag-planning-desk .spot-choice-row:not(.open-choice){grid-template-columns:repeat(3,minmax(0,1fr));gap:4px 8px;min-height:42px}
+ .tag-planning-desk .spot-choice-name,.tag-planning-desk .spot-choice-detail{grid-column:1/-1}
+ .tag-planning-desk .spot-choice-stamina,.tag-planning-desk .spot-choice-crowd,.tag-planning-desk .spot-choice-meta{text-align:left}
+ .tag-planning-desk .spot-choice-stamina small,.tag-planning-desk .spot-choice-crowd small{display:inline}
+}
+@media(max-width:480px){
+ .tag-planning-desk .spots-table{font-size:12px}
+ .tag-planning-desk .spots-table td,.tag-planning-desk .spots-table th{padding:4px}
+ .tag-planning-desk .spot-select{min-height:36px}
+ .tag-planning-desk .tag-finish-stage .rorder-heading{flex-wrap:wrap}
+ .tag-planning-desk .tag-spot-filters .btn{min-height:34px}
+}
 .tag-called-report{border:1px solid var(--ink);padding:8px;margin:8px 0;background:var(--paper);color:var(--ink)}
 .tag-called-report h4{margin:0 0 4px}
 .tag-called-report ul{margin:0;padding-left:20px}
