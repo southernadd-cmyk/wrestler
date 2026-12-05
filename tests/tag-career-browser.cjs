@@ -203,6 +203,40 @@ async function run(){
    s.tagBookings.active=null;c.seed=base;G.save();throw Error('No earned pin-save followed by the saved wrestler’s winning pin in 180 genuine engine runs');
   },c.id);
   console.log('TITLE SCENARIO '+JSON.stringify(expected));
+  // Exercise the actual authenticated fallback transition in a separate save.
+  const fallbackContext=await browser.newContext({storageState:await page.context().storageState(),viewport:{width:1440,height:900}});
+  try{
+   await fallbackContext.addInitScript(()=>{
+    if(window===window.top)return;
+    window.addEventListener('message',e=>{
+     if(e.origin!==location.origin||e.source!==parent||e.data?.type!=='beta-career-fixture')return;
+     parent.postMessage({type:'beta-career-fallback',token:e.data.token||e.data.snapshot?.token},location.origin);
+    });
+   });
+   const fallback=await fallbackContext.newPage();await fallback.goto(URL,{waitUntil:'domcontentloaded'});
+   await fallback.locator('[data-title="load"]').click();await fallback.locator('#app').waitFor({state:'visible'});
+   await fallback.evaluate(id=>window.OfficeUI.go('tagmatch',id),c.id);
+   const desk=fallback.locator('#tag-fallback');
+   await desk.waitFor({state:'visible'});
+   assert.ok(await desk.getByRole('heading',{name:'Live commentary',exact:true}).isVisible());
+   assert.equal(await desk.locator('.tag-worker').count(),4);
+   const feed=await desk.locator('.tag-feed-window').boundingBox(),bench=await desk.locator('.tag-ringside-window').boundingBox();
+   assert.ok(feed&&bench&&feed.x<bench.x&&feed.width>bench.width,'commentary is the main left-hand window');
+   await desk.locator('#tag-pause').click();
+   assert.equal(await desk.locator('#tag-pause').innerText(),'Resume');
+   await desk.locator('[data-tag-view="key"]').click();
+   assert.equal(await desk.locator('[data-tag-view="key"]').getAttribute('aria-pressed'),'true');
+   await fallback.setViewportSize({width:390,height:844});
+   assert.ok(await desk.locator('#tag-caption').isVisible());
+   const mobileFeed=await desk.locator('.tag-feed-window').boundingBox(),mobileBench=await desk.locator('.tag-ringside-window').boundingBox();
+   assert.ok(mobileFeed&&mobileBench&&mobileFeed.y<mobileBench.y,'commentary comes first on mobile');
+   assert.equal(await desk.locator('[data-tag-call]').count(),4);
+   assert.ok(await desk.locator('#tag-now').count());
+   await desk.locator('#tag-auto').uncheck();
+   assert.equal(await fallback.evaluate(()=>window.OfficeGame.S.tagBookings.active.engine.auto.w),false);
+   await desk.locator('#tag-auto').check();
+  }finally{await fallbackContext.close();}
+  console.log('PASS tag commentary fallback: authenticated transition, dominant commentary, four wrestlers, mobile ordering, pause, archive and actual tag control');
   await page.locator('#tt-promo-done').click();
   const beta=page.frameLocator('.tag-beta-frame'),ring=beta.frameLocator('#feed').frameLocator('#frame');
   await beta.locator('#seek').waitFor();
