@@ -441,14 +441,53 @@ async function run(){
   await advanceTo(page,next.week);
   await page.locator('[data-go="tagmatch"][data-id="'+next.id+'"]').first().click();
   await signLayout(page);
-  await page.locator('[data-segment-tag^="interview:"]').first().click();
+  // Both partners must get their own interview, not a recycled spokesperson answer.
+  const topics=await page.evaluate(({id,first,saver})=>{
+   const G=window.OfficeGame,TP=window.OfficeTagPromo,s=G.S,c=s.tagBookings.fixtures.find(x=>x.id===id);
+   const original=s.tagCircuit.results.find(x=>x.id===first);
+   const probe=(row,answerer)=>{
+    // Isolated read-only interview context: no result injection into the career.
+    const context={...s,history:[],tagCircuit:{...s.tagCircuit,results:[row]}};
+    const st=TP.begin(context,id,{format:'interview',answerer});
+    const q=st.team.question;
+    const direct=TP.choices(st).find(o=>o.id==='answer-direct').line;
+    TP.choose(st,'answer-direct');
+    return {topic:q.topic,match:q.match,answer:direct,speaker:st.team.speaker.id,partner:q.follow.partner,pending:q.follow.pending};
+   };
+   const other=c.aMembers.find(x=>x!==saver);
+   const ordinary={...original,events:[],condition:{},title:false,titleChanged:false,winner:c.a,scorer:saver};
+   return {win:probe(ordinary,saver),mate:probe(ordinary,other),
+    retained:probe({...ordinary,title:true},other),
+    loss:probe({...ordinary,winner:c.b,loser:null},other),
+    draw:probe({...ordinary,winner:null},other)};
+  },{id:next.id,first:id,saver});
+  assert.equal(topics.win.topic,'win');assert.equal(topics.mate.topic,'win');
+  assert.equal(topics.win.match,id);assert.equal(topics.win.speaker,saver);
+  assert.equal(topics.mate.partner,saver);assert.notEqual(topics.win.answer,topics.mate.answer);
+  assert.equal(topics.retained.topic,'titleRetained');assert.equal(topics.loss.topic,'loss');assert.equal(topics.draw.topic,'draw');
+  assert.ok(Object.values(topics).every(x=>x.pending&&x.partner!==x.speaker));
+  await page.locator('[data-segment-tag="interview:'+saver+'"]').click();
   await page.locator('[data-tt-say="answer-direct"]').waitFor();
   const interview=await page.evaluate(id=>window.OfficeTagBookings.promoState(window.OfficeGame.S,id).team.question,next.id);
   assert.equal(interview.topic,'challenge','interviewer remembers the title challenge');
   assert.equal(interview.challenger,saver);
   assert.equal(interview.match,id);
   await page.locator('[data-tt-say="answer-direct"]').click();
+  await page.locator('[data-tt-say="follow-ack"]').waitFor();
+  const pendingFollow=await page.evaluate(id=>window.OfficeTagBookings.promoState(window.OfficeGame.S,id).team.question.follow,next.id);
+  assert.ok(pendingFollow.pending);assert.notEqual(pendingFollow.partner,saver);
+  await page.reload({waitUntil:'domcontentloaded'});
+  await page.locator('[data-title="load"]').click();
+  await page.locator('#app').waitFor({state:'visible'});
+  await page.evaluate(id=>window.OfficeUI.go('tagmatch',id),next.id);
+  await page.locator('[data-tt-say="follow-ack"]').waitFor();
+  assert.deepEqual(await page.evaluate(id=>window.OfficeTagBookings.promoState(window.OfficeGame.S,id).team.question.follow,next.id),pendingFollow);
+  await page.locator('[data-tt-say="follow-ack"]').click();
   await finishPromo(page);
+  const promo=await page.evaluate(id=>window.OfficeTagPromo.result(window.OfficeTagBookings.promoState(window.OfficeGame.S,id)),next.id);
+  assert.equal(promo.team.speaker,saver);assert.equal(promo.team.interview.follow.partner,pendingFollow.partner);
+  assert.equal(promo.team.interview.follow.answer,'follow-ack');assert.equal(promo.team.interview.follow.pending,false);
+  console.log('PASS partner-specific interview memory, named speaker, saved interruption and follow-up choice');
   console.log('PASS saved career and next interview: '+interview.topic);
   // Complete the actual follow-up title match in the same career. Do not
   // change its seed, finish, participants, championship or result.
