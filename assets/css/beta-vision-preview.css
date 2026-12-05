@@ -332,3 +332,22 @@
 @media (max-width:899px) and (max-height:620px), (orientation:landscape) and (max-height:420px) and (pointer:coarse){
  #tv.beta-preview #lNow{max-height:calc(100% - 34px);flex-shrink:1}
 }
+
+/* Preserve a usable report viewport and compact six-cell tag dock on small phones. */
+@media(max-width:360px){
+ .beta-results>.tbar{flex-wrap:wrap;gap:4px;padding:3px 5px}
+ .beta-results>.tbar h2{flex:1;min-width:0;overflow-wrap:anywhere;font-size:18px}
+ .beta-results>.tbar .btn{white-space:normal;max-width:48%;min-height:40px}
+ .bv-summary-main{gap:5px;align-items:flex-start}
+ .bv-result-match h3{font-size:19px}
+ .bv-result-match p{font-size:14px;overflow-wrap:anywhere}
+ .bv-result-rating b{font-size:26px}
+ .bv-result-rating span{font-size:12px}
+ .bv-report-tabs .btn{font-size:12px;padding:4px 2px}
+ .bv-summary-finish{gap:4px 8px}
+ #tv.beta-preview .beta-dock.is-tag-dock .call{font-size:12px;padding:3px 2px}
+ #tv.beta-preview .beta-dock.is-tag-dock .tag-auto{font-size:12px;min-height:36px}
+}
+@media(max-width:899px), (orientation:landscape) and (max-height:500px) and (pointer:coarse){
+ #tv.beta-preview .beta-dock.is-tag-dock .tag-auto{cursor:pointer;min-height:36px}
+}
