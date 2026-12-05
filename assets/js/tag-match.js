@@ -42,6 +42,32 @@
   Spectacle:['a double dropkick','a springboard-assisted cutter'],
   Story:['a double shoulder block','a double-team neckbreaker']
  };
+
+ // Three independent calls, each with a broad timing window. The move must
+ // actually be witnessed with the named wrestler legal; missing calls are OK.
+ const CALL_WINDOWS=[{label:'Opening',from:.05,to:.33},{label:'Middle',from:.33,to:.66},{label:'Closing stretch',from:.66,to:.94}];
+ const SOLO_COMMON=['st_forearm','st_chop','ch_snapmare','ch_deep_arm_drag','pw_body_slam'];
+ const SOLO_STYLE={Technical:['st_uppercut','sx_fisherman','sm_boston','gd_knee_stomp'],Brawl:['st_uppercut','gd_knee_stomp','pw_spinebuster_running'],Spectacle:['st_standing_dropkick','lc_hurricanrana','ar_frog','sb_dropkick'],Story:['st_uppercut','gd_knee_stomp','sm_boston']};
+ function calledOptions(members){
+  const solo=members.flatMap(w=>[...new Set([...SOLO_COMMON,...(SOLO_STYLE[w.style]||SOLO_STYLE.Story)])].filter(id=>Graph.A[id]?.name&&!Graph.A[id].reverse&&!Graph.A[id].counterOf&&!Graph.A[id].blockOf).map(id=>{
+   const n=Graph.A[id];return {key:'solo:'+w.id+':'+id,actor:w.id,move:id,label:w.short+' · '+n.name,detail:[n.part?'Target: '+n.part:null,'Stamina '+Graph.costOf(id),'Crowd '+(n.crowd||0),n.risk?'High risk':null].filter(Boolean).join(' · ')};
+  }));
+  const styles=new Set(['Story',...members.map(w=>w.style)]);
+  const tandem=Object.entries(TANDEM).filter(([style])=>styles.has(style)).flatMap(([style,moves])=>moves.map((move,i)=>({key:'team:'+style+':'+i,actor:null,move,label:'Both · '+move.replace(/^a /,''),detail:'On a legal tag · both spend 2 stamina · referee warning possible'})));
+  return [...solo,...tandem];
+ }
+ function cleanCalls(members,calls){
+  const allowed=new Map(calledOptions(members).map(x=>[x.key,x]));
+  return CALL_WINDOWS.map((_,i)=>allowed.has(calls?.[i])?calls[i]:null);
+ }
+ function currentCall(T){
+  const t=T.M.t/T.M.len;
+  return T.calledSpots?.find(x=>!x.delivered&&t>=CALL_WINDOWS[x.slot].from&&t<CALL_WINDOWS[x.slot].to)||null;
+ }
+ function deliverCall(T,call,event){
+  if(!call||call.delivered)return;
+  call.delivered={seq:event.seq,t:event.t,participants:clone(event.participants)};
+ }
  function create(o){
   if(!o?.teams||o.teams.length!==2||o.teams[0].id===o.teams[1].id||o.teams.some(t=>!t.id||t.members?.length!==2)||
      new Set(o.teams.flatMap(t=>t.members.map(w=>w.id))).size!==4)throw Error('A tag match needs four different wrestlers.');
@@ -57,6 +83,9 @@
   }
   // The team plan: tag rhythm and who finishes. An overruled partner works resentful.
   T.style={w:o.tagPlan?.tags||'normal',f:o.rivalPlan?.tags||'normal'};T.finisher=o.tagPlan?.finisher||null;
+  const options=calledOptions(a.members);
+  const calls=cleanCalls(a.members,o.tagPlan?.calledSpots);
+  if(calls.some(Boolean))T.calledSpots=calls.flatMap((key,slot)=>key?[{slot,...options.find(x=>x.key===key),delivered:null}]:[]);
   // The rival manager's plan, when there is one: their rhythm, who goes for the finish, and
   // whether their partner will cheat from the apron.
   if(o.rivalPlan){T.finisherF=o.rivalPlan.finisher||null;T.rivalDirty=!!o.rivalPlan.dirty;}
@@ -144,6 +173,10 @@
     if(p.worker.id!==finisher&&q.worker.id===finisher&&!q.injury)requestTag(T,side);
     continue;
    }
+   // A called solo spot can bring the intended partner into the ring, but
+   // never override manual tags, a refused tag or the closing finisher.
+   const planned=side==='w'&&!closing?currentCall(T):null;
+   if(planned?.actor===q.worker.id&&!q.injury&&q.stamina>=25&&M.t-p.enteredAt>=r.min){requestTag(T,side);continue;}
    if(M.t-p.enteredAt>=r.min&&(p.stamina<r.tired||M.t-p.enteredAt>=r.max||p.injury)&&q.stamina>p.stamina-8)requestTag(T,side);
   }
  }
@@ -166,8 +199,10 @@
    // A hot tag: the wrestler reaching the corner took a real beating in this stint
    // (about one tag in five). Read only for the commentary.
    const since=p.stint||{damage:0,stamina:p.stamina},hot=(p.graph.damage||0)-since.damage>=3||since.stamina-p.stamina>=14;
+   const planned=side==='w'?currentCall(T):null;
+   const tandemCall=planned&&!planned.actor?planned:null;
    const teamwork=hadControl&&p.stamina>=15&&q.stamina>=25&&!q.injury&&!p.injury&&
-    roll(T,'double:'+side)<.25+(p.worker.style===q.worker.style?.15:0)+chemEdge(T,side,500);
+    roll(T,'double:'+side)<.25+(p.worker.style===q.worker.style?.15:0)+chemEdge(T,side,500)+(tandemCall?.key?.startsWith('team:')?.35:0);
    const before={...T.legal};T.legal[side]=q.worker.id;bind(T,side);
    Graph.resetPhysical(M);M.graph.node=null;M.graph.consecutive=0;M.graph.lastTags=[];
    // Pair-specific setups and finishing evidence cannot be inherited by a
@@ -189,13 +224,14 @@
    const names={A:p.worker.short,B:q.worker.short,D:opp.worker.short};
    const tagLine=hot?{t:E.fmt(M.t),kind:'crowd',big:true,who:'pbp',text:'Hot tag! '+p.worker.short+' finally reaches '+q.worker.short+'. '+q.worker.short+' is legal, and the crowd are on their feet.'}:{t:E.fmt(M.t),kind:'story',who:'pbp',text:contact};
    if(!teamwork)return frame(T,'tag_contact',hot?[tagLine,vic(T,'hot',names)]:[tagLine],[e]);
-   const list=TANDEM[q.worker.style]||TANDEM.Story,move=list[Math.floor(roll(T,'move:'+side)*list.length)%list.length];
+   const list=TANDEM[q.worker.style]||TANDEM.Story,move=tandemCall?.move||list[Math.floor(roll(T,'move:'+side)*list.length)%list.length];
    opp.stamina=Math.max(0,opp.stamina-6);M[o+'St']=opp.stamina;
    opp.graph.damage=(opp.graph.damage||0)+1;M.graph.damage??={};M.graph.damage[o]=opp.graph.damage;
    p.stamina=Math.max(0,p.stamina-2);q.stamina=Math.max(0,q.stamina-2);M[side+'St']=q.stamina;
    warn(p);cheer(T,3);M.story.control=side;
    g.matchDamage=Object.values(T.people).reduce((n,x)=>n+(Number(x.graph?.damage)||0),0);
    const d=receipt(T,'double_team',{side,by:[p.worker.id,q.worker.id],on:opp.worker.id,move,refereeWarned:true});
+   if(tandemCall)deliverCall(T,tandemCall,d);
    return frame(T,'double_team',[{...tagLine,text:hot?tagLine.text:contact.replace(p.worker.short+' steps onto the apron.',p.worker.short+' is not leaving just yet.')},
     {t:E.fmt(M.t),kind:'crowd',big:true,text:p.worker.short+' and '+q.worker.short+' hit '+opp.worker.short+' with '+move+'!'},
     {t:E.fmt(M.t),kind:'story',who:'pbp',text:'The referee counts '+p.worker.short+' out of the ring. '+q.worker.short+' has the advantage.'},
@@ -267,6 +303,7 @@
    callsUsed:clone(M.callsUsed),events:clone(T.events),log:clone(T.log),purseMul:M.adj.purseMul,
    // Whether the agreed finisher was the one who scored (a win) or took the fall (a loss).
    finisherPlanned:T.finisher||null,finisherDelivered:T.finisher&&side?(side==='w'?T.legal.w===T.finisher:T.legal.w===T.finisher):null};
+  if(T.calledSpots?.length)T.final.calledSpots=clone(T.calledSpots);
   T.done=true;M.done=true;T.requests={w:null,f:null};
  }
  // The result call: who scored on whom, how, and who on the winning team made it possible.
@@ -288,9 +325,18 @@
   autoTags(T);
   const tagged=tagStep(T);if(tagged)return tagged;
   const M=T.M,entrance=M.stage==='entrance',at=M.t,seen=new Set(M.graph.events);
-  const first=E.next(M),lines=[...(first?[first]:[]),...M.queue.splice(0)];
+  const planned=currentCall(T);
+  // A soft preference in the existing graph pool, not a forced action.
+  if(M.stage==='live'&&planned?.actor===T.legal.w)M.tagCalledSpot=planned.move;
+  const first=E.next(M);delete M.tagCalledSpot;
+  const lines=[...(first?[first]:[]),...M.queue.splice(0)];
   const dt=Math.max(0,M.t-at);rest(T,dt);remember(T,'w');remember(T,'f');
   const events=M.graph.events.filter(e=>!seen.has(e)).map(e=>{e.participants={...T.legal};return receipt(T,e.id,{...clone(e),graph:true});});
+  if(!entrance&&planned?.actor===T.legal.w){
+   const actual=events.find(e=>e.graph&&e.id===planned.move&&e.preControl==='w'&&
+    ['aerialResolution','grappleResolution','strikeResolution','contactResolution'].every(k=>!e[k]||e[k]==='landed'));
+   if(actual)deliverCall(T,planned,actual);
+  }
   if(!entrance&&T.corner&&!T.corner.announced){
    // The second walks out once the bell has gone, as a singles corner does.
    T.corner.announced=true;
@@ -318,6 +364,7 @@
   }}
   if(M.final){
    finalise(T);
+   if(T.calledSpots?.length)for(const x of T.calledSpots)lines.push({t:E.fmt(M.t),kind:'story',text:'Called spot · '+CALL_WINDOWS[x.slot].label+': '+x.label+' — '+(x.delivered?'landed as called.':'not delivered in its planned window.')});
    lines.push(...resultLines(T,lines.at(-1)?.t||E.fmt(M.t)));
   }
   return frame(T,T.done?'finish':M.decision?'decision':'wrestling',lines,events);
@@ -355,5 +402,5 @@
   if(r?.version!=='tag-1')return 'The broadcast did not report a tag result.';
   return JSON.stringify(r.final)===JSON.stringify(T.final)&&JSON.stringify(r.rng)===JSON.stringify(T.M.r.getState())?null:'The broadcast result does not match the match record.';
  }
- root.OfficeTagMatch={create,next,requestTag,canApproach,resolve,call,restore,legal,partner,replay,receipt:resultReceipt,checkReceipt};
+ root.OfficeTagMatch={CALL_WINDOWS,calledOptions,cleanCalls,create,next,requestTag,canApproach,resolve,call,restore,legal,partner,replay,receipt:resultReceipt,checkReceipt};
 })(typeof window!=='undefined'?window:globalThis);
