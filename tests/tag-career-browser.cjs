@@ -11,7 +11,7 @@ async function visual(page,label){
  if(![320,390,1024,1440].includes(size.width))return;
  await fs.mkdir(auditDir,{recursive:true});
  const file=path.join(auditDir,label+'-'+size.width+'x'+size.height+'.png');
- await page.screenshot({path:file,timeout:15000});
+ await page.screenshot({path:file,timeout:15000,animations:'disabled'});
  console.log('VISUAL '+file);
 }
 async function paired(page,label){
@@ -305,6 +305,9 @@ async function run(){
    assert.ok(bounds&&bounds.x>=-1&&bounds.x+bounds.width<=width+1,'last format remains reachable at width '+width);
    assert.ok(await page.locator('#tt-skip').isVisible(),'skip remains visible');
   }
+  await page.setViewportSize({width:1440,height:900});
+  const pickerGeometry=await menu.evaluate(e=>{const b=e.getBoundingClientRect(),body=e.closest('.wbody').getBoundingClientRect(),h=e.closest('.wbody').querySelector('.tag-promo-matchup').getBoundingClientRect();return {coverage:b.width/body.width,afterHeader:b.top>=h.bottom-1};});
+  assert.ok(pickerGeometry.coverage>.9&&pickerGeometry.afterHeader,'tag promo picker fills the desk below its cast: '+JSON.stringify(pickerGeometry));
   await paired(page,'tag-promo-format');
   await page.locator('[data-segment-tag="faceoff"]').click();
   await page.locator('#tv.tag-promo-tv .desk-transcript').waitFor();
@@ -316,6 +319,12 @@ async function run(){
    await reachable(page.locator('[data-tt-say]').last(),size,'promo answer');
   }
   await page.setViewportSize({width:1440,height:900});
+  const promoGeometry=await page.locator('#tv.tag-promo-tv .wbody').evaluate(e=>{
+   const rect=sel=>{const b=e.querySelector(sel).getBoundingClientRect();return {top:b.top,bottom:b.bottom,left:b.left,right:b.right,height:b.height};};
+   return {header:rect('.tag-promo-matchup'),crowd:rect('.crowd-broadcast'),conversation:rect('.promo-conversation'),choices:rect('.decide2')};
+  });
+  assert.ok(promoGeometry.header.height>30&&promoGeometry.header.bottom<=promoGeometry.crowd.top+1,'cast and crowd occupy separate visible rows');
+  assert.ok(promoGeometry.crowd.bottom<=Math.min(promoGeometry.conversation.top,promoGeometry.choices.top)+1&&promoGeometry.conversation.right<=promoGeometry.choices.left+1,'live promo splits below the crowd, not over the header');
   await paired(page,'tag-promo-response');
   await finishPromo(page);
   // Search deterministic starting seeds using the actual booked-match engine.
