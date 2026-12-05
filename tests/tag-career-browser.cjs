@@ -36,7 +36,7 @@ async function run(){
   window.addEventListener('message',e=>{
    if(e.origin!==location.origin)return;
    const d=e.data;
-   if(d?.type==='beta-state'&&d.state){const s=d.state;window.__tagAuditState={mode:s.mode,active:s.active,paused:s.paused,waiting:s.waiting,audioPending:s.audioPending,clock:s.clock,choice:s.choice?.id,journal:s.journal?.length};}
+   if(d?.type==='beta-state'&&d.state){const s=d.state;if(s.after?.visual){try{const v=JSON.parse(s.after.visual);if(v.id){const a=window.__tagAuditVisuals??=[];if(!a.some(q=>JSON.stringify(q)===JSON.stringify(v)))a.push(v);}}catch{}}window.__tagAuditState={mode:s.mode,active:s.active,paused:s.paused,waiting:s.waiting,audioPending:s.audioPending,clock:s.clock,choice:s.choice?.id,journal:s.journal?.length};}
    if(['beta-error','beta-career-failure','beta-career-settled'].includes(d?.type))console.log('TAG MESSAGE '+JSON.stringify({type:d.type,message:d.message,saved:d.saved}));
   });
  });
@@ -115,6 +115,13 @@ async function run(){
   const challenge=options.find(o=>o.id==='micTitle')||options.find(o=>o.id==='micRematch');
   assert.ok(challenge,'public challenge available');
   await choose(challenge.id);
+  await beta.locator('#careerAdvance').waitFor({timeout:90000});
+  const shell=page.frames().find(f=>f.url().includes('beta-vision-preview.html'));
+  const visuals=await shell.evaluate(()=>window.__tagAuditVisuals||[]);
+  assert.ok(visuals.some(q=>q.id===angle),'physical angle was rendered');
+  assert.ok(visuals.some(q=>q.id==='takeMic'&&q.actors[0]===speaker),'named partner takes the microphone');
+  assert.ok(visuals.some(q=>q.id===challenge.id&&q.actors[0]===speaker),'named partner delivers the challenge');
+  console.log('PASS actual tag choreography: '+JSON.stringify(visuals));
   await beta.locator('#careerAdvance').click({timeout:90000});
   const recorded=await page.evaluate(id=>{
    const G=window.OfficeGame,h=G.S.history.find(x=>x.cid===id);
