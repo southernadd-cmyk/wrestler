@@ -179,7 +179,7 @@
   T.prep=o.preparations||{};T.corner=o.corner?.id?{...o.corner,announced:false,lift:0}:null;
   pairProfiles(T);
   for(const id of o.tagPlan?.overruled||[])if(T.people[id]?.cooperation)T.people[id].cooperation.resent=true;
-  bind(T,'w');bind(T,'f');isolation(T,'w');isolation(T,'f');saveRng(T);return T;
+  bind(T,'w');bind(T,'f');isolation(T,'w');isolation(T,'f');T.M.tagConstruction=performance(T);saveRng(T);return T;
  }
  function pairProfiles(T){
   T.pairFits??={};
@@ -332,7 +332,52 @@
   const e={seq:++T.serial,id,t:T.M.t,participants:{...T.legal},...extra};
   T.events.push(e);return e;
  }
+ // Read-only construction from the complete identity-stamped tag tape.
+ // Do not reward a scheduled arc, ordinary contact, posing, or a called
+ // move that did not land. All bonuses are bounded across the match.
+ function performance(T){
+  const tape=T.events||[],bySeq=new Map(tape.map(e=>[e.seq,e]));
+  const sides={};
+  for(const side of ['w','f']){
+   const o=other(side),ids=T.sides[side].members,mine=tape.filter(e=>e.side===side);
+   const contacts=mine.filter(e=>e.id==='tag_contact'&&e.refereeSaw&&ids.includes(e.from)&&ids.includes(e.to)&&e.from!==e.to&&e.before?.[side]===e.from&&e.after?.[side]===e.to);
+   const isolations=mine.filter(e=>e.id==='tag_isolation'&&ids.includes(e.worker));
+   const cutoffs=mine.filter(e=>e.id==='tag_cutoff'&&ids.includes(e.from));
+   const hot=contacts.filter(e=>e.hot&&e.escapedIsolation?.seconds>=30&&mine.some(q=>q.id==='tag_isolation'&&q.worker===e.from&&q.seq<e.seq)&&mine.some(q=>q.id==='tag_hope'&&q.worker===e.from&&q.partner===e.to&&q.seq<e.seq));
+   const rallies=mine.filter(e=>e.id==='tag_comeback_start'&&hot.some(q=>q.to===e.worker&&q.seq<e.seq&&q.t===e.started));
+   const payoff=rallies.filter(e=>{
+    const end=mine.find(q=>q.id==='tag_comeback_end'&&q.worker===e.worker&&q.started===e.started&&q.seq>e.seq);
+    const hits=mine.filter(q=>q.id==='tag_comeback_hit'&&q.worker===e.worker&&q.seq>e.seq&&(!end||q.seq<end.seq)&&q.t<=e.until);
+    const actual=new Set(hits.filter(h=>{const src=bySeq.get(h.sourceSeq);return src?.graph&&src.seq>e.seq&&src.seq<h.seq&&src.id===h.move&&src.preControl===side&&src.control===side&&src.participants?.[side]===e.worker&&src.participants?.[o]===e.against&&['aerialResolution','grappleResolution','strikeResolution','contactResolution'].every(k=>!src[k]||src[k]==='landed');}).map(h=>h.sourceSeq));
+    return actual.size>=2;
+   });
+   const tandem=mine.filter(e=>e.id==='double_team'&&e.by?.length===2&&new Set(e.by).size===2&&e.by.every(id=>ids.includes(id))&&T.sides[o].members.includes(e.on)&&contacts.some(q=>q.seq<e.seq&&q.t===e.t&&q.from===e.by[0]&&q.to===e.by[1]));
+   const saves=mine.filter(e=>e.id==='partner_save'&&ids.includes(e.saver)&&ids.includes(e.defender)&&e.saver!==e.defender&&e.participants?.[side]===e.defender&&e.participants?.[o]===e.attacker);
+   const distinct=new Set(tandem.map(e=>e.moveKey||e.move)).size;
+   const seconds=ids.map(id=>Math.max(0,T.people[id].activeSeconds||0));
+   const active=Math.min(...seconds)>=Math.min(25,(T.M.len||600)*.08);
+   const rotations=contacts.filter(e=>e.maintainedIsolation&&T.sides[o].members.includes(e.maintainedIsolation)&&tape.some(q=>q.id==='tag_isolation'&&q.worker===e.maintainedIsolation&&q.seq<e.seq)).length;
+   const stale=tandem.length-distinct;
+   sides[side]={team:T.sides[side].id,name:T.sides[side].name,tags:contacts.length,isolations:isolations.length,cutoffsSuffered:cutoffs.length,
+    cutoffsMade:tape.filter(e=>e.id==='tag_cutoff'&&e.side===o&&ids.includes(e.by)).length,
+    hotTags:hot.length,comebacks:rallies.length,payoffs:payoff.length,rotations,
+    tandems:tandem.length,distinctTandems:distinct,trademarks:tandem.filter(e=>e.signature).length,
+    saves:saves.length,refusals:mine.filter(e=>e.id==='tag_refused').length,interference:mine.filter(e=>e.id==='illegal_interference').length,
+    bothWorked:active,repeatedTandems:stale,workers:ids.map((id,i)=>({id,name:T.people[id].worker.short,seconds:Math.round(seconds[i]),tagsIn:T.people[id].tagsIn||0,saves:T.people[id].saves||0}))};
+  }
+  const sum=k=>sides.w[k]+sides.f[k],parts=[];
+  if(sum('payoffs'))parts.push(['tag-comeback','Earned tag comebacks',Math.min(.16,sum('payoffs')*.08)]);
+  if(sum('rotations'))parts.push(['tag-pressure','Sustained corner control',Math.min(.08,sum('rotations')*.04)]);
+  if(sum('distinctTandems'))parts.push(['tag-tandem','Distinct double-team offence',Math.min(.08,sum('distinctTandems')*.04)]);
+  if(sum('saves'))parts.push(['tag-save','Partner saves',Math.min(.04,sum('saves')*.02)]);
+  // A repeat is not automatically bad, but repeatedly using only one
+  // combination instead of varied teamwork should not farm stars.
+  const stale=Math.max(0,sum('repeatedTandems')-1);
+  if(stale)parts.push(['tag-repeat','Repeated combinations',-Math.min(.08,stale*.02)]);
+  return {version:1,sides,parts,score:Math.round(parts.reduce((n,p)=>n+p[2],0)*100)/100};
+ }
  function frame(T,kind,lines,events=[]){
+  if(!T.done)T.M.tagConstruction=performance(T);
   const f={kind,at:T.M.t,legal:{...T.legal},lines:lines.map(l=>typeof l==='string'?{t:E.fmt(T.M.t),text:l,kind:'story'}:l),events};
   T.log.push(...f.lines);T.log=T.log.slice(-300);T.lastFrame=f;saveRng(T);return f;
  }
@@ -543,7 +588,12 @@
   const M=T.M,r=M.final;
   const win=M.graph?.outcome?.winner;
   const side=M.outcome==='nc'?null:M.outcome==='dq'?'f':M.outcome==='double'?'w':(['w','f'].includes(win)?win:(root.OfficeData.FINISHES[M.o.finish]?.win?'w':'f'));
-  T.final={version:1,cid:T.cid,stars:r.stars,crowd:r.crowd,minutes:M.t/60,plan:M.planId,botches:r.botches,
+  const report=performance(T);
+  // The engine computed its final stars from the same completed tape before
+  // the bell. Keep the detailed report, including final time and condition.
+  report.parts=clone((r.starParts||[]).filter(p=>p[0].startsWith('tag-')));
+  report.score=Math.round(report.parts.reduce((n,p)=>n+p[2],0)*100)/100;
+  T.final={version:1,cid:T.cid,stars:r.stars,performance:report,starParts:clone(r.starParts||[]),crowd:r.crowd,minutes:M.t/60,plan:M.planId,botches:r.botches,
    ...(T.layout&&T.layout!=='balanced'?{tagLayout:T.layout}:{}),outcome:M.outcome,winner:side?T.sides[side].id:null,winnerSide:side,
    // The singles reading of the result: a booked or referee disqualification is a DQ
    // (never a pinfall that could move the belts), whichever route delivered it.
@@ -638,7 +688,7 @@
   if(T?.version!==1||!T.M||new Set(Object.values(T.sides||{}).flatMap(s=>s.members||[])).size!==4)throw Error('Unsupported tag-match checkpoint.');
   E.restore(T.M);
   if(!T.pairFits){remember(T,'w');pairProfiles(T);}
-  bind(T,'w');bind(T,'f');isolation(T,'w');isolation(T,'f');return T;
+  bind(T,'w');bind(T,'f');isolation(T,'w');isolation(T,'f');if(!T.done)T.M.tagConstruction=performance(T);return T;
  }
  // BETA-VISION plays a tag match in its own frame and reports every step; the career
  // replays the steps here, on its own copy. One step: an engine frame, a ringside call,
@@ -659,5 +709,5 @@
   if(r?.version!=='tag-1')return 'The broadcast did not report a tag result.';
   return JSON.stringify(r.final)===JSON.stringify(T.final)&&JSON.stringify(r.rng)===JSON.stringify(T.M.r.getState())?null:'The broadcast result does not match the match record.';
  }
- root.OfficeTagMatch={CALL_WINDOWS,LAYOUTS,cleanLayout,layoutIntent,tandemOptions,teamIdentity,calledOptions,cleanCalls,create,next,requestTag,canApproach,isolationView,resolve,call,restore,legal,partner,replay,receipt:resultReceipt,checkReceipt};
+ root.OfficeTagMatch={CALL_WINDOWS,LAYOUTS,cleanLayout,layoutIntent,performance,tandemOptions,teamIdentity,calledOptions,cleanCalls,create,next,requestTag,canApproach,isolationView,resolve,call,restore,legal,partner,replay,receipt:resultReceipt,checkReceipt};
 })(typeof window!=='undefined'?window:globalThis);
