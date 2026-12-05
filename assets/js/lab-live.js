@@ -1397,7 +1397,7 @@ function tagReport(fin){
  return {fin,receipt:betaCareerPlay?TagE.receipt(T):null,
   w:{name:T.sides.w.name,short:T.sides.w.name},f:{name:T.sides.f.name,short:T.sides.f.name},
   booked:D.FINISHES[c.finish]?.name||c.finish,actual:(T.final?.finish||'')+(T.final?.route?' · '+String(T.final.route).replace(/_/g,' '):''),winner:team,duration:E.fmt(M.t),layout:betaLayout(true),
-  phaseNames:E.PHASES.map(p=>p.name),callNames:Object.fromEntries(Object.entries(E.CALLS).map(([id,o])=>[id,{name:o.name}])),structureName:null,objectives:[],sequences:[],sheet:null};
+  phaseNames:E.PHASES.map(p=>p.name),callNames:Object.fromEntries(Object.entries(E.CALLS).map(([id,o])=>[id,{name:o.name}])),structureName:T.final?.tagLayout?TagE.LAYOUTS[TagE.cleanLayout(T.final.tagLayout)].name:'Tag match',objectives:['w','f'].map(side=>{const p=T.final?.performance?.sides?.[side];return p?{title:p.name,status:'Witnessed teamwork',detail:p.tags+' legal tags · '+p.hotTags+' hot tags · '+p.payoffs+' delivered comebacks · '+p.rotations+' pressure rotations · '+p.tandems+' tandem moves · '+p.saves+' saves'}:null;}).filter(Boolean),sequences:[],sheet:null};
 }
 function restoreTagPresentation(production){
  betaLines=T.log.slice(-41).map(l=>{const q=D.BOOTH?.[l.who];return {t:l.t,text:l.text,kind:l.kind||'',big:!!l.big,who:l.who||'',speaker:q?{name:q.name,short:q.short,img:q.img}:null};});
