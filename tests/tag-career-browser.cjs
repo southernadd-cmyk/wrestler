@@ -284,6 +284,24 @@ async function run(){
   await page.reload({waitUntil:'domcontentloaded'});
   await page.locator('[data-title="load"]').click();
   await page.locator('#app').waitFor({state:'visible'});
+  const reportId=await page.evaluate(id=>{const s=window.OfficeGame.S;window.OfficeUI.go('results');return 'history:'+s.history.findIndex(h=>h.cid===id);},id);
+  const list=page.locator('.phone-table table.grid tbody');
+  assert.equal(await list.locator('tr[data-result-report="'+reportId+'"]').count(),1,'one chronological row for tag fixture');
+  assert.equal(await page.locator('.tt-tag-results').count(),0,'no duplicate tag archive section');
+  await list.locator('button[data-result-report="'+reportId+'"]').click();
+  const modal=page.locator('#modal');
+  assert.ok(await modal.getByRole('heading',{name:'Wrestler condition'}).isVisible());
+  assert.equal(await modal.locator('.tag-report-table tbody tr').count(),4,'all four wrestlers in report');
+  assert.ok(await modal.getByText('Team performance',{exact:true}).isVisible());
+  assert.ok(await modal.getByText('Rating breakdown',{exact:true}).isVisible());
+  assert.ok(await modal.getByRole('heading',{name:'After the bell'}).isVisible());
+  await modal.locator('[data-dlg="close"]').click();
+  await page.setViewportSize({width:390,height:844});
+  await page.locator('.phone-card button[data-result-report="'+reportId+'"]').click();
+  assert.equal(await modal.locator('.tag-report-table tbody tr').count(),4,'mobile opens same full report');
+  await modal.locator('[data-dlg="close"]').click();
+  await page.setViewportSize({width:1440,height:900});
+  console.log('PASS unified results: one tag row, full four-wrestler report, post-match story, desktop/mobile after reload');
   const next=await page.evaluate(({team,id})=>{
    const G=window.OfficeGame,B=window.OfficeTagBookings,s=G.S;
    const h=s.history.filter(x=>x.cid===id);if(h.length!==1||!h[0].after?.mic)throw Error('After-bell lost on reload');

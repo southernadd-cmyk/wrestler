@@ -500,13 +500,23 @@
   const now=(s.season-1)*16+s.week,rows=(s.tagBookings?.fixtures||[]).filter(c=>c.status==='signed'&&(future?c.week>now:c.week===now));
   return rows.length?'<section class="tt-dates"><h3>Signed tag matches</h3>'+rows.map(c=>'<article class="tt-date"><b>'+esc(c.aName)+' v '+esc(c.bName)+'</b><span>'+period(c.week)+' · '+esc(D.PROMOS.find(p=>p.id===c.pid).name)+' · '+money(c.purse)+' for the team</span><button class="btn" data-go="tagteams">Review tag booking</button></article>').join('')+'</section>':'';
  }
- function afterReport(s,id){
-  const story=s.history.find(h=>h.cid===id)?.after?.story;
-  return story?'<p><b>After the bell</b> · '+esc(story.text)+'</p>':'';
+ // A tag result may be retained in both history and the tag archive.
+ function resultRows(s){
+  const rows=new Map();
+  for(const r of (s.tagCircuit?.results||[]).filter(r=>r.player))rows.set(r.id,r);
+  for(const r of B.results(s))rows.set(r.id,{...rows.get(r.id),...r});
+  return [...rows.values()];
  }
- function results(s){
-  const rows=B.results(s);if(!rows.length)return '';
-  return '<section class="tt-tag-results"><h3 class="section-h">Tag results</h3>'+rows.map(r=>'<details class="tt-date"><summary><b>'+esc(r.aName)+' v '+esc(r.bName)+'</b> · '+period(r.week)+' · '+r.stars+' stars</summary><p>'+esc(r.winner?(r.winner===r.a?r.aName:r.bName)+' won by '+r.finish:'No contest')+' · '+esc(D.PROMOS.find(p=>p.id===r.pid).name)+' · Team purse '+money(r.purse)+(r.titleChanged?' · New tag champions':'')+'</p>'+afterReport(s,r.id)+'<ul>'+r.participants.map(id=>{const p=r.condition[id],w=root.OfficeTagCircuit.worker(s,id);return '<li>'+esc(w?.name||id)+': '+(p.activeSeconds/60).toFixed(1)+' min legal · Stamina '+p.stamina+' · Fatigue +'+p.fatigueGain+(p.injury?' · Injured':'')+'</li>';}).join('')+'</ul>'+calledSpotReport(r.calledSpots)+tagPerformanceReport(r.performance,r.starParts)+'<ol class="tt-tag-report">'+(r.log||[]).map(l=>'<li><b>'+esc(l.t)+'</b> '+esc(l.text)+'</li>').join('')+'</ol></details>').join('')+'</section>';
+ function resultDetail(s,r,h){
+  if(!r)return '<p class="dim">The detailed tag archive is no longer retained. The recorded result and commentary remain below.</p>';
+  const person=id=>C.worker(s,id)||{name:id},who=id=>id?person(id).name:'Not recorded';
+  const condition=(r.participants||[]).filter(id=>r.condition?.[id]).map(id=>{
+   const q=r.condition[id],side=r.aMembers?.includes(id)?r.aName:r.bMembers?.includes(id)?r.bName:'';
+   return '<tr><td class="wrap"><b>'+esc(who(id))+'</b><small>'+esc(side||'')+'</small></td><td class="n">'+(Number.isFinite(q.activeSeconds)?(q.activeSeconds/60).toFixed(1):'—')+'</td><td class="n">'+esc(q.stamina??'—')+'</td><td class="n">'+(Number.isFinite(q.fatigueGain)?'+'+q.fatigueGain:'—')+'</td><td class="wrap">'+(q.injury?esc(q.injuryPart||'Injured'):'—')+'</td></tr>';
+  }).join('');
+  const roles='<dl class="kv">'+(r.scorer?'<dt>Scored the fall</dt><dd>'+esc(who(r.scorer))+'</dd>':'')+(r.loser?'<dt>Took the fall</dt><dd>'+esc(who(r.loser))+'</dd>':'')+(r.tagLayout?'<dt>Agreed layout</dt><dd>'+esc(E.LAYOUTS[E.cleanLayout(r.tagLayout)].name)+'</dd>':'')+'</dl>';
+  return roles+(condition?'<h3 class="section-h">Wrestler condition</h3><div class="well tag-report-table"><table class="grid"><thead><tr><th>Wrestler</th><th class="n">Min. legal</th><th class="n">Stamina</th><th class="n">Fatigue</th><th>Injury</th></tr></thead><tbody>'+condition+'</tbody></table></div>':'')+
+   calledSpotReport(r.calledSpots)+tagPerformanceReport(r.performance,r.starParts);
  }
  // A tag offer in the shared Offers screen: the same row, phone card and detail
  // panel as a singles offer, naming the two teams instead of two wrestlers.
@@ -539,7 +549,7 @@
    (bookable?'<div class="row" style="justify-content:space-between;margin-top:10px"><span class="purse">'+fee(s,o)+' <small class="dim">for the team</small></span><button class="btn go" style="min-height:44px;min-width:170px" data-book="'+esc(o.id)+'">Sign for '+esc(o.aName)+'</button></div>'
     :'<p class="bad" style="margin-top:10px">'+esc(o.aName)+' cannot take this date: both partners and both opponents must be free.</p>');
  }
- root.OfficeTagMatchUI={mount,dispose,bookingPanel,offerRow,offerCard,offerDetail,fixtures,results};
+ root.OfficeTagMatchUI={mount,dispose,bookingPanel,offerRow,offerCard,offerDetail,fixtures,resultRows,resultDetail};
  if(typeof document==='undefined')return;
  document.addEventListener('click',e=>{
   const b=e.target.closest('[data-tag-book],[data-tag-cancel]');if(!b)return;
