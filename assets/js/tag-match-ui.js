@@ -365,7 +365,7 @@
   if(G.pending().length&&!G.S.tagBookings?.active){$('view').innerHTML='<div class="screen s-full"><section class="win"><h2>Before match night</h2><p>Reply to the outstanding inbox decisions before starting your tag match.</p><button class="btn go" data-go="inbox">Review inbox</button></section></div>';return;}
   try{T=B.start(G.S,id);}catch(error){$('view').innerHTML='<div class="screen s-full"><section class="win"><h2>Tag booking unavailable</h2><p>'+esc(error.message)+'</p><button class="btn" data-go="tagteams">Back to tag teams</button></section></div>';return;}
   const c=G.S.tagBookings.fixtures.find(c=>c.id===id);
-  renderBroadcast(c,T,!!restored||T.log.length>0||T.M.t>0||!!T.M.decision);
+  renderBroadcast(c,T,restored?.stage==='live'||T.log.length>0||T.M.t>0||!!T.M.decision);
   if(T.done){complete();return;}
   const display=restored?.display||'beta';remember(id,'live',{display});
   if(display==='commentary')startCommentary(session);else openBeta(session);
