@@ -67,6 +67,6 @@ const answer=G=>{for(const m of G.S.inbox.filter(m=>m.kind==='decision'&&!m.answ
 // release gates. Every completed bout must satisfy the real outcome contract.
 {
  const a=require('../tools/tag-layout-audit.cjs').run();
- assert.equal(a.matches,144);
- console.log('TP9 PAIRED LAYOUT AUDIT '+JSON.stringify({matches:a.matches,baseline:a.baseline,adaptive:a.adaptive,comparison:a.comparison}));
+ assert.equal(a.matches,216);
+ console.log('TP9 PAIRED LAYOUT AUDIT '+JSON.stringify({matches:a.matches,baseline:a.baseline,tp8:a.tp8,adaptive:a.adaptive,comparison:a.comparison,tuning:a.tuning}));
 }
