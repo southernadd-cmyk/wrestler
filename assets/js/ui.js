@@ -932,7 +932,7 @@ function renderScouting(){
  if(s.free.some(w=>w.id===route.id))selFree=route.id;
  if(!selFree||!rows.some(w=>w.id===selFree))selFree=rows[0]?.id||null;
  const w=s.free.find(x=>x.id===selFree);
- if(w)G.scoutWatch(w);
+ const scouting=w&&G.scoutingDesk(w);
  const activeFilters=(q?1:0)+(scoutStyle!=='all'?1:0)+(scoutBudget!=='all'?1:0);
  // Phones start with the filters folded away so the candidates come first; desktop always shows them.
  const phoneLayout=window.matchMedia&&window.matchMedia('(max-width:720px)').matches;
@@ -959,7 +959,7 @@ function renderScouting(){
   <button class="btn go" style="width:100%;min-height:44px" data-sign="${w.id}" ${can?'':'disabled'}>Sign ${esc(w.short)}</button>
   <p class="dim" style="margin-top:6px">${full?'Your locker room is full. Release someone first.':s.cash<w.fee?`You have ${money(s.cash)}. Not enough for the fee.`:'Wages are paid every week, booked or not.'}</p>
   <p style="margin-top:10px">${esc(w.bio)}</p>
-  <p class="dim">Ratings are scouting estimates. They tighten the more you watch this wrestler.</p><div class="well pad attrs">${[['Ring','ring'],['Psychology','psych'],['Safety','safe'],['Mic','mic'],['Heat','heat']].map(([l,k])=>{const b=G.scoutBand(w,k),v=(b.lo+b.hi)/2;return `<div class="attr"><span>${l}</span>${freeCell(w,k)}${bar(v,bandBar(v))}</div>`}).join('')}</div>
+  <p class="dim" aria-live="polite">${esc(scouting.status)}</p><div class="record-actions">${scouting.choices.map(c=>`<button class="btn sm" data-scout-work="${esc(c.id)}" data-wid="${esc(w.id)}">${esc(c.label)}</button>`).join('')}</div><div class="well pad attrs">${[['Ring','ring'],['Psychology','psych'],['Safety','safe'],['Mic','mic'],['Heat','heat']].map(([l,k])=>{const b=G.scoutBand(w,k),v=(b.lo+b.hi)/2;return `<div class="attr"><span>${l}</span>${freeCell(w,k)}${bar(v,bandBar(v))}</div>`}).join('')}</div>
   <p class="dim" style="margin-top:8px">${esc(temperament(w))} Finisher: ${esc(w.finisher)}.${esc(signatureText(w))}</p>
   ${ambitionLine(w)}${(()=>{const team=window.OfficeManagers?.wantedBy(w.id);return team?`<p class="bad" style="margin:6px 0 0">${esc(team.manager)} (${esc(team.name)}) means to sign ${esc(w.short)} next week.</p>`:''})()}`;
  }
@@ -2464,6 +2464,7 @@ document.addEventListener('click',e=>{
  if(d.clearStable){stableQuery='';stableFilter='all';return render();}
  if(d.clearScout){scoutQuery='';scoutStyle='all';scoutBudget='all';selFree=null;return go('scouting');}
  if(d.clearShortlist){shortlist=[];return render();}
+ if(d.scoutWork){const err=G.assignScout(d.wid,d.scoutWork);render();if(err)toast(err);return;}
  if(d.shortlist){
   if(shortlist.includes(d.shortlist))shortlist=shortlist.filter(id=>id!==d.shortlist);
   else shortlist=[...shortlist.filter(id=>id!==d.shortlist),d.shortlist].slice(-2);

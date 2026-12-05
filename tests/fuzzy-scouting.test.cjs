@@ -1,5 +1,5 @@
 'use strict';
-// Fuzzy scouting: free-agent ratings show as ranges that narrow as you watch the wrestler.
+// Free-agent estimates, legacy knowledge and weekly scouting assignments.
 // Run: node tests/fuzzy-scouting.test.cjs
 const assert=require('node:assert/strict');
 const vm=require('node:vm');
@@ -27,14 +27,29 @@ for(const v of [0,1,19,20,39,40,79,80,98,99])for(const k of [0,1,2,3,4,5]){
 // Draw is never fuzzed.
 assert.deepEqual({...G.scoutBand(f,'heat')},{lo:50,hi:50,exact:true});
 
-// Watching counts once per week, however often the screen redraws.
+// Browsing is free of side effects. Only a completed assignment reveals its ratings.
 G.fresh();G.S.cash=1000000;
-const fa=G.S.free[0];
-fa.knowledge=0;delete fa.scoutedAt;
-G.scoutWatch(fa);G.scoutWatch(fa);
-assert.equal(fa.knowledge,1);
-G.S.week=G.S.week+1;G.scoutWatch(fa);
-assert.equal(fa.knowledge,2);
+const wid=G.S.free[0].id,agent=()=>G.S.free.find(w=>w.id===wid);
+G.scoutingDesk(agent());G.scoutingDesk(agent());
+assert.equal(G.scoutBand(agent(),'ring').exact,false);
+assert.equal(G.assignScout(wid,'tape'),null);
+assert.ok(G.assignScout(G.S.free[1].id,'promo'));
+G.S=JSON.parse(JSON.stringify(G.S));
+assert.equal(G.S.scoutAssignment.wid,wid);
+G.endWeek();
+assert.deepEqual([...agent().scoutedSkills],['ring','psych']);
+assert.equal(G.scoutBand(agent(),'ring').exact,true);
+assert.equal(G.scoutBand(agent(),'safe').exact,false);
+assert.ok(G.S.inbox.some(m=>m.subject==='Scouting report — '+agent().name&&m.body.some(line=>line.includes('Psychology'))));
+assert.ok(G.assignScout(wid,'tape'));
+assert.equal(G.assignScout(wid,'drills'),null);
+assert.equal(G.assignScout(wid,'cancel'),null);
+G.endWeek();
+assert.equal(G.scoutBand(agent(),'safe').exact,false);
+for(const focus of ['promo','drills']){
+ assert.equal(G.assignScout(wid,focus),null);G.endWeek();
+}
+assert.equal(G.scoutingDesk(agent()).choices.length,0);
 
 // Signing gives the wrestler a hidden ceiling; releasing gives full knowledge back.
 G.S.roster.length=0;
