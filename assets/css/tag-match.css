@@ -242,3 +242,15 @@
  .tag-fallback-desk .tag-score{font-size:14px}
  .tag-fallback-desk .tag-callbar .btn,.tag-fallback-desk .tag-transport .btn{min-height:40px}
 }
+
+
+/* Shared booking context, without introducing a new management layout. */
+.tt-offer-availability{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 12px}
+.tt-offer-availability>.section-h{grid-column:1/-1}
+.tt-offer-availability ul{margin:4px 0 8px}
+.tt-offer-availability li{overflow-wrap:anywhere}
+.tag-plan-facts{grid-template-columns:repeat(4,minmax(0,1fr));margin-bottom:5px}
+@media(max-width:720px){
+ .tt-offer-availability{grid-template-columns:minmax(0,1fr)}
+ .tag-plan-facts{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
