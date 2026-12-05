@@ -173,10 +173,22 @@
    const btn=board.querySelector('[data-tag-spot-toggle="'+i+'"]'),row=board.querySelector('#tag-spot-options-'+i);
    btn.setAttribute('aria-expanded',String(open));row.hidden=!open;
   };
+  const filterMoves=i=>{
+   const query=board.querySelector('[data-tag-spot-search="'+i+'"]').value.trim().toLowerCase(),kind=board.querySelector('[data-tag-spot-kind="'+i+'"]').value;
+   let count=0;
+   for(const group of board.querySelectorAll('[data-tag-spot-group="'+i+'"]'))for(const row of group.querySelectorAll('[data-tag-spot]')){
+    row.hidden=(kind!=='all'&&kind!==row.dataset.kind)||!row.textContent.toLowerCase().includes(query);
+    if(!row.hidden&&!group.hidden)count++;
+   }
+   board.querySelector('[data-tag-spot-count="'+i+'"]').textContent=count+' available';
+  };
   const filter=(i,group)=>{
    for(const btn of board.querySelectorAll('[data-tag-spot-filter="'+i+'"]')){const active=btn.dataset.group===group;btn.classList.toggle('on',active);btn.setAttribute('aria-pressed',String(active));}
    for(const el of board.querySelectorAll('[data-tag-spot-group="'+i+'"]'))el.hidden=el.dataset.group!==group;
+   board.querySelector('[data-tag-spot-kind="'+i+'"]').value='all';filterMoves(i);
   };
+  board.addEventListener('input',e=>{if(e.target.hasAttribute('data-tag-spot-search'))filterMoves(e.target.dataset.tagSpotSearch);});
+  board.addEventListener('change',e=>{if(e.target.hasAttribute('data-tag-spot-kind'))filterMoves(e.target.dataset.tagSpotKind);});
   board.onclick=e=>{
    const btn=e.target.closest('button');if(!btn)return;
    if(btn.hasAttribute('data-tag-spot-toggle')){
@@ -209,17 +221,17 @@
   const moveName=o=>o?.actor?graph.A[o.move]?.name||o.move:o?o.move.replace(/^a /,'')+(o.key===P.identity?.signature?.key?' · Trademark':''):'Leave open';
   const spotRow=(o,i)=>{
    const n=o?.actor?graph.A[o.move]:null,team=o&&!o.actor;
-   const risk=n?.risk?'High risk':team?'Referee warning':'';
-   const detail=n?[n.part?'Target: '+n.part:null,n.focus?'Focused damage +'+n.focus:null].filter(Boolean).join(' · '):team?'Opponent stamina −'+o.effect.stamina+' · damage +'+o.effect.damage:'';
+   const risk=n?.risk?'High risk':team?'Referee warning':n?.reverse?'Defensive opening':n?'Standard risk':'';
+   const detail=n?[n.reverse?'Reversal':null,o.parent?'Counters '+(graph.A[o.parent]?.name||o.parent):null,n.part?'Target: '+n.part:null,'Position: '+(graph.A[o.parent]?.requires||n.requires),n.focus?'Focused damage +'+n.focus:null].filter(Boolean).join(' · '):team?'Opponent stamina −'+o.effect.stamina+' · damage +'+o.effect.damage:'';
    const cost=n?graph.costOf(o.move):null;
    const stamina=n?(cost>0?'−'+cost:cost<0?'+'+Math.abs(cost):'0'):team?'−'+o.effect.cost+' each':'';
    const crowd=n?(n.crowd<0?'Negative':!n.crowd?'Neutral':n.crowd>=4?'High':n.crowd>=2?'Medium':'Low'):team?(o.effect.crowd>=4?'High':'Medium'):'';
    const active=(o?.key||'')===(selectedSpot(i)?.key||'');
-   return '<button type="button" class="spot-choice-row'+(active?' selected':'')+(!o?' open-choice':'')+'" data-tag-spot="'+i+'" data-value="'+esc(o?.key||'')+'" aria-pressed="'+active+'"><span class="spot-choice-name">'+esc(moveName(o))+'</span>'+(o?'<span class="spot-choice-detail">'+esc(detail||'Standard offence')+'</span><span class="spot-choice-stamina"><small>Stamina </small>'+esc(stamina)+'</span><span class="spot-choice-crowd"><small>Crowd </small>'+esc(crowd)+'</span><span class="spot-choice-meta">'+esc(risk)+'</span>':'')+'</button>';
+   return '<button type="button" class="spot-choice-row'+(active?' selected':'')+(!o?' open-choice':'')+'" data-tag-spot="'+i+'" data-value="'+esc(o?.key||'')+'" data-kind="'+esc(o?.kind||'tandem')+'" data-family="'+esc(o?.family||'team')+'" aria-pressed="'+active+'"><span class="spot-choice-name">'+esc(moveName(o))+'</span>'+(o?'<span class="spot-choice-detail">'+esc(detail||'Standard offence')+'</span><span class="spot-choice-stamina"><small>Stamina </small>'+esc(stamina)+'</span><span class="spot-choice-crowd"><small>Crowd </small>'+esc(crowd)+'</span><span class="spot-choice-meta">'+esc(risk)+'</span>':'')+'</button>';
   };
   const spotFields='<section class="tag-spots-board runorder" aria-label="Called spots"><div class="rorder-heading"><b>2 Called spots</b><span>Choose the move for each part of the match</span></div><table class="grid spots-table"><thead><tr><th scope="col">Spot</th><th scope="col">Leads</th><th scope="col">Called move</th></tr></thead><tbody>'+E.CALL_WINDOWS.map((phase,i)=>{
-   const chosen=selectedSpot(i),groups=[...c.aMembers.map(id=>({label:G.W(id)?.name||id,items:opts.filter(x=>x.actor===id)})),{label:'Double-team moves',items:opts.filter(x=>!x.actor)}];
-   return '<tr class="tag-spot-line"><td><b>'+(i+1)+' '+esc(phase.label)+'</b><small>'+Math.round(phase.from*c.minutes)+'–'+Math.round(phase.to*c.minutes)+' min</small></td><td data-spot-lead="'+i+'">'+esc(lead(chosen))+'</td><td><button type="button" class="spot-select" data-tag-spot-toggle="'+i+'" aria-expanded="false" aria-controls="tag-spot-options-'+i+'">'+esc(moveName(chosen))+' ▾</button><input type="hidden" name="spot'+i+'" value="'+esc(chosen?.key||'')+'"></td></tr><tr class="spot-expanded" id="tag-spot-options-'+i+'" hidden><td colspan="3"><div class="spot-choice-list"><div class="spot-choice-heading"><b>Choose a move</b><span>Base move attributes</span></div><div class="tag-spot-filters" role="group" aria-label="Filter by performer">'+groups.map((g,j)=>'<button type="button" class="btn'+(j===0?' on':'')+'" data-tag-spot-filter="'+i+'" data-group="'+j+'" aria-pressed="'+(j===0)+'">'+esc(g.label)+'</button>').join('')+'</div>'+spotRow(null,i)+'<div class="spot-choice-columns" aria-hidden="true"><span>Move</span><span>Target / tactical detail</span><span>Stamina</span><span>Crowd</span><span>Risk</span></div>'+groups.map((g,j)=>'<div class="tag-spot-group" data-tag-spot-group="'+i+'" data-group="'+j+'"'+(j===0?'':' hidden')+'>'+g.items.map(o=>spotRow(o,i)).join('')+'</div>').join('')+'</div></td></tr>';
+   const chosen=selectedSpot(i),groups=[...c.aMembers.map(id=>({label:G.W(id)?.name||id,items:E.optionsForSlot(opts,i).filter(x=>x.actor===id)})),{label:'Double-team moves',items:opts.filter(x=>!x.actor)}];
+   return '<tr class="tag-spot-line"><td><b>'+(i+1)+' '+esc(phase.label)+'</b><small>'+Math.round(phase.from*c.minutes)+'–'+Math.round(phase.to*c.minutes)+' min</small></td><td data-spot-lead="'+i+'">'+esc(lead(chosen))+'</td><td><button type="button" class="spot-select" data-tag-spot-toggle="'+i+'" aria-expanded="false" aria-controls="tag-spot-options-'+i+'">'+esc(moveName(chosen))+' ▾</button><input type="hidden" name="spot'+i+'" value="'+esc(chosen?.key||'')+'"></td></tr><tr class="spot-expanded" id="tag-spot-options-'+i+'" hidden><td colspan="3"><div class="spot-choice-list"><div class="spot-choice-heading"><b>Choose a move</b><span>Base move attributes</span></div><div class="tag-spot-filters" role="group" aria-label="Filter by performer">'+groups.map((g,j)=>'<button type="button" class="btn'+(j===0?' on':'')+'" data-tag-spot-filter="'+i+'" data-group="'+j+'" aria-pressed="'+(j===0)+'">'+esc(g.label)+'</button>').join('')+'</div><div class="tag-spot-tools"><label>Find a move <input type="search" data-tag-spot-search="'+i+'" placeholder="Move, target or counter"></label><label>Type <select data-tag-spot-kind="'+i+'"><option value="all">All moves</option><option value="offence">Offence</option><option value="reversal">Reversals / counters</option><option value="tandem">Double-team</option></select></label><small data-tag-spot-count="'+i+'" role="status"></small></div>'+spotRow(null,i)+'<div class="spot-choice-columns" aria-hidden="true"><span>Move</span><span>Target / tactical detail</span><span>Stamina</span><span>Crowd</span><span>Risk</span></div>'+groups.map((g,j)=>'<div class="tag-spot-group" data-tag-spot-group="'+i+'" data-group="'+j+'"'+(j===0?'':' hidden')+'>'+g.items.map(o=>spotRow(o,i)).join('')+'</div>').join('')+'</div></td></tr>';
   }).join('')+'<tr class="finish-fixed"><td>4 The finish</td><td data-tag-finish-lead>'+esc(d.finisher?G.W(d.finisher)?.short||d.finisher:'Either')+'</td><td data-tag-finish-move>Leave open</td></tr></tbody></table><p class="rorder-verdict">Called moves are intentions, not guaranteed landings. Solo moves require the named wrestler to be legal; tandem moves require a legal tag and sufficient stamina.</p></section>';
 
 
