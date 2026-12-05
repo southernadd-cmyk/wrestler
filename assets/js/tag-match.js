@@ -66,6 +66,8 @@
  }
  function deliverCall(T,call,event){
   if(!call||call.delivered)return;
+  const phase=CALL_WINDOWS[call.slot],at=event.t/T.M.len;
+  if(at<phase.from||at>=phase.to)return;
   call.delivered={seq:event.seq,t:event.t,participants:clone(event.participants)};
  }
  function create(o){
@@ -83,9 +85,10 @@
   }
   // The team plan: tag rhythm and who finishes. An overruled partner works resentful.
   T.style={w:o.tagPlan?.tags||'normal',f:o.rivalPlan?.tags||'normal'};T.finisher=o.tagPlan?.finisher||null;
-  const options=calledOptions(a.members);
-  const calls=cleanCalls(a.members,o.tagPlan?.calledSpots);
-  if(calls.some(Boolean))T.calledSpots=calls.flatMap((key,slot)=>key?[{slot,...options.find(x=>x.key===key),delivered:null}]:[]);
+  if(o.tagPlan?.calledSpots?.some(Boolean)){
+   const options=calledOptions(a.members),calls=cleanCalls(a.members,o.tagPlan.calledSpots);
+   if(calls.some(Boolean))T.calledSpots=calls.flatMap((key,slot)=>key?[{slot,...options.find(x=>x.key===key),delivered:null}]:[]);
+  }
   // The rival manager's plan, when there is one: their rhythm, who goes for the finish, and
   // whether their partner will cheat from the apron.
   if(o.rivalPlan){T.finisherF=o.rivalPlan.finisher||null;T.rivalDirty=!!o.rivalPlan.dirty;}
@@ -176,7 +179,7 @@
    // A called solo spot can bring the intended partner into the ring, but
    // never override manual tags, a refused tag or the closing finisher.
    const planned=side==='w'&&!closing?currentCall(T):null;
-   if(planned?.actor===q.worker.id&&!q.injury&&q.stamina>=25&&M.t-p.enteredAt>=r.min){requestTag(T,side);continue;}
+   if(planned&&(planned.actor===q.worker.id||!planned.actor&&M.story.control===side&&p.stamina>=15&&!p.injury)&&!q.injury&&q.stamina>=25&&M.t-p.enteredAt>=r.min){requestTag(T,side);continue;}
    if(M.t-p.enteredAt>=r.min&&(p.stamina<r.tired||M.t-p.enteredAt>=r.max||p.injury)&&q.stamina>p.stamina-8)requestTag(T,side);
   }
  }
@@ -202,7 +205,7 @@
    const planned=side==='w'?currentCall(T):null;
    const tandemCall=planned&&!planned.actor?planned:null;
    const teamwork=hadControl&&p.stamina>=15&&q.stamina>=25&&!q.injury&&!p.injury&&
-    roll(T,'double:'+side)<.25+(p.worker.style===q.worker.style?.15:0)+chemEdge(T,side,500)+(tandemCall?.key?.startsWith('team:')?.35:0);
+    roll(T,'double:'+side)<.25+(p.worker.style===q.worker.style?.15:0)+chemEdge(T,side,500)+(tandemCall ? .35 : 0);
    const before={...T.legal};T.legal[side]=q.worker.id;bind(T,side);
    Graph.resetPhysical(M);M.graph.node=null;M.graph.consecutive=0;M.graph.lastTags=[];
    // Pair-specific setups and finishing evidence cannot be inherited by a
