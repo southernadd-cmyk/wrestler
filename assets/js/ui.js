@@ -1244,7 +1244,10 @@ function resultRows(s){
 function resultNames(x){
  const h=x.h;
  if(!x.tag)return recordLink('w',h.wid,h.name)+' v '+recordLink('w',h.rid,h.foe);
- return esc(x.r?.aName||h.name)+' v '+esc(x.r?.bName||h.foe)+' <span class="tag">Tag team</span>';
+ const members=h.members||{w:x.r?.aMembers||[],f:x.r?.bMembers||[]};
+ const links=side=>(members[side]||[]).map(id=>{const w=window.OfficeTagCircuit?.worker(S(),id)||G.W(id)||G.F(id)||D.findWrestler?.(id);return recordLink('w',id,w?.name||id)}).join(' &amp; ');
+ const side=(name,key)=>esc(name)+(members[key]?.length?' <small class="dim">('+links(key)+')</small>':'');
+ return side(x.r?.aName||h.name,'w')+' v '+side(x.r?.bName||h.foe,'f')+' <span class="tag">Tag team</span>';
 }
 function resultFinish(x){
  if(!x.tag||!x.r)return recordedFinishTag(x.h);
