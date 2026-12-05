@@ -21,6 +21,8 @@
  // something each partner remembers about the other. An agreed turn moves none of it.
  function partners(s,x,change,text,kind){const TT=root.OfficeTagTeams,t=TT?.get?.(s,x.c.a);if(t)TT.relate(s,t,change,text,x.c.id+':after:'+kind);}
 
+ // Persist visual instructions by narrative index; old saves without cues remain readable.
+ function cue(st,id,actors=[],extra={}){(st.cues??=[]).push({index:st.log.length,id,actors:actors.filter(Boolean),...extra});}
  function state(s=G.S){if(!s?.tagBookings)return null;s.tagBookings.after??={};return s.tagBookings.after;}
 
  // What the scene works from: the fixture, its settled result, who scored and who took the fall.
@@ -99,7 +101,7 @@
   }
   if(id==='handmic')st.talker=x.fallen;
   if(id==='handmic')st.cons.push({text:root.OfficeTagBookings.rematchRequest(s,x.c),tone:0});
-  st.log.push(st.publicLine);st.reply=id;st.stage='done';record(s,st,x);G.save();return true;
+  cue(st,id,[x.fallen,x.mate(x.fallen)]);st.log.push(st.publicLine);st.reply=id;st.stage='done';record(s,st,x);G.save();return true;
  }
  function refusalOptions(x,event){
   const from=x.short(event.from),to=x.short(event.to);
@@ -113,7 +115,7 @@
   const {from,to}=st.refusal,a=x.short(from),b=x.short(to);
   let ending;
   if(id==='hear'){
-   st.log.push(b+': “I saw your hand. I turned away. You deserved to hear that from me.”');
+   cue(st,'hear',[to,from],{speaker:to});st.log.push(b+': “I saw your hand. I turned away. You deserved to hear that from me.”');
    ending=b+' acknowledged the refusal on the microphone.';
    bond(from,to,3,'respect',ending,st.cid+':refusal-reply');
    st.cons.push({text:'Both partners had their say. Bond +3.',tone:1});
@@ -125,7 +127,7 @@
    ending='Their manager took both partners backstage.';
   }
   if(id==='hear')st.talker=to;
-  st.log.push(ending);st.publicLine=a+' confronted '+b+' over the refused tag. '+ending;
+  cue(st,id==='hear'?'hearEnd':id,[from,to]);st.log.push(ending);st.publicLine=a+' confronted '+b+' over the refused tag. '+ending;
   st.reply=id;st.stage='done';record(s,st,x);G.save();return true;
  }
  function talkOptions(x,quick='none'){
@@ -174,7 +176,7 @@
     'We are still learning to work together. There is plenty to take from tonight.';
   }else return null;
   const report=name+(stance==='disagree'?' publicly disagreed with '+speaker:stance==='guarded'?' answered cautiously after '+speaker+' spoke':' backed '+speaker+' in front of the crowd')+'.';
-  const index=st.log.length;st.log.push(name+': “'+line+'”');
+  const index=st.log.length;cue(st,'partnerReaction',[mate,st.talker],{speaker:mate,stance});st.log.push(name+': “'+line+'”');
   return {id:mate,mode:p.mode,stance,line,report,index};
  }
  function postMatchMic(s,st,x,id){
@@ -189,7 +191,7 @@
    gruff:['No more talk than that.','There it is.'],stoic:['That is all I have to say.','We can leave it there.'],precise:['That is the distinction I wanted to make.','That is the result as I see it.'],eager:['That is what this means to me!','I wanted to say that while we are still here.'],earnest:['I mean that.','It matters to me that people know that.'],grand:['Let the record show it.','There is your headline for the evening.'],sermon:['Remember what happened here.','That is the lesson of this evening.'],slippery:['Make of it what you like.','I think that is fair enough.']
   };
   if(id==='micWalk'){
-   st.log.push(name+' hands the microphone back.');if(!st.angle)st.choice='none';
+   cue(st,'micWalk',[st.talker]);st.log.push(name+' hands the microphone back.');if(!st.angle)st.choice='none';
   }else{
    const target=root.OfficeTagBookings.challengeTargets?.(s,x.c).find(q=>q.id===id);
    const lines={
@@ -203,7 +205,7 @@
    };
    const [said,publicLine,kind]=target?[target.speech,name+' '+target.report+'.','challenge']:lines[id];
    const speech=role+' '+said+' '+pick(close[voice]||close.stoic,'voice');
-   st.log.push(name+': “'+speech+'”');st.mic={id,talker:st.talker,text:publicLine,kind,speech,voice,...(target?{target:target.target}:{...(id==='micRematch'?{target:x.c.b}:{})})};
+   cue(st,id,[st.talker,x.mate(st.talker)],{speaker:st.talker});st.log.push(name+': “'+speech+'”');st.mic={id,talker:st.talker,text:publicLine,kind,speech,voice,...(target?{target:target.target}:{...(id==='micRematch'?{target:x.c.b}:{})})};
    const reaction=partnerReaction(s,st,x,id);if(reaction)st.mic.partnerReaction=reaction;
    if(!st.angle)st.choice=id;
    if(id==='micRespect'||id==='micGloat'||id==='micDispute'||id==='micUnresolved')st.cons.push({text:'Team feud heat '+teamFeud(s,x,id==='micRespect'?-4:8)+'.',tone:0});
@@ -244,7 +246,8 @@
   const a=state(s);if(!a)return null;
   if(a[cid])return a[cid];
   const x=ctx(s,cid);if(!x)return null;
-  const st=a[cid]={v:1,cid,stage:'choose',choice:null,log:[],cons:[]};
+  const st=a[cid]={v:1,cid,stage:'choose',choice:null,log:[],cons:[],cues:[]};
+  cue(st,'opening',x.won?x.ours:x.lost?x.c.bMembers:[],{fallen:x.fallen||x.r.loser||null});
   const line=text=>st.log.push(text);
   line(x.won?'The referee raises '+x.short(x.ours[0])+'’s and '+x.short(x.ours[1])+'’s arms. '+x.c.aName+' win.':
    x.lost?x.c.bName+' have their hands raised.'+(x.fallen?' '+x.short(x.fallen)+' is still down.':''):'Nobody’s hand is raised.');
@@ -263,9 +266,9 @@
   const st=state(s)?.[cid];if(!st||!options(s,st).some(o=>o.id===id))return false;
   const x=ctx(s,cid);if(!x)return false;
   if(st.stage==='mic')return postMatchMic(s,st,x,id);
-  if(st.stage==='postAngle'&&id==='endAngle'){st.log.push(x.c.aName+' leave through the curtain.');st.stage='done';record(s,st,x);G.save();return true;}
+  if(st.stage==='postAngle'&&id==='endAngle'){cue(st,'endAngle',x.ours);st.log.push(x.c.aName+' leave through the curtain.');st.stage='done';record(s,st,x);G.save();return true;}
   if(id.startsWith('talk:')){
-   st.talker=id.slice(5);st.stage='mic';st.log.push(x.short(st.talker)+' asks for the microphone.');G.save();return true;
+   st.talker=id.slice(5);st.stage='mic';cue(st,'takeMic',[st.talker,x.mate(st.talker)]);st.log.push(x.short(st.talker)+' asks for the microphone.');G.save();return true;
   }
   if(st.stage==='refusal')return resolveRefusal(s,st,x,id);
   if(st.stage==='reply')return reply(s,st,x,id);
@@ -275,18 +278,18 @@
   if(id==='confront'){
    const {from,to}=x.refusal;st.refusal={from,to};st.stage='refusal';
    st.publicLine=x.short(from)+' confronted '+x.short(to)+' over the refused tag.';
-   line(x.short(from)+': “I was looking right at you. Why did you leave my hand hanging?”');
-   line(x.short(to)+': “You want to have this out here, in front of everybody?”');
+   cue(st,'confront',[from,to],{speaker:from});line(x.short(from)+': “I was looking right at you. Why did you leave my hand hanging?”');
+   cue(st,'answerRefusal',[to,from],{speaker:to});line(x.short(to)+': “You want to have this out here, in front of everybody?”');
   }else if(id==='celebrate'){
    const hot=x.stars>=3&&x.crowd>=55;
-   line(both+' go round the barrier together, slapping every hand they can reach.');
+   cue(st,'celebrate',x.ours);line(both+' go round the barrier together, slapping every hand they can reach.');
    if(hot){for(const w of [wa,wb]){w.heat=clamp(w.heat+3);w.morale=clamp(w.morale+3);}bond(a,b,4,'team','Celebrated a win together.',src);
-    line('The crowd will not let them go.');add(both+' soaked it up together: heat +3 and morale +3 each, bond +4.',1);
+    cue(st,'lapReturn',x.ours,{cheered:true});line('The crowd will not let them go.');add(both+' soaked it up together: heat +3 and morale +3 each, bond +4.',1);
     partners(s,x,{trust:{[a]:2,[b]:2}},'Celebrated a win together in front of a hot crowd.','celebrate');}
-   else{for(const w of [wa,wb])w.morale=clamp(w.morale+1);line('About half the hall is already queuing at the bar.');add('A lap of honour to a half-empty hall. Morale +1 each.',0);}
+   else{for(const w of [wa,wb])w.morale=clamp(w.morale+1);cue(st,'lapReturn',x.ours,{cheered:false});line('About half the hall is already queuing at the bar.');add('A lap of honour to a half-empty hall. Morale +1 each.',0);}
   }else if(id==='credit'){
    const m=x.mate(x.scorer),wm=G.W(m),saved=x.saves(m)>0,d=saved?10:8;
-   line(x.short(x.scorer)+' grabs '+x.short(m)+'’s wrist and raises it high.'+(saved?' Everyone saw who broke up that count.':''));
+   cue(st,'credit',[x.scorer,m]);line(x.short(x.scorer)+' grabs '+x.short(m)+'’s wrist and raises it high.'+(saved?' Everyone saw who broke up that count.':''));
    bond(x.scorer,m,d,'respect',x.short(x.scorer)+' gave them the credit after a win.',src);wm.morale=clamp(wm.morale+4);
    remember(m,'respect',x.short(m)+' remembers '+x.short(x.scorer)+' giving them the credit.',x.scorer,2,src);
    add(x.short(x.scorer)+' shared the moment: bond +'+d+', '+x.short(m)+' morale +4.',1);
@@ -294,12 +297,12 @@
    if(['traditional','cold'].includes(x.p?.personality)){x.p.trust=clamp(x.p.trust+1);add(x.p.name+' liked the respect. Trust +1.',1);}
   }else if(id==='staredown'){
    const d=x.stars>=2?10:4,h=teamFeud(s,x,d);
-   line('All four stand in the middle of the ring. The referee gives up trying to separate them.');
+   cue(st,'staredown',[...x.ours,...x.c.bMembers]);line('All four stand in the middle of the ring. The referee gives up trying to separate them.');
    add(x.stars>=2?'The stare-down says it is not finished. Team feud heat '+h+'; a rematch is likelier.':'Nobody was invested enough to care. Team feud heat '+h+'.',x.stars>=2?1:0);
   }else if(id==='protect'){
    const m=x.mate(x.fallen),wf=G.W(x.fallen),hurt=x.injured(x.fallen);
-   line(x.short(m)+' slides in, kneels beside '+x.short(x.fallen)+' and waves the other team away.');
-   line(hurt?x.short(m)+' helps '+x.short(x.fallen)+' all the way to the back, one arm over the shoulder.':'They walk out together, '+x.short(m)+'’s hand on '+x.short(x.fallen)+'’s back.');
+   cue(st,'protect',[m,x.fallen]);line(x.short(m)+' slides in, kneels beside '+x.short(x.fallen)+' and waves the other team away.');
+   cue(st,'escort',[m,x.fallen],{hurt});line(hurt?x.short(m)+' helps '+x.short(x.fallen)+' all the way to the back, one arm over the shoulder.':'They walk out together, '+x.short(m)+'’s hand on '+x.short(x.fallen)+'’s back.');
    const d=hurt?12:8;bond(m,x.fallen,d,'loyalty','Stood by them after a loss.',src);wf.morale=clamp(wf.morale+(hurt?5:3));
    for(const w of [wa,wb])w.heat=clamp(w.heat+1);
    remember(x.fallen,'loyalty',x.short(x.fallen)+' remembers '+x.short(m)+' standing by them after the loss.',m,2,src);
@@ -307,14 +310,14 @@
    partners(s,x,{trust:{[x.fallen]:hurt?10:8},commitment:{[x.fallen]:3}},x.short(m)+' stood by '+x.short(x.fallen)+' after the loss.','protect');
   }else if(id==='blame'){
    const m=x.mate(x.fallen),wf=G.W(x.fallen),wm=G.W(m);
-   line(x.short(m)+' points at '+x.short(x.fallen)+' and shouts something the front row can hear.');
+   cue(st,'blame',[m,x.fallen]);line(x.short(m)+' points at '+x.short(x.fallen)+' and shouts something the front row can hear.');
    bond(m,x.fallen,-10,'blame','Blamed them for the loss in front of everyone.',src);wf.morale=clamp(wf.morale-5);
    remember(x.fallen,'grievance',x.short(x.fallen)+' remembers '+x.short(m)+' blaming them for the loss.',m,-2,src);
    add(x.short(m)+' blamed '+x.short(x.fallen)+' for the loss: bond −10, '+x.short(x.fallen)+' morale −5.',-1);
    partners(s,x,{trust:{[x.fallen]:-10},commitment:{[x.fallen]:-4}},x.short(m)+' blamed '+x.short(x.fallen)+' for the loss in front of everyone.','blame');
    const walked=hash(x.key+'|walk')<walkChance(x,m);
    if(walked){
-    line(x.short(x.fallen)+' does not stand there and take it. They walk out and leave '+x.short(m)+' alone in the ring.');
+    cue(st,'walkout',[x.fallen,m]);line(x.short(x.fallen)+' does not stand there and take it. They walk out and leave '+x.short(m)+' alone in the ring.');
     bond(m,x.fallen,-8,'walkout','Walked out and left them in the ring.',src+':walk');wm.morale=clamp(wm.morale-3);
     add(x.short(x.fallen)+' walked out on their partner: bond −8, '+x.short(m)+' morale −3.',-1);
     partners(s,x,{trust:{[m]:-8}},x.short(x.fallen)+' walked out and left '+x.short(m)+' in the ring.','walkout');
@@ -323,29 +326,29 @@
    if(soured(x,m)&&hash(x.key+'|blame-turn')<.3){line(x.short(m)+' is not finished.');genuineTurn(s,st,x,m,x.fallen);}
    if(!st.turn&&!walked){
     const answer=x.injured(x.fallen)?'I got hurt out there. You saw it.':x.saves(x.fallen)?'Who broke up the count when you needed saving?':'I took the fall. You can tell me what I did wrong in the back.';
-    line(x.short(x.fallen)+': “'+answer+'”');st.stage='reply';
+    cue(st,'answerBlame',[x.fallen,m],{speaker:x.fallen});line(x.short(x.fallen)+': “'+answer+'”');st.stage='reply';
    }else if(walked)st.publicLine=x.short(x.fallen)+' walked out after '+x.short(m)+' blamed them for the loss.';
   }else if(id==='challenge'){
-   line(x.c.aName+' take the microphone and demand a decision in another match against '+x.c.bName+'.');add('Team feud heat '+teamFeud(s,x,8)+'.',1);add(root.OfficeTagBookings.rematchRequest(s,x.c));
+   cue(st,'challenge',x.ours,{speaker:x.ours[0]});line(x.c.aName+' take the microphone and demand a decision in another match against '+x.c.bName+'.');add('Team feud heat '+teamFeud(s,x,8)+'.',1);add(root.OfficeTagBookings.rematchRequest(s,x.c));
   }else if(id==='beatdown'){
    const ok=hash(x.key+'|jump')<beatdownChance(s,x),them=x.theirs.map(f=>f.short).join(' and ');
    st.worked=ok;
-   line(both+' hit '+them+' from behind as they celebrate.');
+   cue(st,'beatdown',[...x.ours,...x.c.bMembers]);line(both+' hit '+them+' from behind as they celebrate.');
    if(ok){
-    line(them+' sell it all the way to the back. The booing goes on for a minute.');
+    cue(st,'workedExit',x.c.bMembers);line(them+' sell it all the way to the back. The booing goes on for a minute.');
     for(const w of [wa,wb])w.heat=clamp(w.heat+2);const h=teamFeud(s,x,12),dt=likesTrouble(x.p)?3:-3;x.p.trust=clamp(x.p.trust+dt);
     add('The attack got real heat: heat +2 each, team feud heat '+h+'.',1);
     add(dt>0?x.p.name+' loved it. Trust +3.':x.p.name+' does not want that on the show. Trust −3.',Math.sign(dt));
    }else{
-    line(them+' were not told. They turn round swinging, and suddenly it is not a show.');
+    cue(st,'fightback',[...x.c.bMembers,...x.ours]);line(them+' were not told. They turn round swinging, and suddenly it is not a show.');
     st.publicLine=x.c.aName+' jumped '+x.c.bName+' and the locker room had to separate them.';
-    line('It takes most of the locker room to pull them apart.');
+    cue(st,'security',[...x.ours,...x.c.bMembers]);line('It takes most of the locker room to pull them apart.');
     const h=teamFeud(s,x,25);x.p.trust=clamp(x.p.trust-6);G.S.cash-=200;for(const w of [wa,wb])w.morale=clamp(w.morale-3);
     for(const f of x.theirs)for(const w of [wa,wb])bond(w.id,f.id,-15,'grudge','Jumped after a tag match without warning.',src);
     add(them+' had not agreed to it. A real fight: £200 fine, '+x.p.name+' trust −6, morale −3 each. Team feud heat '+h+'.',-1);
    }
   }else{
-   line(both+' leave through the curtain together.');
+   cue(st,'endAngle',x.ours);line(both+' leave through the curtain together.');
   }
   if(st.stage==='done'&&!st.turn&&(['celebrate','credit','staredown'].includes(id)||(id==='beatdown'&&st.worked))){
    st.angle=id;st.stage='postAngle';
@@ -371,7 +374,7 @@
   const v=x.mate(turner),wt=G.W(turner),wv=G.W(v),src=x.c.id+':turn';
   st.stage='done';st.choice='turn';st.turn={by:turner,on:v,agreed:true};
   // The opening line may have left the turner down: they get up first.
-  st.log.push(x.fallen===turner?x.short(v)+' helps '+x.short(turner)+' up. '+x.short(turner)+' thanks them, then drops them with a shot to the back of the head.'
+  cue(st,'turn',[turner,v],{agreed:true});st.log.push(x.fallen===turner?x.short(v)+' helps '+x.short(turner)+' up. '+x.short(turner)+' thanks them, then drops them with a shot to the back of the head.'
    :x.short(turner)+' offers '+x.short(v)+' a hand up, then drops them with a shot to the back of the head.',
    'The crowd cannot believe it. '+x.short(turner)+' stands over '+x.short(v)+' and soaks up the booing.');
   wt.heat=clamp(wt.heat+6);wv.heat=clamp(wv.heat+4);wv.morale=clamp(wv.morale+2);
@@ -385,7 +388,8 @@
  function genuineTurn(s,st,x,turner,v){
   const wt=G.W(turner),wv=G.W(v),src=x.c.id+':betrayal';
   st.stage='done';st.choice=st.choice||'betrayal';st.turn={by:turner,on:v,agreed:false};
-  st.log.push(x.short(turner)+' attacks '+x.short(v)+'. This was not in anybody’s plan.','Security hit the ring. '+x.short(v)+' is helped out; '+x.short(turner)+' walks up the aisle alone.');
+  cue(st,'turn',[turner,v],{agreed:false});st.log.push(x.short(turner)+' attacks '+x.short(v)+'. This was not in anybody’s plan.','Security hit the ring. '+x.short(v)+' is helped out; '+x.short(turner)+' walks up the aisle alone.');
+  st.cues.push({index:st.log.length-1,id:'betrayalExit',actors:[turner,v]});
   bond(turner,v,-30,'betrayal','Turned on their partner after a loss. Nobody agreed to it.',src);
   partners(s,x,{trust:{[v]:-40}},x.short(turner)+' turned on '+x.short(v)+' for real.','betrayal');
   remember(v,'grievance',x.short(v)+' remembers '+x.short(turner)+' turning on them for real.',turner,-4,src);
@@ -401,7 +405,7 @@
  function view(s,cid){
   const st=state(s)?.[cid],x=ctx(s,cid);if(!st||!x)return null;
   return {stage:st.stage,title:st.stage==='choose'?'The bell has gone':'After the bell',ask:st.stage==='mic'?'What does '+x.short(st.talker)+' say for the team?':st.stage==='postAngle'?'The crowd has seen the angle. Does either partner want the microphone?':st.stage==='refusal'?'Both partners are looking to you. Who gets the next word?':st.stage==='reply'?'Your partner has answered. What do you do?':st.stage==='choose'?'The crowd is watching '+x.c.aName+'. What do they do now?':'',
-   log:st.log.slice(),cons:st.cons.slice(),options:options(s,st),turn:st.turn?{...st.turn}:null,split:!!st.split,choice:st.choice,
+   log:st.log.slice(),cues:(st.cues||[]).map(q=>({...q,actors:q.actors.slice()})),cons:st.cons.slice(),options:options(s,st),turn:st.turn?{...st.turn}:null,split:!!st.split,choice:st.choice,
    worked:st.worked,angle:st.angle||null,mic:st.mic?{...st.mic}:null,cast:{talker:st.talker||null,...(st.refusal?{refusal:{...st.refusal}}:{}),ours:x.ours.slice(),theirs:x.c.bMembers.slice(),scorer:x.scorer,fallen:x.fallen}};
  }
  root.OfficeTagAfter={state,begin,options,choose,view,waiting,ACTIONS,beatdownChance,walkChance,soured:(s,cid,id)=>{const x=ctx(s,cid);return !!x&&soured(x,id);}};
