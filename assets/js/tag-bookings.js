@@ -345,7 +345,7 @@
   const c=(s.tagBookings?.fixtures||[]).find(c=>c.id===id&&c.status==='signed');if(!c)return null;
   const members=c.aMembers.map(m=>G.W(m)).filter(Boolean),base=G.defaultPlan(members);
   return {fixture:c,members,base,freeLeash:base.leash==='free',winning:!!D.FINISHES[c.finish]?.win,
-   finishOptions:E.finishOptions(c.finish,members,c.bMembers.map(id=>C.worker(s,id)).filter(Boolean)),games:Object.keys(D.PLANS),layouts:Object.keys(E.LAYOUTS),styles:TAG_STYLES.slice(),identity:E.teamIdentity(members,team(s,c.a)?.tandems),calledOptions:E.calledOptions(members),current:c.plan||null,corners:cornerOptions(s,c),rival:rivalPlan(s,c),
+   finishOptions:E.finishOptions(c.finish,members,c.bMembers.map(id=>C.worker(s,id)).filter(Boolean)),games:Object.keys(D.PLANS),layouts:Object.keys(E.LAYOUTS),styles:TAG_STYLES.slice(),identity:E.teamIdentity(members,team(s,c.a)?.tandems),calledOptions:E.calledOptions(members,c.bMembers.map(id=>C.worker(s,id)).filter(Boolean)),current:c.plan||null,corners:cornerOptions(s,c),rival:rivalPlan(s,c),
    entrances:root.OfficeRoom?.daftFor?members.map(w=>({id:w.id,pitch:root.OfficeRoom.daftFor({seed:c.seed},w).pitch})):[]};
  }
  function objections(s,c,choice){
@@ -382,7 +382,7 @@
    entranceIdea:choice.entranceIdea===true&&P.entrances.length>0,
    turn:root.OfficeTagAfter&&c.aMembers.includes(choice.turn)?choice.turn:null};
   if(P.finishOptions.some(x=>x.id===choice.finishRoute))pick.finishRoute=choice.finishRoute;
-  const calls=E.cleanCalls(P.members,choice.calledSpots);
+  const calls=E.cleanCalls(P.members,choice.calledSpots,c.bMembers.map(id=>C.worker(s,id)).filter(Boolean));
   if(calls.some(Boolean))pick.calledSpots=calls;
   const against=objections(s,c,pick);
   if(against.length&&!insist)return {objections:against,plan:pick};

@@ -210,6 +210,17 @@ async function run(){
   }
   await page.setViewportSize({width:1440,height:900});
   await page.locator('.tag-planning-desk .desk-rail button').nth(2).click();
+  await page.locator('[data-tag-spot-toggle="1"]').click();
+  await page.locator('[data-tag-spot-kind="1"]').selectOption('reversal');
+  const reversalRows=page.locator('[data-tag-spot-group="1"]:visible [data-tag-spot]:visible');
+  assert.ok(await reversalRows.count()>1,'multiple legal named counter choices');
+  assert.ok((await reversalRows.evaluateAll(es=>es.map(e=>e.dataset.kind))).every(k=>k==='reversal'));
+  await page.locator('[data-tag-spot-search="1"]').fill('no-such-move-123');
+  assert.equal(await reversalRows.count(),0);
+  await page.locator('[data-tag-spot-search="1"]').fill('');
+  await page.locator('[data-tag-spot-kind="1"]').selectOption('all');
+  await page.locator('[data-tag-spot-toggle="1"]').click();
+  console.log('PASS tag called-spot finder: multiple counters, tactical search and phase-specific choices');
   const finishChoices=page.locator('input[name="finishRoute"]');
   assert.ok(await finishChoices.count()>2,'the planner offers alternative real finish moves');
   await page.locator('input[name="finishRoute"][value="finisher"]').check();

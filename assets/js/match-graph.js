@@ -1678,6 +1678,7 @@ const Graph=(function makeGraph(){
   const expected=M.sheet?.v>=4&&root.OfficeRoom?
    root.OfficeRoom.wants(M,counterSide,'top')?.[0]:null;
   if(expected?.[0]===rev)counterChance=Math.min(.48,counterChance*1.7);
+  if(pending.side==='f'&&M.tagCalledSpot===rev)counterChance=Math.min(.48,counterChance*1.7);
   const blockChance=A[blk]?Math.max(.055,Math.min(.13,.085+(defender.safe-attacker.safe)/550)):0;
   const roll=M.r();
   const counter=roll<counterChance&&A[rev]&&isValid(M,rev);
@@ -1743,6 +1744,7 @@ const Graph=(function makeGraph(){
   const tactic=activePromoTactic(M);
   if(tactic?.kind==='counter'&&tactic.nodes?.includes(rev)&&pending.side==='f')
    counterChance=Math.min(.4,counterChance*1.4);
+  if(pending.side==='f'&&M.tagCalledSpot===rev)counterChance=Math.min(.48,counterChance*1.7);
   const blockChance=A[blk]?Math.max(.05,Math.min(.14,.075+
    (defender.safe-attacker.safe)/550)):0;
   const roll=M.r();
@@ -1810,6 +1812,7 @@ const Graph=(function makeGraph(){
   const tactic=activePromoTactic(M);
   if(tactic?.kind==='counter'&&tactic.nodes?.includes(rev)&&pending.side==='f')
    counterChance=Math.min(.43,counterChance*1.5);
+  if(pending.side==='f'&&M.tagCalledSpot===rev)counterChance=Math.min(.48,counterChance*1.7);
   const blockChance=A[blk]?Math.max(.05,Math.min(.16,.095+(defender.safe-attacker.safe)/500)):0;
   const roll=M.r();
   const counter=roll<counterChance&&A[rev]&&isValid(M,rev);
@@ -1968,6 +1971,7 @@ const Graph=(function makeGraph(){
   const tactic=activePromoTactic(M);
   if(tactic?.kind==='counter'&&tactic.nodes?.includes(rev)&&pending.side==='f')
    counterChance=Math.min(.4,counterChance*1.5);
+  if(pending.side==='f'&&M.tagCalledSpot===rev)counterChance=Math.min(.48,counterChance*1.7);
   const blockChance=A[blk]?Math.max(.04,Math.min(.13,.07+(defender.safe-attacker.safe)/600)):0;
   const roll=M.r();
   const counter=roll<counterChance&&A[rev]&&isValid(M,rev);
@@ -2681,7 +2685,12 @@ const Graph=(function makeGraph(){
   if(agreed)selected.push([agreed[0],1]);
   // Tag-only call: offer the named legal worker's move to the normal pool.
   // The existing isValid and attempt/resolution gates still decide availability.
-  if(p.control==='w'&&M.tagCalledSpot&&A[M.tagCalledSpot])selected.push([M.tagCalledSpot,3]);
+  const tagCall=A[M.tagCalledSpot];
+  if(tagCall&&!tagCall.reverse&&p.control==='w')selected.push([M.tagCalledSpot,3]);
+  // A called counter is performed by the defending partner. Offer its
+  // opponent's real attack, not an invented reversal or a forced landing.
+  if(tagCall?.reverse&&p.control==='f'&&tagCall.counterOf&&A[tagCall.counterOf])
+   selected.push([tagCall.counterOf,3]);
   // v3.4: signature moves. A wrestler's trademark offence, wherever the position allows it.
   if(M.t/M.len>.1)for(const id of prof.signature||[])if(A[id])selected.push([id,.45]);
   // Offer a real in-ring hold as a paced breather when a trained long-
@@ -2740,6 +2749,7 @@ const Graph=(function makeGraph(){
     if(!q.reverse&&!q.blockOf&&!q.counterOf&&(['strike','running','power','suplex','ground','neck','chain','lucha','corner'].includes(q.family)||['clothesline','body_shot','stiff_forearm','snap_suplex','mat_takedown','dramatic_rally'].includes(id))&&(q.down==='d'||q.focus>0||q.crowd>0))n*=2.1;
     else if(['catch_breath','crowd_pose','taunt','circle'].includes(id))n*=.55;
    }
+   if(tagCall?.reverse&&p.control==='f'&&id===M.tagCalledSpot)n*=3;
    if(A[id].reverse){
     const defender=p.control==='f'?M.w:M.f;
     const difference=(defender.ring*.65+defender.psych*.35)-(liveSide.ring*.65+liveSide.psych*.35);

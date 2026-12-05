@@ -281,3 +281,12 @@
 #tv.tag-night-broadcast .tag-broadcast{width:100%;margin:0 auto;grid-template-rows:auto;align-content:start}
 #tv.tag-night-broadcast .tag-broadcast>.win{height:auto}
 #tv.tag-night .tv-foot{flex:none}
+
+/* Keep a large real move catalogue navigable without widening the desk. */
+.tag-planning-desk .tag-spot-tools{display:flex;flex-wrap:wrap;gap:6px;align-items:end;padding:6px 8px;background:var(--deep);color:var(--white)}
+.tag-planning-desk .tag-spot-tools label{display:grid;gap:3px;min-width:0;font-size:.85em}
+.tag-planning-desk .tag-spot-tools label:first-child{flex:1 1 160px}
+.tag-planning-desk .tag-spot-tools input,.tag-planning-desk .tag-spot-tools select{max-width:100%;min-width:0;font:inherit;padding:5px;background:var(--paper);color:var(--ink);border:1px solid var(--ink)}
+.tag-planning-desk .tag-spot-tools small{color:var(--cyan)}
+.tag-planning-desk .tag-spot-group{max-height:clamp(190px,42dvh,440px);overflow:auto;overscroll-behavior:contain}
+.tag-planning-desk .spot-choice-row[hidden]{display:none!important}
