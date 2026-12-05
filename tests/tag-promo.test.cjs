@@ -192,3 +192,38 @@ function talk(TP,st,pick=0){let n=0;while(st.stage!=='done'&&n++<12){const ch=TP
  assert.equal(bad.team.interjections[0].topic,'pace');
  assert.match(bad.log.at(-1).line,/waiting for a tag/);
 }
+
+ // A two-person interview preserves the answerer, gives the partner a real
+ // question, and never forces a private answer into a public argument.
+{
+ const {G,TP,c}=booked(43),[a,b]=c.aMembers;
+ G.S.tagCircuit.results.unshift({id:'prior-follow',a:c.a,player:true,events:[{id:'tag_refused',side:'w',from:a,to:b}]});
+ G.W(a).ego=40;G.W(b).ego=40;
+ const st=TP.begin(G.S,c.id,{format:'interview',answerer:a});
+ TP.choose(st,'answer-direct');
+ assert.equal(st.team.question.follow.partner,b);
+ assert.equal(st.log[2].side,'host');assert.equal(st.log[3].speaker,G.W(b).name);
+ assert.equal(TP.view(st).options[0].id,'follow-ack');
+ TP.choose(st,'follow-clarify');
+ const out=talk(TP,st);
+ assert.equal(out.team.interview.follow.answer,'follow-clarify');
+ assert.ok(out.dialogue.some(e=>e.speaker===G.W(b).name));
+ const privateSt=TP.begin(G.S,c.id,{format:'interview',answerer:b});
+ TP.choose(privateSt,'answer-private');
+ assert.equal(privateSt.team.question.follow,null);
+ assert.ok(!TP.view(privateSt).options.some(o=>o.id.startsWith('follow-')));
+}
+ // Known characters use distinct complete topical lines, not the same line
+ // with a different introduction.
+{
+ const {r,G,TP,c}=booked(43),[a,b]=c.aMembers;
+ const lines=[];
+ for(const speaker of [a,b]){
+  c.plan={speaker};for(const id of [a,b]){G.W(id).mic=65;G.W(id).ego=40;}
+  const st=TP.begin(G.S,c.id);st.round=3;
+  const at=st.log.length;r.OfficeMic.say(st,'w','Pace matters.','speech',0);st.log[at].semantic={claim:'pace'};
+  TP.interject(st,'wp','answer',at);
+  assert.equal(st.team.interjections[0].topic,'pace');lines.push(st.log.at(-1).line);
+ }
+ assert.notEqual(lines[0],lines[1]);
+}

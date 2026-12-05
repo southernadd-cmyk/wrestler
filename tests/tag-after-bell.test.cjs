@@ -212,8 +212,24 @@ const bondOf=(r,a,b)=>r.OfficeBonds.score(a,b);
  assert.equal(after.angle,'credit');assert.equal(after.mic.target,c.b);
  assert.equal(after.talker,saver);assert.equal(after.story.kind,'challenge');
  assert.match(after.story.text,/broke up a count/);
- assert.match(TA.view(G.S,c.id).log.join(' '),/I broke up the count/);
+ assert.match(TA.view(G.S,c.id).log.join(' '),/I broke up the count|I kept us in it/);
  assert.equal(bondOf(b.r,res.scorer,saver),bond);
  assert.equal(TA.choose(G.S,c.id,'micRematch'),false);
  assert.equal(TA.begin(G.S,c.id).stage,'done');
+}
+
+ // A witnessed save in a defeat is not described as a victory; title change
+ // commentary is an explicit earned option, with its own history entry.
+{
+ const b=booked(43,{finish:'win_clean'}),{G,TA,c}=b,res=play(b);
+ const speaker=c.aMembers[0];res.winner=c.b;res.loser=c.aMembers[1];res.condition[speaker].saves=1;
+ res.titleChanged=true;
+ TA.begin(G.S,c.id);assert.ok(TA.choose(G.S,c.id,'talk:'+speaker));
+ assert.ok(TA.view(G.S,c.id).options.some(o=>o.id==='micBelts'));
+ assert.ok(TA.choose(G.S,c.id,'micBelts'));
+ const after=G.S.history.find(h=>h.cid===c.id).after;
+ assert.equal(after.mic.id,'micBelts');
+ assert.match(after.mic.speech,/not enough to get the win|did not settle the match/);
+ assert.match(after.mic.text,/championship defeat/);
+ assert.ok(after.mic.voice);
 }

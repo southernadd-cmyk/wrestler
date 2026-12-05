@@ -136,8 +136,10 @@
   const opts=[{id:'micRespect',label:'Put the other team over',hint:'Give the opponents credit in front of the crowd.',tags:['Team rivalry cools']}];
   if(x.won)opts.push({id:'micGloat',label:'Rub in the win',hint:'Make the other team listen to the winners.',tags:['Team feud heat ▲']});
   if(x.lost)opts.push({id:'micConcede',label:'Own the loss',hint:'Take responsibility for the team.',tags:['Team morale ▲']});
-  if(x.lost&&(x.r.finish==='dq'||x.r.events?.some(e=>e.id==='illegal_interference'&&e.side==='f')))
+  if(x.lost&&(x.r.finish==='dq'||x.r.finish==='countout'||x.r.events?.some(e=>e.id==='illegal_interference'&&e.side==='f')))
    opts.push({id:'micDispute',label:'Dispute the finish',hint:'Challenge the fairness of the result, not the result itself.',tags:['Team feud heat ▲']});
+  if(x.r.titleChanged)opts.push({id:'micBelts',label:x.won?'Address the new championship':'Address losing the championship',hint:'Speak about the title change.',tags:[x.won?'Team morale ▲':'Team morale ▲']});
+  if(!x.won&&!x.lost)opts.push({id:'micUnresolved',label:'Address the no contest',hint:'Acknowledge that neither team won.',tags:['Team feud heat ▲']});
   opts.push({id:'micRematch',label:'Demand a rematch',hint:'Ask the promoter to find another date for these four.',tags:['Subject to availability']});
   for(const q of root.OfficeTagBookings.challengeTargets?.(s,x.c)||[])
    opts.push({id:q.id,label:q.label,hint:q.hint,tags:['Subject to availability']});
@@ -146,8 +148,15 @@
  }
  function postMatchMic(s,st,x,id){
   const name=x.short(st.talker),team=x.c.aName,rival=x.c.bName,partner=x.short(x.mate(st.talker));
-  const worker=G.W(st.talker),bold=['aggressive','showman'].includes(worker?.personality),saved=x.saves(st.talker)>0;
-  const role=x.scorer===st.talker?'I got the fall, but '+partner+' made it possible.':saved?'I broke up the count. '+partner+' did the rest.':x.fallen===st.talker?'I was the one who took the fall.':'I was out there with '+partner+'.';
+  const worker=G.W(st.talker),voice=root.OfficeRoom?.VOICE?.[st.talker]||({aggressive:'gruff',showman:'grand',cold:'precise',loyal:'earnest'})[worker?.personality]||'stoic',bold=['gruff','grand','slippery','sermon'].includes(voice),saved=x.saves(st.talker)>0;
+  const pick=(xs,key)=>xs[Math.floor(hash(x.key+'|'+st.talker+'|'+id+'|'+key)*xs.length)];
+  const role=x.scorer===st.talker?pick(x.r.finish==='pinfall'?['I got the pin. '+partner+' helped get us there.','The last count was mine, but this was a tag match.']:x.r.finish==='submission'?['I got the submission. '+partner+' did their share.','That tap ended the match. It took both of us to get there.']:['The decision went our way. '+partner+' was part of it.','We got the result together.'],'score'):
+   saved?pick(x.won?['I broke up the count. '+partner+' did the rest.','I kept us in it when the count was coming. '+partner+' brought it home.']:['I broke up a count, but it was not enough to get the win.','I got there in time once. That did not settle the match.'],'save'):
+   x.fallen===st.talker?pick(['I was the one who took the fall.','I was legal when it ended. That is on the record.'],'fall'):
+   pick(['I was out there with '+partner+'.','There were two of us working that match.'],'partner');
+  const close={
+   gruff:['No more talk than that.','There it is.'],stoic:['That is all I have to say.','We can leave it there.'],precise:['That is the distinction I wanted to make.','That is the result as I see it.'],eager:['That is what this means to me!','I wanted to say that while we are still here.'],earnest:['I mean that.','It matters to me that people know that.'],grand:['Let the record show it.','There is your headline for the evening.'],sermon:['Remember what happened here.','That is the lesson of this evening.'],slippery:['Make of it what you like.','I think that is fair enough.']
+  };
   if(id==='micWalk'){
    st.log.push(name+' hands the microphone back.');if(!st.angle)st.choice='none';
   }else{
@@ -157,13 +166,16 @@
     micGloat:[bold?'Take a good look before you leave. These are the hands the referee raised.':'We did our job. That is what a winning team looks like.',name+' rubbed in '+team+'’s win over '+rival+'.','dispute'],
     micConcede:[bold?'We got beat. Next time they won’t get away with it.':'We came up short. Nobody is leaving here carrying that alone.',name+' took responsibility for '+team+'’s loss to '+rival+'.','respect'],
     micDispute:[bold?'You call that a fair finish? Not a chance.':'We accept the record, but that finish deserves another look.',name+' disputed the finish against '+rival+'.','dispute'],
-    micRematch:[bold?'Same four. Get back in here and prove it.':'Same four, one more time. Find us another date.',name+' challenged '+rival+' to another tag match.','challenge']
+    micRematch:[pick(bold?['Same four. Get back in here and prove it.','Put those four names on another bill. This is not finished.']:['Same four, one more time. Find us another date.','We have more to settle with '+rival+'. Give us another date.'],'rematch'),name+' challenged '+rival+' to another tag match.','challenge'],
+    micBelts:[x.won?(bold?'Look at those belts. Two names, two champions.':'Those championships belong to both of us. We have a responsibility to defend them.'):(bold?'Those belts are gone. The team is still standing.':'Losing the titles hurts, but we have to work out the next step together.'),name+' addressed '+team+'’s '+(x.won?'championship victory':'championship defeat')+'.','respect'],
+    micUnresolved:[bold?'Nobody gets to call themselves the winners tonight.':'There was no decision. We still have something to settle.',name+' addressed the unresolved match with '+rival+'.','dispute']
    };
    const [said,publicLine,kind]=target?[target.speech,name+' '+target.report+'.','challenge']:lines[id];
-   st.log.push(name+': “'+role+' '+said+'”');st.mic={id,talker:st.talker,text:publicLine,kind,...(target?{target:target.target}:{...(id==='micRematch'?{target:x.c.b}:{})})};
+   const speech=role+' '+said+' '+pick(close[voice]||close.stoic,'voice');
+   st.log.push(name+': “'+speech+'”');st.mic={id,talker:st.talker,text:publicLine,kind,speech,voice,...(target?{target:target.target}:{...(id==='micRematch'?{target:x.c.b}:{})})};
    if(!st.angle)st.choice=id;
-   if(id==='micRespect'||id==='micGloat'||id==='micDispute')st.cons.push({text:'Team feud heat '+teamFeud(s,x,id==='micRespect'?-4:8)+'.',tone:0});
-   if(id==='micConcede'){for(const w of x.w)w.morale=clamp(w.morale+2);st.cons.push({text:'Both partners gained 2 morale.',tone:1});}
+   if(id==='micRespect'||id==='micGloat'||id==='micDispute'||id==='micUnresolved')st.cons.push({text:'Team feud heat '+teamFeud(s,x,id==='micRespect'?-4:8)+'.',tone:0});
+   if(id==='micConcede'||id==='micBelts'){for(const w of x.w)w.morale=clamp(w.morale+2);st.cons.push({text:'Both partners gained 2 morale.',tone:1});}
    if(id==='micRematch'){teamFeud(s,x,8);st.cons.push({text:root.OfficeTagBookings.rematchRequest(s,x.c),tone:0});}
    if(target){if(target.target!==x.c.a)teamFeud(s,x,8,target.target);st.cons.push({text:root.OfficeTagBookings.challengeRequest(s,x.c,target.id),tone:0});}
   }
