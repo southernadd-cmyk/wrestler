@@ -439,7 +439,7 @@
   $('tag-phase').textContent=s.settled?'Full time':T.M.decision?'Decision':root.OfficeMatch.phaseName(T.M);
   $('tag-pause').disabled=s.settled;$('tag-pause').textContent=s.paused?'Resume':'Pause';$('tag-pause').setAttribute('aria-pressed',String(s.paused));
   $('tag-end').disabled=s.settled||!!T.M.decision;
-  $('tag-now').disabled=s.settled||T.done||!!T.M.decision||!!T.requests.w||T.approach?.side==='w'||!E.canApproach(T,'w');
+  $('tag-now').disabled=s.settled||T.done||!!T.M.decision||!!T.requests.w||T.approach?.side==='w'||T.M.stage!=='live';
   if(!T.requests.w&&T.approach?.side!=='w')$('tag-request').textContent='';
   for(const b of document.querySelectorAll('[data-tag-call]'))b.disabled=s.settled||!root.OfficeMatch.canCall(T.M,b.dataset.tagCall)||T.done;
   $('tag-roster').innerHTML=['w','f'].map(side=>'<section><h3>'+esc(T.sides[side].name)+'</h3>'+T.sides[side].members.map(id=>{const p=T.people[id],active=T.legal[side]===id;return '<div class="tag-worker '+(active?'legal':'')+'">'+root.OfficePortraits.avatar({key:'wrestler:'+id,type:'wrestler',name:p.worker.name},null,'portrait')+'<div><b>'+esc(p.worker.short)+'</b><small>'+(active?'Legal':'On apron')+(p.injury?' · Injured':'')+' · Stamina '+Math.round(p.stamina)+'</small><meter min="0" max="100" value="'+p.stamina+'" aria-label="'+esc(p.worker.name)+' stamina"></meter></div></div>';}).join('')+'</section>').join('');
