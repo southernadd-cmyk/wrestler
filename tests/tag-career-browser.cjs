@@ -649,6 +649,100 @@ async function run(){
   },{first:id,second:next.id});
   assert.equal(later.week,next.week+1);assert.deepEqual(later.history,[1,1]);assert.equal(later.active,null);
   console.log('PASS multi-week tag career: follow-up title match, belt rules, team record, single settlement, after-bell, two saved results and next weekly round '+JSON.stringify({firstWeek:c.week,titleWeek:next.week,laterWeek:later.week,winner:second.r.winner,holder:second.holder}));
+
+  // The same career now plays a genuine singles booking. No synthetic match
+  // result and no forced booking: the ordinary offer/candidate rules choose it.
+  const single=await page.evaluate(()=>{
+   const G=window.OfficeGame,s=G.S;
+   const choose=()=>s.offers.filter(o=>!G.isTagOffer(o)&&!o.programme&&o.eventAbs===G.abs()).flatMap(o=>G.offerCandidates(o).map(w=>({o,w}))).find(({o,w})=>!G.bookingConflict(w.id,o.rid,o.eventAbs));
+   let picked=choose();
+   for(let i=0;i<8&&!picked;i++){G.makeOffers();picked=choose();}
+   if(!picked){const w=s.free.find(w=>!w.injury&&w.id==='rex')||s.free.find(w=>!w.injury);if(w){const err=G.sign(w.id);if(err)throw Error(err);}}
+   for(let i=0;i<8&&!picked;i++){picked=choose();if(!picked)G.makeOffers();}
+   if(!picked)throw Error('No available singles offer in mixed career');
+   const err=G.book(picked.o.id,picked.w.id);if(err)throw Error(err);
+   const c=s.card.find(c=>c.wid===picked.w.id&&c.rid===picked.o.rid);
+   G.save();window.OfficeUI.go('desk');return {id:c.id,wid:c.wid,rid:c.rid,finish:c.finish,week:G.abs()};
+  });
+  await page.locator('#continue').click();
+  await page.locator('#tv .match-desk-sheet').waitFor();
+  assert.equal(await page.locator('#tv .structure-option').count(),5,'singles planner has five structures');
+  await page.locator('#tv [data-structure="kings_road"]').click();
+  await page.waitForFunction(()=>window.OfficeUI.night.plan.room?.structurePlanning===true);
+  await page.locator('#tv [data-room="plan_technical"]').click();
+  await page.locator('#tv [data-room="board_ok"]').click();
+  for(let i=0;i<14;i++){
+   const step=await page.evaluate(()=>{const r=window.OfficeUI.night.plan.room,v=window.OfficeRoom.view(r);return {stage:r.stage,situation:v.situation,ids:v.options.map(o=>o.id)};});
+   if(step.stage==='review')break;
+   assert.equal(step.stage,'scene');
+   const choice=step.situation==='structure_huddle'?'open':step.ids.includes('replace')?'replace':step.ids.includes('open')?'open':step.ids[0];
+   await page.locator('#tv [data-room="'+choice+'"]').click();
+  }
+  await page.locator('#tv [data-room="review_ok"]').click();
+  await page.locator('#tv [data-room="talk_none"]').click();
+  for(let i=0;i<25;i++){
+   if(await page.locator('#officeBetaFrame').count())break;
+   await page.locator('#tv [data-tv="bell"]:visible, #tv [data-tv="promos"]:visible, #tv [data-tv="signing"]:visible, #tv [data-segment="duel"]:visible, #tv [data-mouth]:visible, #tv [data-mic]:visible, #tv [data-contract]:visible').first().click();
+  }
+  const singles=page.frameLocator('#officeBetaFrame'),singlesRing=singles.frameLocator('#feed');
+  await singles.locator('#layoutTrack .ps-beat').first().waitFor();
+  assert.equal(await singles.locator('#callDock .tag-auto').count(),0,'singles has no auto-tag control');
+  assert.equal(await singles.locator('#callDock .tag-call').count(),0,'singles has no tag call');
+  if(await singlesRing.locator('#betaAudioSilent').isVisible())await singlesRing.locator('#betaAudioSilent').click();
+  await singlesRing.locator('#betaSkipEntrance').waitFor({state:'visible'});
+  await singlesRing.locator('#betaSkipEntrance').click();
+  await singles.locator('[data-speed="4"]').click();
+  await page.waitForFunction(()=>window.OfficeUI.night?.M?.t>0);
+  await singles.locator('#pause').click();
+  await singles.getByRole('button',{name:'Resume',exact:true}).waitFor();
+  const checkpointSingle=()=>page.evaluate(()=>{const m=window.OfficeUI.night.M;return {t:m.t,rng:m.r.getState()>>>0,log:m.log.length,finish:m.o.finish};});
+  const singleSaved=await checkpointSingle();
+  assert.equal(singleSaved.finish,single.finish);
+  await page.reload({waitUntil:'domcontentloaded'});
+  await page.locator('[data-title="load"]').click();
+  await singles.locator('#layoutTrack .ps-beat').first().waitFor();
+  if(await singlesRing.locator('#betaAudioSilent').isVisible())await singlesRing.locator('#betaAudioSilent').click();
+  await singles.getByRole('button',{name:'Resume',exact:true}).waitFor();
+  assert.deepEqual(await checkpointSingle(),singleSaved,'singles checkpoint survives reload after tag career');
+  let singleSettled=false;
+  const singleDeadline=Date.now()+120000;
+  while(Date.now()<singleDeadline){
+   if(await singles.locator('#betaError').isVisible())throw Error(await singles.locator('#betaErrorText').innerText());
+   if(await singles.locator('#continueAfter').isVisible()&&await singles.locator('#continueAfter').isEnabled()){singleSettled=true;break;}
+   if(await singlesRing.locator('#betaAudioSilent').isVisible())await singlesRing.locator('#betaAudioSilent').click();
+   else {
+    const pick=singles.locator('#liveOptions button:visible').first();
+    if(await pick.isVisible()&&await pick.isEnabled())await pick.click();
+    else if(await singles.locator('#seek').isVisible()&&await singles.locator('#seek').isEnabled())await singles.locator('#seek').click();
+   }
+   await page.waitForTimeout(500);
+  }
+  assert.ok(singleSettled,'singles match settled through BETA-VISION');
+  assert.equal(await singles.locator('[data-tag-report-worker]').count(),0,'singles retains two-wrestler condition report');
+  assert.equal(await singles.locator('[data-tag-stat]').count(),0);
+  assert.ok(await singles.locator('#bv-panel-overview').getByText('Wrestler condition',{exact:true}).isVisible());
+  await singles.locator('[data-report-tab="performance"]').click();
+  assert.ok(await singles.locator('#bv-panel-performance').getByText('How the match went',{exact:true}).isVisible());
+  await singles.locator('[data-report-tab="layout"]').click();
+  assert.ok(await singles.locator('#bv-panel-layout').isVisible());
+  await singles.locator('[data-report-tab="commentary"]').click();
+  assert.ok(await singles.locator('#bv-panel-commentary .fulllog li').count()>0);
+  await singles.locator('#continueAfter').click();
+  for(let i=0;i<12;i++){
+   if(await singles.locator('#careerAdvance').isVisible())break;
+   const choice=singles.locator('#afterOptions button:visible').first();
+   await choice.click();
+   await page.waitForTimeout(350);
+  }
+  await singles.locator('#careerAdvance').click({timeout:90000});
+  await page.locator('#officeBetaFrame').waitFor({state:'detached'});
+  const mixed=await page.evaluate(({single,first,second})=>{
+   const G=window.OfficeGame,s=G.S;return {singles:s.history.filter(h=>h.cid===single),tags:[first,second].map(cid=>s.history.filter(h=>h.cid===cid).length),active:s.tagBookings.active,week:G.abs(),tagResults:s.tagCircuit.results.filter(x=>x.player&&x.id===single).length};
+  },{single:single.id,first:id,second:next.id});
+  assert.equal(mixed.singles.length,1);assert.notEqual(mixed.singles[0].format,'tag');assert.equal(mixed.tagResults,0);
+  assert.deepEqual(mixed.tags,[1,1]);assert.equal(mixed.active,null);
+  assert.equal(mixed.week,single.week+1,'singles match night advances the career exactly once');
+  console.log('PASS mixed-career singles: real booking, planner, BETA-VISION, reload, report tabs, after-bell and once-only settlement with both tag results retained');
   assert.deepEqual(errors,[],'no uncaught page errors');
  }finally{await browser.close();}
 }
