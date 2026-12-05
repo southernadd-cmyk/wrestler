@@ -258,6 +258,29 @@ function run(r,T,resume=false){
  assert.equal(JSON.stringify(T),state,'report is read-only');
  console.log('PASS witnessed tag construction, wrong performer and blocked action exclusion, bounded receipt credit');
 }
+// TP6: commentary is grounded in the right partner and actual receipts.
+{
+ const r=boot(),E=r.OfficeTagMatch,o=fixture(r,3);
+ o.teams[0].broadcastContext={matches:7,wins:4,reunited:false};
+ const T=E.create(o),[a,b]=T.sides.w.members,[x]=T.sides.f.members;
+ const short=id=>T.people[id].worker.short;
+ const enter=E.tagColour(T,'entrance',[{tagEntranceSide:'w'}],[]);
+ assert.equal(enter.length,1);assert.match(enter[0].text,/7/);assert.match(enter[0].text,/4/);
+ const e={seq:1,id:'tag_cutoff',side:'w',from:a,to:b,by:x};
+ T.events=[e];const first=E.tagColour(T,'tag_cutoff',[],[e]);
+ assert.equal(first.length,1);assert.match(first[0].textureId,/cutoff/);
+ const repeat={...e,seq:2};T.events.push(repeat);
+ const second=E.tagColour(T,'tag_cutoff',[],[repeat]);
+ assert.notEqual(second[0].text,first[0].text);assert.ok(second[0].text.includes(short(a)));
+ const contact={seq:3,id:'tag_contact',side:'w',from:a,to:b,hot:true,escapedIsolation:{cutoffs:2}};
+ const hot=E.tagColour(T,'tag_contact',[],[contact]);assert.equal(hot[0].textureId,'tag-context-hot-after-cutoff');
+ const before=JSON.stringify(T),state=T.M.r.getState();
+ assert.deepEqual(json(E.tagColour(T,'tag_contact',[],[contact])),json(hot));
+ assert.equal(JSON.stringify(T),before);assert.deepEqual(T.M.r.getState(),state);
+ assert.deepEqual(json(E.tagColour(T,'tag_contact',[],[contact])),json(E.tagColour(E.restore(json(T)),'tag_contact',[],[contact])));
+ assert.equal(E.tagColour(T,'wrestling',[],[]).length,0);
+ console.log('PASS contextual tag commentary, record snapshot, repeated cutoff, hot tag, restore and RNG isolation');
+}
 let isolated=0,cutoffs=0,hotTags=0,rallies=0,rallyHits=0;
 for(const seed of [3,11,36,901,7712,9301]){
  const r=boot(),a=run(r,r.OfficeTagMatch.create(fixture(r,seed))),b=run(r,r.OfficeTagMatch.create(fixture(r,seed)),true);
