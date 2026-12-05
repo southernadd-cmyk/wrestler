@@ -68,10 +68,53 @@ function run(r,T,resume=false){
  assert.equal(new Set(Object.keys(T.people)).size,4);
  console.log('PASS four persistent identities, blocked tags, witnessed corner contact and individual damage/injury');
 }
+// TP1: an attempted escape is intercepted before contact, with the exact
+// same legal participants on either side. A request survives the cutoff.
+{
+ const r=boot(),E=r.OfficeTagMatch;
+ let exercised=false;
+ const clear=(T,side)=>{T.M.story.position='standing';T.M.story.down=null;T.M.story.control=side;
+  for(const k of ['pendingAerial','pendingGrapple','pendingStrike','pendingContact'])T.M.graph[k]=null;
+  r.OfficeMatch.GRAPH.resetPhysical(T.M);};
+ for(let seed=1;seed<=48&&!exercised;seed++){
+  const T=E.create(fixture(r,seed));E.next(T);T.auto={w:false,f:false};T.M.queue=[];
+  const old=T.legal.w,foe=T.legal.f,mate=E.partner(T,'w').worker.id;
+  clear(T,'w');Object.assign(T.isolation.w,{active:true,pressure:80,seconds:70,beats:5});
+  assert.ok(E.requestTag(T,'w'));assert.equal(E.next(T).kind,'tag_approach');
+  const restored=E.restore(json(T)),before=json(T.legal),result=E.next(T),again=E.next(restored);
+  assert.deepEqual(json(result),json(again),'cutoff decision survives checkpoint restore');
+  if(result.kind!=='tag_cutoff')continue;
+  exercised=true;assert.deepEqual(json(T.legal),before);
+  const e=result.events[0];assert.equal(e.from,old);assert.equal(e.to,mate);assert.equal(e.by,foe);
+  assert.equal(T.approach,null);assert.equal(T.requests.w.from,old);
+  assert.equal(T.requests.w.cutoffs,1);assert.equal(T.isolation.w.cutoffs,1);
+  assert.equal(E.legal(T,'w').location,'ring');assert.equal(E.partner(T,'w').location,'apron');
+  assert.equal(T.M.story.control,'f');assert.ok(T.requests.w.retryAt>T.M.t);
+  // Rotate the attacking team while its opponent remains isolated.
+  const victimPressure=T.isolation.w.pressure;assert.ok(E.requestTag(T,'f'));clear(T,'f');
+  assert.equal(E.next(T).kind,'tag_approach');const change=E.next(T);
+  assert.ok(change.events.some(q=>q.id==='tag_contact'&&q.maintainedIsolation===old));
+  assert.equal(T.isolation.w.worker,old);assert.equal(T.isolation.w.pressure,victimPressure);
+  assert.equal(T.M.story.control,'f');
+  // Bound repeated denials: after two interceptions a physically legal
+  // approach cannot be intercepted again on this request.
+  clear(T,'w');T.requests.w.cutoffs=2;T.requests.w.retryAt=T.M.t;
+  assert.equal(E.next(T).kind,'tag_approach');
+  const escape=E.next(T),tag=escape.events.find(q=>q.id==='tag_contact');
+  assert.ok(tag&&tag.escapedIsolation);assert.equal(T.legal.w,mate);
+  assert.equal(T.isolation.w.worker,mate);assert.equal(T.isolation.w.pressure,0);
+  assert.equal(T.requests.w,null);
+ }
+ assert.ok(exercised,'at least one deterministic interception exercised');
+ console.log('PASS persistent isolation, intercepted legal route, pressure across rotation, bounded retries and identity-safe escape');
+}
+let isolated=0,cutoffs=0;
 for(const seed of [3,11,36,901,7712,9301]){
  const r=boot(),a=run(r,r.OfficeTagMatch.create(fixture(r,seed))),b=run(r,r.OfficeTagMatch.create(fixture(r,seed)),true);
  assert.deepEqual(json(a.final),json(b.final),'save/resume agrees at seed '+seed);
  assert.equal(a.events.filter(e=>e.id==='tag_contact').length>0,true);
+ isolated+=a.events.filter(e=>e.id==='tag_isolation').length;cutoffs+=a.events.filter(e=>e.id==='tag_cutoff').length;
+ for(const e of a.events.filter(e=>e.id==='tag_cutoff')){assert.equal(e.participants[e.side],e.from);assert.equal(e.participants[e.side==='w'?'f':'w'],e.by);assert.notEqual(e.from,e.to);}
  for(const e of a.events.filter(e=>e.graph)){
   assert.equal(new Set(Object.values(e.participants)).size,2);
   assert.ok(a.sides.w.members.includes(e.participants.w));assert.ok(a.sides.f.members.includes(e.participants.f));
@@ -82,7 +125,8 @@ for(const seed of [3,11,36,901,7712,9301]){
  }
  assert.ok(Object.values(a.final.legalAtBell).includes(a.final.scorer),'only a legal wrestler can score');
 }
-console.log('PASS six full bouts: seeded save/resume, legal action provenance, four condition histories and legal finishes');
+assert.ok(isolated>0,'real match action generates isolation without a prepared state');
+console.log('PASS six full bouts: seeded save/resume, legal action provenance, four condition histories and legal finishes; '+isolated+' isolation sequences and '+cutoffs+' cutoffs');
 {
  const r=boot(),G=r.OfficeGame,B=r.OfficeTagBookings,s=G.S;
  assert.equal(G.sign('kit'),null);assert.equal(G.sign('sol'),null);
