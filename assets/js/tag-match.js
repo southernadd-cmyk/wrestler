@@ -34,14 +34,65 @@
  const chemEdge=(T,side,per)=>((T.chem?.[side]??50)-50)/per;
  function cheer(T,n){const M=T.M;M.crowd=clamp((M.crowd||0)+n);M.crowdPeak=Math.max(M.crowdPeak||0,M.crowd);}
  function warn(p){p.warnings=(p.warnings||0)+1;}
- // Authored two-person moves by the pair's style. Only words: the effect is the same
- // bounded stamina and damage for each, applied to the wrestler actually hit.
+ // The eight authored combinations share their existing animation IDs, but
+ // have distinct tactical payoffs. A team learns them from witnessed bouts.
  const TANDEM={
   Technical:['a perfectly timed double suplex','a double hip toss that lands in unison'],
   Brawl:['a double clothesline that turns the opponent inside out','stereo forearms that drop the opponent in the corner'],
   Spectacle:['a double dropkick','a springboard-assisted cutter'],
   Story:['a double shoulder block','a double-team neckbreaker']
  };
+
+ const TACTICS={
+  'Technical|Technical':{name:'Mat specialists',rhythm:'quick',focus:'Technical',pressure:1,tandem:.04,cutoff:.02},
+  'Brawl|Brawl':{name:'Power tandem',rhythm:'normal',focus:'Brawl',pressure:1.5,tandem:.05,cutoff:.04},
+  'Spectacle|Spectacle':{name:'High-tempo flyers',rhythm:'quick',focus:'Spectacle',pressure:0,tandem:.07,cutoff:0},
+  'Story|Story':{name:'Ring generals',rhythm:'long',focus:'Story',pressure:1,tandem:.04,cutoff:.04},
+  'Brawl|Technical':{name:'Catch and strike',rhythm:'quick',focus:'Technical',pressure:1.5,tandem:.04,cutoff:.03},
+  'Spectacle|Technical':{name:'Technical pace',rhythm:'quick',focus:'Spectacle',pressure:.5,tandem:.05,cutoff:0},
+  'Story|Technical':{name:'Calculated control',rhythm:'normal',focus:'Technical',pressure:1.5,tandem:.03,cutoff:.04},
+  'Brawl|Spectacle':{name:'Power and pace',rhythm:'quick',focus:'Brawl',pressure:.5,tandem:.05,cutoff:.01},
+  'Brawl|Story':{name:'Corner enforcers',rhythm:'normal',focus:'Brawl',pressure:2,tandem:.03,cutoff:.05},
+  'Spectacle|Story':{name:'Crowd-builders',rhythm:'normal',focus:'Spectacle',pressure:0,tandem:.06,cutoff:0}
+ };
+ const TANDEM_EFFECT={Technical:{stamina:4,damage:2,crowd:2,cost:2},Brawl:{stamina:8,damage:1,crowd:3,cost:2},
+  Spectacle:{stamina:5,damage:1,crowd:5,cost:3},Story:{stamina:6,damage:1,crowd:3,cost:2}};
+ function tandemOptions(members){
+  const styles=new Set(['Story',...members.map(w=>w.style)]);
+  return Object.entries(TANDEM).filter(([style])=>styles.has(style)).flatMap(([style,moves])=>moves.map((move,i)=>{
+   const effect=TANDEM_EFFECT[style];
+   return {key:'team:'+style+':'+i,actor:null,style,move,label:'Both · '+move.replace(/^a /,''),effect:{...effect},
+    detail:'On a legal tag · opponent stamina −'+effect.stamina+' · damage +'+effect.damage+' · referee warning possible'};
+  }));
+ }
+ // A stable description of BOTH partners, independent of starter order.
+ // Familiarity comes only from completed matches, not assigned at formation.
+ function teamIdentity(members,learned=null){
+  const styles=members.map(w=>TANDEM[w.style]?w.style:'Story').sort().join('|');
+  const tactic=TACTICS[styles]||TACTICS['Story|Story'],options=tandemOptions(members);
+  const signature=options.find(x=>x.key===learned?.signature)||null;
+  return {...tactic,signature:signature?{key:signature.key,move:signature.move,bouts:Math.max(0,Number(learned?.moves?.[signature.key])||0)}:null};
+ }
+ function tandemLegal(T,side,option,p,q,opp){
+  const effect=option.effect;
+  if(p.stamina<15+effect.cost||q.stamina<25+effect.cost)return false;
+  const a=Graph.fighter(p.worker),b=Graph.fighter(q.worker),d=Graph.fighter(opp.worker);
+  if(option.style==='Spectacle'&&(b.kg>=110||option.move.includes('dropkick')&&a.kg>=110))return false;
+  if(option.move.includes('suplex')&&d.kg>a.kg+b.kg+10)return false;
+  return true;
+ }
+ function selectTandem(T,side,p,q,opp,call){
+  const all=tandemOptions([p.worker,q.worker]).filter(x=>tandemLegal(T,side,x,p,q,opp));
+  const requested=call&&all.find(x=>x.key===call.key);if(requested)return requested;
+  // A called but impossible combination remains undelivered, not a
+  // substituted move credited to the original call.
+  const identity=T.tactics?.[side],signature=identity?.signature?.key;
+  const recent=T.events.filter(e=>e.id==='double_team'&&e.side===side).slice(-2);
+  const choices=all.map(x=>[x,(x.style===(identity?.focus||q.worker.style)?3:1)*(x.key===signature?3:1)*(recent.some(e=>e.move===x.move)?.25:1)]);
+  let r=roll(T,'move:'+side)*choices.reduce((n,x)=>n+x[1],0);
+  for(const [x,w] of choices){r-=w;if(r<0)return x;}
+  return choices.at(-1)?.[0]||null;
+ }
 
  // Three independent calls, each with a broad timing window. The move must
  // actually be witnessed with the named wrestler legal; missing calls are OK.
@@ -52,9 +103,7 @@
   const solo=members.flatMap(w=>[...new Set([...SOLO_COMMON,...(SOLO_STYLE[w.style]||SOLO_STYLE.Story)])].filter(id=>Graph.A[id]?.name&&!Graph.A[id].reverse&&!Graph.A[id].counterOf&&!Graph.A[id].blockOf).map(id=>{
    const n=Graph.A[id];return {key:'solo:'+w.id+':'+id,actor:w.id,move:id,label:w.short+' · '+n.name,detail:[n.part?'Target: '+n.part:null,'Stamina '+Graph.costOf(id),'Crowd '+(n.crowd||0),n.risk?'High risk':null].filter(Boolean).join(' · ')};
   }));
-  const styles=new Set(['Story',...members.map(w=>w.style)]);
-  const tandem=Object.entries(TANDEM).filter(([style])=>styles.has(style)).flatMap(([style,moves])=>moves.map((move,i)=>({key:'team:'+style+':'+i,actor:null,move,label:'Both · '+move.replace(/^a /,''),detail:'On a legal tag · both spend 2 stamina · referee warning possible'})));
-  return [...solo,...tandem];
+  return [...solo,...tandemOptions(members)];
  }
  function cleanCalls(members,calls){
   const allowed=new Map(calledOptions(members).map(x=>[x.key,x]));
@@ -87,7 +136,8 @@
    const target=T.people[T.legal.f];target.stamina=clamp(target.stamina-o.promo.opponentHurt);
   }
   // The team plan: tag rhythm and who finishes. An overruled partner works resentful.
-  T.style={w:o.tagPlan?.tags||'normal',f:o.rivalPlan?.tags||'normal'};T.finisher=o.tagPlan?.finisher||null;
+  T.tactics={w:a.identity?teamIdentity(a.members,a.learned):null,f:b.identity?teamIdentity(b.members,b.learned):null};
+  T.style={w:o.tagPlan?.tags||T.tactics.w?.rhythm||'normal',f:o.rivalPlan?.tags||T.tactics.f?.rhythm||'normal'};T.finisher=o.tagPlan?.finisher||null;
   if(o.tagPlan?.calledSpots?.some(Boolean)){
    const options=calledOptions(a.members),calls=cleanCalls(a.members,o.tagPlan.calledSpots);
    if(calls.some(Boolean))T.calledSpots=calls.flatMap((key,slot)=>key?[{slot,...options.find(x=>x.key===key),delivered:null}]:[]);
@@ -182,7 +232,7 @@
     // Sustained physical control matters. A landed offensive beat adds weight,
     // but an isolated wrestler must spend real time under pressure first.
     p.pressure=clamp(p.pressure+Math.min(dt,20)*.65+Math.min(2,offence.length)*9+
-     (T.style?.[attack]==='quick'?2:0));
+     (T.style?.[attack]==='quick'?2:0)+(T.tactics?.[attack]?.pressure||0));
    }else{
     p.pressure=clamp(p.pressure-Math.min(dt,20)*(M.story.control===side?1.25:.6));
     if(!p.active&&p.pressure===0){p.seconds=0;p.beats=0;}
@@ -205,7 +255,7 @@
   const M=T.M,side=a.side,p=isolation(T,side),victim=legal(T,side),attack=other(side),opp=legal(T,attack),req=T.requests[side];
   if(!p.active||p.pressure<35||!req||a.from!==victim.worker.id||M.t>=M.len-75||
      (req.cutoffs||0)>=2||opp.injury||opp.stamina<18)return null;
-  const chance=clamp(.18+p.pressure/180+(opp.worker.psych-victim.worker.psych)/300+chemEdge(T,attack,500),.18,.70);
+  const chance=clamp(.18+p.pressure/180+(opp.worker.psych-victim.worker.psych)/300+chemEdge(T,attack,500)+(T.tactics?.[attack]?.cutoff||0),.18,.70);
   if(roll(T,'intercept:'+side+':'+p.attempts)>=chance)return null;
   rest(T,5);M.t+=5;victim.location='ring';victim.stamina=clamp(victim.stamina-2);opp.stamina=clamp(opp.stamina-1);
   M[side+'St']=victim.stamina;M[attack+'St']=opp.stamina;
@@ -350,8 +400,8 @@
    if(T.comeback)comebackEnd(T,'rotation',endLines,endEvents);
    const planned=side==='w'?currentCall(T):null;
    const tandemCall=planned&&!planned.actor?planned:null;
-   const teamwork=!canRally&&hadControl&&p.stamina>=15&&q.stamina>=25&&!q.injury&&!p.injury&&
-    roll(T,'double:'+side)<.25+(p.worker.style===q.worker.style?.15:0)+chemEdge(T,side,500)+(tandemCall ? .35 : 0);
+   const combination=!canRally&&hadControl&&!q.injury&&!p.injury?selectTandem(T,side,p,q,opp,tandemCall):null;
+   const teamwork=!!combination&&roll(T,'double:'+side)<.25+(p.worker.style===q.worker.style?.15:0)+chemEdge(T,side,500)+(T.tactics?.[side]?.tandem||0)+(tandemCall ? .35 : 0);
    const before={...T.legal};T.legal[side]=q.worker.id;bind(T,side);
    isolation(T,side); // a legal tag releases the isolated wrestler, not their damage
 
@@ -386,18 +436,18 @@
    }
    const pressureLine=keepPressure?isolationLine(T,q.worker.short+' takes over the pressure on '+opp.worker.short+' before they can reach their own corner.'):null;
    if(!teamwork)return frame(T,'tag_contact',[...endLines,tagLine,...(hot?[vic(T,'hot',names)]:[]),...rallyLines,...(pressureLine?[pressureLine]:[])],[...endEvents,e,...rallyEvents]);
-   const list=TANDEM[q.worker.style]||TANDEM.Story,move=tandemCall?.move||list[Math.floor(roll(T,'move:'+side)*list.length)%list.length];
-   opp.stamina=Math.max(0,opp.stamina-6);M[o+'St']=opp.stamina;
-   opp.graph.damage=(opp.graph.damage||0)+1;M.graph.damage??={};M.graph.damage[o]=opp.graph.damage;
-   p.stamina=Math.max(0,p.stamina-2);q.stamina=Math.max(0,q.stamina-2);M[side+'St']=q.stamina;
-   warn(p);cheer(T,3);M.story.control=side;
+   const {move,key,effect}=combination,signature=T.tactics?.[side]?.signature?.key===key;
+   opp.stamina=Math.max(0,opp.stamina-effect.stamina);M[o+'St']=opp.stamina;
+   opp.graph.damage=(opp.graph.damage||0)+effect.damage;M.graph.damage??={};M.graph.damage[o]=opp.graph.damage;
+   p.stamina=Math.max(0,p.stamina-effect.cost);q.stamina=Math.max(0,q.stamina-effect.cost);M[side+'St']=q.stamina;
+   warn(p);cheer(T,effect.crowd+(signature?2:0));M.story.control=side;
    g.matchDamage=Object.values(T.people).reduce((n,x)=>n+(Number(x.graph?.damage)||0),0);
-   const d=receipt(T,'double_team',{side,by:[p.worker.id,q.worker.id],on:opp.worker.id,move,refereeWarned:true});
-   if(tandemCall)deliverCall(T,tandemCall,d);
+   const d=receipt(T,'double_team',{side,by:[p.worker.id,q.worker.id],on:opp.worker.id,move,moveKey:key,effect:clone(effect),signature:!!signature,refereeWarned:true});
+   if(tandemCall?.key===key)deliverCall(T,tandemCall,d);
    return frame(T,'double_team',[{...tagLine,text:hot?tagLine.text:contact.replace(p.worker.short+' steps onto the apron.',p.worker.short+' is not leaving just yet.')},
     {t:E.fmt(M.t),kind:'crowd',big:true,text:p.worker.short+' and '+q.worker.short+' hit '+opp.worker.short+' with '+move+'!'},
     {t:E.fmt(M.t),kind:'story',who:'pbp',text:'The referee counts '+p.worker.short+' out of the ring. '+q.worker.short+' has the advantage.'},
-    vic(T,'double',names),...endLines,...rallyLines,...(pressureLine?[pressureLine]:[])],[...endEvents,e,...rallyEvents,d]);
+    vic(T,'double',names),...(signature?[isolationLine(T,T.sides[side].name+' have made that combination their trademark. The crowd recognise it.','crowd')]:[]),...endLines,...rallyLines,...(pressureLine?[pressureLine]:[])],[...endEvents,e,...rallyEvents,d]);
   }
   // Simultaneous requests are serviced in waiting-time order, not player
   // first. A safe escape for a long-denied request competes on equal terms.
@@ -580,5 +630,5 @@
   if(r?.version!=='tag-1')return 'The broadcast did not report a tag result.';
   return JSON.stringify(r.final)===JSON.stringify(T.final)&&JSON.stringify(r.rng)===JSON.stringify(T.M.r.getState())?null:'The broadcast result does not match the match record.';
  }
- root.OfficeTagMatch={CALL_WINDOWS,calledOptions,cleanCalls,create,next,requestTag,canApproach,isolationView,resolve,call,restore,legal,partner,replay,receipt:resultReceipt,checkReceipt};
+ root.OfficeTagMatch={CALL_WINDOWS,tandemOptions,teamIdentity,calledOptions,cleanCalls,create,next,requestTag,canApproach,isolationView,resolve,call,restore,legal,partner,replay,receipt:resultReceipt,checkReceipt};
 })(typeof window!=='undefined'?window:globalThis);

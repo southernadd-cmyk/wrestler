@@ -127,6 +127,34 @@
   if(text&&Object.keys(moved).length){t.reasons.unshift({at:at(s),text,moved});t.reasons=t.reasons.slice(0,12);}
   return moved;
  }
+ // One success per distinct settled bout, regardless of how many times
+ // the same combination landed that night. Reunions keep the repertoire.
+ function learnTandems(s,t,bout,events){
+  if(!t||!bout||!root.OfficeTagMatch)return null;
+  const members=t.members.map(id=>root.OfficeTagCircuit?.worker(s,id)).filter(Boolean);
+  if(members.length!==2)return null;
+  const options=root.OfficeTagMatch.tandemOptions(members);
+  const landed=new Set((events||[]).filter(e=>e.id==='double_team'&&
+   Array.isArray(e.by)&&e.by.length===2&&e.by.every(id=>t.members.includes(id))&&new Set(e.by).size===2&&
+   e.refereeWarned&&options.some(o=>o.key===e.moveKey&&o.move===e.move)).map(e=>e.moveKey));
+  if(!landed.size)return null;
+  const old=t.tandems||{moves:{},bouts:[],signature:null};
+  if(old.bouts.includes(bout))return null;
+  t.tandems=old;old.bouts.push(bout);
+  // The career settlement is exactly-once; keep a short replay guard as well.
+  old.bouts=old.bouts.slice(-80);
+  for(const key of landed)old.moves[key]=(old.moves[key]||0)+1;
+  if(!old.signature){
+   const chemistry=Number.isFinite(t.chemistry)?t.chemistry:35;
+   const best=options.filter(o=>(old.moves[o.key]||0)>=3).sort((a,b)=>old.moves[b.key]-old.moves[a.key]||a.key.localeCompare(b.key))[0];
+   if(best&&chemistry>=45){
+    old.signature=best.key;
+    note(s,t,'signature',t.name+' have established '+best.move+' as their trademark.');
+    return best.move;
+   }
+  }
+  return null;
+ }
  function owned(s,id,owner){const team=get(s,id);return team&&current(team)&&team.owner===owner?team:null;}
  function rename(s,id,value,owner='player'){
   const t=owned(s,id,owner),label=cleanName(value);
@@ -151,5 +179,5 @@
   const error=root.OfficeTagBookings?.mutationError(s,id);if(error)return {error};
   archive(s,t,'The manager ended the partnership.');return {team:t};
  }
- root.OfficeTagTeams={version:1,state,reconcile,teamOf,list,get,create,rename,pause,resume,split,stableOf,rel,relate,portrait};
+ root.OfficeTagTeams={version:1,state,reconcile,teamOf,list,get,create,rename,pause,resume,split,stableOf,rel,relate,portrait,learnTandems};
 })(typeof window!=='undefined'?window:globalThis);

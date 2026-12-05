@@ -33,7 +33,7 @@
   const avg=k=>Math.round(ws.reduce((n,w)=>n+(Number(w[k])||0),0)/ws.length),max=k=>Math.max(...ws.map(w=>Number(w[k])||0));
   return {id:t.id,name:t.name,short:t.name,team:true,members:t.members.slice(),owner:t.owner,
    heat:avg('heat'),pro:avg('pro'),psych:avg('psych'),ring:avg('ring'),safe:avg('safe'),mic:avg('mic'),morale:avg('morale'),fatigue:avg('fatigue'),
-   ego:max('ego'),injury:max('injury'),style:ws[0].style,tier:ws.map(w=>w.tier).sort((a,b)=>TIER.indexOf(b)-TIER.indexOf(a))[0]};
+   ego:max('ego'),injury:max('injury'),style:ws[0].style,tactics:ws.length===2?E.teamIdentity(ws,t.tandems):null,tier:ws.map(w=>w.tier).sort((a,b)=>TIER.indexOf(b)-TIER.indexOf(a))[0]};
  }
  // The shape a tag offer has in the shared offer list. Singles fields that name one
  // wrestler are empty; the team, its opponents and the dates carry the offer.
@@ -300,15 +300,15 @@
  function rivalPlan(s,c){
   const t=team(s,c.b),style=RIVAL_STYLE[t?.owner]||{tags:'normal',dirty:false,word:'their own rhythm'};
   const ws=c.bMembers.map(id=>C.worker(s,id)).filter(Boolean),by=k=>ws.slice().sort((x,y)=>(y[k]||0)-(x[k]||0)||x.id.localeCompare(y.id));
-  const theyWin=!D.FINISHES[c.finish]?.win;
-  return {tags:style.tags,dirty:style.dirty,starter:by('ring')[0]?.id||c.bMembers[0],finisher:theyWin?by('heat')[0]?.id||null:null,
-   manager:s.territory?.teams.find(x=>x.id===t?.owner)?.manager||'Their manager',word:style.word};
+  const theyWin=!D.FINISHES[c.finish]?.win,identity=ws.length===2?E.teamIdentity(ws,t?.tandems):null;
+  return {tags:identity?.rhythm||style.tags,identity,dirty:style.dirty,starter:by('ring')[0]?.id||c.bMembers[0],finisher:theyWin?by('heat')[0]?.id||null:null,
+   manager:s.territory?.teams.find(x=>x.id===t?.owner)?.manager||'Their manager',word:identity?identity.name.toLowerCase()+' — '+({quick:'quick rotations',normal:'balanced stints',long:'long stints'}[identity.rhythm])+(style.dirty?', and willing to cut corners':''):style.word};
  }
  function planFor(s,id){
   const c=(s.tagBookings?.fixtures||[]).find(c=>c.id===id&&c.status==='signed');if(!c)return null;
   const members=c.aMembers.map(m=>G.W(m)).filter(Boolean),base=G.defaultPlan(members);
   return {fixture:c,members,base,freeLeash:base.leash==='free',winning:!!D.FINISHES[c.finish]?.win,
-   games:Object.keys(D.PLANS),styles:TAG_STYLES.slice(),calledOptions:E.calledOptions(members),current:c.plan||null,corners:cornerOptions(s,c),rival:rivalPlan(s,c),
+   games:Object.keys(D.PLANS),styles:TAG_STYLES.slice(),identity:E.teamIdentity(members,team(s,c.a)?.tandems),calledOptions:E.calledOptions(members),current:c.plan||null,corners:cornerOptions(s,c),rival:rivalPlan(s,c),
    entrances:root.OfficeRoom?.daftFor?members.map(w=>({id:w.id,pitch:root.OfficeRoom.daftFor({seed:c.seed},w).pitch})):[]};
  }
  function objections(s,c,choice){
@@ -374,7 +374,7 @@
   };
   const teams=[['a','aMembers'],['b','bMembers']].map(([key,members])=>({id:c[key],name:c[key+'Name'],
    members:order(c[members],key==='a'?c.plan?.starter:rival.starter).map(prepared),chemistry:root.OfficeTagTeams?.rel?.(team(s,c[key]))?.chemistry??null,
-   refusing:root.OfficeTagGrievances?.refusing?.(s,c[key])||null}));
+   identity:true,learned:copy(team(s,c[key])?.tandems||null),refusing:root.OfficeTagGrievances?.refusing?.(s,c[key])||null}));
   // The agreed idea belongs to the legal starter, so the partner accompanies
   // them without borrowing their vehicle, costume or other personal prop.
   const room=root.OfficeRoom,entrant=teams[0].members[0];
@@ -403,6 +403,7 @@
    for(const x of saves)trust[x.defender]=Math.min(8,(trust[x.defender]||0)+4);
    if(!saves.length&&!clicked)continue;
    TT.relate(s,t,{chemistry:clicked,trust},saves.length?[...new Set(saves.map(x=>short(x.saver)))].join(' and ')+' saved '+[...new Set(saves.map(x=>short(x.defender)))].join(' and ')+' from a fall.':'Their hot tags and double-teams clicked.',c.id+':teamwork');
+   TT.learnTandems?.(s,t,c.id,mine);
   }
  }
  // The engine lists each side's starter first, so a side is compared by who is on it.
