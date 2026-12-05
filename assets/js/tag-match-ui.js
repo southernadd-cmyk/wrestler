@@ -63,6 +63,13 @@
   const matchup=make('div','tag-plan-matchup',side(c.aMembers,c.aName)+'<div class="tag-plan-result"><b>'+esc(result)+'</b><small>Booked result · locked</small></div>'+side(c.bMembers,c.bName));
   const context=make('div','tag-plan-context');
   for(const p of Array.from(win.children).filter(el=>el.tagName==='P'))context.append(p);
+  const team=T=>root.OfficeTagTeams?.get(G.S,T),own=team(c.a),rel=own&&root.OfficeTagTeams.rel(own);
+  const facts=make('div','match-brief tag-plan-facts',
+   '<div><small>Team identity</small><b>'+esc(P.identity?.name||'Not established')+'</b></div>'+
+   '<div><small>Partnership</small><b>'+esc(rel?'Chemistry '+rel.chemistry:'Not established')+'</b></div>'+
+   '<div><small>Opponents</small><b>'+esc(P.rival?.identity?.name||P.rival?.word||'Not scouted')+'</b></div>'+
+   '<div><small>Team purse</small><b>'+money(c.purse)+'</b></div>');
+  context.prepend(facts);
   const panels=stages.map((stage,i)=>{
    const panel=make('section','tag-plan-stage decide2','<h3 class="section-h" tabindex="-1">'+esc(stage.heading)+'</h3><p class="lede">'+esc(stage.help)+'</p>');
    panel.id='tag-plan-stage-'+i;
@@ -552,13 +559,16 @@
    '<div class="record-actions"><button class="btn sm" data-selo="'+esc(o.id)+'">Review offer</button></div></article>';
  }
  function offerDetail(s,o,face,bookable){
-  const now=G.abs(),p=G.P(o.pid),b=C.belt(o.pid);
+  const now=G.abs(),p=G.P(o.pid),b=C.belt(o.pid),P=root.OfficeUI.promoPresentation;
+  const readiness=B.offerAvailability(s,o),availability='<section class="tt-offer-availability"><h3 class="section-h">Availability on the show date</h3>'+readiness.map(t=>'<div><b>'+esc(t.name)+'</b><ul class="cons">'+t.members.map(w=>'<li>'+P.recordLink('w',w.id,w.name)+' · <span class="'+(w.reasons.length?'bad':'dim')+'">'+esc(w.reasons.join('; ')||'Available')+'</span></li>').join('')+'</ul></div>').join('')+'</section>';
+  const own=B.profile(s,o.a),rival=B.profile(s,o.b);
+  const identity=(team,label)=>team?.tactics?'<dt>'+label+'</dt><dd>'+esc(team.tactics.name)+(team.tactics.signature?' · '+esc(team.tactics.signature.move):'')+'</dd>':'';
   const side=(ids,name)=>'<div class="side"><div class="row" style="gap:6px;flex-wrap:nowrap">'+ids.map(id=>{const w=C.worker(s,id);return w?face('wrestler',w.id,w.name,'portrait'):'';}).join('')+'</div><b>'+esc(name)+'</b><span class="dim">'+names(s,ids)+'</span></div>';
-  return '<div class="row" style="flex-wrap:nowrap;gap:12px">'+face('booker',p.id,p.voice,'portrait')+'<div><div style="font:30px/.9 var(--jersey);color:var(--blood)">'+esc(p.name)+'</div><div class="dim">'+esc(p.desc)+', '+esc(p.venue)+'. Booker '+esc(p.voice)+'. Tag team offer.</div></div></div>'+
+  return '<div class="row" style="flex-wrap:nowrap;gap:12px">'+face('booker',p.id,p.voice,'portrait')+'<div><div style="font:30px/.9 var(--jersey);color:var(--blood)">'+esc(p.name)+'</div><div class="dim">'+esc(p.desc)+', '+esc(p.venue)+'. Booker '+esc(p.voice)+'. Tag team offer.</div><div style="font-size:14px">Trust '+P.bar(p.trust,p.trust<30?'danger':p.trust>=65?'':'warn')+' '+p.trust+'</div></div></div>'+
    '<div class="well matchup" style="margin-top:10px">'+side(o.aMembers,o.aName)+'<div class="vs">v</div>'+side(o.bMembers,o.bName)+'</div>'+
    (o.afterMatch?'<p class="tt-read">'+esc(p.voice)+' has found a date after '+esc(o.afterSpeaker?(G.W(o.afterSpeaker)?.name||o.aName):o.aName)+(o.afterChallenge==='micTitle'?' called out the tag champions.':o.afterChallenge?' issued a public challenge.':' asked for the rematch on the microphone.')+'</p>':'')+
    (o.title&&b?'<div class="title-line"><span class="belt-badge"><img class="belt-img" src="'+esc(b.img)+'" alt="" loading="lazy"><span>'+esc(b.name)+'</span></span><small>'+(o.tag==='Title defence'?'Your team defends the belts.':'A shot at the champions.')+' The promoter has already decided the result.</small></div>':'')+
-   '<dl class="kv"><dt>Show</dt><dd>'+period(o.eventAbs)+'</dd><dt>Slot</dt><dd>'+esc(D.SLOTS[o.slot]?.name||o.slot)+', '+o.minutes+' minutes</dd><dt>Finish</dt><dd>'+esc(D.FINISHES[o.finish]?.name||o.finish)+'</dd><dt>Reply by</dt><dd>'+(o.expiresAbs<=now?'This week':period(o.expiresAbs))+'</dd></dl>'+
+   '<dl class="kv"><dt>Show</dt><dd>'+period(o.eventAbs)+'</dd><dt>Slot</dt><dd>'+esc(D.SLOTS[o.slot]?.name||o.slot)+', '+o.minutes+' minutes</dd><dt>Finish</dt><dd>'+esc(D.FINISHES[o.finish]?.name||o.finish)+'</dd><dt>Reply by</dt><dd>'+(o.expiresAbs<=now?'This week <span class="neg-deadline-tag">Final week · expires on Continue</span>':period(o.expiresAbs))+'</dd>'+identity(own,'Your team style')+identity(rival,'Opponent team style')+'</dl>'+availability+
    (bookable?'<div class="row" style="margin-top:8px"><button class="btn" data-talkopen="'+esc(o.id)+'" '+((!o.talk||o.talk.step==='start')&&s.focus<1?'disabled':'')+'>'+(o.talk?.step==='done'?'Review the discussion':o.talk&&o.talk.step!=='start'?'Resume the discussion':'Speak with '+esc(p.voice))+'</button><span class="dim" style="font-size:13px">'+(o.talk?.step==='done'?esc(o.talk.detail||''):'Negotiate the team fee, a protected finish or a better slot. Uses one meeting.')+'</span></div>':'')+
    (bookable?'<div class="row" style="justify-content:space-between;margin-top:10px"><span class="purse">'+fee(s,o)+' <small class="dim">for the team</small></span><button class="btn go" style="min-height:44px;min-width:170px" data-book="'+esc(o.id)+'">Sign for '+esc(o.aName)+'</button></div>'
     :'<p class="bad" style="margin-top:10px">'+esc(o.aName)+' cannot take this date: both partners and both opponents must be free.</p>');
