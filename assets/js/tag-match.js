@@ -22,6 +22,7 @@
  function words(T,key,choices){return choices[Math.floor(roll(T,'words:'+key)*choices.length)];}
  const VIC_TAG={
   hot:['{B} has been waiting for that. Look at the face on them.','That is how long {A} was in there on their own. Now somebody pays for it.','You can work someone over for minutes. You cannot stop the tag forever.','Fresh legs against tired ones. I know which I would rather have.'],
+  hotSpent:['At last, {A} gets a rest. But {B} has no fresh burst of energy to offer.','They made the tag, and that matters. It does not mean {B} can turn the whole match around.','The escape is earned. Now {B} still has work to do.'],
   double:['Two on one, and the referee is still counting to five. Of course he is.','That is what you practise in an empty building on a Tuesday.','{D} never saw the second one coming.'],
   save:['That is what a partner is for.','Without {A} on that apron, we are talking about a different result.','{A} broke that count up like it was their own shoulders down.'],
   cheap:['I did not see a thing. Neither did the referee.','Through the ropes, behind the referee’s back. Textbook.','{A} has been doing that since before the referee was born.'],
@@ -571,7 +572,7 @@
     }else rallyLines.push(isolationLine(T,q.worker.short+' is legal, but there is no fresh burst of energy to build on.'));
    }
    const pressureLine=keepPressure?isolationLine(T,q.worker.short+' takes over the pressure on '+opp.worker.short+' before they can reach their own corner.'):null;
-   if(!teamwork)return frame(T,'tag_contact',[...endLines,tagLine,...(canRally?[vic(T,'hot',names)]:[]),...rallyLines,...(pressureLine?[pressureLine]:[])],[...endEvents,e,...rallyEvents]);
+   if(!teamwork)return frame(T,'tag_contact',[...endLines,tagLine,...(hot?[vic(T,canRally?'hot':'hotSpent',names)]:[]),...rallyLines,...(pressureLine?[pressureLine]:[])],[...endEvents,e,...rallyEvents]);
    const {move,key,effect}=combination,signature=T.tactics?.[side]?.signature?.key===key;
    opp.stamina=Math.max(0,opp.stamina-effect.stamina);M[o+'St']=opp.stamina;
    opp.graph.damage=(opp.graph.damage||0)+effect.damage;M.graph.damage??={};M.graph.damage[o]=opp.graph.damage;
