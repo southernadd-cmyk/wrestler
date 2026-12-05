@@ -1624,10 +1624,9 @@
  const structureSlot=(st,id)=>structureSlots(st).find(x=>x.id===id)||null;
  // A wrestler must actually be able to attempt a graph action. No invented
  // spots and no signatures that violate stature or the current safety limits.
- function structurePool(st,obj,owner){
+ function structurePool(st,obj,owner,families=OBJECTIVE_FAMILIES[obj.intent]||[]){
   const o=who(st,owner),r=who(st,other(owner));
   if(!o||!r)return [];
-  const families=OBJECTIVE_FAMILIES[obj.intent]||[];
   const known=[...(D.PROFILES[o.id]?.signature||[]),...(o.learned||[])];
   // An escape is a reversal, release or physical retreat, NOT rope leverage,
   // showboating or another illicit attacking move.
@@ -1665,15 +1664,29 @@
  }
  function structureCards(st,obj){
   const cards=plannedStructureCards(st,obj);
-  if(st.structure.id!=='chickenshit_heel'||cards.length>=4)return cards;
-  const owner=obj.actor,route=routeOf(st),metric=finishMetric(route);
+  if(st.finishLedPlanning!==1&&st.structure.id!=='chickenshit_heel')return cards;
+  const shown=new Set(cards.map(c=>c.action));
+  if(shown.size>=4)return cards;
+  const route=routeOf(st),metric=finishMetric(route);
   const target=metric?.unit==='focused damage'?selectedTarget(st,route):null;
-  for(const action of structurePool(st,obj,owner)){
+  const owners=obj.actor==='either'?[st.structure.roles.lead,st.structure.roles.other]:[obj.actor];
+  // A lighter ace can establish control through strikes or mat work against a heavyweight.
+  const families=obj.intent==='dominance'?['power','suplex','neck','ground','strike','chain']:OBJECTIVE_FAMILIES[obj.intent];
+  const pools=owners.map(owner=>structurePool(st,obj,owner,families).filter(action=>{
    const n=A[action];
-   if(cards.some(c=>c.action===action)||st.game==='safe'&&n.risk||
-      target&&n.focus>0&&n.part&&n.part!==target)continue;
-   cards.push({by:'agent',owner,action,label:name(action),risk:!!n.risk});
-   if(cards.length===4)break;
+   return !(st.game==='safe'&&n.risk||target&&n.focus>0&&n.part&&n.part!==target);
+  }));
+  // Give each performer a turn to suggest a move that is still missing.
+  while(shown.size<4){
+   const before=shown.size;
+   for(const [side,pool] of pools.entries()){
+    const action=pool.find(id=>!shown.has(id));
+    if(!action)continue;
+    shown.add(action);
+    cards.push({by:'agent',owner:owners[side],action,label:name(action),risk:!!A[action].risk});
+    if(shown.size===4)return cards;
+   }
+   if(shown.size===before)break;
   }
   return cards;
  }
