@@ -197,7 +197,10 @@ async function run(){
    G.save();
   },c.id);
   await page.locator('#continue').click();
+  const startConfirm=page.locator('#modal [data-dlg="confirm-start-night"]');
+  if(await startConfirm.isVisible())await startConfirm.click();
   await page.locator('#tv #tt-plan').waitFor();
+  assert.equal(await page.locator('#tv .strip .r').innerText(),'Match 1 of 1');
   await assertMatchNight(page,'Start match night opens shared TV for tag planning');
   assert.ok(await page.locator('.tag-plan-facts').getByText('Partnership',{exact:true}).isVisible());
   for(const size of responsiveSizes){
@@ -496,9 +499,6 @@ async function run(){
   assert.ok(visuals.some(q=>q.id==='takeMic'&&q.actors[0]===speaker),'named partner takes the microphone');
   assert.ok(visuals.some(q=>q.id===challenge.id&&q.actors[0]===speaker),'named partner delivers the challenge');
   console.log('PASS actual tag choreography: '+JSON.stringify(visuals));
-  await beta.locator('#careerAdvance').click({timeout:90000});
-  await page.locator('#tag-result').getByText('Team performance',{exact:true}).waitFor();
-  await page.locator('#tag-result').getByText('Rating breakdown',{exact:true}).waitFor();
   const recorded=await page.evaluate(id=>{
    const G=window.OfficeGame,h=G.S.history.find(x=>x.cid===id);
    return {after:h.after,number:G.S.history.filter(x=>x.cid===id).length,offers:G.S.offers.filter(o=>o.afterMatch===id),state:window.OfficeTagAfter.state(G.S)[id]};
@@ -511,16 +511,12 @@ async function run(){
   assert.equal(recorded.state.stage,'done');
   assert.equal(recorded.after.mic.target,expected.champion);
   assert.match(recorded.after.story.text,/broke up a count/);
-  await page.locator('#tag-after').click();
-  await page.locator('#tv.tag-after-tv .after-consequences').waitFor();
-  assert.equal(await page.locator('#tv.tag-after-tv [data-after-worker]').count(),4);
-  assert.ok(await page.locator('#tagAfterTalk .bub .pf .portrait').count()>0,'actual speaking wrestler gets a portrait');
-  assert.equal(await page.locator('#tv.tag-after-tv [data-tt-after]').count(),0,'completed scene does not offer another action');
-  await assertMatchNight(page,'Completed after-bell remains in match night');
-  await page.locator('#tv.tag-after-tv .tv-foot [data-go="tagteams"]').click();
-  assert.ok(await page.locator('#tv').isHidden(),'leaving match night closes shared surface');
+  assert.equal(await beta.locator('#careerAdvance').innerText(),'Finish show');
+  await beta.locator('#careerAdvance').click({timeout:90000});
+  await page.locator('#tv').waitFor({state:'hidden'});
   assert.equal(await page.locator('#app').evaluate(e=>e.inert),false,'office controls restored on exit');
-  console.log('PASS shared after-bell desk, pending saved scene on mobile, completed dialogue portraits and consequences');
+  assert.equal(await page.evaluate(()=>window.OfficeGame.abs()),c.week+1,'tag-only Finish show advances the week once');
+  console.log('PASS shared after-bell desk and Finish show without a duplicate result screen');
 
   const offer=recorded.offers.find(o=>o.afterChallenge==='micTitle');
   assert.ok(offer,'actual championship offer generated: '+JSON.stringify(recorded.after.effects));
@@ -566,6 +562,7 @@ async function run(){
   },{team:initial.team,id});
   await advanceTo(page,next.week);
   await page.locator('[data-go="tagmatch"][data-id="'+next.id+'"]').first().click();
+  if(await startConfirm.isVisible())await startConfirm.click();
   await signLayout(page);
   // Both partners must get their own interview, not a recycled spokesperson answer.
   const topics=await page.evaluate(({id,first,saver})=>{
@@ -664,7 +661,8 @@ async function run(){
   const leave=secondAfter.options.findIndex(o=>o.id==='none');assert.ok(leave>=0);
   await beta.locator('#afterOptions button').nth(leave).click();
   await beta.locator('#careerAdvance').click({timeout:90000});
-  await page.locator('#tag-result').getByText('Team performance',{exact:true}).waitFor();
+  await page.locator('#tv').waitFor({state:'hidden'});
+  assert.equal(await page.evaluate(()=>window.OfficeGame.abs()),next.week+1);
   await page.reload({waitUntil:'domcontentloaded'});
   await page.locator('[data-title="load"]').click();
   await page.locator('#app').waitFor({state:'visible'});
