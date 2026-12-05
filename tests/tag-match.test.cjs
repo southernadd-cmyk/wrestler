@@ -108,12 +108,64 @@ function run(r,T,resume=false){
  assert.ok(exercised,'at least one deterministic interception exercised');
  console.log('PASS persistent isolation, intercepted legal route, pressure across rotation, bounded retries and identity-safe escape');
 }
-let isolated=0,cutoffs=0;
+// TP2: isolation, not merely a tired outgoing wrestler, earns the hot tag.
+// Use the exact legal contact path and explicit fixture preconditions for
+// this focused boundary test; the full match sweep below uses real events.
+{
+ const r=boot(),E=r.OfficeTagMatch;
+ function setup(earned,fresh){
+  const T=E.create(fixture(r,901));E.next(T);T.auto={w:false,f:false};T.M.queue=[];
+  T.M.story.position='standing';T.M.story.down=null;T.M.story.control='w';
+  for(const k of ['pendingAerial','pendingGrapple','pendingStrike','pendingContact'])T.M.graph[k]=null;
+  r.OfficeMatch.GRAPH.resetPhysical(T.M);
+  const p=E.legal(T,'w'),q=E.partner(T,'w');
+  p.stint={stamina:90,damage:0};p.stamina=30;T.M.wSt=30;
+  q.stamina=fresh?85:20;q.ceiling=q.stamina;
+  if(earned)Object.assign(T.isolation.w,{active:true,pressure:75,seconds:70,beats:5,cutoffs:2});
+  assert.ok(E.requestTag(T,'w'));T.requests.w.cutoffs=2;
+  const approach=E.next(T);assert.equal(approach.kind,'tag_approach');
+  assert.equal(approach.events.some(e=>e.id==='tag_hope'),earned);
+  const restored=E.restore(json(T)),contact=E.next(T),again=E.next(restored);
+  assert.deepEqual(json(contact),json(again),'same hot tag after restore');
+  const tag=contact.events.find(e=>e.id==='tag_contact');
+  assert.equal(!!tag.hot,earned);
+  assert.equal(!!T.comeback,earned&&fresh);
+  assert.equal(contact.events.some(e=>e.id==='tag_comeback_start'),earned&&fresh);
+  if(T.comeback){
+   assert.equal(T.comeback.worker,T.legal.w);assert.equal(T.M.story.control,'w');
+   assert.ok(T.comeback.until-T.M.t<=45);assert.equal(T.comeback.hits,0);
+  }
+  return T;
+ }
+ setup(false,true);setup(true,false);
+ const T=setup(true,true);
+ // A real reversal is not forced for this boundary case: mark the existing
+ // legal opponent as having regained control before the next graph beat.
+ T.M.story.control='f';
+ T.M.queue=[];
+ const r0=E.next(T);
+ assert.ok(!T.comeback||T.comeback.hits<=3);
+ if(!T.comeback)assert.ok(r0.events.some(e=>e.id==='tag_comeback_end'));
+ console.log('PASS earned hot tag, ordinary tired tag, depleted partner and replay-safe comeback start');
+}
+let isolated=0,cutoffs=0,hotTags=0,rallies=0,rallyHits=0;
 for(const seed of [3,11,36,901,7712,9301]){
  const r=boot(),a=run(r,r.OfficeTagMatch.create(fixture(r,seed))),b=run(r,r.OfficeTagMatch.create(fixture(r,seed)),true);
  assert.deepEqual(json(a.final),json(b.final),'save/resume agrees at seed '+seed);
  assert.equal(a.events.filter(e=>e.id==='tag_contact').length>0,true);
  isolated+=a.events.filter(e=>e.id==='tag_isolation').length;cutoffs+=a.events.filter(e=>e.id==='tag_cutoff').length;
+ for(const e of a.events.filter(e=>e.id==='tag_contact'&&e.hot)){
+  hotTags++;assert.ok(e.escapedIsolation?.seconds>=30);assert.ok(e.hopes>=1);
+  assert.ok(a.events.some(q=>q.id==='tag_hope'&&q.seq<e.seq&&q.worker===e.from&&q.partner===e.to));
+ }
+ for(const e of a.events.filter(e=>e.id==='tag_comeback_start')){
+  rallies++;assert.equal(e.worker,e.participants[e.side]);assert.ok(e.until-e.started<=45);
+  const stop=a.events.find(q=>q.id==='tag_comeback_end'&&q.worker===e.worker&&q.started===e.started);
+  assert.ok(stop,'every comeback ends');
+  const hits=a.events.filter(q=>q.id==='tag_comeback_hit'&&q.worker===e.worker&&q.seq>e.seq&&q.seq<stop.seq);
+  assert.equal(hits.length,stop.hits);assert.ok(hits.length<=3);rallyHits+=hits.length;
+  for(const h of hits){const source=a.events.find(q=>q.seq===h.sourceSeq);assert.ok(source?.graph);assert.equal(source.id,h.move);assert.equal(source.participants[e.side],e.worker);assert.equal(source.preControl,e.side);}
+ }
  for(const e of a.events.filter(e=>e.id==='tag_cutoff')){assert.equal(e.participants[e.side],e.from);assert.equal(e.participants[e.side==='w'?'f':'w'],e.by);assert.notEqual(e.from,e.to);}
  for(const e of a.events.filter(e=>e.graph)){
   assert.equal(new Set(Object.values(e.participants)).size,2);
@@ -126,7 +178,7 @@ for(const seed of [3,11,36,901,7712,9301]){
  assert.ok(Object.values(a.final.legalAtBell).includes(a.final.scorer),'only a legal wrestler can score');
 }
 assert.ok(isolated>0,'real match action generates isolation without a prepared state');
-console.log('PASS six full bouts: seeded save/resume, legal action provenance, four condition histories and legal finishes; '+isolated+' isolation sequences and '+cutoffs+' cutoffs');
+console.log('PASS six full bouts: seeded save/resume, legal action provenance, four condition histories and legal finishes; '+isolated+' isolation sequences, '+cutoffs+' cutoffs, '+hotTags+' hot tags, '+rallies+' comebacks, '+rallyHits+' witnessed comeback hits');
 {
  const r=boot(),G=r.OfficeGame,B=r.OfficeTagBookings,s=G.S;
  assert.equal(G.sign('kit'),null);assert.equal(G.sign('sol'),null);
