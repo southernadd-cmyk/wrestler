@@ -664,7 +664,11 @@ async function run(){
    const c=s.card.find(c=>c.wid===picked.w.id&&c.rid===picked.o.rid);
    G.save();window.OfficeUI.go('desk');return {id:c.id,wid:c.wid,rid:c.rid,finish:c.finish,week:G.abs()};
   });
+  // The normal career asks for confirmation if further offers are outstanding.
+  await page.evaluate(()=>{const G=window.OfficeGame;for(let i=0;i<30&&G.pending().length;i++){const m=G.pending()[0];G.answer(m.id,m.options.at(-1).id);}G.save();});
   await page.locator('#continue').click();
+  const confirm=page.locator('#modal [data-dlg="confirm-start-night"]');
+  if(await confirm.isVisible())await confirm.click();
   await page.locator('#tv .match-desk-sheet').waitFor();
   assert.equal(await page.locator('#tv .structure-option').count(),5,'singles planner has five structures');
   await page.locator('#tv [data-structure="kings_road"]').click();
