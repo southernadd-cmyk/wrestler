@@ -290,3 +290,5 @@
 .tag-planning-desk .tag-spot-tools small{color:var(--cyan)}
 .tag-planning-desk .tag-spot-group{max-height:clamp(190px,42dvh,440px);overflow:auto;overscroll-behavior:contain}
 .tag-planning-desk .spot-choice-row[hidden]{display:none!important}
+
+.tag-live-layout{background:var(--deep);color:var(--white);padding:5px 7px;flex:none;min-width:0}.tag-live-layout header{display:flex;justify-content:space-between;gap:5px;flex-wrap:wrap}.tag-live-layout header span,.tag-live-layout small{color:var(--cyan);font-size:12px}.tag-live-layout .plan-strip{margin:4px 0;padding:0}.tag-live-layout .ps-lane{height:22px}.tag-live-layout .ps-beat.s-elapsed{background:var(--well-row);color:var(--dim)}.tag-live-layout .ps-beat.s-not-reached{opacity:.65;border-style:dashed}.tag-live-layout .ps-beat b{font-size:12px}.tag-live-layout .ps-beat>span{font-size:11px;overflow:hidden;text-overflow:ellipsis}.tag-live-layout .ps-beat.s-achieved b::before{content:'✓ '}.tag-live-layout .ps-beat.s-missed b::before{content:'✗ '}
