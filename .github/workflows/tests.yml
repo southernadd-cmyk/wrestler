@@ -322,7 +322,7 @@ jobs:
           FOCUSED_PROMO: ${{ github.event_name == 'pull_request' && startsWith(github.head_ref, 'browser-audit/promo-') }}
           FOCUSED_FUZZY: ${{ github.event_name == 'pull_request' && startsWith(github.head_ref, 'browser-audit/fuzzy-') }}
           FOCUSED_TAG: ${{ github.event_name == 'pull_request' && startsWith(github.head_ref, 'browser-audit/tag-') }}
-          OFFICE_TAG_VISUAL_DIR: ${{ github.head_ref == 'browser-audit/tag-ui13-responsive' && 'tag-visual-audit' || '' }}
+          OFFICE_TAG_VISUAL_DIR: ${{ (github.head_ref == 'browser-audit/tag-ui13-responsive' || github.head_ref == 'browser-audit/tag-visual-followup') && 'tag-visual-audit' || '' }}
         run: |
           set -euo pipefail
           python3 -m http.server 8765 --bind 127.0.0.1 > /tmp/office-http.log 2>&1 &
@@ -366,7 +366,7 @@ jobs:
           fi
 
       - name: Upload UI13 comparison screenshots
-        if: always() && github.head_ref == 'browser-audit/tag-ui13-responsive'
+        if: always() && (github.head_ref == 'browser-audit/tag-ui13-responsive' || github.head_ref == 'browser-audit/tag-visual-followup')
         uses: actions/upload-artifact@v4
         with:
           name: tag-singles-visual-audit
