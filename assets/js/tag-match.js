@@ -96,6 +96,31 @@
 
  // Three independent calls, each with a broad timing window. The move must
  // actually be witnessed with the named wrestler legal; missing calls are OK.
+ // A layout is a tag-specific story layered on the existing singles move
+ // legality and pace. It describes opportunities, not predetermined hits.
+ const LAYOUTS={
+  balanced:{name:'Open tag match',description:'Let both teams work naturally.',beats:['Establish both teams','Trade control','Build to the booked finish']},
+  comeback:{name:'Classic hot tag',description:'Our starter sells isolation; their partner seeks a late rescue.',beats:['Show our starter','Build sympathy and denied tags','Seek the fresh partner’s comeback']},
+  isolate:{name:'Cut off the ring',description:'Our team controls the opposing corner and rotates to keep pressure on.',beats:['Establish control','Keep the opponent away from their partner','Maintain pressure into the finish']},
+  sprint:{name:'Quick-fire exchange',description:'Both teams seek regular exchanges and short, energetic stints.',beats:['Bring both partners in early','Keep the exchanges moving','Fresh legal wrestlers build to the finish']},
+  tandem:{name:'Double-team showcase',description:'Create legal tag opportunities for coordinated combinations.',beats:['Show the partnership','Set up tandem offence','Seek a trademark or final combination']},
+  struggle:{name:'Desperate survival',description:'Our team fights to stay in the match, looking for escapes and timely saves.',beats:['Test the starter','Survive pressure and seek rescue','Fight back without changing the booked result']}
+ };
+ const cleanLayout=id=>Object.hasOwn(LAYOUTS,id)?id:'balanced';
+ function layoutPhase(T){
+  const progress=T.M.t/Math.max(1,T.M.len);
+  return progress<.33?0:progress<.66?1:2;
+ }
+ function layoutIntent(T){
+  const id=cleanLayout(T.layout),phase=layoutPhase(T);
+  if(T.M.stage!=='live'||T.M.t>=T.M.len-75||id==='balanced')return null;
+  if(id==='comeback')return phase===1?{id,phase,pressure:'f',hold:'w'}:phase===2?{id,phase,escape:'w'}:null;
+  if(id==='isolate')return {id,phase,pressure:'w',rotate:'w',hold:'f'};
+  if(id==='sprint')return {id,phase,rotate:'both',pace:true};
+  if(id==='tandem')return {id,phase,rotate:'w',tandem:'w'};
+  if(id==='struggle')return phase===0?null:{id,phase,escape:'w',save:'w',pressure:phase===1?'f':null};
+  return null;
+ }
  const CALL_WINDOWS=[{label:'Opening',from:.05,to:.33},{label:'Middle',from:.33,to:.66},{label:'Closing stretch',from:.66,to:.94}];
  const SOLO_COMMON=['st_forearm','st_chop','ch_snapmare','ch_deep_arm_drag','pw_body_slam'];
  const SOLO_STYLE={Technical:['st_uppercut','sx_fisherman','sm_boston','gd_knee_stomp'],Brawl:['st_uppercut','gd_knee_stomp','pw_spinebuster_running'],Spectacle:['st_standing_dropkick','lc_hurricanrana','ar_frog','sb_dropkick'],Story:['st_uppercut','gd_knee_stomp','sm_boston']};
@@ -137,6 +162,7 @@
   }
   // The team plan: tag rhythm and who finishes. An overruled partner works resentful.
   T.tactics={w:a.identity?teamIdentity(a.members,a.learned):null,f:b.identity?teamIdentity(b.members,b.learned):null};
+  T.layout=cleanLayout(o.tagPlan?.layout);
   T.style={w:o.tagPlan?.tags||T.tactics.w?.rhythm||'normal',f:o.rivalPlan?.tags||T.tactics.f?.rhythm||'normal'};T.finisher=o.tagPlan?.finisher||null;
   if(o.tagPlan?.calledSpots?.some(Boolean)){
    const options=calledOptions(a.members),calls=cleanCalls(a.members,o.tagPlan.calledSpots);
@@ -231,7 +257,7 @@
     p.beats+=offence.length;
     // Sustained physical control matters. A landed offensive beat adds weight,
     // but an isolated wrestler must spend real time under pressure first.
-    p.pressure=clamp(p.pressure+Math.min(dt,20)*.65+Math.min(2,offence.length)*9+
+    p.pressure=clamp(p.pressure+Math.min(dt,20)*.65+(layoutIntent(T)?.pressure===attack?3:0)+Math.min(2,offence.length)*9+
      (T.style?.[attack]==='quick'?2:0)+(T.tactics?.[attack]?.pressure||0));
    }else{
     p.pressure=clamp(p.pressure-Math.min(dt,20)*(M.story.control===side?1.25:.6));
@@ -330,7 +356,7 @@
      g.physical?.area!=='ring'||g.physical?.grip||
      ['w','f'].some(s=>g.physical?.locations?.[s]!=='ring'))return false;
   if(T.comeback?.side===other(side)&&!comebackStatus(T))return false;
-  return (req.cutoffs||0)>=2||M.t-req.at>=100;
+  return (req.cutoffs||0)>=2||M.t-req.at>=(layoutIntent(T)?.escape===side?65:100);
  }
  function breakAway(T,side){
   const M=T.M,req=T.requests[side],p=legal(T,side),q=partner(T,side),opp=legal(T,other(side));
@@ -357,7 +383,9 @@
  function autoTags(T){
   const M=T.M,closing=M.t>=M.len-75;
   for(const side of ['w','f']){
-   const p=legal(T,side),q=partner(T,side),r=RHYTHM[T.style?.[side]]||RHYTHM.normal;
+   const p=legal(T,side),q=partner(T,side),base=RHYTHM[T.style?.[side]]||RHYTHM.normal,intent=layoutIntent(T);
+   const rotates=intent?.rotate===side||intent?.rotate==='both',holds=intent?.hold===side&&M.story.control===other(side)&&!p.injury&&p.stamina>30;
+   const r={min:Math.max(30,base.min+(rotates?-15:holds?15:0)),tired:base.tired,max:Math.max(50,base.max+(rotates?-25:holds?20:0))};
    if(!T.auto[side]||T.requests[side])continue;
    if(T.comeback?.side===side&&!comebackStatus(T))continue;
    // Near the end, work to have the agreed finisher legal, and keep them in.
@@ -401,7 +429,7 @@
    const planned=side==='w'?currentCall(T):null;
    const tandemCall=planned&&!planned.actor?planned:null;
    const combination=!canRally&&hadControl&&!q.injury&&!p.injury?selectTandem(T,side,p,q,opp,tandemCall):null;
-   const teamwork=!!combination&&roll(T,'double:'+side)<.25+(p.worker.style===q.worker.style?.15:0)+chemEdge(T,side,500)+(T.tactics?.[side]?.tandem||0)+(tandemCall ? .35 : 0);
+   const teamwork=!!combination&&roll(T,'double:'+side)<.25+(p.worker.style===q.worker.style?.15:0)+chemEdge(T,side,500)+(T.tactics?.[side]?.tandem||0)+(tandemCall ? .35 : 0)+(layoutIntent(T)?.tandem===side?.15:0);
    const before={...T.legal};T.legal[side]=q.worker.id;bind(T,side);
    isolation(T,side); // a legal tag releases the isolated wrestler, not their damage
 
@@ -478,7 +506,7 @@
   const side=other(attacker),p=legal(T,side),q=partner(T,side),cover=legal(T,attacker);
   if(q.location!=='apron'||q.injury||q.stamina<20)return null;
   const chance=Math.min(.8,.3+(p.stamina<35?.25:0)+((p.graph.damage||0)>=3?.15:0)+(M.t>M.len*.6?.1:0));
-  if(roll(T,'save:'+side)>=chance+chemEdge(T,side,400))return null;
+  if(roll(T,'save:'+side)>=Math.min(.9,chance+chemEdge(T,side,400)+(layoutIntent(T)?.save===side?.12:0)))return null;
   lines[at]={...lines[at],kind:'crowd',big:true,textureId:'tag-partner-save',text:q.worker.short+' storms in and breaks up the count!'};
   const ref={t:lines[at].t,kind:'story',who:'colour',text:'The referee sends '+q.worker.short+' back to the apron. '+p.worker.short+' survives because a partner was there.'};
   if(lines[at+1]?.who==='colour'&&lines[at+1]?.kind==='story')lines[at+1]=ref;else lines.splice(at+1,0,ref);
@@ -516,7 +544,7 @@
   const win=M.graph?.outcome?.winner;
   const side=M.outcome==='nc'?null:M.outcome==='dq'?'f':M.outcome==='double'?'w':(['w','f'].includes(win)?win:(root.OfficeData.FINISHES[M.o.finish]?.win?'w':'f'));
   T.final={version:1,cid:T.cid,stars:r.stars,crowd:r.crowd,minutes:M.t/60,plan:M.planId,botches:r.botches,
-   outcome:M.outcome,winner:side?T.sides[side].id:null,winnerSide:side,
+   ...(T.layout&&T.layout!=='balanced'?{tagLayout:T.layout}:{}),outcome:M.outcome,winner:side?T.sides[side].id:null,winnerSide:side,
    // The singles reading of the result: a booked or referee disqualification is a DQ
    // (never a pinfall that could move the belts), whichever route delivered it.
    finish:M.outcome==='nc'?'nc':M.outcome==='dq'||root.OfficeOutcome?.interpret({finish:M.o.finish},{outcome:M.outcome}).disqualification?'dq':/countout|count_out/.test(M.finishRoute||'')?'countout':(/submission|limb_finish/.test(M.finishRoute||'')||((side==='w'?M.w:M.f)?.sub&&M.finishReceipt?.finisher===side))?'submission':'pinfall',
@@ -554,7 +582,8 @@
   // survive a tag, expiry, a counter or an injury, or leak to singles.
   const beforeLines=[],beforeEvents=[];
   if(T.comeback){const reason=comebackStatus(T);if(reason)comebackEnd(T,reason,beforeLines,beforeEvents);else M.tagComeback={...T.comeback};}
-  const first=E.next(M);delete M.tagCalledSpot;delete M.tagComeback;
+  const intent=layoutIntent(T);if(intent)M.tagLayoutIntent=intent;
+  const first=E.next(M);delete M.tagCalledSpot;delete M.tagComeback;delete M.tagLayoutIntent;
   const lines=[...beforeLines,...(first?[first]:[]),...M.queue.splice(0)];
   const dt=Math.max(0,M.t-at);rest(T,dt);remember(T,'w');remember(T,'f');
   const events=M.graph.events.filter(e=>!seen.has(e)).map(e=>{e.participants={...T.legal};return receipt(T,e.id,{...clone(e),graph:true});});
@@ -630,5 +659,5 @@
   if(r?.version!=='tag-1')return 'The broadcast did not report a tag result.';
   return JSON.stringify(r.final)===JSON.stringify(T.final)&&JSON.stringify(r.rng)===JSON.stringify(T.M.r.getState())?null:'The broadcast result does not match the match record.';
  }
- root.OfficeTagMatch={CALL_WINDOWS,tandemOptions,teamIdentity,calledOptions,cleanCalls,create,next,requestTag,canApproach,isolationView,resolve,call,restore,legal,partner,replay,receipt:resultReceipt,checkReceipt};
+ root.OfficeTagMatch={CALL_WINDOWS,LAYOUTS,cleanLayout,layoutIntent,tandemOptions,teamIdentity,calledOptions,cleanCalls,create,next,requestTag,canApproach,isolationView,resolve,call,restore,legal,partner,replay,receipt:resultReceipt,checkReceipt};
 })(typeof window!=='undefined'?window:globalThis);

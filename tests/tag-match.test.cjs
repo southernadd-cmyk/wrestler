@@ -201,6 +201,29 @@ function run(r,T,resume=false){
  o.tagPlan={tags:'long'};assert.equal(E.create(o).style.w,'long','manager overrides preferred rhythm');
  console.log('PASS stable two-worker identities, learned trademark, deduplication, restore and manager rhythm override');
 }
+// TP4: all layouts must remain deterministic and respect legal identities.
+// Verify phase-specific instructions rather than claiming a guaranteed story.
+{
+ const r=boot(),E=r.OfficeTagMatch;
+ assert.equal(E.cleanLayout('invented'),'balanced');
+ for(const id of Object.keys(E.LAYOUTS)){
+  const o=fixture(r,36);o.tagPlan={layout:id,tags:'normal'};
+  const T=E.create(o);
+  assert.equal(T.layout,id);
+  const a=run(r,T),b=run(r,E.create(o),true);
+  assert.deepEqual(json(a.final),json(b.final),'layout replay: '+id);
+  assert.equal(a.final.tagLayout,id==='balanced'?undefined:id);
+  assert.ok(Object.values(a.final.legalAtBell).includes(a.final.scorer));
+  assert.equal(a.final.winnerSide,'w','layout cannot override booked clean win');
+  assert.equal(a.M.tagLayoutIntent,undefined,'temporary graph advice is cleared');
+ }
+ const T=E.create({...fixture(r,36),tagPlan:{layout:'comeback'}});
+ E.next(T);T.M.stage='live';T.M.t=T.M.len*.5;
+ assert.equal(E.layoutIntent(T).pressure,'f');assert.equal(E.layoutIntent(T).hold,'w');
+ T.M.t=T.M.len*.72;assert.equal(E.layoutIntent(T).escape,'w');
+ T.M.t=T.M.len-70;assert.equal(E.layoutIntent(T),null);
+ console.log('PASS six tag layouts, seeded replay, phase advice and booked outcome');
+}
 let isolated=0,cutoffs=0,hotTags=0,rallies=0,rallyHits=0;
 for(const seed of [3,11,36,901,7712,9301]){
  const r=boot(),a=run(r,r.OfficeTagMatch.create(fixture(r,seed))),b=run(r,r.OfficeTagMatch.create(fixture(r,seed)),true);
@@ -247,14 +270,14 @@ console.log('PASS six full bouts: seeded save/resume, legal action provenance, f
  const unchanged=JSON.stringify(G.S);assert.throws(()=>G.endWeek(),/tag matches/);assert.equal(JSON.stringify(G.S),unchanged,'unfinished tags block charges and time advancement');
  const P=B.planFor(G.S,c.id);
  assert.ok(P.entrances.length===2,'both team members have an authored idea');
- const agreed=B.plan(G.S,c.id,{game:P.base.game,starter:c.aMembers[0],entranceIdea:true},{insist:true});
- assert.ok(agreed.plan.entranceIdea);
+ const agreed=B.plan(G.S,c.id,{layout:'tandem',game:P.base.game,starter:c.aMembers[0],entranceIdea:true},{insist:true});
+ assert.ok(agreed.plan.entranceIdea);assert.equal(agreed.plan.layout,'tandem');
  let live=B.start(G.S,c.id);
  assert.equal(live.M.o.sheet.flags.entranceStunt.side,'w');
  const signed=live.M.o.sheet.flags.entranceStunt.line;
  assert.ok(signed);
  r.OfficeTagMatch.next(live);G.save();G.load();live=B.start(G.S,c.id);
- assert.equal(live.M.o.sheet.flags.entranceStunt.line,signed,'approved entrance is not rerolled');
+ assert.equal(live.M.o.sheet.flags.entranceStunt.line,signed,'approved entrance is not rerolled');assert.equal(live.layout,'tandem');
  run(r,live);
  const cash=G.S.cash,stats=Object.fromEntries(c.participants.map(id=>[id,r.OfficeTagCircuit.worker(G.S,id).matches||0]));
  const out=G.atomicSettlement(()=>B.settle(G.S,c.id));assert.equal(G.S.cash,cash+out.result.purse);

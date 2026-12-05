@@ -2725,6 +2725,16 @@ const Graph=(function makeGraph(){
     n*=2.5;
    // A tag comeback weights the existing legal repertoire only. It never
    // removes counters or bypasses availability, cost, risk or move setup.
+   // Tag layouts bias the legal move pool; they cannot confer control,
+   // bypass a hold, award a signature, or alter the outcome contract.
+   const ti=M.tagLayoutIntent;
+   if(ti&&M.graph.physical?.area==='ring'){
+    const q=A[id];
+    if(ti.pressure===p.control&&!q.reverse&&!q.counterOf&&!q.blockOf&&(q.focus>0||q.family==='corner'||q.family==='rest'))n*=1.45;
+    if(ti.escape&&p.control!==ti.escape&&q.reverse)n*=1.65;
+    if(ti.pace&&!q.reverse&&['running','strike','lucha','chain'].includes(q.family))n*=1.25;
+    if(ti.pace&&['rest','heel'].includes(q.family))n*=.8;
+   }
    if(M.tagComeback?.side===p.control&&M.t<M.tagComeback.until){
     const q=A[id];
     if(!q.reverse&&!q.blockOf&&!q.counterOf&&(['strike','running','power','suplex','ground','neck','chain','lucha','corner'].includes(q.family)||['clothesline','body_shot','stiff_forearm','snap_suplex','mat_takedown','dramatic_rally'].includes(id))&&(q.down==='d'||q.focus>0||q.crowd>0))n*=2.1;
