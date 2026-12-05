@@ -48,76 +48,100 @@
   st.team={format,teamId:c.a,rivalId:c.b,fixture:c.id,teams:{w:c.aName,f:c.bName},speaker:brief(w),wp:brief(person(sp.partner)),fp:brief(person(sp.theirPartner)),
    theirSpeaker:brief(f),chosen:format==='interview'?null:c.plan?.speaker||null,interjections:[],swing:0,used:[]};
   if(format==='interview'){
-   const latest=s.tagCircuit?.results?.find(row=>row.player&&row.a===c.a);
-   const event=latest?.events?.findLast(e=>e.id==='tag_refused'&&e.side==='w'&&e.from!==e.to&&c.aMembers.includes(e.from)&&c.aMembers.includes(e.to));
-   const topic=event?'refusal':'firstTag';
-   const refused=event?.to===w.id;
-   const question=event?(refused?'You turned away when '+st.team.wp.short+' reached for you. Why should they reach again?':
-    'You reached for '+st.team.wp.short+' and they turned away. What happens when you need the tag tonight?'):
-    'Your corner gets crowded fast. How will the two of you know when to make that first tag?';
-   st.team.question={topic,refused,answered:false,opening:st.log.splice(0)};
-   Mic().say(st,'host',question,'speech',0);
+   const q=interviewTopic(s,c,w.id,st.team.wp.short);
+   st.team.question={...q,answered:false,opening:st.log.splice(0)};
+   Mic().say(st,'host',q.question,'speech',0);
   }
   return st;
  }
- // Plain speech in the partner's own words when their bank has nothing for the moment.
- const BACKS={
-  wp:['Everything {S} just said, I’m standing right next to.','You heard my partner. That goes for both of us.','{O}, you’re going to hear it twice.'],
-  fp:['My partner speaks for both of us.','Nothing changes. You still have to get through two of us.','Say what you like. There are two of us in that ring.']
- };
- const OVER={
-  wp:['{S}, you keep telling them how you see it. I have to stand on that apron and watch for the tag.','I want {O} looking at me when the bell goes. That goes for the partner hiding behind them, too.','Leave my end of the ring to me, {S}. I know who I’m watching.'],
-  fp:['{S} can talk about the opening bell. I’m interested in who’s still standing at the end.','You can keep your eyes on {S}. See what that costs you when I tag in.','{S}, let them talk. They’ll have to come within reach soon enough.']
- };
- const fill=(t,st,side)=>{const s=side==='wp'?st.team.speaker:st.team.theirSpeaker,o=side==='wp'?st.team.theirSpeaker:st.team.speaker;
-  return t.replace(/\{S\}/g,s.short).replace(/\{O\}/g,o.short);};
- // A line from the partner's own bank for this stage of the promo: their side of the
- // ring, no promise, no placeholder needing context, not already said. Bank lines are
- // written for one situation; an interjection only needs the partner's voice.
- function ownLine(st,side,who,stage){
-  const banks=st.authoredDialogue?.banks||[],id=root.OfficePromoIdentity?.bankId?.(person(who.id))||who.id;
-  const bank=banks.find(b=>b?.owner===id);if(!bank)return null;
-  const want=side==='wp'?'w':'f';
-  const rows=(bank.rows||[]).filter(r=>r[1]===stage&&r[3]===want&&typeof r[5]==='string'&&!/\{[A-Za-z_]+\}/.test(r[5])&&!PROMISE.test(r[5])&&!st.team.used.includes(id+':'+r[0]));
-  if(!rows.length)return null;
-  const r=rows[Math.floor(hash(st.seed+'|own|'+side+'|'+st.round)*rows.length)%rows.length];
-  st.team.used.push(id+':'+r[0]);return r[5];
+ // Interview topics come from the latest completed match and its public record.
+ function interviewTopic(s,c,answerer,mate){
+  const latest=s.tagCircuit?.results?.find(row=>row.player&&row.a===c.a&&(!Number.isFinite(row.week)||row.week<=c.week));
+  const after=s.history?.find(h=>h.cid===latest?.id)?.after;
+  const short=id=>person(id)?.short||id;
+  const event=latest?.events?.findLast(e=>e.id==='tag_refused'&&e.side==='w'&&e.from!==e.to&&c.aMembers.includes(e.from)&&c.aMembers.includes(e.to));
+  const refused=event?.to===answerer;
+  if(event){
+   const response=after?.refusal?.from===event.from&&after?.refusal?.to===event.to?after.response:null;
+   if(response==='hear')return {topic:'trust',refused,match:latest.id,question:short(event.to)+' acknowledged the refused tag after the match. Has the trust between you returned?'};
+   if(response==='back'||response==='backstage')return {topic:'trust',refused,match:latest.id,question:'Your manager '+(response==='back'?'backed '+short(event.from)+' publicly':'took the argument backstage')+' after the refused tag. Where do you stand now?'};
+   return {topic:'refusal',refused,match:latest.id,question:refused?'You turned away when '+mate+' reached for you. Why should they reach again?':'You reached for '+mate+' and they turned away. What happens when you need the tag tonight?'};
+  }
+  if(latest?.titleChanged&&latest.winner===c.a)return {topic:'titleWon',match:latest.id,question:'You left your last match with the tag belts. How does that change the way you work together?'};
+  if(latest?.titleChanged&&latest.winner===latest.b)return {topic:'titleLost',match:latest.id,question:'You lost the tag belts in your last match. How do you regroup as partners?'};
+  const targetId=after?.mic?.target||(after?.story?.kind==='challenge'?latest?.b:null);
+  if(targetId){
+   const target=s.tagTeams?.teams?.find(t=>t.id===targetId)?.name|| (targetId===latest.b?latest.bName:null);
+   if(target)return {topic:'challenge',match:latest.id,target,challenger:after?.mic?.talker||after?.talker,question:(after?.mic?.talker||after?.talker?short(after.mic?.talker||after.talker):'Your team')+' called out '+target+' after the last match. Are you both behind that challenge?'};
+  }
+  const saver=c.aMembers.filter(id=>Number(latest?.condition?.[id]?.saves)>0).sort((a,b)=>latest.condition[b].saves-latest.condition[a].saves)[0];
+  if(saver)return {topic:'save',match:latest.id,saver,question:short(saver)+' broke up a count in your last match. How important was that moment to your partnership?'};
+  if(latest?.winner===latest?.b&&latest?.winner&&c.aMembers.includes(latest.loser))return {topic:'fall',match:latest.id,fallen:latest.loser,question:short(latest.loser)+' took the fall last time. How do you make sure that defeat does not come between you?'};
+  return {topic:'firstTag',question:'Your corner gets crowded fast. How will the two of you know when to make that first tag?'};
  }
- // Each partner speaks once between rounds, in a round chosen by the promo's seed, and
- // sometimes again. Backing the spokesperson nudges the room their way; a poor talker,
- // a bad bond or a big ego left off the microphone talks over them instead.
- function interject(st,side,stage){
+ // Reviewed topic families; never select a random singles argument as a partner's reply.
+ const TOPICS={
+  crowd:['the crowd','The crowd can make a difference, but there are still two of us to deal with.','Listen to the crowd, but I need you watching our corner too.'],
+  pace:['the pace','That is where the fresh partner makes the difference.','That pace sounds fine until I am stuck waiting for a tag.'],
+  endurance:['lasting the match','That is why we share the work instead of trying to do it alone.','Do not talk about lasting the match and then leave me on the apron.'],
+  study:['preparation','Preparation matters for both of us.','You have your read of them. Leave room for mine.'],
+  strategy:['the tactics','We have to make those tactics work as a pair.','That is your plan. I still need to know where I fit.'],
+  terms:['the rules','Four wrestlers, one referee. That is the contest we have in front of us.','Fine, but do not speak for me on every detail.'],
+  rules:['the rules','We both have to keep an eye on what happens in the ring.','I can watch my own corner. Leave that part to me.'],
+  respect:['respect','Giving them credit does not mean we are stepping aside.','You can give them credit. I have my own opinion.'],
+  experience:['experience','Experience matters even more when you have a partner relying on you.','Experience is no use if you stop listening to your partner.'],
+  status:['our place on the card','We are a team, not just a name on the card.','There are two names on that card. Remember mine.'],
+  talking:['the talking','There is only so much a microphone can settle.','That is enough talking for me. I would rather get to the ring.'],
+  agreement:['that point','We can work with that as a team.','You have made your point. I am not adding anything to it.'],
+  end:['the finish','It is the work of both partners that gets us to the last count.','There is a long way to the last count. Do not forget your partner.'],
+  shared_effort:['working together','Exactly. Neither of us does this alone.','Working together means listening to me as well.'],
+  effort:['the work','We both have to put the work in.','I know what work I have to do. Do not take it for granted.']
+ };
+ const TOPIC_ALIAS={audience:'crowd',cheers:'crowd',endurance_self:'endurance',progress:'status',legitimacy:'status',ground:'strategy',takedown:'strategy',strike:'strategy',air:'strategy',charge:'strategy',early:'pace',count:'end',proof:'study',home:'crowd'};
+ function topicFor(entry,side){
+  const claim=entry?.semantic?.claim;
+  if(claim){const key=TOPIC_ALIAS[claim]||claim;return TOPICS[key]?key:null;}
+  if(entry?.dialogueSlot?.protected)return null;
+  if(side!=='w'||entry?.dialogueSlot?.stage!=='open')return null;
+  return {people:'crowd',hometown:'crowd',proof:'study',numbers:'study'}[entry.dialogueSlot.action]||null;
+ }
+ function interject(st,side,stage,from=0){
   const who=st.team[side];if(!who||who.id===st.speaker?.id)return;
+  const speaker=side==='wp'?st.team.speaker:st.team.theirSpeaker,main=side==='wp'?'w':'f';
+  let index=-1;
+  for(let i=st.log.length-1;i>=from;i--)if(st.log[i].side===main){index=i;break;}
+  if(index<0)return;
+  const entry=st.log[index],topic=topicFor(entry,main);
+  if(!topic||st.team.interjections.some(x=>x.replyTo===index&&x.side===side))return;
   const slot=Math.floor(hash(st.seed+'|slot|'+side)*3);
-  // The director may skip a round, so a partner who has not spoken takes the last chance before the close.
   const spoken=st.team.interjections.some(x=>x.side===side),lastChance=Mic().ROUNDS[st.round]?.id==='close';
   if(st.round-1!==slot&&!(lastChance&&!spoken)&&hash(st.seed+'|again|'+side+'|'+st.round)>=.35)return;
-  const speaker=side==='wp'?st.team.speaker:st.team.theirSpeaker;
   const snubbed=side==='wp'&&st.team.chosen&&who.ego>=75&&who.mic>speaker.mic;
-  const poor=who.mic<speaker.mic-15||bond(who.id,speaker.id)<=-20||snubbed;
+  const friction=bond(who.id,speaker.id)<=-20||snubbed;
+  const poor=friction||who.mic<speaker.mic-15;
+  if(poor&&!friction&&hash(st.seed+'|quiet|'+side+'|'+st.round)<.65)return;
+  const [subject,back,over]=TOPICS[topic],voice=root.OfficeRoom?.VOICE?.[who.id]||'stoic';
+  const lead=friction?(['gruff','slippery'].includes(voice)?'Hold on, ':'Just a moment, ')+speaker.short+'. ':
+   ['gruff','stoic'].includes(voice)?'On '+subject+': ':['grand','sermon'].includes(voice)?'There is more to '+subject+' than one voice. ':['eager','earnest'].includes(voice)?'Let me add something about '+subject+'. ':'About '+subject+': ';
+  const text=lead+(friction?over:back),key=side+':'+topic+':'+(friction?'over':'back');
+  if(st.team.used.includes(key)||PROMISE.test(text))return;
+  st.team.used.push(key);
   const sign=side==='wp'?1:-1,swing=poor?-3*sign:(2+Math.round(who.mic/40))*sign;
-  const own=!poor&&ownLine(st,side,who,stage);
-  let text=own;
-  if(!text){
-   const pool=(poor?OVER:BACKS)[side],list=pool.filter(x=>!st.team.used.includes('fallback:'+x));
-   if(!list.length)return;
-   const pick=list[Math.floor(hash(st.seed+'|line|'+side+'|'+st.round)*list.length)%list.length];
-   st.team.used.push('fallback:'+pick);text=fill(pick,st,side);
-  }
   st.meter=clamp(st.meter+swing,-60,60);st.team.swing+=swing;
   Mic().say(st,side,text,poor?'uneven':'strong',swing);
-  st.team.interjections.push({side,id:who.id,round:st.round,backed:!poor,swing,own:!!own});
+  st.team.interjections.push({side,id:who.id,round:st.round,backed:!poor,swing,own:false,topic,replyTo:index,voice});
  }
  function interviewAnswers(st){
-  const q=st.team.question,mate=st.team.wp.short;
-  if(q.topic==='refusal')return [
-   {id:'answer-direct',label:q.refused?'Own the refusal':'Say what it cost you',line:q.refused?'I pulled my hand back. That was on me. '+mate+' shouldn’t have to look twice.':'I had to go back into the middle on my own. Next time I want to feel a hand, not fresh air.'},
-   {id:'answer-private',label:'Keep it between partners',line:'That conversation belongs in our dressing room. Ask us again after you’ve seen us wrestle.'}
-  ];
-  return [
-   {id:'answer-direct',label:'Explain the signal',line:'Watch the hand on the top rope. When '+mate+' opens it, we’ve got a change. No shouting across the ring.'},
-   {id:'answer-private',label:'Keep the signal secret',line:'With the other team listening? They can find out when the fresh wrestler comes through the ropes.'}
-  ];
+  const q=st.team.question,mate=st.team.wp.short,me=st.team.speaker.id;
+  const pair=(label,line,privateLabel='Keep it between partners',privateLine='That conversation belongs in our dressing room. Judge us by what happens in the ring.')=>[{id:'answer-direct',label,line},{id:'answer-private',label:privateLabel,line:privateLine}];
+  if(q.topic==='refusal')return pair(q.refused?'Own the refusal':'Say what it cost you',q.refused?'I pulled my hand back. That was on me. '+mate+' shouldn’t have to look twice.':'I had to go back into the middle on my own. Next time I want to feel a hand, not fresh air.');
+  if(q.topic==='trust')return pair('Address the trust between you',q.refused?'Words after a match are one thing. '+mate+' needs to see me there when the hand comes out.':'It is what happens at that corner that matters now. I want to see that hand there when I reach for it.','Leave the issue in the dressing room');
+  if(q.topic==='titleWon')return pair('Talk about defending together','The belts belong to both of us. We have to keep doing the things that got us here.','Keep the defence plan private');
+  if(q.topic==='titleLost')return pair('Talk about rebuilding','The belts are gone, but there are still two of us. We need to work out what went wrong together.','Keep the defeat behind closed doors');
+  if(q.topic==='challenge')return pair('Address the challenge',me===q.challenger?'I called out '+q.target+'. I need '+mate+' beside me if we get that match.':(q.challenger?mate+' said it out there. ':'We made our challenge. ')+'If '+q.target+' want that match, we need to discuss it together.','Leave the challenge open','The promoter has the final say. We will deal with tonight first.');
+  if(q.topic==='save')return pair('Give credit for the save',me===q.saver?'I saw the count and got there. That is my job when '+mate+' is in trouble.':mate+' got there before the count. That is the difference between wrestling alone and having a partner.','Keep the teamwork private');
+  if(q.topic==='fall')return pair('Address the defeat',me===q.fallen?'I took the fall. We have to look at the whole match, not just the last three seconds.':mate+' took the fall, but I was part of that match too. We have to look at it together.','Keep the review private');
+  return pair('Explain the signal','Watch the hand on the top rope. When '+mate+' opens it, we’ve got a change. No shouting across the ring.','Keep the signal secret','With the other team listening? They can find out when the fresh wrestler comes through the ropes.');
  }
  function choose(st,id){
   const q=st.team?.question;
@@ -129,19 +153,28 @@
   }
   if(st.team?.format==='signing')return root.OfficeSigning.choose(st,id);
   if(st.type)return root.OfficeSegments.choose(st,id);
-  const round=Mic().ROUNDS[st.round]?.id;
+  const round=Mic().ROUNDS[st.round]?.id,from=st.log.length;
   Mic().choose(st,id);
   // Partners speak between rounds; the final word belongs to the spokesperson.
-  if(st.stage!=='done'&&round){interject(st,'wp',round);interject(st,'fp',round);}
+  if(st.stage!=='done'&&round){interject(st,'wp',round,from);interject(st,'fp',round,from);}
   return st;
  }
  function result(st){
   const r=st.team?.format==='signing'?root.OfficeSigning.result(st):st.type?root.OfficeSegments.result(st):Mic().result(st);if(!r)return null;
   const q=st.team.question;
-  const hook=q?.answered?(q.topic==='refusal'?(q.answered==='answer-direct'?'The missed hand came up in the interview. Watch that corner when the first tag comes.':'They kept the refused tag behind closed doors. Their next exchange will speak for them.'):
-   (q.answered==='answer-direct'?'Watch for that open hand on the top rope. They told us that is their signal.':'They kept their tag signal to themselves in the interview. Watch the apron.')):r.hook;
+  const hooks={
+   refusal:['The missed hand came up in the interview. Watch that corner when the first tag comes.','They kept the refused tag behind closed doors. Their next exchange will speak for them.'],
+   trust:['They spoke about rebuilding trust. Watch how they react when the next tag is needed.','They are keeping the trust question backstage. Watch the corner.'],
+   titleWon:['They spoke about defending the tag belts together.','They kept their championship plans to themselves.'],
+   titleLost:['They spoke about regrouping after losing the belts.','They kept the title defeat behind closed doors.'],
+   challenge:['The public challenge came up in the interview. Tonight they have a match to concentrate on.','They left the public challenge open.'],
+   save:['The last match’s save came up in the interview. Watch for the partner breaking up the count.','They kept their teamwork plans to themselves.'],
+   fall:['They addressed the last defeat together. Watch how they handle pressure in this match.','They kept the review of their defeat private.'],
+   firstTag:['Watch for that open hand on the top rope. They told us that is their signal.','They kept their tag signal to themselves in the interview. Watch the apron.']
+  };
+  const hook=q?.answered?(hooks[q.topic]||hooks.firstTag)[q.answered==='answer-direct'?0:1]:r.hook;
   return {...r,hook,team:{speaker:st.team.speaker.id,partner:st.team.wp?.id||null,theirSpeaker:st.team.theirSpeaker.id,
-   theirPartner:st.team.fp?.id||null,interjections:st.team.interjections.map(x=>({...x})),swing:st.team.swing}};
+   theirPartner:st.team.fp?.id||null,...(q?.answered?{interview:{topic:q.topic,answer:q.answered,match:q.match||null}}:{}),interjections:st.team.interjections.map(x=>({...x})),swing:st.team.swing}};
  }
  function menu(c){
   const sp=speakers(c);
