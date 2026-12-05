@@ -80,7 +80,23 @@ async function run(){
   await page.locator('[data-go="tagmatch"][data-id="'+c.id+'"]').first().click();
   await signLayout(page,'comeback');
   assert.equal(await page.evaluate(id=>window.OfficeGame.S.tagBookings.fixtures.find(c=>c.id===id).plan.layout,c.id),'comeback','signed tag-specific layout');
+  const menu=page.locator('#tv.tag-promo-tv .desk-table');
+  await menu.waitFor();
+  assert.ok(await menu.locator('button[data-segment-tag]').count()>=9,'all available tag formats use the shared singles decision table');
+  assert.equal(await page.locator('.tag-promo-matchup .tag-promo-person').count(),4,'all four wrestlers shown');
+  for(const width of [390,1440]){
+   await page.setViewportSize({width,height:width===390?844:900});
+   const last=menu.locator('button[data-segment-tag]').last();
+   await last.scrollIntoViewIfNeeded();
+   const bounds=await last.boundingBox();
+   assert.ok(bounds&&bounds.x>=-1&&bounds.x+bounds.width<=width+1,'last format remains reachable at width '+width);
+   assert.ok(await page.locator('#tt-skip').isVisible(),'skip remains visible');
+  }
   await page.locator('[data-segment-tag="faceoff"]').click();
+  await page.locator('#tv.tag-promo-tv .desk-transcript').waitFor();
+  await page.locator('#tv.tag-promo-tv .crowd-broadcast').waitFor();
+  await page.locator('#tv.tag-promo-tv .desk-table [data-tt-say]').first().waitFor();
+  console.log('PASS tag promo desk: shared singles format table, four-person header, mobile reachability, transcript, crowd and response table');
   await finishPromo(page);
   // Search deterministic starting seeds using the actual booked-match engine.
   // Retain its *untouched* starting checkpoint, not the simulated outcome.
