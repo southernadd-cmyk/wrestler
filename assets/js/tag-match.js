@@ -495,7 +495,7 @@
   if(event){
    evidence.status='witnessed';evidence.action=event.id;evidence.atAction=event.t;evidence.worker=q.actor;
    const p=T.people[q.actor];if(p?.cooperation){p.cooperation.offScript=null;p.cooperation.comply=clamp(p.cooperation.comply+15);}
-   if(T.legal.w===q.actor){M.offScript=null;M.comply=clamp(M.comply+15);}
+   if(T.legal.w===q.actor){M.offScript=null;M.comply=p.cooperation.comply;}
    lines.push({t:E.fmt(M.t),kind:'agent',who:'runner',text:'Road agent: '+(named?'The agreed spot has been delivered.':'The instruction is followed by a real legal exchange.')});
    delete M.tagLayoutReturn;
   }else if(M.t-q.at>=90||M.done||M.final){
@@ -801,6 +801,8 @@
    events.push(receipt(T,'tag_denied',{side,from:req.from,to:req.to}));
   }}
   if(M.final){
+   observeLayoutReturn(T,lines,events);
+   if(M.ringsideEvidence?.length)M.final.ringsideEvidence=clone(M.ringsideEvidence);
    finalise(T);
    if(T.calledSpots?.length)for(const x of T.calledSpots)lines.push({t:E.fmt(M.t),kind:'story',text:'Called spot · '+CALL_WINDOWS[x.slot].label+': '+x.label+' — '+(x.delivered?'landed as called.':'not delivered in its planned window.')});
    lines.push(...resultLines(T,lines.at(-1)?.t||E.fmt(M.t)));
