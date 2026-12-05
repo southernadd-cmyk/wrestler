@@ -823,6 +823,7 @@ function sign(id){
  if(S.roster.length>=5)return 'Your locker room is full (five contracts).';
  if(S.cash<w.fee)return `You need ${money(w.fee)} to sign ${w.name}.`;
  reconcileOwnership(id,{reason:'The booked opponent joined your stable'});
+ if(S.scoutAssignment?.wid===id)delete S.scoutAssignment;
  S.cash-=w.fee;S.free=S.free.filter(x=>x.id!==id);
  S.roster.push({...w,trend:[],prepHistory:[],learned:[],learning:null,micWork:{},progress:{},startSkills:{ring:w.ring,mic:w.mic,psych:w.psych,safe:w.safe},injury:0,matches:0,wins:0,starSum:0,best:0,wear:{},niggle:0,nigglePart:null,relapse:null,ceiling:w.ceiling??clamp(Math.max(w.ring,w.mic,w.psych)+12,0,95),
   ...personalRecord(w),
@@ -836,19 +837,46 @@ function sign(id){
  }
  save();return null;
 }
-// Free agents are scouted, not measured. Ring, Mic, Psych and Safe show as a range that narrows as you
-// watch the wrestler. Draw stays exact. Knowledge is counted once per week, when you look at them.
+// Preserve rating ranges already earned in older careers. New reports reveal only the skills assessed.
 const SCOUT_STATS=['ring','mic','psych','safe'];
 function scoutWidth(k){return k>=5?1:k>=3?5:k>=1?10:20}
 function scoutBand(w,key){
  const v=Math.round(clamp(w[key]??0,0,99));
- if(!SCOUT_STATS.includes(key))return {lo:v,hi:v,exact:true};
+ if(!SCOUT_STATS.includes(key)||w.scoutedSkills?.includes(key))return {lo:v,hi:v,exact:true};
  const width=scoutWidth(w.knowledge||0);
  if(width===1)return {lo:v,hi:v,exact:true};
  const lo=Math.floor(v/width)*width;
  return {lo,hi:Math.min(99,lo+width-1),exact:false};
 }
-function scoutWatch(w){if(!w||w.scoutedAt===abs())return;w.scoutedAt=abs();w.knowledge=(w.knowledge||0)+1;save()}
+const SCOUT_WORK={
+ tape:{label:'Study match footage',skills:['ring','psych']},
+ drills:{label:'Observe training',skills:['safe']},
+ promo:{label:'Review promo footage',skills:['mic']}
+};
+const SCOUT_NAMES={ring:'Ring skill',psych:'Psychology',safe:'Safety',mic:'Mic skill'};
+function scoutingDesk(w){
+ const job=S.scoutAssignment;
+ if(job)return {status:SCOUT_WORK[job.focus].label+' · '+job.name+'. Report due in your inbox next week.',choices:[{id:'cancel',label:'Cancel scouting assignment'}]};
+ const choices=Object.entries(SCOUT_WORK).filter(([,work])=>work.skills.some(k=>!scoutBand(w,k).exact))
+  .map(([id,work])=>({id,label:work.label+' ('+work.skills.map(k=>SCOUT_NAMES[k].toLowerCase()).join(' and ')+')'}));
+ return {status:choices.length?'Choose one scouting assignment for the week. Your road agent will report the selected ratings next week.':'All scouting ratings are known.',choices};
+}
+function assignScout(wid,focus){
+ if(focus==='cancel'){delete S.scoutAssignment;save();return null;}
+ const w=S.free.find(x=>x.id===wid);
+ if(!w||!scoutingDesk(w).choices.some(c=>c.id===focus))return 'This scouting assignment is unavailable.';
+ S.scoutAssignment={wid,focus,name:w.name};save();return null;
+}
+function deliverScoutReport(){
+ const job=S.scoutAssignment;if(!job)return;
+ delete S.scoutAssignment;
+ const w=S.free.find(x=>x.id===job.wid),work=SCOUT_WORK[job.focus];
+ if(!work)return;
+ const body=w?[work.label+'.',...work.skills.map(k=>SCOUT_NAMES[k]+': '+Math.round(clamp(w[k]??0,0,99))+'/99.')]:
+  [job.name+' has left the free-agent list. You can assign the road agent to another wrestler.'];
+ if(w)w.scoutedSkills=[...new Set([...(w.scoutedSkills||[]),...work.skills])];
+ msg({from:'Your road agent',subject:'Scouting report — '+job.name,kind:'info',body});
+}
 // The hidden ceiling (set at signing or at the first season end) slows training as a wrestler nears it.
 function ceilingRoom(w,cur){if(w.ceiling==null)return 1;return cur>=w.ceiling?.1:cur>=w.ceiling-8?.5:1}
 function returnToMarket(w,discount=false){
@@ -1722,6 +1750,7 @@ function endWeek(){
  root.OfficeRingfax?.advanceFans(S);
  S.week++;
  if(S.week>16){seasonEnd();}
+ deliverScoutReport();
  root.OfficeBackstagePolitics?.pruneMentors(S,abs());
  // Pre-signed bookings move onto the live card when their date arrives.
  const due=S.futureBookings.filter(c=>c.eventAbs===abs());S.futureBookings=S.futureBookings.filter(c=>c.eventAbs>abs());
@@ -1977,5 +2006,5 @@ function applyRegisteredResult(c,fin){
  if(missing.length)throw new Error('Incomplete match settlement pipeline: '+missing.join(', '));
  return resultPipeline.apply(this,arguments);
 }
-root.OfficeGame={get S(){return S},set S(x){S=hydrate(x)},prepareCareerStatuses,reviewCareerStatuses,statusLabel,prepareCareerLedger,careerRecord,recordCareerBout,prepareTitleHistory,recordTitleHistory,titleLineage,wrestlerReigns,prepareCareerMilestones,addCareerMilestone,careerMilestones,prepareCareerTimeline,recordOwnershipSpell,wrestlerTimeline,prepareAnnualAwards,settleAnnualAwards,annualAwards,AWARD_NAMES,prepareHallOfFame,reviewHallOfFame,hallOfFame,HALL_CRITERIA,allTimeRecords,careerCommentary,rand,matchPreparation,defaultPlan,isTag,isTagOffer,participantsOf,sideMembers,msg,fresh,normaliseIdentity,suggestIdentity,IDENTITY_ARCHIVE,setIdentity,load,save,saveStatus,atomicSettlement,reportError,systemErrors,resultRecorded,importCareer,recoverNight,hasSave,wipe,sign,signingForecast,release,setTraining,setIntensity,setSession,sessionOptions,sessionTip,trainingForecast,trainingAdvice,trainingReview,rehearsed,micLevel,MIC_STYLES,SESSION_CAP,startProgram,cancelProgram,COACHES,hireCoach,fireCoach,coachWage,checkIn,INTENSITY,trainingCost,trainingBill,monthStatus,circuitStatus,CIRCUIT_TARGETS,meeting,talkMove,makeOffers,purse,book,unbook,applyResult:applyRegisteredResult,registerResultStage,resultStageOrder,answer,pending,endWeek,goalList,W,F,P,feud,leave,available,availableAt,bookingConflict,reconcileOwnership,inCamp,booked,bookedAt,wages,OVERHEAD,money,projected,overhead,abs,eligible,clamp,ageRoster,retireChance,scoutBand,scoutWatch,personalRecord,personnel,updatePersonnel,matchFatigue,trainingWeekPlan,ageWorker,opponentReady,offerCandidates,officeBrief};
+root.OfficeGame={get S(){return S},set S(x){S=hydrate(x)},prepareCareerStatuses,reviewCareerStatuses,statusLabel,prepareCareerLedger,careerRecord,recordCareerBout,prepareTitleHistory,recordTitleHistory,titleLineage,wrestlerReigns,prepareCareerMilestones,addCareerMilestone,careerMilestones,prepareCareerTimeline,recordOwnershipSpell,wrestlerTimeline,prepareAnnualAwards,settleAnnualAwards,annualAwards,AWARD_NAMES,prepareHallOfFame,reviewHallOfFame,hallOfFame,HALL_CRITERIA,allTimeRecords,careerCommentary,rand,matchPreparation,defaultPlan,isTag,isTagOffer,participantsOf,sideMembers,msg,fresh,normaliseIdentity,suggestIdentity,IDENTITY_ARCHIVE,setIdentity,load,save,saveStatus,atomicSettlement,reportError,systemErrors,resultRecorded,importCareer,recoverNight,hasSave,wipe,sign,signingForecast,release,setTraining,setIntensity,setSession,sessionOptions,sessionTip,trainingForecast,trainingAdvice,trainingReview,rehearsed,micLevel,MIC_STYLES,SESSION_CAP,startProgram,cancelProgram,COACHES,hireCoach,fireCoach,coachWage,checkIn,INTENSITY,trainingCost,trainingBill,monthStatus,circuitStatus,CIRCUIT_TARGETS,meeting,talkMove,makeOffers,purse,book,unbook,applyResult:applyRegisteredResult,registerResultStage,resultStageOrder,answer,pending,endWeek,goalList,W,F,P,feud,leave,available,availableAt,bookingConflict,reconcileOwnership,inCamp,booked,bookedAt,wages,OVERHEAD,money,projected,overhead,abs,eligible,clamp,ageRoster,retireChance,scoutBand,scoutingDesk,assignScout,personalRecord,personnel,updatePersonnel,matchFatigue,trainingWeekPlan,ageWorker,opponentReady,offerCandidates,officeBrief};
 })(typeof window!=='undefined'?window:globalThis);

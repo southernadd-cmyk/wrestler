@@ -1015,14 +1015,14 @@ function scoutRating(w,key,label){
 function signProfile(w,returnTo){
  w=s().free.find(x=>x.id===w.id);const f=w&&G.signingForecast(w.id);
  if(!f){screen('Signing unavailable','This wrestler is no longer on the free-agent list.',[back(returnTo)]);return;}
- // Match the regular edition's once-per-week scouting knowledge update.
- G.scoutWatch(w);
+ const scouting=G.scoutingDesk(w);
  const ratings=[['ring','Ring skill'],['mic','Microphone skill'],['psych','Match psychology'],['safe','Safety'],['heat','Draw (fan appeal)']].map(([key,label])=>scoutRating(w,key,label)).join(' ');
  const unavailable=s().roster.length>=5?'Your stable is full. Release a wrestler before signing another.':f.afterFee<0?'Insufficient funds for the signing fee.':'';
  const risk={critical:'High risk: less than one week of running costs covered.',tight:'Tight budget: fewer than two weeks of costs covered.',limited:'Limited reserve: fewer than four weeks of costs covered.',buffer:'Four or more weeks of costs covered.'}[f.risk]||'';
  const budget='Signing fee '+money(w.fee)+'. Weekly wage '+money(w.wage)+'. Bank after signing '+money(f.afterFee)+'. Total weekly costs '+money(f.weeklyCost)+'. Estimated balance after one week without income '+money(f.afterWeek)+'. Full weeks covered: '+f.runway+'. '+(unavailable||risk)+' Wages are due even without bookings.';
  const identity=[G.statusLabel?.(w)||w.tier,w.style,D.DIVISIONS?.[D.divisionOf(w)]?.name].filter(Boolean).join('. ');
- screen(w.name,[identity,budget,ratings,'Scouting estimates become more precise when you review a wrestler in later weeks.',w.bio,w.finisher?'Finisher: '+w.finisher+'.':''].filter(Boolean).join('\n'),[
+ screen(w.name,[identity,budget,ratings,scouting.status,w.bio,w.finisher?'Finisher: '+w.finisher+'.':''].filter(Boolean).join('\n'),[
+  ...scouting.choices.map(c=>a('scout-'+c.id,c.label,()=>{G.assignScout(w.id,c.id);signProfile(w,returnTo);})),
   ...(f.affordable?[a('sign','Sign for '+money(w.fee),()=>confirm('Sign '+w.name+'?','Pay '+money(w.fee)+' now and '+money(w.wage)+' each week. '+risk+' Estimated balance after one week without income '+money(f.afterWeek)+'.','Confirm signing',()=>{const e=G.sign(w.id);if(e){screen('Signing unavailable',e,[back(returnTo)]);return;}desk(w.name+' has joined your stable.');},()=>signProfile(w,returnTo)))]:[]),back(returnTo)],{portrait:w});
 }
 function profile(w,returnTo){
