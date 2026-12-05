@@ -313,7 +313,10 @@ async function run(){
    assert.ok(await desk.locator('#tag-caption').isVisible());
    const mobileFeed=await desk.locator('.tag-feed-window').boundingBox(),mobileBench=await desk.locator('.tag-ringside-window').boundingBox();
    assert.ok(mobileFeed&&mobileBench&&mobileFeed.y<mobileBench.y,'commentary comes first on mobile');
-   assert.equal(await desk.locator('[data-tag-call]').count(),4);
+   assert.equal(await desk.locator('[data-tag-call]').count(),6);
+   assert.ok(await desk.locator('[data-tag-call="big"]').isVisible());
+   assert.ok(await desk.locator('[data-tag-call="sheet"]').isVisible());
+   assert.ok(await desk.locator('#tag-live-layout .ps-beat').count()>=3);
    assert.ok(await desk.locator('#tag-now').count());
    await desk.locator('#tag-auto').uncheck();
    assert.equal(await fallback.evaluate(()=>window.OfficeGame.S.tagBookings.active.engine.auto.w),false);
@@ -358,7 +361,9 @@ async function run(){
   assert.match(await beta.locator('#layoutCount').innerText(),/Classic hot tag/);
   assert.equal(await beta.locator('#layoutTrack .ps-lane').first().locator('.ps-beat').count(),3);
   const controls=beta.locator('#callDock .calls');
-  assert.equal(await controls.locator('button.call').count(),5);
+  assert.equal(await controls.locator('button.call').count(),7);
+  assert.ok(await controls.locator('[data-call-id="big"]').isVisible());
+  assert.ok(await controls.locator('[data-call-id="sheet"]').isVisible());
   assert.equal(await controls.locator('label.tag-auto').count(),1);
   const bounds=await controls.locator('button.call, label.tag-auto').evaluateAll(es=>es.map(e=>({top:e.getBoundingClientRect().top,bottom:e.getBoundingClientRect().bottom})));
   assert.ok(Math.max(...bounds.map(b=>b.top))<Math.min(...bounds.map(b=>b.bottom)),'all desktop tag controls share one row');

@@ -246,7 +246,7 @@
 .beta-dock .tag-auto input{margin:0;flex:none}
 @media(min-width:900px) and (min-height:501px), (min-width:900px) and (pointer:fine){
  #tv.beta-preview .beta-dock.is-tag-dock{grid-template-columns:116px minmax(0,1fr);gap:5px;padding:4px 7px}
- #tv.beta-preview .beta-dock.is-tag-dock .calls{grid-template-columns:repeat(5,minmax(0,1fr)) minmax(85px,.8fr);gap:4px}
+ #tv.beta-preview .beta-dock.is-tag-dock .calls{grid-template-columns:repeat(7,minmax(0,1fr)) minmax(75px,.8fr);gap:4px}
  #tv.beta-preview .beta-dock.is-tag-dock .call{min-width:0;min-height:29px;padding:3px 4px;font-size:clamp(12px,1vw,14px);white-space:normal}
  #tv.beta-preview .beta-dock.is-tag-dock .beta-dock-head h3{font-size:19px}
 }
@@ -279,3 +279,6 @@
 @media(max-width:899px), (orientation:landscape) and (max-height:500px) and (pointer:coarse){
  #tv.beta-preview .beta-dock.is-tag-dock .tag-auto{cursor:pointer;min-height:36px}
 }
+
+.beta-layout .ps-beat.s-not-reached{opacity:.65;border-style:dashed}
+@media(max-width:899px){#tv.beta-preview .beta-dock.is-tag-dock .calls{grid-template-columns:repeat(4,minmax(0,1fr))}}
