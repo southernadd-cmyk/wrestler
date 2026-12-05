@@ -544,7 +544,7 @@
  document.addEventListener('click',e=>{
   const b=e.target.closest('[data-tag-book],[data-tag-cancel]');if(!b)return;
   const result=b.dataset.tagBook?B.book(G.S,b.dataset.tagBook):B.cancel(G.S,b.dataset.tagCancel);
-  root.OfficeUI.go('tagteams');const out=$('tagteam-feedback');if(out)out.textContent=result.error||(b.dataset.tagBook?'Tag match signed for '+period(result.booking.week)+'. All four wrestlers are reserved.':'Tag booking cancelled. Promoter trust −6.');
+  const team=b.closest('[data-team-inspector]')?.dataset.teamInspector;root.OfficeUI.go('tagteams',team||null);for(const out of document.querySelectorAll('[data-team-feedback]'))out.textContent=result.error||(b.dataset.tagBook?'Tag match signed for '+period(result.booking.week)+'. All four wrestlers are reserved.':'Tag booking cancelled. Promoter trust −6.');
  });
  document.addEventListener('visibilitychange',()=>{if(!session)return;if(document.hidden)save();else if(session.commentary&&!session.paused)stepSoon(session,200);});
  root.addEventListener('pagehide',()=>{if(session&&!session.settled)save();});

@@ -58,6 +58,42 @@ async function run(){
    const o=B.offers(s,t.id).find(o=>!o.title&&window.OfficeTagCircuit.title(s,o.pid)?.holder&&window.OfficeTagCircuit.title(s,o.pid).holder!==o.b);if(!o)throw Error('No non-title offer in a division with an established champion');
    G.save();window.OfficeUI.go('tagteams');return {team:t.id,key:o.key};
   });
+  assert.equal(await page.locator('.s-tagteams [data-team-inspector]').count(),1,'only the selected team has a management panel');
+  assert.ok(await page.locator('.s-tagteams .tt-team-list').isVisible(),'desktop team table');
+  assert.ok(await page.locator('.s-tagteams [data-team-inspector]').getByText('Team identity',{exact:true}).isVisible(),'actual tactical identity in inspector');
+  const deskContext=await browser.newContext({storageState:await page.context().storageState(),viewport:{width:1440,height:900}});
+  try{
+   const desk=await deskContext.newPage();await desk.goto(URL,{waitUntil:'domcontentloaded'});
+   await desk.locator('[data-title="load"]').click();await desk.locator('#app').waitFor({state:'visible'});
+   const other=await desk.evaluate(()=>{
+    const G=window.OfficeGame,s=G.S,T=window.OfficeTagTeams;
+    const ids=[];
+    for(const w of window.OfficeData.TALENT){if(s.roster.some(x=>x.id===w.id))continue;if(!G.sign(w.id))ids.push(w.id);if(ids.length===2)break;}
+    if(ids.length!==2)throw Error('Could not sign two other wrestlers');
+    const t=T.create(s,ids[0],ids[1],'Second audit pair').team;if(!t)throw Error('Second team not formed');
+    G.save();window.OfficeUI.go('tagteams');return t.id;
+   });
+   const row=team=>desk.locator('.tt-team-list [data-id="'+team+'"]');
+   assert.equal(await desk.locator('.tt-team-list tbody tr').count(),2);
+   await row(other).click();assert.equal(await desk.locator('[data-team-inspector]').getAttribute('data-team-inspector'),other);
+   await row(initial.team).click();assert.equal(await desk.locator('[data-team-inspector]').getAttribute('data-team-inspector'),initial.team);
+   await desk.setViewportSize({width:390,height:844});
+   await desk.locator('.phone-inspector [data-go="tagteams"]').click();
+   await desk.locator('.phone-card[data-id="'+other+'"]').click();
+   assert.ok(await desk.locator('.phone-inspector').isVisible());assert.ok(!(await desk.locator('.phone-master').isVisible()));
+   const inspector=desk.locator('[data-team-inspector="'+other+'"]');
+   await inspector.locator('input[name="teamName"]').fill('Renamed audit pair');
+   await inspector.locator('[data-tt-form="rename"] button').click();
+   assert.ok(await inspector.getByRole('heading',{name:'Renamed audit pair'}).isVisible());
+   await inspector.locator('[data-tt-action="pause"]').click();await inspector.locator('[data-tt-action="resume"]').waitFor();
+   await inspector.locator('[data-tt-action="resume"]').click();await inspector.locator('[data-tt-action="pause"]').waitFor();
+   await inspector.locator('[data-tt-action="split"]').click();
+   await desk.locator('#modal [data-tt-action="confirm-split"]').click();
+   await desk.locator('.phone-master').waitFor();
+   assert.equal(await desk.locator('.phone-card[data-go="tagteams"]').count(),1,'split team removed from current list');
+   assert.ok(await desk.locator('.tt-past summary').isVisible(),'old partnership retained');
+  }finally{await deskContext.close();}
+  console.log('PASS tag management desk: team selection, mobile inspector/back, rename, pause/resume and confirmed split');
   await page.locator('[data-tag-book="'+initial.key+'"]').click();
   const c=await page.evaluate(team=>window.OfficeGame.S.tagBookings.fixtures.find(c=>c.a===team&&c.status==='signed'),initial.team);
   assert.ok(c,'booking accepted through UI');
