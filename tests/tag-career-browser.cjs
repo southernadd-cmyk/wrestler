@@ -198,7 +198,15 @@ async function run(){
    await reachable(page.locator('.tag-plan-actions button').filter({hasText:/^Next:/}),size,'planning progression');
   }
   await page.setViewportSize({width:1440,height:900});
+  await page.locator('.tag-planning-desk .desk-rail button').nth(2).click();
+  const finishChoices=page.locator('input[name="finishRoute"]');
+  assert.ok(await finishChoices.count()>2,'the planner offers alternative real finish moves');
+  await finishChoices.filter({hasNot:page.locator('[disabled]')}).last().waitFor({state:'attached'});
+  await page.locator('input[name="finishRoute"][value="finisher"]').check();
+  assert.match(await page.locator('[data-tag-finish-move]').innerText(),/finisher/i);
+  await page.locator('.tag-planning-desk .desk-rail button').first().click();
   await signLayout(page,'comeback');
+  assert.equal(await page.evaluate(id=>window.OfficeGame.S.tagBookings.fixtures.find(c=>c.id===id).plan.finishRoute,c.id),'finisher','actual finishing method signed');
   assert.equal(await page.evaluate(id=>window.OfficeGame.S.tagBookings.fixtures.find(c=>c.id===id).plan.layout,c.id),'comeback','signed tag-specific layout');
   const menu=page.locator('#tv.tag-promo-tv .desk-table');
   await menu.waitFor();
@@ -399,6 +407,8 @@ async function run(){
   assert.ok(result.events.length,'real match events recorded');
   assert.equal(result.tagLayout,'comeback','agreed layout preserved in career result');
   assert.ok(result.performance?.sides,'tag performance retained in career result');
+  assert.equal(result.finishAgreement.planned,'finisher');
+  assert.equal(result.finishAgreement.actual,result.route||null);
   assert.equal(shellReport.fin.stars,result.stars,'broadcast and career stars agree');
   assert.deepEqual(shellReport.fin.starParts,result.starParts,'broadcast and career rating breakdown agree');
   assert.equal(shellReport.structureName,'Classic hot tag');
