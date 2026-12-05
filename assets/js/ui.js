@@ -1515,7 +1515,10 @@ function closeTVFocus(){betaCareerSession?.release();$('#app').inert=false;$('#t
 function resumeTagMatch(){
  const id=window.OfficeTagMatchUI?.resumeId(S());
  if(!id)return false;
- go('tagmatch',id);return true;
+ // Migrate old standalone tag checkpoints without restarting the current bout.
+ // Keep that bout first; only the as-yet-unplayed bookings are reordered.
+ night={period:G.abs(),queue:[id,...nightCard().filter(c=>c.id!==id).map(c=>c.id)],i:0,speed:night?.speed||'normal',results:[],before:window.OfficeTagBookings?.week(S(),G.abs())?.before||OfficeNightReport.capture(S()),stage:'tag'};
+ persistNight();prep();return true;
 }
 function resumeSavedMatch(){return resumeNight()||resumeTagMatch();}
 function resumeNight(){
@@ -2832,7 +2835,7 @@ function summary(saved,top){
 /* ---------- boot ---------- */
 // Tag match night uses the same exclusive TV surface and focus lifecycle.
 function openTagNight(){
- const tv=$('#tv');if(!tv.classList.contains('tag-night')){tv.className='tv tag-night';openTV();}
+ const tv=$('#tv');if(!tv.classList.contains('tag-night')){tv.className='tv tag-night';if(tv.hidden)openTV();}
  return tv;
 }
 function closeTagNight(){
