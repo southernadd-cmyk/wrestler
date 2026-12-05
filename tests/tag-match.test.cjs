@@ -148,6 +148,33 @@ function run(r,T,resume=false){
  assert.ok(r0.events.some(e=>e.id==='tag_comeback_end'&&e.reason==='counter'&&e.hits===0));
  console.log('PASS earned hot tag, ordinary tired tag, depleted partner and replay-safe comeback start');
 }
+// The failed full match (seed 3) exposed a second problem: after two
+// intercepted attempts, an unheld standing wrestler still needed to win
+// control before even trying another tag. Exercise the safe disengagement
+// separately, including simultaneous requests and save/restore.
+{
+ const r=boot(),E=r.OfficeTagMatch,T=E.create(fixture(r,3));
+ E.next(T);T.auto={w:false,f:false};T.M.queue=[];
+ T.M.story.position='standing';T.M.story.down=null;T.M.story.control='w';
+ for(const k of ['pendingAerial','pendingGrapple','pendingStrike','pendingContact'])T.M.graph[k]=null;
+ r.OfficeMatch.GRAPH.resetPhysical(T.M);
+ const f=T.legal.f,mate=E.partner(T,'f').worker.id;
+ assert.ok(E.requestTag(T,'f'));T.requests.f.cutoffs=2;T.requests.f.at=T.M.t-120;
+ assert.ok(E.requestTag(T,'w'));
+ Object.assign(T.isolation.f,{active:true,pressure:80,seconds:70,beats:5,cutoffs:2});
+ const restored=E.restore(json(T)),before=json(T.legal);
+ const opening=E.next(T),again=E.next(restored);
+ assert.equal(opening.kind,'tag_escape_opening');
+ assert.deepEqual(json(opening),json(again));assert.deepEqual(json(T.legal),before);
+ assert.equal(opening.events[0].from,f);assert.equal(opening.events[0].to,mate);
+ assert.equal(T.M.story.control,'neutral');assert.ok(T.requests.f);assert.ok(T.requests.w);
+ const approach=E.next(T);assert.equal(approach.kind,'tag_approach');assert.equal(approach.events[0].side,'f');
+ assert.equal(T.legal.f,f,'opening and approach are not a legal tag');
+ const contact=E.next(T),tag=contact.events.find(e=>e.id==='tag_contact');
+ assert.ok(tag&&tag.side==='f');assert.equal(T.legal.f,mate);
+ assert.ok(T.requests.w,'other request remains queued');
+ console.log('PASS safe disengagement after repeated cutoffs, oldest request first and separate witnessed contact');
+}
 let isolated=0,cutoffs=0,hotTags=0,rallies=0,rallyHits=0;
 for(const seed of [3,11,36,901,7712,9301]){
  const r=boot(),a=run(r,r.OfficeTagMatch.create(fixture(r,seed))),b=run(r,r.OfficeTagMatch.create(fixture(r,seed)),true);
@@ -173,7 +200,7 @@ for(const seed of [3,11,36,901,7712,9301]){
  }
  for(const p of Object.values(a.people)){
   assert.equal(Math.round(p.activeSeconds+p.restSeconds),a.M.t);
-  assert.ok(p.stamina>=0&&p.stamina<=100);assert.ok(p.activeSeconds>0,'both partners work: '+JSON.stringify({seed,worker:p.worker.id,side:p.side,condition:a.final.condition,requests:a.requests,finish:a.final.finish,tagEvents:a.events.filter(e=>['tag_approach','tag_contact','tag_cutoff','tag_denied','tag_isolation','tag_isolation_break','tag_refused','tag_comeback_start','tag_comeback_end'].includes(e.id)).map(({id,t,side,from,to,worker,reason,hits,pressure})=>({id,t,side,from,to,worker,reason,hits,pressure})),lastGraph:a.events.filter(e=>e.graph).slice(-12).map(({id,t,preControl,control,position,down})=>({id,t,preControl,control,position,down}))}));
+  assert.ok(p.stamina>=0&&p.stamina<=100);assert.ok(p.activeSeconds>0,'both partners work: '+JSON.stringify({seed,worker:p.worker.id,side:p.side,condition:a.final.condition,requests:a.requests,finish:a.final.finish,tagEvents:a.events.filter(e=>['tag_approach','tag_contact','tag_cutoff','tag_escape_opening','tag_denied','tag_isolation','tag_isolation_break','tag_refused','tag_comeback_start','tag_comeback_end'].includes(e.id)).map(({id,t,side,from,to,worker,reason,hits,pressure})=>({id,t,side,from,to,worker,reason,hits,pressure})),lastGraph:a.events.filter(e=>e.graph).slice(-12).map(({id,t,preControl,control,position,down})=>({id,t,preControl,control,position,down}))}));
  }
  assert.ok(Object.values(a.final.legalAtBell).includes(a.final.scorer),'only a legal wrestler can score');
 }
