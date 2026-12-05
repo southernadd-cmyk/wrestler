@@ -365,7 +365,7 @@
      renderBroadcast(fixture,T,true);
      const r=G.S.tagCircuit.results.find(r=>r.id===id);
      session.settled=true;session.settledOut={result:r};session.consequences=G.S.history.find(h=>h.cid===id)?.notes||[];
-     if(restored.stage==='summary'){showResult(session);return;}
+     if(restored.stage==='summary'){if(showInfo(id))renderAfter(id);else showResult(session);return;}
      if(restored.display==='commentary'){if(restored.stage==='after')renderAfter(id);else showResult(session);return;}
      openBeta(session);return;
     }
