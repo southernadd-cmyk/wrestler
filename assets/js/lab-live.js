@@ -725,6 +725,7 @@ function eventFrame(e){
    }
    else{rig.handoverStart(next,{a:capturePresentation(lead,now),d:capturePresentation(lead==='w'?'f':'w',now),contact:'',strength:0},false);}
    rig.outsideChoreo(next,e,lead);rig.topChoreo(next,e,lead);rig.stageRingExchange(next,totalEvents);
+   world.w.tandemTrack=null;world.f.tandemTrack=null;
    rigAnim=next;rigStart=now;rigPausedAt=paused?now:null;rigDuration=rigAnim.duration/Number($('speed').value);rigLead=lead;
    fitEndpoint(rigAnim,e,lead);setRigStatures(rigAnim,lead);rigAnim.impacts=rig.impactCues(rigAnim,n,e);
    rig.signatureChoreo(rigAnim,M[lead],D.PROFILES[M[lead]?.id],n,e);
@@ -1544,7 +1545,9 @@ function tagCheap(side,seen=false){
 // the staging inside the ropes also prevents run-ins from crossing the posts.
 function tandemScene(side,move){
  const frames=tagTandemTracks[move];if(!frames)return null;
- const sign=side==='w'?1:-1,p=tagAt(tagFoe(side)),cx=Math.max(ring.l+105,Math.min(ring.r-105,p.x)),cy=Math.max(ring.t+82,Math.min(ring.b-82,p.y));
+ const sign=side==='w'?1:-1,p=tagAt(tagFoe(side));
+ const cx=move.startsWith('stereo forearms')?(side==='w'?ring.r-34:ring.l+34):Math.max(ring.l+105,Math.min(ring.r-105,p.x));
+ const cy=move.startsWith('stereo forearms')?(side==='w'?ring.t+35:ring.b-35):move.includes('springboard')?(side==='w'?ring.t+72:ring.b-72):Math.max(ring.t+82,Math.min(ring.b-82,p.y));
  const actors=[side+'Apron',side,otherSide(side)];
  return actors.map((key,j)=>({key,keys:frames.map(([t,...poses])=>{
   const [x,y,z,pose,face]=poses[j];return {t,x:cx+x*sign,y:cy+y*sign,z,pose,face:face*sign};
@@ -1579,7 +1582,7 @@ function tandemFrame(a,now){
 }
 function tagApronReturn(side){
  const a=world[side+'Apron'],k=TAG_CORNER[side];if(!a)return 200;
- move(a.side,...k.apron,'stand',1000,[k.corner]);return 700;
+ move(a.side,...k.apron,'stand',1000,[k.corner]);return 1000;
 }
 function clearDecision(){betaChoice=null;waiting=false;$('decision').hidden=true;$('decision').replaceChildren();}
 function choice(title,options,choose,preferred,body='',id=null){
@@ -3152,7 +3155,7 @@ function draw(now){
  cornerRoutine(clock,graphResolved,mood);
  const official=graphResolved?officialView(clock,graphFrame,graphResolved):null;
  const floor=graphResolved?[graphResolved.a,graphResolved.d].some(s=>rig.arenaZone(s.r)==='floor'):[world.w,world.f].some(a=>a.visible&&(a.x<ring.l-8||a.x>ring.r+8||a.y>ring.b+4||a.y<ring.t));
- const wide=mode!=='live'||!!rigAnim?.balcony||!!stipVisual.scene||$('cameraView').value==='wide'||reducedMotion()||arenaLighting==='torch'||floor||!!cornerAction||!!speech||Object.values(world).some(a=>a.spectator&&a.visible);
+ const wide=!!world.wApron?.tandemTrack||!!world.fApron?.tandemTrack||mode!=='live'||!!rigAnim?.balcony||!!stipVisual.scene||$('cameraView').value==='wide'||reducedMotion()||arenaLighting==='torch'||floor||!!cornerAction||!!speech||Object.values(world).some(a=>a.spectator&&a.visible);
  let camera={zoom:1,x:0,y:0};
  if(!wide){
   const boxes=graphResolved?[broadcastBounds(graphResolved.a),broadcastBounds(graphResolved.d)]:[world.w,world.f].filter(a=>a.visible).map(a=>{const [x,y]=point(a.x,a.y);return {left:x-32,right:x+32,top:y-55,bottom:y+12};});
