@@ -417,6 +417,14 @@
  }
  // The same consequence lines a singles result reports, read back from the history
  // entry after a reload so the box never invents or drops one.
+ function tagPerformanceReport(report,parts){
+  if(!report?.sides)return '';
+  const rows=[['Legal tags','tags'],['Isolation endured','isolations'],['Cutoffs made','cutoffsMade'],['Hot tags','hotTags'],['Comebacks started','comebacks'],['Comebacks delivered','payoffs'],['Pressure retained on rotation','rotations'],['Double-team moves','tandems'],['Different combinations','distinctTandems'],['Trademark moves','trademarks'],['Partner saves','saves'],['Refused tags','refusals'],['Illegal interference','interference']];
+  const {w,f}=report.sides,cell=(x)=>esc(String(x??0));
+  const breakdown=(parts||report.parts||[]).filter(p=>p[2]!==0).map(([key,label,value])=>'<li>'+esc(label)+' <b>'+ (value>0?'+':'')+Number(value).toFixed(2)+'</b></li>').join('');
+  const work=[w,f].map(s=>'<p><b>'+esc(s.name)+'</b> · '+s.workers.map(p=>esc(p.name)+' '+(p.seconds/60).toFixed(1)+' min legal').join(' / ')+(s.bothWorked?'':' · Limited participation by one partner')+'</p>').join('');
+  return '<section class="tag-called-report"><h4>Team performance</h4>'+work+'<table class="grid"><thead><tr><th scope="col">Witnessed action</th><th scope="col">'+esc(w.name)+'</th><th scope="col">'+esc(f.name)+'</th></tr></thead><tbody>'+rows.filter(([,k])=>w[k]||f[k]).map(([label,k])=>'<tr><td>'+esc(label)+'</td><td>'+cell(w[k])+'</td><td>'+cell(f[k])+'</td></tr>').join('')+'</tbody></table><h4>Rating breakdown</h4><p>Tag construction: '+(report.score>0?'+':'')+Number(report.score).toFixed(2)+' before quarter-star rounding and outcome caps.</p>'+(breakdown?'<ul>'+breakdown+'</ul>':'<p>No additional construction credit earned.</p>')+'</section>';
+ }
  function calledSpotReport(calls){
   if(!calls?.length)return '';
   return '<section class="tag-called-report"><h4>Called spots · '+calls.filter(x=>x.delivered).length+' of '+calls.length+' delivered</h4><ul>'+calls.map(x=>'<li><b>'+esc(E.CALL_WINDOWS[x.slot].label)+'</b> · '+esc(x.label)+' — '+(x.delivered?'Landed at '+esc(root.OfficeMatch.fmt(x.delivered.t)):'Not delivered')+'</li>').join('')+'</ul></section>';
@@ -442,7 +450,7 @@
   const settled=s.settledOut,r=settled.result;
   if($('tag-beta'))$('tag-beta').hidden=true;
   $('tag-result').hidden=false;
-  $('tag-result').innerHTML='<h3>Full time · '+r.stars+' stars</h3><p>'+esc(r.winner?(r.winner===r.a?r.aName:r.bName)+' win by '+r.finish:'No contest')+(r.titleChanged?' · New tag champions':'')+'.</p><p>Team purse paid: <b>'+money(r.purse)+'</b></p>'+planNote()+consequences(settled)+(root.OfficeTagAfter?'<button class="btn go" id="tag-after">After the bell</button>':'')+'<button class="btn'+(root.OfficeTagAfter?'':' go')+'" data-go="tagteams">Return to tag teams</button><button class="btn" data-go="tagpyramid" data-id="'+r.pid+'">View tag pyramid</button>';
+  $('tag-result').innerHTML='<h3>Full time · '+r.stars+' stars</h3><p>'+esc(r.winner?(r.winner===r.a?r.aName:r.bName)+' win by '+r.finish:'No contest')+(r.titleChanged?' · New tag champions':'')+'.</p><p>Team purse paid: <b>'+money(r.purse)+'</b></p>'+planNote()+tagPerformanceReport(r.performance,r.starParts)+consequences(settled)+(root.OfficeTagAfter?'<button class="btn go" id="tag-after">After the bell</button>':'')+'<button class="btn'+(root.OfficeTagAfter?'':' go')+'" data-go="tagteams">Return to tag teams</button><button class="btn" data-go="tagpyramid" data-id="'+r.pid+'">View tag pyramid</button>';
   if($('tag-after'))$('tag-after').onclick=()=>renderAfter(s.id,$('tag-result'));
   $('tag-save').textContent=G.saveStatus().ok?'Result saved':'Save failed — export your career before closing this page.';
   if($('tag-decision'))$('tag-decision').replaceChildren();root.OfficeUI?.refreshChrome?.();controls();
@@ -458,7 +466,7 @@
  }
  function results(s){
   const rows=B.results(s);if(!rows.length)return '';
-  return '<section class="tt-tag-results"><h3 class="section-h">Tag results</h3>'+rows.map(r=>'<details class="tt-date"><summary><b>'+esc(r.aName)+' v '+esc(r.bName)+'</b> · '+period(r.week)+' · '+r.stars+' stars</summary><p>'+esc(r.winner?(r.winner===r.a?r.aName:r.bName)+' won by '+r.finish:'No contest')+' · '+esc(D.PROMOS.find(p=>p.id===r.pid).name)+' · Team purse '+money(r.purse)+(r.titleChanged?' · New tag champions':'')+'</p>'+afterReport(s,r.id)+'<ul>'+r.participants.map(id=>{const p=r.condition[id],w=root.OfficeTagCircuit.worker(s,id);return '<li>'+esc(w?.name||id)+': '+(p.activeSeconds/60).toFixed(1)+' min legal · Stamina '+p.stamina+' · Fatigue +'+p.fatigueGain+(p.injury?' · Injured':'')+'</li>';}).join('')+'</ul>'+calledSpotReport(r.calledSpots)+'<ol class="tt-tag-report">'+(r.log||[]).map(l=>'<li><b>'+esc(l.t)+'</b> '+esc(l.text)+'</li>').join('')+'</ol></details>').join('')+'</section>';
+  return '<section class="tt-tag-results"><h3 class="section-h">Tag results</h3>'+rows.map(r=>'<details class="tt-date"><summary><b>'+esc(r.aName)+' v '+esc(r.bName)+'</b> · '+period(r.week)+' · '+r.stars+' stars</summary><p>'+esc(r.winner?(r.winner===r.a?r.aName:r.bName)+' won by '+r.finish:'No contest')+' · '+esc(D.PROMOS.find(p=>p.id===r.pid).name)+' · Team purse '+money(r.purse)+(r.titleChanged?' · New tag champions':'')+'</p>'+afterReport(s,r.id)+'<ul>'+r.participants.map(id=>{const p=r.condition[id],w=root.OfficeTagCircuit.worker(s,id);return '<li>'+esc(w?.name||id)+': '+(p.activeSeconds/60).toFixed(1)+' min legal · Stamina '+p.stamina+' · Fatigue +'+p.fatigueGain+(p.injury?' · Injured':'')+'</li>';}).join('')+'</ul>'+calledSpotReport(r.calledSpots)+tagPerformanceReport(r.performance,r.starParts)+'<ol class="tt-tag-report">'+(r.log||[]).map(l=>'<li><b>'+esc(l.t)+'</b> '+esc(l.text)+'</li>').join('')+'</ol></details>').join('')+'</section>';
  }
  // A tag offer in the shared Offers screen: the same row, phone card and detail
  // panel as a singles offer, naming the two teams instead of two wrestlers.
