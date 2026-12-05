@@ -25,6 +25,26 @@ async function assertMatchNight(page,label){
  assert.ok(surface.inert&&!surface.hidden&&surface.covered&&surface.locked,label+': office controls unavailable '+JSON.stringify(surface));
  assert.ok(surface.width>=surface.w-2&&surface.height>=surface.h-2,label+': match night fills viewport');
 }
+// Playwright's scrollIntoView can scroll overflow:hidden ancestors even when
+// a real player cannot. Use actual wheel input and hit testing instead.
+async function scrollMeeting(page,label){
+ const stage=page.locator('#tv.tag-night-planning>.tag-planning-desk');
+ await stage.evaluate(e=>e.scrollTop=0);
+ const initial=await stage.evaluate(e=>({h:e.clientHeight,total:e.scrollHeight,overflow:getComputedStyle(e).overflowY,bodyOverflow:getComputedStyle(e.querySelector('.tag-plan-body')).overflowY}));
+ assert.equal(initial.overflow,'auto',label+' stage accepts scrolling');
+ assert.equal(initial.bodyOverflow,'visible',label+' body never clips options');
+ const box=await stage.boundingBox();
+ await page.mouse.move(box.x+box.width*.75,box.y+box.height*.65);
+ if(initial.total>initial.h+2){
+  await page.mouse.wheel(0,initial.total+500);
+  await page.waitForFunction(()=>{const e=document.querySelector('#tv.tag-night-planning>.tag-planning-desk');return e&&e.scrollTop>0&&e.scrollHeight-e.clientHeight-e.scrollTop<=3;});
+ }
+ const end=await stage.locator('.tag-plan-actions .btn:visible').last().evaluate(e=>{
+  const b=e.getBoundingClientRect(),hit=document.elementFromPoint(b.x+b.width/2,b.y+b.height/2);
+  return b.y>=0&&b.bottom<=innerHeight+1&&(e===hit||e.contains(hit));
+ });
+ assert.ok(end,label+' bottom navigation visible and clickable after real scrolling');
+}
 async function signLayout(page,layout=null){
  await page.locator('#tt-plan').waitFor();
  if(layout)await page.locator('input[name="layout"][value="'+layout+'"]').check();
@@ -206,7 +226,18 @@ async function run(){
   for(const size of responsiveSizes){
    await page.setViewportSize(size);
    await reachable(page.locator('.tag-planning-desk .desk-rail button').last(),size,'planning rail');
-   await reachable(page.locator('.tag-plan-actions button').filter({hasText:/^Next:/}),size,'planning progression');
+   await scrollMeeting(page,'Approach '+size.width+'x'+size.height);
+  }
+  for(const size of [{width:1440,height:900},{width:1024,height:768},{width:390,height:844}]){
+   await page.setViewportSize(size);
+   for(const step of [1,2,3,4]){
+    await page.locator('.tag-planning-desk .desk-rail button').nth(step).click();
+    await scrollMeeting(page,'Planning step '+step+' '+size.width+'x'+size.height);
+   }
+   await page.locator('.tag-planning-desk .desk-rail button').nth(2).click();
+   await page.locator('[data-tag-spot-toggle="1"]').click();
+   await scrollMeeting(page,'Expanded move catalogue '+size.width+'x'+size.height);
+   await page.locator('[data-tag-spot-toggle="1"]').click();
   }
   await page.setViewportSize({width:1440,height:900});
   await page.locator('.tag-planning-desk .desk-rail button').nth(2).click();
