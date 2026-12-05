@@ -212,34 +212,56 @@
   $('tt-plan').onsubmit=e=>{e.preventDefault();if(canSign()&&!against.length)agree(false);};
   for(const b of document.querySelectorAll('[data-tt-plan]'))b.onclick=()=>b.dataset.ttPlan==='insist'?agree(true):renderPlan(id,read(),[]);
  }
- // The team promo: the singles duel between the spokespeople, all four in the ring.
+ // The same decision desk as singles, with four wrestlers rather than two.
+ function promoShell(c,title,body,footer=''){
+  const P=root.OfficeUI.promoPresentation,p=G.P(c.pid);
+  $('view').innerHTML='<div id="tv" class="tv tag-promo-tv"><div class="strip"><b>'+esc(p?.name||'')+' · Microphone time</b><span>'+esc(c.aName)+' v '+esc(c.bName)+'</span></div><div class="stage screen s-back s-promo broadcast-redesign">'+P.win(esc(title),body,{h:'h3',body:'tight'})+'</div><div class="tv-foot">'+footer+'</div></div>';
+ }
+ function promoCast(c,st=null){
+  const TP=root.OfficeTagPromo,sp=TP.speakers(c),person=id=>G.W(id)||G.F(id)||C.worker(G.S,id);
+  return {w:st?.speaker||st?.team?.speaker||person(sp.ours),wp:st?.team?.wp||person(sp.partner),f:st?.team?.theirSpeaker||person(sp.theirs),fp:st?.team?.fp||person(sp.theirPartner),members:{w:c.aMembers.map(person),f:c.bMembers.map(person)}};
+ }
+ function promoMatchup(c,cast,middle){
+  const P=root.OfficeUI.promoPresentation,side=(key,name,speaker)=>'<section class="tag-promo-team mu '+(key==='w'?'you':'them')+'"><b>'+esc(name)+'</b><div class="tag-promo-people">'+cast.members[key].map(w=>'<div class="tag-promo-person">'+P.face('wrestler',w.id,w.name,'portrait')+'<div><strong>'+esc(w.short)+'</strong><small>Mic '+esc(w.mic??'—')+(w.id===speaker.id?' · Spokesperson':'')+'</small></div></div>').join('')+'</div></section>';
+  return '<div class="match-night-matchup tag-promo-matchup">'+side('w',c.aName,cast.w)+'<div class="mid">'+middle+'</div>'+side('f',c.bName,cast.f)+'</div>';
+ }
  function renderPromo(id,banks,selection){
   const TP=root.OfficeTagPromo,c=G.S.tagBookings?.fixtures.find(c=>c.id===id);if(!TP||!c)return mount(id);
+  const P=root.OfficeUI.promoPresentation,p=G.P(c.pid);
   let st=B.promoState(G.S,id);
   if(!st){
+   const cast=promoCast(c);
    if(!selection){
-    $('view').innerHTML='<div class="screen s-full"><section class="win"><h2 class="tbar">Before the match · '+esc(c.aName)+' v '+esc(c.bName)+'</h2><div class="tt-choices">'+TP.menu(c).map(o=>'<button class="btn choice" data-segment-tag="'+esc(o.id)+'"><b>'+esc(o.label)+'</b><span>'+esc(o.hint)+'</span></button>').join('')+'</div><button class="btn" id="tt-skip">Skip the promo</button></section></div>';
+    const options=TP.menu(c);
+    promoShell(c,'The segment',promoMatchup(c,cast,'<b class="fin">Microphone time</b><span>Choose the format</span>')+'<div class="decide2"><h3 class="section-h">Before the match</h3><p class="lede">Choose who speaks and how both teams meet before the bell.</p>'+P.deskTable(options,'segment-tag',cast.w,cast.f,p,false,'segment')+'</div>','<span class="dim">Not every segment needs both teams talking.</span><button class="btn" id="tt-skip">Skip the promo</button>');
     for(const button of $('view').querySelectorAll('[data-segment-tag]'))button.onclick=()=>renderPromo(id,undefined,button.dataset.segmentTag);
     $('tt-skip').onclick=()=>{B.promoDone(G.S,id,null);mount(id);};return;
    }
    if(banks===undefined){
-    $('view').innerHTML='<div class="screen s-full"><section class="win"><h2 class="tbar">Before the match · '+esc(c.aName)+' v '+esc(c.bName)+'</h2><p role="status">Preparing the microphone…</p></section></div>';
+    promoShell(c,'Before the match',promoMatchup(c,cast,'<b class="fin">Microphone time</b>')+'<p role="status">Preparing the microphone…</p>');
     const pending=$('view').firstElementChild;
     Promise.resolve(root.OfficePromoBanks?.load(TP.bankIds(c,selection))||[]).catch(()=>[]).then(b=>{if(pending.isConnected&&G.S.tagBookings?.fixtures.find(x=>x.id===id)===c)renderPromo(id,b||[],selection);});return;
    }
    const [format,answerer]=selection.split(':');
    st=TP.begin(G.S,id,{banks,format,answerer});B.promoState(G.S,id,st);
   }
-  const v=TP.view(st),done=st.stage==='done',format=st.team.format||'faceoff';
+  const v=TP.view(st),done=st.stage==='done',format=st.team.format||'faceoff',cast=promoCast(c,st);
   const title=({faceoff:'Face-off',interview:'Team interview',grilling:'Interview grilling',callout:'In-ring call-out',address:'Address the crowd',mouthpiece:'Mouthpiece address',solo:'Solo promo',ambush:'Backstage ambush',signing:'Contract signing',vignette:'Pre-taped vignette'})[format];
-  const line=e=>'<li class="tt-line tt-'+esc(e.side||'')+'"><b>'+esc(e.speaker||'')+'</b> '+esc(e.line)+'</li>';
-  $('view').innerHTML='<div class="screen s-full"><section class="win"><h2 class="tbar">'+esc(title)+' · '+esc(c.aName)+' v '+esc(c.bName)+'</h2>'+
-   '<p class="tt-read">'+esc(st.speaker?.name||st.team.speaker.name)+' represents '+esc(c.aName)+'.</p>'+
-   [...(v.record||[]),v.unresolved,...(v.read||[]),v.cue,v.help].filter(Boolean).map(t=>'<p class="tt-read">'+esc(t)+'</p>').join('')+
-   '<p><b>'+esc(v.name||'')+'</b> · '+esc(v.meterLabel||'The room')+': '+esc(v.meterWord||'')+'</p><ol class="tt-transcript">'+v.log.map(line).join('')+'</ol>'+
-   (done?'<p class="tt-read">'+esc(v.result?.reaction||'')+'</p><button class="btn go" id="tt-promo-done">To the ring</button>'
-    :'<div class="tt-choices">'+v.options.map(o=>'<button class="btn choice" data-tt-say="'+esc(o.id)+'"><b>'+esc(o.label)+'</b>'+(o.hint?'<span>'+esc(o.hint)+'</span>':'')+(o.tags?.length?'<small>'+esc(o.tags.join(' · '))+'</small>':'')+'</button>').join('')+'</div><button class="btn" id="tt-promo-skip">Skip the promo</button>')+
-   '</section></div>';
+  const duel=!st.type&&format!=='signing',meter=Number.isFinite(v.meter)?v.meter:Number.isFinite(st.meter)?st.meter:null;
+  const entries=v.log.map(e=>({who:e.speaker||e.who,side:e.side==='stage'||e.side==='crowd'?'c':e.side,text:e.line||e.text,kind:e.kind,swing:e.swing}));
+  const context='<p class="dim mouth-note">'+esc(cast.w.name)+' represents '+esc(c.aName)+'.</p>'+
+   (v.read?.length?'<div class="mic-read"><b>Dennis’s read</b>'+v.read.map(t=>'<p>'+esc(t)+'</p>').join('')+'</div>':'')+
+   (v.record?.length?'<p class="dim claim"><b>On the record</b>'+v.record.map(t=>'<span>'+esc(t)+'</span>').join('')+'</p>':'')+
+   (v.unresolved?'<p class="mic-open"><b>Unsettled</b> '+esc(v.unresolved)+'</p>':'')+
+   (v.cue?'<p class="mic-cue">'+esc(v.cue)+'</p>':'')+
+   (v.conversation?.subject?'<p class="dim claim"><b>Subject:</b> '+esc(v.conversation.subject)+(v.conversation.latestPoint?'<span>Latest point: '+esc(v.conversation.latestPoint)+'</span>':'')+'</p>':'');
+  const scoreboard=duel&&meter!==null?P.crowdBroadcast({...v,meter,meterWord:v.meterWord||'',log:v.log},cast.w,cast.f):'';
+  const choices=done?'<h3 class="section-h">The final word</h3><p class="lede"><b>'+esc(v.result?.reaction||'')+'</b> '+esc(v.result?.hook||'')+'</p>':
+   '<h3 class="section-h">'+esc(v.name||title)+(Number.isFinite(v.round)&&Number.isFinite(v.total)?' <small>'+(v.round+1)+' of '+v.total+'</small>':'')+'</h3><p class="lede">'+esc(v.help||'')+'</p>'+
+   (duel?P.deskTable(v.options,'tt-say',cast.w,cast.f,p,false,'mic'):P.pickCards(v.options,'tt-say'));
+  promoShell(c,title,promoMatchup(c,cast,'<b class="fin">'+esc(title)+'</b><span>'+esc(v.meterLabel||'The room')+': '+esc(v.meterWord||'')+'</span>')+scoreboard+
+   '<div class="promo-conversation">'+P.deskTranscript(entries,'tagPromoTalk',cast.w,cast.f)+'<section class="promo-context paper" aria-label="Promo context" tabindex="0"><h3 class="desk-context-title">Promo context</h3>'+context+'</section></div><div class="decide2">'+choices+'</div>',
+   '<span class="dim">'+(done?'It is said.':'Once it is out of your mouth, it stays said.')+'</span>'+(done?'<button class="btn go" id="tt-promo-done">To the ring</button>':'<button class="btn" id="tt-promo-skip">Skip the promo</button>'));
   for(const b of document.querySelectorAll('[data-tt-say]'))b.onclick=()=>{TP.choose(st,b.dataset.ttSay);B.promoState(G.S,id,st);renderPromo(id);};
   if($('tt-promo-done'))$('tt-promo-done').onclick=()=>{B.promoDone(G.S,id,TP.result(st));mount(id);};
   if($('tt-promo-skip'))$('tt-promo-skip').onclick=()=>{B.promoDone(G.S,id,null);mount(id);};
