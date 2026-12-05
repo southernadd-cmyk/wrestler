@@ -80,6 +80,10 @@
   const saver=c.aMembers.filter(id=>Number(latest?.condition?.[id]?.saves)>0).sort((a,b)=>latest.condition[b].saves-latest.condition[a].saves)[0];
   if(saver)return {topic:'save',match:latest.id,saver,question:short(saver)+' broke up a count in your last match. How important was that moment to your partnership?'};
   if(latest?.winner===latest?.b&&latest?.winner&&c.aMembers.includes(latest.loser))return {topic:'fall',match:latest.id,fallen:latest.loser,question:short(latest.loser)+' took the fall last time. How do you make sure that defeat does not come between you?'};
+  if(latest?.title&&latest.winner===c.a)return {topic:'titleRetained',match:latest.id,question:'You won your last tag title match together. What will you take from that performance?'};
+  if(latest?.winner===c.a)return {topic:'win',match:latest.id,scorer:latest.scorer||null,question:latest.scorer&&c.aMembers.includes(latest.scorer)?short(latest.scorer)+' scored the deciding fall last time. What did each of you contribute to the win?':'You won your last match together. What worked well for the partnership?'};
+  if(latest?.winner===latest?.b&&latest?.winner)return {topic:'loss',match:latest.id,question:'Your last match ended in defeat. What needs to change when you work together tonight?'};
+  if(latest)return {topic:'draw',match:latest.id,question:'Your last match ended without a winner. What will you change as a team tonight?'};
   return {topic:'firstTag',question:'Your corner gets crowded fast. How will the two of you know when to make that first tag?'};
  }
  // Reviewed topic families; never select a random singles argument as a partner's reply.
@@ -190,6 +194,10 @@
   if(q.topic==='challenge')return pair('Address the challenge',me===q.challenger?'I called out '+q.target+'. I need '+mate+' beside me if we get that match.':(q.challenger?mate+' said it out there. ':'We made our challenge. ')+'If '+q.target+' want that match, we need to discuss it together.','Leave the challenge open','The promoter has the final say. We will deal with tonight first.');
   if(q.topic==='save')return pair('Give credit for the save',me===q.saver?'I saw the count and got there. That is my job when '+mate+' is in trouble.':mate+' got there before the count. That is the difference between wrestling alone and having a partner.','Keep the teamwork private');
   if(q.topic==='fall')return pair('Address the defeat',me===q.fallen?'I took the fall. We have to look at the whole match, not just the last three seconds.':mate+' took the fall, but I was part of that match too. We have to look at it together.','Keep the review private');
+  if(q.topic==='titleRetained')return pair('Discuss the title match','We both put in the work last time. We need to keep earning that result together.');
+  if(q.topic==='win')return pair('Review the win',me===q.scorer?'I got the decision, but '+mate+' did their share.':q.scorer?mate+' got the decision, but it took work from both of us.':'We shared the work and got the result together.');
+  if(q.topic==='loss')return pair('Review the defeat','We need to look at how we shared the work, not just blame one another.');
+  if(q.topic==='draw')return pair('Review the unfinished business','Neither team got the decision. We need to make better use of our chances together.');
   return pair('Explain the signal','Watch the hand on the top rope. When '+mate+' opens it, we’ve got a change. No shouting across the ring.','Keep the signal secret','With the other team listening? They can find out when the fresh wrestler comes through the ropes.');
  }
  // The other partner gets an actual question and the manager chooses whether
@@ -202,6 +210,10 @@
   challenge:['Are you behind your partner’s challenge?','If that booking comes, we can prepare for it together.','I want us to discuss the next match before speaking for both of us.'],
   save:['What did that save mean to you?','That is what the corner is for. The two of us depend on each other.','I do not want one moment to hide what else happened in that match.'],
   fall:['How do you see your own part in the loss?','The fall is on the record. The work belongs to both of us.','I have my own view of why it went wrong.'],
+  titleRetained:['What do you take from that title match?','Both of us contributed to the result.','We still have things to improve as partners.'],
+  win:['What was your contribution to that win?','We each had a part in it. That is what makes a team.','The win was good, but I want us to share the work more evenly.'],
+  loss:['What would you change about the last match?','We can learn from it together.','We have not agreed on what went wrong yet.'],
+  draw:['How will you make the difference this time?','We need to make our chances count together.','I want us to agree the plan before we go out.'],
   firstTag:['And what will you look for in the corner?','An open hand and a clear route. We need to read each other.','A signal only works if my partner actually looks towards me.']
  };
  function startFollow(st,q){
@@ -255,6 +267,10 @@
    challenge:['The public challenge came up in the interview. Tonight they have a match to concentrate on.','They left the public challenge open.'],
    save:['The last match’s save came up in the interview. Watch for the partner breaking up the count.','They kept their teamwork plans to themselves.'],
    fall:['They addressed the last defeat together. Watch how they handle pressure in this match.','They kept the review of their defeat private.'],
+   titleRetained:['They talked about their last tag title match together.','They kept their title match review private.'],
+   win:['They discussed how both partners contributed to the last win.','They kept their review of the win private.'],
+   loss:['They discussed how to recover from the last defeat.','They kept their review of the defeat private.'],
+   draw:['They discussed how to build on their last undecided match.','They kept their review of the last match private.'],
    firstTag:['Watch for that open hand on the top rope. They told us that is their signal.','They kept their tag signal to themselves in the interview. Watch the apron.']
   };
   const baseHook=q?.answered?(hooks[q.topic]||hooks.firstTag)[q.answered==='answer-direct'?0:1]:r.hook;
