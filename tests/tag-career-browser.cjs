@@ -97,7 +97,31 @@ async function run(){
   await page.locator('[data-tag-book="'+initial.key+'"]').click();
   const c=await page.evaluate(team=>window.OfficeGame.S.tagBookings.fixtures.find(c=>c.a===team&&c.status==='signed'),initial.team);
   assert.ok(c,'booking accepted through UI');
+  await page.evaluate(()=>window.OfficeUI.go('fixtures'));
+  const bookingRow=page.locator('.phone-table tr[data-fixture-id="'+c.id+'"]');
+  assert.equal(await bookingRow.count(),1,'signed tag booking appears exactly once in the shared fixture tables');
+  assert.equal(await bookingRow.getAttribute('data-format'),'tag');
+  assert.match(await bookingRow.innerText(),/Tag team/);
+  assert.equal(await bookingRow.locator('.record-link').count(),5,'all four wrestlers and promoter linked');
+  const fixtureContext=await browser.newContext({storageState:await page.context().storageState(),viewport:{width:390,height:844}});
+  try{
+   const phone=await fixtureContext.newPage();await phone.goto(URL,{waitUntil:'domcontentloaded'});
+   await phone.locator('[data-title="load"]').click();await phone.locator('#app').waitFor({state:'visible'});
+   await phone.evaluate(()=>window.OfficeUI.go('fixtures'));
+   const card=phone.locator('.phone-card[data-fixture-id="'+c.id+'"]');
+   assert.ok(await card.isVisible(),'tag fixture phone card');
+   assert.ok(await card.getByRole('button',{name:'Withdraw',exact:true}).isVisible());
+   const trust=await phone.evaluate(pid=>window.OfficeGame.P(pid).trust,c.pid);
+   await card.getByRole('button',{name:'Withdraw',exact:true}).click();
+   assert.equal(await card.count(),0,'cancelled fixture removed from shared screen');
+   const outcome=await phone.evaluate(({id,pid})=>({status:window.OfficeGame.S.tagBookings.fixtures.find(x=>x.id===id).status,trust:window.OfficeGame.P(pid).trust}),{id:c.id,pid:c.pid});
+   assert.equal(outcome.status,'cancelled');assert.equal(outcome.trust,Math.max(0,trust-6));
+   assert.ok(await phone.locator('.s-fixtures-unified').isVisible(),'cancellation stays on fixtures');
+  }finally{await fixtureContext.close();}
   await advanceTo(page,c.week);
+  await page.evaluate(()=>window.OfficeUI.go('fixtures'));
+  assert.ok(await bookingRow.getByRole('button',{name:'Play tag match',exact:true}).isVisible(),'current booking opens match directly');
+  console.log('PASS unified fixtures: one signed tag row, contextual links, mobile cancellation and direct match access');
   // Fixture preconditions only: a contender with two previous matches, one
   // ordinary booked win, and enough time for an earned near fall. The current
   // result, save, scorer and challenge must all come from the real engine.
