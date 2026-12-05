@@ -310,7 +310,7 @@ function run(r,T,resume=false){
  q.injury=1;assert.equal(E.wantsObjectiveTag(T,'w'),false);q.injury=0;
  q.stamina=20;assert.equal(E.wantsObjectiveTag(T,'w'),false);q.stamina=95;
  T.calledSpots=[{slot:0,actor:p.worker.id,move:'st_forearm',delivered:null}];
- assert.equal(E.wantsObjectiveTag(T,'w'),false,'do not replace the currently called performer');delete T.calledSpots;
+ assert.equal(E.wantsObjectiveTag(T,'w'),false,'do not replace the currently called performer');assert.equal(E.objectiveAdvice(T),null,'named spot has priority over both teams’ extra layout advice');delete T.calledSpots;
  T.auto.f=false;
  const old=T.legal.w;
  const frame=E.next(T);
@@ -323,6 +323,7 @@ function run(r,T,resume=false){
  assert.equal(E.objectiveAdvice(T),null,'both opening exchanges witnessed; stop extra advice');
  T.M.t=T.M.len-70;assert.equal(E.objectiveAdvice(T),null,'protect the finish');
  const U=E.create(fixture(r,3));U.M.stage='live';U.M.t=50;assert.equal(E.objectiveAdvice(U),null,'unsigned layout stays unchanged');
+ const legacy=E.create({...fixture(r,3),tagPlan:{tags:'quick',calledSpots:[]}});legacy.M.stage='live';legacy.M.t=50;assert.equal(E.objectiveAdvice(legacy),null,'spot-only legacy plan keeps its original behaviour');
  for(const layout of ['comeback','isolate','tandem','struggle']){
   const V=E.create({...fixture(r,3),tagPlan:{layout}});
   V.M.stage='live';V.M.t=Math.round(V.M.len*.45);V.M.decision=null;
