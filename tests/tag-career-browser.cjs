@@ -299,7 +299,7 @@ async function run(){
   await report.locator('[data-dlg="close"]').click();
   await page.setViewportSize({width:390,height:844});
   const card=page.locator('.phone-card[data-result-id="'+id+'"]');
-  assert.ok(await card.isVisible());await card.locator('button').click();
+  assert.ok(await card.isVisible());assert.equal(await card.locator('.record-link').count(),4,'four individual wrestler profile links');await card.getByRole('button',{name:'Read match report',exact:true}).click();
   assert.equal(await report.locator('[data-report-worker]').count(),4);
   await report.locator('[data-dlg="close"]').click();
   await page.setViewportSize({width:1440,height:900});
