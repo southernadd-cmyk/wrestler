@@ -23,35 +23,52 @@
    bar(sh(x)+'’s commitment',R.commitment[x.id])+bar(sh(y)+'’s commitment',R.commitment[y.id])+'</dl>'+
    (R.reasons.length?'<details class="tt-why"><summary>What changed it</summary><ul class="tt-history">'+R.reasons.map(r=>'<li><span>'+period(r.at)+'</span> '+esc(r.text)+' <small>'+moved(r)+'</small></li>').join('')+'</ul></details>':'');
  }
- function view(s,face=()=> ''){
-  const teams=T.list(s),past=T.list(s,'player',true).filter(t=>t.status==='split');
+ // Compact master/detail desk. Only the inspected team gets full management controls.
+ function desk(s,face=()=> '',id=null){
+  const teams=T.list(s),past=T.list(s,'player',true).filter(t=>t.status==='split'),selected=teams.find(t=>t.id===id)||teams[0]||null;
+  const C=root.OfficeTagCircuit,B=root.OfficeTagBookings;
   const free=s.roster.filter(w=>!T.teamOf(s,w.id));
   const options='<option value="">Choose a wrestler</option>'+free.map(w=>'<option value="'+esc(w.id)+'">'+esc(w.name)+(w.injury?' — injured':'')+'</option>').join('');
   const formation=free.length>=2?'<form data-tt-form="create" class="tt-form"><div class="tt-picks"><label>First partner<select name="first" required>'+options+'</select></label><label>Second partner<select name="second" required>'+options+'</select></label></div><label>Team name <span class="dim">(optional)</span><input name="teamName" maxlength="42" placeholder="Use the partners’ names"></label><button class="btn go" type="submit">Form tag team</button></form>':
    '<p>'+(!s.roster.length?'Sign two wrestlers to form your first team.':free.length===1?'One wrestler is available. Sign another partner or end an existing partnership.':'Your wrestlers already belong to teams.')+'</p><button class="btn" data-go="scouting">Free agents</button>';
-  const panel=t=>{
-   const members=t.members.map(id=>person(s,id));
-   return '<article class="tt-team"><div class="tt-team-head"><h3>'+esc(t.name)+'</h3><span>'+ (t.status==='paused'?'On hold':'Together')+'</span></div>'+
-    '<div class="tt-partners">'+members.map(w=>'<div>'+face('wrestler',w.id,w.name,'portrait')+'<span><b>'+esc(w.name)+'</b><small>'+esc(w.style||'')+(w.injury?' · Injured':'')+'</small></span></div>').join('')+'</div>'+
-    '<p class="tt-read">Formed '+period(t.formedAt)+'. '+(t.record.matches?t.record.matches+' tag '+(t.record.matches===1?'match':'matches')+' · '+t.record.wins+' W / '+(t.record.losses||0)+' L / '+(t.record.draws||0)+' D.':'Teamwork untested. No tag matches recorded.')+'</p>'+
-    partnership(s,t,members)+
+  const champions=t=>(C?.PROMOTIONS||[]).filter(pid=>C.title(s,pid)?.holder===t.id);
+  const rec=t=>t.record.wins+' W / '+(t.record.losses||0)+' L / '+(t.record.draws||0)+' D';
+  const status=t=>t.grievance?.status==='crisis'?'<span class="bad">Crisis</span>':t.status==='paused'?'<span class="dim">On hold</span>':t.grievance?.status==='open'?'<span class="tag hot">Grievance</span>':'<span class="good">Together</span>';
+  const next=t=>{
+   const dates=(s.tagBookings?.fixtures||[]).filter(c=>c.a===t.id&&c.status==='signed').sort((a,b)=>a.week-b.week);
+   return root.OfficeTagAfter?.waiting(s)?.some(c=>c.a===t.id)?'After the bell':dates.length?'Signed '+period(dates[0].week):(B?.offers(s,t.id)||[]).length?'Offer available':'No booking';
+  };
+  const summary=t=>'<b>'+esc(t.name)+'</b><small>'+t.members.map(id=>esc(person(s,id).short||person(s,id).name)).join(' &amp; ')+'</small>'+champions(t).map(pid=>'<small class="tt-circuit-title">'+esc(C.belt(pid).short)+'</small>').join('');
+  const rows=teams.map(t=>'<tr class="pick" data-selected="'+(selected?.id===t.id)+'"><td class="wrap"><button class="row-pick" data-go="tagteams" data-id="'+esc(t.id)+'" aria-pressed="'+(selected?.id===t.id)+'">'+summary(t)+'</button></td><td class="n">'+T.rel(t).chemistry+'</td><td class="wrap">'+esc(rec(t))+'</td><td class="wrap">'+status(t)+'<small>'+esc(next(t))+'</small></td></tr>').join('');
+  const table=teams.length?'<div class="well"><table class="grid tt-team-list"><thead><tr><th>Team / partners</th><th class="n">Chem.</th><th>Record</th><th>Status / dates</th></tr></thead><tbody>'+rows+'</tbody></table></div>':'<div class="empty">No teams formed yet. Choose two wrestlers below.</div>';
+  const cards=teams.map(t=>'<button class="phone-card" data-go="tagteams" data-id="'+esc(t.id)+'"><span>'+summary(t)+'</span><span class="phone-card-line"><span>Chemistry '+T.rel(t).chemistry+' · '+esc(rec(t))+'</span>'+status(t)+'</span><small>'+esc(next(t))+'</small></button>').join('');
+  const history=past.length?'<details class="tt-past"><summary>Past partnerships ('+past.length+')</summary><div class="well"><table class="grid"><thead><tr><th>Team</th><th>Record</th><th>Reason</th></tr></thead><tbody>'+past.map(t=>'<tr><td class="wrap"><b>'+esc(t.name)+'</b><small>'+t.members.map(id=>esc(person(s,id).name)).join(' &amp; ')+'</small></td><td class="wrap">'+esc(rec(t))+'</td><td class="wrap">'+esc(t.reason||'Partnership ended')+'</td></tr>').join('')+'</tbody></table></div></details>':'';
+  const feedback=suffix=>'<p id="tagteam-feedback'+suffix+'" data-team-feedback class="tt-feedback" role="status" aria-live="polite"></p><p id="tagteam-error'+suffix+'" data-team-error role="alert" hidden></p>';
+  const left=feedback('')+(cards?'<div class="phone-table">'+table+'</div><div class="phone-only"><div class="phone-card-list">'+cards+'</div></div>':table)+
+   '<details class="tt-formation"'+(!teams.length?' open':'')+'><summary><b>Form a team</b> · '+free.length+' available</summary><div>'+formation+'<p class="tt-read">Both wrestlers keep their individual contracts and can still take singles bookings.</p></div></details>'+history+
+   '<details class="tt-rival-fold"><summary>Rival teams and tag circuit</summary>'+(root.OfficeTagCircuitUI?.rivals(s,face)||'')+'</details>';
+  let right=feedback('-detail')+'<div class="empty">Select a team to review its partnership and bookings.</div>';
+  if(selected){
+   const t=selected,members=t.members.map(id=>person(s,id)),identity=B?.profile(s,t.id)?.tactics;
+   const belts=champions(t).map(pid=>{const b=C.belt(pid),h=C.title(s,pid);return '<button class="belt-row mine" data-go="tagpyramid" data-id="'+esc(pid)+'"><img class="belt-img" src="'+esc(b.img)+'" alt=""><span><b>'+esc(b.name)+'</b><small>'+h.defences+' defences · Since '+period(h.since)+'</small></span></button>';}).join('');
+   right=feedback('-detail')+'<article class="tt-team tt-inspector" data-team-inspector="'+esc(t.id)+'"><div class="tt-team-head"><h3>'+esc(t.name)+'</h3>'+status(t)+'</div>'+
+    '<div class="tt-partners well">'+members.map(w=>'<div>'+face('wrestler',w.id,w.name,'portrait')+'<span><button class="row-pick" data-openw="'+esc(w.id)+'"><b>'+esc(w.name)+'</b></button><small>'+esc(w.style||'')+(w.injury?' · Injured':'')+'</small></span></div>').join('')+'</div>'+
+    '<dl class="kv"><dt>Formed</dt><dd>'+period(t.formedAt)+'</dd><dt>Record</dt><dd>'+esc(rec(t))+' · '+t.record.matches+' matches</dd>'+(identity?'<dt>Team identity</dt><dd>'+esc(identity.name)+'</dd><dt>Preferred rhythm</dt><dd>'+esc(({quick:'Quick tags',normal:'Normal',long:'Long stints'})[identity.rhythm]||identity.rhythm)+'</dd><dt>Trademark</dt><dd>'+esc(identity.signature?identity.signature.move.replace(/^a /,'')+' ('+identity.signature.bouts+' bouts)':'Not established')+'</dd>':'')+'</dl>'+
+    (belts?'<h3 class="section-h">Championships</h3><div class="belt-list">'+belts+'</div>':'')+
+    '<h3 class="section-h">Partnership</h3>'+partnership(s,t,members)+
     (root.OfficeTagMatchUI?.bookingPanel(s,t.id)||'')+
-    '<form data-tt-form="rename" data-team="'+esc(t.id)+'" class="tt-rename"><label>Team name<input name="teamName" value="'+esc(t.name)+'" maxlength="42" required></label><button class="btn" type="submit">Rename</button></form>'+
+    '<h3 class="section-h">Manage partnership</h3><form data-tt-form="rename" data-team="'+esc(t.id)+'" class="tt-rename"><label>Team name<input name="teamName" value="'+esc(t.name)+'" maxlength="42" required></label><button class="btn" type="submit">Rename</button></form>'+
     '<div class="tt-actions"><button type="button" class="btn" data-tt-action="'+(t.status==='paused'?'resume':'pause')+'" data-team="'+esc(t.id)+'">'+(t.status==='paused'?'Resume partnership':'Put on hold')+'</button><button type="button" class="btn red" data-tt-action="split" data-team="'+esc(t.id)+'">Split team</button></div>'+
     '<details><summary>Partnership history</summary><ul class="tt-history">'+t.history.slice().reverse().map(h=>'<li><span>'+period(h.at)+'</span> '+esc(h.text)+'</li>').join('')+'</ul></details></article>';
-  };
-  return '<div class="tt-intro"><p>Build a partnership from any two unteamed wrestlers in your stable. Both keep their individual contracts and can still take singles bookings.</p><p class="tt-preview-note">Preview: rival tag bookings, promotion ladders and championships are running. Accept a tag booking for next week, then play it from this screen or Continue. Partner saves, double-teams and apron cheap shots are in; team chemistry and team training are still in development.</p></div>'+
-   '<p id="tagteam-feedback" class="tt-feedback" role="status" aria-live="polite"></p><p id="tagteam-error" role="alert" hidden></p>'+
-   '<div class="tt-layout"><section aria-labelledby="tt-your-teams"><h2 id="tt-your-teams">Your teams</h2><div class="tt-teams">'+(teams.length?teams.map(panel).join(''):'<p>No teams formed yet.</p>')+'</div></section>'+
-   '<section class="tt-create" aria-labelledby="tt-form-title"><h2 id="tt-form-title">Form a team</h2>'+formation+'<p class="tt-read">Putting a team on hold keeps both members registered. Splitting frees them to choose new partners and preserves the old team’s history.</p></section></div>'+
-   (past.length?'<details class="tt-past"><summary>Past partnerships ('+past.length+')</summary>'+past.map(t=>'<article><h3>'+esc(t.name)+'</h3><p>'+t.members.map(id=>esc(person(s,id).name)).join(' &amp; ')+' · '+esc(t.reason)+'</p></article>').join('')+'</details>':'')+(root.OfficeTagCircuitUI?.rivals(s,face)||'');
+  }
+  return {left,right,selected:selected?.id||null,count:teams.length};
  }
- function complete(result,message){
-  const error=document.getElementById('tagteam-error');
-  if(result.error){if(error){error.hidden=false;error.textContent=result.error;}return;}
-  const saved=root.OfficeGame.save();root.OfficeUI.go('tagteams');
-  const out=document.getElementById('tagteam-feedback');
-  if(out)out.textContent=saved?message:'Team updated for this session. The career could not be saved; use Settings & saves to export it.';
+ function view(s,face=()=> '',id=null){const v=desk(s,face,id);return v.left+v.right;}
+ function complete(result,message,id=null){
+  if(result.error){for(const error of document.querySelectorAll('[data-team-error]')){error.hidden=false;error.textContent=result.error;}return;}
+  const saved=root.OfficeGame.save(),team=result.team||T.get(root.OfficeGame.S,id);
+  root.OfficeUI.go('tagteams',team&&team.status!=='split'?team.id:null);
+  for(const out of document.querySelectorAll('[data-team-feedback]'))out.textContent=saved?message:'Team updated for this session. The career could not be saved; use Settings & saves to export it.';
  }
  // A wrestler's tag history for their profile: the team they are in now (with the
  // partnership's chemistry and trust), the belts they have held, and past partnerships.
@@ -68,7 +85,7 @@
    (belts.length?'<p>Tag champions: '+belts.map(h=>esc(root.OfficeTagCircuit?.belt(h.pid)?.name||h.pid)+' ('+period(h.week)+')').join(', ')+'</p>':'')+
    (past.length?'<p class="dim">Past partnerships: '+past.map(t=>esc(t.name)+' with '+esc(partner(t).name)+' ('+t.record.wins+' W / '+(t.record.losses||0)+' L'+(t.reason?'; '+esc(t.reason.replace(/\.$/,'')):'')+')').join(' · ')+'</p>':'');
  }
- root.OfficeTagTeamsUI={view,profile};
+ root.OfficeTagTeamsUI={view,desk,profile};
  if(typeof document==='undefined')return;
  document.addEventListener('submit',e=>{
   const form=e.target.closest('form[data-tt-form]');if(!form||!form.closest('#view'))return;
@@ -79,13 +96,13 @@
   // A new partnership gets a first look from the tag promoters, as a team would on
   // arrival; later offers come in the normal weekly round.
   if(form.dataset.ttForm==='create'&&result?.team)root.OfficeTagBookings?.makeOffers(s,root.OfficeGame.rand,{only:result.team.id});
-  complete(result,form.dataset.ttForm==='create'?'Partnership formed.':'Team name updated.');
+  complete(result,form.dataset.ttForm==='create'?'Partnership formed.':'Team name updated.',form.dataset.team);
  });
  document.addEventListener('click',e=>{
   const b=e.target.closest('button[data-tt-grievance]');if(!b||b.disabled)return;
   const s=root.OfficeGame.S;if(!s)return;e.preventDefault();
   const r=root.OfficeTagGrievances?.address(s,b.dataset.team,b.dataset.ttGrievance);
-  if(r)complete(r,r.text||'');
+  if(r)complete(r,r.text||'',b.dataset.team);
  });
  document.addEventListener('click',e=>{
   const b=e.target.closest('button[data-tt-action]');if(!b||b.disabled)return;
@@ -100,6 +117,6 @@
   }
   const method={pause:T.pause,resume:T.resume,'confirm-split':T.split}[action];if(!method)return;
   const result=method(s,t.id);if(action==='confirm-split')modal.close();
-  complete(result,action==='pause'?'Partnership put on hold.':action==='resume'?'Partnership resumed.':'Partnership ended. History retained.');
+  complete(result,action==='pause'?'Partnership put on hold.':action==='resume'?'Partnership resumed.':'Partnership ended. History retained.',t.id);
  });
 })(typeof window!=='undefined'?window:globalThis);
