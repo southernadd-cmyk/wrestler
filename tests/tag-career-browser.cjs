@@ -13,8 +13,9 @@ async function advanceTo(page,week){
   G.save();window.OfficeUI.go('tagteams');
  },week);
 }
-async function signLayout(page){
+async function signLayout(page,layout=null){
  await page.locator('#tt-plan').waitFor();
+ if(layout)await page.locator('input[name="layout"][value="'+layout+'"]').check();
  for(let i=0;i<4;i++)await page.locator('.tag-plan-actions button').filter({hasText:/^(Next:|Review the match)/}).click();
  await page.getByRole('button',{name:'Sign this layout',exact:true}).click();
  const insist=page.locator('[data-tt-plan="insist"]');
@@ -36,7 +37,7 @@ async function run(){
   window.addEventListener('message',e=>{
    if(e.origin!==location.origin)return;
    const d=e.data;
-   if(d?.type==='beta-state'&&d.state){const s=d.state;if(s.after?.visual){try{const v=JSON.parse(s.after.visual);if(v.id){const a=window.__tagAuditVisuals??=[];if(!a.some(q=>JSON.stringify(q)===JSON.stringify(v)))a.push(v);}}catch{}}window.__tagAuditState={mode:s.mode,active:s.active,paused:s.paused,waiting:s.waiting,audioPending:s.audioPending,clock:s.clock,choice:s.choice?.id,journal:s.journal?.length};}
+   if(d?.type==='beta-state'&&d.state){const s=d.state;if(s.after?.visual){try{const v=JSON.parse(s.after.visual);if(v.id){const a=window.__tagAuditVisuals??=[];if(!a.some(q=>JSON.stringify(q)===JSON.stringify(v)))a.push(v);}}catch{}}if(s.result?.fin)window.__tagAuditReport=s.result;window.__tagAuditState={mode:s.mode,active:s.active,paused:s.paused,waiting:s.waiting,audioPending:s.audioPending,clock:s.clock,choice:s.choice?.id,journal:s.journal?.length};}
    if(['beta-error','beta-career-failure','beta-career-settled'].includes(d?.type))console.log('TAG MESSAGE '+JSON.stringify({type:d.type,message:d.message,saved:d.saved}));
   });
  });
@@ -77,7 +78,8 @@ async function run(){
    G.save();
   },c.id);
   await page.locator('[data-go="tagmatch"][data-id="'+c.id+'"]').first().click();
-  await signLayout(page);
+  await signLayout(page,'comeback');
+  assert.equal(await page.evaluate(id=>window.OfficeGame.S.tagBookings.fixtures.find(c=>c.id===id).plan.layout,c.id),'comeback','signed tag-specific layout');
   await page.locator('[data-segment-tag="faceoff"]').click();
   await finishPromo(page);
   // Search deterministic starting seeds using the actual booked-match engine.
@@ -133,10 +135,28 @@ async function run(){
    await page.waitForTimeout(500);
   }
   assert.ok(settled,'Match did not reach a settled report: '+JSON.stringify(await status()));
+  const shellReport=await page.frames().find(f=>f.url().includes('beta-vision-preview.html')).evaluate(()=>window.__tagAuditReport);
+  assert.ok(shellReport?.fin,'BETA-VISION published a final rating report');
   await beta.locator('#continueAfter').click();
   const result=await page.evaluate(id=>window.OfficeGame.S.tagCircuit.results.find(r=>r.id===id),c.id);
   assert.ok(result&&result.participants.length===4,'real match settled');
   assert.ok(result.events.length,'real match events recorded');
+  assert.equal(result.tagLayout,'comeback','agreed layout preserved in career result');
+  assert.ok(result.performance?.sides,'tag performance retained in career result');
+  assert.equal(shellReport.fin.stars,result.stars,'broadcast and career stars agree');
+  assert.deepEqual(shellReport.fin.starParts,result.starParts,'broadcast and career rating breakdown agree');
+  assert.equal(shellReport.structureName,'Classic hot tag');
+  for(const side of ['w','f']){
+   const stats=result.performance.sides[side],contacts=result.events.filter(e=>e.id==='tag_contact'&&e.side===side);
+   assert.equal(stats.tags,contacts.length,'reported legal contacts agree with tape');
+   assert.equal(stats.saves,result.events.filter(e=>e.id==='partner_save'&&e.side===side).length,'reported saves agree with tape');
+   assert.equal(stats.tandems,result.events.filter(e=>e.id==='double_team'&&e.side===side).length,'reported tandem moves agree with tape');
+   assert.equal(stats.workers.length,2,'both partners represented');
+   for(const w of stats.workers)assert.equal(w.seconds,Math.round(result.condition[w.id].activeSeconds),'individual ring time agrees with condition history');
+   for(const e of contacts){assert.equal(e.before[side],e.from);assert.equal(e.after[side],e.to);assert.notEqual(e.from,e.to);}
+  }
+  assert.equal(result.performance.sides.w.saves+result.performance.sides.f.saves,result.events.filter(e=>e.id==='partner_save').length);
+  console.log('PASS tag rating and performance parity: '+JSON.stringify({stars:result.stars,layout:result.tagLayout,score:result.performance.score,w:result.performance.sides.w,f:result.performance.sides.f}));
   const id=c.id;
   const view=()=>page.evaluate(id=>window.OfficeTagAfter.view(window.OfficeGame.S,id),id);
   const choose=async key=>{
@@ -166,6 +186,8 @@ async function run(){
   assert.ok(visuals.some(q=>q.id===challenge.id&&q.actors[0]===speaker),'named partner delivers the challenge');
   console.log('PASS actual tag choreography: '+JSON.stringify(visuals));
   await beta.locator('#careerAdvance').click({timeout:90000});
+  await page.locator('#tag-result').getByText('Team performance',{exact:true}).waitFor();
+  await page.locator('#tag-result').getByText('Rating breakdown',{exact:true}).waitFor();
   const recorded=await page.evaluate(id=>{
    const G=window.OfficeGame,h=G.S.history.find(x=>x.cid===id);
    return {after:h.after,number:G.S.history.filter(x=>x.cid===id).length,offers:G.S.offers.filter(o=>o.afterMatch===id),state:window.OfficeTagAfter.state(G.S)[id]};
@@ -189,6 +211,8 @@ async function run(){
   const next=await page.evaluate(({team,id})=>{
    const G=window.OfficeGame,B=window.OfficeTagBookings,s=G.S;
    const h=s.history.filter(x=>x.cid===id);if(h.length!==1||!h[0].after?.mic)throw Error('After-bell lost on reload');
+   const played=s.tagCircuit.results.find(r=>r.id===id);
+   if(played?.tagLayout!=='comeback'||!played.performance?.sides||!Array.isArray(played.starParts))throw Error('Tag match performance or layout lost on reload');
    const signed=s.tagBookings.fixtures.find(c=>c.a===team&&c.status==='signed'&&c.afterMatch===id&&c.afterChallenge==='micTitle');
    if(signed)return {id:signed.id,week:signed.week};
    for(let i=0;i<10&&!B.offers(s,team).length;i++)B.makeOffers(s,G.rand,{only:team});
