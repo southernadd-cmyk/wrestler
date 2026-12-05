@@ -26,3 +26,41 @@
 .tt-circuit-teams{border-top:2px solid var(--ink);margin-top:20px;padding-top:12px}.tt-circuit-teams h2{font-size:1.2rem;margin-bottom:10px}.tt-circuit-title{display:block;color:var(--gold);margin-top:3px}.tt-booking-sheet{margin:8px 0 16px}.tt-booking-sheet small{display:block;margin:3px 0}.tt-division-tabs{margin:8px 0 12px}.tt-title-history,.tt-belt-designs{margin-top:14px}.tt-title-history summary,.tt-belt-designs summary{font-weight:700;cursor:pointer;padding:5px 0}.tt-belt-gallery{display:grid;gap:12px}.tt-belt-gallery figure{margin:0;border-bottom:1px solid var(--stone-lo);padding-bottom:10px}.tt-belt-gallery img{width:100%;max-width:640px;height:auto;image-rendering:pixelated}.tt-belt-gallery figcaption{font-size:.9375rem;color:var(--ink-2);font-weight:700}
 .tt-rel{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:4px 12px;margin:8px 0}.tt-rel div{display:flex;flex-direction:column}.tt-rel dt{font-size:.85em}.tt-rel dd{margin:0;display:flex;align-items:center;gap:6px}.tt-rel meter{width:110px;height:10px}.tt-rel small,.tt-why small{opacity:.75}.tt-why{margin:4px 0 8px}
 .tt-grievance{margin:6px 0;padding:6px 8px;border-left:4px solid #b9852a;background:#f3e6c4;color:#2a2116}.tt-grievance.bad{border-left-color:#9b2f25;background:#f2d6d0}
+
+
+/* Team management uses the shared master/inspector screen. A single selected
+   partnership owns the detail pane; mobile uses the ordinary phone navigation. */
+.s-tagteams{grid-template-columns:minmax(0,1fr) minmax(0,1.6fr)}
+.s-tagteams>.win{min-width:0}
+.s-tagteams .tt-team-list{table-layout:auto}
+.s-tagteams .tt-team-list td{white-space:normal;vertical-align:top;overflow-wrap:anywhere}
+.s-tagteams .tt-team-list th{white-space:normal}
+.s-tagteams .tt-team-list small,.s-tagteams .phone-card>span:first-child small,.s-tagteams .tt-past td small{display:block;font-size:.85em}
+.s-tagteams .tt-team-list .row-pick{padding:4px 0;text-align:left;width:100%;white-space:normal;overflow-wrap:anywhere}
+.s-tagteams .tt-team-list tr[data-selected="true"] td{box-shadow:inset 0 -2px var(--gold)}
+.s-tagteams .tt-inspector{border:0;padding:0;min-width:0}
+.s-tagteams .tt-team-head h3{font:30px/1.1 var(--jersey);overflow-wrap:anywhere}
+.s-tagteams .tt-partners{gap:8px;padding:8px;margin:8px 0;color:var(--white)}
+.s-tagteams .tt-partners .row-pick{display:block;text-align:left;color:var(--gold);white-space:normal;overflow-wrap:anywhere}
+.s-tagteams .tt-partners>div>span{min-width:0;overflow-wrap:anywhere}
+.s-tagteams .tt-rel{grid-template-columns:repeat(auto-fit,minmax(min(100%,205px),1fr));gap:6px 12px}
+.s-tagteams .tt-rel meter{max-width:50%}
+.s-tagteams .tt-formation,.s-tagteams .tt-rival-fold,.s-tagteams .tt-past{margin-top:10px;border:1px solid var(--ink);padding:6px 8px}
+.s-tagteams .tt-formation summary,.s-tagteams .tt-rival-fold summary{cursor:pointer;font-weight:700;padding:4px 0}
+.s-tagteams .tt-formation form{padding-top:8px}
+.s-tagteams .tt-formation .tt-picks{grid-template-columns:repeat(2,minmax(0,1fr))}
+.s-tagteams .tt-circuit-teams{border:0;margin:0;padding:4px 0}
+.s-tagteams .tt-inspector .tt-dates{margin:10px 0}
+.s-tagteams .tt-inspector .tt-actions{margin:7px 0}
+.s-tagteams [data-team-error]:not([hidden]){border:2px solid #9b2435;color:#6d1420;background:#fff0ed;padding:8px}
+@media(max-width:900px){.s-tagteams{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:720px){
+ .s-tagteams .tt-formation .tt-picks{grid-template-columns:minmax(0,1fr)}
+ .s-tagteams .tt-partners{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .s-tagteams .tt-partners .portrait{width:32px;height:40px}
+ .s-tagteams .tt-partners>div{gap:5px}
+ .s-tagteams .tt-team-head h3{font-size:26px}
+ .s-tagteams .tt-rename,.s-tagteams .tt-actions .btn{min-width:0}
+ .s-tagteams .tt-actions .btn{white-space:normal;min-height:36px}
+ .s-tagteams .tt-rival-fold .well{overflow-x:auto}
+}
