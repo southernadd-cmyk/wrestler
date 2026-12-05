@@ -165,7 +165,7 @@
    previous.hidden=step===0;next.hidden=step===4;submit.hidden=step!==4||!!objections;
    next.textContent=step===3?'Review the match':'Next: '+(stages[step+1]?.name||'');
    summary();
-   if(focus)panels[step].querySelector('h3').focus();
+   if(focus){screen.scrollTop=0;panels[step].querySelector('h3').focus({preventScroll:true});}
   }
   previous.onclick=()=>show(step-1);next.onclick=()=>show(step+1);
   form.addEventListener('change',summary);
