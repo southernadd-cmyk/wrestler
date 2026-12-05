@@ -1887,6 +1887,18 @@ function betaSeek(toAfter=false){
  }finally{$('auto').checked=false;betaSeeking=false;}
 }
 function betaLayout(final=false){
+ if(T){
+  const layout=TagE.LAYOUTS[TagE.cleanLayout(T.layout)],frac=Math.max(0,Math.min(1,M.t/Math.max(1,M.len)));
+  const boundaries=[0,.33,.66,1],phase=frac<.33?0:frac<.66?1:2,finished=final||T.done;
+  const beats=layout.beats.map((label,i)=>({lane:0,start:boundaries[i]*100,width:(boundaries[i+1]-boundaries[i])*100,owner:'either',slot:label,short:['Open','Middle','Close'][i],title:label+' · scheduled phase (not a scored objective)',move:'',state:finished||i<phase?'elapsed':i===phase&&M.stage==='live'?'due':'pending'}));
+  const spots=T.calledSpots||[];
+  for(const call of spots){
+   const w=TagE.CALL_WINDOWS[call.slot],landed=call.delivered;
+   if(!w)continue;
+   beats.push({lane:1,start:w.from*100,width:(w.to-w.from)*100,owner:'w',slot:w.label,short:['Open spot','Mid spot','Close spot'][call.slot],title:w.label+' · '+call.label,move:call.label,state:landed?'achieved':finished||frac>=w.to?'missed':frac>=w.from&&M.stage==='live'?'due':'pending',mark:landed?Math.max(0,Math.min(100,(landed.t/Math.max(1,M.len)-w.from)/(w.to-w.from)*100)):null});
+  }
+  return {head:final?null:Math.round(frac*100),beats,done:spots.filter(c=>c.delivered).length,total:spots.length,unit:'called spots',label:layout.name+(finished?' · Full time':' · Phase '+(phase+1)+'/3')+(spots.length?' · '+spots.filter(c=>c.delivered).length+'/'+spots.length+' spots landed':'')};
+ }
  const report=E.structureReport(M),plan=M.sheet?.structurePlan?.objectives;
  if(report&&Array.isArray(plan)){
   const frac=Math.min(1,M.t/Math.max(1,M.len)),beats=plan.map((o,i)=>{const state=report.objectives[i],first=state.evidence.find(e=>e.at===state.at),window=o.window,progress=first?.progress??null;
@@ -1922,11 +1934,11 @@ function betaPublish(){
  if(!M)return;
  const rows=betaLines;
  const av=tagAfter?null:after?A.view(after):null;
- const state={fixture:{promotion:M.p.name,venue:M.p.venue,finish:D.FINISHES[M.o.finish]?.name||M.o.finish,game:D.PLANS[M.o.plan.game]?.name||M.o.plan.game,runningOrder:E.structureReport(M)?'Four objectives tracked live':M.sheet?.signed?'Agreed beats tracked live':'Called in the ring',seed:M.o.seed,minutes:M.minutes,production:betaProduction,configuration:betaProduction?{stipulation:window.OfficeStips?.name(M.o.stip)||'Standard rules',structure:M.o.structureExecution?(window.OfficeSheets.STRUCTURES.catalogue().find(s=>s.id===M.sheet?.structurePlan?.structureId)?.label||M.sheet?.structurePlan?.structureId||'Signed editorial plan'):'Traditional / called live',leash:M.o.plan.leash,talk:M.o.plan.talk,preparation:Object.entries(M.o.preparation||{}).map(([k,v])=>k+' '+v).join(', ')||'None',promo:M.o.promo?'Crowd '+(M.o.promo.crowdShift??0):'No promo effect',trust:M.o.memory?.trust??null,rivalry:M.o.memory?.rivalry??null,recall:M.o.memory?.recall||null}:null},catalog:{workers:D.TALENT.map(w=>({id:w.id,name:w.name,division:D.divisionOf(w.id)})),opponents:D.FOES.map(w=>({id:w.id,name:w.name,division:D.divisionOf(w.id)})),promotions:D.PROMOS.map(p=>({id:p.id,name:p.name})),plans:Object.entries(D.PLANS).map(([id,p])=>({id,name:p.name||p.label||id}))},mode,active,paused,waiting,audioPending,sound:sfx.enabled,soundStatus:$('sfxState').textContent,clock:$('clock').textContent,phase:$('phase').textContent,venue:$('venue').textContent,
+ const state={fixture:{promotion:M.p.name,venue:M.p.venue,finish:D.FINISHES[M.o.finish]?.name||M.o.finish,game:D.PLANS[M.o.plan.game]?.name||M.o.plan.game,runningOrder:T?TagE.LAYOUTS[TagE.cleanLayout(T.layout)].name:E.structureReport(M)?'Four objectives tracked live':M.sheet?.signed?'Agreed beats tracked live':'Called in the ring',seed:M.o.seed,minutes:M.minutes,production:betaProduction,configuration:betaProduction?{stipulation:window.OfficeStips?.name(M.o.stip)||'Standard rules',structure:M.o.structureExecution?(window.OfficeSheets.STRUCTURES.catalogue().find(s=>s.id===M.sheet?.structurePlan?.structureId)?.label||M.sheet?.structurePlan?.structureId||'Signed editorial plan'):'Traditional / called live',leash:M.o.plan.leash,talk:M.o.plan.talk,preparation:Object.entries(M.o.preparation||{}).map(([k,v])=>k+' '+v).join(', ')||'None',promo:M.o.promo?'Crowd '+(M.o.promo.crowdShift??0):'No promo effect',trust:M.o.memory?.trust??null,rivalry:M.o.memory?.rivalry??null,recall:M.o.memory?.recall||null}:null},catalog:{workers:D.TALENT.map(w=>({id:w.id,name:w.name,division:D.divisionOf(w.id)})),opponents:D.FOES.map(w=>({id:w.id,name:w.name,division:D.divisionOf(w.id)})),promotions:D.PROMOS.map(p=>({id:p.id,name:p.name})),plans:Object.entries(D.PLANS).map(([id,p])=>({id,name:p.name||p.label||id}))},mode,active,paused,waiting,audioPending,sound:sfx.enabled,soundStatus:$('sfxState').textContent,clock:$('clock').textContent,phase:$('phase').textContent,venue:$('venue').textContent,
  w:{name:T?T.sides.w.name:M.w.name,short:T?T.sides.w.name:M.w.short,path:world.w.look?.portraitPath,energy:M.wSt},f:{name:T?T.sides.f.name:M.f.name,short:T?T.sides.f.name:M.f.short,path:world.f.look?.portraitPath,energy:M.fSt},
  tag:T?tagView():null,
  crowd:Math.round(M.crowd),rating:M.final?.stars??E.liveStars(M),action:$('action').textContent,detail:$('detail').textContent,control:$('control').textContent,rows,
- calls:Object.entries(E.CALLS).map(([id,o])=>({id,name:o.name,hint:o.hint,pending:id==='big'&&!!M.bigSpotRequest,enabled:mode==='live'&&E.canCall(M,id)})),
+ calls:Object.entries(E.CALLS).filter(([id])=>!T||['slow','pickup','crowd','home'].includes(id)).map(([id,o])=>({id,name:o.name,hint:o.hint,pending:id==='big'&&!!M.bigSpotRequest,enabled:mode==='live'&&E.canCall(M,id)})),
  remaining:M.calls,momentum:M.mom,layout:betaLayout(),result:mode==='debrief'?betaFinalReport:null,journal:betaCareerPlay&&['entrance','live','result','debrief'].includes(mode)?betaJournal:null,choice:betaChoice,after:av?{stage:av.stage,title:av.title,ask:av.ask,stepLabel:av.stepLabel,planLabel:av.planLabel,log:av.log.slice(0,afterShown),cons:av.cons,visual:afterVisual}:tagAfter?tagAfterView():null};
  const json=JSON.stringify(state);if(json===betaLast)return;betaLast=json;window.parent.postMessage({type:'beta-state',state},'*');
 }
