@@ -186,3 +186,14 @@
  #tv.tag-after-tv .picks{grid-template-columns:minmax(0,1fr)}
  #tv.tag-after-tv .decision-option{white-space:normal;min-height:44px}
 }
+
+
+/* Tag-only report data uses the shared match report dialog and tables. */
+.career-match-report .tag-report-table,.career-match-report .tag-called-report{min-width:0;overflow-x:auto}
+.career-match-report .tag-report-table td small{display:block;font-size:.82em}
+.career-match-report .tag-report-table td,.career-match-report .tag-called-report td{white-space:normal;overflow-wrap:anywhere}
+.career-match-report .section-h{margin-top:10px}
+@media(max-width:720px){
+ .career-match-report .tag-report-table .grid,.career-match-report .tag-called-report .grid{font-size:12px}
+ .career-match-report .tag-report-table .grid td,.career-match-report .tag-report-table .grid th{padding:4px 3px}
+}
