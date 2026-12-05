@@ -23,14 +23,53 @@
    bar(sh(x)+'’s commitment',R.commitment[x.id])+bar(sh(y)+'’s commitment',R.commitment[y.id])+'</dl>'+
    (R.reasons.length?'<details class="tt-why"><summary>What changed it</summary><ul class="tt-history">'+R.reasons.map(r=>'<li><span>'+period(r.at)+'</span> '+esc(r.text)+' <small>'+moved(r)+'</small></li>').join('')+'</ul></details>':'');
  }
+ // Formation is a local draft, never a change to the roster until confirmed.
+ const rating=(w,key)=>Number.isFinite(w?.[key])?Math.round(w[key]):'—';
+ const availableText=(s,w)=>{
+  const parts=[],now=(s.season-1)*16+s.week;
+  if(w.injury)parts.push('Injured ('+w.injury+' wk)');
+  if(w.program?.type==='camp'&&w.program.left>0)parts.push('In camp ('+w.program.left+' wk)');
+  if((s.card||[]).some(c=>c.wid===w.id)||(s.tagBookings?.fixtures||[]).some(c=>c.status==='signed'&&c.week===now&&c.participants?.includes(w.id)))parts.push('Booked this week');
+  const dates=(s.futureBookings||[]).filter(c=>c.wid===w.id&&c.eventAbs>now).map(c=>c.eventAbs);
+  dates.push(...(s.tagBookings?.fixtures||[]).filter(c=>c.status==='signed'&&c.week>now&&c.participants?.includes(w.id)).map(c=>c.week));
+  if(dates.length)parts.push('Next booking '+period(Math.min(...dates)));
+  if(!parts.length)return 'Free this week';
+  return parts.join(' · ');
+ };
+ const fields=[['Style','style'],['Ringcraft','ring'],['Psychology','psych'],['Safety','safe'],['Mic','mic'],['Drawing power','heat'],['Fatigue','fatigue'],['Morale','morale'],['Availability','availability']];
+ function formationComparison(s,ids){
+  const pair=ids.map(id=>s.roster.find(w=>w.id===id&&!T.teamOf(s,w.id))).filter(Boolean);
+  if(pair.length<2)return '<p class="dim">Select '+(pair.length?'one more wrestler':'two wrestlers')+' to compare their attributes and planned team identity.</p>';
+  const identity=root.OfficeTagMatch?.teamIdentity(pair);
+  const past=T.list(s,'player',true).find(t=>t.status==='split'&&t.members.every(id=>ids.includes(id)));
+  const value=(w,key)=>key==='style'?esc(w.style||'Unknown'):key==='availability'?esc(availableText(s,w)):esc(rating(w,key));
+  return '<section class="tt-compare" aria-label="Compare partners"><h3 class="section-h">Compare partners</h3><div class="well"><table class="grid tt-compare-grid"><thead><tr><th scope="col">Attribute</th>'+pair.map(w=>'<th scope="col">'+esc(w.short||w.name)+'</th>').join('')+'</tr></thead><tbody>'+fields.map(([label,key])=>'<tr><th scope="row">'+label+'</th>'+pair.map(w=>'<td>'+value(w,key)+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>'+
+   (identity?'<dl class="kv tt-identity-preview"><dt>Team identity</dt><dd><b>'+esc(identity.name)+'</b></dd><dt>Preferred rhythm</dt><dd>'+esc(({quick:'Quick tags',normal:'Normal',long:'Long stints'})[identity.rhythm]||identity.rhythm)+'</dd><dt>Tactical focus</dt><dd>'+esc(identity.focus)+'</dd></dl>':'')+
+   (past?'<p><b>Reunion:</b> their existing partnership history and record will be retained.</p>':'<p class="dim">Chemistry and trademark moves develop through matches. Style alone does not guarantee a successful partnership.</p>')+'</section>';
+ }
+ function formationPanel(s,free,face){
+  if(free.length<2)return '<p>'+(!s.roster.length?'Sign two wrestlers to form your first team.':free.length===1?'One wrestler is available. Sign another partner or end an existing partnership.':'Your wrestlers already belong to teams.')+'</p><button class="btn" data-go="scouting">Free agents</button>';
+  const rows=free.map(w=>'<button type="button" class="tt-candidate" data-tt-pick="'+esc(w.id)+'" aria-pressed="false">'+face('wrestler',w.id,w.name,'portrait')+'<span class="tt-candidate-info"><b>'+esc(w.name)+'</b><small>'+esc(w.style||'Unknown style')+' · Ring '+rating(w,'ring')+' · Mic '+rating(w,'mic')+'</small><small>'+esc(availableText(s,w))+'</small></span><span class="tt-pick-state">Select</span></button>').join('');
+  return '<form data-tt-form="create" class="tt-form tt-formation-form"><p class="dim">Select two unteamed wrestlers. Injury or an existing singles booking does not prevent formation, but may delay a tag match.</p><div class="tt-candidates well" role="group" aria-label="Choose two partners">'+rows+'</div><div class="row tt-selection-tools"><b data-tt-selection role="status" aria-live="polite">0 of 2 selected</b><button type="button" class="btn sm" data-tt-clear disabled>Clear selection</button></div><input type="hidden" name="first" value=""><input type="hidden" name="second" value=""><div data-tt-comparison>'+formationComparison(s,[])+'</div><label>Team name <span class="dim">(optional)</span><input name="teamName" maxlength="42" placeholder="Use the partners’ names"></label><button class="btn go" type="submit" disabled>Form tag team</button></form>';
+ }
+ function syncFormation(form,s,ids){
+  form.elements.first.value=ids[0]||'';form.elements.second.value=ids[1]||'';
+  for(const b of form.querySelectorAll('[data-tt-pick]')){
+   const index=ids.indexOf(b.dataset.ttPick),on=index>=0;
+   b.setAttribute('aria-pressed',String(on));b.disabled=ids.length===2&&!on;
+   b.querySelector('.tt-pick-state').textContent=on?'Partner '+(index+1):'Select';
+  }
+  form.querySelector('[data-tt-selection]').textContent=ids.length+' of 2 selected';
+  form.querySelector('[data-tt-clear]').disabled=!ids.length;
+  form.querySelector('[data-tt-comparison]').innerHTML=formationComparison(s,ids);
+  form.querySelector('[type="submit"]').disabled=ids.length!==2;
+ }
  // Compact master/detail desk. Only the inspected team gets full management controls.
  function desk(s,face=()=> '',id=null){
   const teams=T.list(s),past=T.list(s,'player',true).filter(t=>t.status==='split'),selected=teams.find(t=>t.id===id)||teams[0]||null;
   const C=root.OfficeTagCircuit,B=root.OfficeTagBookings;
   const free=s.roster.filter(w=>!T.teamOf(s,w.id));
-  const options='<option value="">Choose a wrestler</option>'+free.map(w=>'<option value="'+esc(w.id)+'">'+esc(w.name)+(w.injury?' — injured':'')+'</option>').join('');
-  const formation=free.length>=2?'<form data-tt-form="create" class="tt-form"><div class="tt-picks"><label>First partner<select name="first" required>'+options+'</select></label><label>Second partner<select name="second" required>'+options+'</select></label></div><label>Team name <span class="dim">(optional)</span><input name="teamName" maxlength="42" placeholder="Use the partners’ names"></label><button class="btn go" type="submit">Form tag team</button></form>':
-   '<p>'+(!s.roster.length?'Sign two wrestlers to form your first team.':free.length===1?'One wrestler is available. Sign another partner or end an existing partnership.':'Your wrestlers already belong to teams.')+'</p><button class="btn" data-go="scouting">Free agents</button>';
+  const formation=formationPanel(s,free,face);
   const champions=t=>(C?.PROMOTIONS||[]).filter(pid=>C.title(s,pid)?.holder===t.id);
   const rec=t=>t.record.wins+' W / '+(t.record.losses||0)+' L / '+(t.record.draws||0)+' D';
   const status=t=>t.grievance?.status==='crisis'?'<span class="bad">Crisis</span>':t.status==='paused'?'<span class="dim">On hold</span>':t.grievance?.status==='open'?'<span class="tag hot">Grievance</span>':'<span class="good">Together</span>';
@@ -85,8 +124,17 @@
    (belts.length?'<p>Tag champions: '+belts.map(h=>esc(root.OfficeTagCircuit?.belt(h.pid)?.name||h.pid)+' ('+period(h.week)+')').join(', ')+'</p>':'')+
    (past.length?'<p class="dim">Past partnerships: '+past.map(t=>esc(t.name)+' with '+esc(partner(t).name)+' ('+t.record.wins+' W / '+(t.record.losses||0)+' L'+(t.reason?'; '+esc(t.reason.replace(/\.$/,'')):'')+')').join(' · ')+'</p>':'');
  }
- root.OfficeTagTeamsUI={view,desk,profile};
+ root.OfficeTagTeamsUI={view,desk,profile,formationComparison};
  if(typeof document==='undefined')return;
+ document.addEventListener('click',e=>{
+  const b=e.target.closest('button[data-tt-pick],button[data-tt-clear]');if(!b||b.disabled)return;
+  const form=b.closest('form[data-tt-form="create"]'),s=root.OfficeGame.S;if(!form||!s)return;
+  const ids=[form.elements.first.value,form.elements.second.value].filter(Boolean);
+  if(b.hasAttribute('data-tt-clear')){syncFormation(form,s,[]);return;}
+  const id=b.dataset.ttPick,index=ids.indexOf(id);
+  if(index>=0)ids.splice(index,1);else if(ids.length<2)ids.push(id);
+  syncFormation(form,s,ids);
+ });
  document.addEventListener('submit',e=>{
   const form=e.target.closest('form[data-tt-form]');if(!form||!form.closest('#view'))return;
   e.preventDefault();

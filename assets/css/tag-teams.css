@@ -64,3 +64,30 @@
  .s-tagteams .tt-actions .btn{white-space:normal;min-height:36px}
  .s-tagteams .tt-rival-fold .well{overflow-x:auto}
 }
+
+
+/* Select partners directly, then compare them using the Office's existing grid. */
+.tt-candidates{display:grid;gap:1px;padding:2px;min-width:0}
+.tt-candidate{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:8px;text-align:left;width:100%;min-width:0;padding:7px 8px;background:var(--well);color:var(--white);border:1px solid var(--well-line);border-left:3px solid transparent}
+.tt-candidate:hover:not(:disabled),.tt-candidate:focus-visible{background:var(--well-hover);border-left-color:var(--gold)}
+.tt-candidate[aria-pressed="true"]{border-color:var(--gold);border-left-width:3px}
+.tt-candidate:disabled{opacity:.55}
+.tt-candidate .portrait{width:34px;height:43px;flex-shrink:0}
+.tt-candidate-info{min-width:0;overflow-wrap:anywhere}
+.tt-candidate-info b,.tt-candidate-info small{display:block}
+.tt-candidate-info b,.tt-candidate[aria-pressed="true"] .tt-pick-state{color:var(--gold)}
+.tt-candidate-info small,.tt-pick-state{font-size:.85em}
+.tt-pick-state{white-space:nowrap}
+.tt-selection-tools{justify-content:space-between;flex-wrap:wrap}
+.tt-compare{min-width:0}
+.tt-compare .well{overflow-x:auto}
+.tt-compare-grid th,.tt-compare-grid td{white-space:normal;overflow-wrap:anywhere;padding:5px 6px}
+.tt-compare-grid th[scope="row"]{position:static;text-align:left}
+.tt-compare-grid th:first-child{width:34%}
+.tt-identity-preview{margin-top:8px}
+@media(max-width:720px){
+ .tt-candidate{min-height:48px;gap:5px;padding:5px}
+ .tt-candidate .portrait{width:28px;height:36px}
+ .tt-compare-grid th,.tt-compare-grid td{font-size:14px;padding:4px}
+ .tt-formation-form button[type="submit"]{min-height:44px}
+}
