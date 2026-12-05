@@ -270,13 +270,31 @@
  function renderAfter(id,host=null){
   const TA=root.OfficeTagAfter,c=G.S.tagBookings?.fixtures.find(c=>c.id===id);if(!TA||!c)return;
   const st=TA.begin(G.S,id),v=st&&TA.view(G.S,id);if(!v)return;
-  const html='<h3>'+esc(v.title)+'</h3><ol class="tt-transcript">'+v.log.map(l=>'<li>'+esc(l)+'</li>').join('')+'</ol>'+
-   (v.stage!=='done'?(v.cons.length?'<ul class="tag-consequences">'+v.cons.map(l=>'<li class="'+(l.tone>0?'up':l.tone<0?'down':'')+'">'+esc(l.text)+'</li>').join('')+'</ul>':'')+'<p class="tt-read"><b>'+esc(v.ask)+'</b></p><div class="tt-choices">'+v.options.map(o=>'<button class="btn choice" data-tt-after="'+esc(o.id)+'"><b>'+esc(o.label)+'</b><span>'+esc(o.hint)+'</span><small>'+esc(o.tags.join(' · '))+'</small></button>').join('')+'</div>':
-    (v.cons.length?'<ul class="tag-consequences">'+v.cons.map(l=>'<li class="'+(l.tone>0?'up':l.tone<0?'down':'')+'">'+esc(l.text)+'</li>').join('')+'</ul>':'')+'<button class="btn go" data-go="tagteams">Return to tag teams</button>');
+  const P=root.OfficeUI.promoPresentation,p=G.P(c.pid),result=G.S.tagCircuit?.results.find(r=>r.id===id),done=v.stage==='done';
+  const person=wid=>G.W(wid)||G.F(wid)||C.worker(G.S,wid)||{id:wid,name:wid,short:wid};
+  const people={w:c.aMembers.map(person),f:c.bMembers.map(person)};
+  const team=(side,name)=>'<section class="mu tag-promo-team '+(side==='w'?'you':'them')+'"><b>'+esc(name)+'</b><div class="tag-promo-people">'+people[side].map(w=>{
+   const role=[w.id===v.cast.talker?'Microphone':null,w.id===result?.scorer?'Scored the fall':null,w.id===result?.loser?'Took the fall':null].filter(Boolean).join(' · ');
+   return '<div class="tag-promo-person" data-after-worker="'+esc(w.id)+'">'+P.face('wrestler',w.id,w.name)+'<div><strong>'+esc(w.short||w.name)+'</strong>'+(role?'<small>'+esc(role)+'</small>':'')+'</div></div>';
+  }).join('')+'</div></section>';
+  const steps={choose:'Choose the angle',postAngle:'Who speaks?',mic:'On the microphone',reply:'Respond to your partner',refusal:'The refused tag',done:'Complete'};
+  const outcome=result?.winner?(result.winner===c.a?c.aName:c.bName)+' won by '+String(result.finish||'').replace(/_/g,' '):'No decision';
+  const matchup='<div class="match-night-matchup tag-promo-matchup">'+team('w',c.aName)+'<div class="mid"><b class="fin">'+esc(steps[v.stage]||v.title)+'</b><span>'+esc(outcome)+'</span></div>'+team('f',c.bName)+'</div>';
+  // Speaker receipts are authoritative. An action with several actors remains a
+  // stage direction, rather than borrowing a portrait from the legal wrestler.
+  const entries=v.log.map((text,i)=>{
+   const cue=v.cues.find(q=>q.index===i&&q.speaker),actor=cue?person(cue.speaker):null;
+   return {who:actor?.short||actor?.name,side:actor?(v.cast.ours.includes(actor.id)?'w':'f'):'c',actor,text:actor?text.replace(/^[^:]+:\s*(?=[“"])/,''):text};
+  });
+  const scene=P.sceneLog(entries,'tagAfterTalk',people.w[0],people.f[0],c.pid);
+  const decide=!done?'<div class="decide2"><h3 class="section-h">'+esc(v.title)+'</h3><p class="lede">'+esc(v.ask)+'</p>'+P.pickCards(v.options,'tt-after')+'</div>':'';
+  const cons=v.cons.length?'<section class="after-consequences" aria-label="Consequences"><h3 class="section-h">Consequences</h3><ul class="cons">'+v.cons.map(l=>'<li class="'+(l.tone>0?'up':l.tone<0?'down':'')+'">'+esc(l.text)+'</li>').join('')+'</ul></section>':'';
+  const footer='<span class="dim">'+esc(done?'The crowd starts filing out.':v.stage==='choose'?'The bell has gone. Nobody has left the ring.':v.stage==='mic'?'The microphone is live.':'The situation is unresolved.')+'</span>'+(done?'<button class="btn go" data-go="tagteams">Return to tag teams</button>':'');
   const el=host||$('view');
-  el.innerHTML=host?html:'<div class="screen s-full"><section class="win tt-after"><h2 class="tbar">After the bell · '+esc(c.aName)+' v '+esc(c.bName)+'</h2>'+html+'</section></div>';
+  el.innerHTML='<div id="tv" class="tv tag-promo-tv tag-after-tv"><div class="strip"><b>'+esc(p?.name||'')+': after the bell</b><span>'+esc(c.aName)+' v '+esc(c.bName)+'</span></div><div class="stage screen s-back s-after'+(done?' is-done':'')+'">'+P.win('After the bell',matchup+scene+decide+cons,{h:'h3',body:'tight'})+'</div><div class="tv-foot">'+footer+'</div></div>';
   for(const b of el.querySelectorAll('[data-tt-after]'))b.onclick=()=>{if(TA.choose(G.S,id,b.dataset.ttAfter)){root.OfficeUI?.refreshChrome?.();renderAfter(id,host);}};
-  el.querySelector('[data-tt-after]')?.focus({preventScroll:true});
+  const talk=$('tagAfterTalk');if(talk)talk.scrollTop=talk.scrollHeight;
+  (el.querySelector('[data-tt-after]')||el.querySelector('.tv-foot .go'))?.focus({preventScroll:true});
  }
  const toast=m=>{const t=document.querySelector('#toast');if(t){t.textContent=m;t.hidden=false;}};
  // ---- Match night ----
