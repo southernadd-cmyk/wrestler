@@ -153,7 +153,7 @@
    });
    return ids.map(id=>{
     const n=A[id],parent=A[n.counterOf],after=Math.max(n.after||0,parent?.after||0);
-    return {key:'solo:'+w.id+':'+id,actor:w.id,move:id,label:w.short+' · '+n.name,kind:n.reverse?'reversal':'offence',family:parent?.family||n.family||'other',parent:n.counterOf||null,after,detail:[n.reverse?'Reversal':null,parent?'Counters '+parent.name:null,n.part?'Target: '+n.part:null,'Position: '+(parent?.requires||n.requires),'Stamina '+Graph.costOf(id),'Crowd '+(n.crowd||0),n.risk?'High risk':null].filter(Boolean).join(' · ')};
+    return {key:'solo:'+w.id+':'+id,actor:w.id,move:id,label:w.short+' · '+(n.reverse?'Counter: ':'')+n.name,kind:n.reverse?'reversal':'offence',family:parent?.family||n.family||'other',parent:n.counterOf||null,after,detail:[n.reverse?'Reversal':null,parent?'Counters '+parent.name:null,n.part?'Target: '+n.part:null,'Position: '+(parent?.requires||n.requires),'Stamina '+Graph.costOf(id),'Crowd '+(n.crowd||0),n.risk?'High risk':null].filter(Boolean).join(' · ')};
    }).filter(o=>o.after<CALL_WINDOWS.at(-1).to).sort((a,b)=>a.kind.localeCompare(b.kind)||a.family.localeCompare(b.family)||a.label.localeCompare(b.label));
   });
   return [...solo,...tandemOptions(members)];
@@ -749,7 +749,7 @@
   if(!entrance&&planned?.actor===T.legal.w){
    const reversal=!!Graph.A[planned.move]?.reverse;
    const actual=events.find(e=>e.graph&&e.id===planned.move&&e.participants?.w===planned.actor&&
-    (reversal?e.preControl==='f'&&e.control==='w'&&(!Graph.A[planned.move].counterOf||!e.attemptedMove||e.attemptedMove===Graph.A[planned.move].counterOf):e.preControl==='w'&&e.control==='w')&&
+    (reversal?e.preControl==='f'&&e.control==='w'&&(!Graph.A[planned.move].counterOf||e.attemptedMove===Graph.A[planned.move].counterOf||(!e.attemptedMove&&T.events.some(q=>q.graph&&q.id===Graph.A[planned.move].counterOf&&q.preControl==='f'&&q.participants?.w===planned.actor&&q.seq<e.seq&&e.t-q.t<=20))):e.preControl==='w'&&e.control==='w')&&
     ['aerialResolution','grappleResolution','strikeResolution','contactResolution'].every(k=>!e[k]||e[k]===(reversal?'counter':'landed')));
    if(actual)deliverCall(T,planned,actual);
   }
