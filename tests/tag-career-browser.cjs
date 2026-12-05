@@ -203,6 +203,12 @@ async function run(){
   assert.ok(await finishChoices.count()>2,'the planner offers alternative real finish moves');
   await page.locator('input[name="finishRoute"][value="finisher"]').check();
   assert.match(await page.locator('[data-tag-finish-move]').innerText(),/finisher/i);
+  await page.reload({waitUntil:'domcontentloaded'});
+  await page.locator('[data-title="load"]').click();
+  await page.locator('#tt-plan').waitFor();
+  assert.match(await page.locator('.tag-planning-desk .desk-rail [aria-current="step"]').innerText(),/Finish & spots/);
+  assert.ok(await page.locator('input[name="finishRoute"][value="finisher"]').isChecked(),'unsigned finishing move retained on Continue');
+  console.log('PASS Continue restores the unsigned tag planning stage and selected finish');
   await page.locator('.tag-planning-desk .desk-rail button').first().click();
   await signLayout(page,'comeback');
   assert.equal(await page.evaluate(id=>window.OfficeGame.S.tagBookings.fixtures.find(c=>c.id===id).plan.finishRoute,c.id),'finisher','actual finishing method signed');
@@ -400,6 +406,13 @@ async function run(){
   }
   await page.setViewportSize({width:1440,height:900});
   console.log('PASS full-time tag report: four individual conditions, team performance and retained commentary');
+  const paidBefore=await page.evaluate(id=>({cash:window.OfficeGame.S.cash,count:window.OfficeGame.S.history.filter(h=>h.cid===id).length}),c.id);
+  await page.reload({waitUntil:'domcontentloaded'});
+  await page.locator('[data-title="load"]').click();
+  await beta.locator('#continueAfter').waitFor();
+  assert.equal(await beta.locator('[data-tag-report-worker]').count(),4);
+  assert.deepEqual(await page.evaluate(id=>({cash:window.OfficeGame.S.cash,count:window.OfficeGame.S.history.filter(h=>h.cid===id).length}),c.id),paidBefore,'restored report does not pay twice');
+  console.log('PASS Continue reopens the paid tag broadcast report without settling again');
   await beta.locator('#continueAfter').click();
   const result=await page.evaluate(id=>window.OfficeGame.S.tagCircuit.results.find(r=>r.id===id),c.id);
   assert.ok(result&&result.participants.length===4,'real match settled');
@@ -438,7 +451,11 @@ async function run(){
   try{
    const resumed=await resumedContext.newPage();await resumed.goto(URL,{waitUntil:'domcontentloaded'});
    await resumed.locator('[data-title="load"]').click();await resumed.locator('#app').waitFor({state:'visible'});
-   await resumed.evaluate(id=>window.OfficeUI.go('tagmatch',id),id);
+   const resumedBeta=resumed.frameLocator('.tag-beta-frame');
+   await resumedBeta.locator('#afterOptions button').first().waitFor();
+   assert.deepEqual(await resumed.evaluate(id=>window.OfficeTagAfter.state(window.OfficeGame.S)[id],id),await page.evaluate(id=>window.OfficeTagAfter.state(window.OfficeGame.S)[id],id),'Continue restores the pending broadcast aftermath');
+   // Exercise the supported fallback as well, rather than manually reopening the booking.
+   await resumed.frames().find(f=>f.url().includes('beta-vision-preview.html')).evaluate(()=>{document.getElementById('betaFallback').click();});
    await resumed.locator('#tv.tag-after-tv .decision-option[data-tt-after]').first().waitFor();
    assert.equal(await resumed.locator('#tv.tag-after-tv [data-after-worker]').count(),4,'resumed after-bell shows all four wrestlers');
    assert.ok(await resumed.locator('#tagAfterTalk .bub').count()>0,'shared singles scene used');
@@ -574,7 +591,6 @@ async function run(){
   await page.reload({waitUntil:'domcontentloaded'});
   await page.locator('[data-title="load"]').click();
   await page.locator('#app').waitFor({state:'visible'});
-  await page.evaluate(id=>window.OfficeUI.go('tagmatch',id),next.id);
   await page.locator('[data-tt-say="follow-ack"]').waitFor();
   assert.deepEqual(await page.evaluate(id=>window.OfficeTagBookings.promoState(window.OfficeGame.S,id).team.question.follow,next.id),pendingFollow);
   await page.locator('[data-tt-say="follow-ack"]').click();
