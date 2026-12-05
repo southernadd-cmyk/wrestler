@@ -182,6 +182,22 @@ async function run(){
    await page.waitForFunction(({id,stage,key})=>{const s=window.OfficeTagAfter.state(window.OfficeGame.S)[id];return s.stage!==stage||s.choice===key;},{id,stage:v.stage,key});
   };
   await beta.locator('#afterOptions button').first().waitFor();
+  assert.ok(await beta.locator('#afterOptions button.decision-option .tags i').count()>0,'broadcast shows consequence chips');
+  // Open the actual persisted pending scene in an isolated browser context.
+  // Do not change its choices or disturb the live match/choreography.
+  const resumedContext=await browser.newContext({storageState:await page.context().storageState(),viewport:{width:390,height:844}});
+  try{
+   const resumed=await resumedContext.newPage();await resumed.goto(URL,{waitUntil:'domcontentloaded'});
+   await resumed.locator('[data-title="load"]').click();await resumed.locator('#app').waitFor({state:'visible'});
+   await resumed.evaluate(id=>window.OfficeUI.go('tagmatch',id),id);
+   await resumed.locator('#tv.tag-after-tv .decision-option[data-tt-after]').first().waitFor();
+   assert.equal(await resumed.locator('#tv.tag-after-tv [data-after-worker]').count(),4,'resumed after-bell shows all four wrestlers');
+   assert.ok(await resumed.locator('#tagAfterTalk .bub').count()>0,'shared singles scene used');
+   const lastChoice=resumed.locator('[data-tt-after]').last();
+   await lastChoice.scrollIntoViewIfNeeded();const bounds=await lastChoice.boundingBox();
+   assert.ok(bounds&&bounds.x>=-1&&bounds.x+bounds.width<=391,'last after-bell choice reachable on phone');
+  }finally{await resumedContext.close();}
+
   assert.equal(result.winner,c.a);assert.equal(result.finish,'pinfall');assert.equal(result.scorer,expected.scorer);
   const save=result.events.find(e=>e.id==='partner_save'&&e.side==='w'&&e.saver===expected.saver&&e.defender===result.scorer);
   assert.ok(save,'actual settled match contains the witnessed save');
@@ -216,6 +232,14 @@ async function run(){
   assert.equal(recorded.state.stage,'done');
   assert.equal(recorded.after.mic.target,expected.champion);
   assert.match(recorded.after.story.text,/broke up a count/);
+  await page.locator('#tag-after').click();
+  await page.locator('#tv.tag-after-tv .after-consequences').waitFor();
+  assert.equal(await page.locator('#tv.tag-after-tv [data-after-worker]').count(),4);
+  assert.ok(await page.locator('#tagAfterTalk .bub .pf .portrait').count()>0,'actual speaking wrestler gets a portrait');
+  assert.equal(await page.locator('#tv.tag-after-tv [data-tt-after]').count(),0,'completed scene does not offer another action');
+  await page.locator('#tv.tag-after-tv .tv-foot [data-go="tagteams"]').click();
+  console.log('PASS shared after-bell desk, pending saved scene on mobile, completed dialogue portraits and consequences');
+
   const offer=recorded.offers.find(o=>o.afterChallenge==='micTitle');
   assert.ok(offer,'actual championship offer generated: '+JSON.stringify(recorded.after.effects));
   assert.equal(offer.b,expected.champion);assert.equal(offer.afterSpeaker,saver);assert.equal(offer.title.div,'tags');assert.equal(offer.title.pid,c.pid);assert.equal(offer.slot,'main');
