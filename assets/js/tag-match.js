@@ -847,6 +847,69 @@
   if(r?.version!=='tag-1')return 'The broadcast did not report a tag result.';
   return JSON.stringify(r.final)===JSON.stringify(T.final)&&JSON.stringify(r.rng)===JSON.stringify(T.M.r.getState())?null:'The broadcast result does not match the match record.';
  }
+ // Judge the agreed psychology by the actual legal exchanges, not the clock,
+ // the booked winner, or a generic singles arc. Targets are phase-specific;
+ // a successful action outside its window remains good wrestling but is not
+ // credit for the agreed story. This reading never changes RNG or stars.
+ function layoutObjectives(T,final=false){
+  if(!T.M.o.tagPlan)return [];
+  const len=Math.max(1,T.M.len),progress=clamp(T.M.t/len,0,1),finished=final||T.done;
+  const tape=T.events||[],bounds=[0,.33,.66,1],ids=s=>T.sides[s].members;
+  const contact=e=>e.id==='tag_contact'&&['w','f'].includes(e.side)&&e.refereeSaw&&e.from!==e.to&&ids(e.side).includes(e.from)&&ids(e.side).includes(e.to)&&e.before?.[e.side]===e.from&&e.after?.[e.side]===e.to;
+  const isolation=e=>e.id==='tag_isolation'&&['w','f'].includes(e.side)&&e.participants?.[e.side]===e.worker&&ids(e.side).includes(e.worker);
+  const cutoff=e=>e.id==='tag_cutoff'&&['w','f'].includes(e.side)&&e.participants?.[e.side]===e.from&&e.participants?.[other(e.side)]===e.by&&ids(e.side).includes(e.from)&&ids(other(e.side)).includes(e.by);
+  const hot=e=>contact(e)&&e.hot&&e.escapedIsolation?.seconds>=30&&tape.some(q=>isolation(q)&&q.seq<e.seq&&q.worker===e.from)&&tape.some(q=>q.id==='tag_hope'&&q.seq<e.seq&&q.worker===e.from&&q.partner===e.to);
+  const rotation=e=>contact(e)&&ids(other(e.side)).includes(e.maintainedIsolation)&&tape.some(q=>isolation(q)&&q.seq<e.seq&&q.worker===e.maintainedIsolation);
+  const tandem=e=>e.id==='double_team'&&['w','f'].includes(e.side)&&e.by?.length===2&&new Set(e.by).size===2&&e.by.every(id=>ids(e.side).includes(id))&&ids(other(e.side)).includes(e.on)&&tape.some(q=>contact(q)&&q.side===e.side&&q.seq<e.seq&&q.t===e.t&&q.from===e.by[0]&&q.to===e.by[1]);
+  const save=e=>e.id==='partner_save'&&['w','f'].includes(e.side)&&e.saver!==e.defender&&ids(e.side).includes(e.saver)&&e.participants?.[e.side]===e.defender&&e.participants?.[other(e.side)]===e.attacker;
+  const hit=(e,s)=>e.graph&&e.preControl===s&&e.control===s&&e.victim===other(s)&&e.physical?.area==='ring'&&ids(s).includes(e.participants?.[s])&&ids(other(s)).includes(e.participants?.[other(s)])&&
+   !Graph.A[e.id]?.reverse&&!Graph.A[e.id]?.counterOf&&!Graph.A[e.id]?.blockOf&&
+   (Graph.A[e.id]?.down==='d'||Graph.A[e.id]?.focus>0||Graph.A[e.id]?.crowd>0)&&
+   ['aerialResolution','grappleResolution','strikeResolution','contactResolution'].every(k=>!e[k]||e[k]==='landed');
+  const one=(es,p)=>{const e=es.find(p);return e?[e]:[];};
+  const both=(es,p)=>{const w=es.find(e=>p(e,'w')),f=es.find(e=>p(e,'f'));return w&&f?[w,f]:[];};
+  const tags=(es,s)=>es.filter(e=>contact(e)&&(!s||e.side===s));
+  const twoTags=(es,s)=>{const q=tags(es,s);return q.length>=2?q.slice(0,2):[];};
+  const rally=es=>{
+   for(const e of es.filter(q=>q.id==='tag_comeback_hit'&&q.side==='w')){
+    const start=tape.find(q=>q.id==='tag_comeback_start'&&q.side==='w'&&q.worker===e.worker&&q.seq<e.seq&&q.until>=e.t&&tape.some(h=>hot(h)&&h.to===q.worker&&h.seq<q.seq&&h.t===q.started));
+    const src=tape.find(q=>q.seq===e.sourceSeq);
+    if(start&&src&&src.seq>start.seq&&src.seq<e.seq&&src.participants?.w===e.worker&&src.participants?.f===start.against&&hit(src,'w'))return [src,e];
+   }
+   return [];
+  };
+  const layouts={
+   balanced:[
+    ['Both teams exchange legal tags',es=>both(es,(e,s)=>contact(e)&&e.side===s)],
+    ['Both teams land offensive moves',es=>both(es,hit)],
+    ['Both teams land offence in the closing stretch',es=>both(es,hit)]],
+   comeback:[
+    ['Our starter lands offence',es=>one(es,e=>hit(e,'w')&&e.participants.w===ids('w')[0])],
+    ['Our team endures isolation or a cutoff',es=>one(es,e=>e.side==='w'&&(isolation(e)||cutoff(e)))],
+    ['Earn a hot tag or a witnessed comeback hit',es=>{const h=one(es,e=>e.side==='w'&&hot(e));return h.length?h:rally(es);}]],
+   isolate:[
+    ['Isolate an opponent',es=>one(es,e=>e.side==='f'&&isolation(e))],
+    ['Rotate while maintaining opponent isolation, or cut off their tag',es=>one(es,e=>e.side==='w'&&rotation(e)||e.side==='f'&&cutoff(e))],
+    ['Maintain pressure with a legal rotation or cutoff',es=>one(es,e=>e.side==='w'&&rotation(e)||e.side==='f'&&cutoff(e))]],
+   sprint:[
+    ['Both teams make an early legal tag',es=>both(es,(e,s)=>contact(e)&&e.side===s)],
+    ['At least two legal exchanges',es=>twoTags(es)],
+    ['At least one fresh partner tags in',es=>one(es,contact)]],
+   tandem:[
+    ['Our team completes an early legal exchange',es=>one(es,e=>contact(e)&&e.side==='w')],
+    ['Our team lands a double-team move',es=>one(es,e=>e.side==='w'&&tandem(e))],
+    ['Our team lands a closing double-team move',es=>one(es,e=>e.side==='w'&&tandem(e))]],
+   struggle:[
+    ['Our starter withstands opposing offence',es=>one(es,e=>hit(e,'f')&&e.participants.w===ids('w')[0])],
+    ['Our team earns a cutoff escape, hot tag or partner save',es=>one(es,e=>e.side==='w'&&(hot(e)||save(e)||e.id==='tag_escape_opening'&&e.from===e.participants?.w&&ids('w').includes(e.from)&&ids('w').includes(e.to)&&e.from!==e.to))],
+    ['Our team fights back with a landed move or a save',es=>one(es,e=>hit(e,'w')||e.side==='w'&&save(e))]]
+  };
+  return layouts[cleanLayout(T.layout)].map(([label,find],i)=>{
+   const from=bounds[i],to=bounds[i+1],window=tape.filter(e=>e.t/len>=from&&(i===2?e.t/len<=to:e.t/len<to)),evidence=find(window);
+   return {phase:i,label,from,to,status:evidence.length?'witnessed':finished||progress>=to?(progress<from?'not-reached':'missed'):progress>=from&&T.M.stage==='live'?'due':'pending',
+    evidence:evidence.map(e=>({seq:e.seq,id:e.id,t:e.t,participants:{...e.participants}}))};
+  });
+ }
  // Same read-only live timeline for both presentations and the final report.
  function layoutProgress(T,final=false){
   const M=T.M,layout=LAYOUTS[cleanLayout(T.layout)],frac=clamp(M.t/Math.max(1,M.len),0,1),finished=final||T.done,phase=frac<.33?0:frac<.66?1:2;
@@ -865,12 +928,12 @@
   const signed=!!M.o.tagPlan;
   return {fin:{...M.final,log:(r.log||T.log).map(({t,text,kind,big,who,actionId})=>({t,text,kind,big,who,actionId}))},
    tag:{sides:Object.fromEntries(['w','f'].map(side=>[side,{name:T.sides[side].name,members:T.sides[side].members.map(id=>({id,name:T.people[id].worker.name,short:T.people[id].worker.short,...r.condition[id]}))}])),performance:r.performance,scorer:r.scorer,loser:r.loser,finish:r.finish,
-    plan:{signed,layout:layout.name,spots:spots.map(x=>({slot:CALL_WINDOWS[x.slot]?.label||'Called spot',label:x.label,delivered:!!x.delivered,at:x.delivered?E.fmt(x.delivered.t):null})),
+    plan:{signed,layout:layout.name,objectives:layoutObjectives(T,true),spots:spots.map(x=>({slot:CALL_WINDOWS[x.slot]?.label||'Called spot',label:x.label,delivered:!!x.delivered,at:x.delivered?E.fmt(x.delivered.t):null})),
      finish:{planned:agreement?route(agreement.planned):null,actual:route(r.route),delivered:agreement?.delivered??null},fall:{planned:planned?T.people[planned]?.worker.name||planned:null,delivered:r.finisherDelivered,scorer:r.scorer?T.people[r.scorer]?.worker.name:null,loser:r.loser?T.people[r.loser]?.worker.name:null}}},
    w:{name:T.sides.w.name,short:T.sides.w.name},f:{name:T.sides.f.name,short:T.sides.f.name},
    booked:D.FINISHES[M.o.finish]?.name||M.o.finish,actual:String(r.finish).replace(/_/g,' ')+(r.route?' · '+route(r.route):''),winner:r.winnerSide?T.sides[r.winnerSide].name:null,duration:E.fmt(M.t),
    layout:layoutProgress(T,true),
    phaseNames:E.PHASES.map(p=>p.name),callNames:Object.fromEntries(Object.entries(E.CALLS).map(([id,o])=>[id,{name:o.name}])),structureName:layout.name,objectives:[],sequences:[],sheet:null};
  }
- root.OfficeTagMatch={report,layoutProgress,CALL_IDS,canCall,CALL_WINDOWS,LAYOUTS,cleanLayout,layoutIntent,performance,tagColour,tandemOptions,teamIdentity,calledOptions,optionsForSlot,cleanCalls,finishOptions,create,next,requestTag,canApproach,isolationView,resolve,call,restore,legal,partner,replay,receipt:resultReceipt,checkReceipt};
+ root.OfficeTagMatch={report,layoutProgress,layoutObjectives,CALL_IDS,canCall,CALL_WINDOWS,LAYOUTS,cleanLayout,layoutIntent,performance,tagColour,tandemOptions,teamIdentity,calledOptions,optionsForSlot,cleanCalls,finishOptions,create,next,requestTag,canApproach,isolationView,resolve,call,restore,legal,partner,replay,receipt:resultReceipt,checkReceipt};
 })(typeof window!=='undefined'?window:globalThis);
