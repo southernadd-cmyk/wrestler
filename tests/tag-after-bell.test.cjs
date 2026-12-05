@@ -233,3 +233,24 @@ const bondOf=(r,a,b)=>r.OfficeBonds.score(a,b);
  assert.match(after.mic.text,/championship defeat/);
  assert.ok(after.mic.voice);
 }
+
+ // The second partner's response belongs to the public record, but never
+ // changes the challenge's target or issues an extra booking request.
+{
+ const b=booked(43,{finish:'win_clean'}),{r,G,TA,c}=b;play(b);
+ const [a,z]=c.aMembers,t=r.OfficeTagTeams.get(G.S,c.a);
+ r.OfficeTagTeams.rel(t);t.record.matches=12;t.chemistry=80;t.trust[a]=t.trust[z]=80;t.commitment[a]=t.commitment[z]=80;
+ TA.begin(G.S,c.id);const initial=json(G.S);
+ for(const mode of ['established','strained']){
+  G.S=json(initial);
+  const team=r.OfficeTagTeams.get(G.S,c.a);if(mode==='strained')team.trust[z]=20;
+  assert.ok(TA.choose(G.S,c.id,'talk:'+a));
+  assert.ok(TA.choose(G.S,c.id,'micRematch'));
+  const after=G.S.history.find(h=>h.cid===c.id).after,reaction=after.mic.partnerReaction;
+  assert.equal(reaction.id,z);assert.equal(reaction.mode,mode);assert.equal(after.mic.target,c.b);
+  assert.equal(reaction.stance,mode==='strained'?'disagree':'support');
+  assert.ok(after.story.text.includes(reaction.report));
+  const v=TA.view(G.S,c.id);assert.match(v.log[reaction.index],new RegExp(G.W(z).short+':'));
+  assert.equal(TA.choose(G.S,c.id,'micRematch'),false);
+ }
+}

@@ -29,10 +29,7 @@
  const bankIds=(c,selection='')=>[...new Set([...c.participants,...(selection.startsWith('mouthpiece:')?[selection.slice('mouthpiece:'.length)]:[])])].map(id=>{const w=person(id);return root.OfficePromoIdentity?.bankId?.(w)||id;});
  const voiceFor=w=>root.OfficeRoom?.VOICE?.[w.id]||({aggressive:'gruff',showman:'grand',traditional:'stoic',cold:'precise',loyal:'earnest'})[w.personality]||'stoic';
  const brief=w=>({id:w.id,name:w.name,short:w.short,mic:mic(w),ego:w.ego||50,voice:voiceFor(w)});
- const relationship=(s,id,a,b)=>{
-  const t=root.OfficeTagTeams?.get?.(s,id),trust=Math.min(t?.trust?.[a]??50,t?.trust?.[b]??50),chemistry=t?.chemistry??35;
-  return {trust,chemistry,matches:t?.record?.matches||0,bond:bond(a,b)};
- };
+ const relationship=(s,id,a,b)=>root.OfficeTagTeams?.portrait?.(s,id,b)||{mode:'new',matches:0,trust:60,commitment:65,chemistry:35,bond:0};
  const pick=(list,seed)=>list[Math.floor(hash(seed)*list.length)%list.length];
  function begin(s,id,{banks=[],format="faceoff",answerer=null}={}){
   const c=fixture(s,id);if(!c)throw Error('That tag match is no longer signed.');
@@ -78,7 +75,7 @@
   const targetId=after?.mic?.target||(after?.story?.kind==='challenge'?latest?.b:null);
   if(targetId){
    const target=s.tagTeams?.teams?.find(t=>t.id===targetId)?.name|| (targetId===latest.b?latest.bName:null);
-   if(target)return {topic:'challenge',match:latest.id,target,challenger:after?.mic?.talker||after?.talker,question:(after?.mic?.talker||after?.talker?short(after.mic?.talker||after.talker):'Your team')+' called out '+target+' after the last match. Are you both behind that challenge?'};
+   if(target)return {topic:'challenge',match:latest.id,target,challenger:after?.mic?.talker||after?.talker,question:(after?.mic?.talker||after?.talker?short(after.mic?.talker||after.talker):'Your team')+' called out '+target+' after the last match. '+(after?.mic?.partnerReaction?.stance==='disagree'?'Your partner publicly disagreed. Where do you stand now?':after?.mic?.partnerReaction?.stance==='guarded'?'Your partner sounded cautious. Are you both behind that challenge?':'Are you both behind that challenge?')};
   }
   const saver=c.aMembers.filter(id=>Number(latest?.condition?.[id]?.saves)>0).sort((a,b)=>latest.condition[b].saves-latest.condition[a].saves)[0];
   if(saver)return {topic:'save',match:latest.id,saver,question:short(saver)+' broke up a count in your last match. How important was that moment to your partnership?'};
@@ -143,6 +140,19 @@
   const r=pick(rows,st.seed+'|'+who.id+'|'+topic+'|'+st.round);
   st.team.used.push(id+':'+r[0]);return {id:r[0],line:r[5]};
  }
+ // These are partnership-specific replies to known topics, not biographies
+ // selected at random. Unclassified remarks still get no interruption.
+ const PARTNERSHIP_REPLIES={
+  established:{pace:'We know each other’s timing. A glance at the corner is enough.',strategy:'We have worked together enough to know when to change the plan without a word.',endurance:'We can tell when the other needs a breather before the crowd can.',shared_effort:'It is second nature now. One of us starts it and the other knows where to be.'},
+  new:{pace:'We are still learning when the other wants the tag. Keep it simple tonight.',strategy:'We need to agree the basics before trying anything clever together.',shared_effort:'We have not had long to learn each other’s habits. That is the work in front of us.'},
+  reunited:{pace:'We know the timing from before. We have to find that rhythm again.',strategy:'We know how we used to work. This time we have to make it work for both of us.',shared_effort:'We have worked together before. Being back together is only the beginning.'},
+  uneasy:{pace:'I want the tag signal to be clear. I am not guessing at the corner.',strategy:'I need my part of the plan spelled out before we go in.',shared_effort:'I want us to share the work properly. That means both of us getting heard.'},
+  strained:{pace:'I am not spending the whole match waiting for a tag that never comes.',strategy:'Do not decide my part of the match for me.',shared_effort:'You can talk about working together. I want to see my share of it.'}
+ };
+ function partnershipReply(mode,topic,friction){
+  if(friction&&mode!=='strained')return null;
+  return PARTNERSHIP_REPLIES[mode]?.[topic]||null;
+ }
  function interject(st,side,stage,from=0){
   const who=st.team[side];if(!who||who.id===st.speaker?.id)return;
   const speaker=side==='wp'?st.team.speaker:st.team.theirSpeaker,main=side==='wp'?'w':'f';
@@ -151,22 +161,24 @@
   if(index<0)return;
   const entry=st.log[index],topic=topicFor(entry,main);
   if(!topic||st.team.interjections.some(x=>x.replyTo===index&&x.side===side))return;
+  const rel=st.team.relations?.[side]||{},mode=rel.mode||'new';
   const slot=Math.floor(hash(st.seed+'|slot|'+side)*3);
   const spoken=st.team.interjections.some(x=>x.side===side),lastChance=Mic().ROUNDS[st.round]?.id==='close';
-  if(st.round-1!==slot&&!(lastChance&&!spoken)&&hash(st.seed+'|again|'+side+'|'+st.round)>=.35)return;
+  if(st.round-1!==slot&&!(lastChance&&!spoken)&&hash(st.seed+'|again|'+side+'|'+st.round)>=(mode==='established'?.55:mode==='new'?.18:mode==='strained'?.5:.35))return;
   const snubbed=side==='wp'&&st.team.chosen&&who.ego>=75&&who.mic>speaker.mic;
-  const rel=st.team.relations?.[side]||{},friction=bond(who.id,speaker.id)<=-20||(rel.trust??50)<30||snubbed;
+  const friction=mode==='strained'||bond(who.id,speaker.id)<=-20||(rel.trust??60)<30||snubbed;
   const poor=friction||who.mic<speaker.mic-15;
   if(poor&&!friction&&hash(st.seed+'|quiet|'+side+'|'+st.round)<.65)return;
   const [,back,over]=TOPICS[topic],voice=who.voice||voiceFor(person(who.id)||who);
-  const own=!friction&&ownTeamLine(st,who,topic,stage,side);
-  const text=own?.line||voiceDelivery(who,topic,friction,friction?over:back,st.seed+'|'+side+'|'+st.round),key=side+':'+topic+':'+(friction?'over':'back');
+  const teamLine=partnershipReply(mode,topic,friction);
+  const own=!friction&&!teamLine&&ownTeamLine(st,who,topic,stage,side);
+  const text=teamLine?voiceDelivery(who,'partnership-'+topic,friction,teamLine,st.seed+'|'+side+'|'+st.round):own?.line||voiceDelivery(who,topic,friction,friction?over:back,st.seed+'|'+side+'|'+st.round),key=side+':'+topic+':'+(friction?'over':'back');
   if(st.team.used.includes(key)||PROMISE.test(text))return;
   st.team.used.push(key);
-  const sign=side==='wp'?1:-1,swing=poor?-3*sign:(2+Math.round(who.mic/40))*sign;
+  const sign=side==='wp'?1:-1,swing=poor?-3*sign:(2+Math.round(who.mic/40)+(mode==='established'?1:0))*sign;
   st.meter=clamp(st.meter+swing,-60,60);st.team.swing+=swing;
   Mic().say(st,side,text,poor?'uneven':'strong',swing);
-  st.team.interjections.push({side,id:who.id,round:st.round,backed:!poor,swing,own:!!own,...(own?{authoredId:own.id}:{}),topic,replyTo:index,voice});
+  st.team.interjections.push({side,id:who.id,round:st.round,backed:!poor,swing,own:!!own&&!teamLine,...(own&&!teamLine?{authoredId:own.id}:{}),topic,replyTo:index,voice,partnership:mode});
  }
  function interviewAnswers(st){
   const q=st.team.question,mate=st.team.wp.short,me=st.team.speaker.id;
@@ -194,17 +206,23 @@
  };
  function startFollow(st,q){
   const who=st.team.wp,rel=st.team.relations?.wp||{};
-  const friction=bond(who.id,st.team.speaker.id)<=-20||(rel.trust??50)<30||((who.ego||50)>=75&&who.mic>st.team.speaker.mic);
+  const mode=rel.mode||'new',friction=mode==='strained'||bond(who.id,st.team.speaker.id)<=-20||(rel.trust??60)<30||((who.ego||50)>=75&&who.mic>st.team.speaker.mic),guarded=!friction&&(mode==='uneasy'||mode==='reunited');
   const [question,back,over]=FOLLOW[q.topic]||FOLLOW.firstTag;
   Mic().say(st,'host',who.short+', '+question.charAt(0).toLowerCase()+question.slice(1),'speech',0);
-  const line=voiceDelivery(who,'interview-'+q.topic,friction,friction?over:back,st.seed+'|follow');
+  const nuance={
+   established:{firstTag:'We have worked together long enough to know when that change is needed.',challenge:'We know how to prepare together if that date comes.'},
+   new:{firstTag:'We are still learning to read each other. I want to get the simple exchanges right.'},
+   reunited:{firstTag:'We used to know each other’s signals. We need to find them again.',trust:'We came back together, but trust is something we have to rebuild.'},
+   uneasy:{firstTag:'I want a clear signal. I am not going to guess what my partner means.',challenge:'I would rather discuss the booking together before we get ahead of ourselves.'}
+  };
+  const line=voiceDelivery(who,'interview-'+q.topic,friction,friction?over:nuance[mode]?.[q.topic]||back,st.seed+'|follow');
   Mic().say(st,'wp',line,friction?'uneven':'speech',0);
-  q.follow={pending:true,partner:who.id,stance:friction?'disagree':'support',line};
+  q.follow={pending:true,partner:who.id,stance:friction?'disagree':guarded?'guarded':'support',line,partnership:mode};
  }
  function followOptions(st){
   const f=st.team.question.follow,mate=st.team.wp.short;
-  return [{id:'follow-ack',label:f.stance==='disagree'?'Acknowledge the disagreement':'Back '+mate,line:f.stance==='disagree'?'I hear that. We have something to work on together.':'That is why I wanted both of us here.'},
-   {id:'follow-clarify',label:'Clarify your own position',line:f.stance==='disagree'?'We do not see every part of it the same way. We still have a match to work.':'We agree on the important part. There are details we can keep between us.'},
+  return [{id:'follow-ack',label:f.stance==='disagree'?'Acknowledge the disagreement':f.stance==='guarded'?'Acknowledge the hesitation':'Back '+mate,line:f.stance==='disagree'?'I hear that. We have something to work on together.':f.stance==='guarded'?'Fair enough. We can work on that together.':'That is why I wanted both of us here.'},
+   {id:'follow-clarify',label:'Clarify your own position',line:f.stance==='disagree'?'We do not see every part of it the same way. We still have a match to work.':f.stance==='guarded'?'I understand the hesitation. We can settle the details before we go out.':'We agree on the important part. There are details we can keep between us.'},
    {id:'follow-close',label:'Move on to tonight',line:'We have said enough about that for now. There is a match in front of us.'}];
  }
  function releaseOpening(st,q){if(q.opening){st.log.push(...q.opening);delete q.opening;}}
@@ -240,7 +258,7 @@
    firstTag:['Watch for that open hand on the top rope. They told us that is their signal.','They kept their tag signal to themselves in the interview. Watch the apron.']
   };
   const baseHook=q?.answered?(hooks[q.topic]||hooks.firstTag)[q.answered==='answer-direct'?0:1]:r.hook;
-  const hook=q?.follow?.stance==='disagree'?baseHook+' The partners did not see it the same way.':baseHook;
+  const hook=q?.follow?.stance==='disagree'?baseHook+' The partners did not see it the same way.':q?.follow?.stance==='guarded'?baseHook+' The second partner was cautious about it.':baseHook;
   return {...r,hook,team:{speaker:st.team.speaker.id,partner:st.team.wp?.id||null,theirSpeaker:st.team.theirSpeaker.id,
    theirPartner:st.team.fp?.id||null,...(q?.answered?{interview:{topic:q.topic,answer:q.answered,match:q.match||null,...(q.follow?{follow:{...q.follow}}:{})}}:{}),interjections:st.team.interjections.map(x=>({...x})),swing:st.team.swing}};
  }

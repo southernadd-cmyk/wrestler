@@ -76,7 +76,7 @@
   const micKind=st.mic?.kind;
   const kind=st.reply==='handmic'||micKind==='challenge'?'challenge':angleKind||micKind;
   const angleText=st.turn?x.short(st.turn.by)+' turned on '+x.short(st.turn.on)+'. '+x.c.aName+' split up.':st.publicLine||(!st.mic||st.angle?st.log[1]:null);
-  const text=[angleText,st.mic?.text].filter(Boolean).join(' ');
+  const text=[angleText,st.mic?.text,st.mic?.partnerReaction?.report].filter(Boolean).join(' ');
   const story={v:1,cid:st.cid,wid:h.wid,rid:h.rid,pid:x.c.pid,kind,text};
   h.after={plan:st.choice,story,...(st.angle?{angle:st.angle}:{}),...(st.mic?{mic:{...st.mic}}:{}),...(st.talker?{talker:st.talker}:{}),...(st.refusal?{refusal:{...st.refusal},response:st.reply||null}:{}),effects:st.cons.map(c=>c.text)};
   if(st.stage==='done'&&['attack','scuffle','dispute','challenge'].includes(story.kind)&&!s.inbox.some(m=>m.afterStory===st.cid))
@@ -146,6 +146,37 @@
   opts.push({id:'micWalk',label:'Hand the microphone back',hint:'Leave together without a speech.',tags:['Safe']});
   return opts;
  }
+ // The second partner reacts in their own right. Only refer to the speech
+ // just made, and never create a second public promise or booking request.
+ function partnerReaction(s,st,x,id){
+  const mate=x.mate(st.talker),p=root.OfficeTagTeams?.portrait?.(s,x.c.a,mate);
+  if(!p)return null;
+  const name=x.short(mate),speaker=x.short(st.talker),challenge=st.mic.kind==='challenge'&&id!=='micSlot';
+  const tense=p.mode==='strained',guarded=p.mode==='uneasy'||p.mode==='reunited';
+  let line,stance;
+  if(tense){
+   stance='disagree';
+   line=challenge?'That is '+speaker+' speaking. We need to talk before we take another date.':
+    id==='micConcede'?'There is more to that loss than what you just said.':
+    id==='micGloat'?'Enjoy the result. Do not speak for both of us.':'I have my own view of that match.';
+  }else if(guarded){
+   stance='guarded';
+   line=challenge?'We need to discuss the next match together first.':
+    p.mode==='reunited'?'We are back together. We still have work to do.':'I want us to talk it through when we get backstage.';
+  }else if(p.mode==='established'){
+   stance='support';
+   line=challenge?'We know what preparing together takes. We will talk about the date when it comes.':
+    x.won?'We know how much goes into a result like that. Both of us.':
+    x.lost?'We have worked together long enough to review a bad night together.':'We know what we need to look at before the next match.';
+  }else if(p.mode==='new'){
+   stance='guarded';
+   line=challenge?'We are still finding our feet as a team. Let us see what date comes back.':
+    'We are still learning to work together. There is plenty to take from tonight.';
+  }else return null;
+  const report=name+(stance==='disagree'?' publicly disagreed with '+speaker:stance==='guarded'?' answered cautiously after '+speaker+' spoke':' backed '+speaker+' in front of the crowd')+'.';
+  const index=st.log.length;st.log.push(name+': “'+line+'”');
+  return {id:mate,mode:p.mode,stance,line,report,index};
+ }
  function postMatchMic(s,st,x,id){
   const name=x.short(st.talker),team=x.c.aName,rival=x.c.bName,partner=x.short(x.mate(st.talker));
   const worker=G.W(st.talker),voice=root.OfficeRoom?.VOICE?.[st.talker]||({aggressive:'gruff',showman:'grand',cold:'precise',loyal:'earnest'})[worker?.personality]||'stoic',bold=['gruff','grand','slippery','sermon'].includes(voice),saved=x.saves(st.talker)>0;
@@ -173,6 +204,7 @@
    const [said,publicLine,kind]=target?[target.speech,name+' '+target.report+'.','challenge']:lines[id];
    const speech=role+' '+said+' '+pick(close[voice]||close.stoic,'voice');
    st.log.push(name+': “'+speech+'”');st.mic={id,talker:st.talker,text:publicLine,kind,speech,voice,...(target?{target:target.target}:{...(id==='micRematch'?{target:x.c.b}:{})})};
+   const reaction=partnerReaction(s,st,x,id);if(reaction)st.mic.partnerReaction=reaction;
    if(!st.angle)st.choice=id;
    if(id==='micRespect'||id==='micGloat'||id==='micDispute'||id==='micUnresolved')st.cons.push({text:'Team feud heat '+teamFeud(s,x,id==='micRespect'?-4:8)+'.',tone:0});
    if(id==='micConcede'||id==='micBelts'){for(const w of x.w)w.morale=clamp(w.morale+2);st.cons.push({text:'Both partners gained 2 morale.',tone:1});}

@@ -95,6 +95,26 @@
   if(!Array.isArray(t.reasons))t.reasons=[];
   return t;
  }
+ // Read-only portrait of a partnership, from the existing career state. A
+ // wrestler's own trust/commitment determine their response, not their mate's.
+ // Keep the underlying measures separate: long service is not automatic loyalty.
+ function portrait(s,teamId,member){
+  const t=s?.tagTeams?.teams?.find(t=>t.id===teamId);
+  if(!t||!t.members.includes(member))return null;
+  const mate=t.members.find(id=>id!==member),number=(v,d)=>Number.isFinite(v)?v:d;
+  const matches=Math.max(0,number(t.record?.matches,0)),chemistry=number(t.chemistry,clamp(35+Math.min(25,matches*2)));
+  const trust=number(t.trust?.[member],60),otherTrust=number(t.trust?.[mate],60);
+  const commitment=number(t.commitment?.[member],65),otherCommitment=number(t.commitment?.[mate],65);
+  const bond=number(s.bonds?.pairs?.[pair([member,mate])]?.score,0);
+  const grievance=t.grievance?.member===member&&['open','crisis'].includes(t.grievance.status)?t.grievance.status:null;
+  const reunited=(t.spells?.length||0)>1;
+  const mode=grievance==='crisis'||trust<30||commitment<25||bond<=-20?'strained':
+   grievance==='open'||trust<45||commitment<45||trust-otherTrust<-25||commitment-otherCommitment<-25?'uneasy':
+   reunited&&matches>=1?'reunited':
+   matches>=8&&chemistry>=65&&trust>=65&&commitment>=65?'established':
+   matches<3?'new':'settled';
+  return {mode,member,mate,matches,chemistry,trust,otherTrust,commitment,otherCommitment,bond,reunited,grievance};
+ }
  function relate(s,t,change,text,source){
   if(!t||!change)return null;rel(t);
   if(source){t.relSeen??=[];if(t.relSeen.includes(source))return null;t.relSeen.push(source);t.relSeen=t.relSeen.slice(-80);}
@@ -131,5 +151,5 @@
   const error=root.OfficeTagBookings?.mutationError(s,id);if(error)return {error};
   archive(s,t,'The manager ended the partnership.');return {team:t};
  }
- root.OfficeTagTeams={version:1,state,reconcile,teamOf,list,get,create,rename,pause,resume,split,stableOf,rel,relate};
+ root.OfficeTagTeams={version:1,state,reconcile,teamOf,list,get,create,rename,pause,resume,split,stableOf,rel,relate,portrait};
 })(typeof window!=='undefined'?window:globalThis);
