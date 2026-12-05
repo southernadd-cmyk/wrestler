@@ -790,5 +790,22 @@
   if(r?.version!=='tag-1')return 'The broadcast did not report a tag result.';
   return JSON.stringify(r.final)===JSON.stringify(T.final)&&JSON.stringify(r.rng)===JSON.stringify(T.M.r.getState())?null:'The broadcast result does not match the match record.';
  }
- root.OfficeTagMatch={CALL_WINDOWS,LAYOUTS,cleanLayout,layoutIntent,performance,tagColour,tandemOptions,teamIdentity,calledOptions,cleanCalls,finishOptions,create,next,requestTag,canApproach,isolationView,resolve,call,restore,legal,partner,replay,receipt:resultReceipt,checkReceipt};
+ // One read-only report contract for the television and commentary desk.
+ function report(T){
+  const M=T.M,r=T.final;if(!T.done||!r||!M.final)throw Error('Match report requires a completed tag bout.');
+  const D=root.OfficeData,layout=LAYOUTS[cleanLayout(T.layout)],route=id=>id?(root.OfficeRoom?.ROUTE_NAME?.[id]||String(id).replace(/_/g,' ')):'No finish';
+  const spots=r.calledSpots||[],agreement=r.finishAgreement,planned=r.finisherPlanned;
+  const signed=!!M.o.tagPlan;
+  const beats=layout.beats.map((label,i)=>({lane:0,start:[0,33,66][i],width:[33,33,34][i],owner:'either',slot:label,short:['Open','Middle','Close'][i],title:label+' · scheduled phase',move:'',state:'elapsed'}));
+  for(const call of spots){const w=CALL_WINDOWS[call.slot];if(!w)continue;beats.push({lane:1,start:w.from*100,width:(w.to-w.from)*100,owner:'w',slot:w.label,short:w.label,title:call.label,move:call.label,state:call.delivered?'achieved':'missed',mark:call.delivered?Math.max(0,Math.min(100,(call.delivered.t/Math.max(1,M.len)-w.from)/(w.to-w.from)*100)):null});}
+  return {fin:{...M.final,log:(r.log||T.log).map(({t,text,kind,big,who,actionId})=>({t,text,kind,big,who,actionId}))},
+   tag:{sides:Object.fromEntries(['w','f'].map(side=>[side,{name:T.sides[side].name,members:T.sides[side].members.map(id=>({id,name:T.people[id].worker.name,short:T.people[id].worker.short,...r.condition[id]}))}])),performance:r.performance,scorer:r.scorer,loser:r.loser,finish:r.finish,
+    plan:{signed,layout:layout.name,spots:spots.map(x=>({slot:CALL_WINDOWS[x.slot]?.label||'Called spot',label:x.label,delivered:!!x.delivered,at:x.delivered?E.fmt(x.delivered.t):null})),
+     finish:{planned:agreement?route(agreement.planned):null,actual:route(r.route),delivered:agreement?.delivered??null},fall:{planned:planned?T.people[planned]?.worker.name||planned:null,delivered:r.finisherDelivered,scorer:r.scorer?T.people[r.scorer]?.worker.name:null,loser:r.loser?T.people[r.loser]?.worker.name:null}}},
+   w:{name:T.sides.w.name,short:T.sides.w.name},f:{name:T.sides.f.name,short:T.sides.f.name},
+   booked:D.FINISHES[M.o.finish]?.name||M.o.finish,actual:String(r.finish).replace(/_/g,' ')+(r.route?' · '+route(r.route):''),winner:r.winnerSide?T.sides[r.winnerSide].name:null,duration:E.fmt(M.t),
+   layout:{head:null,beats,done:spots.filter(x=>x.delivered).length,total:spots.length,unit:'called spots',label:layout.name+' · Full time'},
+   phaseNames:E.PHASES.map(p=>p.name),callNames:Object.fromEntries(Object.entries(E.CALLS).map(([id,o])=>[id,{name:o.name}])),structureName:layout.name,objectives:[],sequences:[],sheet:null};
+ }
+ root.OfficeTagMatch={report,CALL_WINDOWS,LAYOUTS,cleanLayout,layoutIntent,performance,tagColour,tandemOptions,teamIdentity,calledOptions,cleanCalls,finishOptions,create,next,requestTag,canApproach,isolationView,resolve,call,restore,legal,partner,replay,receipt:resultReceipt,checkReceipt};
 })(typeof window!=='undefined'?window:globalThis);

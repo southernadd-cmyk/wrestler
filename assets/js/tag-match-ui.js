@@ -574,14 +574,15 @@
   catch(error){s.paused=true;const el=$('tag-decision')||$('tag-result');if(el){el.hidden=false;el.innerHTML='<p role="alert">'+esc(error.message)+' The result has not been paid. Return to the tag screen and reopen the match to retry.</p>';}controls();}
  }
  function showResult(s){
-  const settled=s.settledOut,r=settled.result;
-  if($('tag-beta'))$('tag-beta').hidden=true;if($('tag-fallback'))$('tag-fallback').hidden=true;
-  $('tag-result').hidden=false;
-  $('tag-result').innerHTML='<h3>Full time · '+r.stars+' stars</h3><p>'+esc(r.winner?(r.winner===r.a?r.aName:r.bName)+' win by '+r.finish:'No contest')+(r.titleChanged?' · New tag champions':'')+'.</p><p>Team purse paid: <b>'+money(r.purse)+'</b></p>'+planNote()+tagPerformanceReport(r.performance,r.starParts)+consequences(settled)+(root.OfficeTagAfter?'<button class="btn go" id="tag-after">After the bell</button>':'')+'<button class="btn'+(root.OfficeTagAfter?'':' go')+'" data-go="tagteams">Return to tag teams</button><button class="btn" data-go="tagpyramid" data-id="'+r.pid+'">View tag pyramid</button>';
-  if($('tag-after'))$('tag-after').onclick=()=>renderAfter(s.id,$('tag-result'));
-  $('tag-save').textContent=G.saveStatus().ok?'Result saved':'Save failed — export your career before closing this page.';
-  if($('tag-decision'))$('tag-decision').replaceChildren();root.OfficeUI?.refreshChrome?.();controls();
-  $('tag-result').scrollIntoView?.({block:'nearest'});
+  const settled=s.settledOut,r=settled.result,report=E.report(s.T);
+  clearTimeout(s.timer);release(s);
+  nightPage('<div class="strip"><b>'+esc(s.T.M.p.name)+' · Full time</b><span>'+esc(r.aName)+' v '+esc(r.bName)+'</span>'+matchCount(s.id)+'</div><div id="tag-result" class="beta-result-body"></div><div class="tv-foot"><span class="dim" role="status">'+(G.saveStatus().ok?'Result saved':'Save failed — export your career before closing this page.')+'</span><button class="btn go" id="tag-after">After the bell</button></div>','tag-night-result');
+  const body=$('tag-result');body.innerHTML=root.OfficeBetaResults.render(report);root.OfficeBetaResults.wire(body);
+  const effects=body.querySelector('#bvCareerEffects'),lines=settled.consequences?.map(l=>l.text||l)||s.consequences||[];
+  effects.innerHTML='<h3 class="tbar">Career consequences</h3><ul class="bv-report-list"><li>Team purse paid: '+money(r.purse)+'</li>'+(r.titleChanged?'<li>New tag champions</li>':'')+lines.map(l=>'<li>'+esc(l)+'</li>').join('')+'</ul>';
+  effects.classList.add('win');effects.hidden=false;
+  $('tag-after').onclick=()=>renderAfter(s.id);
+  root.OfficeUI?.refreshChrome?.();
  }
  function fixtures(s,future=false){
   const now=(s.season-1)*16+s.week,rows=(s.tagBookings?.fixtures||[]).filter(c=>c.status==='signed'&&(future?c.week>now:c.week===now));

@@ -132,7 +132,7 @@ function showResult(report){
  resultShown=visible;$('tv').classList.toggle('is-results',visible);$('betaResults').hidden=!visible;
  if(visible){setMobileMenu(false);$('stage').hidden=true;$('callDock').hidden=true;$('score').hidden=true;$('momentum').hidden=true;
   try{$('betaResultBody').innerHTML=window.OfficeBetaResults.render(report);}catch(err){$('betaResultBody').textContent='Detailed report unavailable. Use the original match screen to review the result.';careerError('The result report could not render: '+String(err.message||err));}
-  for(const button of $('betaResultBody').querySelectorAll('[data-report-tab]'))button.onclick=()=>{for(const tab of $('betaResultBody').querySelectorAll('[data-report-tab]')){const selected=tab===button;tab.setAttribute('aria-pressed',String(selected));$(tab.getAttribute('aria-controls')).hidden=!selected;}const content=$('betaResultBody').querySelector('.bv-result-content');if(content)content.scrollTop=0;};
+  window.OfficeBetaResults.wire($('betaResultBody'));
   txt('stripTitle',current?.fixture?.promotion+' · Full time');$('betaResultBody').scrollTop=0;$('resultHeading').focus({preventScroll:true});
  }else{$('stage').hidden=false;$('score').hidden=false;$('betaResultBody').replaceChildren();}
 }

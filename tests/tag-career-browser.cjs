@@ -307,6 +307,28 @@ async function run(){
    await desk.locator('#tag-auto').uncheck();
    assert.equal(await fallback.evaluate(()=>window.OfficeGame.S.tagBookings.active.engine.auto.w),false);
    await desk.locator('#tag-auto').check();
+   for(let i=0;i<30&&!(await fallback.locator('#tag-result [data-report-tab]').count());i++){
+    const choice=fallback.locator('[data-tag-choice]').first();
+    if(await choice.isVisible())await choice.click();else await desk.locator('#tag-end').click();
+   }
+   await fallback.locator('#tag-result [data-report-tab="layout"]').click();
+   assert.ok(await fallback.locator('[data-tag-plan-report]').isVisible());
+   assert.match(await fallback.locator('[data-tag-finish-planned]').innerText(),/finisher/i);
+   const paid=await fallback.evaluate(id=>{const s=window.OfficeGame.S;return {cash:s.cash,n:s.history.filter(h=>h.cid===id).length};},c.id);
+   assert.equal(paid.n,1);
+   await fallback.reload({waitUntil:'domcontentloaded'});
+   await fallback.locator('[data-title="load"]').click();
+   await fallback.locator('#tag-result [data-report-tab="commentary"]').click();
+   assert.ok(await fallback.locator('#bv-panel-commentary .fulllog li').count()>0);
+   assert.deepEqual(await fallback.evaluate(id=>{const s=window.OfficeGame.S;return {cash:s.cash,n:s.history.filter(h=>h.cid===id).length};},c.id),paid);
+   await reachable(fallback.locator('#tag-after'),{width:390,height:844},'fallback after-bell button');
+   await fallback.locator('#tag-after').click();
+   const choices=fallback.locator('[data-tt-after]');
+   await choices.first().waitFor();
+   await fallback.locator('[data-tt-after="none"]').click();
+   await fallback.locator('#tag-show-next').click();
+   await fallback.locator('#tv').waitFor({state:'hidden'});
+   assert.equal(await fallback.evaluate(()=>window.OfficeGame.abs()),c.week+1,'fallback uses shared Finish show');
   }finally{await fallbackContext.close();}
   console.log('PASS tag commentary fallback: authenticated transition, dominant commentary, four wrestlers, mobile ordering, pause, archive and actual tag control');
   await page.locator('#tt-promo-done').click();
@@ -405,6 +427,12 @@ async function run(){
   await beta.locator('[data-report-tab="performance"]').click();
   assert.ok(await beta.locator('#bv-panel-performance').getByText('Team performance',{exact:true}).isVisible());
   for(const side of ['w','f'])assert.equal(await beta.locator('[data-tag-stat="tags-'+side+'"]').innerText(),String(tag.performance.sides[side].tags));
+  await beta.locator('[data-report-tab="layout"]').click();
+  assert.ok(await beta.locator('[data-tag-plan-report]').isVisible());
+  assert.match(await beta.locator('[data-tag-plan-report]').innerText(),/Agreed layout: Classic hot tag/);
+  assert.match(await beta.locator('[data-tag-finish-planned]').innerText(),/finisher/i);
+  assert.equal(await beta.locator('[data-tag-finish-actual]').innerText(),shellReport.tag.plan.finish.actual);
+  assert.equal(await beta.locator('[data-tag-finish-delivery]').innerText(),shellReport.tag.plan.finish.delivered?'Delivered':'Not delivered');
   await beta.locator('[data-report-tab="commentary"]').click();
   assert.equal(await beta.locator('#bv-panel-commentary .fulllog li').count(),shellReport.fin.log.length);
   assert.deepEqual(shellReport.fin.log.map(l=>l.text),shellReport.receipt.final.log.map(l=>l.text),'report uses actual retained tag tape');
