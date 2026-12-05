@@ -1482,7 +1482,7 @@ const CALLS={
 };
 function canCall(M,id){
  if(M.done||M.stage!=='live'||M.decision||M.calls<=0)return false;
- if(id==='sheet')return !!M.offScript;
+ if(id==='sheet')return !!M.offScript&&!M.layoutReturn&&!M.tagLayoutReturn;
  if(id==='big')return !M.bigSpotRequest&&M.len-M.t>45;
  if(id==='home')return M.len-M.t>45;
  return true;
@@ -1519,7 +1519,8 @@ function call(M,id){
   const index=list.push(evidence)-1;
   M.bigSpotRequest={index,at:M.t,expires:bigSpotArbitrationEnabled(M)?
    Math.min(M.t+bigSpotLifetime(M),Math.max(M.t,M.len-40)):Math.max(M.t,M.len-40)};
-  if(!tryPendingBigSpot(M)){
+  // Tag calls must be resolved inside a normal engine step so the four-worker tape sees the action.
+  if(M.o.teams||!tryPendingBigSpot(M)){
    if(M.wSt<28)M.mode={type:'slow',ticks:3};
    say(M,M.planId==='safe'?
     `Safe layout: ${w.short} will look for a legal high-impact move, not a dangerous stunt. The call returns if no opening appears.`:
@@ -1529,7 +1530,7 @@ function call(M,id){
  if(id==='sheet'){
   const request={id,at:M.t,from:Graph.get(M).events.length,status:'pending'};
   (M.ringsideEvidence??=[]).push(request);
-  M.layoutReturn=request;
+  if(M.o.teams)M.tagLayoutReturn={index:M.ringsideEvidence.length-1,at:M.t,actor:w.id};else M.layoutReturn=request;
   say(M,`${w.short} acknowledges the call. We will see whether the next exchanges follow the layout.`,'agent',{who:'runner'});
  }
  if(id==='home'){const originalLen=M.len;const frac=M.t/M.len;if(frac<.6){M.shortened=true;M.len=M.t+70;}else M.len=Math.min(M.len,M.t+40);
