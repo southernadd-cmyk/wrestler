@@ -274,10 +274,27 @@
    Keep the strip fixed at the top and let the actual decision desk scroll. */
 #tv.tag-night{overflow:hidden}
 #tv.tag-night .stage{height:auto;flex:1;min-height:0;min-width:0;overflow:auto;overscroll-behavior:contain}
-#tv.tag-night-planning .tag-planning-desk{grid-template-columns:minmax(0,1fr);grid-template-rows:auto;align-content:start}
-#tv.tag-night-planning .tag-planning-desk>.win{min-width:0;min-height:0;max-width:none;height:auto;overflow:visible}
-#tv.tag-night-planning .tag-planning-desk .tag-plan-body{display:flex;overflow:visible;padding:6px}
-#tv.tag-night-planning .tag-planning-desk .tag-plan-stage{overflow:visible;border-left:0;border-top:1px solid var(--ink)}
+/* One scroll owner: the stage. The legacy singles meeting rules set the
+   window/body to 100% height and overflow:hidden on desktop. A tag sheet
+   is a growing form, not that fixed split conversation. Override every
+   ancestor explicitly; do not let flex shrink hide fields or the footer. */
+#tv.tag-night-planning>.stage.tag-planning-desk{
+ display:block;flex:1 1 0;min-height:0;min-width:0;height:auto;max-height:none;
+ overflow-y:auto;overflow-x:hidden;overscroll-behavior-y:contain;
+}
+#tv.tag-night-planning>.tag-planning-desk>.win{
+ display:flex;flex-direction:column;width:100%;height:auto;min-height:0;
+ max-height:none;min-width:0;max-width:none;overflow:visible;align-self:start;
+}
+#tv.tag-night-planning>.tag-planning-desk>.win>.tag-plan-body{
+ display:flex;flex-direction:column;flex:0 0 auto;height:auto;min-height:0;
+ max-height:none;min-width:0;overflow:visible;gap:6px;padding:6px;grid-template:none;
+}
+#tv.tag-night-planning .tag-planning-desk :is(.match-desk,.match-desk-room,.tt-plan,.tag-plan-stage){
+ flex:0 0 auto;min-height:0;height:auto;max-height:none;overflow:visible;min-width:0;
+}
+#tv.tag-night-planning .tag-planning-desk .tag-plan-stage{border-left:0;border-top:1px solid var(--ink)}
+#tv.tag-night-planning .tag-planning-desk .tag-plan-actions{flex:none}
 #tv.tag-night-broadcast .tag-broadcast{width:100%;margin:0 auto;grid-template-rows:auto;align-content:start}
 #tv.tag-night-broadcast .tag-broadcast>.win{height:auto}
 #tv.tag-night .tv-foot{flex:none}
@@ -288,5 +305,5 @@
 .tag-planning-desk .tag-spot-tools label:first-child{flex:1 1 160px}
 .tag-planning-desk .tag-spot-tools input,.tag-planning-desk .tag-spot-tools select{max-width:100%;min-width:0;font:inherit;padding:5px;background:var(--paper);color:var(--ink);border:1px solid var(--ink)}
 .tag-planning-desk .tag-spot-tools small{color:var(--cyan)}
-.tag-planning-desk .tag-spot-group{max-height:clamp(190px,42dvh,440px);overflow:auto;overscroll-behavior:contain}
+.tag-planning-desk .tag-spot-group{max-height:none;overflow:visible}
 .tag-planning-desk .spot-choice-row[hidden]{display:none!important}
