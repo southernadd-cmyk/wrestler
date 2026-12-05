@@ -109,6 +109,7 @@
   tandem:{name:'Double-team showcase',description:'Create legal tag opportunities for coordinated combinations.',beats:['Show the partnership','Set up tandem offence','Seek a trademark or final combination']},
   struggle:{name:'Desperate survival',description:'Our team fights to stay in the match, looking for escapes and timely saves.',beats:['Test the starter','Survive pressure and seek rescue','Fight back without changing the booked result']}
  };
+ const OBJECTIVE_LABELS={"balanced":["Both teams exchange legal tags","Both teams land offensive moves","Both teams land offence in the closing stretch"],"comeback":["Our starter lands offence","Our team endures isolation or a cutoff","Earn a hot tag or a witnessed comeback hit"],"isolate":["Isolate an opponent","Rotate while maintaining opponent isolation, or cut off their tag","Maintain pressure with a legal rotation or cutoff"],"sprint":["Both teams make an early legal tag","At least two legal exchanges","At least one fresh partner tags in"],"tandem":["Our team completes an early legal exchange","Our team lands a double-team move","Our team lands a closing double-team move"],"struggle":["Our starter withstands opposing offence","Our team earns a cutoff escape, hot tag or partner save","Our team fights back with a landed move or a save"]};
  const cleanLayout=id=>Object.hasOwn(LAYOUTS,id)?id:'balanced';
  function layoutPhase(T){
   const progress=T.M.t/Math.max(1,T.M.len);
@@ -906,7 +907,7 @@
   };
   return layouts[cleanLayout(T.layout)].map(([label,find],i)=>{
    const from=bounds[i],to=bounds[i+1],window=tape.filter(e=>e.t/len>=from&&(i===2?e.t/len<=to:e.t/len<to)),evidence=find(window);
-   return {phase:i,label,from,to,status:evidence.length?'witnessed':finished||progress>=to?(progress<from?'not-reached':'missed'):progress>=from&&T.M.stage==='live'?'due':'pending',
+   return {phase:i,label:OBJECTIVE_LABELS[cleanLayout(T.layout)][i],from,to,status:evidence.length?'witnessed':finished||progress>=to?(progress<from?'not-reached':'missed'):progress>=from&&T.M.stage==='live'?'due':'pending',
     evidence:evidence.map(e=>({seq:e.seq,id:e.id,t:e.t,participants:{...e.participants}}))};
   });
  }
@@ -935,5 +936,5 @@
    layout:layoutProgress(T,true),
    phaseNames:E.PHASES.map(p=>p.name),callNames:Object.fromEntries(Object.entries(E.CALLS).map(([id,o])=>[id,{name:o.name}])),structureName:layout.name,objectives:[],sequences:[],sheet:null};
  }
- root.OfficeTagMatch={report,layoutProgress,layoutObjectives,CALL_IDS,canCall,CALL_WINDOWS,LAYOUTS,cleanLayout,layoutIntent,performance,tagColour,tandemOptions,teamIdentity,calledOptions,optionsForSlot,cleanCalls,finishOptions,create,next,requestTag,canApproach,isolationView,resolve,call,restore,legal,partner,replay,receipt:resultReceipt,checkReceipt};
+ root.OfficeTagMatch={report,layoutProgress,layoutObjectives,OBJECTIVE_LABELS,CALL_IDS,canCall,CALL_WINDOWS,LAYOUTS,cleanLayout,layoutIntent,performance,tagColour,tandemOptions,teamIdentity,calledOptions,optionsForSlot,cleanCalls,finishOptions,create,next,requestTag,canApproach,isolationView,resolve,call,restore,legal,partner,replay,receipt:resultReceipt,checkReceipt};
 })(typeof window!=='undefined'?window:globalThis);
