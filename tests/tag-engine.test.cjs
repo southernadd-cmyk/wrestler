@@ -184,3 +184,32 @@ function run(r,T){let n=0;while(!T.done&&n++<2000){r.OfficeTagMatch.next(T);if(T
  }
  console.log('PASS C5 illegal interference: only with a dirty plan or a big ego, right people, capped, never decides the result, counts as dirty work ('+mine+' by your team)');
 }
+
+// Called spots must be witnessed for the named legal worker or both partners.
+{
+ let solo=0,tandem=0;
+ for(const seed of [3,11,36,901,7712,9301,4242,5150]){
+  const r=boot(),E=r.OfficeTagMatch,fx=fixture(r,seed),members=fx.teams[0].members;
+  const opts=E.calledOptions(members),individual=opts.find(x=>x.actor===members[0].id&&x.move==='st_forearm'),double=opts.find(x=>!x.actor);
+  assert.ok(individual&&double,'both individual and tandem choices are offered');
+  assert.deepEqual(json(E.cleanCalls(members,['solo:other:st_forearm','team:bogus:0',null])),[null,null,null]);
+  fx.tagPlan={tags:'quick',calledSpots:[individual.key,double.key,null]};
+  let T=E.create(fx),steps=0;
+  while(!T.done&&steps++<2000){E.next(T);if(T.M.decision)E.resolve(T,T.M.decision.options[0].id);if(steps%19===0)T=E.restore(json(T));}
+  assert.ok(T.done);
+  assert.equal(T.final.calledSpots.length,2);
+  for(const call of T.final.calledSpots){
+   if(!call.delivered)continue;
+   const ev=T.events.find(e=>e.seq===call.delivered.seq);
+   assert.ok(ev,'credited spot has a real receipt');
+   assert.equal(ev.t,call.delivered.t);
+   const window=E.CALL_WINDOWS[call.slot];
+   assert.ok(ev.t/T.M.len>=window.from&&ev.t/T.M.len<window.to);
+   if(call.actor){assert.equal(ev.id,call.move);assert.equal(ev.participants.w,call.actor);assert.equal(ev.preControl,'w');solo++;}
+   else{assert.equal(ev.id,'double_team');assert.equal(ev.side,'w');assert.equal(ev.move,call.move);tandem++;}
+  }
+ }
+ assert.ok(solo>0,'at least one called solo move lands');
+ assert.ok(tandem>0,'at least one called double-team lands');
+ console.log('PASS tag called spots: '+solo+' individual and '+tandem+' tandem deliveries verified against receipts');
+}
