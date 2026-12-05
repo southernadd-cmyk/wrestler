@@ -66,7 +66,7 @@
  }
  // Compact master/detail desk. Only the inspected team gets full management controls.
  function desk(s,face=()=> '',id=null){
-  const teams=T.list(s),past=T.list(s,'player',true).filter(t=>t.status==='split'),selected=teams.find(t=>t.id===id)||teams[0]||null;
+  const teams=T.list(s),past=T.list(s,'player',true).filter(t=>t.status==='split'),rival=(s.tagTeams?.teams||[]).find(t=>t.id===id&&t.owner!=='player'),selected=rival||teams.find(t=>t.id===id)||teams[0]||null;
   const C=root.OfficeTagCircuit,B=root.OfficeTagBookings;
   const free=s.roster.filter(w=>!T.teamOf(s,w.id));
   const formation=formationPanel(s,free,face);
@@ -87,7 +87,16 @@
    '<details class="tt-formation"'+(!teams.length?' open':'')+'><summary><b>Form a team</b> · '+free.length+' available</summary><div>'+formation+'<p class="tt-read">Both wrestlers keep their individual contracts and can still take singles bookings.</p></div></details>'+history+
    '<details class="tt-rival-fold"><summary>Rival teams and tag circuit</summary>'+(root.OfficeTagCircuitUI?.rivals(s,face)||'')+'</details>';
   let right=feedback('-detail')+'<div class="empty">Select a team to review its partnership and bookings.</div>';
-  if(selected){
+  if(rival){
+   const t=rival,owner=s.territory.teams.find(x=>x.id===t.owner),availability=B?.teamAvailability(s,t.id),identity=B?.profile(s,t.id)?.tactics;
+   const members=t.members.map(id=>C.worker(s,id)||person(s,id));
+   const link=w=>root.OfficeUI?.promoPresentation?.recordLink('w',w.id,w.name)||esc(w.name);
+   right=feedback('-detail')+'<article class="tt-team tt-inspector" data-rival-team-inspector="'+esc(t.id)+'"><div class="tt-team-head"><h3>'+esc(t.name)+'</h3><span class="dim">Rival team · Read only</span></div>'+
+    '<p>Stable: '+esc(owner?.name||t.owner)+'</p><div class="tt-partners well">'+members.map(w=>'<div>'+face('wrestler',w.id,w.name,'portrait')+'<span>'+link(w)+'<small>'+esc(w.style||'')+'</small></span></div>').join('')+'</div>'+
+    '<dl class="kv"><dt>Record</dt><dd>'+esc(rec(t))+' · '+t.record.matches+' matches</dd><dt>Status</dt><dd>'+esc(t.status==='active'?'Together':t.status==='paused'?'On hold':'Partnership ended')+'</dd>'+(identity?'<dt>Team identity</dt><dd>'+esc(identity.name)+'</dd><dt>Preferred rhythm</dt><dd>'+esc(({quick:'Quick tags',normal:'Normal',long:'Long stints'})[identity.rhythm]||identity.rhythm)+'</dd>':'')+'</dl>'+
+    '<h3 class="section-h">Availability this week</h3><p data-rival-ready class="'+(availability?.ready?'good':'bad')+'">'+(availability?.ready?'Both partners available':'Team unavailable')+'</p><ul class="cons">'+(availability?.members||[]).map(w=>'<li>'+esc(w.name)+' · '+esc(w.reasons.join('; ')||'Available')+'</li>').join('')+'</ul><p class="dim">Availability is a current-week snapshot, not a promise of a future booking.</p>'+
+    '<h3 class="section-h">Tag circuit</h3>'+C.PROMOTIONS.map(pid=>'<button class="btn sm" data-go="tagpyramid" data-id="'+esc(pid)+'">'+esc(root.OfficeData.PROMOS.find(p=>p.id===pid)?.name||pid)+(C.title(s,pid)?.holder===t.id?' · Champions':'')+'</button>').join(' ')+'</article>';
+  }else if(selected){
    const t=selected,members=t.members.map(id=>person(s,id)),identity=B?.profile(s,t.id)?.tactics;
    const belts=champions(t).map(pid=>{const b=C.belt(pid),h=C.title(s,pid);return '<button class="belt-row mine" data-go="tagpyramid" data-id="'+esc(pid)+'"><img class="belt-img" src="'+esc(b.img)+'" alt=""><span><b>'+esc(b.name)+'</b><small>'+h.defences+' defences · Since '+period(h.since)+'</small></span></button>';}).join('');
    right=feedback('-detail')+'<article class="tt-team tt-inspector" data-team-inspector="'+esc(t.id)+'"><div class="tt-team-head"><h3>'+esc(t.name)+'</h3>'+status(t)+'</div>'+
@@ -117,7 +126,7 @@
   const now=teams.find(t=>t.status==='active'||t.status==='paused'),past=teams.filter(t=>t!==now);
   const partner=t=>person(s,t.members.find(m=>m!==id));
   const record=w=>root.OfficeUI?.promoPresentation?.recordLink('w',w.id,w.name)||esc(w.name);
-  const label=t=>t.owner==='player'&&t.status!=='split'?'<button class="record-link" data-go="tagteams" data-id="'+esc(t.id)+'">'+esc(t.name)+'</button>':esc(t.name);
+  const label=t=>t.status!=='split'?'<button class="record-link" data-go="tagteams" data-id="'+esc(t.id)+'">'+esc(t.name)+'</button>':esc(t.name);
   const held=now?(root.OfficeTagCircuit?.PROMOTIONS||[]).filter(pid=>root.OfficeTagCircuit.title(s,pid)?.holder===now.id):[];
   const belts=(s.tagCircuit?.titleLog||[]).filter(h=>h.to&&h.members?.includes(id));
   const R=now&&T.rel?.(now);

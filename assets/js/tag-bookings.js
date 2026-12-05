@@ -107,10 +107,26 @@
     if(!reasons.length&&!t?.members.includes(id))reasons.push('No longer in this team');
     return {id,name:w?.name||id,reasons};
    });
-   return {name:side?o.bName:o.aName,members,ready:ready(s,t,when,taken)};
+   const current=!!t&&t.members.join('|')===(expected||[]).join('|')&&(side?t.owner!=='player':t.owner==='player');
+   return {id:tid,name:side?o.bName:o.aName,members,ready:current&&ready(s,t,when,taken),reason:current?null:'Team membership or ownership has changed'};
   });
  }
 
+ // Read-only current-week availability uses the same calendar and conflict checks.
+ function teamAvailability(s,id,when=abs(s)){
+  const t=team(s,id);if(!t)return null;
+  const taken=busy(s,when);
+  return {ready:ready(s,t,when,taken),members:t.members.map(id=>{
+   const w=C.worker(s,id),owned=s.roster.find(w=>w.id===id),reasons=[];
+   if(T.stableOf(s,id)!==t.owner)reasons.push('No longer with this stable');
+   if(w?.injury>when-abs(s))reasons.push('Injured');
+   else if(!G.opponentReady(s,id,when))reasons.push('Unavailable');
+   if(taken.has(id))reasons.push('Already committed');
+   if(owned?.program?.type==='camp'&&when<abs(s)+owned.program.left)reasons.push('In training camp');
+   if(t.status!=='active')reasons.push('Partnership on hold or ended');
+   return {id,name:w?.name||id,reasons};
+  })};
+ }
  function makeOffer(s,b,own,pid,delay,rand,{rival:forced=null,slot:forcedSlot=null,tag=null,title=false,finish:forcedFinish=null,boost=1,tournament=null}={}){
   const now=abs(s),when=now+delay,taken=busy(s,when),p=s.promoters.find(p=>p.id===pid);
   if(!p||p.blacklist>0||G.eligible&&!G.eligible(p)||!ready(s,own,when,taken))return null;
@@ -517,5 +533,5 @@
   if(G.S&&!G.S.over){makeOffers(G.S,G.rand);G.save?.();}
   return x;
  };
- root.OfficeTagBookings={state,pending,reserved,offers,makeOffers,candidates,teamFee,isTagOffer,profile,offerAvailability,planFor,plan,rematchRequest,challengeTargets,challengeRequest,promoState,promoDone,book,cancel,reconcile,start,settle,mutationError,results,played,week,resultOf};
+ root.OfficeTagBookings={state,pending,reserved,offers,makeOffers,candidates,teamFee,isTagOffer,profile,offerAvailability,teamAvailability,planFor,plan,rematchRequest,challengeTargets,challengeRequest,promoState,promoDone,book,cancel,reconcile,start,settle,mutationError,results,played,week,resultOf};
 })(typeof window!=='undefined'?window:globalThis);

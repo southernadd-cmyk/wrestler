@@ -8,26 +8,26 @@
  const period=n=>'S'+(Math.floor((n-1)/16)+1)+' W'+(((n-1)%16)+1);
  const members=(s,ids)=>ids.map(id=>C.worker(s,id)?.name||id).join(' & ');
  const records=(s,ids)=>(ids||[]).map(id=>root.OfficeUI?.promoPresentation?.recordLink('w',id,C.worker(s,id)?.name||id)||esc(C.worker(s,id)?.name||id)).join(' &amp; ');
- const teamName=t=>t.owned?'<button class="row-pick" data-go="tagteams" data-id="'+esc(t.id)+'">'+esc(t.name)+'</button>':esc(t.name);
+ const teamName=t=>'<button class="row-pick tt-team-link" data-go="tagteams" data-id="'+esc(t.id)+'">'+esc(t.name)+'</button>';
  const link=(pid,label)=>'<button class="btn sm" data-go="tagpyramid" data-id="'+esc(pid)+'">'+esc(label)+'</button>';
  function stableTeams(s,id){
   const teams=(s.tagTeams?.teams||[]).filter(t=>t.owner===id&&t.status!=='split');
-  return teams.length?'<p class="tt-read"><b>Tag teams:</b> '+teams.map(t=>esc(t.name)+' ('+records(s,t.members)+')').join('; ')+'</p>':'';
+  return teams.length?'<p class="tt-read"><b>Tag teams:</b> '+teams.map(t=>teamName(t)+' ('+records(s,t.members)+')').join('; ')+'</p>':'';
  }
  function rivals(s,face){
   const rows=(s.tagTeams?.teams||[]).filter(t=>t.owner!=='player'&&t.status!=='split');
   return '<section class="tt-circuit-teams"><h2>On the tag circuit</h2><p>Dockside and Pulse Underground run open tag divisions. '+link('dock','Dockside tag pyramid')+' '+link('pulse','Pulse tag pyramid')+'</p>'+
    '<div class="well"><table class="grid"><thead><tr><th>Team</th><th>Stable</th><th>Partners</th><th>Record</th></tr></thead><tbody>'+rows.map(t=>{
     const stable=s.territory.teams.find(x=>x.id===t.owner),titles=C.PROMOTIONS.filter(pid=>C.title(s,pid)?.holder===t.id);
-    return '<tr><td class="wrap"><b>'+esc(t.name)+'</b>'+titles.map(pid=>'<small class="tt-circuit-title">'+esc(C.belt(pid).short)+' holders</small>').join('')+'</td><td class="wrap">'+esc(stable?.name||t.owner)+'</td><td class="wrap">'+records(s,t.members)+(t.status==='paused'?' · On hold':'')+'</td><td class="n">'+(t.record.wins||0)+' W · '+(t.record.losses||0)+' L</td></tr>';
+    return '<tr><td class="wrap"><b>'+teamName(t)+'</b>'+titles.map(pid=>'<small class="tt-circuit-title">'+esc(C.belt(pid).short)+' holders</small>').join('')+'</td><td class="wrap">'+esc(stable?.name||t.owner)+'</td><td class="wrap">'+records(s,t.members)+(t.status==='paused'?' · On hold':'')+'</td><td class="n">'+(t.record.wins||0)+' W · '+(t.record.losses||0)+' L</td></tr>';
    }).join('')+'</tbody></table></div><p class="tt-read">Rival managers form partnerships from their own rosters. Their tag matches are simulated as the circuit advances.</p></section>';
  }
  function bookingSheet(s,pid){
   if(!C.enabled(pid))return '';
-  const week=(s.season-1)*16+s.week+1;
-  const matches=[...(s.tagBookings?.fixtures||[]).filter(c=>c.status==='signed'&&c.week===week&&c.pid===pid),...C.forecast(s).filter(m=>m.pid===pid)];
-  return '<section class="tt-booking-sheet"><h3 class="section-h">Tag card · '+period((s.season-1)*16+s.week+1)+'</h3>'+
-   (matches.length?'<ul class="cons">'+matches.map(m=>'<li><b>'+esc(m.aName)+'</b> v <b>'+esc(m.bName)+'</b><small>'+records(s,m.aMembers)+' v '+records(s,m.bMembers)+'</small><small>'+m.minutes+' minutes'+(m.title?' · Tag Team Championship':' · Open tag division')+'</small></li>').join('')+'</ul>':'<p>No tag bout is booked: the available teams have injuries, singles commitments or existing programme dates.</p>')+'</section>';
+  const week=(s.season-1)*16+s.week;
+  const matches=[...(s.tagBookings?.fixtures||[]).filter(c=>c.status==='signed'&&c.week===week&&c.pid===pid),...C.forecast(s,week).filter(m=>m.pid===pid)];
+  return '<section class="tt-booking-sheet"><h3 class="section-h">Tag card · '+period(week)+'</h3>'+
+   (matches.length?'<ul class="cons">'+matches.map(m=>'<li><b>'+esc(m.aName)+'</b> v <b>'+esc(m.bName)+'</b><small>'+records(s,m.aMembers)+' v '+records(s,m.bMembers)+'</small><small>'+m.minutes+' minutes'+(m.title?' · Tag Team Championship':' · Open tag division')+'</small></li>').join('')+'</ul>':'<p>No tag bout is scheduled for this week. Check the individual teams for availability.</p>')+'</section>';
  }
  // A launch tournament: the four seeds, the semi-finals and the final.
  function bracket(s,pid){
@@ -54,5 +54,5 @@
   const future='<details class="tt-belt-designs"><summary>Tag championship belt designs</summary><div class="tt-belt-gallery">'+D.PROMOS.map(p=>'<figure><img loading="lazy" src="'+C.belt(p.id).img+'" alt="'+esc(C.belt(p.id).name)+' belt"><figcaption>'+esc(p.name)+(C.enabled(p.id)?' · Active division':' · Not running tags yet')+'</figcaption></figure>').join('')+'</div></details>';
   return {name:p.name,left:tabs+hero+'<div class="well tiers">'+tiers+'</div>'+bracket(s,pid)+'<p class="tt-read">Each promotion keeps its own tag standings. Results here move a team through the pyramid; singles rankings stay separate. Accept player tag bookings from Offers or the Tag teams screen.</p>',right:bookingSheet(s,pid)+'<h3 class="section-h">Recent tag results</h3>'+resultList+lineage+future};
  }
- root.OfficeTagCircuitUI={rivals,pyramid,bookingSheet,stableTeams};
+ root.OfficeTagCircuitUI={rivals,pyramid,bookingSheet,stableTeams,teamName};
 })(typeof window!=='undefined'?window:globalThis);
