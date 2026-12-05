@@ -284,6 +284,26 @@ async function run(){
   await page.reload({waitUntil:'domcontentloaded'});
   await page.locator('[data-title="load"]').click();
   await page.locator('#app').waitFor({state:'visible'});
+  await page.evaluate(()=>window.OfficeUI.go('results'));
+  const resultRow=page.locator('.phone-table tr[data-result-id="'+id+'"]');
+  assert.equal(await resultRow.count(),1,'one tag match in the unified table');
+  assert.equal(await resultRow.getAttribute('data-format'),'tag');
+  assert.match(await resultRow.innerText(),new RegExp('Tag team'));
+  assert.ok(!(await page.locator('.tt-tag-results').count()),'no duplicate tag archive');
+  await resultRow.locator('button[data-replay]').click();
+  const report=page.locator('#modal');
+  assert.equal(await report.locator('[data-report-worker]').count(),4,'all four participants in shared match report');
+  assert.ok(await report.getByText('Team performance',{exact:true}).isVisible());
+  assert.ok(await report.getByText('After the bell',{exact:true}).isVisible());
+  assert.ok(await report.getByText('Match commentary',{exact:true}).isVisible());
+  await report.locator('[data-dlg="close"]').click();
+  await page.setViewportSize({width:390,height:844});
+  const card=page.locator('.phone-card[data-result-id="'+id+'"]');
+  assert.ok(await card.isVisible());assert.equal(await card.locator('.record-link').count(),4,'four individual wrestler profile links');await card.getByRole('button',{name:'Read match report',exact:true}).click();
+  assert.equal(await report.locator('[data-report-worker]').count(),4);
+  await report.locator('[data-dlg="close"]').click();
+  await page.setViewportSize({width:1440,height:900});
+  console.log('PASS unified results: single tag row and phone card, shared report with four participants and after-bell evidence after reload');
   const next=await page.evaluate(({team,id})=>{
    const G=window.OfficeGame,B=window.OfficeTagBookings,s=G.S;
    const h=s.history.filter(x=>x.cid===id);if(h.length!==1||!h[0].after?.mic)throw Error('After-bell lost on reload');

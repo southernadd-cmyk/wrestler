@@ -500,13 +500,21 @@
   const now=(s.season-1)*16+s.week,rows=(s.tagBookings?.fixtures||[]).filter(c=>c.status==='signed'&&(future?c.week>now:c.week===now));
   return rows.length?'<section class="tt-dates"><h3>Signed tag matches</h3>'+rows.map(c=>'<article class="tt-date"><b>'+esc(c.aName)+' v '+esc(c.bName)+'</b><span>'+period(c.week)+' · '+esc(D.PROMOS.find(p=>p.id===c.pid).name)+' · '+money(c.purse)+' for the team</span><button class="btn" data-go="tagteams">Review tag booking</button></article>').join('')+'</section>':'';
  }
- function afterReport(s,id){
-  const story=s.history.find(h=>h.cid===id)?.after?.story;
-  return story?'<p><b>After the bell</b> · '+esc(story.text)+'</p>':'';
- }
- function results(s){
-  const rows=B.results(s);if(!rows.length)return '';
-  return '<section class="tt-tag-results"><h3 class="section-h">Tag results</h3>'+rows.map(r=>'<details class="tt-date"><summary><b>'+esc(r.aName)+' v '+esc(r.bName)+'</b> · '+period(r.week)+' · '+r.stars+' stars</summary><p>'+esc(r.winner?(r.winner===r.a?r.aName:r.bName)+' won by '+r.finish:'No contest')+' · '+esc(D.PROMOS.find(p=>p.id===r.pid).name)+' · Team purse '+money(r.purse)+(r.titleChanged?' · New tag champions':'')+'</p>'+afterReport(s,r.id)+'<ul>'+r.participants.map(id=>{const p=r.condition[id],w=root.OfficeTagCircuit.worker(s,id);return '<li>'+esc(w?.name||id)+': '+(p.activeSeconds/60).toFixed(1)+' min legal · Stamina '+p.stamina+' · Fatigue +'+p.fatigueGain+(p.injury?' · Injured':'')+'</li>';}).join('')+'</ul>'+calledSpotReport(r.calledSpots)+tagPerformanceReport(r.performance,r.starParts)+'<ol class="tt-tag-report">'+(r.log||[]).map(l=>'<li><b>'+esc(l.t)+'</b> '+esc(l.text)+'</li>').join('')+'</ol></details>').join('')+'</section>';
+ // Extra sections for the ordinary match report. Use the retained team
+ // result, not today's partnership or the last legal pair's profile.
+ function historyReport(s,r,h,face=()=> ''){
+  const members=h?.members||{w:r?.aMembers||[],f:r?.bMembers||[]},scorer=r?.scorer||h?.scorer,loser=r?.loser||h?.loser;
+  const who=id=>C.worker(s,id)||{id,name:id};
+  const team=(side,name)=>'<section><h3 class="section-h">'+esc(name)+'</h3>'+((members[side]||[]).map(id=>{
+   const w=who(id),p=r?.condition?.[id],role=[id===scorer?'Scored the fall':null,id===loser?'Took the fall':null].filter(Boolean).join(' · ');
+   return '<div class="tag-history-person" data-report-worker="'+esc(id)+'">'+face('wrestler',id,w.name)+'<div><b>'+esc(w.name)+'</b>'+(role?'<small>'+esc(role)+'</small>':'')+(p?'<small>'+esc((p.activeSeconds/60).toFixed(1))+' min legal · Stamina '+esc(p.stamina)+' · Fatigue +'+esc(p.fatigueGain)+(p.injury?' · Injured':'')+'</small>':'<small>Detailed condition not retained.</small>')+'</div></div>';
+  }).join(''))+'</section>';
+  const story=h?.after?.story;
+  return '<section class="tag-history-detail" aria-label="Tag match details"><div class="tag-history-teams">'+team('w',r?.aName||h?.name||'Your team')+team('f',r?.bName||h?.foe||'Opposing team')+'</div>'+
+   (r?.tagLayout?'<p><b>Planned layout:</b> '+esc(E.LAYOUTS[E.cleanLayout(r.tagLayout)].name)+'</p>':'')+
+   (r?.winner?'<p><b>Winner:</b> '+esc(r.winner===r.a?r.aName:r.bName)+' · '+esc(r.finish)+(r.titleChanged?' · New champions':'')+'</p>':'')+
+   (r?calledSpotReport(r.calledSpots)+tagPerformanceReport(r.performance,r.starParts):'<p class="dim">The detailed team-performance record is no longer retained.</p>')+
+   (story?'<h3 class="section-h">After the bell</h3><p>'+esc(story.text)+'</p>':'')+'</section>';
  }
  // A tag offer in the shared Offers screen: the same row, phone card and detail
  // panel as a singles offer, naming the two teams instead of two wrestlers.
@@ -539,7 +547,7 @@
    (bookable?'<div class="row" style="justify-content:space-between;margin-top:10px"><span class="purse">'+fee(s,o)+' <small class="dim">for the team</small></span><button class="btn go" style="min-height:44px;min-width:170px" data-book="'+esc(o.id)+'">Sign for '+esc(o.aName)+'</button></div>'
     :'<p class="bad" style="margin-top:10px">'+esc(o.aName)+' cannot take this date: both partners and both opponents must be free.</p>');
  }
- root.OfficeTagMatchUI={mount,dispose,bookingPanel,offerRow,offerCard,offerDetail,fixtures,results};
+ root.OfficeTagMatchUI={mount,dispose,bookingPanel,offerRow,offerCard,offerDetail,fixtures,historyReport};
  if(typeof document==='undefined')return;
  document.addEventListener('click',e=>{
   const b=e.target.closest('[data-tag-book],[data-tag-cancel]');if(!b)return;

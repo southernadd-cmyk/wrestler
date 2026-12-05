@@ -186,3 +186,16 @@
  #tv.tag-after-tv .picks{grid-template-columns:minmax(0,1fr)}
  #tv.tag-after-tv .decision-option{white-space:normal;min-height:44px}
 }
+
+
+/* Tag detail within the ordinary match report dialog. */
+.tag-history-teams{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:8px 0}
+.tag-history-teams>section{min-width:0;border:1px solid var(--ink);padding:6px 8px;background:var(--paper);color:var(--ink)}
+.tag-history-teams .section-h{overflow-wrap:anywhere;margin:0 0 5px}
+.tag-history-person{display:flex;align-items:center;gap:6px;min-width:0;padding:5px 0;border-top:1px solid var(--stone-lo)}
+.tag-history-person .portrait{width:32px;height:40px;flex:none}
+.tag-history-person>div{min-width:0;overflow-wrap:anywhere}
+.tag-history-person small{display:block;font-size:.85em}
+.tag-history-detail .tag-called-report{overflow-x:auto}
+.tag-history-detail .grid td,.tag-history-detail .grid th{white-space:normal;overflow-wrap:anywhere}
+@media(max-width:480px){.tag-history-teams{grid-template-columns:minmax(0,1fr)}}
