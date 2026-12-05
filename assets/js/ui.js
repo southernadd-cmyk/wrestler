@@ -1067,7 +1067,7 @@ function programmePanel(o,sel){
   <div class="well"><table class="grid"><thead><tr><th>Show</th><th>Opponent</th><th>Slot</th><th>Finish</th>${sel?'<th class="n">Purse</th>':''}</tr></thead><tbody>${P.beats.map(b=>`<tr><td>${weekLabel(b.at)}</td><td>${esc(name(b.rid))}${b.title?' <span class="tag">Title</span>':b.blowoff?' <span class="tag">Blow-off</span>':''}${b.stip?` <span class="tag">${esc(window.OfficeStips?.STIPS[b.stip]?.short||b.stip)}</span>`:''}</td><td>${esc(D.SLOTS[b.slot].name)}${b.stip==='falls'?' · +5 min':''}</td><td>${finishTag(b.finish)}</td>${sel?`<td class="n">${money(G.purse({pid:o.pid,slot:b.slot,finish:b.finish,boost:o.boost},sel))}</td>`:''}</tr>`).join('')}</tbody></table></div>`;
 }
 function renderOffers(){
- const s=S(),income=s.card.reduce((t,c)=>t+c.purse,0),out=G.wages()+G.overhead()+G.trainingBill();
+ const s=S(),income=s.card.reduce((t,c)=>t+c.purse,0)+(window.OfficeTagBookings?.pending(s)||[]).reduce((t,c)=>t+c.purse,0),out=G.wages()+G.overhead()+G.trainingBill();
  const ledger=`<div class="facts"><div><small>Purses booked this week</small><b>${money(income)}</b></div><div><small>Wages, overheads, coaching</small><b>${money(-out)}</b></div><div><small>Net this week</small><b class="${income-out<0?'neg':'pos'}">${money(income-out)}</b></div><div><small>Meetings left</small><b>${s.focus} of 2</b></div></div>`;
  // Offers you can actually fill come first; ones nobody can take sink to the bottom, dimmed.
  const can=o=>offerPick(o).options.length>0;
@@ -2797,7 +2797,7 @@ function summary(saved,top){
 }
 
 /* ---------- boot ---------- */
-window.OfficeUI={get night(){return night},go,refreshChrome:renderChrome,promoPresentation:{win,deskTable,pickCards,deskTranscript,crowdBroadcast,face,sceneLog}};
+window.OfficeUI={get night(){return night},go,refreshChrome:renderChrome,promoPresentation:{win,deskTable,pickCards,deskTranscript,crowdBroadcast,face,sceneLog,recordLink,bar,finishTag}};
 window.addEventListener('office-save-status',showSaveStatus);
 window.addEventListener('DOMContentLoaded',()=>{
  posterBill();showSaveStatus();
