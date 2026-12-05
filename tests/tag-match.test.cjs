@@ -175,6 +175,32 @@ function run(r,T,resume=false){
  assert.ok(T.requests.w,'other request remains queued');
  console.log('PASS safe disengagement after repeated cutoffs, oldest request first and separate witnessed contact');
 }
+// TP3: identity is order-independent and both workers' styles matter.
+{
+ const r=boot(),E=r.OfficeTagMatch,TT=r.OfficeTagTeams,s=r.OfficeGame.S,t=s.tagTeams.teams[0];
+ const members=t.members.map(id=>r.OfficeTagCircuit.worker(s,id));
+ const original=JSON.stringify(t);
+ const a=E.teamIdentity(members,t.tandems),b=E.teamIdentity(members.slice().reverse(),t.tandems);
+ assert.deepEqual(json(a),json(b));assert.equal(JSON.stringify(t),original);assert.equal(a.signature,null);
+ assert.notEqual(E.teamIdentity(members.map(w=>({...w,style:'Technical'}))).name,E.teamIdentity(members.map(w=>({...w,style:'Spectacle'}))).name);
+ const opt=E.tandemOptions(members)[0],event={id:'double_team',by:t.members.slice(),move:opt.move,moveKey:opt.key,refereeWarned:true};
+ t.chemistry=65;
+ assert.equal(TT.learnTandems(s,t,'one',[event,event]),null);
+ assert.equal(t.tandems.moves[opt.key],1,'one credit per bout');
+ assert.equal(TT.learnTandems(s,t,'one',[event]),null);assert.equal(t.tandems.moves[opt.key],1);
+ assert.equal(TT.learnTandems(s,t,'fake',[{...event,by:[t.members[0],t.members[0]]}]),null);
+ assert.equal(TT.learnTandems(s,t,'two',[event]),null);
+ assert.equal(TT.learnTandems(s,t,'three',[event]),opt.move);
+ assert.equal(E.teamIdentity(members,t.tandems).signature.key,opt.key);
+ assert.equal(t.history.filter(x=>x.kind==='signature').length,1);
+ const o=fixture(r,901);o.teams[0].identity=true;o.teams[0].learned=json(t.tandems);
+ const T=E.create(o),restored=E.restore(json(T));
+ assert.deepEqual(json(T.tactics),json(restored.tactics));
+ assert.equal(T.tactics.w.signature.key,opt.key);
+ assert.equal(T.style.w,T.tactics.w.rhythm);
+ o.tagPlan={tags:'long'};assert.equal(E.create(o).style.w,'long','manager overrides preferred rhythm');
+ console.log('PASS stable two-worker identities, learned trademark, deduplication, restore and manager rhythm override');
+}
 let isolated=0,cutoffs=0,hotTags=0,rallies=0,rallyHits=0;
 for(const seed of [3,11,36,901,7712,9301]){
  const r=boot(),a=run(r,r.OfficeTagMatch.create(fixture(r,seed))),b=run(r,r.OfficeTagMatch.create(fixture(r,seed)),true);
