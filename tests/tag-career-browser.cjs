@@ -66,13 +66,13 @@ async function run(){
   await page.locator('[data-segment-tag="faceoff"]').click();
   await finishPromo(page);
   await page.locator('#tt-promo-done').click();
-  const beta=page.frameLocator('.tag-beta-frame'),ring=beta.frameLocator('#feed');
+  const beta=page.frameLocator('.tag-beta-frame'),ring=beta.frameLocator('#feed').frameLocator('#frame');
   await beta.locator('#seek').waitFor();
   // Wait for an actual ring state (the shell's seek button exists before the
   // engine has started). Retry the sound gate if it arrives after startup.
   const status=async()=>{
    const shell=page.frames().find(f=>f.url().includes('beta-vision-preview.html'));
-   const inner=page.frames().find(f=>f.url().includes('ring-animation-lab.html'));
+   const inner=page.frames().find(f=>f.parentFrame()?.url().includes('ring-animation-lab.html')&&f.name()!=='feed');
    return {shell:await shell?.evaluate(()=>({state:window.__tagAuditState,error:document.getElementById('betaErrorText')?.textContent,notice:document.getElementById('notice')?.textContent,clock:document.getElementById('clock')?.textContent,line:document.getElementById('lineText')?.textContent})).catch(()=>null),
     ring:await inner?.evaluate(()=>({error:document.getElementById('error')?.textContent,visibleError:!document.getElementById('error')?.hidden,clock:document.getElementById('clock')?.textContent,phase:document.getElementById('phase')?.textContent,hidden:document.hidden})).catch(()=>null),errors:errors.slice()};
   };
