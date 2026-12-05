@@ -178,3 +178,37 @@ function run(r,T){let n=0;while(!T.done&&n++<2500){r.OfficeTagMatch.next(T);if(T
   if(late)assert.ok(!E.optionsForSlot(P.calledOptions,0).includes(late),'late move not offered in opening');
   console.log('PASS expanded tag planning catalogue, named counter, phase eligibility and deterministic witnessed delivery');
  }
+
+ // UI12: shared ringside eligibility and deterministic tag call journal.
+ {
+  const {r,G,B,c}=booked(43),E=r.OfficeTagMatch,P=B.planFor(G.S,c.id);
+  B.plan(G.S,c.id,{game:P.base.game,layout:'comeback',starter:c.aMembers[0],tags:'normal'},{insist:true});
+  const T=B.start(G.S,c.id);
+  assert.deepEqual([...E.CALL_IDS],['slow','pickup','big','crowd','home','sheet']);
+  assert.equal(E.canCall(T,'big'),false,'no call before the bell');
+  for(let i=0;i<250&&T.M.stage!=='live';i++){E.next(T);if(T.M.decision)E.resolve(T,T.M.decision.options[0].id);}
+  assert.equal(T.M.stage,'live');
+  assert.equal(E.canCall(T,'big'),true);
+  assert.equal(E.canCall(T,'sheet'),false);
+  T.M.offScript='audible';T.M.listen=100;
+  assert.equal(E.canCall(T,'sheet'),true);
+  T.M.rState=T.M.r.getState();const replay=E.restore(json(T));
+  // Restore binds the saved worker's cooperation; both copies see the same state.
+  for(const t of [T,replay]){
+   t.M.offScript='audible';t.M.listen=100;
+   assert.equal(E.call(t,'sheet'),true);
+   if(t.M.tagLayoutReturn)assert.equal(E.canCall(t,'sheet'),false);
+   assert.equal(E.call(t,'big'),true);
+   assert.equal(E.canCall(t,'big'),!t.M.bigSpotRequest&&t.M.calls>0);
+   run(r,t);
+  }
+  assert.deepEqual(json(T.final),json(replay.final),'new calls replay to the same tag result');
+  assert.deepEqual(json(T.M.final.ringsideEvidence),json(replay.M.final.ringsideEvidence));
+  const timeline=E.layoutProgress(T,true);
+  assert.equal(timeline.head,null);
+  assert.equal(timeline.beats.filter(b=>b.lane===0).length,3);
+  assert.ok(timeline.beats.filter(b=>b.lane===0).every(b=>['elapsed','not-reached'].includes(b.state)));
+  assert.equal(timeline.done,(T.calledSpots||[]).filter(x=>x.delivered).length);
+  assert.ok(!(T.M.final.ringsideEvidence||[]).some(e=>e.id==='sheet'&&e.status==='pending'));
+  console.log('PASS tag ringside call eligibility, replay, return evidence and full-time layout timeline');
+ }
