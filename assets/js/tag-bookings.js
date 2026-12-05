@@ -86,7 +86,8 @@
   const own=team(s,o.a),rival=team(s,o.b);
   return !!own&&!!rival&&own.owner==='player'&&own.status==='active'&&rival.owner!=='player'&&rival.status==='active'&&
    own.members.join('|')===o.aMembers.join('|')&&rival.members.join('|')===o.bMembers.join('|')&&
-   !(s.promoters.find(p=>p.id===o.pid)?.blacklist>0);
+   !(s.promoters.find(p=>p.id===o.pid)?.blacklist>0)&&(!o.title||[o.a,o.b].includes(C.title(s,o.pid)?.holder))&&
+   (o.afterChallenge!=='micTitle'||C.title(s,o.pid)?.holder===o.b);
  }
  // Both teams can still work the date, with every other commitment counted.
  const free=(s,o)=>{const taken=busy(s,o.week);return ready(s,team(s,o.a),o.week,taken)&&ready(s,team(s,o.b),o.week,taken);};
@@ -118,7 +119,7 @@
    minutes:D.SLOTS[slot].mins+(tag==='Blow-off'?5:0),slot,boost,haggled:false,seed:Math.floor(rand()*4294967296)>>>0,...(tournament?{tournament}:{})});
  }
  // A public call is still an offer. Use the normal promoter, ladder and date checks.
- function rematchRequest(s,c){
+ function rematchRequest(s,c,speaker=null){
   const same=o=>o.a===c.a&&o.b===c.b&&o.pid===c.pid;
   if(pending(s,c.week).some(same)||(s.tagBookings?.fixtures||[]).some(o=>same(o)&&o.status==='signed'&&o.week>c.week))
    return 'The two teams already have another match signed.';
@@ -128,7 +129,7 @@
      s.offers.filter(isTagOffer).length>=MAX_OFFERS)return 'The promoter has no date to offer.';
   for(const delay of [1,2,3]){
    const offer=makeOffer(s,state(s),own,c.pid,delay,G.rand,{rival:c.b,tag:'Rematch',boost:1.15});
-   if(offer){offer.afterMatch=c.id;s.offers.push(offer);return 'The promoter has sent a rematch offer for '+c.aName+' and '+c.bName+'.';}
+   if(offer){offer.afterMatch=c.id;if(c.aMembers.includes(speaker))offer.afterSpeaker=speaker;s.offers.push(offer);return 'The promoter has sent a rematch offer for '+c.aName+' and '+c.bName+'.';}
   }
   return 'The promoter could not find a date for all four wrestlers.';
  }
@@ -153,17 +154,23 @@
    options.push({id:'micSlot',target:c.b,label:'Ask for a better card slot',hint:'Ask the promoter for a higher billing next time.',speech:'We have earned a better spot on this card. Give us a chance to prove it.',report:'asked for a higher card slot against '+c.bName,tag:'Call-out',slot:better});
   return options;
  }
- function challengeRequest(s,c,id){
+ function challengeRequest(s,c,id,speaker=null){
   const q=challengeTargets(s,c).find(q=>q.id===id);
   if(!q)return 'That challenge is no longer available.';
   const same=o=>o.a===c.a&&o.b===q.target&&o.pid===c.pid;
-  if((s.tagBookings?.fixtures||[]).some(o=>same(o)&&o.status==='signed'&&o.week>c.week)||offers(s,c.a).some(same))
-   return 'There is already a match or offer for these teams.';
+  if((s.tagBookings?.fixtures||[]).some(o=>same(o)&&o.status==='signed'&&o.week>c.week&&(!q.title||o.title)))
+   return q.title?'There is already a title match signed for these teams.':'There is already a match signed for these teams.';
+  const existing=offers(s,c.a).find(o=>same(o)&&(!q.title||o.title));
+  if(existing){
+   const offer=s.offers.find(o=>o.id===existing.id);
+   if(q.title&&offer&&!offer.afterChallenge){offer.afterMatch=c.id;offer.afterChallenge=id;if(c.aMembers.includes(speaker))offer.afterSpeaker=speaker;}
+   return q.title?'There is already a title offer for these teams.':'There is already an offer for these teams.';
+  }
   if(s.offers.filter(isTagOffer).length>=MAX_OFFERS)return 'The promoter has no date to offer.';
   const own=team(s,c.a);
   for(const delay of [1,2,3]){
    const offer=makeOffer(s,state(s),own,c.pid,delay,G.rand,{rival:q.target,slot:q.slot,tag:q.tag,title:!!q.title,boost:q.title?1.5:1.15});
-   if(offer){offer.afterMatch=c.id;offer.afterChallenge=id;s.offers.push(offer);return 'The promoter sent an offer for '+offer.aName+' and '+offer.bName+'.';}
+   if(offer){offer.afterMatch=c.id;offer.afterChallenge=id;if(c.aMembers.includes(speaker))offer.afterSpeaker=speaker;s.offers.push(offer);return 'The promoter sent an offer for '+offer.aName+' and '+offer.bName+'.';}
   }
   return 'The promoter could not find a date for all four wrestlers.';
  }
