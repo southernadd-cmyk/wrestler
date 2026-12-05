@@ -200,7 +200,7 @@
     const i=btn.dataset.tagSpot,value=btn.dataset.value,o=P.calledOptions.find(x=>x.key===value);
     form.elements['spot'+i].value=value;
     const trigger=board.querySelector('[data-tag-spot-toggle="'+i+'"]');
-    const name=o?.actor?root.OfficeMatch.GRAPH.A[o.move]?.name||o.move:o?o.move.replace(/^a /,''):'Leave open';
+    const name=o?.actor?(o.kind==='reversal'?'Counter: ':'')+(root.OfficeMatch.GRAPH.A[o.move]?.name||o.move):o?o.move.replace(/^a /,''):'Leave open';
     trigger.textContent=name+' ▾';
     board.querySelector('[data-spot-lead="'+i+'"]').textContent=o?.actor?G.W(o.actor)?.short||o.actor:o?'Both partners':'Open';
     for(const choice of board.querySelectorAll('[data-tag-spot="'+i+'"]')){const active=choice.dataset.value===value;choice.classList.toggle('selected',active);choice.setAttribute('aria-pressed',String(active));}
@@ -218,7 +218,7 @@
   const opts=P.calledOptions||[],graph=root.OfficeMatch.GRAPH;
   const selectedSpot=i=>opts.find(x=>x.key===d.calledSpots?.[i]);
   const lead=o=>o?.actor?G.W(o.actor)?.short||o.actor:o?'Both partners':'Open';
-  const moveName=o=>o?.actor?graph.A[o.move]?.name||o.move:o?o.move.replace(/^a /,'')+(o.key===P.identity?.signature?.key?' · Trademark':''):'Leave open';
+  const moveName=o=>o?.actor?(o.kind==='reversal'?'Counter: ':'')+(graph.A[o.move]?.name||o.move):o?o.move.replace(/^a /,'')+(o.key===P.identity?.signature?.key?' · Trademark':''):'Leave open';
   const spotRow=(o,i)=>{
    const n=o?.actor?graph.A[o.move]:null,team=o&&!o.actor;
    const risk=n?.risk?'High risk':team?'Referee warning':n?.reverse?'Defensive opening':n?'Standard risk':'';
