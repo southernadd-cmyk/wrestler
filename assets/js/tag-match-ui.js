@@ -142,7 +142,7 @@
     return '<div><dt>'+esc(label)+'</dt><dd>'+esc(selected?.closest('label')?.querySelector('b')?.textContent||'No preference')+'</dd></div>';
    }).join('');
    const layout=E.LAYOUTS[E.cleanLayout(form.elements.layout.value)];
-   const chosen=E.CALL_WINDOWS.map((x,i)=>({phase:x,beat:layout.beats[i],option:P.calledOptions.find(o=>o.key===form.elements['spot'+i].value)}));
+   const chosen=E.CALL_WINDOWS.map((x,i)=>({phase:x,beat:E.OBJECTIVE_LABELS[E.cleanLayout(form.elements.layout.value)][i],option:P.calledOptions.find(o=>o.key===form.elements['spot'+i].value)}));
    const named=chosen.filter(x=>x.option).length;
    const running='<ol class="desk-objectives">'+chosen.map(({phase,beat,option})=>'<li><b>'+esc(phase.label)+'</b><span>'+esc(beat)+'</span><small>'+esc(option?.label||'Leave open')+'</small></li>').join('')+'</ol>';
    const timing='<svg class="tag-timing-shape" viewBox="0 0 240 48" role="img" aria-label="Planned timing windows">'+chosen.map(({phase,option},i)=>'<rect x="'+(5+230*phase.from)+'" y="'+(3+i*15)+'" width="'+(230*(phase.to-phase.from))+'" height="10" fill="var(--gold)" opacity="'+(option?1:.35)+'"/>').join('')+'</svg>';

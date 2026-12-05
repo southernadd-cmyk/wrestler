@@ -514,6 +514,8 @@ async function run(){
   await beta.locator('[data-report-tab="layout"]').click();
   assert.ok(await beta.locator('[data-tag-plan-report]').isVisible());
   assert.match(await beta.locator('[data-tag-plan-report]').innerText(),/Agreed layout: Classic hot tag/);
+  assert.equal(await beta.locator('[data-tag-objectives] li').count(),3,'three actual psychology objectives');
+  assert.match(await beta.locator('[data-tag-objectives]').innerText(),/hot tag or a witnessed comeback hit/i);
   assert.match(await beta.locator('[data-tag-finish-planned]').innerText(),/finisher/i);
   assert.equal(await beta.locator('[data-tag-finish-actual]').innerText(),shellReport.tag.plan.finish.actual);
   assert.equal(await beta.locator('[data-tag-finish-delivery]').innerText(),shellReport.tag.plan.finish.delivered?'Delivered':'Not delivered');
