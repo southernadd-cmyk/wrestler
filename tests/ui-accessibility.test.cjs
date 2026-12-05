@@ -30,9 +30,11 @@ for(const screen of ["desk dates","inbox","offers","fixtures","pyramid","promote
   inbox:"senderRecord",offers:"vs-line\">v ${recordLink",
   fixtures:"recordLink('p',p.id,p.name)",pyramid:"recordLink('w',w.id,w.name)",
   promoters:"recordLink('p',p.id,p.name)",rivalries:"recordLink('w',f.rid",
-  results:"recordLink('w',x.rid,x.foe)"}[screen];
+  results:"recordLink('w',h.rid,h.foe)"}[screen];
  assert.ok(ui.includes(token),screen+" must retain a contextual profile link");
 }
+assert.match(ui,/function resultNames\(x\)/);
+assert.ok(ui.includes("recordLink('w',id,w?.name||id)"),'tag results link each participant, not a team name');
 assert.match(css,/\.record-link\{/);
 assert.match(css,/\.record-head\{/);
 new Function(ui); // Source parses before any browser navigation runs.
