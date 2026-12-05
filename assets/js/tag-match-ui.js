@@ -47,7 +47,7 @@
   const stages=[
    {name:'Approach',heading:'How should they work?',help:'Choose the performance approach and how closely they follow your calls.',keys:['game','leash']},
    {name:'Teamwork',heading:'How do they work together?',help:'Choose the legal starter and how often the partners change over.',keys:['starter','tags']},
-   {name:'Finish & spots',heading:'Agree the finish and called spots',help:'The booked result is locked. Call individual moves or a tandem move for each phase. These are intentions, not guaranteed landings.',keys:['finisher','spot0','spot1','spot2']},
+   {name:'Finish & spots',heading:'Agree the finish and called spots',help:'The booked result is locked. Call individual moves or a tandem move for each phase. These are intentions, not guaranteed landings.',keys:['finisher']},
    {name:'Backstage',heading:'Before and after the bell',help:'Agree the entrance, microphone, ringside support and what happens after the match.',keys:['talk','entranceIdea','speaker','corner','turn']},
    {name:'Sign',heading:'Review the match',help:'Check the team instructions before signing the layout.',keys:[]}
   ];
@@ -69,6 +69,21 @@
    for(const key of stage.keys){const field=byName.get(key);if(field)panel.append(field);}
    return panel;
   });
+  const board=form.querySelector('.tag-spots-board');
+  const finishField=byName.get('finisher');
+  if(finishField){
+   finishField.classList.add('tag-finish-choice');
+   const table=make('table','grid finish-table','<thead><tr><th scope="col">'+(P.winning?'Scores the fall':'Takes the fall')+'</th><th scope="col">Needs in the ring</th></tr></thead><tbody></tbody>');
+   for(const label of [...finishField.querySelectorAll('label.tt-choice')]){
+    const input=label.querySelector('input'),row=table.tBodies[0].insertRow(),cell=row.insertCell(),requirement=row.insertCell();
+    cell.append(label);row.classList.toggle('chosen',input.checked);
+    requirement.textContent=input.value?'Legal wrestler at the finish':'Either partner may be legal';
+   }
+   finishField.append(table);
+   const heading=make('div','rorder-heading','<b>1 How does it end?</b><span>'+esc(result)+' either way</span>');
+   panels[2].insertBefore(heading,finishField);
+  }
+  panels[2].classList.add('tag-finish-stage');panels[2].append(board);
   // No control is disabled when moving between stages: native FormData must
   // continue to contain every choice, including those on hidden stages.
   const review=make('div','tag-plan-review');panels[4].append(review);
@@ -82,16 +97,24 @@
   oldActions.remove();form.append(...panels,actions);room.append(matchup,context,form);desk.append(sheet,room);body.append(rail,desk);win.append(body);
   let step=against.length?4:0;
   const tabs=stages.map((stage,i)=>{const b=button((i+1)+' '+stage.name,'');b.setAttribute('aria-controls',panels[i].id);b.onclick=()=>show(i);rail.append(b);return b;});
-  const rows=[['game','Approach'],['leash','Leash'],['starter','Starts'],['tags','Tag rhythm'],['finisher',P.winning?'Winning fall':'Takes the fall'],...E.CALL_WINDOWS.map((x,i)=>['spot'+i,x.label+' spot']),['talk','Team talk'],['entranceIdea','Entrance'],['speaker','Microphone'],['corner','In the corner'],['turn','After the bell']];
+  const rows=[['game','Approach'],['leash','Leash'],['starter','Starts'],['tags','Tag rhythm'],['talk','Team talk'],['entranceIdea','Entrance'],['speaker','Microphone'],['corner','In the corner'],['turn','After the bell']];
   function summary(){
    const entries=rows.filter(([key])=>byName.has(key)).map(([key,label])=>{
     const selected=byName.get(key).querySelector('input:checked');
-    const option=byName.get(key).querySelector('select')?.selectedOptions?.[0];
-    return '<div><dt>'+esc(label)+'</dt><dd>'+esc(option?.textContent||selected?.closest('label')?.querySelector('b')?.textContent||'No preference')+'</dd></div>';
+    return '<div><dt>'+esc(label)+'</dt><dd>'+esc(selected?.closest('label')?.querySelector('b')?.textContent||'No preference')+'</dd></div>';
    }).join('');
+   const chosen=E.CALL_WINDOWS.map((x,i)=>({phase:x,option:P.calledOptions.find(o=>o.key===form.elements['spot'+i].value)}));
+   const named=chosen.filter(x=>x.option).length;
+   const running='<ol class="desk-objectives">'+chosen.map(({phase,option})=>'<li><b>'+esc(phase.label)+'</b><span>'+esc(option?.label||'Leave open')+'</span></li>').join('')+'</ol>';
+   const timing='<svg class="tag-timing-shape" viewBox="0 0 240 48" role="img" aria-label="Planned timing windows">'+chosen.map(({phase,option},i)=>'<rect x="'+(5+230*phase.from)+'" y="'+(3+i*15)+'" width="'+(230*(phase.to-phase.from))+'" height="10" fill="var(--gold)" opacity="'+(option?1:.35)+'"/>').join('')+'</svg>';
    const details='<dl class="tag-plan-summary">'+entries+'</dl>';
-   sheet.querySelector('.sheet-body').innerHTML='<small>Booked by '+esc(D.PROMOS.find(p=>p.id===c.pid)?.name||'Promoter')+' (locked)</small><h3>'+esc(result)+'</h3><p>'+esc(D.SLOTS[c.slot]?.name||c.slot)+' · '+esc(c.minutes)+' minutes · '+period(c.week)+'</p>'+details;
-   review.innerHTML='<h4>Agreed instructions (draft)</h4>'+details;
+   const finish=finishField?.querySelector('input:checked')?.closest('label')?.querySelector('b')?.textContent||'No preference';
+   sheet.querySelector('.sheet-mobile summary').textContent=named+' of 3 named · '+stages[step].name;
+   sheet.querySelector('.sheet-body').innerHTML='<small>Booked by '+esc(D.PROMOS.find(p=>p.id===c.pid)?.name||'Promoter')+' (locked)</small><h3>'+esc(result)+'</h3><p>'+esc(D.SLOTS[c.slot]?.name||c.slot)+' · '+esc(c.minutes)+' minutes · '+period(c.week)+'</p><b>Called spots · '+named+' of 3 named</b>'+timing+running+'<p class="desk-finish"><b>Fall:</b> '+esc(finish)+'</p>'+details;
+   review.innerHTML='<h4>Agreed instructions (draft)</h4>'+running+'<p><b>Fall:</b> '+esc(finish)+'</p>'+details+'<button type="button" class="btn" data-tag-revise>Revise finish &amp; spots</button>';
+   review.querySelector('[data-tag-revise]').onclick=()=>show(2);
+   for(const row of finishField.querySelectorAll('tbody tr'))row.classList.toggle('chosen',!!row.querySelector('input:checked'));
+   board.querySelector('[data-tag-finish-lead]').textContent=finishField?.querySelector('input:checked')?.value?finish:'Either';
   }
   function show(i,focus=true){
    step=i;panels.forEach((p,n)=>{p.hidden=n!==step;tabs[n].className=n===step?'active':n<step?'complete':'';if(n===step)tabs[n].setAttribute('aria-current','step');else tabs[n].removeAttribute('aria-current');});
@@ -101,7 +124,34 @@
    if(focus)panels[step].querySelector('h3').focus();
   }
   previous.onclick=()=>show(step-1);next.onclick=()=>show(step+1);
-  form.addEventListener('change',summary);show(step,false);
+  form.addEventListener('change',summary);
+  const toggle=(i,open)=>{
+   const btn=board.querySelector('[data-tag-spot-toggle="'+i+'"]'),row=board.querySelector('#tag-spot-options-'+i);
+   btn.setAttribute('aria-expanded',String(open));row.hidden=!open;
+  };
+  const filter=(i,group)=>{
+   for(const btn of board.querySelectorAll('[data-tag-spot-filter="'+i+'"]')){const active=btn.dataset.group===group;btn.classList.toggle('on',active);btn.setAttribute('aria-pressed',String(active));}
+   for(const el of board.querySelectorAll('[data-tag-spot-group="'+i+'"]'))el.hidden=el.dataset.group!==group;
+  };
+  board.onclick=e=>{
+   const btn=e.target.closest('button');if(!btn)return;
+   if(btn.hasAttribute('data-tag-spot-toggle')){
+    const i=btn.dataset.tagSpotToggle,open=btn.getAttribute('aria-expanded')!=='true';
+    for(let n=0;n<3;n++)toggle(n,open&&String(n)===i);
+    if(open){const chosen=P.calledOptions.find(o=>o.key===form.elements['spot'+i].value);filter(i,chosen?String(chosen.actor?c.aMembers.indexOf(chosen.actor):2):'0');}
+   }else if(btn.hasAttribute('data-tag-spot-filter'))filter(btn.dataset.tagSpotFilter,btn.dataset.group);
+   else if(btn.hasAttribute('data-tag-spot')){
+    const i=btn.dataset.tagSpot,value=btn.dataset.value,o=P.calledOptions.find(x=>x.key===value);
+    form.elements['spot'+i].value=value;
+    const trigger=board.querySelector('[data-tag-spot-toggle="'+i+'"]');
+    const name=o?.actor?root.OfficeMatch.GRAPH.A[o.move]?.name||o.move:o?o.move.replace(/^a /,''):'Leave open';
+    trigger.textContent=name+' ▾';
+    board.querySelector('[data-spot-lead="'+i+'"]').textContent=o?.actor?G.W(o.actor)?.short||o.actor:o?'Both partners':'Open';
+    for(const choice of board.querySelectorAll('[data-tag-spot="'+i+'"]')){const active=choice.dataset.value===value;choice.classList.toggle('selected',active);choice.setAttribute('aria-pressed',String(active));}
+    toggle(i,false);trigger.focus();summary();
+   }
+  };
+  show(step,false);
   return ()=>step===4;
  }
  function renderPlan(id,draft=null,against=[]){
@@ -109,12 +159,25 @@
   const c=P.fixture,d=draft||{game:P.base.game,leash:P.base.leash,talk:'none',starter:c.aMembers[0],tags:'normal',finisher:null};
   const radio=(name,value,label,hint,on,disabled=false)=>'<label class="tt-choice"><input type="radio" name="'+name+'" value="'+esc(value)+'"'+(on?' checked':'')+(disabled?' disabled':'')+'><b>'+esc(label)+'</b><span>'+esc(hint)+'</span></label>';
   const who=m=>esc(G.W(m)?.name||m);
-  const spotFields=E.CALL_WINDOWS.map((phase,i)=>{
-   const name='spot'+i,selected=d.calledSpots?.[i]||'';
-   const opts=P.calledOptions||[];
-   const groups=[...c.aMembers.map(id=>({label:G.W(id)?.name||id,items:opts.filter(x=>x.actor===id)})),{label:'Double-team moves',items:opts.filter(x=>!x.actor)}];
-   return '<fieldset class="tag-called-field"><legend>'+esc(phase.label)+' · '+Math.round(phase.from*c.minutes)+'–'+Math.round(phase.to*c.minutes)+' min</legend><label class="tag-called-label" for="'+name+'">Called move</label><select name="'+name+'" id="'+name+'"><option value="">Leave open</option>'+groups.filter(g=>g.items.length).map(g=>'<optgroup label="'+esc(g.label)+'">'+g.items.map(o=>'<option value="'+esc(o.key)+'"'+(selected===o.key?' selected':'')+'>'+esc(o.label+' — '+o.detail)+'</option>').join('')+'</optgroup>').join('')+'</select><p class="tag-called-hint">Solo moves require the named wrestler to be legal. Tandem moves require a legal tag, control, and both partners fit enough.</p></fieldset>';
-  }).join('');
+  const opts=P.calledOptions||[],graph=root.OfficeMatch.GRAPH;
+  const selectedSpot=i=>opts.find(x=>x.key===d.calledSpots?.[i]);
+  const lead=o=>o?.actor?G.W(o.actor)?.short||o.actor:o?'Both partners':'Open';
+  const moveName=o=>o?.actor?graph.A[o.move]?.name||o.move:o?o.move.replace(/^a /,''):'Leave open';
+  const spotRow=(o,i)=>{
+   const n=o?.actor?graph.A[o.move]:null,team=o&&!o.actor;
+   const risk=n?.risk?'High risk':team?'Referee warning':'';
+   const detail=n?[n.part?'Target: '+n.part:null,n.focus?'Focused damage +'+n.focus:null].filter(Boolean).join(' · '):team?'Legal tag · both partners fit enough':'';
+   const cost=n?graph.costOf(o.move):null;
+   const stamina=n?(cost>0?'−'+cost:cost<0?'+'+Math.abs(cost):'0'):team?'−2 each':'';
+   const crowd=n?(n.crowd<0?'Negative':!n.crowd?'Neutral':n.crowd>=4?'High':n.crowd>=2?'Medium':'Low'):team?'Medium':'';
+   const active=(o?.key||'')===(selectedSpot(i)?.key||'');
+   return '<button type="button" class="spot-choice-row'+(active?' selected':'')+(!o?' open-choice':'')+'" data-tag-spot="'+i+'" data-value="'+esc(o?.key||'')+'" aria-pressed="'+active+'"><span class="spot-choice-name">'+esc(moveName(o))+'</span>'+(o?'<span class="spot-choice-detail">'+esc(detail||'Standard offence')+'</span><span class="spot-choice-stamina"><small>Stamina </small>'+esc(stamina)+'</span><span class="spot-choice-crowd"><small>Crowd </small>'+esc(crowd)+'</span><span class="spot-choice-meta">'+esc(risk)+'</span>':'')+'</button>';
+  };
+  const spotFields='<section class="tag-spots-board runorder" aria-label="Called spots"><div class="rorder-heading"><b>2 Called spots</b><span>Choose the move for each part of the match</span></div><table class="grid spots-table"><thead><tr><th scope="col">Spot</th><th scope="col">Leads</th><th scope="col">Called move</th></tr></thead><tbody>'+E.CALL_WINDOWS.map((phase,i)=>{
+   const chosen=selectedSpot(i),groups=[...c.aMembers.map(id=>({label:G.W(id)?.name||id,items:opts.filter(x=>x.actor===id)})),{label:'Double-team moves',items:opts.filter(x=>!x.actor)}];
+   return '<tr class="tag-spot-line"><td><b>'+(i+1)+' '+esc(phase.label)+'</b><small>'+Math.round(phase.from*c.minutes)+'–'+Math.round(phase.to*c.minutes)+' min</small></td><td data-spot-lead="'+i+'">'+esc(lead(chosen))+'</td><td><button type="button" class="spot-select" data-tag-spot-toggle="'+i+'" aria-expanded="false" aria-controls="tag-spot-options-'+i+'">'+esc(moveName(chosen))+' ▾</button><input type="hidden" name="spot'+i+'" value="'+esc(chosen?.key||'')+'"></td></tr><tr class="spot-expanded" id="tag-spot-options-'+i+'" hidden><td colspan="3"><div class="spot-choice-list"><div class="spot-choice-heading"><b>Choose a move</b><span>Base move attributes</span></div><div class="tag-spot-filters" role="group" aria-label="Filter by performer">'+groups.map((g,j)=>'<button type="button" class="btn'+(j===0?' on':'')+'" data-tag-spot-filter="'+i+'" data-group="'+j+'" aria-pressed="'+(j===0)+'">'+esc(g.label)+'</button>').join('')+'</div>'+spotRow(null,i)+'<div class="spot-choice-columns" aria-hidden="true"><span>Move</span><span>Target / tactical detail</span><span>Stamina</span><span>Crowd</span><span>Risk</span></div>'+groups.map((g,j)=>'<div class="tag-spot-group" data-tag-spot-group="'+i+'" data-group="'+j+'"'+(j===0?'':' hidden')+'>'+g.items.map(o=>spotRow(o,i)).join('')+'</div>').join('')+'</div></td></tr>';
+  }).join('')+'<tr class="finish-fixed"><td>4 The finish</td><td data-tag-finish-lead>'+esc(d.finisher?G.W(d.finisher)?.short||d.finisher:'Either')+'</td><td>Set by the finish above</td></tr></tbody></table><p class="rorder-verdict">Called moves are intentions, not guaranteed landings. Solo moves require the named wrestler to be legal; tandem moves require a legal tag and sufficient stamina.</p></section>';
+
 
   $('view').innerHTML='<div class="screen s-full"><section class="win"><h2 class="tbar">Team meeting · '+esc(c.aName)+' v '+esc(c.bName)+'</h2>'+
    '<p class="tt-read">'+esc(D.PROMOS.find(p=>p.id===c.pid)?.name)+' · '+period(c.week)+' · booked finish: <b>'+esc(D.FINISHES[c.finish]?.name||c.finish)+'</b>. The promoter decided the result; you decide how the team gets there.</p>'+
