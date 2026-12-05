@@ -1437,6 +1437,7 @@ function tagAfterReceive(state,choice){
 function tagAfterLine(index){
  const text=tagAfter.log[index]||'',b=tagAfter.beat;afterShown=index+1;
  if(b&&b.at===index)tagAfterBeat(b.id);
+ const reaction=tagAfter.mic?.partnerReaction;if(reaction?.index===index){const a=tagActor(reaction.id);if(a){const p=tagAt(a);move(a.side,p.x,p.y,'talk',850);}}
  if(b?.id==='confront'&&index===b.at+1)tagAfterBeat('answerRefusal');
  if(b?.id==='beatdown'&&tagAfter.worked===false&&index===b.at+1)tagAfterBeat('fightback');
  // Moments the lines themselves call: a partner walking out, a turn after a blame.
