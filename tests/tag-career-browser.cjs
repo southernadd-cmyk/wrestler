@@ -100,7 +100,7 @@ async function run(){
     const result=probe.final;
     if(result?.winner!==c.a||result.finish!=='pinfall')continue;
     const save=probe.events.find(e=>e.id==='partner_save'&&e.side==='w'&&e.saver!==result.scorer&&e.defender===result.scorer);
-    if(!save)continue;
+    if(!save||probe.events.some(e=>e.id==='tag_refused'&&e.side==='w'))continue;
     G.save();return {seed:c.seed,scorer:result.scorer,saver:save.saver,champion:window.OfficeTagCircuit.title(s,c.pid).holder,attempt:i+1};
    }
    s.tagBookings.active=null;c.seed=base;G.save();throw Error('No earned pin-save followed by the saved wrestler’s winning pin in 180 genuine engine runs');
@@ -189,10 +189,10 @@ async function run(){
   const next=await page.evaluate(({team,id})=>{
    const G=window.OfficeGame,B=window.OfficeTagBookings,s=G.S;
    const h=s.history.filter(x=>x.cid===id);if(h.length!==1||!h[0].after?.mic)throw Error('After-bell lost on reload');
-   const signed=s.tagBookings.fixtures.find(c=>c.a===team&&c.status==='signed');
+   const signed=s.tagBookings.fixtures.find(c=>c.a===team&&c.status==='signed'&&c.afterMatch===id&&c.afterChallenge==='micTitle');
    if(signed)return {id:signed.id,week:signed.week};
    for(let i=0;i<10&&!B.offers(s,team).length;i++)B.makeOffers(s,G.rand,{only:team});
-   const offers=B.offers(s,team),o=offers.find(o=>o.afterMatch===id)||offers[0];
+   const offers=B.offers(s,team),o=offers.find(o=>o.afterMatch===id&&o.afterChallenge==='micTitle');
    if(!o)throw Error('No follow-up booking available');
    const b=B.book(s,o.key);if(!b.booking)throw Error(b.error||'Follow-up booking failed');
    if(b.booking.afterChallenge!=='micTitle'||!b.booking.title||b.booking.afterSpeaker!==h[0].after.mic.talker||b.booking.b!==h[0].after.mic.target)throw Error('Signed title match did not retain public challenge');
