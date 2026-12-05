@@ -315,7 +315,7 @@ function renderChrome(){
 }
 
 function renderRingfax(){paint('s-ringfax',OfficeRingfax.view(S()))}
-function renderTagTeams(){paint('s-full',win('Tag teams',window.OfficeTagTeamsUI.view(S(),face),{keep:'tagteams'}));}
+function renderTagTeams(){const v=window.OfficeTagTeamsUI.desk(S(),face,route.id);paint('s-split s-tagteams'+phonePane(route.id,v.selected),win('Tag teams',v.left,{keep:'tagteams',cls:'phone-master',note:v.count+' active or paused',actions:'<button class="btn sm" data-go="offers">Offers</button>'})+win('Team inspector',v.right,{h:'h3',keep:'taginspector',cls:'phone-inspector',actions:phoneBack('tagteams','Tag teams')}));}
 function renderTagPyramid(pid=route.id){const v=window.OfficeTagCircuitUI.pyramid(S(),pid,face);paint('s-split',win(v.name+' tag pyramid',v.left,{keep:'tagpyramid'})+win('Tag booking office',v.right+'<details class="pyr-fold"><summary><h3 class="section-h">All-time tag records</h3></summary>'+allTimeRecordsHTML(S(),{pid,div:'tags'})+'</details>',{h:'h3',keep:'tagbookings'}));}
 function renderTagMatch(){window.OfficeTagMatchUI.mount(route.id);}
 const SCREENS={tagmatch:renderTagMatch,tagpyramid:renderTagPyramid,tagteams:renderTagTeams,ringfax:renderRingfax,desk:renderDesk,inbox:renderInbox,objectives:renderObjectives,squad:renderSquad,locker:renderLockerRoom,profile:renderProfile,record:renderRecord,training:renderTraining,scouting:renderScouting,stables:renderStables,offers:renderOffers,fixtures:renderFixtures,pyramid:renderPyramid,sheets:renderSheets,promoters:renderPromoters,rivalries:renderRivalries,results:renderResults,game:renderGame};
