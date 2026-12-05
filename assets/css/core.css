@@ -1098,3 +1098,22 @@ dialog.negotiation-dialog[open]{
  .s-train .train-grid .row-pick{min-height:44px}
  .s-train .train-attributes{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
+
+
+/* Current and future fixture windows share the same readable booking columns. */
+.s-fixtures-unified>.win{min-width:0}
+.s-fixtures-unified .fixture-grid th,.s-fixtures-unified .fixture-grid td{white-space:normal;overflow-wrap:anywhere;padding:5px 6px;vertical-align:top}
+.s-fixtures-unified .fixture-grid td:first-child{min-width:90px}
+.s-fixtures-unified .fixture-grid td small{display:block}
+.s-fixtures-unified .fixture-grid td.n{white-space:nowrap}
+.s-fixtures-unified .fixture-actions{display:flex;flex-wrap:wrap;align-items:center;gap:4px}
+.s-fixtures-unified .fixture-actions .btn{white-space:normal;min-width:0}
+@media(min-width:721px) and (max-width:1350px){
+ #view:has(>.s-fixtures-unified){overflow-y:auto}
+ #view>.s-fixtures-unified{grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto;height:auto}
+ #view>.s-fixtures-unified>.win>.wbody{overflow:visible}
+}
+@media(max-width:720px){
+ .s-fixtures-unified .fixture-actions .btn{min-height:36px}
+ .s-fixtures-unified .phone-card{overflow-wrap:anywhere}
+}
