@@ -267,6 +267,34 @@
    p.position==='standing'&&!p.down&&(p.control===side||p.control==='neutral')&&
    (!g.physical||g.physical.area==='ring')&&!g.physical?.grip;
  }
+ // A wrestler can retreat from an unheld standing exchange without first
+ // winning an offensive move. After sustained denials, let the oldest
+ // request try that route. Never escape a live hold, a grounded position,
+ // an attempted move, the floor or the closing finish.
+ function canBreakAway(T,side){
+  const M=T.M,p=M.story,g=M.graph,req=T.requests[side];
+  if(!req||req.from!==T.legal[side]||req.to!==partner(T,side).worker.id||
+     M.t<(req.retryAt||0)||M.t<(req.escapeAt||0)||M.t>=M.len-75||
+     M.stage!=='live'||M.decision||T.done||pendingMove(M)||
+     p.position!=='standing'||p.down||p.control!==other(side)||
+     g.physical?.area!=='ring'||g.physical?.grip||
+     ['w','f'].some(s=>g.physical?.locations?.[s]!=='ring'))return false;
+  if(T.comeback?.side===other(side)&&!comebackStatus(T))return false;
+  return (req.cutoffs||0)>=2||M.t-req.at>=100;
+ }
+ function breakAway(T,side){
+  const M=T.M,req=T.requests[side],p=legal(T,side),q=partner(T,side),opp=legal(T,other(side));
+  rest(T,4);M.t+=4;p.stamina=clamp(p.stamina-1);M[side+'St']=p.stamina;
+  req.escapeAt=M.t+35;
+  // This is a timed, physically possible disengagement, not an attack,
+  // automatic tag or transfer of legal status. The tag still needs a
+  // separate approach and contact (and can be refused or intercepted).
+  M.story.control='neutral';M.story.position='standing';M.story.down=null;
+  M.mom=Math.round(M.mom*.5);Graph.resetPhysical(M);
+  M.graph.node=null;M.graph.consecutive=0;M.graph.lastTags=[];
+  const e=receipt(T,'tag_escape_opening',{side,from:p.worker.id,to:q.worker.id,by:opp.worker.id,cutoffs:req.cutoffs||0,wait:M.t-req.at});
+  return frame(T,'tag_escape_opening',[isolationLine(T,p.worker.short+' backs away from '+opp.worker.short+' and finds room to turn towards '+q.worker.short+'.')],[e]);
+ }
  function requestTag(T,side='w'){
   if(!['w','f'].includes(side)||T.done||T.M.stage!=='live'||T.M.decision)return false;
   if(T.requests[side]||T.approach?.side===side)return false;
@@ -371,7 +399,12 @@
     {t:E.fmt(M.t),kind:'story',who:'pbp',text:'The referee counts '+p.worker.short+' out of the ring. '+q.worker.short+' has the advantage.'},
     vic(T,'double',names),...endLines,...rallyLines,...(pressureLine?[pressureLine]:[])],[...endEvents,e,...rallyEvents,d]);
   }
-  for(const side of ['w','f'])if(T.requests[side]&&M.t>=(T.requests[side].retryAt||0)&&canApproach(T,side)){
+  // Simultaneous requests are serviced in waiting-time order, not player
+  // first. A safe escape for a long-denied request competes on equal terms.
+  const waiting=['w','f'].filter(side=>T.requests[side]&&M.t>=(T.requests[side].retryAt||0))
+   .sort((a,b)=>T.requests[a].at-T.requests[b].at||legal(T,a).enteredAt-legal(T,b).enteredAt);
+  for(const side of waiting){
+   if(!canApproach(T,side)){if(canBreakAway(T,side))return breakAway(T,side);continue;}
    const p=legal(T,side),q=partner(T,side);
    rest(T,5);M.t+=5;p.stamina=Math.max(0,p.stamina-.5);M[side+'St']=p.stamina;p.location='corner';
    const pressure=isolation(T,side);pressure.attempts++;
