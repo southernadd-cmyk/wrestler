@@ -1418,7 +1418,7 @@ const tagActor=wid=>Object.values(world).find(a=>a.workerId===wid&&a.visible&&!a
 function tagAfterView(){
  const v=tagAfter,done=v.stage==='done'&&afterShown>=v.log.length;
  return {stage:v.stage!=='done'?'angle':'done',title:v.title,ask:v.ask,stepLabel:v.stage!=='done'?'Choose an action':done?'Complete':'',planLabel:'',
-  log:v.log.slice(0,afterShown).map((text,i)=>{const q=v.cues?.find(q=>q.index===i&&q.speaker),a=q&&tagActor(q.speaker);return {side:q?(v.cast.ours.includes(q.speaker)?'w':'f'):'stage',who:q?(a?.name||q.speaker):null,text};}),cons:done||afterShown>=v.log.length?v.cons:[],visual:afterVisual};
+  log:v.log.slice(0,afterShown).map((text,i)=>{const q=v.cues?.find(q=>q.index===i&&q.speaker),a=q&&tagActor(q.speaker);return {side:q?(v.cast.ours.includes(q.speaker)?'w':'f'):'stage',who:q?(T.people[q.speaker]?.worker.name||a?.name||q.speaker):null,portrait:q?(a?.look?.portraitPath||null):null,text};}),cons:done||afterShown>=v.log.length?v.cons:[],visual:afterVisual};
 }
 function tagAfterReceive(state,choice){
  if(mode==='debrief'){
