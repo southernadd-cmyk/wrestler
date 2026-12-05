@@ -1556,7 +1556,7 @@ function tagNightInfo(id){
 function advanceTagNight(id){
  if(!tagNightInfo(id)||!S().history.some(h=>h.cid===id)||window.OfficeTagAfter?.state(S())?.[id]?.stage!=='done')return false;
  const b=S().tagBookings;if(b.resume?.cid===id)delete b.resume;G.save();
- window.OfficeTagMatchUI.dispose();
+ window.OfficeTagMatchUI.dispose();route={s:'desk',id:null};
  night.i++;night.stage='prep';night.M=null;night.beta=null;night.plan=null;night.promo=null;night.mouth=null;night.after=null;night.afterReady=null;night.signing=null;night.segment=null;night.seg=null;
  persistNight();
  if(night.i>=night.queue.length)endNight();else prep();
