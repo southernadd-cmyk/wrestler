@@ -307,3 +307,18 @@
 /* Live match night has no preview links, save/return controls or debug footer. */
 #tv[data-career-live] .beta-broadcast-foot:has(#notice:empty){display:none}
 #tv[data-career-live] .beta-nav-tools:not(:has(button:not([hidden]),a:not([hidden]),details:not([hidden]))){gap:0}
+
+
+/* Tag phase windows are elapsed time, not scored or achieved objectives. */
+.beta-layout .ps-beat.s-elapsed{background:var(--well-row);color:var(--dim);border-color:var(--well-line)}
+.beta-layout .ps-beat.s-elapsed .ps-mark{display:none}
+.beta-layout header{flex-wrap:wrap}
+.beta-layout header span{min-width:0;overflow-wrap:anywhere}
+.beta-dock .tag-auto{display:flex;gap:4px;align-items:center;justify-content:center;font-size:13px;white-space:normal;min-width:0}
+.beta-dock .tag-auto input{margin:0;flex:none}
+@media(min-width:900px) and (min-height:501px), (min-width:900px) and (pointer:fine){
+ #tv.beta-preview .beta-dock.is-tag-dock{grid-template-columns:116px minmax(0,1fr);gap:5px;padding:4px 7px}
+ #tv.beta-preview .beta-dock.is-tag-dock .calls{grid-template-columns:repeat(5,minmax(0,1fr)) minmax(85px,.8fr);gap:4px}
+ #tv.beta-preview .beta-dock.is-tag-dock .call{min-width:0;min-height:29px;padding:3px 4px;font-size:clamp(12px,1vw,14px);white-space:normal}
+ #tv.beta-preview .beta-dock.is-tag-dock .beta-dock-head h3{font-size:19px}
+}
