@@ -469,11 +469,13 @@
   if(M.stage==='live'&&planned?.actor===T.legal.w)M.tagCalledSpot=planned.move;
   // Only live graph selection sees the temporary preference. It cannot
   // survive a tag, expiry, a counter or an injury, or leak to singles.
-  if(T.comeback&&!comebackStatus(T))M.tagComeback={...T.comeback};
+  const beforeLines=[],beforeEvents=[];
+  if(T.comeback){const reason=comebackStatus(T);if(reason)comebackEnd(T,reason,beforeLines,beforeEvents);else M.tagComeback={...T.comeback};}
   const first=E.next(M);delete M.tagCalledSpot;delete M.tagComeback;
-  const lines=[...(first?[first]:[]),...M.queue.splice(0)];
+  const lines=[...beforeLines,...(first?[first]:[]),...M.queue.splice(0)];
   const dt=Math.max(0,M.t-at);rest(T,dt);remember(T,'w');remember(T,'f');
   const events=M.graph.events.filter(e=>!seen.has(e)).map(e=>{e.participants={...T.legal};return receipt(T,e.id,{...clone(e),graph:true});});
+  events.unshift(...beforeEvents);
   if(!entrance)updateIsolation(T,dt,lines,events);
   if(!entrance&&planned?.actor===T.legal.w){
    const actual=events.find(e=>e.graph&&e.id===planned.move&&e.preControl==='w'&&
