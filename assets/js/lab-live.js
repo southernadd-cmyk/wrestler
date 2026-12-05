@@ -1365,6 +1365,7 @@ function enqueueTag(){
  const approach=f.events.find(e=>e.id==='tag_approach'),contact=f.events.find(e=>e.id==='tag_contact');
  const double=f.events.find(e=>e.id==='double_team'),save=f.events.find(e=>e.id==='partner_save'),cheap=f.events.find(e=>e.id==='illegal_interference');
  if(approach)buffer.push({kind:'tagApproach',side:approach.side,hope:f.events.some(e=>e.id==='tag_hope')});
+ const escape=f.events.find(e=>e.id==='tag_escape_opening');if(escape)buffer.push({kind:'tagEscapeOpening',side:escape.side});
  const cutoff=f.events.find(e=>e.id==='tag_cutoff');if(cutoff)buffer.push({kind:'tagCutoff',side:cutoff.side},{kind:'tagCutoffReturn',side:cutoff.side});
  const refused=f.events.find(e=>e.id==='tag_refused');
  if(contact||refused){
@@ -1625,6 +1626,15 @@ function tagHands(side,hot,refused){
 }
 // A legal opponent physically blocks the escape lane. The apron partner
 // reaches out but never touches the trapped wrestler or switches actor slots.
+function tagEscapeOpening(side){
+ releaseRig(tagClock());
+ const foe=side==='w'?'f':'w',k=TAG_CORNER[side],inward=side==='w'?1:-1,reach=tagReachPosition(side,'offer');
+ const safe=[reach[0]+inward*90,reach[1]-inward*38];
+ move(side,...safe,'guard',950);
+ if(world[foe])move(foe,world[foe].tx,world[foe].ty,'guard',500);
+ if(world[side+'Apron'])move(side+'Apron',...k.apron,'offer',650);
+ phase('An opening to escape');return 1050;
+}
 function tagCutoff(side){
  releaseRig(tagClock());
  const foe=side==='w'?'f':'w',k=TAG_CORNER[side],inward=side==='w'?1:-1,reach=tagReachPosition(side,'offer'),block=[reach[0]+inward*24,reach[1]-inward*11];
@@ -1954,6 +1964,7 @@ function process(){
  case 'tagEntrance':tagEnter(frame.side);return entranceMs(frame.side);
  case 'tagApproach':return tagApproach(frame.side,frame.hope);
  case 'tagCutoff':return tagCutoff(frame.side);
+ case 'tagEscapeOpening':return tagEscapeOpening(frame.side);
  case 'tagCutoffReturn':return tagCutoffReturn(frame.side);
  case 'tagHands':return tagHands(frame.side,frame.hot,frame.refused);
  case 'tagRecover':return tagRecover(frame.side);
