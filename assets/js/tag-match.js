@@ -171,7 +171,7 @@
   if(!call||call.delivered)return;
   const phase=CALL_WINDOWS[call.slot],at=event.t/T.M.len;
   if(at<phase.from||at>=phase.to)return;
-  call.delivered={seq:event.seq,t:event.t,participants:clone(event.participants)};
+  call.delivered={seq:event.seq,t:event.t,participants:clone(event.participants),progress:at};
  }
  // Agree the same terminal routes as a singles match. A route can still be
  // adapted at the bell if the legal pair or physical prerequisites changed.
@@ -481,7 +481,29 @@
   if(e.id==='tag_comeback_end'&&e.hits===0&&e.reason==='counter')return say('rally-denied',[short(e.worker)+' never got that comeback going. '+short(e.against)+' found an answer immediately.']);
   return [];
  }
+ // A team can return to the layout through a genuinely performed named
+ // spot, or through a legal exchange by the wrestler who acknowledged the call.
+ function observeLayoutReturn(T,lines,events){
+  const M=T.M,q=M.tagLayoutReturn;if(!q)return;
+  const evidence=M.ringsideEvidence?.[q.index];if(!evidence){delete M.tagLayoutReturn;return;}
+  const named=q.spotKey?T.calledSpots?.find(x=>x.key===q.spotKey&&x.slot===q.slot):null;
+  const event=events.find(e=>named?named.delivered?.seq===e.seq&&named.delivered.t>=q.at:
+   e.graph&&e.t>q.at&&e.participants?.w===q.actor&&Graph.A[e.id]&&
+   (Graph.A[e.id].reverse?e.preControl==='f'&&e.control==='w':e.preControl==='w'&&e.control==='w')&&
+   !e.botched&&!e.blocked&&!Graph.A[e.id].blockOf&&
+   ['aerialResolution','grappleResolution','strikeResolution','contactResolution'].every(k=>!e[k]||e[k]===(Graph.A[e.id].reverse?'counter':'landed')));
+  if(event){
+   evidence.status='witnessed';evidence.action=event.id;evidence.atAction=event.t;evidence.worker=q.actor;
+   const p=T.people[q.actor];if(p?.cooperation){p.cooperation.offScript=null;p.cooperation.comply=clamp(p.cooperation.comply+15);}
+   if(T.legal.w===q.actor){M.offScript=null;M.comply=clamp(M.comply+15);}
+   lines.push({t:E.fmt(M.t),kind:'agent',who:'runner',text:'Road agent: '+(named?'The agreed spot has been delivered.':'The instruction is followed by a real legal exchange.')});
+   delete M.tagLayoutReturn;
+  }else if(M.t-q.at>=90||M.done||M.final){
+   evidence.status='unfulfilled';evidence.worker=q.actor;lines.push({t:E.fmt(M.t),kind:'agent',who:'runner',text:'Road agent: No witnessed return to the requested layout.'});delete M.tagLayoutReturn;
+  }
+ }
  function frame(T,kind,lines,events=[]){
+  observeLayoutReturn(T,lines,events);
   if(!T.done)T.M.tagConstruction=performance(T);
   const f={kind,at:T.M.t,legal:{...T.legal},lines:[...lines,...tagColour(T,kind,lines,events)].map(l=>typeof l==='string'?{t:E.fmt(T.M.t),text:l,kind:'story'}:l),events};
   T.log.push(...f.lines);T.log=T.log.slice(-300);T.lastFrame=f;saveRng(T);return f;
@@ -789,9 +811,14 @@
   const d=T.M.decision;if(!d?.options.some(o=>o.id===id))return false;
   E.resolve(T.M,id);remember(T,'w');remember(T,'f');saveRng(T);return true;
  }
+ const CALL_IDS=['slow','pickup','big','crowd','home','sheet'];
+ function canCall(T,id){return CALL_IDS.includes(id)&&!T.done&&E.canCall(T.M,id);}
  function call(T,id){
-  if(!['slow','pickup','home','crowd'].includes(id)||T.done||T.M.decision)return false;
-  const ok=E.call(T.M,id);remember(T,'w');remember(T,'f');saveRng(T);return ok;
+  if(!canCall(T,id))return false;
+  const spot=id==='sheet'?currentCall(T):null;
+  const ok=E.call(T.M,id);
+  if(id==='sheet'&&T.M.tagLayoutReturn){const q=T.M.tagLayoutReturn;if(spot&&(!spot.actor||spot.actor===q.actor)){q.spotKey=spot.key;q.slot=spot.slot;}}
+  remember(T,'w');remember(T,'f');saveRng(T);return ok;
  }
  function restore(T){
   if(T?.version!==1||!T.M||new Set(Object.values(T.sides||{}).flatMap(s=>s.members||[])).size!==4)throw Error('Unsupported tag-match checkpoint.');
@@ -835,5 +862,5 @@
    layout:{head:null,beats,done:spots.filter(x=>x.delivered).length,total:spots.length,unit:'called spots',label:layout.name+' · Full time'},
    phaseNames:E.PHASES.map(p=>p.name),callNames:Object.fromEntries(Object.entries(E.CALLS).map(([id,o])=>[id,{name:o.name}])),structureName:layout.name,objectives:[],sequences:[],sheet:null};
  }
- root.OfficeTagMatch={report,CALL_WINDOWS,LAYOUTS,cleanLayout,layoutIntent,performance,tagColour,tandemOptions,teamIdentity,calledOptions,optionsForSlot,cleanCalls,finishOptions,create,next,requestTag,canApproach,isolationView,resolve,call,restore,legal,partner,replay,receipt:resultReceipt,checkReceipt};
+ root.OfficeTagMatch={report,CALL_IDS,canCall,CALL_WINDOWS,LAYOUTS,cleanLayout,layoutIntent,performance,tagColour,tandemOptions,teamIdentity,calledOptions,optionsForSlot,cleanCalls,finishOptions,create,next,requestTag,canApproach,isolationView,resolve,call,restore,legal,partner,replay,receipt:resultReceipt,checkReceipt};
 })(typeof window!=='undefined'?window:globalThis);
