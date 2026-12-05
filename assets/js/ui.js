@@ -286,6 +286,7 @@ function refreshList(screen){
 function go(s,id=null){
  clearToast();
  if(route.s===s&&route.id===id){render(innerWidth<=900);return}
+ if(route.s==='tagmatch')window.OfficeTagMatchUI?.dismissSummary(route.id);
  past.push(route);if(past.length>40)past.shift();ahead=[];
  route={s,id};render(true);
 }
@@ -1467,6 +1468,7 @@ function logList(log){return `<ol class="fulllog">${(log||[]).map(l=>`<li class=
 /* ---------- continue ---------- */
 function proceed(){
  const s=S();
+ if(route.s==='tagmatch')window.OfficeTagMatchUI?.dismissSummary(route.id);
  if(resumeTagMatch()||s.after?.autonomous&&resumeNight())return;
  OfficeTerritory.reconcileOrdinaryTitles();
  if(G.pending().length){inboxFilter='action';openMsg=G.pending()[0].id;go('inbox',phoneLayout()?openMsg:null);toast('Reply to the messages marked in red first.');return}
@@ -1512,11 +1514,9 @@ function openTV(){tvPreviousFocus=document.activeElement;clearToast();$('#tv').h
 function closeTVFocus(){betaCareerSession?.release();$('#app').inert=false;$('#tv').removeAttribute('tabindex');if(tvPreviousFocus?.isConnected)tvPreviousFocus.focus();tvPreviousFocus=null}
 // A live tag match is stored atomically in the career, not the singles night key.
 function resumeTagMatch(){
- const s=S(),active=s?.tagBookings?.active;
- if(!window.OfficeTagMatchUI||!active?.engine)return false;
- const fixture=s.tagBookings.fixtures.find(c=>c.id===active.cid&&c.status==='signed'&&c.week===G.abs());
- if(!fixture)return false;
- go('tagmatch',fixture.id);return true;
+ const id=window.OfficeTagMatchUI?.resumeId(S());
+ if(!id)return false;
+ go('tagmatch',id);return true;
 }
 function resumeSavedMatch(){return resumeTagMatch()||resumeNight();}
 function resumeNight(){
