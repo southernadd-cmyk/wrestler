@@ -1403,12 +1403,23 @@ function restoreTagPresentation(production){
  betaLines=T.log.slice(-41).map(l=>{const q=D.BOOTH?.[l.who];return {t:l.t,text:l.text,kind:l.kind||'',big:!!l.big,who:l.who||'',speaker:q?{name:q.name,short:q.short,img:q.img}:null};});
  arenaLighting=T.log.findLast(l=>l.lightingCue)?.lightingCue||'normal';
  for(const l of T.log){if(l.ringCue)ringVisual[l.ringCue.kind]=l.ringCue.state;if(l.bellCue){ringVisual.bell=l.bellCue;if(l.bellCue==='broken_pan')ringVisual.panBroken=true;}}
- if(!(production.committed||M.stage!=='entrance'))return;
- mode=T.done||production.committed?'result':'live';skipEntrance=true;sfx.endEntrance();$('skipEntrances').disabled=true;
- move('w',427,290,'guard');move('f',541,290,'guard');
- for(const side of ['w','f'])if(world[side+'Apron'])move(side+'Apron',...TAG_CORNER[side].apron,'stand');
- settleEntranceActors();phase(mode==='result'?'The bell':'Wrestling');stats(E.fmt(M.t));
+ const inRing=production.committed||M.stage!=='entrance';
+ if(inRing){
+  mode=T.done||production.committed?'result':'live';skipEntrance=true;sfx.endEntrance();$('skipEntrances').disabled=true;
+  if(championship){championship.pre=true;championship.stage=production.committed?'awarded':'stored';championship.post=!!production.committed;}
+  move('w',427,290,'guard');move('f',541,290,'guard');
+  for(const side of ['w','f'])if(world[side+'Apron'])move(side+'Apron',...TAG_CORNER[side].apron,'stand');
+  settleEntranceActors();phase(mode==='result'?'The bell':'Wrestling');
+  visualCondition=conditionSnapshot(M);crowdLevel=M.crowd;seenEvent=M.graph?.events?.at(-1)||null;
+ }else{
+  for(const side of ['f','w'])if(T.log.some(l=>l.tagEntranceSide===side)){tagEnter(side);settleEntranceActors();}
+ }
+ stats(E.fmt(M.t));
+ if(T.log.length)setStatus(T.log.at(-1).text,'Restored tag match checkpoint');
+ if(!paused)setPaused(true);
  if(T.done&&!production.committed)buffer.push({kind:'debrief'});
+ else if(M.decision){buffer.push({kind:'decision'});process();}
+ requestDraw();betaPublish();
 }
 // ---- After the bell, for tag teams ----
 // The career begins the scene and applies every call; this plays the lines it sends and

@@ -322,13 +322,13 @@
   if(fixture&&fixture.plan&&!fixture.promo&&G.S.tagBookings?.active?.cid!==id&&!(G.pending().length)&&root.OfficeTagPromo){renderPromo(id);return;}
   if(G.pending().length&&!G.S.tagBookings?.active){$('view').innerHTML='<div class="screen s-full"><section class="win"><h2>Before match night</h2><p>Reply to the outstanding inbox decisions before starting your tag match.</p><button class="btn go" data-go="inbox">Review inbox</button></section></div>';return;}
   try{T=B.start(G.S,id);}catch(error){$('view').innerHTML='<div class="screen s-full"><section class="win"><h2>Tag booking unavailable</h2><p>'+esc(error.message)+'</p><button class="btn" data-go="tagteams">Back to tag teams</button></section></div>';return;}
-  const c=G.S.tagBookings.fixtures.find(c=>c.id===id);
+  const c=G.S.tagBookings.fixtures.find(c=>c.id===id),resuming=T.log.length>0||T.M.t>0||!!T.M.decision;
   $('view').innerHTML='<div class="screen s-full tag-broadcast"><section class="win"><h2 class="tbar">'+esc(T.M.p.name)+' · '+esc(c.aName)+' v '+esc(c.bName)+'</h2>'+
    '<div class="tag-beta" id="tag-beta" role="region" aria-label="Live tag match"></div>'+
    fallbackDesk(c,T)+
    '<div id="tag-result" hidden></div>'+
    '<p class="tt-read tag-note"><span id="tag-save" role="status">Progress saved</span></p><button class="btn" data-go="tagteams">Back to tag teams (match saved)</button></section></div>';
-  session={id,T,c,settled:false,ready:false,token:null,journal:[],commentary:false,paused:false,timer:0,speed:1,view:'all'};
+  session={id,T,c,settled:false,ready:false,token:null,journal:[],commentary:false,paused:resuming,timer:0,speed:1,view:'all'};
   // Finished before a reload, but not yet paid: settle it now.
   if(T.done){complete();return;}
   openBeta(session);
@@ -389,7 +389,7 @@
   const T=s.T,c=s.c;
   return {version:1,format:'tag',token:s.token,checkpoint:true,tag:{checkpoint:s.base},career:copy(G.S),
    contract:{id:c.id,pid:c.pid,wid:T.legal.w,rid:T.legal.f,finish:c.finish,title:c.title||null},
-   resume:T.log.length>0||T.M.t>0,committed:false,afterState:null,requiredAfter:false,consequences:[],more:false,matchNumber:1,matchTotal:1};
+   resume:T.log.length>0||T.M.t>0||!!T.M.decision,committed:false,afterState:null,requiredAfter:false,consequences:[],more:false,matchNumber:1,matchTotal:1};
  }
  function progress(s,journal){
   if(!Array.isArray(journal)||journal.length>50000||journal.length<s.journal.length||JSON.stringify(journal.slice(0,s.journal.length))!==JSON.stringify(s.journal))throw Error('The match record changed.');
@@ -424,7 +424,7 @@
   $('tag-end').onclick=()=>{let n=0;while(!s.T.done&&!s.T.M.decision&&n++<4000)E.next(s.T);save();renderLog();controls();if(s.T.M.decision)decision();else if(s.T.done)complete();};
   for(const b of document.querySelectorAll('[data-tag-call]'))b.onclick=()=>{const call=root.OfficeMatch.CALLS[b.dataset.tagCall];if(E.call(s.T,b.dataset.tagCall)){$('tag-hint').textContent=call.hint;save();renderLog();}controls();};
   for(const b of document.querySelectorAll('[data-tag-view]'))b.onclick=()=>{s.view=b.dataset.tagView;renderLog();};
-  renderLog();controls();stepSoon(s,400);
+  renderLog();controls();if(s.T.M.decision)decision();else if(!s.paused)stepSoon(s,400);
  }
  function stepSoon(s,ms){clearTimeout(s.timer);s.timer=setTimeout(()=>step(s),ms);}
  function step(s){
