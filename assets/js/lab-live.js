@@ -1364,13 +1364,14 @@ function enqueueTag(){
  }
  const approach=f.events.find(e=>e.id==='tag_approach'),contact=f.events.find(e=>e.id==='tag_contact');
  const double=f.events.find(e=>e.id==='double_team'),save=f.events.find(e=>e.id==='partner_save'),cheap=f.events.find(e=>e.id==='illegal_interference');
- if(approach)buffer.push({kind:'tagApproach',side:approach.side});
+ if(approach)buffer.push({kind:'tagApproach',side:approach.side,hope:f.events.some(e=>e.id==='tag_hope')});
+ const escape=f.events.find(e=>e.id==='tag_escape_opening');if(escape)buffer.push({kind:'tagEscapeOpening',side:escape.side});
  const cutoff=f.events.find(e=>e.id==='tag_cutoff');if(cutoff)buffer.push({kind:'tagCutoff',side:cutoff.side},{kind:'tagCutoffReturn',side:cutoff.side});
  const refused=f.events.find(e=>e.id==='tag_refused');
  if(contact||refused){
   const event=contact||refused;
   buffer.push({kind:'tagHands',side:event.side,hot:!!event.hot,refused:!!refused});
-  if(contact)buffer.push({kind:'tagContact',side:event.side,double:!!double,hot:!!event.hot});
+  if(contact)buffer.push({kind:'tagContact',side:event.side,double:!!double,hot:!!event.hot,rally:f.events.some(e=>e.id==='tag_comeback_start')});
   else buffer.push({kind:'tagRecover',side:event.side});
  }
  // A hot tag with the advantage: both partners hit the opponent before one leaves.
@@ -1587,11 +1588,11 @@ function tagEnter(side){
  a.entranceTrack=keys;a.start=lead.start;a.duration=lead.duration;a.path=null;a.x=keys[0].x;a.y=keys[0].y;
 }
 // The legal wrestler breaks free and reaches for the partner, who stretches out a hand.
-function tagApproach(side){
+function tagApproach(side,hope=false){
  releaseRig(tagClock());const k=TAG_CORNER[side],a=world[side+'Apron'];
  const inward=side==='w'?1:-1,reach=tagReachPosition(side,'offer');
- move(side,reach[0]+inward*35,reach[1]-inward*16,'run',1100);if(a)move(a.side,...k.apron,'offer',600);
- phase('Looking for the tag');return 1300;
+ move(side,reach[0]+inward*35,reach[1]-inward*16,hope?'hurt':'run',hope?1350:1100);if(a)move(a.side,...k.apron,'offer',600);
+ phase(hope?'A chance to escape':'Looking for the tag');return hope?1500:1300;
 }
 // Stage the exchange before swapping the two actor slots. Solve the reach
 // in screen space so the slap lands at either corner and at either stature.
@@ -1625,6 +1626,15 @@ function tagHands(side,hot,refused){
 }
 // A legal opponent physically blocks the escape lane. The apron partner
 // reaches out but never touches the trapped wrestler or switches actor slots.
+function tagEscapeOpening(side){
+ releaseRig(tagClock());
+ const foe=side==='w'?'f':'w',k=TAG_CORNER[side],inward=side==='w'?1:-1,reach=tagReachPosition(side,'offer');
+ const safe=[reach[0]+inward*90,reach[1]-inward*38];
+ move(side,...safe,'guard',950);
+ if(world[foe])move(foe,world[foe].tx,world[foe].ty,'guard',500);
+ if(world[side+'Apron'])move(side+'Apron',...k.apron,'offer',650);
+ phase('An opening to escape');return 1050;
+}
 function tagCutoff(side){
  releaseRig(tagClock());
  const foe=side==='w'?'f':'w',k=TAG_CORNER[side],inward=side==='w'?1:-1,reach=tagReachPosition(side,'offer'),block=[reach[0]+inward*24,reach[1]-inward*11];
@@ -1647,7 +1657,7 @@ function tagRecover(side){
 }
 // Contact: the two change places. The actors themselves swap slots, so the legal pair are
 // still world.w and world.f for every effect, clip and camera that follows.
-function tagContact(side,double=false,hot=false){
+function tagContact(side,double=false,hot=false,rally=false){
  releaseRig(tagClock());const key=side+'Apron',out=world[side],inn=world[key],k=TAG_CORNER[side];
  if(!inn)return 300;
  updateActor(out,tagClock());updateActor(inn,tagClock());
@@ -1656,8 +1666,8 @@ function tagContact(side,double=false,hot=false){
  out.side=key;out.teamSide=side;out.apron=true;out.name=T.people[T.sides[side].members.find(x=>x!==T.legal[side])]?.worker.short||out.name;
  if(!double)move(key,...k.apron,'stand',1200,[k.corner]);else move(key,...k.corner,'guard',500);
  const inward=side==='w'?1:-1;
- move(side,k.inside[0]+(hot?45*inward:0),k.inside[1]+(hot?-18*inward:0),hot?'run':'stand',hot?620:1050,[k.corner]);
- phase('A legal tag');return double?1200:1600;
+ move(side,k.inside[0]+(rally?75*inward:hot?30*inward:0),k.inside[1]-(rally?32*inward:hot?12*inward:0),rally?'run':'stand',rally?580:1050,[k.corner]);
+ phase(rally?'Hot tag — comeback':hot?'Hot tag':'A legal tag');return double?1200:rally?1200:1600;
 }
 // Who a team moment hits: the opposing legal wrestler. Beats work from where each actor
 // is heading, not where the last drawn frame left them, so a fast or throttled
@@ -1952,12 +1962,13 @@ function process(){
  switch(frame.kind){
  case 'event':eventFrame(frame.e);return rigAnim?rigAnim.duration:690;
  case 'tagEntrance':tagEnter(frame.side);return entranceMs(frame.side);
- case 'tagApproach':return tagApproach(frame.side);
+ case 'tagApproach':return tagApproach(frame.side,frame.hope);
  case 'tagCutoff':return tagCutoff(frame.side);
+ case 'tagEscapeOpening':return tagEscapeOpening(frame.side);
  case 'tagCutoffReturn':return tagCutoffReturn(frame.side);
  case 'tagHands':return tagHands(frame.side,frame.hot,frame.refused);
  case 'tagRecover':return tagRecover(frame.side);
- case 'tagContact':return tagContact(frame.side,frame.double,frame.hot);
+ case 'tagContact':return tagContact(frame.side,frame.double,frame.hot,frame.rally);
  case 'tagRunIn':return tagRunIn(frame.side,frame.both);
  case 'tagTandemSetup':return tagTandemSetup(frame.side,frame.move);
  case 'tagTandem':return tagTandem(frame.side,frame.move);

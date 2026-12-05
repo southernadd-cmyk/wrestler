@@ -116,7 +116,7 @@
  // Pressure belongs to the legal wrestler being isolated, not to the opponent
  // currently in the ring. The attacking team can rotate without losing it.
  // Old in-progress matches start with no unearned isolation.
- const freshIsolation=id=>({worker:id,pressure:0,seconds:0,beats:0,active:false,cutoffs:0,attempts:0});
+ const freshIsolation=id=>({worker:id,pressure:0,seconds:0,beats:0,active:false,cutoffs:0,attempts:0,hopes:0});
  function isolation(T,side){
   T.isolation??={};
   if(T.isolation[side]?.worker!==T.legal[side])T.isolation[side]=freshIsolation(T.legal[side]);
@@ -124,6 +124,48 @@
  }
  function isolationView(T){
   return Object.fromEntries(['w','f'].map(side=>{const p=T.isolation?.[side];return [side,p?.worker===T.legal[side]?{...p,corner:p.active?other(side):null}:{...freshIsolation(T.legal[side]),corner:null}];}));
+ }
+ // A comeback is a short, interruptible opportunity for the new legal
+ // wrestler, not a scripted string of hits. Only witnessed graph actions
+ // can earn its payoff. No changes to the booked finish or injury rules.
+ function comebackEnd(T,reason,lines,events){
+  const r=T.comeback;if(!r)return;
+  T.comeback=null;
+  const e=receipt(T,'tag_comeback_end',{side:r.side,worker:r.worker,against:r.against,reason,hits:r.hits,started:r.started});
+  events.push(e);
+  if(reason==='counter')lines.push(isolationLine(T,legal(T,other(r.side)).worker.short+' finds an answer to '+T.people[r.worker].worker.short+'’s comeback.'));
+  else if(reason==='spent')lines.push(isolationLine(T,T.people[r.worker].worker.short+' has to slow down after that burst of offence.'));
+  else if(reason==='payoff')lines.push(isolationLine(T,T.people[r.worker].worker.short+' made that hot tag count with a sustained burst of offence.'));
+ }
+ function comebackStatus(T){
+  const r=T.comeback,M=T.M;if(!r)return null;
+  if(T.legal[r.side]!==r.worker||T.legal[other(r.side)]!==r.against)return 'rotation';
+  if(M.final||M.stage!=='live'||M.t>=M.len-35)return 'finish';
+  if(M.t>=r.until)return 'expired';
+  if(legal(T,r.side).injury||legal(T,r.side).stamina<22)return 'spent';
+  if(M.story.control===other(r.side))return 'counter';
+  return null;
+ }
+ function observeComeback(T,lines,events){
+  const r=T.comeback;if(!r)return;
+  // Count only actual landed offensive graph moves; resets, posing, rest
+  // holds and setups are not evidence of a successful comeback.
+  const landed=events.filter(e=>e.graph&&e.preControl===r.side&&e.control===r.side&&e.victim===other(r.side)&&
+    e.physical?.area==='ring'&&!Graph.A[e.id]?.reverse&&!Graph.A[e.id]?.counterOf&&!Graph.A[e.id]?.blockOf&&
+    (['strike','running','power','suplex','ground','neck','aerial','springboard','lucha','corner','rope','chain','submission'].includes(Graph.A[e.id]?.family)||
+     ['clothesline','body_shot','stiff_forearm','snap_suplex','mat_takedown','dramatic_rally','target_strike','power_spinebuster'].includes(e.id))&&
+    (Graph.A[e.id]?.down==='d'||Graph.A[e.id]?.focus>0||Graph.A[e.id]?.crowd>0)&&
+    ['aerialResolution','grappleResolution','strikeResolution','contactResolution'].every(k=>!e[k]||e[k]==='landed')&&
+    !events.some(x=>x.graph&&x!==e&&x.t===e.t&&x.preControl===r.side&&x.control===other(r.side)));
+  for(const move of landed){
+   if(r.hits>=3)break;
+   r.hits++;
+   events.push(receipt(T,'tag_comeback_hit',{side:r.side,worker:r.worker,against:r.against,move:move.id,sourceSeq:move.seq,hit:r.hits}));
+   if(r.hits===1){cheer(T,2);lines.push(isolationLine(T,T.people[r.worker].worker.short+' is making the most of those fresh legs!','crowd'));}
+  }
+  const reason=comebackStatus(T);
+  if(reason)comebackEnd(T,reason,lines,events);
+  else if(r.hits>=3){cheer(T,2);comebackEnd(T,'payoff',lines,events);}
  }
  function isolationLine(T,text,kind='story'){return {t:E.fmt(T.M.t),kind,who:'pbp',text};}
  function updateIsolation(T,dt,lines,events){
@@ -225,6 +267,34 @@
    p.position==='standing'&&!p.down&&(p.control===side||p.control==='neutral')&&
    (!g.physical||g.physical.area==='ring')&&!g.physical?.grip;
  }
+ // A wrestler can retreat from an unheld standing exchange without first
+ // winning an offensive move. After sustained denials, let the oldest
+ // request try that route. Never escape a live hold, a grounded position,
+ // an attempted move, the floor or the closing finish.
+ function canBreakAway(T,side){
+  const M=T.M,p=M.story,g=M.graph,req=T.requests[side];
+  if(!req||req.from!==T.legal[side]||req.to!==partner(T,side).worker.id||
+     M.t<(req.retryAt||0)||M.t<(req.escapeAt||0)||M.t>=M.len-75||
+     M.stage!=='live'||M.decision||T.done||pendingMove(M)||
+     p.position!=='standing'||p.down||p.control!==other(side)||
+     g.physical?.area!=='ring'||g.physical?.grip||
+     ['w','f'].some(s=>g.physical?.locations?.[s]!=='ring'))return false;
+  if(T.comeback?.side===other(side)&&!comebackStatus(T))return false;
+  return (req.cutoffs||0)>=2||M.t-req.at>=100;
+ }
+ function breakAway(T,side){
+  const M=T.M,req=T.requests[side],p=legal(T,side),q=partner(T,side),opp=legal(T,other(side));
+  rest(T,4);M.t+=4;p.stamina=clamp(p.stamina-1);M[side+'St']=p.stamina;
+  req.escapeAt=M.t+35;
+  // This is a timed, physically possible disengagement, not an attack,
+  // automatic tag or transfer of legal status. The tag still needs a
+  // separate approach and contact (and can be refused or intercepted).
+  M.story.control='neutral';M.story.position='standing';M.story.down=null;
+  M.mom=Math.round(M.mom*.5);Graph.resetPhysical(M);
+  M.graph.node=null;M.graph.consecutive=0;M.graph.lastTags=[];
+  const e=receipt(T,'tag_escape_opening',{side,from:p.worker.id,to:q.worker.id,by:opp.worker.id,cutoffs:req.cutoffs||0,wait:M.t-req.at});
+  return frame(T,'tag_escape_opening',[isolationLine(T,p.worker.short+' backs away from '+opp.worker.short+' and finds room to turn towards '+q.worker.short+'.')],[e]);
+ }
  function requestTag(T,side='w'){
   if(!['w','f'].includes(side)||T.done||T.M.stage!=='live'||T.M.decision)return false;
   if(T.requests[side]||T.approach?.side===side)return false;
@@ -239,6 +309,7 @@
   for(const side of ['w','f']){
    const p=legal(T,side),q=partner(T,side),r=RHYTHM[T.style?.[side]]||RHYTHM.normal;
    if(!T.auto[side]||T.requests[side])continue;
+   if(T.comeback?.side===side&&!comebackStatus(T))continue;
    // Near the end, work to have the agreed finisher legal, and keep them in.
    const finisher=side==='w'?T.finisher:T.finisherF;
    if(closing&&finisher){
@@ -269,14 +340,18 @@
    // A hot tag with the advantage: both partners can hit one tandem move on a
    // standing opponent before the outgoing partner leaves the ring.
    const o=other(side),opp=legal(T,o),hadControl=M.story.control===side&&M.story.position==='standing'&&!M.story.down;
-   // A hot tag: the wrestler reaching the corner took a real beating in this stint
-   // (about one tag in five). Read only for the commentary.
-   const since=p.stint||{damage:0,stamina:p.stamina},hot=(p.graph.damage||0)-since.damage>=3||since.stamina-p.stamina>=14;
+   // A hot tag pays off a witnessed isolation and an escape attempt.
+   // Tiredness alone, even severe, does not make an ordinary exchange hot.
+   const pressure=isolation(T,side),trapped=isolation(T,o);
+   const hot=pressure.active&&pressure.seconds>=30&&pressure.beats>=2&&pressure.attempts>=1;
+   const canRally=hot&&!q.injury&&q.stamina>=35&&q.stamina>=p.stamina+5&&M.t<M.len-55;
+   const keepPressure=hadControl&&trapped.active;
+   const endLines=[],endEvents=[];
+   if(T.comeback)comebackEnd(T,'rotation',endLines,endEvents);
    const planned=side==='w'?currentCall(T):null;
    const tandemCall=planned&&!planned.actor?planned:null;
-   const teamwork=hadControl&&p.stamina>=15&&q.stamina>=25&&!q.injury&&!p.injury&&
+   const teamwork=!canRally&&hadControl&&p.stamina>=15&&q.stamina>=25&&!q.injury&&!p.injury&&
     roll(T,'double:'+side)<.25+(p.worker.style===q.worker.style?.15:0)+chemEdge(T,side,500)+(tandemCall ? .35 : 0);
-   const pressure=isolation(T,side),trapped=isolation(T,o),keepPressure=hadControl&&trapped.active;
    const before={...T.legal};T.legal[side]=q.worker.id;bind(T,side);
    isolation(T,side); // a legal tag releases the isolated wrestler, not their damage
 
@@ -290,17 +365,27 @@
    M.graph.archive=[...(M.graph.archive||[]),...M.graph.events.map(e=>({...clone(e),seg}))].slice(-400);
    M.graph.events=[];M.story.focusHits=0;
    // A hold, run-up or signature chain cannot cross two different people.
-   M.story.position='standing';M.story.down=null;M.story.control=keepPressure?side:'neutral';
+   M.story.position='standing';M.story.down=null;M.story.control=canRally||keepPressure?side:'neutral';
+   if(canRally)M.mom=side==='w'?Math.max(35,M.mom):Math.min(-35,M.mom);
    // Your side works over the opponent in front of them: a new legal opponent
    // gets their own target, chosen by the same rule as the opening one.
    if(side==='f'&&E.storyTarget)M.story.target=E.storyTarget(M);
    T.requests[side]=null;T.approach=null;
-   const e=receipt(T,'tag_contact',{side,from:p.worker.id,to:q.worker.id,before,after:{...T.legal},corner:side,refereeSaw:true,...(hot?{hot:true}:{}),...(pressure.active?{escapedIsolation:{seconds:pressure.seconds,cutoffs:pressure.cutoffs,pressure:Math.round(pressure.pressure)}}:{}),...(keepPressure?{maintainedIsolation:trapped.worker}:{})});
+   const e=receipt(T,'tag_contact',{side,from:p.worker.id,to:q.worker.id,before,after:{...T.legal},corner:side,refereeSaw:true,...(hot?{hot:true,hopes:pressure.hopes||0}:{}),...(pressure.active?{escapedIsolation:{seconds:pressure.seconds,cutoffs:pressure.cutoffs,pressure:Math.round(pressure.pressure)}}:{}),...(keepPressure?{maintainedIsolation:trapped.worker}:{})});
    const contact=p.worker.short+' reaches the corner. Contact! '+q.worker.short+' is legal; '+p.worker.short+' steps onto the apron.';
    const names={A:p.worker.short,B:q.worker.short,D:opp.worker.short};
    const tagLine=hot?{t:E.fmt(M.t),kind:'crowd',big:true,who:'pbp',text:'Hot tag! '+p.worker.short+' finally reaches '+q.worker.short+'. '+q.worker.short+' is legal, and the crowd are on their feet.'}:{t:E.fmt(M.t),kind:'story',who:'pbp',text:contact};
+   const rallyEvents=[],rallyLines=[];
+   if(hot){
+    cheer(T,Math.min(8,3+Math.floor(pressure.seconds/35)+Math.min(2,pressure.cutoffs)));
+    if(canRally){
+     T.comeback={side,worker:q.worker.id,against:opp.worker.id,started:M.t,until:Math.min(M.t+45,M.len-35),hits:0};
+     rallyEvents.push(receipt(T,'tag_comeback_start',{...T.comeback,from:p.worker.id,cutoffs:pressure.cutoffs,seconds:pressure.seconds}));
+     rallyLines.push(isolationLine(T,q.worker.short+' bursts in with the initiative after '+p.worker.short+' was kept in there for so long.','crowd'));
+    }else rallyLines.push(isolationLine(T,q.worker.short+' is legal, but there is no fresh burst of energy to build on.'));
+   }
    const pressureLine=keepPressure?isolationLine(T,q.worker.short+' takes over the pressure on '+opp.worker.short+' before they can reach their own corner.'):null;
-   if(!teamwork)return frame(T,'tag_contact',[tagLine,...(hot?[vic(T,'hot',names)]:[]),...(pressureLine?[pressureLine]:[])],[e]);
+   if(!teamwork)return frame(T,'tag_contact',[...endLines,tagLine,...(hot?[vic(T,'hot',names)]:[]),...rallyLines,...(pressureLine?[pressureLine]:[])],[...endEvents,e,...rallyEvents]);
    const list=TANDEM[q.worker.style]||TANDEM.Story,move=tandemCall?.move||list[Math.floor(roll(T,'move:'+side)*list.length)%list.length];
    opp.stamina=Math.max(0,opp.stamina-6);M[o+'St']=opp.stamina;
    opp.graph.damage=(opp.graph.damage||0)+1;M.graph.damage??={};M.graph.damage[o]=opp.graph.damage;
@@ -312,15 +397,24 @@
    return frame(T,'double_team',[{...tagLine,text:hot?tagLine.text:contact.replace(p.worker.short+' steps onto the apron.',p.worker.short+' is not leaving just yet.')},
     {t:E.fmt(M.t),kind:'crowd',big:true,text:p.worker.short+' and '+q.worker.short+' hit '+opp.worker.short+' with '+move+'!'},
     {t:E.fmt(M.t),kind:'story',who:'pbp',text:'The referee counts '+p.worker.short+' out of the ring. '+q.worker.short+' has the advantage.'},
-    vic(T,'double',names),...(pressureLine?[pressureLine]:[])],[e,d]);
+    vic(T,'double',names),...endLines,...rallyLines,...(pressureLine?[pressureLine]:[])],[...endEvents,e,...rallyEvents,d]);
   }
-  for(const side of ['w','f'])if(T.requests[side]&&M.t>=(T.requests[side].retryAt||0)&&canApproach(T,side)){
+  // Simultaneous requests are serviced in waiting-time order, not player
+  // first. A safe escape for a long-denied request competes on equal terms.
+  const waiting=['w','f'].filter(side=>T.requests[side]&&M.t>=(T.requests[side].retryAt||0))
+   .sort((a,b)=>T.requests[a].at-T.requests[b].at||legal(T,a).enteredAt-legal(T,b).enteredAt);
+  for(const side of waiting){
+   if(!canApproach(T,side)){if(canBreakAway(T,side))return breakAway(T,side);continue;}
    const p=legal(T,side),q=partner(T,side);
    rest(T,5);M.t+=5;p.stamina=Math.max(0,p.stamina-.5);M[side+'St']=p.stamina;p.location='corner';
    const pressure=isolation(T,side);pressure.attempts++;
    T.approach={side,from:p.worker.id,to:q.worker.id};
-   const e=receipt(T,'tag_approach',{...T.approach,corner:side});
-   return frame(T,'tag_approach',[{t:E.fmt(M.t),kind:'story',who:'pbp',text:p.worker.short+' creates some space and heads for '+q.worker.short+' in the tag corner.'}],[e]);
+   const e=receipt(T,'tag_approach',{...T.approach,corner:side}),events=[e],lines=[];
+   if(pressure.active){pressure.hopes=(pressure.hopes||0)+1;cheer(T,1);
+    events.push(receipt(T,'tag_hope',{side,worker:p.worker.id,partner:q.worker.id,against:legal(T,other(side)).worker.id,attempt:pressure.attempts}));
+    lines.push(isolationLine(T,p.worker.short+' has found a sliver of space! '+q.worker.short+' is reaching for the tag.','crowd'));
+   }else lines.push(isolationLine(T,p.worker.short+' creates some space and heads for '+q.worker.short+' in the tag corner.'));
+   return frame(T,'tag_approach',lines,events);
   }
   return null;
  }
@@ -382,7 +476,7 @@
    // Whether the agreed finisher was the one who scored (a win) or took the fall (a loss).
    finisherPlanned:T.finisher||null,finisherDelivered:T.finisher&&side?(side==='w'?T.legal.w===T.finisher:T.legal.w===T.finisher):null};
   if(T.calledSpots?.length)T.final.calledSpots=clone(T.calledSpots);
-  T.done=true;M.done=true;T.requests={w:null,f:null};
+  T.done=true;M.done=true;T.requests={w:null,f:null};T.comeback=null;
  }
  // The result call: who scored on whom, how, and who on the winning team made it possible.
  function resultLines(T,t){
@@ -406,10 +500,15 @@
   const planned=currentCall(T);
   // A soft preference in the existing graph pool, not a forced action.
   if(M.stage==='live'&&planned?.actor===T.legal.w)M.tagCalledSpot=planned.move;
-  const first=E.next(M);delete M.tagCalledSpot;
-  const lines=[...(first?[first]:[]),...M.queue.splice(0)];
+  // Only live graph selection sees the temporary preference. It cannot
+  // survive a tag, expiry, a counter or an injury, or leak to singles.
+  const beforeLines=[],beforeEvents=[];
+  if(T.comeback){const reason=comebackStatus(T);if(reason)comebackEnd(T,reason,beforeLines,beforeEvents);else M.tagComeback={...T.comeback};}
+  const first=E.next(M);delete M.tagCalledSpot;delete M.tagComeback;
+  const lines=[...beforeLines,...(first?[first]:[]),...M.queue.splice(0)];
   const dt=Math.max(0,M.t-at);rest(T,dt);remember(T,'w');remember(T,'f');
   const events=M.graph.events.filter(e=>!seen.has(e)).map(e=>{e.participants={...T.legal};return receipt(T,e.id,{...clone(e),graph:true});});
+  events.unshift(...beforeEvents);
   if(!entrance)updateIsolation(T,dt,lines,events);
   if(!entrance&&planned?.actor===T.legal.w){
    const actual=events.find(e=>e.graph&&e.id===planned.move&&e.preControl==='w'&&
@@ -424,7 +523,7 @@
    lines.unshift({t:E.fmt(M.t),kind:'story',who:'pbp',text:T.corner.short+' is in '+T.sides.w.name+'’s corner.'+pop});
    events.push(receipt(T,'corner_support',{side:'w',second:T.corner.id,lift:T.corner.lift}));
   }
-  if(!entrance){partnerSave(T,lines,events);if(!M.final&&!M.decision)interfere(T,lines,events);}
+  if(!entrance){partnerSave(T,lines,events);if(!M.final&&!M.decision)interfere(T,lines,events);observeComeback(T,lines,events);}
   // Preserve the real engine's entrance, lighting, equipment and bell cues in order.
   // Only the introductory wording changes; the legal starter owns the authored stunt.
   if(entrance)return frame(T,'entrance',lines.map(l=>{
