@@ -1663,8 +1663,8 @@ function pickCards(options,attr,compact){
  const brief=t=>compact?String(t||'').split(/(?<=[.!?])\s/)[0]:t;
  return `<div class="picks${compact?' five':''}">${options.map(o=>`<button class="decision-option" data-${attr}="${esc(o.id)}"><b>${esc(o.label)}</b>${o.hint?`<span>${esc(brief(o.hint))}</span>`:''}${tagChips(o.tags)}</button>`).join('')}</div>`;
 }
-function deskTable(options,attr,w,f,p,approachOnly=false){
- const planning=attr==='room',promo=attr==='mic',seg=attr==='segment';
+function deskTable(options,attr,w,f,p,approachOnly=false,kind=attr){
+ const planning=kind==='room',promo=kind==='mic',seg=kind==='segment';
  const riskLabels=['Safe','Steady','Risky','Very risky'];
  const cols=planning?(approachOnly?[]:[w.short,f.short,'Sheet']):promo?['Risk','Crowd','Rivalry','Cred. ',p?.name?.split(' ')[0]||'Promoter','Promise']:seg?['Risk','Details']:['Effects'];
  const sign=t=>/▲|Wins the crowd|Stokes the rivalry|Builds credibility/.test(t)?'up':/▼/.test(t)?'down':'';
@@ -2745,7 +2745,7 @@ function summary(saved,top){
 }
 
 /* ---------- boot ---------- */
-window.OfficeUI={get night(){return night},go,refreshChrome:renderChrome};
+window.OfficeUI={get night(){return night},go,refreshChrome:renderChrome,promoPresentation:{win,deskTable,pickCards,deskTranscript,crowdBroadcast,face}};
 window.addEventListener('office-save-status',showSaveStatus);
 window.addEventListener('DOMContentLoaded',()=>{
  posterBill();showSaveStatus();
