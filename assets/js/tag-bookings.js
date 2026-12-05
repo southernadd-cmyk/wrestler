@@ -314,6 +314,7 @@
    }
   }
   b.fixtures=b.fixtures.filter(c=>c.status==='signed'||c.week>=abs(s)-16);
+  if(b.resume&&(b.resume.week!==abs(s)||!b.fixtures.some(c=>c.id===b.resume.cid&&c.status!=='cancelled')))delete b.resume;
  }
  // The team meeting before the bell: the same engine plan a singles meeting agrees
  // (game plan, leash, talk) plus who starts, how often to tag and who finishes.
