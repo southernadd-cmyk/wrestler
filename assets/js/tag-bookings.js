@@ -372,9 +372,12 @@
    const {trainingFatigue,preparation}=G.matchPreparation(own);preparations[id]=preparation;
    return {...w,fatigue:clamp((w.fatigue||0)+trainingFatigue)};
   };
+  // Snapshot career facts at bell time so reload and replay never consult
+  // a later team record or a partnership that has since changed.
+  const broadcastContext=id=>{const t=team(s,id);return t?{matches:Math.max(0,t.record?.matches||0),wins:Math.max(0,t.record?.wins||0),reunited:(t.spells?.length||0)>1}:null;};
   const teams=[['a','aMembers'],['b','bMembers']].map(([key,members])=>({id:c[key],name:c[key+'Name'],
    members:order(c[members],key==='a'?c.plan?.starter:rival.starter).map(prepared),chemistry:root.OfficeTagTeams?.rel?.(team(s,c[key]))?.chemistry??null,
-   identity:true,learned:copy(team(s,c[key])?.tandems||null),refusing:root.OfficeTagGrievances?.refusing?.(s,c[key])||null}));
+   identity:true,broadcastContext:broadcastContext(c[key]),learned:copy(team(s,c[key])?.tandems||null),refusing:root.OfficeTagGrievances?.refusing?.(s,c[key])||null}));
   // The agreed idea belongs to the legal starter, so the partner accompanies
   // them without borrowing their vehicle, costume or other personal prop.
   const room=root.OfficeRoom,entrant=teams[0].members[0];
