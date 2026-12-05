@@ -47,7 +47,7 @@
   const stages=[
    {name:'Approach',heading:'How should they work?',help:'Choose a tag-specific story, the wrestling approach and how closely they follow your calls.',keys:['layout','game','leash']},
    {name:'Teamwork',heading:'How do they work together?',help:'Choose the legal starter and how often the partners change over.',keys:['starter','tags']},
-   {name:'Finish & spots',heading:'Agree the finish and called spots',help:'The booked result is locked. Call individual moves or a tandem move for each phase. These are intentions, not guaranteed landings.',keys:['finisher']},
+   {name:'Finish & spots',heading:'Agree the finish and called spots',help:'The booked result is locked. Call individual moves or a tandem move for each phase. These are intentions, not guaranteed landings.',keys:['finisher','finishRoute']},
    {name:'Backstage',heading:'Before and after the bell',help:'Agree the entrance, microphone, ringside support and what happens after the match.',keys:['talk','entranceIdea','speaker','corner','turn']},
    {name:'Sign',heading:'Review the match',help:'Check the team instructions before signing the layout.',keys:[]}
   ];
@@ -117,12 +117,14 @@
    const timing='<svg class="tag-timing-shape" viewBox="0 0 240 48" role="img" aria-label="Planned timing windows">'+chosen.map(({phase,option},i)=>'<rect x="'+(5+230*phase.from)+'" y="'+(3+i*15)+'" width="'+(230*(phase.to-phase.from))+'" height="10" fill="var(--gold)" opacity="'+(option?1:.35)+'"/>').join('')+'</svg>';
    const details='<dl class="tag-plan-summary">'+entries+'</dl>';
    const finish=finishField?.querySelector('input:checked')?.closest('label')?.querySelector('b')?.textContent||'No preference';
+   const finishMove=P.finishOptions.find(x=>x.id===form.elements.finishRoute.value)?.label||'Leave open';
    sheet.querySelector('.sheet-mobile summary').textContent=named+' of 3 named · '+stages[step].name;
-   sheet.querySelector('.sheet-body').innerHTML='<small>Booked by '+esc(D.PROMOS.find(p=>p.id===c.pid)?.name||'Promoter')+' (locked)</small><h3>'+esc(result)+'</h3><p>'+esc(D.SLOTS[c.slot]?.name||c.slot)+' · '+esc(c.minutes)+' minutes · '+period(c.week)+'</p><b>Called spots · '+named+' of 3 named</b>'+timing+running+'<p class="desk-finish"><b>Fall:</b> '+esc(finish)+'</p>'+details;
-   review.innerHTML='<h4>Agreed instructions (draft)</h4>'+running+'<p><b>Fall:</b> '+esc(finish)+'</p>'+details+'<button type="button" class="btn" data-tag-revise>Revise finish &amp; spots</button>';
+   sheet.querySelector('.sheet-body').innerHTML='<small>Booked by '+esc(D.PROMOS.find(p=>p.id===c.pid)?.name||'Promoter')+' (locked)</small><h3>'+esc(result)+'</h3><p>'+esc(D.SLOTS[c.slot]?.name||c.slot)+' · '+esc(c.minutes)+' minutes · '+period(c.week)+'</p><b>Called spots · '+named+' of 3 named</b>'+timing+running+'<p class="desk-finish"><b>Fall:</b> '+esc(finish)+'</p><p><b>Agreed finish:</b> '+esc(finishMove)+'</p>'+details;
+   review.innerHTML='<h4>Agreed instructions (draft)</h4>'+running+'<p><b>Fall:</b> '+esc(finish)+'</p><p><b>Agreed finish:</b> '+esc(finishMove)+'</p>'+details+'<button type="button" class="btn" data-tag-revise>Revise finish &amp; spots</button>';
    review.querySelector('[data-tag-revise]').onclick=()=>show(2);
    for(const row of finishField.querySelectorAll('tbody tr'))row.classList.toggle('chosen',!!row.querySelector('input:checked'));
    board.querySelector('[data-tag-finish-lead]').textContent=finishField?.querySelector('input:checked')?.value?finish:'Either';
+   board.querySelector('[data-tag-finish-move]').textContent=finishMove;
   }
   function show(i,focus=true){
    step=i;panels.forEach((p,n)=>{p.hidden=n!==step;tabs[n].className=n===step?'active':n<step?'complete':'';if(n===step)tabs[n].setAttribute('aria-current','step');else tabs[n].removeAttribute('aria-current');});
@@ -184,7 +186,7 @@
   const spotFields='<section class="tag-spots-board runorder" aria-label="Called spots"><div class="rorder-heading"><b>2 Called spots</b><span>Choose the move for each part of the match</span></div><table class="grid spots-table"><thead><tr><th scope="col">Spot</th><th scope="col">Leads</th><th scope="col">Called move</th></tr></thead><tbody>'+E.CALL_WINDOWS.map((phase,i)=>{
    const chosen=selectedSpot(i),groups=[...c.aMembers.map(id=>({label:G.W(id)?.name||id,items:opts.filter(x=>x.actor===id)})),{label:'Double-team moves',items:opts.filter(x=>!x.actor)}];
    return '<tr class="tag-spot-line"><td><b>'+(i+1)+' '+esc(phase.label)+'</b><small>'+Math.round(phase.from*c.minutes)+'–'+Math.round(phase.to*c.minutes)+' min</small></td><td data-spot-lead="'+i+'">'+esc(lead(chosen))+'</td><td><button type="button" class="spot-select" data-tag-spot-toggle="'+i+'" aria-expanded="false" aria-controls="tag-spot-options-'+i+'">'+esc(moveName(chosen))+' ▾</button><input type="hidden" name="spot'+i+'" value="'+esc(chosen?.key||'')+'"></td></tr><tr class="spot-expanded" id="tag-spot-options-'+i+'" hidden><td colspan="3"><div class="spot-choice-list"><div class="spot-choice-heading"><b>Choose a move</b><span>Base move attributes</span></div><div class="tag-spot-filters" role="group" aria-label="Filter by performer">'+groups.map((g,j)=>'<button type="button" class="btn'+(j===0?' on':'')+'" data-tag-spot-filter="'+i+'" data-group="'+j+'" aria-pressed="'+(j===0)+'">'+esc(g.label)+'</button>').join('')+'</div>'+spotRow(null,i)+'<div class="spot-choice-columns" aria-hidden="true"><span>Move</span><span>Target / tactical detail</span><span>Stamina</span><span>Crowd</span><span>Risk</span></div>'+groups.map((g,j)=>'<div class="tag-spot-group" data-tag-spot-group="'+i+'" data-group="'+j+'"'+(j===0?'':' hidden')+'>'+g.items.map(o=>spotRow(o,i)).join('')+'</div>').join('')+'</div></td></tr>';
-  }).join('')+'<tr class="finish-fixed"><td>4 The finish</td><td data-tag-finish-lead>'+esc(d.finisher?G.W(d.finisher)?.short||d.finisher:'Either')+'</td><td>Set by the finish above</td></tr></tbody></table><p class="rorder-verdict">Called moves are intentions, not guaranteed landings. Solo moves require the named wrestler to be legal; tandem moves require a legal tag and sufficient stamina.</p></section>';
+  }).join('')+'<tr class="finish-fixed"><td>4 The finish</td><td data-tag-finish-lead>'+esc(d.finisher?G.W(d.finisher)?.short||d.finisher:'Either')+'</td><td data-tag-finish-move>Leave open</td></tr></tbody></table><p class="rorder-verdict">Called moves are intentions, not guaranteed landings. Solo moves require the named wrestler to be legal; tandem moves require a legal tag and sufficient stamina.</p></section>';
 
 
   $('view').innerHTML='<div class="screen s-full"><section class="win"><h2 class="tbar">Team meeting · '+esc(c.aName)+' v '+esc(c.bName)+'</h2>'+
@@ -204,6 +206,7 @@
    '<fieldset><legend>Tag rhythm</legend>'+Object.entries(RHYTHM_TEXT).map(([k,[l,h]])=>radio('tags',k,l,h,d.tags===k)).join('')+'</fieldset>'+
    '<fieldset><legend>'+(P.winning?'Who scores the winning fall':'Who takes the fall')+'</legend>'+radio('finisher','','No preference','Whoever is legal at the end.',!d.finisher)+
     c.aMembers.map(m=>radio('finisher',m,G.W(m)?.name||m,'',d.finisher===m)).join('')+'</fieldset>'+
+   '<fieldset class="tag-finish-method"><legend>Agreed finishing move / method</legend>'+radio('finishRoute','','Leave open','Let the wrestlers choose a suitable ending.',!P.finishOptions.some(x=>x.id===d.finishRoute))+P.finishOptions.map(x=>radio('finishRoute',x.id,x.label,'Must fit the booked result and be physically available at the bell.',d.finishRoute===x.id)).join('')+'</fieldset>'+
    spotFields+
    '<fieldset><legend>Who talks</legend>'+c.aMembers.map(m=>radio('speaker',m,G.W(m)?.name||m,'Microphone '+(G.W(m)?.mic??'–'),(d.speaker||root.OfficeTagPromo?.speakers(c).ours)===m)).join('')+'</fieldset>'+
    (root.OfficeTagAfter?'<fieldset><legend>After the bell</legend>'+radio('turn','','Stay a team','No turn is booked.',!d.turn)+
@@ -214,7 +217,7 @@
     '<button type="button" class="btn" data-tt-plan="insist">Insist</button> <button type="button" class="btn" data-tt-plan="change">Change the plan</button></div>':'')+
    '<div class="row" style="margin-top:10px"><button type="submit" class="btn go">Agree the plan</button> <button type="button" class="btn" data-go="tagteams">Back</button></div></form></section></div>';
   const canSign=arrangePlan(c,P,against);
-  const read=()=>{const f=new FormData($('tt-plan'));return {layout:f.get('layout'),game:f.get('game'),leash:f.get('leash'),talk:f.get('talk'),starter:f.get('starter'),tags:f.get('tags'),finisher:f.get('finisher')||null,corner:f.get('corner')||null,speaker:f.get('speaker')||null,turn:f.get('turn')||null,entranceIdea:f.get('entranceIdea')==='yes',calledSpots:E.CALL_WINDOWS.map((_,i)=>f.get('spot'+i)||null)};};
+  const read=()=>{const f=new FormData($('tt-plan'));return {layout:f.get('layout'),game:f.get('game'),leash:f.get('leash'),talk:f.get('talk'),starter:f.get('starter'),tags:f.get('tags'),finisher:f.get('finisher')||null,finishRoute:f.get('finishRoute')||null,corner:f.get('corner')||null,speaker:f.get('speaker')||null,turn:f.get('turn')||null,entranceIdea:f.get('entranceIdea')==='yes',calledSpots:E.CALL_WINDOWS.map((_,i)=>f.get('spot'+i)||null)};};
   const agree=insist=>{const r=B.plan(G.S,id,read(),{insist});if(r.error){toast(r.error);return;}if(r.objections)return renderPlan(id,r.plan,r.objections);mount(id);};
   $('tt-plan').onsubmit=e=>{e.preventDefault();if(canSign()&&!against.length)agree(false);};
   for(const b of document.querySelectorAll('[data-tt-plan]'))b.onclick=()=>b.dataset.ttPlan==='insist'?agree(true):renderPlan(id,read(),[]);
@@ -492,9 +495,14 @@
   if(!calls?.length)return '';
   return '<section class="tag-called-report"><h4>Called spots · '+calls.filter(x=>x.delivered).length+' of '+calls.length+' delivered</h4><ul>'+calls.map(x=>'<li><b>'+esc(E.CALL_WINDOWS[x.slot].label)+'</b> · '+esc(x.label)+' — '+(x.delivered?'Landed at '+esc(root.OfficeMatch.fmt(x.delivered.t)):'Not delivered')+'</li>').join('')+'</ul></section>';
  }
+ function finishAgreementReport(a){
+  if(!a)return '';
+  const label=id=>root.OfficeRoom?.ROUTE_NAME?.[id]||id||'No finish';
+  return '<p class="tt-read"><b>Agreed finish:</b> '+esc(label(a.planned))+' — '+(a.delivered?'Delivered':'Not delivered · Actual: '+esc(label(a.actual)))+'</p>';
+ }
  function planNote(){
   const f=session?.T?.final;if(!f)return '';
-  const calls=(f.tagLayout?'<p class="tt-read">Planned tag layout: <b>'+esc(E.LAYOUTS[E.cleanLayout(f.tagLayout)].name)+'</b></p>':'')+calledSpotReport(f.calledSpots);
+  const calls=(f.tagLayout?'<p class="tt-read">Planned tag layout: <b>'+esc(E.LAYOUTS[E.cleanLayout(f.tagLayout)].name)+'</b></p>':'')+finishAgreementReport(f.finishAgreement)+calledSpotReport(f.calledSpots);
   if(!f.finisherPlanned)return calls;
   const name=G.W(f.finisherPlanned)?.short||f.finisherPlanned,won=f.winnerSide==='w';
   return '<p class="tt-read">'+(f.finisherDelivered?'As agreed, '+esc(name)+(won?' scored the winning fall.':' took the fall.'):'The plan was for '+esc(name)+(won?' to score the fall':' to take the fall')+', but the finish came another way.')+'</p>'+calls;
@@ -536,7 +544,7 @@
   return '<section class="tag-history-detail" aria-label="Tag match details"><div class="tag-history-teams">'+team('w',r?.aName||h?.name||'Your team')+team('f',r?.bName||h?.foe||'Opposing team')+'</div>'+
    (r?.tagLayout?'<p><b>Planned layout:</b> '+esc(E.LAYOUTS[E.cleanLayout(r.tagLayout)].name)+'</p>':'')+
    (r?.winner?'<p><b>Winner:</b> '+esc(r.winner===r.a?r.aName:r.bName)+' · '+esc(r.finish)+(r.titleChanged?' · New champions':'')+'</p>':'')+
-   (r?calledSpotReport(r.calledSpots)+tagPerformanceReport(r.performance,r.starParts):'<p class="dim">The detailed team-performance record is no longer retained.</p>')+
+   (r?finishAgreementReport(r.finishAgreement)+calledSpotReport(r.calledSpots)+tagPerformanceReport(r.performance,r.starParts):'<p class="dim">The detailed team-performance record is no longer retained.</p>')+
    (story?'<h3 class="section-h">After the bell</h3><p>'+esc(story.text)+'</p>':'')+'</section>';
  }
  // A tag offer in the shared Offers screen: the same row, phone card and detail
