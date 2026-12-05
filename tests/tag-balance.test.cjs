@@ -59,3 +59,14 @@ const answer=G=>{for(const m of G.S.inbox.filter(m=>m.kind==='decision'&&!m.answ
  console.log('PASS two seasons: '+a.variety.playerMatches+' tag matches against '+a.variety.playerOpponents+' teams (most '+a.variety.playerMaxRepeat+'), '+
   a.survival.activeBySeason.join('/')+' active teams, belts vacant '+JSON.stringify(a.titles.vacantWeeks)+' weeks');
 }
+
+
+// TP9: compare the same fixtures with and without objective-driven advice.
+// Keep the audit within the existing tag balance suite, rather than adding
+// another workflow. Distribution measures are diagnostic, not cherry-picked
+// release gates. Every completed bout must satisfy the real outcome contract.
+{
+ const a=require('../tools/tag-layout-audit.cjs').run();
+ assert.equal(a.matches,144);
+ console.log('TP9 PAIRED LAYOUT AUDIT '+JSON.stringify({matches:a.matches,baseline:a.baseline,adaptive:a.adaptive,comparison:a.comparison}));
+}
