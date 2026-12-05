@@ -147,11 +147,26 @@
   if(at<phase.from||at>=phase.to)return;
   call.delivered={seq:event.seq,t:event.t,participants:clone(event.participants)};
  }
+ // Agree the same terminal routes as a singles match. A route can still be
+ // adapted at the bell if the legal pair or physical prerequisites changed.
+ function finishOptions(finish,ours=[],theirs=[]){
+  const labels=root.OfficeRoom?.ROUTE_NAME||{},winning=!!root.OfficeData.FINISHES[finish]?.win;
+  const moves=(winning?ours:theirs).map(w=>w.finisher).filter(Boolean).join(' / ');
+  return E.finishRoutesFor(finish).filter(r=>{
+   if(r.id==='top_rope')return ours.some(w=>w.style==='Spectacle');
+   if(r.id==='strike_knockout')return ours.some(w=>w.style==='Brawl');
+   if(r.id==='eye_poke'||['hidden_low_blow_w','fake_injury_w','hidden_choke_w'].includes(r.id))return ours.some(w=>['Story','Brawl'].includes(w.style));
+   if(r.id==='crossface_submission')return (winning?ours:theirs).some(w=>w.style==='Technical');
+   return true;
+  }).map(r=>({id:r.id,label:(labels[r.id]||r.id.replaceAll('_',' '))+
+   (moves&&['finisher','duck_finisher','reversal_finisher','finisher_reversed','top_rope','strike_knockout','limb_finish','outlasted'].includes(r.id)?' · '+moves:'')}));
+ }
  function create(o){
   if(!o?.teams||o.teams.length!==2||o.teams[0].id===o.teams[1].id||o.teams.some(t=>!t.id||t.members?.length!==2)||
      new Set(o.teams.flatMap(t=>t.members.map(w=>w.id))).size!==4)throw Error('A tag match needs four different wrestlers.');
   const [a,b]=o.teams;
-  const M=E.create({...o,w:clone(a.members[0]),f:clone(b.members[0]),
+  const agreed=finishOptions(o.finish,a.members,b.members).find(r=>r.id===o.tagPlan?.finishRoute);
+  const M=E.create({...o,...(agreed?{sheet:{...(o.sheet||{}),finishRoute:agreed.id}}:{}),w:clone(a.members[0]),f:clone(b.members[0]),
    plan:{game:'story',leash:'script',talk:'none',...(o.plan||{})}});
   const T={version:1,cid:o.cid||null,M,people:{},sides:{w:{id:a.id,name:a.name,members:a.members.map(w=>w.id)},f:{id:b.id,name:b.name,members:b.members.map(w=>w.id)}},
    legal:{w:a.members[0].id,f:b.members[0].id},requests:{w:null,f:null},approach:null,auto:{w:true,f:true},serial:0,events:[],log:[],done:false,final:null,lastFrame:null};
@@ -667,6 +682,7 @@
    callsUsed:clone(M.callsUsed),events:clone(T.events),log:clone(T.log),purseMul:M.adj.purseMul,
    // Whether the agreed finisher was the one who scored (a win) or took the fall (a loss).
    finisherPlanned:T.finisher||null,finisherDelivered:T.finisher&&side?(side==='w'?T.legal.w===T.finisher:T.legal.w===T.finisher):null};
+  if(M.o.tagPlan?.finishRoute)T.final.finishAgreement={planned:M.o.tagPlan.finishRoute,actual:M.finishRoute||null,delivered:M.finishRoute===M.o.tagPlan.finishRoute&&M.outcome!=='nc'&&M.outcome!=='dq'&&M.outcome!=='double'};
   if(T.calledSpots?.length)T.final.calledSpots=clone(T.calledSpots);
   T.done=true;M.done=true;T.requests={w:null,f:null};T.comeback=null;
  }
@@ -676,6 +692,7 @@
   const team=T.sides[r.winnerSide].name,sc=T.people[r.scorer]?.worker.short,lo=T.people[r.loser]?.worker.short;
   const how=r.finish==='pinfall'&&sc&&lo?sc+' pins '+lo+'. ':r.finish==='submission'&&sc&&lo?lo+' taps out to '+sc+'. ':r.finish==='countout'&&lo?lo+' is counted out. ':r.finish==='dq'?'Disqualification. ':'';
   const out=[{t,kind:'result',big:true,text:how+team+' win, and both partners share the result.'}];
+  if(r.finishAgreement){const a=r.finishAgreement,label=id=>root.OfficeRoom?.ROUTE_NAME?.[id]||id||'No agreed route';out.push({t,kind:'story',text:'Agreed finish · '+label(a.planned)+' — '+(a.delivered?'delivered.':'not delivered; '+label(a.actual)+'.')});}
   const mate=T.sides[r.winnerSide].members.find(id=>id!==r.scorer);
   if(mate&&r.scorer&&(T.people[mate].saves||0)>0)out.push({...vic(T,'credit',{A:T.people[mate].worker.short,B:sc}),t});
   return out;
@@ -773,5 +790,5 @@
   if(r?.version!=='tag-1')return 'The broadcast did not report a tag result.';
   return JSON.stringify(r.final)===JSON.stringify(T.final)&&JSON.stringify(r.rng)===JSON.stringify(T.M.r.getState())?null:'The broadcast result does not match the match record.';
  }
- root.OfficeTagMatch={CALL_WINDOWS,LAYOUTS,cleanLayout,layoutIntent,performance,tagColour,tandemOptions,teamIdentity,calledOptions,cleanCalls,create,next,requestTag,canApproach,isolationView,resolve,call,restore,legal,partner,replay,receipt:resultReceipt,checkReceipt};
+ root.OfficeTagMatch={CALL_WINDOWS,LAYOUTS,cleanLayout,layoutIntent,performance,tagColour,tandemOptions,teamIdentity,calledOptions,cleanCalls,finishOptions,create,next,requestTag,canApproach,isolationView,resolve,call,restore,legal,partner,replay,receipt:resultReceipt,checkReceipt};
 })(typeof window!=='undefined'?window:globalThis);

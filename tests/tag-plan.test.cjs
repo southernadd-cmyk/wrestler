@@ -119,3 +119,33 @@ function run(r,T){let n=0;while(!T.done&&n++<2500){r.OfficeTagMatch.next(T);if(T
  assert.ok(attached>0,'rival corners come out for tag matches ('+attached+')');
  console.log('PASS D4 corner refusals and the rival corner ('+attached+' attached, '+fired+' fired)');
 }
+
+ // Terminal finish choice is distinct from the wrestler who scores or takes the fall.
+{
+ const {r,G,B,c}=booked(43),s=G.S,E=r.OfficeTagMatch;
+ c.finish='lose_protected';
+ const P=B.planFor(s,c.id),ids=P.finishOptions.map(x=>x.id);
+ assert.ok(ids.includes('slow_count')&&ids.includes('rope_rollup'),'protected loss offers real alternative finishing methods');
+ assert.ok(!ids.includes('finisher'),'winning finish not offered for a protected loss');
+ const plan={game:'story',leash:'script',talk:'none',starter:c.aMembers[0],tags:'normal',finisher:c.aMembers[0],finishRoute:'slow_count'};
+ const wrong=B.plan(s,c.id,{...plan,finishRoute:'finisher'},{insist:true});
+ assert.ok(!wrong.plan.finishRoute,'a route for a different result cannot be signed');
+ const agreed=B.plan(s,c.id,plan,{insist:true});
+ assert.equal(agreed.plan.finishRoute,'slow_count');
+ const live=B.start(s,c.id);
+ assert.equal(live.M.o.sheet.finishRoute,'slow_count');
+ live.M.rState=live.M.r.getState();
+ const copy=E.restore(json(live));
+ run(r,live);run(r,copy);
+ assert.deepEqual(json(live.final),json(copy.final),'agreed finish replays identically from a save');
+ assert.equal(live.final.finishAgreement.planned,'slow_count');
+ assert.equal(live.final.finishAgreement.actual,live.final.route||null);
+ if(live.final.outcome==='booked'){
+  assert.equal(live.final.winnerSide,'f');
+  assert.equal(live.final.route,'slow_count','available agreed route drives actual finish');
+  assert.equal(live.final.finishAgreement.delivered,true);
+ }
+ const out=G.atomicSettlement(()=>B.settle(s,c.id));
+ assert.deepEqual(json(out.result.finishAgreement),json(live.final.finishAgreement),'finish evidence retained in career result');
+ console.log('PASS agreed tag finishing method: result-compatible choices, saved route, actual delivery and career report');
+}
