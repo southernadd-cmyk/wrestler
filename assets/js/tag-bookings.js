@@ -95,6 +95,7 @@
   if(!p||p.blacklist>0||G.eligible&&!G.eligible(p)||!ready(s,own,when,taken))return null;
   const rows=C.rank(s,pid),row=rows.find(r=>r.id===own.id);if(!row)return null;
   let rival=forced?rows.find(r=>r.id===forced):null;
+  if(forced&&!rival)return null;
   if(!rival){
    // Teams near yours on the ladder, leaving out your last two opponents when there is
    // anyone else: rematches come through a team feud, not the ordinary offers.
@@ -128,6 +129,41 @@
   for(const delay of [1,2,3]){
    const offer=makeOffer(s,state(s),own,c.pid,delay,G.rand,{rival:c.b,tag:'Rematch',boost:1.15});
    if(offer){offer.afterMatch=c.id;s.offers.push(offer);return 'The promoter has sent a rematch offer for '+c.aName+' and '+c.bName+'.';}
+  }
+  return 'The promoter could not find a date for all four wrestlers.';
+ }
+ // Public challenges use the same ladder, date and promoter rules as ordinary offers.
+ function challengeTargets(s,c){
+  const own=team(s,c.a),rows=C.rank(s,c.pid),row=rows.find(r=>r.id===c.a),held=C.title(s,c.pid);
+  if(!own||own.status!=='active'||!row)return [];
+  const eligible=r=>r&&!r.owned&&r.id!==c.a&&team(s,r.id)?.status==='active';
+  const options=[];
+  const champion=rows.find(r=>r.id===held?.holder);
+  if(eligible(champion)&&row.position<=3&&own.record.matches>=3){
+   const name=team(s,champion.id).name;
+   options.push({id:'micTitle',target:champion.id,label:'Demand a title shot',hint:'Call out '+name+', the current champions.',speech:'We want '+name+' and we want those belts on the line.',report:'called out '+name+' for a tag title match',tag:'Title match',title:true,slot:'main'});
+  }
+  for(const r of rows.filter(r=>eligible(r)&&!r.champion&&r.id!==c.b&&Math.abs(r.position-row.position)<=2).slice(0,2)){
+   const name=team(s,r.id).name;
+   options.push({id:'micCall:'+r.id,target:r.id,label:'Call out '+name,hint:'Challenge a nearby team on the ladder.',speech:'Next time, we want '+name+' across that ring.',report:'challenged '+name+' to a tag match',tag:'Call-out'});
+  }
+  const better=D.SLOT_ORDER[D.SLOT_ORDER.indexOf(row.slot)+1];
+  const result=s.tagCircuit?.results?.find(r=>r.id===c.id);
+  if(better&&eligible(rows.find(r=>r.id===c.b))&&Number(result?.stars)>=3)
+   options.push({id:'micSlot',target:c.b,label:'Ask for a better card slot',hint:'Ask the promoter for a higher billing next time.',speech:'We have earned a better spot on this card. Give us a chance to prove it.',report:'asked for a higher card slot against '+c.bName,tag:'Call-out',slot:better});
+  return options;
+ }
+ function challengeRequest(s,c,id){
+  const q=challengeTargets(s,c).find(q=>q.id===id);
+  if(!q)return 'That challenge is no longer available.';
+  const same=o=>o.a===c.a&&o.b===q.target&&o.pid===c.pid;
+  if((s.tagBookings?.fixtures||[]).some(o=>same(o)&&o.status==='signed'&&o.week>c.week)||offers(s,c.a).some(same))
+   return 'There is already a match or offer for these teams.';
+  if(s.offers.filter(isTagOffer).length>=MAX_OFFERS)return 'The promoter has no date to offer.';
+  const own=team(s,c.a);
+  for(const delay of [1,2,3]){
+   const offer=makeOffer(s,state(s),own,c.pid,delay,G.rand,{rival:q.target,slot:q.slot,tag:q.tag,title:!!q.title,boost:q.title?1.5:1.15});
+   if(offer){offer.afterMatch=c.id;offer.afterChallenge=id;s.offers.push(offer);return 'The promoter sent an offer for '+offer.aName+' and '+offer.bName+'.';}
   }
   return 'The promoter could not find a date for all four wrestlers.';
  }
@@ -450,5 +486,5 @@
   if(G.S&&!G.S.over){makeOffers(G.S,G.rand);G.save?.();}
   return x;
  };
- root.OfficeTagBookings={state,pending,reserved,offers,makeOffers,candidates,teamFee,isTagOffer,profile,planFor,plan,rematchRequest,promoState,promoDone,book,cancel,reconcile,start,settle,mutationError,results,played,week,resultOf};
+ root.OfficeTagBookings={state,pending,reserved,offers,makeOffers,candidates,teamFee,isTagOffer,profile,planFor,plan,rematchRequest,challengeTargets,challengeRequest,promoState,promoDone,book,cancel,reconcile,start,settle,mutationError,results,played,week,resultOf};
 })(typeof window!=='undefined'?window:globalThis);
