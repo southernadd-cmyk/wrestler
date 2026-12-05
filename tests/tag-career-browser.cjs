@@ -741,13 +741,26 @@ async function run(){
   await singles.locator('[data-report-tab="commentary"]').click();
   assert.ok(await singles.locator('#bv-panel-commentary .fulllog li').count()>0);
   await singles.locator('#continueAfter').click();
-  for(let i=0;i<12;i++){
-   if(await singles.locator('#careerAdvance').isVisible())break;
+  // After a choice, BETA-VISION plays the dialogue and the exit animations.
+  // Wait for either a new decision OR the completed show, not only a button
+  // that will never reappear after the last decision.
+  const afterDeadline=Date.now()+90000;
+  let singlesAfterDone=false,lastAfterState=null,lastChoiceKey=null;
+  while(Date.now()<afterDeadline){
+   if(await singles.locator('#betaError').isVisible())throw Error('Singles aftermath: '+await singles.locator('#betaErrorText').innerText());
+   const advance=singles.locator('#careerAdvance');
+   if(await advance.isVisible()&&await advance.isEnabled()){singlesAfterDone=true;break;}
+   const state=await page.frames().find(f=>f.url().includes('beta-vision-preview.html')).evaluate(()=>({broadcast:window.__tagAuditState,notice:document.getElementById('notice')?.textContent,choice:document.getElementById('afterOptions')?.textContent,action:document.getElementById('lineText')?.textContent}));
+   const currentAfter=await page.evaluate(()=>({stage:window.OfficeUI.night?.after?.stage,logLength:window.OfficeUI.night?.after?.log?.length}));
+   const key=JSON.stringify({state,currentAfter});
+   if(key!==lastAfterState){console.log('SINGLES AFTER '+key);lastAfterState=key;}
    const choice=singles.locator('#afterOptions button:visible').first();
-   await choice.click();
-   await page.waitForTimeout(350);
+   const choiceKey=JSON.stringify(currentAfter);
+   if(choiceKey!==lastChoiceKey&&await choice.isVisible()&&await choice.isEnabled()){await choice.click();lastChoiceKey=choiceKey;}
+   await page.waitForTimeout(250);
   }
-  await singles.locator('#careerAdvance').click({timeout:90000});
+  assert.ok(singlesAfterDone,'Singles after-bell did not complete: '+lastAfterState);
+  await singles.locator('#careerAdvance').click();
   await page.locator('#officeBetaFrame').waitFor({state:'detached'});
   const mixed=await page.evaluate(({single,first,second})=>{
    const G=window.OfficeGame,s=G.S;return {singles:s.history.filter(h=>h.cid===single),tags:[first,second].map(cid=>s.history.filter(h=>h.cid===cid).length),active:s.tagBookings.active,week:G.abs(),tagResults:s.tagCircuit.results.filter(x=>x.player&&x.id===single).length};
