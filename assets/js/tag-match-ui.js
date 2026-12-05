@@ -269,9 +269,9 @@
   for(const b of document.querySelectorAll('[data-tt-plan]'))b.onclick=()=>b.dataset.ttPlan==='insist'?agree(true):renderPlan(id,read(),[]);
  }
  // The same decision desk as singles, with four wrestlers rather than two.
- function promoShell(c,title,body,footer=''){
+ function promoShell(c,title,body,footer='',live=false){
   const P=root.OfficeUI.promoPresentation,p=G.P(c.pid);
-  nightPage('<div class="strip"><b>'+esc(p?.name||'')+' · Microphone time</b><span>'+esc(c.aName)+' v '+esc(c.bName)+'</span>'+matchCount(c.id)+'</div><div class="stage screen s-back s-promo broadcast-redesign">'+P.win(esc(title),body,{h:'h3',body:'tight'})+'</div><div class="tv-foot">'+footer+'</div>','tag-promo-tv');
+  nightPage('<div class="strip"><b>'+esc(p?.name||'')+' · Microphone time</b><span>'+esc(c.aName)+' v '+esc(c.bName)+'</span>'+matchCount(c.id)+'</div><div class="stage screen s-back s-promo '+(live?'broadcast-redesign tag-promo-live':'tag-promo-picker')+'">'+P.win(esc(title),body,{h:'h3',body:'tight'})+'</div><div class="tv-foot">'+footer+'</div>','tag-promo-tv');
  }
  function promoCast(c,st=null){
   const TP=root.OfficeTagPromo,sp=TP.speakers(c),person=id=>G.W(id)||G.F(id)||C.worker(G.S,id);
@@ -318,7 +318,7 @@
    (duel?P.deskTable(v.options,'tt-say',cast.w,cast.f,p,false,'mic'):P.pickCards(v.options,'tt-say'));
   promoShell(c,title,promoMatchup(c,cast,'<b class="fin">'+esc(title)+'</b><span>'+esc(v.meterLabel||'The room')+': '+esc(v.meterWord||'')+'</span>')+scoreboard+
    '<div class="promo-conversation">'+P.deskTranscript(entries,'tagPromoTalk',cast.w,cast.f)+'<section class="promo-context paper" aria-label="Promo context" tabindex="0"><h3 class="desk-context-title">Promo context</h3>'+context+'</section></div><div class="decide2">'+choices+'</div>',
-   '<span class="dim">'+(done?'It is said.':'Once it is out of your mouth, it stays said.')+'</span>'+(done?'<button class="btn go" id="tt-promo-done">To the ring</button>':'<button class="btn" id="tt-promo-skip">Skip the promo</button>'));
+   '<span class="dim">'+(done?'It is said.':'Once it is out of your mouth, it stays said.')+'</span>'+(done?'<button class="btn go" id="tt-promo-done">To the ring</button>':'<button class="btn" id="tt-promo-skip">Skip the promo</button>'),true);
   for(const b of document.querySelectorAll('[data-tt-say]'))b.onclick=()=>{TP.choose(st,b.dataset.ttSay);B.promoState(G.S,id,st);renderPromo(id);};
   if($('tt-promo-done'))$('tt-promo-done').onclick=()=>{B.promoDone(G.S,id,TP.result(st));mount(id);};
   if($('tt-promo-skip'))$('tt-promo-skip').onclick=()=>{B.promoDone(G.S,id,null);mount(id);};
