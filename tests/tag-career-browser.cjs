@@ -13,6 +13,12 @@ async function advanceTo(page,week){
   G.save();window.OfficeUI.go('tagteams');
  },week);
 }
+const responsiveSizes=[{width:320,height:568},{width:390,height:844},{width:768,height:1024},{width:820,height:1180},{width:1024,height:768}];
+async function reachable(locator,size,label){
+ await locator.scrollIntoViewIfNeeded();
+ const b=await locator.boundingBox();
+ assert.ok(b&&b.width>0&&b.height>0&&b.x>=-1&&b.x+b.width<=size.width+1&&b.y>=-1&&b.y+b.height<=size.height+1,label+' '+size.width+'x'+size.height+' '+JSON.stringify(b));
+}
 async function signLayout(page,layout=null){
  await page.locator('#tt-plan').waitFor();
  if(layout)await page.locator('input[name="layout"][value="'+layout+'"]').check();
@@ -167,14 +173,20 @@ async function run(){
   },c.id);
   await page.locator('[data-go="tagmatch"][data-id="'+c.id+'"]').first().click();
   assert.ok(await page.locator('.tag-plan-facts').getByText('Partnership',{exact:true}).isVisible());
+  for(const size of responsiveSizes){
+   await page.setViewportSize(size);
+   await reachable(page.locator('.tag-planning-desk .desk-rail button').last(),size,'planning rail');
+   await reachable(page.locator('.tag-plan-actions button').filter({hasText:/^Next:/}),size,'planning progression');
+  }
+  await page.setViewportSize({width:1440,height:900});
   await signLayout(page,'comeback');
   assert.equal(await page.evaluate(id=>window.OfficeGame.S.tagBookings.fixtures.find(c=>c.id===id).plan.layout,c.id),'comeback','signed tag-specific layout');
   const menu=page.locator('#tv.tag-promo-tv .desk-table');
   await menu.waitFor();
   assert.ok(await menu.locator('button[data-segment-tag]').count()>=9,'all available tag formats use the shared singles decision table');
   assert.equal(await page.locator('.tag-promo-matchup .tag-promo-person').count(),4,'all four wrestlers shown');
-  for(const width of [390,1440]){
-   await page.setViewportSize({width,height:width===390?844:900});
+  for(const size of [...responsiveSizes,{width:1440,height:900}]){
+   const {width}=size;await page.setViewportSize(size);
    const last=menu.locator('button[data-segment-tag]').last();
    await last.scrollIntoViewIfNeeded();
    const bounds=await last.boundingBox();
@@ -186,6 +198,11 @@ async function run(){
   await page.locator('#tv.tag-promo-tv .crowd-broadcast').waitFor();
   await page.locator('#tv.tag-promo-tv .desk-table [data-tt-say]').first().waitFor();
   console.log('PASS tag promo desk: shared singles format table, four-person header, mobile reachability, transcript, crowd and response table');
+  for(const size of responsiveSizes){
+   await page.setViewportSize(size);
+   await reachable(page.locator('[data-tt-say]').last(),size,'promo answer');
+  }
+  await page.setViewportSize({width:1440,height:900});
   await finishPromo(page);
   // Search deterministic starting seeds using the actual booked-match engine.
   // Retain its *untouched* starting checkpoint, not the simulated outcome.
@@ -284,6 +301,17 @@ async function run(){
   await page.waitForFunction(()=>window.OfficeGame.S.tagBookings.active?.engine.M.t>0);
   await beta.locator('#pause').click();
   await beta.getByRole('button',{name:'Resume',exact:true}).waitFor();
+  for(const size of responsiveSizes){
+   await page.setViewportSize(size);
+   await reachable(beta.locator('#pause'),size,'live pause');
+   await reachable(beta.locator('#callDock .tag-auto'),size,'auto-tag toggle');
+   if(size.width<900)await beta.locator('#mobileControls').click();
+   await reachable(beta.locator('#layoutTrack .ps-beat').first(),size,'tag layout progress');
+   if(size.width<900)await beta.locator('#mobileNarration').click();
+   await reachable(beta.locator('#lNow'),size,'live commentary');
+  }
+  await page.setViewportSize({width:1440,height:900});
+  console.log('PASS responsive paused tag broadcast at five phone/tablet sizes');
   // Mulberry's live state is signed, while restoring a seed normalises it to unsigned.
   // Compare the same 32 bits, not their signed decimal representation.
   const checkpoint=()=>page.evaluate(()=>{
@@ -335,6 +363,16 @@ async function run(){
   assert.equal(await beta.locator('#bv-panel-commentary .fulllog li').count(),shellReport.fin.log.length);
   assert.deepEqual(shellReport.fin.log.map(l=>l.text),shellReport.receipt.final.log.map(l=>l.text),'report uses actual retained tag tape');
   await beta.locator('[data-report-tab="overview"]').click();
+  for(const size of responsiveSizes){
+   await page.setViewportSize(size);
+   await reachable(beta.locator('#continueAfter'),size,'full-time advance');
+   await reachable(beta.locator('[data-report-tab="performance"]'),size,'performance tab');
+   await beta.locator('[data-report-tab="performance"]').click();
+   await reachable(beta.locator('[data-tag-stat="tags-w"]'),size,'tag performance metric');
+   await beta.locator('[data-report-tab="overview"]').click();
+   await reachable(conditionRows.last(),size,'fourth wrestler condition');
+  }
+  await page.setViewportSize({width:1440,height:900});
   console.log('PASS full-time tag report: four individual conditions, team performance and retained commentary');
   await beta.locator('#continueAfter').click();
   const result=await page.evaluate(id=>window.OfficeGame.S.tagCircuit.results.find(r=>r.id===id),c.id);
@@ -377,8 +415,10 @@ async function run(){
    assert.equal(await resumed.locator('#tv.tag-after-tv [data-after-worker]').count(),4,'resumed after-bell shows all four wrestlers');
    assert.ok(await resumed.locator('#tagAfterTalk .bub').count()>0,'shared singles scene used');
    const lastChoice=resumed.locator('[data-tt-after]').last();
-   await lastChoice.scrollIntoViewIfNeeded();const bounds=await lastChoice.boundingBox();
-   assert.ok(bounds&&bounds.x>=-1&&bounds.x+bounds.width<=391,'last after-bell choice reachable on phone');
+   for(const size of responsiveSizes){
+    await resumed.setViewportSize(size);
+    await reachable(lastChoice,size,'resumed after-bell choice');
+   }
   }finally{await resumedContext.close();}
 
   assert.equal(result.winner,c.a);assert.equal(result.finish,'pinfall');assert.equal(result.scorer,expected.scorer);
