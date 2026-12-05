@@ -5404,6 +5404,7 @@ function presentationFrame(x,y,pose,face,step=0,z=0,gait=null,stature){
   case 'chairBound':r.angles[0]=-12;arm(1,-22,35);arm(3,22,-35);r.angles[5]=-65;r.angles[6]=80;r.angles[7]=65;r.angles[8]=-80;break;
   case 'skipBounce':{const t=Math.sin(gesture*Math.PI*22);arm(1,-55,20);arm(3,55,-20);r.angles[5]=-12;r.angles[7]=12;r.angles[6]=16+Math.abs(t)*25;r.angles[8]=-16-Math.abs(t)*25;r.z+=Math.abs(t)*7;break;}
   case 'scoreBridge':r.rot=90*face;r.angles[0]=-35;arm(1,-150,-20);arm(3,150,20);r.angles[5]=-70;r.angles[6]=115;r.angles[7]=-70;r.angles[8]=115;break;
+  case 'tagLunge':r.angles[0]=30;arm(3,102,-8);arm(1,-54,-35);r.angles[5]=48;r.angles[6]=-42;r.angles[7]=-47;r.angles[8]=25;break;
   case 'offer':arm(3,87,0);arm(1,-12,-8);break;
   case 'raisehand':arm(3,156,-6);break;
   case 'clap':arm(1,48+wave*13,35);arm(3,105-wave*13,-34);break;
