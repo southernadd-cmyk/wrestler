@@ -224,6 +224,40 @@ function run(r,T,resume=false){
  T.M.t=T.M.len-70;assert.equal(E.layoutIntent(T),null);
  console.log('PASS six tag layouts, seeded replay, phase advice and booked outcome');
 }
+// TP5: an isolated wrestler and the actual legal partner must earn the
+// comeback. A scheduled singles arc and an ordinary tag are not evidence.
+{
+ const r=boot(),E=r.OfficeTagMatch,T=E.create(fixture(r,3));
+ const [a,b]=T.sides.w.members,[x,y]=T.sides.f.members;
+ assert.equal(E.performance(T).score,0);
+ T.M.graph.history=['control','hope','comeback'];
+ assert.equal(r.OfficeMatch._starParts(T.M).some(p=>p[0].startsWith('tag-')),false);
+ const before={w:a,f:x},after={w:b,f:x};
+ T.events=[
+  {seq:1,id:'tag_isolation',side:'w',worker:a,t:80},
+  {seq:2,id:'tag_hope',side:'w',worker:a,partner:b,t:100},
+  {seq:3,id:'tag_contact',side:'w',from:a,to:b,before,after,refereeSaw:true,hot:true,escapedIsolation:{seconds:50},t:104},
+  {seq:4,id:'tag_comeback_start',side:'w',worker:b,against:x,started:104,until:149,t:104},
+  {seq:5,id:'clothesline',graph:true,participants:after,preControl:'w',control:'w',t:115},
+  {seq:6,id:'tag_comeback_hit',side:'w',worker:b,sourceSeq:5,move:'clothesline',t:115},
+  {seq:7,id:'snap_suplex',graph:true,participants:after,preControl:'w',control:'w',t:125,grappleResolution:'blocked'},
+  {seq:8,id:'tag_comeback_hit',side:'w',worker:b,sourceSeq:7,move:'snap_suplex',t:125}
+ ];
+ assert.equal(E.performance(T).sides.w.hotTags,1);
+ assert.equal(E.performance(T).sides.w.payoffs,0,'blocked move is not payoff');
+ T.events[6].grappleResolution='landed';
+ assert.equal(E.performance(T).sides.w.payoffs,1);
+ assert.equal(E.performance(T).score,.08);
+ T.events[6].participants={w:a,f:x};
+ assert.equal(E.performance(T).sides.w.payoffs,0,'wrong performer does not count');
+ T.events[6].participants=after;
+ T.events.push({seq:9,id:'partner_save',side:'f',saver:y,defender:x,attacker:b,participants:after,t:130});
+ assert.equal(E.performance(T).score,.10);
+ const report=E.performance(T),state=JSON.stringify(T);
+ assert.deepEqual(json(E.performance(T)),json(report));
+ assert.equal(JSON.stringify(T),state,'report is read-only');
+ console.log('PASS witnessed tag construction, wrong performer and blocked action exclusion, bounded receipt credit');
+}
 let isolated=0,cutoffs=0,hotTags=0,rallies=0,rallyHits=0;
 for(const seed of [3,11,36,901,7712,9301]){
  const r=boot(),a=run(r,r.OfficeTagMatch.create(fixture(r,seed))),b=run(r,r.OfficeTagMatch.create(fixture(r,seed)),true);
@@ -252,6 +286,11 @@ for(const seed of [3,11,36,901,7712,9301]){
   assert.ok(p.stamina>=0&&p.stamina<=100);assert.ok(p.activeSeconds>0,'both partners work: '+JSON.stringify({seed,worker:p.worker.id,side:p.side,condition:a.final.condition,requests:a.requests,finish:a.final.finish,tagEvents:a.events.filter(e=>['tag_approach','tag_contact','tag_cutoff','tag_escape_opening','tag_denied','tag_isolation','tag_isolation_break','tag_refused','tag_comeback_start','tag_comeback_end'].includes(e.id)).map(({id,t,side,from,to,worker,reason,hits,pressure})=>({id,t,side,from,to,worker,reason,hits,pressure})),lastGraph:a.events.filter(e=>e.graph).slice(-12).map(({id,t,preControl,control,position,down})=>({id,t,preControl,control,position,down}))}));
  }
  assert.ok(Object.values(a.final.legalAtBell).includes(a.final.scorer),'only a legal wrestler can score');
+ assert.equal(a.final.stars,a.M.final.stars);
+ assert.deepEqual(json(a.final.starParts),json(a.M.final.starParts));
+ assert.deepEqual(json(a.final.performance.parts),json(a.final.starParts.filter(p=>p[0].startsWith('tag-'))));
+ assert.ok(a.final.performance.score<=.36&&a.final.performance.score>=-.08);
+ for(const side of ['w','f'])assert.equal(a.final.performance.sides[side].tags,a.events.filter(e=>e.id==='tag_contact'&&e.side===side).length);
 }
 assert.ok(isolated>0,'real match action generates isolation without a prepared state');
 console.log('PASS six full bouts: seeded save/resume, legal action provenance, four condition histories and legal finishes; '+isolated+' isolation sequences, '+cutoffs+' cutoffs, '+hotTags+' hot tags, '+rallies+' comebacks, '+rallyHits+' witnessed comeback hits');
@@ -281,6 +320,8 @@ console.log('PASS six full bouts: seeded save/resume, legal action provenance, f
  run(r,live);
  const cash=G.S.cash,stats=Object.fromEntries(c.participants.map(id=>[id,r.OfficeTagCircuit.worker(G.S,id).matches||0]));
  const out=G.atomicSettlement(()=>B.settle(G.S,c.id));assert.equal(G.S.cash,cash+out.result.purse);
+ assert.deepEqual(json(out.result.performance),json(live.final.performance));assert.equal(out.result.stars,live.final.stars);
+ assert.deepEqual(json(B.results(G.S)[0].performance),json(live.final.performance));
  for(const id of c.participants){assert.equal(r.OfficeTagCircuit.worker(G.S,id).matches,stats[id]+1);assert.ok(out.result.condition[id]);}
  assert.equal(G.trainingWeekPlan(G.W('kit')).worked,true);assert.equal(G.trainingWeekPlan(G.W('sol')).worked,true);
  assert.equal(B.results(G.S).length,1);assert.equal(B.played(G.S),1);assert.equal(G.S.seasonResults.filter(h=>h.format==='tag').length,1,'one team performance in the season rating ledger');
