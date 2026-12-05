@@ -62,7 +62,7 @@
 .tag-planning-desk .tt-objections h3{margin:0}
 .tag-plan-actions{display:flex;flex-wrap:wrap;gap:5px;padding:7px 8px;border-top:1px solid var(--ink);background:var(--stone);margin-top:auto}
 .tag-plan-actions .go{margin-left:auto}
-@media(max-width:760px){
+@media(max-width:899px){
  .tag-planning-desk .match-desk{grid-template-columns:minmax(0,1fr)}
  .tag-planning-desk .desk-rail button{font-size:12px;padding:5px 2px;overflow-wrap:anywhere}
  .tag-planning-desk .sheet-mobile{display:block;padding:6px 8px}
@@ -161,7 +161,7 @@
 #tv.tag-promo-tv .desk-table .row-pick{white-space:normal}
 #tv.tag-promo-tv .decide2{padding-bottom:10px}
 #tv.tag-promo-tv .tv-foot{position:relative}
-@media(max-width:760px){
+@media(max-width:899px){
  #tv.tag-promo-tv .tag-promo-matchup{grid-template-columns:repeat(2,minmax(0,1fr));padding:5px}
  #tv.tag-promo-tv .tag-promo-matchup .mid{grid-column:1/-1;grid-row:1}
  #tv.tag-promo-tv .tag-promo-people{grid-template-columns:minmax(0,1fr)}
@@ -253,4 +253,19 @@
 @media(max-width:720px){
  .tt-offer-availability{grid-template-columns:minmax(0,1fr)}
  .tag-plan-facts{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+
+/* Narrow phones and portrait tablets: avoid squeezing the singles-style desk
+   into a two-column desktop layout before there is space for both panels. */
+.tag-planning-desk .desk-rail button{overflow-wrap:anywhere}
+.tag-plan-matchup section>b{overflow-wrap:anywhere}
+.tag-fallback-desk .now{overflow-y:auto;align-items:flex-start;overscroll-behavior:contain}
+#tag-result .tag-called-report{max-width:100%;overflow-x:auto}
+#tag-result .tag-called-report .grid th,#tag-result .tag-called-report .grid td{white-space:normal;overflow-wrap:anywhere}
+@media(max-width:360px){
+ .tag-planning-desk .desk-rail{grid-template-columns:repeat(3,minmax(0,1fr))}
+ .tag-planning-desk .desk-rail button{min-height:36px}
+ .tag-planning-desk .tag-plan-actions .btn{white-space:normal;max-width:100%}
+ #tv.tag-promo-tv .tag-promo-person{align-items:flex-start}
+ #tv.tag-promo-tv .tag-promo-person small{overflow-wrap:anywhere}
 }
