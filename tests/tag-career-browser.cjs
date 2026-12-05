@@ -225,7 +225,6 @@ async function run(){
    });
    const fallback=await fallbackContext.newPage();await fallback.goto(URL,{waitUntil:'domcontentloaded'});
    await fallback.locator('[data-title="load"]').click();await fallback.locator('#app').waitFor({state:'visible'});
-   await fallback.evaluate(id=>window.OfficeUI.go('tagmatch',id),c.id);
    const desk=fallback.locator('#tag-fallback');
    await desk.waitFor({state:'visible'});
    assert.ok(await desk.getByRole('heading',{name:'Live commentary',exact:true}).isVisible());
@@ -267,6 +266,29 @@ async function run(){
   assert.equal(await controls.locator('label.tag-auto').count(),1);
   const bounds=await controls.locator('button.call, label.tag-auto').evaluateAll(es=>es.map(e=>({top:e.getBoundingClientRect().top,bottom:e.getBoundingClientRect().bottom})));
   assert.ok(Math.max(...bounds.map(b=>b.top))<Math.min(...bounds.map(b=>b.bottom)),'all desktop tag controls share one row');
+  // Use a real live checkpoint, reload the outer page and press Continue as a player.
+  if(await ring.locator('#betaAudioSilent').isVisible())await ring.locator('#betaAudioSilent').click();
+  await ring.locator('#betaSkipEntrance').waitFor({state:'visible'});
+  await ring.locator('#betaSkipEntrance').click();
+  await beta.locator('[data-speed="4"]').click();
+  await page.waitForFunction(()=>window.OfficeGame.S.tagBookings.active?.engine.M.t>0);
+  await beta.locator('#pause').click();
+  await beta.getByRole('button',{name:'Resume',exact:true}).waitFor();
+  const checkpoint=()=>page.evaluate(()=>{
+   const s=window.OfficeGame.S,a=s.tagBookings.active,T=a.engine;
+   return {cid:a.cid,clock:T.M.t,legal:T.legal,log:T.log.length,events:T.events.length,rng:T.M.r.getState(),calls:T.M.calls,auto:T.auto,requests:T.requests,decision:T.M.decision?.id||null,cash:s.cash,history:s.history.length};
+  });
+  const saved=await checkpoint();
+  assert.ok(saved.clock>0,'a live match checkpoint was saved');
+  await page.reload({waitUntil:'domcontentloaded'});
+  await page.locator('[data-title="load"]').click();
+  await page.locator('.tag-beta-frame').waitFor({state:'visible'});
+  await beta.locator('#layoutTrack .ps-beat').first().waitFor({state:'visible'});
+  if(await ring.locator('#betaAudioSilent').isVisible())await ring.locator('#betaAudioSilent').click();
+  await beta.getByRole('button',{name:'Resume',exact:true}).waitFor();
+  assert.deepEqual(await checkpoint(),saved,'Continue restored the identical live tag checkpoint without advancing or settling');
+  assert.equal(await beta.locator('#clock').innerText(),await page.evaluate(t=>window.OfficeMatch.fmt(t),saved.clock));
+  console.log('PASS reload and Continue: actual live tag checkpoint, clock, legal workers, RNG, commentary, calls and money retained; paused on return');
   let settled=false,last=null;
   const deadline=Date.now()+120000;
   while(Date.now()<deadline){
