@@ -27,6 +27,61 @@ function sampleWalkPath(a,k){
 }
 function gaitPhase(a){return ((a.gaitOffset||0)+(a.travel||0)/gaitStride(a.pose,a.look?.motion))*Math.PI*2;}
 window.OfficeRingLabLocomotion={sharpTurns,sampleWalkPath,gaitPhase};
+// Authored three-person choreography, in ring-space offsets. Each beat is
+// [time, outgoing partner, incoming partner, opponent]; each actor is
+// [x,y,height,pose,face]. Mirror the scene for the other corner.
+const tagTandemTracks={
+ 'a perfectly timed double suplex':[
+  [0,[-55,-12,0,'guard',1],[-55,18,0,'guard',1],[0,0,0,'guard',-1]],
+  [.24,[-22,-17,0,'headlock',1],[-22,17,0,'headlock',1],[0,0,0,'crouch',-1]],
+  [.53,[-22,-17,0,'lift',1],[-22,17,0,'lift',1],[0,0,27,'inverted',-1]],
+  [.79,[-54,-17,0,'bridge',1],[-54,17,0,'bridge',1],[-65,0,0,'flat',-1]],
+  [1,[-75,-30,0,'kneel',1],[-20,15,0,'guard',-1],[-65,0,0,'flat',-1]]],
+ 'a double hip toss that lands in unison':[
+  [0,[-55,-15,0,'guard',1],[55,15,0,'guard',-1],[0,0,0,'guard',-1]],
+  [.25,[-25,-15,0,'wrist',1],[25,15,0,'wrist',-1],[0,0,0,'grab',-1]],
+  [.50,[-23,-24,0,'crouch',1],[23,12,0,'crouch',-1],[0,23,15,'tuck',-1]],
+  [.76,[-32,-22,0,'grab',1],[32,12,0,'grab',-1],[0,65,0,'flat',-1]],
+  [1,[-48,-22,0,'guard',1],[34,15,0,'guard',-1],[0,65,0,'flat',-1]]],
+ 'a double clothesline that turns the opponent inside out':[
+  [0,[-90,-17,0,'run',1],[-90,17,0,'run',1],[0,0,0,'guard',-1]],
+  [.42,[-44,-17,0,'run',1],[-44,17,0,'run',1],[0,0,0,'guard',-1]],
+  [.58,[-12,-17,0,'lariatArm',1],[-12,17,0,'lariatArm',1],[9,0,9,'fall',-1]],
+  [.82,[21,-25,0,'run',1],[21,25,0,'run',1],[68,0,0,'flat',-1]],
+  [1,[15,-38,0,'guard',1],[22,20,0,'guard',1],[68,0,0,'flat',-1]]],
+ 'stereo forearms that drop the opponent in the corner':[
+  [0,[-62,-22,0,'guard',1],[-62,22,0,'guard',1],[0,0,0,'guard',-1]],
+  [.24,[-33,-19,0,'elbow',1],[-33,19,0,'guard',1],[0,0,0,'sell',-1]],
+  [.47,[-42,-19,0,'guard',1],[-27,19,0,'elbow',1],[8,0,0,'sell',-1]],
+  [.68,[-24,-19,0,'elbow',1],[-24,19,0,'elbow',1],[17,0,0,'kneel',-1]],
+  [1,[-45,-25,0,'guard',1],[-20,26,0,'guard',1],[20,0,0,'flat',-1]]],
+ 'a double dropkick':[
+  [0,[-95,-20,0,'guard',1],[-95,20,0,'guard',1],[0,0,0,'guard',-1]],
+  [.30,[-55,-20,0,'run',1],[-55,20,0,'run',1],[0,0,0,'guard',-1]],
+  [.52,[-22,-20,15,'doublekick',1],[-22,20,15,'doublekick',1],[6,0,0,'fall',-1]],
+  [.78,[-24,-28,0,'sideDown',1],[-24,28,0,'sideDown',1],[52,0,0,'flat',-1]],
+  [1,[-40,-32,0,'kneel',1],[-15,30,0,'kneel',1],[52,0,0,'flat',-1]]],
+ 'a springboard-assisted cutter':[
+  [0,[-42,0,0,'guard',1],[65,-70,0,'run',-1],[0,0,0,'guard',-1]],
+  [.24,[-20,0,0,'grab',1],[65,-70,15,'ropeCrouch',-1],[0,0,0,'crouch',-1]],
+  [.52,[-20,0,0,'grab',1],[15,-20,18,'headlock',-1],[0,0,0,'sell',-1]],
+  [.78,[-40,10,0,'guard',1],[-12,-20,0,'sideDown',-1],[8,0,0,'prone',-1]],
+  [1,[-50,20,0,'guard',1],[-30,-18,0,'kneel',1],[8,0,0,'prone',-1]]],
+ 'a double shoulder block':[
+  [0,[-90,-16,0,'run',1],[-90,16,0,'run',1],[0,0,0,'guard',-1]],
+  [.42,[-45,-16,0,'crouch',1],[-45,16,0,'crouch',1],[0,0,0,'guard',-1]],
+  [.60,[-17,-16,0,'headbutt',1],[-17,16,0,'headbutt',1],[10,0,0,'sell',-1]],
+  [.82,[-7,-23,0,'guard',1],[-7,23,0,'guard',1],[53,0,0,'flat',-1]],
+  [1,[-30,-30,0,'guard',1],[5,25,0,'guard',1],[53,0,0,'flat',-1]]],
+ 'a double-team neckbreaker':[
+  [0,[-50,-15,0,'guard',1],[45,15,0,'guard',-1],[0,0,0,'guard',-1]],
+  [.27,[-20,-12,0,'headlock',1],[21,15,0,'grab',-1],[0,0,0,'crouch',-1]],
+  [.51,[-18,-12,0,'headlock',1],[21,15,0,'headlock',-1],[0,0,8,'sell',-1]],
+  [.79,[-26,-20,0,'sideDown',1],[32,20,0,'sideDown',-1],[3,0,0,'flat',-1]],
+  [1,[-50,-24,0,'kneel',1],[45,24,0,'kneel',-1],[3,0,0,'flat',-1]]]
+};
+const tagTandemDuration=move=>/suplex|cutter|neckbreaker/.test(move)?1800:1400;
+window.OfficeTagTandem={tracks:tagTandemTracks,duration:tagTandemDuration};
 window.OfficeRingLabLive=function bootLive(rig,fail){
 const $=id=>document.getElementById(id),{wrestlerLook,managerLook,presentationStature,ringAge,applyPortraitCloth,cameraEnvelope,pinCameraStrength,namedFinishCue,broadcastBounds,broadcastFocus,broadcastPrediction,broadcastCamera,crowdFlashPoint,drawCrowdFlash,softenEnvironment,venueProfile,venueSeats,spectatorRandom,seating,crowdMood,crowdPose,crowdMix,crowdCue,venueArchitecture,shadeVenue,paintSpectator,environmentShape,environmentPaint}=window.OfficeRingLabShared;
 const motionQuery=window.matchMedia?.('(prefers-reduced-motion: reduce)'),reducedMotion=()=>!!motionQuery?.matches;
@@ -215,7 +270,7 @@ function resetWorld(){litEntrant=null;arenaLighting='normal';ringVisual={};stipV
 resetWorld();
 function move(side,x,y,pose='stand',duration=450,waypoints=[]){
  const a=world[side],now=paused?(rigPausedAt??performance.now()):performance.now();
- a.entranceTrack=null;a.entranceZ=0;
+ a.entranceTrack=null;a.entranceZ=0;a.tandemTrack=null;
  if(a.visible&&!a.handoff&&a.lastPose)a.handoff={r:a.lastPose,at:now};
  // Carry the phase of the last displayed gait across consecutive paths,
  // including a walk-to-run change. Standstill/gesture paths start fresh.
@@ -1311,7 +1366,7 @@ function enqueueTag(){
  if(approach)buffer.push({kind:'tagApproach',side:approach.side});
  if(contact)buffer.push({kind:'tagContact',side:contact.side,double:!!double});
  // A hot tag with the advantage: both partners hit the opponent before one leaves.
- if(double)buffer.push({kind:'tagRunIn',side:double.side,both:true},{kind:'tagHit',side:double.side,both:true,drop:true});
+ if(double)buffer.push({kind:'tagTandemSetup',side:double.side,move:double.move},{kind:'tagTandem',side:double.side,move:double.move});
  for(const e of f.events)if(e.graph&&!e.id.startsWith('outcome_'))buffer.push({kind:'event',e:{...e,visualCondition:condition,visualCrowd:M.crowd}});
  const returns=new Set();if(double)returns.add(double.side);
  for(const l of f.lines){
@@ -1485,6 +1540,43 @@ function tagCheap(side,seen=false){
  phase('Behind the referee');return 520;
 }
 // The referee sends the partner back to the apron.
+// Position all three performers before the authored impact track. Keeping
+// the staging inside the ropes also prevents run-ins from crossing the posts.
+function tandemScene(side,move){
+ const frames=tagTandemTracks[move];if(!frames)return null;
+ const sign=side==='w'?1:-1,p=tagAt(tagFoe(side)),cx=Math.max(ring.l+105,Math.min(ring.r-105,p.x)),cy=Math.max(ring.t+82,Math.min(ring.b-82,p.y));
+ const actors=[side+'Apron',side,otherSide(side)];
+ return actors.map((key,j)=>({key,keys:frames.map(([t,...poses])=>{
+  const [x,y,z,pose,face]=poses[j];return {t,x:cx+x*sign,y:cy+y*sign,z,pose,face:face*sign};
+ })}));
+}
+function tagTandemSetup(side,moveName){
+ releaseRig(tagClock());
+ const scene=tandemScene(side,moveName);if(!scene)return tagRunIn(side,true);
+ // Keep the exact scene origin for the second beat, even at high speed.
+ pendingTandem={side,moveName,scene};
+ for(const {key,keys} of scene){const p=keys[0];move(key,p.x,p.y,key===otherSide(side)?'guard':'run',850);}
+ phase('Double-team setup');return 950;
+}
+let pendingTandem=null;
+function tagTandem(side,moveName){
+ const scene=pendingTandem?.side===side&&pendingTandem.moveName===moveName?pendingTandem.scene:tandemScene(side,moveName);
+ pendingTandem=null;
+ if(!scene)return tagHit(side,{both:true,drop:true});
+ const now=tagClock(),ms=tagTandemDuration(moveName);
+ for(const {key,keys} of scene){
+  const a=world[key],first=keys[0],last=keys.at(-1);
+  Object.assign(a,{tandemTrack:keys,start:now,duration:ms/Number($('speed').value),x:first.x,y:first.y,fromX:last.x,fromY:last.y,tx:last.x,ty:last.y,pose:'guard',path:null,walk:false,handoff:null,entranceTrack:null,entranceZ:0});
+ }
+ phase(moveName.replace(/^a /,''));
+ return ms;
+}
+function tandemFrame(a,now){
+ const keys=a.tandemTrack,p=Math.max(0,Math.min(1,(now-a.start)/a.duration));
+ let i=0;while(i<keys.length-2&&p>=keys[i+1].t)i++;
+ const u=keys[i],v=keys[i+1],t=Math.max(0,Math.min(1,(p-u.t)/(v.t-u.t))),e=t*t*(3-2*t);
+ return {u,v,t,e,x:u.x+(v.x-u.x)*e,y:u.y+(v.y-u.y)*e,z:u.z+(v.z-u.z)*e};
+}
 function tagApronReturn(side){
  const a=world[side+'Apron'],k=TAG_CORNER[side];if(!a)return 200;
  move(a.side,...k.apron,'stand',1000,[k.corner]);return 700;
@@ -1707,6 +1799,8 @@ function process(){
  case 'tagApproach':return tagApproach(frame.side);
  case 'tagContact':return tagContact(frame.side,frame.double);
  case 'tagRunIn':return tagRunIn(frame.side,frame.both);
+ case 'tagTandemSetup':return tagTandemSetup(frame.side,frame.move);
+ case 'tagTandem':return tagTandem(frame.side,frame.move);
  case 'tagHit':return tagHit(frame.side,frame);
  case 'tagCheap':return tagCheap(frame.side,frame.seen);
  case 'tagApronReturn':return tagApronReturn(frame.side);
@@ -2025,6 +2119,12 @@ function presentationActorView(a,s,walking){
  return rig.actionHeadView(s,target,previous);
 }
 function presentationPose(a,now){
+ if(a.tandemTrack){
+  const {u,v,t,x,y,z}=tandemFrame(a,now),[px,py]=point(x,y),size=presentationStature(a);
+  const from=rig.presentationFrame(px,py,'tag:'+u.pose,u.face,0,z,null,size),to=rig.presentationFrame(px,py,'tag:'+v.pose,v.face,0,z,null,size);
+  const sk=rig.bridgePose(from.r,to.r,t);a.lastPose=sk.r;
+  a.actorView=presentationActorView(a,sk,false);sk.r={...sk.r,actorView:a.actorView};return sk;
+ }
  const [x,y]=point(a.x,a.y),k=Math.max(0,Math.min(1,(now-a.start)/a.duration)),other=world[(a.teamSide||a.side)==='w'?'f':'w'];
  const transportPose=/Ride$|^transportPush$|^climb|^rope|^abseil|^wall|^ladderClimb$|^entranceRoll$/.test(a.pose),walking=a.walk&&k<1&&(gaitPose(a.pose)||a.pose==='transportPush'),face=mode==='after'&&a.afterFace!=null?a.afterFace:(walking||transportPose)?a.face:a.incidentFace!=null?a.incidentFace:a.teamSide?(a.teamSide==='w'?1:-1):other.x>=a.x?1:-1;
  const total=a.screenDistance||0,travel=a.travel||0,phase=gaitPhase(a);
@@ -2785,6 +2885,7 @@ function actor(a,now,frame){
 }
 function updateActor(a,now){
  if(!a.visible)return;
+ if(a.tandemTrack){const p=tandemFrame(a,now);a.x=p.x;a.y=p.y;return;}
  if(a.entranceTrack){scriptedEntranceFrame(a,now);return;}
  const k=Math.min(1,Math.max(0,(now-a.start)/a.duration)),e=k*k*(3-2*k);
  if(a.path&&a.distance>0){
