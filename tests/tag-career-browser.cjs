@@ -274,9 +274,11 @@ async function run(){
   await page.waitForFunction(()=>window.OfficeGame.S.tagBookings.active?.engine.M.t>0);
   await beta.locator('#pause').click();
   await beta.getByRole('button',{name:'Resume',exact:true}).waitFor();
+  // Mulberry's live state is signed, while restoring a seed normalises it to unsigned.
+  // Compare the same 32 bits, not their signed decimal representation.
   const checkpoint=()=>page.evaluate(()=>{
    const s=window.OfficeGame.S,a=s.tagBookings.active,T=a.engine;
-   return {cid:a.cid,clock:T.M.t,legal:T.legal,log:T.log.length,events:T.events.length,rng:T.M.r.getState(),calls:T.M.calls,auto:T.auto,requests:T.requests,decision:T.M.decision?.id||null,cash:s.cash,history:s.history.length};
+   return {cid:a.cid,clock:T.M.t,legal:T.legal,log:T.log.length,events:T.events.length,rng:T.M.r.getState()>>>0,calls:T.M.calls,auto:T.auto,requests:T.requests,decision:T.M.decision?.id||null,cash:s.cash,history:s.history.length};
   });
   const saved=await checkpoint();
   assert.ok(saved.clock>0,'a live match checkpoint was saved');
