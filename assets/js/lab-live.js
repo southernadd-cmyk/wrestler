@@ -1365,7 +1365,13 @@ function enqueueTag(){
  const approach=f.events.find(e=>e.id==='tag_approach'),contact=f.events.find(e=>e.id==='tag_contact');
  const double=f.events.find(e=>e.id==='double_team'),save=f.events.find(e=>e.id==='partner_save'),cheap=f.events.find(e=>e.id==='illegal_interference');
  if(approach)buffer.push({kind:'tagApproach',side:approach.side});
- if(contact)buffer.push({kind:'tagContact',side:contact.side,double:!!double});
+ const refused=f.events.find(e=>e.id==='tag_refused');
+ if(contact||refused){
+  const event=contact||refused;
+  buffer.push({kind:'tagHands',side:event.side,hot:!!event.hot,refused:!!refused});
+  if(contact)buffer.push({kind:'tagContact',side:event.side,double:!!double,hot:!!event.hot});
+  else buffer.push({kind:'tagRecover',side:event.side});
+ }
  // A hot tag with the advantage: both partners hit the opponent before one leaves.
  if(double)buffer.push({kind:'tagTandemSetup',side:double.side,move:double.move},{kind:'tagTandem',side:double.side,move:double.move});
  for(const e of f.events)if(e.graph&&!e.id.startsWith('outcome_'))buffer.push({kind:'event',e:{...e,visualCondition:condition,visualCrowd:M.crowd}});
@@ -1496,19 +1502,56 @@ function tagEnter(side){
 // The legal wrestler breaks free and reaches for the partner, who stretches out a hand.
 function tagApproach(side){
  releaseRig(tagClock());const k=TAG_CORNER[side],a=world[side+'Apron'];
- move(side,...k.corner,'run',1100);if(a)move(a.side,...k.apron,'offer',600);
+ const inward=side==='w'?1:-1,reach=tagReachPosition(side,'offer');
+ move(side,reach[0]+inward*35,reach[1]-inward*16,'run',1100);if(a)move(a.side,...k.apron,'offer',600);
  phase('Looking for the tag');return 1300;
+}
+// Stage the exchange before swapping the two actor slots. Solve the reach
+// in screen space so the slap lands at either corner and at either stature.
+function tagReachPosition(side,pose){
+ const inward=side==='w'?1:-1,apron=point(...TAG_CORNER[side].apron);
+ const hand=(actor,p,f)=>rig.presentationFrame(0,0,p,f,0,0,null,presentationStature(actor)).arms[1][2];
+ const partner=hand(world[side+'Apron'],'offer',inward),legal=hand(world[side],pose,-inward);
+ return unproject(apron[0]+partner.x-legal.x,apron[1]+partner.y-legal.y);
+}
+function tagHands(side,hot,refused){
+ const key=side+'Apron',out=world[side],inn=world[key],k=TAG_CORNER[side];
+ if(!inn)return 100;
+ const inward=side==='w'?1:-1,reach=hot?'tagLunge':'offer';
+ const contact=tagReachPosition(side,reach);
+ const keyframe=(t,location,pose,face,z=0)=>({t,x:location[0],y:location[1],z,pose,face});
+ const start=[out.x,out.y],offered=[inn.x,inn.y];
+ const outKey=(t,loc,pose,z=0)=>keyframe(t,loc,pose,-inward,z);
+ const inKey=(t,loc,pose,face=inward)=>keyframe(t,loc,pose,face);
+ const duration=refused?1800:hot?1050:900;
+ let outgoing,incoming;
+ if(refused){
+  const back=[k.apron[0],k.apron[1]-inward*42];
+  outgoing=[outKey(0,start,'guard'),outKey(.5,contact,'offer'),outKey(.76,contact,'offer'),outKey(1,contact,'openhands')];
+  incoming=[inKey(0,offered,'offer'),inKey(.20,k.apron,'guard'),inKey(.5,back,'turn',-inward),inKey(1,back,'turn',-inward)];
+ }else{
+  outgoing=[outKey(0,start,hot?'hurt':'guard'),outKey(.24,start,hot?'kneel':'guard'),outKey(.60,contact,reach),outKey(1,contact,reach)];
+  incoming=[inKey(0,offered,'offer'),inKey(.60,k.apron,'offer'),inKey(1,k.apron,'offer')];
+ }
+ playTagTrack(out,outgoing,duration);playTagTrack(inn,incoming,duration);
+ phase(refused?'Tag refused':hot?'Hot tag':'Tag at the corner');return duration;
+}
+function tagRecover(side){
+ const k=TAG_CORNER[side];
+ move(side,...k.inside,'guard',800);move(side+'Apron',...k.apron,'stand',850);return 900;
 }
 // Contact: the two change places. The actors themselves swap slots, so the legal pair are
 // still world.w and world.f for every effect, clip and camera that follows.
-function tagContact(side,double=false){
+function tagContact(side,double=false,hot=false){
  releaseRig(tagClock());const key=side+'Apron',out=world[side],inn=world[key],k=TAG_CORNER[side];
  if(!inn)return 300;
+ updateActor(out,tagClock());updateActor(inn,tagClock());
  world[side]=inn;world[key]=out;
  inn.side=side;delete inn.teamSide;inn.apron=false;inn.name=T.people[T.legal[side]]?.worker.name||inn.name;
  out.side=key;out.teamSide=side;out.apron=true;out.name=T.people[T.sides[side].members.find(x=>x!==T.legal[side])]?.worker.short||out.name;
  if(!double)move(key,...k.apron,'stand',1200,[k.corner]);else move(key,...k.corner,'guard',500);
- move(side,...k.inside,'run',1200,[k.corner]);
+ const inward=side==='w'?1:-1;
+ move(side,k.inside[0]+(hot?45*inward:0),k.inside[1]+(hot?-18*inward:0),hot?'run':'stand',hot?620:1050,[k.corner]);
  phase('A legal tag');return double?1200:1600;
 }
 // Who a team moment hits: the opposing legal wrestler. Beats work from where each actor
@@ -1554,7 +1597,7 @@ function tandemScene(side,move){
  const cy=move.startsWith('stereo forearms')?(side==='w'?ring.t+35:ring.b-35):move.includes('springboard')?(side==='w'?ring.t+72:ring.b-72):Math.max(ring.t+82,Math.min(ring.b-82,p.y));
  const actors=[side+'Apron',side,otherSide(side)];
  return actors.map((key,j)=>({key,keys:frames.map(([t,...poses])=>{
-  const [x,y,z,pose,face]=poses[j];return {t,x:cx+x*sign,y:cy+y*sign,z,pose,face:face*sign};
+  const [x,y,z,pose,face]=poses[j];return {t,x:cx+x*sign,y:cy+y*sign,z,pose:'tag:'+pose,face:face*sign};
  })}));
 }
 function tagTandemSetup(side,moveName){
@@ -1570,13 +1613,14 @@ function tagTandem(side,moveName){
  const scene=pendingTandem?.side===side&&pendingTandem.moveName===moveName?pendingTandem.scene:tandemScene(side,moveName);
  pendingTandem=null;
  if(!scene)return tagHit(side,{both:true,drop:true});
- const now=tagClock(),ms=tagTandemDuration(moveName);
- for(const {key,keys} of scene){
-  const a=world[key],first=keys[0],last=keys.at(-1);
-  Object.assign(a,{tandemTrack:keys,start:now,duration:ms/Number($('speed').value),x:first.x,y:first.y,fromX:last.x,fromY:last.y,tx:last.x,ty:last.y,pose:'guard',path:null,walk:false,handoff:null,entranceTrack:null,entranceZ:0});
- }
+ const ms=tagTandemDuration(moveName);
+ for(const {key,keys} of scene)playTagTrack(world[key],keys,ms);
  phase(moveName.replace(/^a /,''));
  return ms;
+}
+function playTagTrack(a,keys,ms){
+ const first=keys[0],last=keys.at(-1);
+ Object.assign(a,{tandemTrack:keys,start:tagClock(),duration:ms/Number($('speed').value),x:first.x,y:first.y,fromX:last.x,fromY:last.y,tx:last.x,ty:last.y,pose:'guard',path:null,walk:false,handoff:null,entranceTrack:null,entranceZ:0});
 }
 function tandemFrame(a,now){
  const keys=a.tandemTrack,p=Math.max(0,Math.min(1,(now-a.start)/a.duration));
@@ -1804,7 +1848,9 @@ function process(){
  case 'event':eventFrame(frame.e);return rigAnim?rigAnim.duration:690;
  case 'tagEntrance':tagEnter(frame.side);return entranceMs(frame.side);
  case 'tagApproach':return tagApproach(frame.side);
- case 'tagContact':return tagContact(frame.side,frame.double);
+ case 'tagHands':return tagHands(frame.side,frame.hot,frame.refused);
+ case 'tagRecover':return tagRecover(frame.side);
+ case 'tagContact':return tagContact(frame.side,frame.double,frame.hot);
  case 'tagRunIn':return tagRunIn(frame.side,frame.both);
  case 'tagTandemSetup':return tagTandemSetup(frame.side,frame.move);
  case 'tagTandem':return tagTandem(frame.side,frame.move);
@@ -2128,7 +2174,7 @@ function presentationActorView(a,s,walking){
 function presentationPose(a,now){
  if(a.tandemTrack){
   const {u,v,t,x,y,z}=tandemFrame(a,now),[px,py]=point(x,y),size=presentationStature(a);
-  const from=rig.presentationFrame(px,py,'tag:'+u.pose,u.face,0,z,null,size),to=rig.presentationFrame(px,py,'tag:'+v.pose,v.face,0,z,null,size);
+  const from=rig.presentationFrame(px,py,u.pose,u.face,0,z,null,size),to=rig.presentationFrame(px,py,v.pose,v.face,0,z,null,size);
   const sk=rig.bridgePose(from.r,to.r,t);a.lastPose=sk.r;
   a.actorView=presentationActorView(a,sk,false);sk.r={...sk.r,actorView:a.actorView};return sk;
  }
