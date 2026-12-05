@@ -149,3 +149,32 @@ function run(r,T){let n=0;while(!T.done&&n++<2500){r.OfficeTagMatch.next(T);if(T
  assert.deepEqual(json(out.result.finishAgreement),json(live.final.finishAgreement),'finish evidence retained in career result');
  console.log('PASS agreed tag finishing method: result-compatible choices, saved route, actual delivery and career report');
 }
+
+ // Expanded graph catalogue uses the same legality at planning and bell.
+ {
+  const {r,G,B,c}=booked(43),E=r.OfficeTagMatch,P=B.planFor(G.S,c.id),A=r.OfficeMatch.GRAPH.A;
+  for(const member of P.members){
+   const list=P.calledOptions.filter(o=>o.actor===member.id);
+   assert.ok(list.length>15,'expanded real move catalogue for '+member.name);
+   assert.ok(list.some(o=>o.kind==='reversal'),'named reversals available for '+member.name);
+   assert.ok(list.every(o=>A[o.move]?.name&&!A[o.move].blockOf&&!A[o.move].nearfall));
+  }
+  const reversal=E.optionsForSlot(P.calledOptions,1).find(o=>o.kind==='reversal'&&o.parent);
+  assert.ok(reversal,'an actual graph counter can be called in the middle');
+  const agreed=B.plan(G.S,c.id,{game:P.base.game,starter:reversal.actor,tags:'normal',calledSpots:[null,reversal.key,null]},{insist:true});
+  assert.equal(agreed.plan.calledSpots[1],reversal.key);
+  const live=B.start(G.S,c.id);
+  assert.equal(live.calledSpots[0].key,reversal.key);
+  live.M.rState=live.M.r.getState();const replay=E.restore(json(live));
+  run(r,live);run(r,replay);
+  assert.deepEqual(json(live.final),json(replay.final),'expanded called move replays deterministically');
+  for(const call of live.final.calledSpots.filter(x=>x.delivered)){
+   const e=live.events.find(x=>x.seq===call.delivered.seq);
+   assert.equal(e.id,call.move);assert.equal(e.preControl,'f');assert.equal(e.control,'w');
+   assert.equal(e.participants.w,call.actor);
+   if(e.attemptedMove)assert.equal(e.attemptedMove,A[call.move].counterOf);
+  }
+  const late=P.calledOptions.find(o=>o.after>=E.CALL_WINDOWS[0].to);
+  if(late)assert.ok(!E.optionsForSlot(P.calledOptions,0).includes(late),'late move not offered in opening');
+  console.log('PASS expanded tag planning catalogue, named counter, phase eligibility and deterministic witnessed delivery');
+ }
