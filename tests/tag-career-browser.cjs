@@ -458,7 +458,7 @@ async function run(){
    const ordinary={...original,events:[],condition:{},title:false,titleChanged:false,winner:c.a,scorer:saver};
    return {win:probe(ordinary,saver),mate:probe(ordinary,other),
     retained:probe({...ordinary,title:true},other),
-    loss:probe({...ordinary,winner:c.b,loser:null},other),
+    loss:probe({...ordinary,winner:original.b,loser:null},other),
     draw:probe({...ordinary,winner:null},other)};
   },{id:next.id,first:id,saver});
   assert.equal(topics.win.topic,'win');assert.equal(topics.mate.topic,'win');
