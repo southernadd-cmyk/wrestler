@@ -254,3 +254,38 @@ const bondOf=(r,a,b)=>r.OfficeBonds.score(a,b);
   assert.equal(TA.choose(G.S,c.id,'micRematch'),false);
  }
 }
+
+ // The career, not the renderer, determines the performer and the moment.
+{
+ const b=booked(43,{finish:'win_clean'}),{r,G,TA,c}=b,res=play(b);
+ const mate=c.aMembers.find(id=>id!==res.scorer);
+ TA.begin(G.S,c.id);
+ let v=TA.view(G.S,c.id);
+ assert.equal(v.cues[0].id,'opening');
+ assert.deepEqual(json(v.cues[0].actors),json(c.aMembers));
+ assert.ok(TA.choose(G.S,c.id,'credit'));
+ v=TA.view(G.S,c.id);
+ const credit=v.cues.find(q=>q.id==='credit');
+ assert.deepEqual(json(credit.actors),[res.scorer,mate]);
+ assert.ok(TA.choose(G.S,c.id,'talk:'+mate));
+ assert.ok(TA.choose(G.S,c.id,'micRematch'));
+ v=TA.view(G.S,c.id);
+ assert.equal(v.cues.find(q=>q.id==='takeMic').actors[0],mate);
+ assert.equal(v.cues.find(q=>q.id==='micRematch').speaker,mate);
+ if(v.mic.partnerReaction){
+  const reaction=v.cues.find(q=>q.id==='partnerReaction');
+  assert.equal(reaction.speaker,res.scorer);
+  assert.equal(reaction.index,v.mic.partnerReaction.index);
+ }
+ assert.ok(v.cues.every(q=>Number.isInteger(q.index)&&q.index>=0&&q.index<v.log.length&&q.actors.every(id=>c.participants.includes(id))));
+ const cues=json(v.cues);G.save();G.load();
+ assert.deepEqual(json(TA.view(G.S,c.id).cues),cues);
+}
+{
+ const b=booked(43,{finish:'win_clean'}),{G,TA,c}=b;play(b);TA.begin(G.S,c.id);
+ assert.ok(TA.choose(G.S,c.id,'celebrate'));
+ const v=TA.view(G.S,c.id);
+ assert.deepEqual(json(v.cues.map(q=>q.id)),['opening','celebrate','lapReturn']);
+ assert.ok(TA.choose(G.S,c.id,'endAngle'));
+ assert.equal(TA.view(G.S,c.id).cues.at(-1).id,'endAngle');
+}
