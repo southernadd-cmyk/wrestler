@@ -74,6 +74,13 @@ const fixture=()=>({season:1,week:1,cash:2250,roster:[
  const s=fixture();T.create(s,'a','b','<script>');const html=uiRoot.OfficeTagTeamsUI.view(s);
  assert.ok(html.includes('data-tt-form="create"'));assert.ok(html.includes('data-tt-form="rename"'));
  assert.ok(html.includes('data-tt-action="pause"'));assert.ok(!html.includes('<script>'));
- assert.ok(html.includes('Preview:'));assert.ok(html.includes('tagteam-error'));
- console.log('PASS team screen exposes real operations, escapes content and states current preview scope');
+ assert.ok(!html.includes('Preview:'),'obsolete preview copy removed');
+ assert.ok(html.includes('tagteam-error'));
+ const desk=uiRoot.OfficeTagTeamsUI.desk(s);
+ assert.equal(desk.count,1);
+ assert.ok(desk.left.includes('tt-team-list'),'compact team table');
+ assert.ok(!desk.left.includes('data-tt-form="rename"'),'management controls belong in inspector');
+ assert.ok(desk.right.includes('data-team-inspector="'+desk.selected+'"'));
+ assert.ok(desk.right.includes('data-tt-form="rename"'));
+ console.log('PASS team management desk exposes real operations, separates list and inspector and escapes content');
 }
