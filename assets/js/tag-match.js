@@ -103,7 +103,7 @@
   T.prep=o.preparations||{};T.corner=o.corner?.id?{...o.corner,announced:false,lift:0}:null;
   pairProfiles(T);
   for(const id of o.tagPlan?.overruled||[])if(T.people[id]?.cooperation)T.people[id].cooperation.resent=true;
-  bind(T,'w');bind(T,'f');saveRng(T);return T;
+  bind(T,'w');bind(T,'f');isolation(T,'w');isolation(T,'f');saveRng(T);return T;
  }
  function pairProfiles(T){
   T.pairFits??={};
@@ -112,6 +112,72 @@
    T.pairFits[wid+'|'+fid]=probe.fit;
    T.people[wid].cooperation??={comply:probe.comply,listen:probe.listen,resent:probe.resent,offScript:null};
   }
+ }
+ // Pressure belongs to the legal wrestler being isolated, not to the opponent
+ // currently in the ring. The attacking team can rotate without losing it.
+ // Old in-progress matches start with no unearned isolation.
+ const freshIsolation=id=>({worker:id,pressure:0,seconds:0,beats:0,active:false,cutoffs:0,attempts:0});
+ function isolation(T,side){
+  T.isolation??={};
+  if(T.isolation[side]?.worker!==T.legal[side])T.isolation[side]=freshIsolation(T.legal[side]);
+  return T.isolation[side];
+ }
+ function isolationView(T){
+  return Object.fromEntries(['w','f'].map(side=>{const p=T.isolation?.[side];return [side,p?.worker===T.legal[side]?{...p,corner:p.active?other(side):null}:{...freshIsolation(T.legal[side]),corner:null}];}));
+ }
+ function isolationLine(T,text,kind='story'){return {t:E.fmt(T.M.t),kind,who:'pbp',text};}
+ function updateIsolation(T,dt,lines,events){
+  const M=T.M;
+  if(M.stage!=='live'||M.final||!(dt>0)||M.t>=M.len-35)return;
+  for(const side of ['w','f']){
+   const p=isolation(T,side),attack=other(side),w=legal(T,side),opp=legal(T,attack);
+   const ring=M.graph.physical?.area==='ring';
+   const offence=events.filter(e=>e.graph&&e.preControl===attack&&e.control===attack&&e.physical?.area==='ring'&&e.victim===side&&
+    ['aerialResolution','grappleResolution','strikeResolution','contactResolution'].every(k=>!e[k]||e[k]==='landed'));
+   if(ring&&M.story.control===attack){
+    p.seconds+=Math.min(dt,20);
+    p.beats+=offence.length;
+    // Sustained physical control matters. A landed offensive beat adds weight,
+    // but an isolated wrestler must spend real time under pressure first.
+    p.pressure=clamp(p.pressure+Math.min(dt,20)*.65+Math.min(2,offence.length)*9+
+     (T.style?.[attack]==='quick'?2:0));
+   }else{
+    p.pressure=clamp(p.pressure-Math.min(dt,20)*(M.story.control===side?1.25:.6));
+    if(!p.active&&p.pressure===0){p.seconds=0;p.beats=0;}
+   }
+   if(!p.active&&p.pressure>=45&&p.seconds>=30&&p.beats>=2){
+    p.active=true;
+    events.push(receipt(T,'tag_isolation',{side,worker:w.worker.id,by:opp.worker.id,corner:attack,pressure:Math.round(p.pressure)}));
+    lines.push(isolationLine(T,opp.worker.short+' keeps '+w.worker.short+' in the wrong half of the ring, away from '+partner(T,side).worker.short+'.'));
+   }else if(p.active&&p.pressure<=12){
+    events.push(receipt(T,'tag_isolation_break',{side,worker:w.worker.id,by:opp.worker.id,corner:attack}));
+    lines.push(isolationLine(T,w.worker.short+' has finally worked clear of the opposing corner.'));
+    Object.assign(p,freshIsolation(w.worker.id));
+   }
+  }
+ }
+ // One attempted tag is one chance to intercept. Keep the request alive so
+ // it can be earned on a later exchange; a max of two cutoffs per request
+ // and a recovery interval prevent repeated near-corner loops.
+ function interceptTag(T,a){
+  const M=T.M,side=a.side,p=isolation(T,side),victim=legal(T,side),attack=other(side),opp=legal(T,attack),req=T.requests[side];
+  if(!p.active||p.pressure<35||!req||a.from!==victim.worker.id||M.t>=M.len-75||
+     (req.cutoffs||0)>=2||opp.injury||opp.stamina<18)return null;
+  const chance=clamp(.18+p.pressure/180+(opp.worker.psych-victim.worker.psych)/300+chemEdge(T,attack,500),.18,.70);
+  if(roll(T,'intercept:'+side+':'+p.attempts)>=chance)return null;
+  rest(T,5);M.t+=5;victim.location='ring';victim.stamina=clamp(victim.stamina-2);opp.stamina=clamp(opp.stamina-1);
+  M[side+'St']=victim.stamina;M[attack+'St']=opp.stamina;
+  req.cutoffs=(req.cutoffs||0)+1;req.retryAt=M.t+12;req.lastDenied=M.t;
+  p.cutoffs++;p.pressure=clamp(p.pressure+8);
+  T.approach=null;
+  // Both are still legal; the opponent has intercepted the route, not
+  // completed a different wrestling move or landed an invented injury.
+  M.story.control=attack;M.story.position='standing';M.story.down=null;Graph.resetPhysical(M);
+  M.graph.node=null;M.graph.consecutive=0;M.graph.lastTags=[];
+  M.mom=attack==='w'?Math.max(18,M.mom):Math.min(-18,M.mom);
+  const e=receipt(T,'tag_cutoff',{side,from:a.from,to:a.to,by:opp.worker.id,corner:attack,pressure:Math.round(p.pressure),attempt:p.attempts});
+  return frame(T,'tag_cutoff',[isolationLine(T,opp.worker.short+' steps across the escape route and cuts '+victim.worker.short+' off before the tag!','crowd'),
+   isolationLine(T,partner(T,side).worker.short+' still has a hand out on the apron. There has been no legal tag.')],[e]);
  }
  function saveRng(T){T.M.rState=T.M.r.getState();}
  function remember(T,side){
@@ -197,6 +263,7 @@
     return frame(T,'tag_refused',[{t:E.fmt(M.t),kind:'bad',big:true,who:'pbp',text:p.worker.short+' reaches for the tag. '+q.worker.short+' turns away from the hand!'},
      {t:E.fmt(M.t),kind:'story',who:'colour',text:'You do not see that very often. Something is wrong in that team.'}],[e]);
    }
+   const cutoff=interceptTag(T,a);if(cutoff)return cutoff;
    rest(T,4);M.t+=4;remember(T,'w');remember(T,'f');
    p.tagsOut++;p.location='apron';q.tagsIn++;q.enteredAt=M.t;q.location='ring';q.stint={damage:q.graph.damage||0,stamina:q.stamina};
    // A hot tag with the advantage: both partners can hit one tandem move on a
@@ -209,7 +276,10 @@
    const tandemCall=planned&&!planned.actor?planned:null;
    const teamwork=hadControl&&p.stamina>=15&&q.stamina>=25&&!q.injury&&!p.injury&&
     roll(T,'double:'+side)<.25+(p.worker.style===q.worker.style?.15:0)+chemEdge(T,side,500)+(tandemCall ? .35 : 0);
+   const pressure=isolation(T,side),trapped=isolation(T,o),keepPressure=hadControl&&trapped.active;
    const before={...T.legal};T.legal[side]=q.worker.id;bind(T,side);
+   isolation(T,side); // a legal tag releases the isolated wrestler, not their damage
+
    Graph.resetPhysical(M);M.graph.node=null;M.graph.consecutive=0;M.graph.lastTags=[];
    // Pair-specific setups and finishing evidence cannot be inherited by a
    // different legal wrestler. The complete, identity-stamped tape remains
@@ -220,16 +290,17 @@
    M.graph.archive=[...(M.graph.archive||[]),...M.graph.events.map(e=>({...clone(e),seg}))].slice(-400);
    M.graph.events=[];M.story.focusHits=0;
    // A hold, run-up or signature chain cannot cross two different people.
-   M.story.position='standing';M.story.down=null;M.story.control='neutral';
+   M.story.position='standing';M.story.down=null;M.story.control=keepPressure?side:'neutral';
    // Your side works over the opponent in front of them: a new legal opponent
    // gets their own target, chosen by the same rule as the opening one.
    if(side==='f'&&E.storyTarget)M.story.target=E.storyTarget(M);
    T.requests[side]=null;T.approach=null;
-   const e=receipt(T,'tag_contact',{side,from:p.worker.id,to:q.worker.id,before,after:{...T.legal},corner:side,refereeSaw:true,...(hot?{hot:true}:{})});
+   const e=receipt(T,'tag_contact',{side,from:p.worker.id,to:q.worker.id,before,after:{...T.legal},corner:side,refereeSaw:true,...(hot?{hot:true}:{}),...(pressure.active?{escapedIsolation:{seconds:pressure.seconds,cutoffs:pressure.cutoffs,pressure:Math.round(pressure.pressure)}}:{}),...(keepPressure?{maintainedIsolation:trapped.worker}:{})});
    const contact=p.worker.short+' reaches the corner. Contact! '+q.worker.short+' is legal; '+p.worker.short+' steps onto the apron.';
    const names={A:p.worker.short,B:q.worker.short,D:opp.worker.short};
    const tagLine=hot?{t:E.fmt(M.t),kind:'crowd',big:true,who:'pbp',text:'Hot tag! '+p.worker.short+' finally reaches '+q.worker.short+'. '+q.worker.short+' is legal, and the crowd are on their feet.'}:{t:E.fmt(M.t),kind:'story',who:'pbp',text:contact};
-   if(!teamwork)return frame(T,'tag_contact',hot?[tagLine,vic(T,'hot',names)]:[tagLine],[e]);
+   const pressureLine=keepPressure?isolationLine(T,q.worker.short+' takes over the pressure on '+opp.worker.short+' before they can reach their own corner.'):null;
+   if(!teamwork)return frame(T,'tag_contact',[tagLine,...(hot?[vic(T,'hot',names)]:[]),...(pressureLine?[pressureLine]:[])],[e]);
    const list=TANDEM[q.worker.style]||TANDEM.Story,move=tandemCall?.move||list[Math.floor(roll(T,'move:'+side)*list.length)%list.length];
    opp.stamina=Math.max(0,opp.stamina-6);M[o+'St']=opp.stamina;
    opp.graph.damage=(opp.graph.damage||0)+1;M.graph.damage??={};M.graph.damage[o]=opp.graph.damage;
@@ -241,11 +312,12 @@
    return frame(T,'double_team',[{...tagLine,text:hot?tagLine.text:contact.replace(p.worker.short+' steps onto the apron.',p.worker.short+' is not leaving just yet.')},
     {t:E.fmt(M.t),kind:'crowd',big:true,text:p.worker.short+' and '+q.worker.short+' hit '+opp.worker.short+' with '+move+'!'},
     {t:E.fmt(M.t),kind:'story',who:'pbp',text:'The referee counts '+p.worker.short+' out of the ring. '+q.worker.short+' has the advantage.'},
-    vic(T,'double',names)],[e,d]);
+    vic(T,'double',names),...(pressureLine?[pressureLine]:[])],[e,d]);
   }
-  for(const side of ['w','f'])if(T.requests[side]&&canApproach(T,side)){
+  for(const side of ['w','f'])if(T.requests[side]&&M.t>=(T.requests[side].retryAt||0)&&canApproach(T,side)){
    const p=legal(T,side),q=partner(T,side);
    rest(T,5);M.t+=5;p.stamina=Math.max(0,p.stamina-.5);M[side+'St']=p.stamina;p.location='corner';
+   const pressure=isolation(T,side);pressure.attempts++;
    T.approach={side,from:p.worker.id,to:q.worker.id};
    const e=receipt(T,'tag_approach',{...T.approach,corner:side});
    return frame(T,'tag_approach',[{t:E.fmt(M.t),kind:'story',who:'pbp',text:p.worker.short+' creates some space and heads for '+q.worker.short+' in the tag corner.'}],[e]);
@@ -338,6 +410,7 @@
   const lines=[...(first?[first]:[]),...M.queue.splice(0)];
   const dt=Math.max(0,M.t-at);rest(T,dt);remember(T,'w');remember(T,'f');
   const events=M.graph.events.filter(e=>!seen.has(e)).map(e=>{e.participants={...T.legal};return receipt(T,e.id,{...clone(e),graph:true});});
+  if(!entrance)updateIsolation(T,dt,lines,events);
   if(!entrance&&planned?.actor===T.legal.w){
    const actual=events.find(e=>e.graph&&e.id===planned.move&&e.preControl==='w'&&
     ['aerialResolution','grappleResolution','strikeResolution','contactResolution'].every(k=>!e[k]||e[k]==='landed'));
@@ -365,7 +438,7 @@
    return l;
   }),events);
   for(const side of ['w','f']){const req=T.requests[side];if(req&&M.t-req.lastDenied>=30){
-   req.lastDenied=M.t;lines.push({t:E.fmt(M.t),kind:'story',text:legal(T,side).worker.short+' is still looking for a route back to the tag corner.'});
+   req.lastDenied=M.t;const p=isolation(T,side);lines.push({t:E.fmt(M.t),kind:'story',text:p.active?legal(T,side).worker.short+' is still being kept away from '+partner(T,side).worker.short+' by '+legal(T,other(side)).worker.short+'.':legal(T,side).worker.short+' is still looking for a route back to the tag corner.'});
    events.push(receipt(T,'tag_denied',{side,from:req.from,to:req.to}));
   }}
   if(M.final){
@@ -387,7 +460,7 @@
   if(T?.version!==1||!T.M||new Set(Object.values(T.sides||{}).flatMap(s=>s.members||[])).size!==4)throw Error('Unsupported tag-match checkpoint.');
   E.restore(T.M);
   if(!T.pairFits){remember(T,'w');pairProfiles(T);}
-  bind(T,'w');bind(T,'f');return T;
+  bind(T,'w');bind(T,'f');isolation(T,'w');isolation(T,'f');return T;
  }
  // BETA-VISION plays a tag match in its own frame and reports every step; the career
  // replays the steps here, on its own copy. One step: an engine frame, a ringside call,
@@ -408,5 +481,5 @@
   if(r?.version!=='tag-1')return 'The broadcast did not report a tag result.';
   return JSON.stringify(r.final)===JSON.stringify(T.final)&&JSON.stringify(r.rng)===JSON.stringify(T.M.r.getState())?null:'The broadcast result does not match the match record.';
  }
- root.OfficeTagMatch={CALL_WINDOWS,calledOptions,cleanCalls,create,next,requestTag,canApproach,resolve,call,restore,legal,partner,replay,receipt:resultReceipt,checkReceipt};
+ root.OfficeTagMatch={CALL_WINDOWS,calledOptions,cleanCalls,create,next,requestTag,canApproach,isolationView,resolve,call,restore,legal,partner,replay,receipt:resultReceipt,checkReceipt};
 })(typeof window!=='undefined'?window:globalThis);

@@ -1365,6 +1365,7 @@ function enqueueTag(){
  const approach=f.events.find(e=>e.id==='tag_approach'),contact=f.events.find(e=>e.id==='tag_contact');
  const double=f.events.find(e=>e.id==='double_team'),save=f.events.find(e=>e.id==='partner_save'),cheap=f.events.find(e=>e.id==='illegal_interference');
  if(approach)buffer.push({kind:'tagApproach',side:approach.side});
+ const cutoff=f.events.find(e=>e.id==='tag_cutoff');if(cutoff)buffer.push({kind:'tagCutoff',side:cutoff.side},{kind:'tagCutoffReturn',side:cutoff.side});
  const refused=f.events.find(e=>e.id==='tag_refused');
  if(contact||refused){
   const event=contact||refused;
@@ -1388,7 +1389,7 @@ function enqueueTag(){
 }
 function tagView(){
  const team=side=>({name:T.sides[side].name,members:T.sides[side].members.map(id=>{const q=T.people[id];return {id,name:q.worker.name,short:q.worker.short,legal:T.legal[side]===id,stamina:Math.round(q.stamina),injured:!!q.injury};})});
- return {w:team('w'),f:team('f'),auto:!!T.auto.w,requested:!!T.requests.w||T.approach?.side==='w',canTag:mode==='live'&&!T.done&&!M.decision&&!T.requests.w&&T.approach?.side!=='w'};
+ return {w:team('w'),f:team('f'),auto:!!T.auto.w,requested:!!T.requests.w||T.approach?.side==='w',isolation:TagE.isolationView(T),canTag:mode==='live'&&!T.done&&!M.decision&&!T.requests.w&&T.approach?.side!=='w'};
 }
 function tagReport(fin){
  const team=T.final?.winnerSide?T.sides[T.final.winnerSide].name:null;
@@ -1621,6 +1622,24 @@ function tagHands(side,hot,refused){
  }
  playTagTrack(out,outgoing,duration);playTagTrack(inn,incoming,duration);
  phase(refused?'Tag refused':hot?'Hot tag':'Tag at the corner');return duration;
+}
+// A legal opponent physically blocks the escape lane. The apron partner
+// reaches out but never touches the trapped wrestler or switches actor slots.
+function tagCutoff(side){
+ releaseRig(tagClock());
+ const foe=side==='w'?'f':'w',k=TAG_CORNER[side],inward=side==='w'?1:-1,reach=tagReachPosition(side,'offer'),block=[reach[0]+inward*24,reach[1]-inward*11];
+ move(foe,...block,'guard',650);
+ move(side,block[0]+inward*30,block[1]-inward*13,'hurt',700);
+ if(world[side+'Apron'])move(side+'Apron',...k.apron,'offer',650);
+ phase('Tag cut off');return 950;
+}
+function tagCutoffReturn(side){
+ const foe=side==='w'?'f':'w',k=TAG_CORNER[foe],inward=foe==='w'?1:-1;
+ const end=[k.inside[0]+inward*70,k.inside[1]-inward*32];
+ move(side,...end,'hurt',950);
+ move(foe,end[0]+inward*30,end[1],'guard',900);
+ if(world[side+'Apron'])move(side+'Apron',...TAG_CORNER[side].apron,'stand',650);
+ phase('Keeping them isolated');return 1100;
 }
 function tagRecover(side){
  const k=TAG_CORNER[side];
@@ -1934,6 +1953,8 @@ function process(){
  case 'event':eventFrame(frame.e);return rigAnim?rigAnim.duration:690;
  case 'tagEntrance':tagEnter(frame.side);return entranceMs(frame.side);
  case 'tagApproach':return tagApproach(frame.side);
+ case 'tagCutoff':return tagCutoff(frame.side);
+ case 'tagCutoffReturn':return tagCutoffReturn(frame.side);
  case 'tagHands':return tagHands(frame.side,frame.hot,frame.refused);
  case 'tagRecover':return tagRecover(frame.side);
  case 'tagContact':return tagContact(frame.side,frame.double,frame.hot);
