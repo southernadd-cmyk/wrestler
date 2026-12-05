@@ -101,7 +101,7 @@ function flowReport(fin,w,f){
 }
 
  const fact=(k,v)=>'<div><small>'+esc(k)+'</small><b>'+esc(v)+'</b></div>';
- const signed=layout?layout.done+'/'+layout.total+' '+(layout.unit||'beats'):fin.script==null?'Called live':Math.round(fin.script*100)+'%';
+ const signed=r.tag?.plan?(!r.tag.plan.signed?'Called live':layout.total?layout.done+'/'+layout.total+' called spots':'Agreed layout · no named spots'):layout?layout.done+'/'+layout.total+' '+(layout.unit||'beats'):fin.script==null?'Called live':Math.round(fin.script*100)+'%';
  const accepted=fin.callsUsed.length-fin.ignored;
  const verdict=fin.stars>=4.5?'An all-timer.':fin.stars>=4?'People will talk about that one.':fin.stars>=3?'A good night’s work.':fin.stars>=2?'Solid enough.':fin.stars>=1?'Forgettable.':'A disaster.';
  const section=(title,body)=>'<section class="win bv-report-section mf-win"><header class="tbar"><h3>'+esc(title)+'</h3></header><div class="bv-report-body">'+body+'</div></section>';
@@ -110,7 +110,11 @@ function flowReport(fin,w,f){
  fact('Named moves',a.planAdherence.witnessedCalls+' / '+a.planAdherence.namedCalls)+fact('Objectives witnessed',a.structuralCoherence.witnessed+' / '+a.structuralCoherence.total)+fact('Execution quality',starsText(a.executionQuality.stars))+
  '</div><p>'+esc(a.planAdherence.adaptedCalls+' adapted calls · '+a.planAdherence.openObjectives+' open objectives · '+a.structuralCoherence.missed+' missed · '+a.executionQuality.botches+' mistakes · psychology '+a.executionQuality.psychologyScore.toFixed(2)+' stars')+'</p><p class="dim">The rating is earned by the wrestling itself. No structure bonus.</p></div>':'';
  const rows=(items)=>'<ol class="structure-result-list">'+items.map(x=>'<li><b>'+esc(x.title)+'</b> · <span class="structure-status">'+esc(x.status)+'</span><small>'+esc(x.detail)+'</small>'+(x.note?'<small>'+esc(x.note)+'</small>':'')+'</li>').join('')+'</ol>';
- const agreed=objectives.length?rows(objectives):sheet?rows(sheet.beats):'<p>Called in the ring — no signed layout to assess.</p>';
+ const tagPlan=r.tag?.plan;
+ const tagAgreed=tagPlan?'<div data-tag-plan-report><p><b>'+esc(tagPlan.signed?'Agreed layout: '+tagPlan.layout:'Called in the ring')+'</b></p><p class="dim">Scheduled phases show elapsed time, not scored objectives. Only witnessed moves count as delivered.</p><h4>Called spots</h4>'+
+ (tagPlan.spots.length?rows(tagPlan.spots.map(x=>({title:x.slot,status:x.delivered?'Delivered':'Not delivered',detail:x.label+(x.at?' · Landed at '+x.at:'')}))):'<p>No named spots agreed.</p>')+
+ '<h4>Agreed finishing move / method</h4><table class="bv-report-table"><tbody><tr><th scope="row">Agreed</th><td data-tag-finish-planned>'+esc(tagPlan.finish.planned||'Left open')+'</td></tr><tr><th scope="row">Actual</th><td data-tag-finish-actual>'+esc(tagPlan.finish.actual)+'</td></tr><tr><th scope="row">Delivery</th><td data-tag-finish-delivery>'+esc(tagPlan.finish.delivered===null?'No specific method agreed':tagPlan.finish.delivered?'Delivered':'Not delivered')+'</td></tr><tr><th scope="row">Agreed fall performer</th><td>'+esc(tagPlan.fall.planned||'Left open')+(tagPlan.fall.planned?' · '+(tagPlan.fall.delivered?'Delivered':'Not delivered'):'')+'</td></tr><tr><th scope="row">Scored the fall</th><td>'+esc(tagPlan.fall.scorer||'No fall')+'</td></tr><tr><th scope="row">Took the fall</th><td>'+esc(tagPlan.fall.loser||'No fall')+'</td></tr></tbody></table></div>':'';
+ const agreed=tagPlan?tagAgreed:objectives.length?rows(objectives):sheet?rows(sheet.beats):'<p>Called in the ring — no signed layout to assess.</p>';
  const layoutTimeline=layout?.beats?.length?'<h4>Final match layout</h4><div class="bv-final-timeline" role="list" aria-label="Final match layout">'+layout.beats.map(b=>'<div role="listitem" class="bv-final-beat"><span>'+esc(b.slot)+'</span><div class="bv-beat-track"><i class="s-'+esc(b.state)+'" style="left:'+Math.max(0,Math.min(100,Number(b.start)||0))+'%;width:'+Math.max(0,Math.min(100-(Number(b.start)||0),Number(b.width)||0))+'%"></i>'+(b.mark==null?'':'<em style="left:'+Math.max(0,Math.min(100,(Number(b.start)||0)+(Number(b.width)||0)*(Number(b.mark)||0)/100))+'%"></em>')+'</div><span>'+esc(b.state)+'</span></div>').join('')+'</div>':'';
  const changes=sheet?'<p>'+esc(sheet.premise||'Agreed running order')+' · Ringside changes: '+(sheet.calls?.length||0)+' · Renegotiated beats: '+(sheet.revisions?.length||0)+'</p>':'';
  const seq=sequences.length?'<h4>Negotiated sequences</h4>'+rows(sequences):'';
@@ -128,7 +132,7 @@ function flowReport(fin,w,f){
   return '<h4>'+esc(team.name)+'</h4><table class="bv-report-table"><tbody>'+team.members.map(p=>'<tr data-tag-report-worker="'+esc(p.id)+'"><th scope="row">'+esc(p.name)+'</th><td>'+esc(clock(p.activeSeconds))+' legal · '+esc(p.stamina??'—')+' stamina'+(p.injury?' · Injury: '+esc(p.injuryPart||'reported'):'')+(p.id===tag.scorer?' · Scored the fall':p.id===tag.loser?' · Took the fall':'')+'</td></tr>').join('')+'</tbody></table>';
  }).join(''):'';
  const tagWork=tag?.performance?.sides?(()=>{const {w,f}=tag.performance.sides;
-  const metrics=[['Legal tags','tags'],['Hot tags','hotTags'],['Comebacks delivered','payoffs'],['Pressure rotations','rotations'],['Double-team moves','tandems'],['Partner saves','saves'],['Refused tags','refusals'],['Illegal interference','interference']];
+  const metrics=[['Legal tags','tags'],['Isolation endured','isolations'],['Cutoffs made','cutoffsMade'],['Hot tags','hotTags'],['Comebacks started','comebacks'],['Comebacks delivered','payoffs'],['Pressure rotations','rotations'],['Double-team moves','tandems'],['Different combinations','distinctTandems'],['Trademark moves','trademarks'],['Partner saves','saves'],['Refused tags','refusals'],['Illegal interference','interference']];
   return '<table class="bv-report-table"><thead><tr><th scope="col">Witnessed action</th><td>'+esc(w.name)+'</td><td>'+esc(f.name)+'</td></tr></thead><tbody>'+metrics.map(([label,key])=>'<tr><th scope="row">'+esc(label)+'</th><td data-tag-stat="'+key+'-w">'+esc(w[key]??0)+'</td><td data-tag-stat="'+key+'-f">'+esc(f[key]??0)+'</td></tr>').join('')+'</tbody></table>';
  })():'';
  const overview='<div class="bv-overview-grid">'+section('Match summary','<table class="bv-report-table"><tbody>'+row('Layout performed',signed)+row('Calls accepted',accepted+' of '+fin.callsUsed.length)+row('Crowd — opening',fin.crowdStart)+row('Crowd — peak',fin.crowdPeak)+row('Crowd — finish',fin.crowd)+row('Big spots landed',fin.spotHits+' / '+fin.spots)+row('Near falls',fin.nearfalls)+row('Mistakes',fin.botches)+'</tbody></table>')+section('Wrestler condition',(tag?tagCondition:'<table class="bv-report-table"><tbody>'+row(w.short+' stamina',fin.evidence?.stamina?.w??fin.stamina)+row(f.short+' stamina',fin.evidence?.stamina?.f??'—')+row('Injury',fin.injury?(fin.injuryPart||'Reported'):'None reported')+'</tbody></table>')+(calls?'<h4>Ringside decisions</h4><ul class="bv-report-list">'+calls+'</ul>':''))+'<div id="bvCareerEffects" class="bv-career-effects" hidden></div></div>';
@@ -139,5 +143,10 @@ function flowReport(fin,w,f){
  panel('commentary',section('Full commentary','<div class="bv-commentary-log"><ol class="fulllog">'+fin.log.map(l=>'<li><span class="t">'+esc(l.t)+'</span><span>'+esc(l.text)+'</span></li>').join('')+'</ol></div>'))+'</div>';
 
 }
-root.OfficeBetaResults={render};
+// Shared tab behaviour: no renderer-specific state or global IDs.
+function wire(host){
+ const tabs=[...host.querySelectorAll('[data-report-tab]')];
+ for(const button of tabs)button.onclick=()=>{for(const tab of tabs){const selected=tab===button;tab.setAttribute('aria-pressed',String(selected));const panel=host.querySelector('#'+tab.getAttribute('aria-controls'));if(panel)panel.hidden=!selected;}const content=host.querySelector('.bv-result-content');if(content)content.scrollTop=0;};
+}
+root.OfficeBetaResults={render,wire};
 })(window);
