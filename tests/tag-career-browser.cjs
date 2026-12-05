@@ -450,6 +450,80 @@ async function run(){
   await page.locator('[data-tt-say="answer-direct"]').click();
   await finishPromo(page);
   console.log('PASS saved career and next interview: '+interview.topic);
+  // Complete the actual follow-up title match in the same career. Do not
+  // change its seed, finish, participants, championship or result.
+  const beforeSecond=await page.evaluate(({id,team})=>{
+   const G=window.OfficeGame,s=G.S,c=s.tagBookings.fixtures.find(x=>x.id===id);
+   return {week:G.abs(),pid:c.pid,holder:window.OfficeTagCircuit.title(s,c.pid)?.holder,
+    matches:window.OfficeTagTeams.get(s,team).record.matches,first:s.history.filter(x=>x.cid===c.afterMatch).length,
+    second:s.history.filter(x=>x.cid===id).length,participants:c.participants.slice()};
+  },{id:next.id,team:initial.team});
+  assert.equal(beforeSecond.first,1);assert.equal(beforeSecond.second,0);
+  assert.ok(beforeSecond.week>c.week,'follow-up is in a later booking week');
+  assert.equal(beforeSecond.holder,expected.champion,'challenged champion still holds the titles at bell time');
+  await page.locator('#tt-promo-done').click();
+  await beta.locator('#layoutTrack .ps-beat').first().waitFor();
+  let secondSettled=false;
+  const secondDeadline=Date.now()+120000;
+  while(Date.now()<secondDeadline){
+   if(await beta.locator('#betaError').isVisible())throw Error('Follow-up BETA-VISION error: '+JSON.stringify(await status()));
+   if(await beta.locator('#continueAfter').isVisible()&&await beta.locator('#continueAfter').isEnabled()){secondSettled=true;break;}
+   const state=await status();
+   if(await ring.locator('#betaAudioSilent').isVisible())await ring.locator('#betaAudioSilent').click();
+   else if(state.shell?.state?.active){
+    const pick=beta.locator('#liveOptions button:visible').first();
+    if(await pick.isVisible()&&await pick.isEnabled())await pick.click();
+    else if(!state.shell.state.waiting&&await beta.locator('#seek').isVisible()&&await beta.locator('#seek').isEnabled())await beta.locator('#seek').click();
+   }
+   await page.waitForTimeout(500);
+  }
+  assert.ok(secondSettled,'Follow-up title match did not settle: '+JSON.stringify(await status()));
+  const second=await page.evaluate(({id,team})=>{
+   const G=window.OfficeGame,s=G.S,r=s.tagCircuit.results.find(x=>x.id===id);
+   return {r,holder:window.OfficeTagCircuit.title(s,r.pid)?.holder,
+    matches:window.OfficeTagTeams.get(s,team).record.matches,history:s.history.filter(x=>x.cid===id),
+    active:s.tagBookings.active,fixture:s.tagBookings.fixtures.find(x=>x.id===id).status,
+    weekly:s.tagBookings.week?.results.filter(x=>x.cid===id).length};
+  },{id:next.id,team:initial.team});
+  assert.ok(second.r.title,'the actual follow-up is a title match');
+  assert.deepEqual(second.r.participants.slice().sort(),beforeSecond.participants.slice().sort());
+  assert.equal(second.matches,beforeSecond.matches+1,'team record updated exactly once');
+  assert.equal(second.history.length,1,'title match paid and recorded once');
+  assert.equal(second.history[0].purse,second.r.purse);
+  assert.equal(second.fixture,'complete');assert.equal(second.active,null);assert.equal(second.weekly,1);
+  const transfer=!!second.r.winner&&['pinfall','submission'].includes(second.r.finish)&&second.r.winner!==beforeSecond.holder;
+  assert.equal(second.r.titleChanged,transfer);
+  assert.equal(second.holder,transfer?second.r.winner:beforeSecond.holder,'belts follow the actual title result');
+  await beta.locator('#continueAfter').click();
+  await beta.locator('#afterOptions button').first().waitFor();
+  const secondAfter=await page.evaluate(id=>window.OfficeTagAfter.view(window.OfficeGame.S,id),next.id);
+  const leave=secondAfter.options.findIndex(o=>o.id==='none');assert.ok(leave>=0);
+  await beta.locator('#afterOptions button').nth(leave).click();
+  await beta.locator('#careerAdvance').click({timeout:90000});
+  await page.locator('#tag-result').getByText('Team performance',{exact:true}).waitFor();
+  await page.reload({waitUntil:'domcontentloaded'});
+  await page.locator('[data-title="load"]').click();
+  await page.locator('#app').waitFor({state:'visible'});
+  await page.evaluate(()=>window.OfficeUI.go('results'));
+  for(const played of [id,next.id]){
+   assert.equal(await page.locator('.phone-table tr[data-result-id="'+played+'"]').count(),1,'both matches remain in shared results after reload');
+  }
+  const savedSecond=await page.evaluate(({first,second})=>{
+   const s=window.OfficeGame.S;
+   return {history:[first,second].map(id=>s.history.filter(x=>x.cid===id).length),
+    after:window.OfficeTagAfter.state(s)[second]?.stage,
+    holder:window.OfficeTagCircuit.title(s,s.tagBookings.fixtures.find(x=>x.id===second).pid)?.holder,
+    active:s.tagBookings.active};
+  },{first:id,second:next.id});
+  assert.deepEqual(savedSecond.history,[1,1]);assert.equal(savedSecond.after,'done');
+  assert.equal(savedSecond.holder,second.holder);assert.equal(savedSecond.active,null);
+  await advanceTo(page,next.week+1);
+  const later=await page.evaluate(({first,second})=>{
+   const G=window.OfficeGame,s=G.S;
+   return {week:G.abs(),history:[first,second].map(id=>s.history.filter(x=>x.cid===id).length),active:s.tagBookings.active};
+  },{first:id,second:next.id});
+  assert.equal(later.week,next.week+1);assert.deepEqual(later.history,[1,1]);assert.equal(later.active,null);
+  console.log('PASS multi-week tag career: follow-up title match, belt rules, team record, single settlement, after-bell, two saved results and next weekly round '+JSON.stringify({firstWeek:c.week,titleWeek:next.week,laterWeek:later.week,winner:second.r.winner,holder:second.holder}));
   assert.deepEqual(errors,[],'no uncaught page errors');
  }finally{await browser.close();}
 }
