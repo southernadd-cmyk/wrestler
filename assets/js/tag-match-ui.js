@@ -318,11 +318,7 @@
   const c=G.S.tagBookings.fixtures.find(c=>c.id===id);
   $('view').innerHTML='<div class="screen s-full tag-broadcast"><section class="win"><h2 class="tbar">'+esc(T.M.p.name)+' · '+esc(c.aName)+' v '+esc(c.bName)+'</h2>'+
    '<div class="tag-beta" id="tag-beta" role="region" aria-label="Live tag match"></div>'+
-   '<div class="tag-desk" id="tag-fallback" hidden><div class="tag-television"><div class="tag-score"><b id="tag-clock">00:00</b><span id="tag-phase">'+(T.M.t?'Saved match':'Ready for the bell')+'</span><b id="tag-crowd">Crowd '+Math.round(T.M.crowd)+'</b></div>'+
-   '<div class="tag-callbar"><button class="btn go" id="tag-now">Call for a tag</button><label><input type="checkbox" id="tag-auto" '+(T.auto.w?'checked':'')+'> Let partners call tags</label><span id="tag-request" role="status"></span></div><div class="tag-callbar">'+['slow','pickup','crowd','home'].map(id=>'<button class="btn sm" data-tag-call="'+id+'">'+esc(root.OfficeMatch.CALLS[id].name)+'</button>').join('')+'</div>'+
-   '<div class="tag-transport"><button class="btn" id="tag-pause">Pause</button><label>Speed <select id="tag-speed"><option value="1">1×</option><option value="2">2×</option><option value="4">4×</option></select></label><button class="btn" id="tag-end">To the end</button></div>'+
-   '<div class="tag-caption" id="tag-caption" aria-live="polite"></div></div>'+
-   '<aside class="tag-comms"><div class="tag-roster" id="tag-roster"></div><section id="tag-decision" role="region" aria-live="polite"></section><details class="tag-commentary" open><summary>Commentary</summary><div class="tag-views" role="group" aria-label="Commentary history"><button class="btn sm" data-tag-view="all" aria-pressed="true">All lines</button><button class="btn sm" data-tag-view="key" aria-pressed="false">Key moments</button></div><ol id="tag-log"></ol></details></aside></div>'+
+   fallbackDesk(c,T)+
    '<div id="tag-result" hidden></div>'+
    '<p class="tt-read tag-note"><span id="tag-save" role="status">Progress saved</span></p><button class="btn" data-go="tagteams">Back to tag teams (match saved)</button></section></div>';
   session={id,T,c,settled:false,ready:false,token:null,journal:[],commentary:false,paused:false,timer:0,speed:1,view:'all'};
@@ -403,14 +399,23 @@
   root.OfficeUI?.refreshChrome?.();return out;
  }
  // ---- Commentary, when the broadcast cannot run ----
+ function fallbackDesk(c,T){
+  const P=root.OfficeUI.promoPresentation,M=root.OfficeMatch;
+  const plan=c.plan||{},layout=E.LAYOUTS[E.cleanLayout(plan.layout)];
+  const callButtons=['slow','pickup','crowd','home'].map(id=>'<button class="btn call" data-tag-call="'+id+'" title="'+esc(M.CALLS[id].hint)+'">'+esc(M.CALLS[id].name)+'</button>').join('');
+  const feed='<div class="feed well"><div class="sr" id="tag-announce" role="status"></div><div class="now" id="tag-caption"><span class="tx">Ready for the bell</span></div><div class="commentary-views" role="group" aria-label="Commentary history"><span>Commentary archive</span><button type="button" data-tag-view="all" aria-pressed="true">All lines</button><button type="button" data-tag-view="key" aria-pressed="false">Key moments</button></div><ol class="past" id="tag-log" aria-label="Earlier commentary"></ol></div>';
+  const ringside='<div class="tag-score"><div><small>Clock</small><b id="tag-clock">00:00</b></div><div><small>Rating</small><b id="tag-stars">–</b></div><div><small>Phase</small><b id="tag-phase">Ready</b></div></div><div class="gauge"><label>Atmosphere <b id="tag-crowd">0</b></label><div class="gbar" role="progressbar" aria-label="Atmosphere" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i id="tag-crowd-bar"></i></div></div><div class="tag-roster" id="tag-roster"></div><div class="ringside-command"><h3 class="section-h">Tag control</h3><div class="tag-callbar"><button class="btn go" id="tag-now">Call for a tag</button><label><input type="checkbox" id="tag-auto" '+(T.auto.w?'checked':'')+'> Let partners call tags</label></div><p id="tag-request" role="status"></p><div class="callsleft">Calls left <span id="tag-calls">●●●</span></div><div class="calls">'+callButtons+'</div><div class="callhint well" id="tag-hint">Your calls go to the legal wrestler. They may not listen.</div></div><h3 class="section-h">Commentary speed</h3><div class="tag-transport"><button class="btn" id="tag-pause">Pause</button><label>Speed <select id="tag-speed"><option value="1">1×</option><option value="2">2×</option><option value="4">4×</option></select></label><button class="btn" id="tag-end">To the end</button></div><details class="ringside-plan" open><summary class="section-h">Agreed before the bell</summary><dl><div><dt>Booked finish</dt><dd>'+esc(D.FINISHES[c.finish]?.name||c.finish)+'</dd></div><div><dt>Layout</dt><dd>'+esc(layout?.name||'Balanced')+'</dd></div><div><dt>Game plan</dt><dd>'+esc(D.PLANS[plan.game]?.name||'Set backstage')+'</dd></div></dl><p>Instructions are not guaranteed results.</p></details>';
+  return '<div class="tag-desk tag-fallback-desk" id="tag-fallback" hidden>'+P.win('Live commentary',feed,{h:'h3',body:'tight',cls:'tag-feed-window'})+P.win('Ringside',ringside,{h:'h3',cls:'tag-ringside-window'})+'<section id="tag-decision" role="region" aria-label="Ringside decision" aria-live="polite" hidden></section></div>';
+ }
+
  function startCommentary(s){
-  s.commentary=true;$('tag-fallback').hidden=false;
-  $('tag-pause').onclick=()=>{s.paused=!s.paused;controls();if(!s.paused)stepSoon(s,50);};
+  s.commentary=true;$('tag-beta').hidden=true;$('tag-fallback').hidden=false;
+  $('tag-pause').onclick=()=>{s.paused=!s.paused;if(s.paused)clearTimeout(s.timer);controls();if(!s.paused)stepSoon(s,50);};
   $('tag-speed').onchange=e=>{s.speed=Number(e.target.value)||1;};
   $('tag-auto').onchange=e=>{s.T.auto.w=e.target.checked;save();};
   $('tag-now').onclick=()=>{if(E.requestTag(s.T)){$('tag-request').textContent='Tag requested — looking for a safe opening.';save();}controls();};
-  $('tag-end').onclick=()=>{let n=0;while(!s.T.done&&!s.T.M.decision&&n++<4000)E.next(s.T);save();renderLog();controls();$('tag-caption').textContent=s.T.log.at(-1)?.text||'';if(s.T.M.decision)decision();else if(s.T.done)complete();};
-  for(const b of document.querySelectorAll('[data-tag-call]'))b.onclick=()=>{E.call(s.T,b.dataset.tagCall);save();controls();};
+  $('tag-end').onclick=()=>{let n=0;while(!s.T.done&&!s.T.M.decision&&n++<4000)E.next(s.T);save();renderLog();controls();if(s.T.M.decision)decision();else if(s.T.done)complete();};
+  for(const b of document.querySelectorAll('[data-tag-call]'))b.onclick=()=>{const call=root.OfficeMatch.CALLS[b.dataset.tagCall];if(E.call(s.T,b.dataset.tagCall)){$('tag-hint').textContent=call.hint;save();renderLog();}controls();};
   for(const b of document.querySelectorAll('[data-tag-view]'))b.onclick=()=>{s.view=b.dataset.tagView;renderLog();};
   renderLog();controls();stepSoon(s,400);
  }
@@ -420,19 +425,21 @@
   if(s.T.M.decision)return decision();
   if(s.T.done)return complete();
   const f=E.next(s.T);save();renderLog();controls();
-  if(f?.lines?.length)$('tag-caption').textContent=f.lines.at(-1).text;
   if(s.T.M.decision)return decision();
   if(s.T.done)return complete();
   stepSoon(s,Math.max(150,(f?.lines?.length||1)*650/s.speed));
  }
  function controls(){
   const s=session;if(!s||!s.commentary||!$('tag-roster'))return;const T=s.T;
-  $('tag-clock').textContent=root.OfficeMatch.fmt(T.M.t);
-  $('tag-crowd').textContent='Crowd '+Math.round(T.M.crowd);
+  const M=root.OfficeMatch,crowd=Math.round(T.M.crowd);
+  $('tag-clock').textContent=M.fmt(T.M.t)+' / '+M.fmt(T.M.len);
+  $('tag-stars').textContent=T.M.qN?M.starText(M.liveStars(T.M)):'–';
+  $('tag-crowd').textContent=crowd;$('tag-crowd-bar').style.width=crowd+'%';$('tag-crowd-bar').parentElement.setAttribute('aria-valuenow',crowd);
+  $('tag-calls').textContent='●'.repeat(Math.max(0,T.M.calls))+'○'.repeat(Math.max(0,3-T.M.calls));
   $('tag-phase').textContent=s.settled?'Full time':T.M.decision?'Decision':root.OfficeMatch.phaseName(T.M);
-  $('tag-pause').disabled=s.settled;$('tag-pause').textContent=s.paused?'Resume':'Pause';
+  $('tag-pause').disabled=s.settled;$('tag-pause').textContent=s.paused?'Resume':'Pause';$('tag-pause').setAttribute('aria-pressed',String(s.paused));
   $('tag-end').disabled=s.settled||!!T.M.decision;
-  $('tag-now').disabled=s.settled||T.done||!!T.M.decision||!!T.requests.w||T.approach?.side==='w';
+  $('tag-now').disabled=s.settled||T.done||!!T.M.decision||!!T.requests.w||T.approach?.side==='w'||T.M.stage!=='live';
   if(!T.requests.w&&T.approach?.side!=='w')$('tag-request').textContent='';
   for(const b of document.querySelectorAll('[data-tag-call]'))b.disabled=s.settled||!root.OfficeMatch.canCall(T.M,b.dataset.tagCall)||T.done;
   $('tag-roster').innerHTML=['w','f'].map(side=>'<section><h3>'+esc(T.sides[side].name)+'</h3>'+T.sides[side].members.map(id=>{const p=T.people[id],active=T.legal[side]===id;return '<div class="tag-worker '+(active?'legal':'')+'">'+root.OfficePortraits.avatar({key:'wrestler:'+id,type:'wrestler',name:p.worker.name},null,'portrait')+'<div><b>'+esc(p.worker.short)+'</b><small>'+(active?'Legal':'On apron')+(p.injury?' · Injured':'')+' · Stamina '+Math.round(p.stamina)+'</small><meter min="0" max="100" value="'+p.stamina+'" aria-label="'+esc(p.worker.name)+' stamina"></meter></div></div>';}).join('')+'</section>').join('');
@@ -442,17 +449,26 @@
  const KEY=l=>l.big||['crowd','bad','alert','rating','you','result'].includes(l.kind);
  function renderLog(){
   if(!session||!$('tag-log'))return;const el=$('tag-log'),key=session.view==='key';
-  const lines=session.T.log.slice(-100).filter(l=>!key||KEY(l));
-  el.innerHTML=lines.map(l=>{const b=l.who&&D.BOOTH?.[l.who];return '<li class="'+esc(l.kind||'')+(l.big?' big':'')+(b?' v-'+esc(l.who):'')+'"><time>'+esc(l.t)+'</time> '+(b?'<b class="spk" title="'+esc(b.name)+', '+esc(b.role.toLowerCase())+'">'+esc(b.short)+'</b> ':'')+esc(l.text)+'</li>';}).join('')||
-   (key?'<li class="tag-empty">No key moments yet.</li>':'');
+  const latest=session.T.log.at(-1),now=$('tag-caption');
+  if(latest){
+   const b=latest.who&&D.BOOTH?.[latest.who],signature=JSON.stringify(latest);
+   if(now.dataset.line!==signature){
+    now.dataset.line=signature;now.className='now '+esc(latest.kind||'')+(latest.big?' big':'')+(b?' v-'+esc(latest.who):'');
+    now.innerHTML='<span class="t">'+esc(latest.t)+'</span>'+(b?.img?'<img class="spk-pf" src="'+esc(b.img)+'" alt="'+esc(b.name)+'" width="48" height="60">':'')+'<span class="tx">'+(b?'<small class="spk">'+esc(b.name)+'</small>':'')+esc(latest.text)+'</span>';
+    if(latest.big)$('tag-announce').textContent=latest.text;
+   }
+  }
+  const lines=session.T.log.slice(-101,-1).reverse().filter(l=>!key||KEY(l));
+  el.innerHTML=lines.map(l=>{const b=l.who&&D.BOOTH?.[l.who];return '<li class="'+esc(l.kind||'')+(l.big?' big':'')+(b?' v-'+esc(l.who):'')+'"><span class="t">'+esc(l.t)+'</span><span>'+(b?'<b class="spk" title="'+esc(b.name)+', '+esc(b.role.toLowerCase())+'">'+esc(b.short)+'</b> ':'')+esc(l.text)+'</span></li>';}).join('')||
+   (key?'<li class="commentary-empty">No key moments yet. The current call remains visible above.</li>':'');
   for(const b of document.querySelectorAll('[data-tag-view]'))b.setAttribute('aria-pressed',String(b.dataset.tagView===(session.view||'all')));
-  el.scrollTop=el.scrollHeight;
+  el.scrollTop=0;
  }
  function decision(){
   const s=session,d=s?.T.M.decision;if(!d)return;
   controls();
-  $('tag-decision').innerHTML='<h3>'+esc(d.title)+'</h3><p>'+esc(d.body)+'</p>'+d.options.map(o=>'<button class="btn tag-option" data-tag-choice="'+esc(o.id)+'"><b>'+esc(o.label)+'</b><small>'+esc(o.hint)+'</small></button>').join('');
-  for(const b of document.querySelectorAll('[data-tag-choice]'))b.onclick=()=>{E.resolve(s.T,b.dataset.tagChoice);$('tag-decision').replaceChildren();save();stepSoon(s,300);};
+  $('tag-decision').hidden=false;$('tag-decision').innerHTML='<h3>'+esc(d.title)+'</h3><p>'+esc(d.body)+'</p>'+d.options.map(o=>'<button class="btn tag-option" data-tag-choice="'+esc(o.id)+'"><b>'+esc(o.label)+'</b><small>'+esc(o.hint)+'</small></button>').join('');
+  for(const b of document.querySelectorAll('[data-tag-choice]'))b.onclick=()=>{E.resolve(s.T,b.dataset.tagChoice);$('tag-decision').replaceChildren();$('tag-decision').hidden=true;save();renderLog();controls();if(!s.paused)stepSoon(s,300);};
   document.querySelector('[data-tag-choice]')?.focus({preventScroll:true});
  }
  // The same consequence lines a singles result reports, read back from the history
@@ -488,7 +504,7 @@
  }
  function showResult(s){
   const settled=s.settledOut,r=settled.result;
-  if($('tag-beta'))$('tag-beta').hidden=true;
+  if($('tag-beta'))$('tag-beta').hidden=true;if($('tag-fallback'))$('tag-fallback').hidden=true;
   $('tag-result').hidden=false;
   $('tag-result').innerHTML='<h3>Full time · '+r.stars+' stars</h3><p>'+esc(r.winner?(r.winner===r.a?r.aName:r.bName)+' win by '+r.finish:'No contest')+(r.titleChanged?' · New tag champions':'')+'.</p><p>Team purse paid: <b>'+money(r.purse)+'</b></p>'+planNote()+tagPerformanceReport(r.performance,r.starParts)+consequences(settled)+(root.OfficeTagAfter?'<button class="btn go" id="tag-after">After the bell</button>':'')+'<button class="btn'+(root.OfficeTagAfter?'':' go')+'" data-go="tagteams">Return to tag teams</button><button class="btn" data-go="tagpyramid" data-id="'+r.pid+'">View tag pyramid</button>';
   if($('tag-after'))$('tag-after').onclick=()=>renderAfter(s.id,$('tag-result'));
