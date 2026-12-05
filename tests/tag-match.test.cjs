@@ -173,7 +173,7 @@ for(const seed of [3,11,36,901,7712,9301]){
  }
  for(const p of Object.values(a.people)){
   assert.equal(Math.round(p.activeSeconds+p.restSeconds),a.M.t);
-  assert.ok(p.stamina>=0&&p.stamina<=100);assert.ok(p.activeSeconds>0,'both partners work');
+  assert.ok(p.stamina>=0&&p.stamina<=100);assert.ok(p.activeSeconds>0,'both partners work: '+JSON.stringify({seed,worker:p.worker.id,side:p.side,condition:a.final.condition,requests:a.requests,finish:a.final.finish,tagEvents:a.events.filter(e=>['tag_approach','tag_contact','tag_cutoff','tag_denied','tag_isolation','tag_isolation_break','tag_refused','tag_comeback_start','tag_comeback_end'].includes(e.id)).map(({id,t,side,from,to,worker,reason,hits,pressure})=>({id,t,side,from,to,worker,reason,hits,pressure})),lastGraph:a.events.filter(e=>e.graph).slice(-12).map(({id,t,preControl,control,position,down})=>({id,t,preControl,control,position,down}))}));
  }
  assert.ok(Object.values(a.final.legalAtBell).includes(a.final.scorer),'only a legal wrestler can score');
 }
