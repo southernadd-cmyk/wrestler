@@ -210,8 +210,8 @@
    if(!st.angle)st.choice=id;
    if(id==='micRespect'||id==='micGloat'||id==='micDispute'||id==='micUnresolved')st.cons.push({text:'Team feud heat '+teamFeud(s,x,id==='micRespect'?-4:8)+'.',tone:0});
    if(id==='micConcede'||id==='micBelts'){for(const w of x.w)w.morale=clamp(w.morale+2);st.cons.push({text:'Both partners gained 2 morale.',tone:1});}
-   if(id==='micRematch'){teamFeud(s,x,8);st.cons.push({text:root.OfficeTagBookings.rematchRequest(s,x.c),tone:0});}
-   if(target){if(target.target!==x.c.a)teamFeud(s,x,8,target.target);st.cons.push({text:root.OfficeTagBookings.challengeRequest(s,x.c,target.id),tone:0});}
+   if(id==='micRematch'){teamFeud(s,x,8);st.cons.push({text:root.OfficeTagBookings.rematchRequest(s,x.c,st.talker),tone:0});}
+   if(target){if(target.target!==x.c.a)teamFeud(s,x,8,target.target);st.cons.push({text:root.OfficeTagBookings.challengeRequest(s,x.c,target.id,st.talker),tone:0});}
   }
   st.stage='done';record(s,st,x);G.save();return true;
  }

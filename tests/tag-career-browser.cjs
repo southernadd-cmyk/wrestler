@@ -54,17 +54,58 @@ async function run(){
    const t=window.OfficeTagTeams.create(s,'kit','sol','Browser Audit Pair').team;
    if(!t)throw Error('No team created');
    for(let i=0;i<10&&!B.offers(s,t.id).length;i++)B.makeOffers(s,G.rand,{only:t.id});
-   const o=B.offers(s,t.id)[0];if(!o)throw Error('No offer');
+   const o=B.offers(s,t.id).find(o=>!o.title&&window.OfficeTagCircuit.title(s,o.pid)?.holder&&window.OfficeTagCircuit.title(s,o.pid).holder!==o.b);if(!o)throw Error('No non-title offer in a division with an established champion');
    G.save();window.OfficeUI.go('tagteams');return {team:t.id,key:o.key};
   });
-  await page.locator('[data-tag-book]').first().click();
+  await page.locator('[data-tag-book="'+initial.key+'"]').click();
   const c=await page.evaluate(team=>window.OfficeGame.S.tagBookings.fixtures.find(c=>c.a===team&&c.status==='signed'),initial.team);
   assert.ok(c,'booking accepted through UI');
   await advanceTo(page,c.week);
+  // Fixture preconditions only: a contender with two previous matches, one
+  // ordinary booked win, and enough time for an earned near fall. The current
+  // result, save, scorer and challenge must all come from the real engine.
+  await page.evaluate(id=>{
+   const G=window.OfficeGame,s=G.S,C=window.OfficeTagCircuit,B=window.OfficeTagBookings;
+   const c=s.tagBookings.fixtures.find(c=>c.id===id),t=window.OfficeTagTeams.get(s,c.a);
+   const p=s.tagCircuit.promotions[c.pid],held=C.title(s,c.pid);
+   if(!held||held.holder===c.b||held.holder===c.a)throw Error('Fixture must precede a challenge to another team holding the belts');
+   t.record={...t.record,matches:2,wins:2};
+   p.standings[t.id]={...p.standings[t.id],score:96,matches:2,wins:2,losses:0,draws:0};
+   c.finish='win_clean';c.winner=c.a;c.minutes=15;
+   // Isolate this booking's follow-up from unrelated generated offers.
+   s.offers=s.offers.filter(o=>!B.isTagOffer(o)||o.a!==c.a);
+   G.save();
+  },c.id);
   await page.locator('[data-go="tagmatch"][data-id="'+c.id+'"]').first().click();
   await signLayout(page);
   await page.locator('[data-segment-tag="faceoff"]').click();
   await finishPromo(page);
+  // Search deterministic starting seeds using the actual booked-match engine.
+  // Retain its *untouched* starting checkpoint, not the simulated outcome.
+  // The sandbox must independently replay it and the career must verify it.
+  const expected=await page.evaluate(id=>{
+   const G=window.OfficeGame,s=G.S,B=window.OfficeTagBookings,E=window.OfficeTagMatch,TP=window.OfficeTagPromo;
+   const c=s.tagBookings.fixtures.find(c=>c.id===id);
+   B.promoDone(s,id,TP.result(B.promoState(s,id)));
+   const base=c.seed>>>0;
+   for(let i=0;i<180;i++){
+    c.seed=(base+Math.imul(i,2654435761))>>>0;s.tagBookings.active=null;
+    const start=B.start(s,id);start.M.rState=start.M.r.getState();
+    const probe=E.restore(JSON.parse(JSON.stringify(start)));
+    let steps=0;
+    while(!probe.done&&steps++<2500){
+     const frame=E.next(probe);
+     if(frame?.kind==='decision'&&!frame.lines.length&&probe.M.decision)E.resolve(probe,probe.M.decision.options[0].id);
+    }
+    const result=probe.final;
+    if(result?.winner!==c.a||result.finish!=='pinfall')continue;
+    const save=probe.events.find(e=>e.id==='partner_save'&&e.side==='w'&&e.saver!==result.scorer&&e.defender===result.scorer);
+    if(!save||probe.events.some(e=>e.id==='tag_refused'&&e.side==='w'))continue;
+    G.save();return {seed:c.seed,scorer:result.scorer,saver:save.saver,champion:window.OfficeTagCircuit.title(s,c.pid).holder,attempt:i+1};
+   }
+   s.tagBookings.active=null;c.seed=base;G.save();throw Error('No earned pin-save followed by the saved wrestler’s winning pin in 180 genuine engine runs');
+  },c.id);
+  console.log('TITLE SCENARIO '+JSON.stringify(expected));
   await page.locator('#tt-promo-done').click();
   const beta=page.frameLocator('.tag-beta-frame'),ring=beta.frameLocator('#feed').frameLocator('#frame');
   await beta.locator('#seek').waitFor();
@@ -105,15 +146,17 @@ async function run(){
    await page.waitForFunction(({id,stage,key})=>{const s=window.OfficeTagAfter.state(window.OfficeGame.S)[id];return s.stage!==stage||s.choice===key;},{id,stage:v.stage,key});
   };
   await beta.locator('#afterOptions button').first().waitFor();
-  const saver=c.aMembers.find(m=>m!==result.scorer&&result.condition[m]?.saves>0);
-  const angle=result.winner===c.a&&result.scorer?'credit':'staredown';
+  assert.equal(result.winner,c.a);assert.equal(result.finish,'pinfall');assert.equal(result.scorer,expected.scorer);
+  const save=result.events.find(e=>e.id==='partner_save'&&e.side==='w'&&e.saver===expected.saver&&e.defender===result.scorer);
+  assert.ok(save,'actual settled match contains the witnessed save');
+  const saver=save.saver;assert.ok(result.condition[saver].saves>0);
+  const angle='credit';
   await choose(angle);
-  const speaker=saver||c.aMembers.find(m=>m!==result.scorer)||c.aMembers[0];
+  const speaker=saver;
   await choose('talk:'+speaker);
-  // A title shot is earned and optional. Otherwise make a real rematch request.
   const options=(await view()).options;
-  const challenge=options.find(o=>o.id==='micTitle')||options.find(o=>o.id==='micRematch');
-  assert.ok(challenge,'public challenge available');
+  const challenge=options.find(o=>o.id==='micTitle');
+  assert.ok(challenge,'earned title challenge available; no rematch fallback');
   await choose(challenge.id);
   await beta.locator('#careerAdvance').waitFor({timeout:90000});
   const shell=page.frames().find(f=>f.url().includes('beta-vision-preview.html'));
@@ -133,8 +176,12 @@ async function run(){
   assert.equal(recorded.after.story.kind,'challenge');
   assert.ok(recorded.after.angle,'physical angle retained');
   assert.equal(recorded.state.stage,'done');
-  if(recorded.offers.length)assert.equal(recorded.offers[0].b,recorded.after.mic.target,'offer matches challenged team');
-  else assert.ok(recorded.after.effects.some(t=>/offer|date|signed|match/i.test(t)),'unavailable offer explicitly explained');
+  assert.equal(recorded.after.mic.target,expected.champion);
+  assert.match(recorded.after.story.text,/broke up a count/);
+  const offer=recorded.offers.find(o=>o.afterChallenge==='micTitle');
+  assert.ok(offer,'actual championship offer generated: '+JSON.stringify(recorded.after.effects));
+  assert.equal(offer.b,expected.champion);assert.equal(offer.afterSpeaker,saver);assert.equal(offer.title.div,'tags');assert.equal(offer.title.pid,c.pid);assert.equal(offer.slot,'main');
+  assert.ok(visuals.some(q=>q.id==='credit'&&q.actors[0]===result.scorer&&q.actors[1]===saver),'scorer credits the correct saving partner');
   console.log('PASS broadcast and report: '+JSON.stringify({winner:result.winner,scorer:result.scorer,saver:saver||null,speaker,target:recorded.after.mic.target,offer:recorded.offers.length}));
   await page.reload({waitUntil:'domcontentloaded'});
   await page.locator('[data-title="load"]').click();
@@ -142,12 +189,13 @@ async function run(){
   const next=await page.evaluate(({team,id})=>{
    const G=window.OfficeGame,B=window.OfficeTagBookings,s=G.S;
    const h=s.history.filter(x=>x.cid===id);if(h.length!==1||!h[0].after?.mic)throw Error('After-bell lost on reload');
-   const signed=s.tagBookings.fixtures.find(c=>c.a===team&&c.status==='signed');
+   const signed=s.tagBookings.fixtures.find(c=>c.a===team&&c.status==='signed'&&c.afterMatch===id&&c.afterChallenge==='micTitle');
    if(signed)return {id:signed.id,week:signed.week};
    for(let i=0;i<10&&!B.offers(s,team).length;i++)B.makeOffers(s,G.rand,{only:team});
-   const offers=B.offers(s,team),o=offers.find(o=>o.afterMatch===id)||offers[0];
+   const offers=B.offers(s,team),o=offers.find(o=>o.afterMatch===id&&o.afterChallenge==='micTitle');
    if(!o)throw Error('No follow-up booking available');
    const b=B.book(s,o.key);if(!b.booking)throw Error(b.error||'Follow-up booking failed');
+   if(b.booking.afterChallenge!=='micTitle'||!b.booking.title||b.booking.afterSpeaker!==h[0].after.mic.talker||b.booking.b!==h[0].after.mic.target)throw Error('Signed title match did not retain public challenge');
    G.save();return {id:b.booking.id,week:b.booking.week};
   },{team:initial.team,id});
   await advanceTo(page,next.week);
@@ -156,7 +204,8 @@ async function run(){
   await page.locator('[data-segment-tag^="interview:"]').first().click();
   await page.locator('[data-tt-say="answer-direct"]').waitFor();
   const interview=await page.evaluate(id=>window.OfficeTagBookings.promoState(window.OfficeGame.S,id).team.question,next.id);
-  assert.notEqual(interview.topic,'firstTag','interviewer remembers the last match');
+  assert.equal(interview.topic,'challenge','interviewer remembers the title challenge');
+  assert.equal(interview.challenger,saver);
   assert.equal(interview.match,id);
   await page.locator('[data-tt-say="answer-direct"]').click();
   await finishPromo(page);
