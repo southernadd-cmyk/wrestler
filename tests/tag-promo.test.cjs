@@ -20,20 +20,21 @@ function talk(TP,st,pick=0){let n=0;while(st.stage!=='done'&&n++<12){const ch=TP
 
 // The promo itself.
 {
- let promos=0,ours=0,theirs=0,own=0;
+ let promos=0,ours=0,theirs=0;
  for(const seed of [43,17,91,11,36,101,202,303]){
   const b=booked(seed);if(!b)continue;const {G,TP,c}=b;
   const st=TP.begin(G.S,c.id,{banks:promoBanks(...TP.bankIds(c))}),res=talk(TP,st,seed%3);promos++;
   assert.equal(res.format,'faceoff','a tag promo is staged face to face');
   const sp=TP.speakers(c);assert.equal(res.team.speaker,sp.ours);assert.equal(res.team.theirSpeaker,sp.theirs);
   const said=st.log.filter(e=>e.side==='wp'||e.side==='fp');
-  assert.ok(said.some(e=>e.side==='wp')&&said.some(e=>e.side==='fp'),'both partners speak at seed '+seed);
+  // Partners can remain silent when the exchange has no suitable response.
   for(const e of said){assert.ok(!PROMISE.test(e.line),'an interjection never makes a promise: '+e.line);assert.ok(e.speaker,'every interjection is named');}
-  ours+=res.team.interjections.filter(x=>x.side==='wp').length;theirs+=res.team.interjections.filter(x=>x.side==='fp').length;own+=res.team.interjections.filter(x=>x.own).length;
-  assert.ok(res.dialogue.some(d=>d.speaker===G.W(sp.partner).name||d.speaker===st.team.wp.name),'the partner is in the recorded transcript');
+  ours+=res.team.interjections.filter(x=>x.side==='wp').length;theirs+=res.team.interjections.filter(x=>x.side==='fp').length;
+  for(const p of res.team.interjections){assert.ok(p.topic&&Number.isInteger(p.replyTo));assert.equal(st.log[p.replyTo].side,p.side==='wp'?'w':'f');assert.ok(p.voice);}
+  if(said.some(e=>e.side==='wp'))assert.ok(res.dialogue.some(d=>d.speaker===G.W(sp.partner).name||d.speaker===st.team.wp.name),'the speaking partner is in the transcript');
  }
- assert.ok(promos>=5&&own>0,'partners speak in their own voices from their banks ('+own+' of '+(ours+theirs)+')');
- console.log('PASS team promos: '+promos+' face-offs, both partners speak ('+ours+' ours, '+theirs+' theirs), '+own+' lines in their own voice, no promises');
+ assert.ok(promos>=5,'face-offs exercised');
+ console.log('PASS team promos: '+promos+' face-offs, relevant partner responses ('+ours+' ours, '+theirs+' theirs), no promises');
 }
 
 // A big ego who is the better talker objects to being left off the microphone.
@@ -106,7 +107,7 @@ function talk(TP,st,pick=0){let n=0;while(st.stage!=='done'&&n++<12){const ch=TP
   if(backed)backedRuns++;
   if(sp.heat<100&&pt.heat<100){assert.equal((sp.heat-hs)-(pt.heat-hp),full-(backed?share:0),'the promo credit gap at seed '+seed);checked++;}
  }
- assert.ok(checked>=3&&backedRuns>0,'exact credit checked ('+checked+', '+backedRuns+' with a backing partner)');
+ assert.ok(checked>=3,'exact credit checked ('+checked+', '+backedRuns+' with a backing partner)');
  console.log('PASS promo credit: spokesperson full, backing partner half ('+checked+' checked, '+backedRuns+' backed)');
 }
 
@@ -138,4 +139,56 @@ function talk(TP,st,pick=0){let n=0;while(st.stage!=='done'&&n++<12){const ch=TP
  }
  G.S.tagCircuit.results.unshift({id:'newer',a:c.a,player:true,events:[]});
  assert.equal(TP.begin(G.S,c.id,{format:'interview'}).team.question.topic,'firstTag');
+}
+
+// Recorded responses alter the interview, and the other public events open distinct topics.
+{
+ const {G,TP,c}=booked(43),[from,to]=c.aMembers;
+ const result={id:'prior',a:c.a,b:c.b,bName:c.bName,player:true,events:[{id:'tag_refused',side:'w',from,to}]};
+ G.S.tagCircuit.results.unshift(result);
+ G.S.history.unshift({cid:result.id,after:{refusal:{from,to},response:'hear'}});
+ for(const answerer of [from,to]){
+  const st=TP.begin(G.S,c.id,{format:'interview',answerer});
+  assert.equal(st.team.question.topic,'trust');assert.match(st.log[0].line,/acknowledged/);
+  TP.choose(st,'answer-direct');const out=talk(TP,st);assert.match(out.hook,/trust/);assert.equal(out.team.interview.match,result.id);
+ }
+ result.events=[];result.condition={[from]:{saves:1}};
+ assert.equal(TP.begin(G.S,c.id,{format:'interview'}).team.question.topic,'save');
+ result.condition={};result.winner=c.b;result.loser=to;
+ assert.equal(TP.begin(G.S,c.id,{format:'interview'}).team.question.topic,'fall');
+ result.titleChanged=true;
+ assert.equal(TP.begin(G.S,c.id,{format:'interview'}).team.question.topic,'titleLost');
+ result.winner=c.a;
+ assert.equal(TP.begin(G.S,c.id,{format:'interview'}).team.question.topic,'titleWon');
+ result.titleChanged=false;
+ G.S.history[0].after={mic:{target:c.b,talker:from,kind:'challenge'}};
+ assert.equal(TP.begin(G.S,c.id,{format:'interview'}).team.question.topic,'challenge');
+}
+// An unclassified line stays unanswered. A known topic gets a matching reply, not a
+// random bank line; a damaged relationship changes the reply rather than the subject.
+{
+ const {r,G,TP,c}=booked(43);
+ const sp=TP.speakers(c);
+ G.W(sp.ours).mic=65;G.W(sp.partner).mic=65;G.W(sp.partner).ego=40;
+ c.plan={speaker:sp.ours};
+ const st=TP.begin(G.S,c.id);st.round=3;
+ const at=st.log.length;
+ r.OfficeMic.say(st,'w','A completely unrelated remark.','speech',0);
+ TP.interject(st,'wp','answer',at);assert.equal(st.log.length,at+1);
+ const prior=st.log.length;
+ r.OfficeMic.say(st,'w','The pace will matter tonight.','speech',0);
+ st.log[prior].semantic={claim:'pace'};
+ TP.interject(st,'wp','answer',prior);
+ assert.equal(st.team.interjections.length,1);
+ assert.equal(st.team.interjections[0].replyTo,prior);
+ assert.equal(st.team.interjections[0].topic,'pace');
+ assert.equal(st.team.interjections[0].backed,true);
+ TP.interject(st,'wp','answer',prior);assert.equal(st.team.interjections.length,1);
+ r.OfficeBonds.shift(sp.ours,sp.partner,-60,'friction','Test friction','test:tag-promo');
+ const bad=TP.begin(G.S,c.id);bad.round=3;const i=bad.log.length;
+ r.OfficeMic.say(bad,'w','The pace will matter tonight.','speech',0);bad.log[i].semantic={claim:'pace'};
+ TP.interject(bad,'wp','answer',i);
+ assert.equal(bad.team.interjections[0].backed,false);
+ assert.equal(bad.team.interjections[0].topic,'pace');
+ assert.match(bad.log.at(-1).line,/waiting for a tag/);
 }
