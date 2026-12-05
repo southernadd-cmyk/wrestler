@@ -1633,15 +1633,15 @@
   // showboating or another illicit attacking move.
   const escapeMoves=['wrist_escape','waist_escape','headlock_escape','mat_scramble',
    'counter_strike','floor_counter','armbar_roll'];
-  const ids=[...new Set([...known,...families.flatMap(f=>CAT.members[f]||[]),
-   ...(obj.intent==='escape'?escapeMoves:[])])];
+  const extra=obj.intent==='escape'?escapeMoves:obj.intent==='evasion'?['floor_regroup']:[];
+  const ids=[...new Set([...known,...families.flatMap(f=>CAT.members[f]||[]),...extra])];
   const cutoff=Math.min(.98,obj.window[1]+.08);
   return ids.filter(id=>{
    const n=A[id];
    if(!n||typeof n.after!=='number'||n.after>cutoff||n.nearfall||n.blockOf||
      !legal(id,o,r)||banned(st,id)||!P.DIRECTOR.compatibleCall(obj,id,owner)||!(families.includes(n.family)||
      families.some(f=>(CAT.members[f]||[]).includes(id))||
-     obj.intent==='escape'&&escapeMoves.includes(id)))return false;
+     extra.includes(id)))return false;
    // A dramatic objective cannot be "earned" by irrelevant filler: no
    // eye rakes in clean technical exchanges, no breathers as huge finishes.
    const cost=n.cost??1,crowd=n.crowd??0,name=(n.name||id).toLowerCase();
@@ -1651,10 +1651,11 @@
    if(tactical&&(cost<.8||crowd<0||dirty||n.risk))return false;
    if(impact&&(cost<2.4||crowd<2||dirty||n.family==='rest'))return false;
    if(['exposure','challenge','comeback'].includes(obj.intent)&&(cost<1||dirty))return false;
-   if(obj.intent==='evasion'&&!/stall|retreat|plea|mock|duck|rope|roll.out|outside|argument/.test(name))return false;
+   // The director already recognises evasive actions, including stamina-recovering stalls.
+   if(obj.intent==='evasion')return true;
    if(obj.intent==='escape'&&!(n.reverse||escapeMoves.includes(id)))return false;
    if(obj.intent==='shortcut'&&!(dirty||n.family==='heel'||crowd<0))return false;
-   return ['evasion','escape'].includes(obj.intent)?cost>=-1:cost>=0;
+   return obj.intent==='escape'?cost>=-1:cost>=0;
   }).sort((a,b)=>{
    const A1=A[a],B1=A[b],famA=families.indexOf(A1.family),famB=families.indexOf(B1.family);
    const rankA=(famA>=0?4-famA:0)+(A1.crowd||0)*.5+appeal(a,o)*.4;
@@ -1663,6 +1664,20 @@
   });
  }
  function structureCards(st,obj){
+  const cards=plannedStructureCards(st,obj);
+  if(st.structure.id!=='chickenshit_heel'||cards.length>=4)return cards;
+  const owner=obj.actor,route=routeOf(st),metric=finishMetric(route);
+  const target=metric?.unit==='focused damage'?selectedTarget(st,route):null;
+  for(const action of structurePool(st,obj,owner)){
+   const n=A[action];
+   if(cards.some(c=>c.action===action)||st.game==='safe'&&n.risk||
+      target&&n.focus>0&&n.part&&n.part!==target)continue;
+   cards.push({by:'agent',owner,action,label:name(action),risk:!!n.risk});
+   if(cards.length===4)break;
+  }
+  return cards;
+ }
+ function plannedStructureCards(st,obj){
   const permitted=obj.actor==='either'?['w','f']:[obj.actor],cards=[];
   if(st.finishLedPlanning===1){
    const focused=finishLedCards(st,obj,permitted);
