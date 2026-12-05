@@ -588,7 +588,9 @@ function constructionOf(M){
  const history=g.history||[],pressureIndex=history.findIndex(x=>['cutoff','control','limb_work'].includes(x));
  const hopeIndex=history.findIndex((x,i)=>i>pressureIndex&&['hope','denial'].includes(x));
  const comeback=history.findIndex((x,i)=>i>hopeIndex&&['comeback','resurgence'].includes(x));
- const earnedComeback=pressureIndex>=0&&hopeIndex>pressureIndex&&comeback>hopeIndex;
+ // Tag bouts earn their comeback credit from the tag event tape instead
+ // of a scheduled singles arc. Avoid double-counting the same story.
+ const earnedComeback=!M.tagConstruction&&pressureIndex>=0&&hopeIndex>pressureIndex&&comeback>hopeIndex;
  const workedDamage=Number.isFinite(g.matchDamage)?g.matchDamage:(g.damage?.w||0)+(g.damage?.f||0);
  const focusedWork=workedDamage>=3;
  const opportunities=Math.max(1,actions.length-1);
@@ -715,6 +717,7 @@ function starParts(M){
  if(execution)parts.push(['showcase','Clean high-risk execution',execution]);
  const construction=constructionOf(M);
  if(construction.score)parts.push(['psychology','Sequences and psychology',construction.score]);
+ if(M.tagConstruction?.parts)parts.push(...M.tagConstruction.parts);
  return parts;
 }
 function stars(M,final=false){
