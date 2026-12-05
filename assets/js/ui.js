@@ -1646,7 +1646,7 @@ function sceneLog(entries,id,w,f,pid){
  // The conversation as people talking: your side on the left, theirs on the right.
  const row=e=>{
   const side=e.side,pos=side==='w'?'l':side==='f'||side==='promoter'?'r':side==='you'?'you':side==='agent'||side==='host'?'l':'c';
-  const pic=side==='w'?face('wrestler',w.id,w.name):side==='f'?face('wrestler',f.id,f.name):side==='agent'?face('booker','dennis','Dennis'):side==='promoter'?face('booker',pid,e.who||''):'';
+  const pic=e.actor&&(side==='w'||side==='f')?face('wrestler',e.actor.id,e.actor.name):side==='w'?face('wrestler',w.id,w.name):side==='f'?face('wrestler',f.id,f.name):side==='agent'?face('booker','dennis','Dennis'):side==='promoter'?face('booker',pid,e.who||''):'';
   const swing=e.swing?`<b class="swing ${e.swing>0?'up':'down'}">${e.swing>0?'+':'−'}${Math.abs(e.swing)}</b>`:'';
   const sharp=e.kind==='objection'||e.kind==='fluff'||e.kind==='uneven';
   return `<div class="bub ${pos}${sharp?' sharp':''}${pos==='c'?' aside':''}">${pic?`<span class="pf">${pic}</span>`:''}<div class="say">${e.who&&pos!=='c'&&pos!=='you'?`<small>${esc(e.who)}</small>`:''}<p>${esc(e.text)}${swing}</p></div></div>`;
@@ -2745,7 +2745,7 @@ function summary(saved,top){
 }
 
 /* ---------- boot ---------- */
-window.OfficeUI={get night(){return night},go,refreshChrome:renderChrome,promoPresentation:{win,deskTable,pickCards,deskTranscript,crowdBroadcast,face}};
+window.OfficeUI={get night(){return night},go,refreshChrome:renderChrome,promoPresentation:{win,deskTable,pickCards,deskTranscript,crowdBroadcast,face,sceneLog}};
 window.addEventListener('office-save-status',showSaveStatus);
 window.addEventListener('DOMContentLoaded',()=>{
  posterBill();showSaveStatus();

@@ -170,3 +170,19 @@
  #tv.tag-promo-tv .tag-promo-person small{font-size:11px}
  #tv.tag-promo-tv .tv-foot .btn{min-height:36px}
 }
+
+
+/* After the bell uses the same scene and choice cards as singles. Keep the
+   full four-person header and the next choice accessible on small screens. */
+#tv.tag-after-tv .stage>.win>.wbody{display:flex;flex-direction:column;overflow:visible}
+#tv.tag-after-tv .scene{flex:none;min-height:80px;max-height:min(30dvh,260px)}
+#tv.tag-after-tv .decide2{max-height:none;overflow:visible}
+#tv.tag-after-tv .after-consequences{max-height:none;min-height:0;overflow:visible}
+#tv.tag-after-tv .tag-promo-person strong{display:block}
+#tv.tag-after-tv .tag-promo-person small{color:var(--gold)}
+#tv.tag-after-tv .tv-foot .go{max-width:100%;white-space:normal}
+@media(max-width:760px){
+ #tv.tag-after-tv .scene{max-height:24dvh}
+ #tv.tag-after-tv .picks{grid-template-columns:minmax(0,1fr)}
+ #tv.tag-after-tv .decision-option{white-space:normal;min-height:44px}
+}
