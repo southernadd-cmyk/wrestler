@@ -1448,7 +1448,7 @@ function tagAfterLine(index){
  betaPublish();return 1800;
 }
 function tagAfterDecision(){
- const v=tagAfter;
+ speech=null;const v=tagAfter;
  choice(v.ask||v.title,v.options,id=>{if(betaCareerPlay){mode='career-wait';window.parent.postMessage({type:'beta-career-event',stage:'tag',id,logLength:v.log.length},'*');}},['none']);
  return 700;
 }
@@ -1968,7 +1968,7 @@ function process(){
  case 'afterDecision':{const v=A.view(after);choice(v.ask||v.title,v.options,id=>{const from=after.log.length;if(betaCareerPlay){mode='career-wait';window.parent.postMessage({type:'beta-career-event',stage:v.stage,id,logLength:from},'*');return;}let ok;if(v.stage==='angle'){afterChoice=id;ok=A.choose(after,id);}else if(v.stage==='follow')ok=A.continueAngle(after,id);else ok=A.speak(after,id);if(ok)assignAfterCues(v.stage,id,from);enqueueAfter();},v.stage==='angle'?['staredown','handshake']:v.stage==='follow'?['defuse']:['credit','concede','rematch']);return 700;}
  case 'exitF':speech=null;for(const a of Object.values(world))if(a.side.startsWith('security')&&a.visible&&!a.leaving){a.leaving=true;move(a.side,484,28,'stand',1800,[[302,388],[250,405],[250,113],[484,113]]);}phase('Exits');setStatus(M.f.name+' leaves the ring','Presentation: return to the curtain');exitRing('f');return 2400;
  case 'exitW':if(world.f.visible&&world.f.leaving){updateActor(world.f,performance.now());if(world.f.visible&&!paused){buffer.unshift(frame);return 120;}}world.f.visible=false;sfx.departed('f');setStatus(M.w.name+' leaves the ring','Presentation: return to the curtain');exitRing('w');return 2400;
- case 'complete':if(world.w.visible&&world.w.leaving){updateActor(world.w,performance.now());if(world.w.visible&&!paused){buffer.unshift(frame);return 120;}}finishRun();return 0;
+ case 'complete':{const departing=T?[world.w,world.wApron,world.f,world.fApron]:[world.w];for(const a of departing)if(a?.visible&&a.leaving)updateActor(a,performance.now());if(departing.some(a=>a?.visible&&a.leaving)&&!paused){buffer.unshift(frame);return 120;}finishRun();return 0;}
  default:return 100;
  }
 }
