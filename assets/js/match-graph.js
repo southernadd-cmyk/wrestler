@@ -575,6 +575,7 @@ const Graph=(function makeGraph(){
    !g.pendingAerial&&!g.pendingGrapple&&!g.pendingStrike&&!g.pendingContact&&
    !['rest','heel'].includes(node?.family)&&
    !['finish_tease','crowd_pose','taunt','catch_breath','circle'].includes(proof.id);
+  const tagRally=M.tagComeback&&M.t<M.tagComeback.until&&p.control===M.tagComeback.side;
   const beforeControl=p.control;
   let words=arcWords(M,id,prev,keepRealControl,g,p);
   const role=director?.active(M)&&arc.control!=='neutral'?
@@ -584,6 +585,11 @@ const Graph=(function makeGraph(){
   if(keepRealControl)
    words=(p.control==='w'?M.w.short:M.f.short)+
     ' retains the earned advantage as the match enters its next phase.';
+  if(tagRally){
+   // Changing the scheduled narrative phase is not a counter. Retain
+   // actual physical control until a legal move contests the comeback.
+   p.phase=arc.phase;return;
+  }
   if(words)$d.say(M,$d.fill(M,words),'story',{textureId:'arc-entry:'+id});
   if(keepRealControl){
    p.phase=arc.phase;
@@ -2717,6 +2723,13 @@ const Graph=(function makeGraph(){
       !g.events.some(e=>e.id===id&&e.preControl===p.control&&
        e.t>=M.len-180&&(!e.aerialResolution||e.aerialResolution==='landed')))
     n*=2.5;
+   // A tag comeback weights the existing legal repertoire only. It never
+   // removes counters or bypasses availability, cost, risk or move setup.
+   if(M.tagComeback?.side===p.control&&M.t<M.tagComeback.until){
+    const q=A[id];
+    if(!q.reverse&&!q.blockOf&&!q.counterOf&&(['strike','running','power','suplex','ground','neck','chain','lucha','corner'].includes(q.family)||['clothesline','body_shot','stiff_forearm','snap_suplex','mat_takedown','dramatic_rally'].includes(id))&&(q.down==='d'||q.focus>0||q.crowd>0))n*=2.1;
+    else if(['catch_breath','crowd_pose','taunt','circle'].includes(id))n*=.55;
+   }
    if(A[id].reverse){
     const defender=p.control==='f'?M.w:M.f;
     const difference=(defender.ring*.65+defender.psych*.35)-(liveSide.ring*.65+liveSide.psych*.35);
