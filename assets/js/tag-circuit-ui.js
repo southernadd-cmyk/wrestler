@@ -25,7 +25,7 @@
  function bookingSheet(s,pid){
   if(!C.enabled(pid))return '';
   const week=(s.season-1)*16+s.week;
-  const matches=[...(s.tagBookings?.fixtures||[]).filter(c=>c.status==='signed'&&c.week===week&&c.pid===pid),...C.forecast(s).filter(m=>m.pid===pid)];
+  const matches=[...(s.tagBookings?.fixtures||[]).filter(c=>c.status==='signed'&&c.week===week&&c.pid===pid),...C.forecast(s,week).filter(m=>m.pid===pid)];
   return '<section class="tt-booking-sheet"><h3 class="section-h">Tag card · '+period(week)+'</h3>'+
    (matches.length?'<ul class="cons">'+matches.map(m=>'<li><b>'+esc(m.aName)+'</b> v <b>'+esc(m.bName)+'</b><small>'+records(s,m.aMembers)+' v '+records(s,m.bMembers)+'</small><small>'+m.minutes+' minutes'+(m.title?' · Tag Team Championship':' · Open tag division')+'</small></li>').join('')+'</ul>':'<p>No tag bout is scheduled for this week. Check the individual teams for availability.</p>')+'</section>';
  }
