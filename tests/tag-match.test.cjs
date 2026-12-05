@@ -144,8 +144,8 @@ function run(r,T,resume=false){
  T.M.story.control='f';
  T.M.queue=[];
  const r0=E.next(T);
- assert.ok(!T.comeback||T.comeback.hits<=3);
- if(!T.comeback)assert.ok(r0.events.some(e=>e.id==='tag_comeback_end'));
+ assert.equal(T.comeback,null);
+ assert.ok(r0.events.some(e=>e.id==='tag_comeback_end'&&e.reason==='counter'&&e.hits===0));
  console.log('PASS earned hot tag, ordinary tired tag, depleted partner and replay-safe comeback start');
 }
 let isolated=0,cutoffs=0,hotTags=0,rallies=0,rallyHits=0;
