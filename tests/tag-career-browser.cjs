@@ -201,7 +201,6 @@ async function run(){
   await page.locator('.tag-planning-desk .desk-rail button').nth(2).click();
   const finishChoices=page.locator('input[name="finishRoute"]');
   assert.ok(await finishChoices.count()>2,'the planner offers alternative real finish moves');
-  await finishChoices.filter({hasNot:page.locator('[disabled]')}).last().waitFor({state:'attached'});
   await page.locator('input[name="finishRoute"][value="finisher"]').check();
   assert.match(await page.locator('[data-tag-finish-move]').innerText(),/finisher/i);
   await page.locator('.tag-planning-desk .desk-rail button').first().click();
@@ -698,7 +697,7 @@ async function run(){
    if(await page.locator('#officeBetaFrame').count())break;
    await page.locator('#tv [data-tv="bell"]:visible, #tv [data-tv="promos"]:visible, #tv [data-tv="signing"]:visible, #tv [data-segment="duel"]:visible, #tv [data-mouth]:visible, #tv [data-mic]:visible, #tv [data-contract]:visible').first().click();
   }
-  const singles=page.frameLocator('#officeBetaFrame'),singlesRing=singles.frameLocator('#feed');
+  const singles=page.frameLocator('#officeBetaFrame'),singlesRing=singles.frameLocator('#feed').frameLocator('#frame');
   await singles.locator('#layoutTrack .ps-beat').first().waitFor();
   assert.equal(await singles.locator('#callDock .tag-auto').count(),0,'singles has no auto-tag control');
   assert.equal(await singles.locator('#callDock .tag-call').count(),0,'singles has no tag call');
