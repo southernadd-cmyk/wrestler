@@ -32,6 +32,15 @@ async function run(){
  const browser=await chromium.launch({headless:true,args:['--no-sandbox']});
  const page=await browser.newPage({viewport:{width:1440,height:900}});
  const errors=[];page.on('pageerror',e=>errors.push(e.message));
+ await page.addInitScript(()=>{
+  window.addEventListener('message',e=>{
+   if(e.origin!==location.origin)return;
+   const d=e.data;
+   if(d?.type==='beta-state'&&d.state){const s=d.state;window.__tagAuditState={mode:s.mode,active:s.active,paused:s.paused,waiting:s.waiting,audioPending:s.audioPending,clock:s.clock,choice:s.choice?.id,journal:s.journal?.length};}
+   if(['beta-error','beta-career-failure','beta-career-settled'].includes(d?.type))console.log('TAG MESSAGE '+JSON.stringify({type:d.type,message:d.message,saved:d.saved}));
+  });
+ });
+ page.on('console',m=>{if(m.text().startsWith('TAG MESSAGE'))console.log(m.text());});
  page.setDefaultTimeout(45000);
  try{
   await page.goto(URL,{waitUntil:'domcontentloaded'});
@@ -59,19 +68,30 @@ async function run(){
   await page.locator('#tt-promo-done').click();
   const beta=page.frameLocator('.tag-beta-frame'),ring=beta.frameLocator('#feed');
   await beta.locator('#seek').waitFor();
-  // Sound gate is a real player choice. The seek button runs the actual match engine.
-  for(let i=0;i<150;i++){
-   if(await ring.locator('#betaAudioSilent').isVisible()){await ring.locator('#betaAudioSilent').click();break;}
-   if(await beta.locator('#seek').isEnabled()&&!(await beta.locator('#lineText').innerText()).includes('Preparing'))break;
-   await page.waitForTimeout(200);
-  }
-  for(let i=0;i<35;i++){
-   if(await beta.locator('#continueAfter').isVisible())break;
-   const pick=beta.locator('#liveOptions button:visible').first();
-   if(await pick.isVisible()&&await pick.isEnabled())await pick.click();
-   else if(await beta.locator('#seek').isVisible()&&await beta.locator('#seek').isEnabled())await beta.locator('#seek').click();
+  // Wait for an actual ring state (the shell's seek button exists before the
+  // engine has started). Retry the sound gate if it arrives after startup.
+  const status=async()=>{
+   const shell=page.frames().find(f=>f.url().includes('beta-vision-preview.html'));
+   const inner=page.frames().find(f=>f.url().includes('ring-animation-lab.html'));
+   return {shell:await shell?.evaluate(()=>({state:window.__tagAuditState,error:document.getElementById('betaErrorText')?.textContent,notice:document.getElementById('notice')?.textContent,clock:document.getElementById('clock')?.textContent,line:document.getElementById('lineText')?.textContent})).catch(()=>null),
+    ring:await inner?.evaluate(()=>({error:document.getElementById('error')?.textContent,visibleError:!document.getElementById('error')?.hidden,clock:document.getElementById('clock')?.textContent,phase:document.getElementById('phase')?.textContent,hidden:document.hidden})).catch(()=>null),errors:errors.slice()};
+  };
+  let settled=false,last=null;
+  const deadline=Date.now()+120000;
+  while(Date.now()<deadline){
+   if(await beta.locator('#betaError').isVisible())throw Error('BETA-VISION error: '+JSON.stringify(await status()));
+   if(await beta.locator('#continueAfter').isVisible()&&await beta.locator('#continueAfter').isEnabled()){settled=true;break;}
+   const state=await status(),key=JSON.stringify(state);
+   if(key!==last){console.log('TAG PLAYBACK '+key);last=key;}
+   if(await ring.locator('#betaAudioSilent').isVisible())await ring.locator('#betaAudioSilent').click();
+   else if(state.shell?.state?.active){
+    const pick=beta.locator('#liveOptions button:visible').first();
+    if(await pick.isVisible()&&await pick.isEnabled())await pick.click();
+    else if(!state.shell.state.waiting&&await beta.locator('#seek').isVisible()&&await beta.locator('#seek').isEnabled())await beta.locator('#seek').click();
+   }
    await page.waitForTimeout(500);
   }
+  assert.ok(settled,'Match did not reach a settled report: '+JSON.stringify(await status()));
   await beta.locator('#continueAfter').click();
   const result=await page.evaluate(id=>window.OfficeGame.S.tagCircuit.results.find(r=>r.id===id),c.id);
   assert.ok(result&&result.participants.length===4,'real match settled');
