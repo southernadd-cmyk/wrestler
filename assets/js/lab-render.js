@@ -5316,7 +5316,8 @@ function wrestler(s,side,look=null,name=null,options={}){
 }
 function presentationFrame(x,y,pose,face,step=0,z=0,gait=null,stature){
  const names={stand:'neutral',guard:'guard',grapple:'grab',strike:'punch',kick:'kick',lift:'lift',celebrate:'celebrate',talk:'neutral',aerial:'spread',dropkick:'doublekick',sell:'sell',top:'crouch',down:'flat',kneel:'kneel',run:'run'};
- const r=R(x-240,y-146,z,names[pose]||'neutral',face);
+ const authored=pose.startsWith('tag:')?pose.slice(4):null;
+ const r=R(x-240,y-146,z,authored&&P[authored]?authored:names[pose]||'neutral',face);
  if(gait&&gait.weight>0){
   // One cycle per travelled stride, with alternating recovery knees and
   // arm swing. Fade into the actual stance at either end of the path.
