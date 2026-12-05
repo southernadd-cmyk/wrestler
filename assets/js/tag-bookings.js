@@ -91,6 +91,26 @@
  }
  // Both teams can still work the date, with every other commitment counted.
  const free=(s,o)=>{const taken=busy(s,o.week);return ready(s,team(s,o.a),o.week,taken)&&ready(s,team(s,o.b),o.week,taken);};
+ // Explain the same eligibility predicates that make an offer unbookable.
+ function offerAvailability(s,o){
+  const when=o.week??o.eventAbs,taken=busy(s,when),now=abs(s);
+  return [o.a,o.b].map((tid,side)=>{
+   const t=team(s,tid),expected=side?o.bMembers:o.aMembers;
+   const members=(expected||[]).map(id=>{
+    const w=C.worker(s,id),owned=s.roster.find(w=>w.id===id),reasons=[];
+    if(!t||T.stableOf(s,id)!==t.owner)reasons.push('No longer with this stable');
+    if(w?.injury>when-now)reasons.push('Injured on the show date');
+    else if(!G.opponentReady(s,id,when))reasons.push('Not available on the show date');
+    if(taken.has(id))reasons.push('Already committed on the show date');
+    if(owned?.program?.type==='camp'&&when<now+owned.program.left)reasons.push('In training camp');
+    if(t?.status!=='active')reasons.push('Partnership not active');
+    if(!reasons.length&&!t?.members.includes(id))reasons.push('No longer in this team');
+    return {id,name:w?.name||id,reasons};
+   });
+   return {name:side?o.bName:o.aName,members,ready:ready(s,t,when,taken)};
+  });
+ }
+
  function makeOffer(s,b,own,pid,delay,rand,{rival:forced=null,slot:forcedSlot=null,tag=null,title=false,finish:forcedFinish=null,boost=1,tournament=null}={}){
   const now=abs(s),when=now+delay,taken=busy(s,when),p=s.promoters.find(p=>p.id===pid);
   if(!p||p.blacklist>0||G.eligible&&!G.eligible(p)||!ready(s,own,when,taken))return null;
@@ -497,5 +517,5 @@
   if(G.S&&!G.S.over){makeOffers(G.S,G.rand);G.save?.();}
   return x;
  };
- root.OfficeTagBookings={state,pending,reserved,offers,makeOffers,candidates,teamFee,isTagOffer,profile,planFor,plan,rematchRequest,challengeTargets,challengeRequest,promoState,promoDone,book,cancel,reconcile,start,settle,mutationError,results,played,week,resultOf};
+ root.OfficeTagBookings={state,pending,reserved,offers,makeOffers,candidates,teamFee,isTagOffer,profile,offerAvailability,planFor,plan,rematchRequest,challengeTargets,challengeRequest,promoState,promoDone,book,cancel,reconcile,start,settle,mutationError,results,played,week,resultOf};
 })(typeof window!=='undefined'?window:globalThis);
