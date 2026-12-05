@@ -241,12 +241,12 @@
   if($('tt-promo-done'))$('tt-promo-done').onclick=()=>{B.promoDone(G.S,id,TP.result(st));mount(id);};
   if($('tt-promo-skip'))$('tt-promo-skip').onclick=()=>{B.promoDone(G.S,id,null);mount(id);};
  }
- // After the bell: one call for your team, or a turn that has already decided it.
+ // After the bell: an angle followed by an optional microphone, or a decisive turn.
  function renderAfter(id,host=null){
   const TA=root.OfficeTagAfter,c=G.S.tagBookings?.fixtures.find(c=>c.id===id);if(!TA||!c)return;
   const st=TA.begin(G.S,id),v=st&&TA.view(G.S,id);if(!v)return;
   const html='<h3>'+esc(v.title)+'</h3><ol class="tt-transcript">'+v.log.map(l=>'<li>'+esc(l)+'</li>').join('')+'</ol>'+
-   (v.stage!=='done'?'<p class="tt-read"><b>'+esc(v.ask)+'</b></p><div class="tt-choices">'+v.options.map(o=>'<button class="btn choice" data-tt-after="'+esc(o.id)+'"><b>'+esc(o.label)+'</b><span>'+esc(o.hint)+'</span><small>'+esc(o.tags.join(' · '))+'</small></button>').join('')+'</div>':
+   (v.stage!=='done'?(v.cons.length?'<ul class="tag-consequences">'+v.cons.map(l=>'<li class="'+(l.tone>0?'up':l.tone<0?'down':'')+'">'+esc(l.text)+'</li>').join('')+'</ul>':'')+'<p class="tt-read"><b>'+esc(v.ask)+'</b></p><div class="tt-choices">'+v.options.map(o=>'<button class="btn choice" data-tt-after="'+esc(o.id)+'"><b>'+esc(o.label)+'</b><span>'+esc(o.hint)+'</span><small>'+esc(o.tags.join(' · '))+'</small></button>').join('')+'</div>':
     (v.cons.length?'<ul class="tag-consequences">'+v.cons.map(l=>'<li class="'+(l.tone>0?'up':l.tone<0?'down':'')+'">'+esc(l.text)+'</li>').join('')+'</ul>':'')+'<button class="btn go" data-go="tagteams">Return to tag teams</button>');
   const el=host||$('view');
   el.innerHTML=host?html:'<div class="screen s-full"><section class="win tt-after"><h2 class="tbar">After the bell · '+esc(c.aName)+' v '+esc(c.bName)+'</h2>'+html+'</section></div>';
@@ -481,7 +481,7 @@
   const side=(ids,name)=>'<div class="side"><div class="row" style="gap:6px;flex-wrap:nowrap">'+ids.map(id=>{const w=C.worker(s,id);return w?face('wrestler',w.id,w.name,'portrait'):'';}).join('')+'</div><b>'+esc(name)+'</b><span class="dim">'+names(s,ids)+'</span></div>';
   return '<div class="row" style="flex-wrap:nowrap;gap:12px">'+face('booker',p.id,p.voice,'portrait')+'<div><div style="font:30px/.9 var(--jersey);color:var(--blood)">'+esc(p.name)+'</div><div class="dim">'+esc(p.desc)+', '+esc(p.venue)+'. Booker '+esc(p.voice)+'. Tag team offer.</div></div></div>'+
    '<div class="well matchup" style="margin-top:10px">'+side(o.aMembers,o.aName)+'<div class="vs">v</div>'+side(o.bMembers,o.bName)+'</div>'+
-   (o.afterMatch?'<p class="tt-read">'+esc(p.voice)+' has found a date after '+esc(o.aName)+' asked for the rematch on the microphone.</p>':'')+
+   (o.afterMatch?'<p class="tt-read">'+esc(p.voice)+' has found a date after '+esc(o.aName)+(o.afterChallenge?' issued a public challenge.':' asked for the rematch on the microphone.')+'</p>':'')+
    (o.title&&b?'<div class="title-line"><span class="belt-badge"><img class="belt-img" src="'+esc(b.img)+'" alt="" loading="lazy"><span>'+esc(b.name)+'</span></span><small>'+(o.tag==='Title defence'?'Your team defends the belts.':'A shot at the champions.')+' The promoter has already decided the result.</small></div>':'')+
    '<dl class="kv"><dt>Show</dt><dd>'+period(o.eventAbs)+'</dd><dt>Slot</dt><dd>'+esc(D.SLOTS[o.slot]?.name||o.slot)+', '+o.minutes+' minutes</dd><dt>Finish</dt><dd>'+esc(D.FINISHES[o.finish]?.name||o.finish)+'</dd><dt>Reply by</dt><dd>'+(o.expiresAbs<=now?'This week':period(o.expiresAbs))+'</dd></dl>'+
    (bookable?'<div class="row" style="margin-top:8px"><button class="btn" data-talkopen="'+esc(o.id)+'" '+((!o.talk||o.talk.step==='start')&&s.focus<1?'disabled':'')+'>'+(o.talk?.step==='done'?'Review the discussion':o.talk&&o.talk.step!=='start'?'Resume the discussion':'Speak with '+esc(p.voice))+'</button><span class="dim" style="font-size:13px">'+(o.talk?.step==='done'?esc(o.talk.detail||''):'Negotiate the team fee, a protected finish or a better slot. Uses one meeting.')+'</span></div>':'')+

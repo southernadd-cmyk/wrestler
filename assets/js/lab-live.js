@@ -1416,7 +1416,7 @@ const tagActor=wid=>Object.values(world).find(a=>a.workerId===wid&&a.visible&&!a
 function tagAfterView(){
  const v=tagAfter,done=v.stage==='done'&&afterShown>=v.log.length;
  return {stage:v.stage!=='done'?'angle':'done',title:v.title,ask:v.ask,stepLabel:v.stage!=='done'?'Choose an action':done?'Complete':'',planLabel:'',
-  log:v.log.slice(0,afterShown).map(text=>({side:'stage',who:null,text})),cons:done?v.cons:[],visual:''};
+  log:v.log.slice(0,afterShown).map(text=>({side:'stage',who:null,text})),cons:done||afterShown>=v.log.length?v.cons:[],visual:''};
 }
 function tagAfterReceive(state,choice){
  if(mode==='debrief'){
@@ -1464,7 +1464,7 @@ function tagAfterBeat(id){
  else if(id==='blame'){const m=ours.find(w=>w!==c.fallen),p=near(c.fallen,-34);hold(c.fallen,'kneel',300);if(p)go(m,...p,'talk');}
  else if(id==='beatdown'){ours.forEach((w,i)=>{const p=near(theirs[i],-26);if(p)go(w,...p,'strike',650);});theirs.forEach(w=>hold(w,'down',800));}
  else if(id==='fightback'){theirs.forEach((w,i)=>{const p=near(ours[i],26);if(p)go(w,...p,'strike',650);});ours.forEach(w=>hold(w,'sell',750));}
- else if(c.talker&&(id.startsWith('talk:')||id.startsWith('mic')))hold(c.talker,({micRematch:'micChallenge',micRespect:'micRespect',micGloat:'micGloat',micWalk:'stand'})[id]||'talk',900);
+ else if(c.talker&&(id.startsWith('talk:')||id.startsWith('mic')))hold(c.talker,({micRematch:'micChallenge',micTitle:'micChallenge',micSlot:'micChallenge',micDispute:'micChallenge',micRespect:'micRespect',micGloat:'micGloat',micWalk:'stand'})[id]||(id.startsWith('micCall:')?'micChallenge':'talk'),900);
  else if(id==='handmic'||id==='challenge'){hold(c.fallen||ours[0],'talk',900);}
  else if(id==='turn'){const t=tagAfter.turn,p=t&&near(t.on,24);if(p){go(t.by,...p,'strike',650);hold(t.on,'down',850);}}
 }
