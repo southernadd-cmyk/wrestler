@@ -294,6 +294,48 @@ function run(r,T,resume=false){
  }
  console.log('PASS phase-specific tag objectives, actual receipt evidence, blocked/wrong/late actions, no unsigned credit and deterministic report');
 }
+// TP8: an active objective is advice, not a licence to manufacture evidence.
+{
+ const r=boot(),E=r.OfficeTagMatch;
+ const T=E.create({...fixture(r,3),tagPlan:{layout:'sprint',tags:'normal'}});
+ E.next(T);T.M.stage='live';T.M.t=50;T.M.decision=null;T.M.queue.length=0;
+ T.M.story.position='standing';T.M.story.down=null;T.M.story.control='neutral';
+ r.OfficeMatch.GRAPH.resetPhysical(T.M);
+ T.auto={w:true,f:true};
+ const p=E.legal(T,'w'),q=E.partner(T,'w');
+ p.enteredAt=0;p.stamina=70;q.stamina=95;
+ assert.deepEqual(Array.from(E.objectiveAdvice(T).tags),['w','f']);
+ assert.ok(E.wantsObjectiveTag(T,'w'),'healthy fresh partner can be requested before ordinary tiredness threshold');
+ T.auto.w=false;assert.equal(E.wantsObjectiveTag(T,'w'),false);T.auto.w=true;
+ q.injury=1;assert.equal(E.wantsObjectiveTag(T,'w'),false);q.injury=0;
+ q.stamina=20;assert.equal(E.wantsObjectiveTag(T,'w'),false);q.stamina=95;
+ T.calledSpots=[{slot:0,actor:p.worker.id,move:'st_forearm',delivered:null}];
+ assert.equal(E.wantsObjectiveTag(T,'w'),false,'do not replace the currently called performer');delete T.calledSpots;
+ T.auto.f=false;
+ const old=T.legal.w;
+ const frame=E.next(T);
+ assert.equal(frame.kind,'tag_approach','objective request still passes ordinary physical approach gate');
+ assert.equal(T.legal.w,old,'request alone cannot transfer legal status');
+ E.next(T);assert.notEqual(T.legal.w,old,'legal contact completes the requested rotation');
+ assert.deepEqual(Array.from(E.objectiveAdvice(T).tags),['f'],'do not chase the same opening tag after it has landed');
+ const [x,y]=T.sides.f.members;
+ T.events.push({seq:T.serial+1,id:'tag_contact',side:'f',from:x,to:y,before:{f:x},after:{f:y},refereeSaw:true,t:T.M.t});
+ assert.equal(E.objectiveAdvice(T),null,'both opening exchanges witnessed; stop extra advice');
+ T.M.t=T.M.len-70;assert.equal(E.objectiveAdvice(T),null,'protect the finish');
+ const U=E.create(fixture(r,3));U.M.stage='live';U.M.t=50;assert.equal(E.objectiveAdvice(U),null,'unsigned layout stays unchanged');
+ for(const layout of ['comeback','isolate','tandem','struggle']){
+  const V=E.create({...fixture(r,3),tagPlan:{layout}});
+  V.M.stage='live';V.M.t=Math.round(V.M.len*.45);V.M.decision=null;
+  const state=JSON.stringify(V),rng=V.M.r.getState(),advice=E.objectiveAdvice(V);
+  assert.equal(advice.id,layout);
+  assert.equal(JSON.stringify(V),state,'advice is read-only');assert.equal(V.M.r.getState(),rng,'no RNG consumption');
+  if(layout==='comeback')assert.equal(advice.hold,'w');
+  if(layout==='tandem')assert.equal(advice.tandem,'w');
+  if(layout==='struggle')assert.equal(advice.escape,'w');
+  if(layout==='isolate')assert.deepEqual(Array.from(advice.attack),['w']);
+ }
+ console.log('PASS adaptive tag advice, early legal rotation, objective completion, manual control, injury, stamina, named performer and finish guards');
+}
 // TP6: commentary is grounded in the right partner and actual receipts.
 {
  const r=boot(),E=r.OfficeTagMatch,o=fixture(r,3);
