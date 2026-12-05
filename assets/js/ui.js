@@ -2806,7 +2806,16 @@ function summary(saved,top){
 }
 
 /* ---------- boot ---------- */
-window.OfficeUI={get night(){return night},go,refreshChrome:renderChrome,promoPresentation:{win,deskTable,pickCards,deskTranscript,crowdBroadcast,face,sceneLog,recordLink,bar,finishTag}};
+// Tag match night uses the same exclusive TV surface and focus lifecycle.
+function openTagNight(){
+ const tv=$('#tv');if(!tv.classList.contains('tag-night')){tv.className='tv tag-night';openTV();}
+ return tv;
+}
+function closeTagNight(){
+ const tv=$('#tv');if(!tv.classList.contains('tag-night'))return;
+ tv.hidden=true;tv.replaceChildren();tv.className='tv';document.body.style.overflow='';closeTVFocus();
+}
+window.OfficeUI={get night(){return night},go,openTagNight,closeTagNight,refreshChrome:renderChrome,promoPresentation:{win,deskTable,pickCards,deskTranscript,crowdBroadcast,face,sceneLog,recordLink,bar,finishTag}};
 window.addEventListener('office-save-status',showSaveStatus);
 window.addEventListener('DOMContentLoaded',()=>{
  posterBill();showSaveStatus();

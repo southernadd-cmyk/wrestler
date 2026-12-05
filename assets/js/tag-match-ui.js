@@ -40,8 +40,16 @@
   return '<section class="tt-dates"><h4>Tag bookings</h4>'+signed+(offers.length?offers.map(o=>'<article class="tt-date"><b>'+esc(D.PROMOS.find(p=>p.id===o.pid).name)+' · '+period(o.week)+'</b><span>v '+esc(o.bName)+' · '+esc(D.SLOTS[o.slot]?.name||o.slot)+' · '+o.minutes+' min · '+money(o.purse)+' for the team</span><span>'+terms(o)+'</span><span class="tt-read">'+(o.expiresAbs<=now?'Reply this week.':'Reply by '+esc(period(o.expiresAbs))+'.')+'</span><button class="btn" data-tag-book="'+esc(o.key)+'">Accept tag booking</button></article>').join(''):!fixtures.length?'<p class="tt-read">No tag offers at the moment. Promoters make offers in the weekly round; both partners need to be fit and free on the date.</p>':'')+'</section>';
  }
  function dispose(){
-  if(!session)return;
-  release(session);clearTimeout(session.timer);session=null;
+  if(session){release(session);clearTimeout(session.timer);session=null;}
+  root.OfficeUI?.closeTagNight();
+ }
+ function surface(kind=''){
+  const tv=root.OfficeUI.openTagNight();
+  tv.className='tv tag-night'+(kind?' '+kind:'');
+  return tv;
+ }
+ function nightPage(html,kind=''){
+  const tv=surface(kind);tv.innerHTML=html;tv.scrollTop=0;return tv;
  }
  function save(){
   if(!session)return false;
@@ -188,7 +196,7 @@
   return ()=>step===4;
  }
  function renderPlan(id,draft=null,against=[],initialStep=0){
-  const P=B.planFor(G.S,id);if(!P){$('view').innerHTML='<div class="screen s-full"><section class="win"><h2>Tag booking unavailable</h2><button class="btn" data-go="tagteams">Back to tag teams</button></section></div>';return;}
+  const P=B.planFor(G.S,id);if(!P){nightPage('<div class="stage screen s-full"><section class="win"><h2>Tag booking unavailable</h2><button class="btn" data-go="tagteams">Back to tag teams</button></section></div>');return;}
   const c=P.fixture,d=draft||P.current||{layout:'balanced',game:P.base.game,leash:P.base.leash,talk:'none',starter:c.aMembers[0],tags:P.identity?.rhythm||'normal',finisher:null};
   const radio=(name,value,label,hint,on,disabled=false)=>'<label class="tt-choice"><input type="radio" name="'+name+'" value="'+esc(value)+'"'+(on?' checked':'')+(disabled?' disabled':'')+'><b>'+esc(label)+'</b><span>'+esc(hint)+'</span></label>';
   const who=m=>esc(G.W(m)?.name||m);
@@ -212,7 +220,7 @@
   }).join('')+'<tr class="finish-fixed"><td>4 The finish</td><td data-tag-finish-lead>'+esc(d.finisher?G.W(d.finisher)?.short||d.finisher:'Either')+'</td><td data-tag-finish-move>Leave open</td></tr></tbody></table><p class="rorder-verdict">Called moves are intentions, not guaranteed landings. Solo moves require the named wrestler to be legal; tandem moves require a legal tag and sufficient stamina.</p></section>';
 
 
-  $('view').innerHTML='<div class="screen s-full"><section class="win"><h2 class="tbar">Team meeting · '+esc(c.aName)+' v '+esc(c.bName)+'</h2>'+
+  nightPage('<div class="strip"><b>'+esc(D.PROMOS.find(p=>p.id===c.pid)?.name||'')+' · Team meeting</b><span>'+esc(c.aName)+' v '+esc(c.bName)+'</span><span class="r">Match night</span></div><div class="stage screen s-full s-meeting"><section class="win"><h2 class="tbar">Team meeting · '+esc(c.aName)+' v '+esc(c.bName)+'</h2>'+
    '<p class="tt-read">'+esc(D.PROMOS.find(p=>p.id===c.pid)?.name)+' · '+period(c.week)+' · booked finish: <b>'+esc(D.FINISHES[c.finish]?.name||c.finish)+'</b>. The promoter decided the result; you decide how the team gets there.</p>'+
    (P.identity?'<p class="tt-read"><b>Team identity: '+esc(P.identity.name)+'</b> · '+(P.identity.signature?'Trademark: '+esc(P.identity.signature.move)+' ('+P.identity.signature.bouts+' bouts)':'No established trademark yet. Repeat a combination in three bouts and build chemistry to 45.')+'</p>':'')+
    (P.rival?'<p class="tt-read">Across the ring: '+esc(P.rival.manager)+' sends '+esc(c.bName)+' out with '+esc(P.rival.word)+'. '+esc(G.F(P.rival.starter)?.short||C.worker?.(G.S,P.rival.starter)?.short||P.rival.starter)+' starts for them.'+(P.rival.identity?.signature?' Trademark: '+esc(P.rival.identity.signature.move)+'.':'')+'</p>':'')+
@@ -238,7 +246,7 @@
     P.corners.map(x=>radio('corner',x.id,x.name,x.refuse||(x.heat>=70?'Popular: the crowd will notice.':'Cheers them on. Nothing illegal.'),d.corner===x.id,!!x.refuse)).join('')+'</fieldset>'+
    (against.length?'<div class="tt-objections" role="alert"><h3>Objections</h3><ul>'+against.map(x=>'<li>'+esc(x.reason)+'</li>').join('')+'</ul><p class="dim">Insisting costs each of them 4 morale, and they work the match resentful.'+(against.some(x=>x.firm)?' A refused turn cannot be insisted on: insisting drops it.':'')+'</p>'+
     '<button type="button" class="btn" data-tt-plan="insist">Insist</button> <button type="button" class="btn" data-tt-plan="change">Change the plan</button></div>':'')+
-   '<div class="row" style="margin-top:10px"><button type="submit" class="btn go">Agree the plan</button> <button type="button" class="btn" data-go="tagteams">Back</button></div></form></section></div>';
+   '<div class="row" style="margin-top:10px"><button type="submit" class="btn go">Agree the plan</button> <button type="button" class="btn" data-go="tagteams">Back</button></div></form></section></div>','tag-night-planning');
   const canSign=arrangePlan(c,P,against,initialStep);
   const read=()=>{const f=new FormData($('tt-plan'));return {layout:f.get('layout'),game:f.get('game'),leash:f.get('leash'),talk:f.get('talk'),starter:f.get('starter'),tags:f.get('tags'),finisher:f.get('finisher')||null,finishRoute:f.get('finishRoute')||null,corner:f.get('corner')||null,speaker:f.get('speaker')||null,turn:f.get('turn')||null,entranceIdea:f.get('entranceIdea')==='yes',calledSpots:E.CALL_WINDOWS.map((_,i)=>f.get('spot'+i)||null)};};
   const agree=insist=>{const r=B.plan(G.S,id,read(),{insist});if(r.error){toast(r.error);return;}if(r.objections)return renderPlan(id,r.plan,r.objections);mount(id);};
@@ -248,7 +256,7 @@
  // The same decision desk as singles, with four wrestlers rather than two.
  function promoShell(c,title,body,footer=''){
   const P=root.OfficeUI.promoPresentation,p=G.P(c.pid);
-  $('view').innerHTML='<div id="tv" class="tv tag-promo-tv"><div class="strip"><b>'+esc(p?.name||'')+' · Microphone time</b><span>'+esc(c.aName)+' v '+esc(c.bName)+'</span></div><div class="stage screen s-back s-promo broadcast-redesign">'+P.win(esc(title),body,{h:'h3',body:'tight'})+'</div><div class="tv-foot">'+footer+'</div></div>';
+  nightPage('<div class="strip"><b>'+esc(p?.name||'')+' · Microphone time</b><span>'+esc(c.aName)+' v '+esc(c.bName)+'</span></div><div class="stage screen s-back s-promo broadcast-redesign">'+P.win(esc(title),body,{h:'h3',body:'tight'})+'</div><div class="tv-foot">'+footer+'</div>','tag-promo-tv');
  }
  function promoCast(c,st=null){
   const TP=root.OfficeTagPromo,sp=TP.speakers(c),person=id=>G.W(id)||G.F(id)||C.worker(G.S,id);
@@ -268,12 +276,12 @@
    if(!selection){
     const options=TP.menu(c);
     promoShell(c,'The segment',promoMatchup(c,cast,'<b class="fin">Microphone time</b><span>Choose the format</span>')+'<div class="decide2"><h3 class="section-h">Before the match</h3><p class="lede">Choose who speaks and how both teams meet before the bell.</p>'+P.deskTable(options,'segment-tag',cast.w,cast.f,p,false,'segment')+'</div>','<span class="dim">Not every segment needs both teams talking.</span><button class="btn" id="tt-skip">Skip the promo</button>');
-    for(const button of $('view').querySelectorAll('[data-segment-tag]'))button.onclick=()=>renderPromo(id,undefined,button.dataset.segmentTag);
+    for(const button of $('tv').querySelectorAll('[data-segment-tag]'))button.onclick=()=>renderPromo(id,undefined,button.dataset.segmentTag);
     $('tt-skip').onclick=()=>{B.promoDone(G.S,id,null);mount(id);};return;
    }
    if(banks===undefined){
     promoShell(c,'Before the match',promoMatchup(c,cast,'<b class="fin">Microphone time</b>')+'<p role="status">Preparing the microphone…</p>');
-    const pending=$('view').firstElementChild;
+    const pending=$('tv').firstElementChild;
     Promise.resolve(root.OfficePromoBanks?.load(TP.bankIds(c,selection))||[]).catch(()=>[]).then(b=>{if(pending.isConnected&&G.S.tagBookings?.fixtures.find(x=>x.id===id)===c)renderPromo(id,b||[],selection);});return;
    }
    const [format,answerer]=selection.split(':');
@@ -325,8 +333,8 @@
   const decide=!done?'<div class="decide2"><h3 class="section-h">'+esc(v.title)+'</h3><p class="lede">'+esc(v.ask)+'</p>'+P.pickCards(v.options,'tt-after')+'</div>':'';
   const cons=v.cons.length?'<section class="after-consequences" aria-label="Consequences"><h3 class="section-h">Consequences</h3><ul class="cons">'+v.cons.map(l=>'<li class="'+(l.tone>0?'up':l.tone<0?'down':'')+'">'+esc(l.text)+'</li>').join('')+'</ul></section>':'';
   const footer='<span class="dim">'+esc(done?'The crowd starts filing out.':v.stage==='choose'?'The bell has gone. Nobody has left the ring.':v.stage==='mic'?'The microphone is live.':'The situation is unresolved.')+'</span>'+(done?'<button class="btn go" data-go="tagteams">Return to tag teams</button>':'');
-  const el=host||$('view');
-  el.innerHTML='<div id="tv" class="tv tag-promo-tv tag-after-tv"><div class="strip"><b>'+esc(p?.name||'')+': after the bell</b><span>'+esc(c.aName)+' v '+esc(c.bName)+'</span></div><div class="stage screen s-back s-after'+(done?' is-done':'')+'">'+P.win('After the bell',matchup+scene+decide+cons,{h:'h3',body:'tight'})+'</div><div class="tv-foot">'+footer+'</div></div>';
+  const el=surface('tag-promo-tv tag-after-tv');
+  el.innerHTML='<div class="strip"><b>'+esc(p?.name||'')+': after the bell</b><span>'+esc(c.aName)+' v '+esc(c.bName)+'</span></div><div class="stage screen s-back s-after'+(done?' is-done':'')+'">'+P.win('After the bell',matchup+scene+decide+cons,{h:'h3',body:'tight'})+'</div><div class="tv-foot">'+footer+'</div>';
   for(const b of el.querySelectorAll('[data-tt-after]'))b.onclick=()=>{if(TA.choose(G.S,id,b.dataset.ttAfter)){root.OfficeUI?.refreshChrome?.();renderAfter(id,host);}};
   const talk=$('tagAfterTalk');if(talk)talk.scrollTop=talk.scrollHeight;
   (el.querySelector('[data-tt-after]')||el.querySelector('.tv-foot .go'))?.focus({preventScroll:true});
@@ -354,7 +362,7 @@
      const r=G.S.tagCircuit.results.find(r=>r.id===id);
      session.settled=true;session.settledOut={result:r};session.consequences=G.S.history.find(h=>h.cid===id)?.notes||[];
      if(restored.stage==='summary'){showResult(session);return;}
-     if(restored.display==='commentary'){if(restored.stage==='after')renderAfter(id,$('tag-result'));else showResult(session);$('tag-result').hidden=false;$('tag-beta').hidden=true;return;}
+     if(restored.display==='commentary'){if(restored.stage==='after')renderAfter(id);else showResult(session);return;}
      openBeta(session);return;
     }
    }
@@ -362,8 +370,8 @@
   }
   if(fixture&&!fixture.plan&&G.S.tagBookings?.active?.cid!==id&&!(G.pending().length)){renderPlan(id,restored?.draft||null,restored?.against||[],restored?.step||0);return;}
   if(fixture&&fixture.plan&&!fixture.promo&&G.S.tagBookings?.active?.cid!==id&&!(G.pending().length)&&root.OfficeTagPromo){renderPromo(id);return;}
-  if(G.pending().length&&!G.S.tagBookings?.active){$('view').innerHTML='<div class="screen s-full"><section class="win"><h2>Before match night</h2><p>Reply to the outstanding inbox decisions before starting your tag match.</p><button class="btn go" data-go="inbox">Review inbox</button></section></div>';return;}
-  try{T=B.start(G.S,id);}catch(error){$('view').innerHTML='<div class="screen s-full"><section class="win"><h2>Tag booking unavailable</h2><p>'+esc(error.message)+'</p><button class="btn" data-go="tagteams">Back to tag teams</button></section></div>';return;}
+  if(G.pending().length&&!G.S.tagBookings?.active){nightPage('<div class="stage screen s-full"><section class="win"><h2>Before match night</h2><p>Reply to the outstanding inbox decisions before starting your tag match.</p><button class="btn go" data-go="inbox">Review inbox</button></section></div>');return;}
+  try{T=B.start(G.S,id);}catch(error){nightPage('<div class="stage screen s-full"><section class="win"><h2>Tag booking unavailable</h2><p>'+esc(error.message)+'</p><button class="btn" data-go="tagteams">Back to tag teams</button></section></div>');return;}
   const c=G.S.tagBookings.fixtures.find(c=>c.id===id);
   renderBroadcast(c,T,restored?.stage==='live'||T.log.length>0||T.M.t>0||!!T.M.decision);
   if(T.done){complete();return;}
@@ -371,11 +379,11 @@
   if(display==='commentary')startCommentary(session);else openBeta(session);
  }
  function renderBroadcast(c,T,resuming){
-  $('view').innerHTML='<div class="screen s-full tag-broadcast"><section class="win"><h2 class="tbar">'+esc(T.M.p.name)+' · '+esc(c.aName)+' v '+esc(c.bName)+'</h2>'+
+  nightPage('<div class="strip"><b>'+esc(T.M.p.name)+' · Match night</b><span>'+esc(c.aName)+' v '+esc(c.bName)+'</span></div><div class="stage screen s-full tag-broadcast"><section class="win"><h2 class="tbar">'+esc(T.M.p.name)+' · '+esc(c.aName)+' v '+esc(c.bName)+'</h2>'+
    '<div class="tag-beta" id="tag-beta" role="region" aria-label="Live tag match"></div>'+
    fallbackDesk(c,T)+
    '<div id="tag-result" hidden></div>'+
-   '<p class="tt-read tag-note"><span id="tag-save" role="status">Progress saved</span></p><button class="btn" data-go="tagteams">Back to tag teams (match saved)</button></section></div>';
+   '<p class="tt-read tag-note"><span id="tag-save" role="status">Progress saved</span></p><button class="btn" data-go="tagteams">Back to tag teams (match saved)</button></section></div>','tag-night-broadcast');
   session={id:c.id,T,c,settled:false,ready:false,token:null,journal:[],commentary:false,paused:resuming,timer:0,speed:1,view:'all'};
  }
  // The broadcast: the same frame and TV as singles, given a tag production.
@@ -386,7 +394,7 @@
   host.append(frame,loading);s.frame=frame;
   const reply=(type,data={})=>{if(frame.isConnected)frame.contentWindow?.postMessage({type,token:s.token,...data},location.origin);};
   const fallback=message=>{if(session!==s)return;release(s);toast(message||'BETA-VISION unavailable. Your match is safe; continue with commentary.');
-   if(s.settled){const stage=G.S.tagBookings.resume?.stage;remember(s.id,stage==='after'?'after':'result',{display:'commentary',engine:checkpoint(s.T)});if(stage==='after'){ $('tag-result').hidden=false;$('tag-beta').hidden=true;renderAfter(s.id,$('tag-result'));}else showResult(s);return;}
+   if(s.settled){const stage=G.S.tagBookings.resume?.stage;remember(s.id,stage==='after'?'after':'result',{display:'commentary',engine:checkpoint(s.T)});if(stage==='after'){renderAfter(s.id);}else showResult(s);return;}
    startCommentary(s);};
   s.startup=setTimeout(()=>{if(!s.ready)fallback();},45000);
   s.receive=e=>{

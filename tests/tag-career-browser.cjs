@@ -19,6 +19,12 @@ async function reachable(locator,size,label){
  const b=await locator.boundingBox();
  assert.ok(b&&b.width>0&&b.height>0&&b.x>=-1&&b.x+b.width<=size.width+1&&b.y>=-1&&b.y+b.height<=size.height+1,label+' '+size.width+'x'+size.height+' '+JSON.stringify(b));
 }
+async function assertMatchNight(page,label){
+ const surface=await page.evaluate(()=>{const tv=document.getElementById('tv'),b=tv.getBoundingClientRect(),hit=document.elementFromPoint(5,5);return {count:document.querySelectorAll('#tv').length,inert:document.getElementById('app').inert,hidden:tv.hidden,covered:hit===tv||tv.contains(hit),width:b.width,height:b.height,w:innerWidth,h:innerHeight,locked:document.body.style.overflow==='hidden'};});
+ assert.equal(surface.count,1,label+': exactly one shared match-night surface');
+ assert.ok(surface.inert&&!surface.hidden&&surface.covered&&surface.locked,label+': office controls unavailable '+JSON.stringify(surface));
+ assert.ok(surface.width>=surface.w-2&&surface.height>=surface.h-2,label+': match night fills viewport');
+}
 async function signLayout(page,layout=null){
  await page.locator('#tt-plan').waitFor();
  if(layout)await page.locator('input[name="layout"][value="'+layout+'"]').check();
@@ -190,7 +196,9 @@ async function run(){
    s.offers=s.offers.filter(o=>!B.isTagOffer(o)||o.a!==c.a);
    G.save();
   },c.id);
-  await page.locator('[data-go="tagmatch"][data-id="'+c.id+'"]').first().click();
+  await page.locator('#continue').click();
+  await page.locator('#tv #tt-plan').waitFor();
+  await assertMatchNight(page,'Start match night opens shared TV for tag planning');
   assert.ok(await page.locator('.tag-plan-facts').getByText('Partnership',{exact:true}).isVisible());
   for(const size of responsiveSizes){
    await page.setViewportSize(size);
@@ -206,6 +214,7 @@ async function run(){
   await page.reload({waitUntil:'domcontentloaded'});
   await page.locator('[data-title="load"]').click();
   await page.locator('#tt-plan').waitFor();
+  await assertMatchNight(page,'Continue Game reopens full-screen tag planning');
   assert.match(await page.locator('.tag-planning-desk .desk-rail [aria-current="step"]').innerText(),/Finish & spots/);
   assert.ok(await page.locator('input[name="finishRoute"][value="finisher"]').isChecked(),'unsigned finishing move retained on Continue');
   console.log('PASS Continue restores the unsigned tag planning stage and selected finish');
@@ -215,6 +224,7 @@ async function run(){
   assert.equal(await page.evaluate(id=>window.OfficeGame.S.tagBookings.fixtures.find(c=>c.id===id).plan.layout,c.id),'comeback','signed tag-specific layout');
   const menu=page.locator('#tv.tag-promo-tv .desk-table');
   await menu.waitFor();
+  await assertMatchNight(page,'Promo remains in the shared match-night surface');
   assert.ok(await menu.locator('button[data-segment-tag]').count()>=9,'all available tag formats use the shared singles decision table');
   assert.equal(await page.locator('.tag-promo-matchup .tag-promo-person').count(),4,'all four wrestlers shown');
   for(const size of [...responsiveSizes,{width:1440,height:900}]){
@@ -276,6 +286,7 @@ async function run(){
    await fallback.locator('[data-title="load"]').click();await fallback.locator('#app').waitFor({state:'visible'});
    const desk=fallback.locator('#tag-fallback');
    await desk.waitFor({state:'visible'});
+   await assertMatchNight(fallback,'Commentary fallback remains in match night');
    assert.ok(await desk.getByRole('heading',{name:'Live commentary',exact:true}).isVisible());
    assert.equal(await desk.locator('.tag-worker').count(),4);
    const feed=await desk.locator('.tag-feed-window').boundingBox(),bench=await desk.locator('.tag-ringside-window').boundingBox();
@@ -505,7 +516,10 @@ async function run(){
   assert.equal(await page.locator('#tv.tag-after-tv [data-after-worker]').count(),4);
   assert.ok(await page.locator('#tagAfterTalk .bub .pf .portrait').count()>0,'actual speaking wrestler gets a portrait');
   assert.equal(await page.locator('#tv.tag-after-tv [data-tt-after]').count(),0,'completed scene does not offer another action');
+  await assertMatchNight(page,'Completed after-bell remains in match night');
   await page.locator('#tv.tag-after-tv .tv-foot [data-go="tagteams"]').click();
+  assert.ok(await page.locator('#tv').isHidden(),'leaving match night closes shared surface');
+  assert.equal(await page.locator('#app').evaluate(e=>e.inert),false,'office controls restored on exit');
   console.log('PASS shared after-bell desk, pending saved scene on mobile, completed dialogue portraits and consequences');
 
   const offer=recorded.offers.find(o=>o.afterChallenge==='micTitle');
