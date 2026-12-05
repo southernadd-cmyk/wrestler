@@ -127,15 +127,41 @@
  const CALL_WINDOWS=[{label:'Opening',from:.05,to:.33},{label:'Middle',from:.33,to:.66},{label:'Closing stretch',from:.66,to:.94}];
  const SOLO_COMMON=['st_forearm','st_chop','ch_snapmare','ch_deep_arm_drag','pw_body_slam'];
  const SOLO_STYLE={Technical:['st_uppercut','sx_fisherman','sm_boston','gd_knee_stomp'],Brawl:['st_uppercut','gd_knee_stomp','pw_spinebuster_running'],Spectacle:['st_standing_dropkick','lc_hurricanrana','ar_frog','sb_dropkick'],Story:['st_uppercut','gd_knee_stomp','sm_boston']};
- function calledOptions(members){
-  const solo=members.flatMap(w=>[...new Set([...SOLO_COMMON,...(SOLO_STYLE[w.style]||SOLO_STYLE.Story)])].filter(id=>Graph.A[id]?.name&&!Graph.A[id].reverse&&!Graph.A[id].counterOf&&!Graph.A[id].blockOf).map(id=>{
-   const n=Graph.A[id];return {key:'solo:'+w.id+':'+id,actor:w.id,move:id,label:w.short+' · '+n.name,detail:[n.part?'Target: '+n.part:null,'Stamina '+Graph.costOf(id),'Crowd '+(n.crowd||0),n.risk?'High risk':null].filter(Boolean).join(' · ')};
-  }));
+ // Use the real graph catalogue, not a fixed shortlist. Static style, size
+ // and timing restrictions are checked here; live position/grip/stamina
+ // and actual counter resolution are still checked by the match engine.
+ const STYLE_FAMILIES={Technical:['chain','submission','ground','suplex','neck','fire','strike'],Brawl:['strike','power','ground','corner','suplex','neck','running','fire','heel'],Spectacle:['lucha','running','rope','aerial','dive','springboard','ground','strike','fire'],Story:['chain','strike','heel','rest','ground','neck','suplex','running','fire','power']};
+ function staticLegal(n,actor,rival){
+  const kg=w=>Graph.fighter(w).kg;
+  if(n.agile&&kg(actor)>=110)return false;
+  if(n.lift!=null&&rival&&kg(rival)>kg(actor)+Math.max(-5,((actor.ring||60)-60)*.23)+n.lift)return false;
+  return true;
+ }
+ function calledOptions(members,rivals=[]){
+  const A=Graph.A;
+  const solo=members.flatMap(w=>{
+   const families=STYLE_FAMILIES[w.style]||STYLE_FAMILIES.Story;
+   const old=[...SOLO_COMMON,...(SOLO_STYLE[w.style]||SOLO_STYLE.Story)];
+   const known=[...(w.learned||[]),...(root.OfficeData.PROFILES[w.id]?.signature||[])];
+   const ids=Object.keys(A).filter(id=>{
+    const n=A[id],parent=A[n.counterOf];
+    if(!n.name||n.blockOf||n.nearfall||parent?.nearfall||n.family==='pin'||parent?.family==='pin'||n.after>=CALL_WINDOWS.at(-1).to)return false;
+    if(!old.includes(id)&&!known.includes(id)&&!families.includes(n.family)&&!families.includes(parent?.family))return false;
+    if(n.reverse&&n.counterOf&&!parent)return false;
+    if(!staticLegal(n,w,null))return false;
+    return !rivals.length||rivals.some(r=>staticLegal(n,w,r)&&(!parent||staticLegal(parent,r,w)));
+   });
+   return ids.map(id=>{
+    const n=A[id],parent=A[n.counterOf],after=Math.max(n.after||0,parent?.after||0);
+    return {key:'solo:'+w.id+':'+id,actor:w.id,move:id,label:w.short+' · '+n.name,kind:n.reverse?'reversal':'offence',family:parent?.family||n.family||'other',parent:n.counterOf||null,after,detail:[n.reverse?'Reversal':null,parent?'Counters '+parent.name:null,n.part?'Target: '+n.part:null,'Position: '+(parent?.requires||n.requires),'Stamina '+Graph.costOf(id),'Crowd '+(n.crowd||0),n.risk?'High risk':null].filter(Boolean).join(' · ')};
+   }).filter(o=>o.after<CALL_WINDOWS.at(-1).to).sort((a,b)=>a.kind.localeCompare(b.kind)||a.family.localeCompare(b.family)||a.label.localeCompare(b.label));
+  });
   return [...solo,...tandemOptions(members)];
  }
- function cleanCalls(members,calls){
-  const allowed=new Map(calledOptions(members).map(x=>[x.key,x]));
-  return CALL_WINDOWS.map((_,i)=>allowed.has(calls?.[i])?calls[i]:null);
+ function optionsForSlot(options,slot){return options.filter(x=>(x.after||0)<CALL_WINDOWS[slot].to);}
+ function cleanCalls(members,calls,rivals=[]){
+  const options=calledOptions(members,rivals);
+  return CALL_WINDOWS.map((_,i)=>optionsForSlot(options,i).some(x=>x.key===calls?.[i])?calls[i]:null);
  }
  function currentCall(T){
   const t=T.M.t/T.M.len;
@@ -184,7 +210,7 @@
   T.layout=cleanLayout(o.tagPlan?.layout);
   T.style={w:o.tagPlan?.tags||T.tactics.w?.rhythm||'normal',f:o.rivalPlan?.tags||T.tactics.f?.rhythm||'normal'};T.finisher=o.tagPlan?.finisher||null;
   if(o.tagPlan?.calledSpots?.some(Boolean)){
-   const options=calledOptions(a.members),calls=cleanCalls(a.members,o.tagPlan.calledSpots);
+   const options=calledOptions(a.members,b.members),calls=cleanCalls(a.members,o.tagPlan.calledSpots,b.members);
    if(calls.some(Boolean))T.calledSpots=calls.flatMap((key,slot)=>key?[{slot,...options.find(x=>x.key===key),delivered:null}]:[]);
   }
   // The rival manager's plan, when there is one: their rhythm, who goes for the finish, and
@@ -721,8 +747,10 @@
   events.unshift(...beforeEvents);
   if(!entrance)updateIsolation(T,dt,lines,events);
   if(!entrance&&planned?.actor===T.legal.w){
-   const actual=events.find(e=>e.graph&&e.id===planned.move&&e.preControl==='w'&&
-    ['aerialResolution','grappleResolution','strikeResolution','contactResolution'].every(k=>!e[k]||e[k]==='landed'));
+   const reversal=!!Graph.A[planned.move]?.reverse;
+   const actual=events.find(e=>e.graph&&e.id===planned.move&&e.participants?.w===planned.actor&&
+    (reversal?e.preControl==='f'&&e.control==='w'&&(!Graph.A[planned.move].counterOf||!e.attemptedMove||e.attemptedMove===Graph.A[planned.move].counterOf):e.preControl==='w'&&e.control==='w')&&
+    ['aerialResolution','grappleResolution','strikeResolution','contactResolution'].every(k=>!e[k]||e[k]===(reversal?'counter':'landed')));
    if(actual)deliverCall(T,planned,actual);
   }
   if(!entrance&&T.corner&&!T.corner.announced){
@@ -807,5 +835,5 @@
    layout:{head:null,beats,done:spots.filter(x=>x.delivered).length,total:spots.length,unit:'called spots',label:layout.name+' · Full time'},
    phaseNames:E.PHASES.map(p=>p.name),callNames:Object.fromEntries(Object.entries(E.CALLS).map(([id,o])=>[id,{name:o.name}])),structureName:layout.name,objectives:[],sequences:[],sheet:null};
  }
- root.OfficeTagMatch={report,CALL_WINDOWS,LAYOUTS,cleanLayout,layoutIntent,performance,tagColour,tandemOptions,teamIdentity,calledOptions,cleanCalls,finishOptions,create,next,requestTag,canApproach,isolationView,resolve,call,restore,legal,partner,replay,receipt:resultReceipt,checkReceipt};
+ root.OfficeTagMatch={report,CALL_WINDOWS,LAYOUTS,cleanLayout,layoutIntent,performance,tagColour,tandemOptions,teamIdentity,calledOptions,optionsForSlot,cleanCalls,finishOptions,create,next,requestTag,canApproach,isolationView,resolve,call,restore,legal,partner,replay,receipt:resultReceipt,checkReceipt};
 })(typeof window!=='undefined'?window:globalThis);
