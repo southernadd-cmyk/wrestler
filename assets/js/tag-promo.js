@@ -27,7 +27,13 @@
    .filter(m=>!m.refuse&&(m.id===sp.partner||!reserved.includes(m.id)));
  }
  const bankIds=(c,selection='')=>[...new Set([...c.participants,...(selection.startsWith('mouthpiece:')?[selection.slice('mouthpiece:'.length)]:[])])].map(id=>{const w=person(id);return root.OfficePromoIdentity?.bankId?.(w)||id;});
- const brief=w=>({id:w.id,name:w.name,short:w.short,mic:mic(w),ego:w.ego||50});
+ const voiceFor=w=>root.OfficeRoom?.VOICE?.[w.id]||({aggressive:'gruff',showman:'grand',traditional:'stoic',cold:'precise',loyal:'earnest'})[w.personality]||'stoic';
+ const brief=w=>({id:w.id,name:w.name,short:w.short,mic:mic(w),ego:w.ego||50,voice:voiceFor(w)});
+ const relationship=(s,id,a,b)=>{
+  const t=root.OfficeTagTeams?.get?.(s,id),trust=Math.min(t?.trust?.[a]??50,t?.trust?.[b]??50),chemistry=t?.chemistry??35;
+  return {trust,chemistry,matches:t?.record?.matches||0,bond:bond(a,b)};
+ };
+ const pick=(list,seed)=>list[Math.floor(hash(seed)*list.length)%list.length];
  function begin(s,id,{banks=[],format="faceoff",answerer=null}={}){
   const c=fixture(s,id);if(!c)throw Error('That tag match is no longer signed.');
   const sp=speakers(c);
@@ -46,10 +52,10 @@
   const st=format==='signing'?root.OfficeSigning.begin(contract,w,f,p):standalone?root.OfficeSegments.begin(format,contract,w,f,p,{banks}):Mic().begin(contract,w,f,G.feud(w.id,f.id)||null,null,p,{mouth,mouthProfile:mouth?person(mouth.id):null,directed:true,formats:true,dialogue:true,authored:true,banks,
    composition:true,semantic:true,fuzzy:true,fuzzyEmotion:true,fuzzyPacing:true,fuzzyAudience:true,fuzzyBalance:true});
   st.team={format,teamId:c.a,rivalId:c.b,fixture:c.id,teams:{w:c.aName,f:c.bName},speaker:brief(w),wp:brief(person(sp.partner)),fp:brief(person(sp.theirPartner)),
-   theirSpeaker:brief(f),chosen:format==='interview'?null:c.plan?.speaker||null,interjections:[],swing:0,used:[]};
+   theirSpeaker:brief(f),relations:{wp:relationship(s,c.a,w.id,sp.partner),fp:relationship(s,c.b,f.id,sp.theirPartner)},chosen:format==='interview'?null:c.plan?.speaker||null,interjections:[],swing:0,used:[]};
   if(format==='interview'){
    const q=interviewTopic(s,c,w.id,st.team.wp.short);
-   st.team.question={...q,answered:false,opening:st.log.splice(0)};
+   st.team.question={...q,answered:false,follow:null,opening:st.log.splice(0)};
    Mic().say(st,'host',q.question,'speech',0);
   }
   return st;
@@ -105,6 +111,38 @@
   if(side!=='w'||entry?.dialogueSlot?.stage!=='open')return null;
   return {people:'crowd',hometown:'crowd',proof:'study',numbers:'study'}[entry.dialogueSlot.action]||null;
  }
+ // Full topical speech in established voice families. A bank line is eligible
+ // only if its reviewed claim is the same and its wording is team-safe.
+ const VOICE_TOPICS={
+  gruff:{pace:'Fresh legs. Short tags. No standing about.',strategy:'Two jobs. One plan. Keep it simple.',crowd:'They can shout. We still have a job.',endurance:'When one of us is spent, the other gets in.',status:'Two names. Not one. Remember that.'},
+  stoic:{pace:'Keep the tags regular. It has worked before.',strategy:'We each know our job in there.',crowd:'A crowd helps. The corner matters more.',endurance:'Share the minutes. There is no medal for staying in too long.',status:'The card can wait. We have a match.'},
+  precise:{pace:'A fresh partner changes the tempo. That is the point of the exchange.',strategy:'The plan needs two coordinated parts, not two separate matches.',crowd:'Their reaction is useful feedback. It does not replace the tag signal.',endurance:'Managing two wrestlers’ stamina is the advantage of this format.',status:'Our position on the card is a measure of both our work.'},
+  eager:{pace:'That is the bit I love! A fresh tag and straight back into it.',strategy:'Yes! Let me take my part of it and we can put it together.',crowd:'Listen to them! That makes the work in our corner worth it.',endurance:'That is why I want my partner right there when I run out of steam.',status:'Both our names on the card! That is the good bit.'},
+  earnest:{pace:'I want to give my partner a proper chance to catch their breath.',strategy:'We have to make space for what each of us does well.',crowd:'It means a lot to have people behind both of us.',endurance:'I do not want my partner carrying more than their share.',status:'Whatever the card says, I am proud to be here beside my partner.'},
+  grand:{pace:'A change of partner is a change of act. Let the next act begin.',strategy:'A duet, not two solos. That is the arrangement.',crowd:'An audience deserves the whole performance, not half a cast.',endurance:'Even a leading performer needs an interval. Enter the other star.',status:'A billing with two names is still a billing. Make room for both.'},
+  sermon:{pace:'There is a time to labour and a time to pass the burden.',strategy:'Let each do their part, and the whole may stand.',crowd:'Let them make their noise. Our duty remains in the corner.',endurance:'No one carries the burden alone. That is the lesson.',status:'Let neither name be raised above the other without cause.'},
+  slippery:{pace:'Why wear yourself out when the fresh one is right there?',strategy:'Two people working the same angle. Makes life easier, doesn’t it?',crowd:'Lovely noise. Even better when both of us get a piece of it.',endurance:'No sense doing two jobs when there are two of us.',status:'Two names on the poster, two shares of the credit. Fair enough.'}
+ };
+ const voiceDelivery=(who,topic,friction,base,seed)=>{
+  const voice=who.voice||voiceFor(person(who.id)||who), subject=TOPICS[topic]?.[0]||'this';
+  if(!friction&&VOICE_TOPICS[voice]?.[topic])return VOICE_TOPICS[voice][topic];
+  const endings={gruff:['That is all.','Keep it simple.'],stoic:['That is enough said.','We can leave it there.'],precise:['That is the distinction.','That is the point.'],eager:['That is what matters to me!','That is the bit I care about.'],earnest:['I mean that.','That matters to me.'],grand:['Let the record show it.','There is the heart of the matter.'],sermon:['That is the lesson.','Remember that.'],slippery:['Make of that what you like.','Seems fair enough to me.']};
+  return base+' '+pick(endings[voice]||endings.stoic,seed+'|'+subject);
+ };
+ function ownTeamLine(st,who,topic,stage,side){
+  const id=root.OfficePromoIdentity?.bankId?.(person(who.id))||who.id;
+  const bank=st.authoredDialogue?.banks?.find(b=>b?.owner===id);
+  if(!bank)return null;
+  const rows=(bank.rows||[]).filter(r=>{
+   const line=r[5],claim=root.OfficePromoSemantics?.fromBank?.(r[0],line,st.authoredDialogue?.futureClaims)?.claim;
+   return r[1]===stage&&r[3]===(side==='wp'?'w':'f')&&typeof line==='string'&&(TOPIC_ALIAS[claim]||claim)===topic&&
+    /\b(?:we|our|us)\b/i.test(line)&&/\b(?:team|partner|together|both)\b/i.test(line)&&
+    !/\{|\b(?:I|my|me|mine|you|your)\b/i.test(line)&&!PROMISE.test(line)&&!st.team.used.includes(id+':'+r[0]);
+  });
+  if(!rows.length)return null;
+  const r=pick(rows,st.seed+'|'+who.id+'|'+topic+'|'+st.round);
+  st.team.used.push(id+':'+r[0]);return {id:r[0],line:r[5]};
+ }
  function interject(st,side,stage,from=0){
   const who=st.team[side];if(!who||who.id===st.speaker?.id)return;
   const speaker=side==='wp'?st.team.speaker:st.team.theirSpeaker,main=side==='wp'?'w':'f';
@@ -117,19 +155,18 @@
   const spoken=st.team.interjections.some(x=>x.side===side),lastChance=Mic().ROUNDS[st.round]?.id==='close';
   if(st.round-1!==slot&&!(lastChance&&!spoken)&&hash(st.seed+'|again|'+side+'|'+st.round)>=.35)return;
   const snubbed=side==='wp'&&st.team.chosen&&who.ego>=75&&who.mic>speaker.mic;
-  const friction=bond(who.id,speaker.id)<=-20||snubbed;
+  const rel=st.team.relations?.[side]||{},friction=bond(who.id,speaker.id)<=-20||(rel.trust??50)<30||snubbed;
   const poor=friction||who.mic<speaker.mic-15;
   if(poor&&!friction&&hash(st.seed+'|quiet|'+side+'|'+st.round)<.65)return;
-  const [subject,back,over]=TOPICS[topic],voice=root.OfficeRoom?.VOICE?.[who.id]||'stoic';
-  const lead=friction?(['gruff','slippery'].includes(voice)?'Hold on, ':'Just a moment, ')+speaker.short+'. ':
-   ['gruff','stoic'].includes(voice)?'On '+subject+': ':['grand','sermon'].includes(voice)?'There is more to '+subject+' than one voice. ':['eager','earnest'].includes(voice)?'Let me add something about '+subject+'. ':'About '+subject+': ';
-  const text=lead+(friction?over:back),key=side+':'+topic+':'+(friction?'over':'back');
+  const [,back,over]=TOPICS[topic],voice=who.voice||voiceFor(person(who.id)||who);
+  const own=!friction&&ownTeamLine(st,who,topic,stage,side);
+  const text=own?.line||voiceDelivery(who,topic,friction,friction?over:back,st.seed+'|'+side+'|'+st.round),key=side+':'+topic+':'+(friction?'over':'back');
   if(st.team.used.includes(key)||PROMISE.test(text))return;
   st.team.used.push(key);
   const sign=side==='wp'?1:-1,swing=poor?-3*sign:(2+Math.round(who.mic/40))*sign;
   st.meter=clamp(st.meter+swing,-60,60);st.team.swing+=swing;
   Mic().say(st,side,text,poor?'uneven':'strong',swing);
-  st.team.interjections.push({side,id:who.id,round:st.round,backed:!poor,swing,own:false,topic,replyTo:index,voice});
+  st.team.interjections.push({side,id:who.id,round:st.round,backed:!poor,swing,own:!!own,...(own?{authoredId:own.id}:{}),topic,replyTo:index,voice});
  }
  function interviewAnswers(st){
   const q=st.team.question,mate=st.team.wp.short,me=st.team.speaker.id;
@@ -143,14 +180,44 @@
   if(q.topic==='fall')return pair('Address the defeat',me===q.fallen?'I took the fall. We have to look at the whole match, not just the last three seconds.':mate+' took the fall, but I was part of that match too. We have to look at it together.','Keep the review private');
   return pair('Explain the signal','Watch the hand on the top rope. When '+mate+' opens it, we’ve got a change. No shouting across the ring.','Keep the signal secret','With the other team listening? They can find out when the fresh wrestler comes through the ropes.');
  }
+ // The other partner gets an actual question and the manager chooses whether
+ // to pursue the disagreement, agree, or bring the interview back to the match.
+ const FOLLOW={
+  refusal:['What do you say to that?','The missed tag mattered. I want us to get it right next time.','I heard the explanation. It does not undo being left in there.'],
+  trust:['Do you feel the same way about the trust between you?','Trust comes from what we do at the corner, not what we say here.','I am not ready to say everything is all right.'],
+  titleWon:['How do you see your part in the title defence?','We earned those belts as a pair. That is how we have to defend them.','I want my share of the responsibility, not just my name beside the belt.'],
+  titleLost:['Do you agree with that account of the defeat?','We can review the defeat without turning on each other.','We need to talk about what went wrong before we call it a fresh start.'],
+  challenge:['Are you behind your partner’s challenge?','If that booking comes, we can prepare for it together.','I want us to discuss the next match before speaking for both of us.'],
+  save:['What did that save mean to you?','That is what the corner is for. The two of us depend on each other.','I do not want one moment to hide what else happened in that match.'],
+  fall:['How do you see your own part in the loss?','The fall is on the record. The work belongs to both of us.','I have my own view of why it went wrong.'],
+  firstTag:['And what will you look for in the corner?','An open hand and a clear route. We need to read each other.','A signal only works if my partner actually looks towards me.']
+ };
+ function startFollow(st,q){
+  const who=st.team.wp,rel=st.team.relations?.wp||{};
+  const friction=bond(who.id,st.team.speaker.id)<=-20||(rel.trust??50)<30||((who.ego||50)>=75&&who.mic>st.team.speaker.mic);
+  const [question,back,over]=FOLLOW[q.topic]||FOLLOW.firstTag;
+  Mic().say(st,'host',who.short+', '+question.charAt(0).toLowerCase()+question.slice(1),'speech',0);
+  const line=voiceDelivery(who,'interview-'+q.topic,friction,friction?over:back,st.seed+'|follow');
+  Mic().say(st,'wp',line,friction?'uneven':'speech',0);
+  q.follow={pending:true,partner:who.id,stance:friction?'disagree':'support',line};
+ }
+ function followOptions(st){
+  const f=st.team.question.follow,mate=st.team.wp.short;
+  return [{id:'follow-ack',label:f.stance==='disagree'?'Acknowledge the disagreement':'Back '+mate,line:f.stance==='disagree'?'I hear that. We have something to work on together.':'That is why I wanted both of us here.'},
+   {id:'follow-clarify',label:'Clarify your own position',line:f.stance==='disagree'?'We do not see every part of it the same way. We still have a match to work.':'We agree on the important part. There are details we can keep between us.'},
+   {id:'follow-close',label:'Move on to tonight',line:'We have said enough about that for now. There is a match in front of us.'}];
+ }
+ function releaseOpening(st,q){if(q.opening){st.log.push(...q.opening);delete q.opening;}}
  function choose(st,id){
   const q=st.team?.question;
   if(q&&!q.answered){
    const answer=interviewAnswers(st).find(o=>o.id===id);if(!answer)return false;
    Mic().say(st,'w',answer.line,'speech',0);
-   st.log.push(...q.opening);delete q.opening;q.answered=id;
+   q.answered=id;
+   if(id==='answer-direct')startFollow(st,q);else releaseOpening(st,q);
    return st;
   }
+  if(q?.follow?.pending){const a=followOptions(st).find(o=>o.id===id);if(!a)return false;Mic().say(st,'w',a.line,'speech',0);q.follow.pending=false;q.follow.answer=id;releaseOpening(st,q);return st;}
   if(st.team?.format==='signing')return root.OfficeSigning.choose(st,id);
   if(st.type)return root.OfficeSegments.choose(st,id);
   const round=Mic().ROUNDS[st.round]?.id,from=st.log.length;
@@ -172,9 +239,10 @@
    fall:['They addressed the last defeat together. Watch how they handle pressure in this match.','They kept the review of their defeat private.'],
    firstTag:['Watch for that open hand on the top rope. They told us that is their signal.','They kept their tag signal to themselves in the interview. Watch the apron.']
   };
-  const hook=q?.answered?(hooks[q.topic]||hooks.firstTag)[q.answered==='answer-direct'?0:1]:r.hook;
+  const baseHook=q?.answered?(hooks[q.topic]||hooks.firstTag)[q.answered==='answer-direct'?0:1]:r.hook;
+  const hook=q?.follow?.stance==='disagree'?baseHook+' The partners did not see it the same way.':baseHook;
   return {...r,hook,team:{speaker:st.team.speaker.id,partner:st.team.wp?.id||null,theirSpeaker:st.team.theirSpeaker.id,
-   theirPartner:st.team.fp?.id||null,...(q?.answered?{interview:{topic:q.topic,answer:q.answered,match:q.match||null}}:{}),interjections:st.team.interjections.map(x=>({...x})),swing:st.team.swing}};
+   theirPartner:st.team.fp?.id||null,...(q?.answered?{interview:{topic:q.topic,answer:q.answered,match:q.match||null,...(q.follow?{follow:{...q.follow}}:{})}}:{}),interjections:st.team.interjections.map(x=>({...x})),swing:st.team.swing}};
  }
  function menu(c){
   const sp=speakers(c);
@@ -193,6 +261,7 @@
  }
  function view(st){
   if(st.team?.question&&!st.team.question.answered)return {stage:st.stage,name:'A question for '+st.team.speaker.short,help:'Choose how to answer for the team.',meterWord:Mic().meterWord(st.meter),options:interviewAnswers(st),log:st.log};
+  if(st.team?.question?.follow?.pending)return {stage:st.stage,name:'Respond to '+st.team.wp.short,help:'Your partner has answered. Choose how to respond.',meterWord:Mic().meterWord(st.meter),options:followOptions(st),log:st.log};
   const signing=st.team?.format==='signing';
   if(!st.type&&!signing)return Mic().view(st);
   const v=signing?root.OfficeSigning.view(st):root.OfficeSegments.view(st);
