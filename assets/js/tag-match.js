@@ -130,7 +130,9 @@
  // they stop chasing it. No new RNG calls, invented actions or forced tags.
  function objectiveAdvice(T){
   const M=T.M;
-  if(!M.o.tagPlan||T.done||M.stage!=='live'||M.decision||M.t>=M.len-75)return null;
+  // Older spot-only plans have no explicit layout. Keep their original behaviour.
+  // During a named spot window, neither team chases additional layout advice.
+  if(!Object.hasOwn(LAYOUTS,M.o.tagPlan?.layout)||T.done||M.stage!=='live'||M.decision||M.t>=M.len-75||currentCall(T))return null;
   const id=cleanLayout(T.layout),phase=layoutPhase(T),goal=layoutObjectives(T)[phase];
   if(goal?.status!=='due')return null;
   const advice={id,phase,tags:[],attack:[],escape:null,hold:null,tandem:null};
