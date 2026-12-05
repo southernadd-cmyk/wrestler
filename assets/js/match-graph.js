@@ -2673,6 +2673,9 @@ const Graph=(function makeGraph(){
   // v3.5: an agents'-room sheet. The wrestler works towards the agreed move, or the setup it needs.
   const agreed=M.sheet?.v>=4&&root.OfficeRoom?root.OfficeRoom.wants(M,p.control==='f'?'f':'w',p.position)[0]:null;
   if(agreed)selected.push([agreed[0],1]);
+  // Tag-only call: offer the named legal worker's move to the normal pool.
+  // The existing isValid and attempt/resolution gates still decide availability.
+  if(p.control==='w'&&M.tagCalledSpot&&A[M.tagCalledSpot])selected.push([M.tagCalledSpot,3]);
   // v3.4: signature moves. A wrestler's trademark offence, wherever the position allows it.
   if(M.t/M.len>.1)for(const id of prof.signature||[])if(A[id])selected.push([id,.45]);
   // Offer a real in-ring hold as a paced breather when a trained long-

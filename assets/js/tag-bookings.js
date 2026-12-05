@@ -250,7 +250,7 @@
   const c=(s.tagBookings?.fixtures||[]).find(c=>c.id===id&&c.status==='signed');if(!c)return null;
   const members=c.aMembers.map(m=>G.W(m)).filter(Boolean),base=G.defaultPlan(members);
   return {fixture:c,members,base,freeLeash:base.leash==='free',winning:!!D.FINISHES[c.finish]?.win,
-   games:Object.keys(D.PLANS),styles:TAG_STYLES.slice(),current:c.plan||null,corners:cornerOptions(s,c),rival:rivalPlan(s,c),
+   games:Object.keys(D.PLANS),styles:TAG_STYLES.slice(),calledOptions:E.calledOptions(members),current:c.plan||null,corners:cornerOptions(s,c),rival:rivalPlan(s,c),
    entrances:root.OfficeRoom?.daftFor?members.map(w=>({id:w.id,pitch:root.OfficeRoom.daftFor({seed:c.seed},w).pitch})):[]};
  }
  function objections(s,c,choice){
@@ -286,6 +286,8 @@
    speaker:c.aMembers.includes(choice.speaker)?choice.speaker:null,
    entranceIdea:choice.entranceIdea===true&&P.entrances.length>0,
    turn:root.OfficeTagAfter&&c.aMembers.includes(choice.turn)?choice.turn:null};
+  const calls=E.cleanCalls(P.members,choice.calledSpots);
+  if(calls.some(Boolean))pick.calledSpots=calls;
   const against=objections(s,c,pick);
   if(against.length&&!insist)return {objections:against,plan:pick};
   // Insisting overrules a preference, never a refused turn: the turn is dropped instead.
@@ -323,7 +325,7 @@
   const engine=E.create({cid:c.id,seed:c.seed,p:copy(s.promoters.find(p=>p.id===c.pid)),teams,finish:c.finish,minutes:c.minutes,slot:c.slot,...(sheet?{sheet}:{}),
    // The same unagreed plan as a singles match: the starter's style, a free leash only if both partners have earned it.
    identity:copy(s.identity),plan:c.plan?{game:c.plan.game,leash:c.plan.leash,talk:c.plan.talk}:G.defaultPlan(teams[0].members),
-   tagPlan:c.plan?{tags:c.plan.tags,finisher:c.plan.finisher,overruled:c.plan.overruled||[]}:null,
+   tagPlan:c.plan?{tags:c.plan.tags,finisher:c.plan.finisher,overruled:c.plan.overruled||[],calledSpots:c.plan.calledSpots||[]}:null,
    rivalPlan:{tags:rival.tags,finisher:rival.finisher,dirty:rival.dirty},
    preparation:preparations[teams[0].members[0].id]||null,preparations,
    promo:c.promo&&!c.promo.skipped?copy(c.promo):null,
@@ -369,7 +371,7 @@
   for(const id of c.participants)condition[id]={...r.condition[id],fatigue:C.worker(s,id)?.fatigue??null};
   // The tag ladder, tag belts and team records are this division's own.
   const result=C.record(s,{...c,winner:r.winner,finish:r.finish,minutes:r.minutes,player:true},
-   {status:'complete',stars:r.stars,crowd:r.crowd,condition,purse:h?.purse??0,route:r.route,scorer:r.scorer,loser:r.loser,legalAtBell:r.legalAtBell,log:copy(e.log),events:copy(e.events)});
+   {status:'complete',stars:r.stars,crowd:r.crowd,condition,purse:h?.purse??0,route:r.route,scorer:r.scorer,loser:r.loser,legalAtBell:r.legalAtBell,log:copy(e.log),events:copy(e.events),...(r.calledSpots?{calledSpots:copy(r.calledSpots)}:{})});
   b.results.unshift(compact(result));b.results=b.results.slice(0,40);
   for(const tid of [c.a,c.b]){const t=team(s,tid);t.history.push({at:abs(s),kind:'match',text:c.aName+' v '+c.bName+': '+(r.winner?(r.winner===tid?'won':'lost')+' by '+r.finish:'no contest')+'.'});}
   const hist=s.history.find(x=>x.cid===c.id);

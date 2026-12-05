@@ -42,12 +42,12 @@
   screen.classList.add('tag-planning-desk');
   const make=(tag,cls,html='')=>{const el=document.createElement(tag);el.className=cls;el.innerHTML=html;return el;};
   const fields=Array.from(form.querySelectorAll('fieldset'));
-  const byName=new Map(fields.map(el=>[el.querySelector('input')?.name,el]));
+  const byName=new Map(fields.map(el=>[el.querySelector('input,select')?.name,el]));
   const oldActions=form.lastElementChild,objections=form.querySelector('.tt-objections');
   const stages=[
    {name:'Approach',heading:'How should they work?',help:'Choose the performance approach and how closely they follow your calls.',keys:['game','leash']},
    {name:'Teamwork',heading:'How do they work together?',help:'Choose the legal starter and how often the partners change over.',keys:['starter','tags']},
-   {name:'Finish',heading:'How does it end?',help:'The booked result is locked. Decide which partner should be involved in the fall.',keys:['finisher']},
+   {name:'Finish & spots',heading:'Agree the finish and called spots',help:'The booked result is locked. Call individual moves or a tandem move for each phase. These are intentions, not guaranteed landings.',keys:['finisher','spot0','spot1','spot2']},
    {name:'Backstage',heading:'Before and after the bell',help:'Agree the entrance, microphone, ringside support and what happens after the match.',keys:['talk','entranceIdea','speaker','corner','turn']},
    {name:'Sign',heading:'Review the match',help:'Check the team instructions before signing the layout.',keys:[]}
   ];
@@ -82,11 +82,12 @@
   oldActions.remove();form.append(...panels,actions);room.append(matchup,context,form);desk.append(sheet,room);body.append(rail,desk);win.append(body);
   let step=against.length?4:0;
   const tabs=stages.map((stage,i)=>{const b=button((i+1)+' '+stage.name,'');b.setAttribute('aria-controls',panels[i].id);b.onclick=()=>show(i);rail.append(b);return b;});
-  const rows=[['game','Approach'],['leash','Leash'],['starter','Starts'],['tags','Tag rhythm'],['finisher',P.winning?'Winning fall':'Takes the fall'],['talk','Team talk'],['entranceIdea','Entrance'],['speaker','Microphone'],['corner','In the corner'],['turn','After the bell']];
+  const rows=[['game','Approach'],['leash','Leash'],['starter','Starts'],['tags','Tag rhythm'],['finisher',P.winning?'Winning fall':'Takes the fall'],...E.CALL_WINDOWS.map((x,i)=>['spot'+i,x.label+' spot']),['talk','Team talk'],['entranceIdea','Entrance'],['speaker','Microphone'],['corner','In the corner'],['turn','After the bell']];
   function summary(){
    const entries=rows.filter(([key])=>byName.has(key)).map(([key,label])=>{
     const selected=byName.get(key).querySelector('input:checked');
-    return '<div><dt>'+esc(label)+'</dt><dd>'+esc(selected?.closest('label')?.querySelector('b')?.textContent||'No preference')+'</dd></div>';
+    const option=byName.get(key).querySelector('select')?.selectedOptions?.[0];
+    return '<div><dt>'+esc(label)+'</dt><dd>'+esc(option?.textContent||selected?.closest('label')?.querySelector('b')?.textContent||'No preference')+'</dd></div>';
    }).join('');
    const details='<dl class="tag-plan-summary">'+entries+'</dl>';
    sheet.querySelector('.sheet-body').innerHTML='<small>Booked by '+esc(D.PROMOS.find(p=>p.id===c.pid)?.name||'Promoter')+' (locked)</small><h3>'+esc(result)+'</h3><p>'+esc(D.SLOTS[c.slot]?.name||c.slot)+' · '+esc(c.minutes)+' minutes · '+period(c.week)+'</p>'+details;
@@ -108,6 +109,13 @@
   const c=P.fixture,d=draft||{game:P.base.game,leash:P.base.leash,talk:'none',starter:c.aMembers[0],tags:'normal',finisher:null};
   const radio=(name,value,label,hint,on,disabled=false)=>'<label class="tt-choice"><input type="radio" name="'+name+'" value="'+esc(value)+'"'+(on?' checked':'')+(disabled?' disabled':'')+'><b>'+esc(label)+'</b><span>'+esc(hint)+'</span></label>';
   const who=m=>esc(G.W(m)?.name||m);
+  const spotFields=E.CALL_WINDOWS.map((phase,i)=>{
+   const name='spot'+i,selected=d.calledSpots?.[i]||'';
+   const opts=P.calledOptions||[];
+   const groups=[...c.aMembers.map(id=>({label:G.W(id)?.name||id,items:opts.filter(x=>x.actor===id)})),{label:'Double-team moves',items:opts.filter(x=>!x.actor)}];
+   return '<fieldset class="tag-called-field"><legend>'+esc(phase.label)+' · '+Math.round(phase.from*c.minutes)+'–'+Math.round(phase.to*c.minutes)+' min</legend><label class="tag-called-label" for="'+name+'">Called move</label><select name="'+name+'" id="'+name+'"><option value="">Leave open</option>'+groups.filter(g=>g.items.length).map(g=>'<optgroup label="'+esc(g.label)+'">'+g.items.map(o=>'<option value="'+esc(o.key)+'"'+(selected===o.key?' selected':'')+'>'+esc(o.label+' — '+o.detail)+'</option>').join('')+'</optgroup>').join('')+'</select><p class="tag-called-hint">Solo moves require the named wrestler to be legal. Tandem moves require a legal tag, control, and both partners fit enough.</p></fieldset>';
+  }).join('');
+
   $('view').innerHTML='<div class="screen s-full"><section class="win"><h2 class="tbar">Team meeting · '+esc(c.aName)+' v '+esc(c.bName)+'</h2>'+
    '<p class="tt-read">'+esc(D.PROMOS.find(p=>p.id===c.pid)?.name)+' · '+period(c.week)+' · booked finish: <b>'+esc(D.FINISHES[c.finish]?.name||c.finish)+'</b>. The promoter decided the result; you decide how the team gets there.</p>'+
    (P.rival?'<p class="tt-read">Across the ring: '+esc(P.rival.manager)+' sends '+esc(c.bName)+' out with '+esc(P.rival.word)+'. '+esc(G.F(P.rival.starter)?.short||C.worker?.(G.S,P.rival.starter)?.short||P.rival.starter)+' starts for them.</p>':'')+
@@ -123,6 +131,7 @@
    '<fieldset><legend>Tag rhythm</legend>'+Object.entries(RHYTHM_TEXT).map(([k,[l,h]])=>radio('tags',k,l,h,d.tags===k)).join('')+'</fieldset>'+
    '<fieldset><legend>'+(P.winning?'Who scores the winning fall':'Who takes the fall')+'</legend>'+radio('finisher','','No preference','Whoever is legal at the end.',!d.finisher)+
     c.aMembers.map(m=>radio('finisher',m,G.W(m)?.name||m,'',d.finisher===m)).join('')+'</fieldset>'+
+   spotFields+
    '<fieldset><legend>Who talks</legend>'+c.aMembers.map(m=>radio('speaker',m,G.W(m)?.name||m,'Microphone '+(G.W(m)?.mic??'–'),(d.speaker||root.OfficeTagPromo?.speakers(c).ours)===m)).join('')+'</fieldset>'+
    (root.OfficeTagAfter?'<fieldset><legend>After the bell</legend>'+radio('turn','','Stay a team','No turn is booked.',!d.turn)+
     c.aMembers.map(m=>{const v=c.aMembers.find(x=>x!==m);return radio('turn',m,(G.W(m)?.short||m)+' turns on '+(G.W(v)?.short||v),'A booked break-up: the team splits after the match. Both must agree.',d.turn===m);}).join('')+'</fieldset>':'')+
@@ -132,7 +141,7 @@
     '<button type="button" class="btn" data-tt-plan="insist">Insist</button> <button type="button" class="btn" data-tt-plan="change">Change the plan</button></div>':'')+
    '<div class="row" style="margin-top:10px"><button type="submit" class="btn go">Agree the plan</button> <button type="button" class="btn" data-go="tagteams">Back</button></div></form></section></div>';
   const canSign=arrangePlan(c,P,against);
-  const read=()=>{const f=new FormData($('tt-plan'));return {game:f.get('game'),leash:f.get('leash'),talk:f.get('talk'),starter:f.get('starter'),tags:f.get('tags'),finisher:f.get('finisher')||null,corner:f.get('corner')||null,speaker:f.get('speaker')||null,turn:f.get('turn')||null,entranceIdea:f.get('entranceIdea')==='yes'};};
+  const read=()=>{const f=new FormData($('tt-plan'));return {game:f.get('game'),leash:f.get('leash'),talk:f.get('talk'),starter:f.get('starter'),tags:f.get('tags'),finisher:f.get('finisher')||null,corner:f.get('corner')||null,speaker:f.get('speaker')||null,turn:f.get('turn')||null,entranceIdea:f.get('entranceIdea')==='yes',calledSpots:E.CALL_WINDOWS.map((_,i)=>f.get('spot'+i)||null)};};
   const agree=insist=>{const r=B.plan(G.S,id,read(),{insist});if(r.error){toast(r.error);return;}if(r.objections)return renderPlan(id,r.plan,r.objections);mount(id);};
   $('tt-plan').onsubmit=e=>{e.preventDefault();if(canSign()&&!against.length)agree(false);};
   for(const b of document.querySelectorAll('[data-tt-plan]'))b.onclick=()=>b.dataset.ttPlan==='insist'?agree(true):renderPlan(id,read(),[]);
@@ -333,10 +342,16 @@
  }
  // The same consequence lines a singles result reports, read back from the history
  // entry after a reload so the box never invents or drops one.
+ function calledSpotReport(calls){
+  if(!calls?.length)return '';
+  return '<section class="tag-called-report"><h4>Called spots · '+calls.filter(x=>x.delivered).length+' of '+calls.length+' delivered</h4><ul>'+calls.map(x=>'<li><b>'+esc(E.CALL_WINDOWS[x.slot].label)+'</b> · '+esc(x.label)+' — '+(x.delivered?'Landed at '+esc(root.OfficeMatch.fmt(x.delivered.t)):'Not delivered')+'</li>').join('')+'</ul></section>';
+ }
  function planNote(){
-  const f=session?.T?.final;if(!f?.finisherPlanned)return '';
+  const f=session?.T?.final;if(!f)return '';
+  const calls=calledSpotReport(f.calledSpots);
+  if(!f.finisherPlanned)return calls;
   const name=G.W(f.finisherPlanned)?.short||f.finisherPlanned,won=f.winnerSide==='w';
-  return '<p class="tt-read">'+(f.finisherDelivered?'As agreed, '+esc(name)+(won?' scored the winning fall.':' took the fall.'):'The plan was for '+esc(name)+(won?' to score the fall':' to take the fall')+', but the finish came another way.')+'</p>';
+  return '<p class="tt-read">'+(f.finisherDelivered?'As agreed, '+esc(name)+(won?' scored the winning fall.':' took the fall.'):'The plan was for '+esc(name)+(won?' to score the fall':' to take the fall')+', but the finish came another way.')+'</p>'+calls;
  }
  function consequences(settled){
   const lines=settled.consequences||G.S.history.find(h=>h.cid===settled.result?.id)?.notes?.map(text=>({text,tone:0}))||[];
@@ -364,7 +379,7 @@
  }
  function results(s){
   const rows=B.results(s);if(!rows.length)return '';
-  return '<section class="tt-tag-results"><h3 class="section-h">Tag results</h3>'+rows.map(r=>'<details class="tt-date"><summary><b>'+esc(r.aName)+' v '+esc(r.bName)+'</b> · '+period(r.week)+' · '+r.stars+' stars</summary><p>'+esc(r.winner?(r.winner===r.a?r.aName:r.bName)+' won by '+r.finish:'No contest')+' · '+esc(D.PROMOS.find(p=>p.id===r.pid).name)+' · Team purse '+money(r.purse)+(r.titleChanged?' · New tag champions':'')+'</p><ul>'+r.participants.map(id=>{const p=r.condition[id],w=root.OfficeTagCircuit.worker(s,id);return '<li>'+esc(w?.name||id)+': '+(p.activeSeconds/60).toFixed(1)+' min legal · Stamina '+p.stamina+' · Fatigue +'+p.fatigueGain+(p.injury?' · Injured':'')+'</li>';}).join('')+'</ul><ol class="tt-tag-report">'+(r.log||[]).map(l=>'<li><b>'+esc(l.t)+'</b> '+esc(l.text)+'</li>').join('')+'</ol></details>').join('')+'</section>';
+  return '<section class="tt-tag-results"><h3 class="section-h">Tag results</h3>'+rows.map(r=>'<details class="tt-date"><summary><b>'+esc(r.aName)+' v '+esc(r.bName)+'</b> · '+period(r.week)+' · '+r.stars+' stars</summary><p>'+esc(r.winner?(r.winner===r.a?r.aName:r.bName)+' won by '+r.finish:'No contest')+' · '+esc(D.PROMOS.find(p=>p.id===r.pid).name)+' · Team purse '+money(r.purse)+(r.titleChanged?' · New tag champions':'')+'</p><ul>'+r.participants.map(id=>{const p=r.condition[id],w=root.OfficeTagCircuit.worker(s,id);return '<li>'+esc(w?.name||id)+': '+(p.activeSeconds/60).toFixed(1)+' min legal · Stamina '+p.stamina+' · Fatigue +'+p.fatigueGain+(p.injury?' · Injured':'')+'</li>';}).join('')+'</ul>'+calledSpotReport(r.calledSpots)+'<ol class="tt-tag-report">'+(r.log||[]).map(l=>'<li><b>'+esc(l.t)+'</b> '+esc(l.text)+'</li>').join('')+'</ol></details>').join('')+'</section>';
  }
  // A tag offer in the shared Offers screen: the same row, phone card and detail
  // panel as a singles offer, naming the two teams instead of two wrestlers.
