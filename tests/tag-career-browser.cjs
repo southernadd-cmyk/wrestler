@@ -1,0 +1,140 @@
+'use strict';
+// Opt-in Chromium career audit: real game, real booking, UI decisions, BETA-VISION
+// settlement and a later interview. No synthetic match events or result injection.
+const assert=require('node:assert/strict');
+const {chromium}=require('playwright');
+const URL=process.env.OFFICE_BROWSER_URL||'http://127.0.0.1:8765/';
+async function advanceTo(page,week){
+ await page.evaluate(week=>{
+  const G=window.OfficeGame;
+  const answer=()=>{for(let i=0;i<30&&G.pending().length;i++){const m=G.pending()[0],o=m.options.find(o=>/talk|keep|stay|together/i.test(o.id+' '+o.label))||m.options.at(-1);G.answer(m.id,o.id);}};
+  for(let i=0;i<8&&G.abs()<week;i++){answer();G.endWeek();}
+  answer();if(G.abs()!==week||G.pending().length)throw Error('Could not reach booking week '+week+'; now '+G.abs());
+  G.save();window.OfficeUI.go('tagteams');
+ },week);
+}
+async function signLayout(page){
+ await page.locator('#tt-plan').waitFor();
+ for(let i=0;i<4;i++)await page.locator('.tag-plan-actions button').filter({hasText:/^(Next:|Review the match)/}).click();
+ await page.getByRole('button',{name:'Sign this layout',exact:true}).click();
+ const insist=page.locator('[data-tt-plan="insist"]');
+ if(await insist.isVisible())await insist.click();
+ await page.locator('[data-segment-tag]').first().waitFor();
+}
+async function finishPromo(page){
+ for(let i=0;i<10;i++){
+  if(await page.locator('#tt-promo-done').isVisible())return;
+  await page.locator('[data-tt-say]').first().click();
+ }
+ throw Error('Promo did not reach final choice');
+}
+async function run(){
+ const browser=await chromium.launch({headless:true,args:['--no-sandbox']});
+ const page=await browser.newPage({viewport:{width:1440,height:900}});
+ const errors=[];page.on('pageerror',e=>errors.push(e.message));
+ page.setDefaultTimeout(45000);
+ try{
+  await page.goto(URL,{waitUntil:'domcontentloaded'});
+  await page.locator('[data-title="new"]').click();
+  await page.locator('#modal [data-dlg="identity-save"]').click();
+  await page.locator('#app').waitFor({state:'visible'});
+  const initial=await page.evaluate(()=>{
+   const G=window.OfficeGame,B=window.OfficeTagBookings,s=G.S;
+   s.cash=100000;s.seed=43;
+   for(const id of ['kit','sol']){const err=G.sign(id);if(err)throw Error(err);}
+   const t=window.OfficeTagTeams.create(s,'kit','sol','Browser Audit Pair').team;
+   if(!t)throw Error('No team created');
+   for(let i=0;i<10&&!B.offers(s,t.id).length;i++)B.makeOffers(s,G.rand,{only:t.id});
+   const o=B.offers(s,t.id)[0];if(!o)throw Error('No offer');
+   G.save();window.OfficeUI.go('tagteams');return {team:t.id,key:o.key};
+  });
+  await page.locator('[data-tag-book]').first().click();
+  const c=await page.evaluate(team=>window.OfficeGame.S.tagBookings.fixtures.find(c=>c.a===team&&c.status==='signed'),initial.team);
+  assert.ok(c,'booking accepted through UI');
+  await advanceTo(page,c.week);
+  await page.locator('[data-go="tagmatch"][data-id="'+c.id+'"]').first().click();
+  await signLayout(page);
+  await page.locator('[data-segment-tag="faceoff"]').click();
+  await finishPromo(page);
+  await page.locator('#tt-promo-done').click();
+  const beta=page.frameLocator('.tag-beta-frame'),ring=beta.frameLocator('#feed');
+  await beta.locator('#seek').waitFor();
+  // Sound gate is a real player choice. The seek button runs the actual match engine.
+  for(let i=0;i<150;i++){
+   if(await ring.locator('#betaAudioSilent').isVisible()){await ring.locator('#betaAudioSilent').click();break;}
+   if(await beta.locator('#seek').isEnabled()&&!(await beta.locator('#lineText').innerText()).includes('Preparing'))break;
+   await page.waitForTimeout(200);
+  }
+  for(let i=0;i<35;i++){
+   if(await beta.locator('#continueAfter').isVisible())break;
+   const pick=beta.locator('#liveOptions button:visible').first();
+   if(await pick.isVisible()&&await pick.isEnabled())await pick.click();
+   else if(await beta.locator('#seek').isVisible()&&await beta.locator('#seek').isEnabled())await beta.locator('#seek').click();
+   await page.waitForTimeout(500);
+  }
+  await beta.locator('#continueAfter').click();
+  const result=await page.evaluate(id=>window.OfficeGame.S.tagCircuit.results.find(r=>r.id===id),c.id);
+  assert.ok(result&&result.participants.length===4,'real match settled');
+  assert.ok(result.events.length,'real match events recorded');
+  const id=c.id;
+  const view=()=>page.evaluate(id=>window.OfficeTagAfter.view(window.OfficeGame.S,id),id);
+  const choose=async key=>{
+   const v=await view(),i=v.options.findIndex(o=>o.id===key);
+   assert.ok(i>=0,'available after-bell choice '+key);
+   await beta.locator('#afterOptions button').nth(i).click();
+   await page.waitForFunction(({id,stage,key})=>{const s=window.OfficeTagAfter.state(window.OfficeGame.S)[id];return s.stage!==stage||s.choice===key;},{id,stage:v.stage,key});
+  };
+  await beta.locator('#afterOptions button').first().waitFor();
+  const saver=c.aMembers.find(m=>m!==result.scorer&&result.condition[m]?.saves>0);
+  const angle=result.winner===c.a&&result.scorer?'credit':'staredown';
+  await choose(angle);
+  const speaker=saver||c.aMembers.find(m=>m!==result.scorer)||c.aMembers[0];
+  await choose('talk:'+speaker);
+  // A title shot is earned and optional. Otherwise make a real rematch request.
+  const options=(await view()).options;
+  const challenge=options.find(o=>o.id==='micTitle')||options.find(o=>o.id==='micRematch');
+  assert.ok(challenge,'public challenge available');
+  await choose(challenge.id);
+  await beta.locator('#careerAdvance').click({timeout:90000});
+  const recorded=await page.evaluate(id=>{
+   const G=window.OfficeGame,h=G.S.history.find(x=>x.cid===id);
+   return {after:h.after,number:G.S.history.filter(x=>x.cid===id).length,offers:G.S.offers.filter(o=>o.afterMatch===id),state:window.OfficeTagAfter.state(G.S)[id]};
+  },id);
+  assert.equal(recorded.number,1,'settled once');
+  assert.equal(recorded.after.talker,speaker);
+  assert.equal(recorded.after.mic.talker,speaker);
+  assert.equal(recorded.after.story.kind,'challenge');
+  assert.ok(recorded.after.angle,'physical angle retained');
+  assert.equal(recorded.state.stage,'done');
+  if(recorded.offers.length)assert.equal(recorded.offers[0].b,recorded.after.mic.target,'offer matches challenged team');
+  else assert.ok(recorded.after.effects.some(t=>/offer|date|signed|match/i.test(t)),'unavailable offer explicitly explained');
+  console.log('PASS broadcast and report: '+JSON.stringify({winner:result.winner,scorer:result.scorer,saver:saver||null,speaker,target:recorded.after.mic.target,offer:recorded.offers.length}));
+  await page.reload({waitUntil:'domcontentloaded'});
+  await page.locator('[data-title="load"]').click();
+  await page.locator('#app').waitFor({state:'visible'});
+  const next=await page.evaluate(({team,id})=>{
+   const G=window.OfficeGame,B=window.OfficeTagBookings,s=G.S;
+   const h=s.history.filter(x=>x.cid===id);if(h.length!==1||!h[0].after?.mic)throw Error('After-bell lost on reload');
+   const signed=s.tagBookings.fixtures.find(c=>c.a===team&&c.status==='signed');
+   if(signed)return {id:signed.id,week:signed.week};
+   for(let i=0;i<10&&!B.offers(s,team).length;i++)B.makeOffers(s,G.rand,{only:team});
+   const offers=B.offers(s,team),o=offers.find(o=>o.afterMatch===id)||offers[0];
+   if(!o)throw Error('No follow-up booking available');
+   const b=B.book(s,o.key);if(!b.booking)throw Error(b.error||'Follow-up booking failed');
+   G.save();return {id:b.booking.id,week:b.booking.week};
+  },{team:initial.team,id});
+  await advanceTo(page,next.week);
+  await page.locator('[data-go="tagmatch"][data-id="'+next.id+'"]').first().click();
+  await signLayout(page);
+  await page.locator('[data-segment-tag^="interview:"]').first().click();
+  await page.locator('[data-tt-say="answer-direct"]').waitFor();
+  const interview=await page.evaluate(id=>window.OfficeTagBookings.promoState(window.OfficeGame.S,id).team.question,next.id);
+  assert.notEqual(interview.topic,'firstTag','interviewer remembers the last match');
+  assert.equal(interview.match,id);
+  await page.locator('[data-tt-say="answer-direct"]').click();
+  await finishPromo(page);
+  console.log('PASS saved career and next interview: '+interview.topic);
+  assert.deepEqual(errors,[],'no uncaught page errors');
+ }finally{await browser.close();}
+}
+run().catch(e=>{console.error(e);process.exitCode=1;});
