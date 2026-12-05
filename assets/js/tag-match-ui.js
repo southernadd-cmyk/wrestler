@@ -10,6 +10,26 @@
  const money=n=>'£'+n;
  const $=id=>document.getElementById(id);
  let session=null;
+ // Match-night presentation is saved with the career, including stages where
+ // there is no active match engine yet (or where the match has been paid).
+ function remember(id,stage,extra={}){
+  const b=G.S.tagBookings;if(!b)return;
+  b.resume={cid:id,week:G.abs(),stage,...extra};G.save();
+ }
+ function resumeId(s=G.S){
+  const b=s?.tagBookings,now=(s.season-1)*16+s.week;
+  const valid=(id,status)=>b?.fixtures.find(c=>c.id===id&&c.week===now&&c.status===status);
+  if(b?.active?.engine&&valid(b.active.cid,'signed'))return b.active.cid;
+  const r=b?.resume;
+  if(r?.week===now&&valid(r.cid,['result','after','summary'].includes(r.stage)?'complete':'signed'))return r.cid;
+  // Older saves already contain their promo/aftermath states.
+  return b?.fixtures.find(c=>c.week===now&&c.status==='signed'&&c.promoState)?.id||
+   root.OfficeTagAfter?.waiting(s)?.find(c=>b?.after?.[c.id])?.id||null;
+ }
+ function dismissSummary(id){
+  const b=G.S?.tagBookings;if(b?.resume?.cid!==id||b.resume.stage!=='summary')return false;
+  delete b.resume;G.save();return true;
+ }
  function bookingPanel(s,id){
   const fixtures=(s.tagBookings?.fixtures||[]).filter(c=>c.a===id&&c.status==='signed');
   const offers=B.offers(s,id);
@@ -37,7 +57,7 @@
 
  // Use the singles planning desk's visual grammar: a stage rail, a persistent
  // match sheet and a decision pane. Tag decisions stay on the tag plan contract.
- function arrangePlan(c,P,against){
+ function arrangePlan(c,P,against,initialStep=0){
   const form=$('tt-plan'),win=form.closest('.win'),screen=win.parentElement;
   screen.classList.add('tag-planning-desk');
   const make=(tag,cls,html='')=>{const el=document.createElement(tag);el.className=cls;el.innerHTML=html;return el;};
@@ -102,7 +122,7 @@
   submit.textContent='Sign this layout';
   actions.append(back,previous,next,submit);
   oldActions.remove();form.append(...panels,actions);room.append(matchup,context,form);desk.append(sheet,room);body.append(rail,desk);win.append(body);
-  let step=against.length?4:0;
+  let step=against.length?4:Math.max(0,Math.min(4,Number(initialStep)||0));
   const tabs=stages.map((stage,i)=>{const b=button((i+1)+' '+stage.name,'');b.setAttribute('aria-controls',panels[i].id);b.onclick=()=>show(i);rail.append(b);return b;});
   const rows=[['layout','Tag layout'],['game','Approach'],['leash','Leash'],['starter','Starts'],['tags','Tag rhythm'],['talk','Team talk'],['entranceIdea','Entrance'],['speaker','Microphone'],['corner','In the corner'],['turn','After the bell']];
   function summary(){
@@ -125,6 +145,9 @@
    for(const row of finishField.querySelectorAll('tbody tr'))row.classList.toggle('chosen',!!row.querySelector('input:checked'));
    board.querySelector('[data-tag-finish-lead]').textContent=finishField?.querySelector('input:checked')?.value?finish:'Either';
    board.querySelector('[data-tag-finish-move]').textContent=finishMove;
+   const f=new FormData(form),draft={};for(const key of ['layout','game','leash','talk','starter','tags','finisher','finishRoute','corner','speaker','turn'])draft[key]=f.get(key)||null;
+   draft.entranceIdea=f.get('entranceIdea')==='yes';draft.calledSpots=E.CALL_WINDOWS.map((_,i)=>f.get('spot'+i)||null);
+   remember(c.id,'plan',{draft,step,against});
   }
   function show(i,focus=true){
    step=i;panels.forEach((p,n)=>{p.hidden=n!==step;tabs[n].className=n===step?'active':n<step?'complete':'';if(n===step)tabs[n].setAttribute('aria-current','step');else tabs[n].removeAttribute('aria-current');});
@@ -164,7 +187,7 @@
   show(step,false);
   return ()=>step===4;
  }
- function renderPlan(id,draft=null,against=[]){
+ function renderPlan(id,draft=null,against=[],initialStep=0){
   const P=B.planFor(G.S,id);if(!P){$('view').innerHTML='<div class="screen s-full"><section class="win"><h2>Tag booking unavailable</h2><button class="btn" data-go="tagteams">Back to tag teams</button></section></div>';return;}
   const c=P.fixture,d=draft||P.current||{layout:'balanced',game:P.base.game,leash:P.base.leash,talk:'none',starter:c.aMembers[0],tags:P.identity?.rhythm||'normal',finisher:null};
   const radio=(name,value,label,hint,on,disabled=false)=>'<label class="tt-choice"><input type="radio" name="'+name+'" value="'+esc(value)+'"'+(on?' checked':'')+(disabled?' disabled':'')+'><b>'+esc(label)+'</b><span>'+esc(hint)+'</span></label>';
@@ -216,7 +239,7 @@
    (against.length?'<div class="tt-objections" role="alert"><h3>Objections</h3><ul>'+against.map(x=>'<li>'+esc(x.reason)+'</li>').join('')+'</ul><p class="dim">Insisting costs each of them 4 morale, and they work the match resentful.'+(against.some(x=>x.firm)?' A refused turn cannot be insisted on: insisting drops it.':'')+'</p>'+
     '<button type="button" class="btn" data-tt-plan="insist">Insist</button> <button type="button" class="btn" data-tt-plan="change">Change the plan</button></div>':'')+
    '<div class="row" style="margin-top:10px"><button type="submit" class="btn go">Agree the plan</button> <button type="button" class="btn" data-go="tagteams">Back</button></div></form></section></div>';
-  const canSign=arrangePlan(c,P,against);
+  const canSign=arrangePlan(c,P,against,initialStep);
   const read=()=>{const f=new FormData($('tt-plan'));return {layout:f.get('layout'),game:f.get('game'),leash:f.get('leash'),talk:f.get('talk'),starter:f.get('starter'),tags:f.get('tags'),finisher:f.get('finisher')||null,finishRoute:f.get('finishRoute')||null,corner:f.get('corner')||null,speaker:f.get('speaker')||null,turn:f.get('turn')||null,entranceIdea:f.get('entranceIdea')==='yes',calledSpots:E.CALL_WINDOWS.map((_,i)=>f.get('spot'+i)||null)};};
   const agree=insist=>{const r=B.plan(G.S,id,read(),{insist});if(r.error){toast(r.error);return;}if(r.objections)return renderPlan(id,r.plan,r.objections);mount(id);};
   $('tt-plan').onsubmit=e=>{e.preventDefault();if(canSign()&&!against.length)agree(false);};
@@ -239,6 +262,7 @@
   const TP=root.OfficeTagPromo,c=G.S.tagBookings?.fixtures.find(c=>c.id===id);if(!TP||!c)return mount(id);
   const P=root.OfficeUI.promoPresentation,p=G.P(c.pid);
   let st=B.promoState(G.S,id);
+  remember(id,'promo');
   if(!st){
    const cast=promoCast(c);
    if(!selection){
@@ -280,6 +304,7 @@
  function renderAfter(id,host=null){
   const TA=root.OfficeTagAfter,c=G.S.tagBookings?.fixtures.find(c=>c.id===id);if(!TA||!c)return;
   const st=TA.begin(G.S,id),v=st&&TA.view(G.S,id);if(!v)return;
+  const old=G.S.tagBookings.resume;remember(id,v.stage==='done'?'summary':'after',{display:'commentary',...(old?.cid===id&&old.engine?{engine:old.engine}:{})});
   const P=root.OfficeUI.promoPresentation,p=G.P(c.pid),result=G.S.tagCircuit?.results.find(r=>r.id===id),done=v.stage==='done';
   const person=wid=>G.W(wid)||G.F(wid)||C.worker(G.S,wid)||{id:wid,name:wid,short:wid};
   const people={w:c.aMembers.map(person),f:c.bMembers.map(person)};
@@ -320,21 +345,38 @@
   dispose();let T;
   // No match is built until the team has agreed a plan.
   const fixture=G.S.tagBookings?.fixtures.find(c=>c.id===id);
-  if(fixture?.status==='complete'&&root.OfficeTagAfter){renderAfter(id);return;}
-  if(fixture&&!fixture.plan&&G.S.tagBookings?.active?.cid!==id&&!(G.pending().length)){renderPlan(id);return;}
+  const saved=G.S.tagBookings?.resume,restored=saved?.cid===id&&saved.week===G.abs()?saved:null;
+  if(fixture?.status==='complete'){
+   if(restored?.engine){
+    try{T=E.restore(copy(restored.engine));}catch(error){console.warn('Tag presentation checkpoint unavailable',error);}
+    if(T?.done){
+     renderBroadcast(fixture,T,true);
+     const r=G.S.tagCircuit.results.find(r=>r.id===id);
+     session.settled=true;session.settledOut={result:r};session.consequences=G.S.history.find(h=>h.cid===id)?.notes||[];
+     if(restored.stage==='summary'){showResult(session);return;}
+     if(restored.display==='commentary'){if(restored.stage==='after')renderAfter(id,$('tag-result'));else showResult(session);$('tag-result').hidden=false;$('tag-beta').hidden=true;return;}
+     openBeta(session);return;
+    }
+   }
+   if(root.OfficeTagAfter)renderAfter(id);return;
+  }
+  if(fixture&&!fixture.plan&&G.S.tagBookings?.active?.cid!==id&&!(G.pending().length)){renderPlan(id,restored?.draft||null,restored?.against||[],restored?.step||0);return;}
   if(fixture&&fixture.plan&&!fixture.promo&&G.S.tagBookings?.active?.cid!==id&&!(G.pending().length)&&root.OfficeTagPromo){renderPromo(id);return;}
   if(G.pending().length&&!G.S.tagBookings?.active){$('view').innerHTML='<div class="screen s-full"><section class="win"><h2>Before match night</h2><p>Reply to the outstanding inbox decisions before starting your tag match.</p><button class="btn go" data-go="inbox">Review inbox</button></section></div>';return;}
   try{T=B.start(G.S,id);}catch(error){$('view').innerHTML='<div class="screen s-full"><section class="win"><h2>Tag booking unavailable</h2><p>'+esc(error.message)+'</p><button class="btn" data-go="tagteams">Back to tag teams</button></section></div>';return;}
-  const c=G.S.tagBookings.fixtures.find(c=>c.id===id),resuming=T.log.length>0||T.M.t>0||!!T.M.decision;
+  const c=G.S.tagBookings.fixtures.find(c=>c.id===id);
+  renderBroadcast(c,T,!!restored||T.log.length>0||T.M.t>0||!!T.M.decision);
+  if(T.done){complete();return;}
+  const display=restored?.display||'beta';remember(id,'live',{display});
+  if(display==='commentary')startCommentary(session);else openBeta(session);
+ }
+ function renderBroadcast(c,T,resuming){
   $('view').innerHTML='<div class="screen s-full tag-broadcast"><section class="win"><h2 class="tbar">'+esc(T.M.p.name)+' · '+esc(c.aName)+' v '+esc(c.bName)+'</h2>'+
    '<div class="tag-beta" id="tag-beta" role="region" aria-label="Live tag match"></div>'+
    fallbackDesk(c,T)+
    '<div id="tag-result" hidden></div>'+
    '<p class="tt-read tag-note"><span id="tag-save" role="status">Progress saved</span></p><button class="btn" data-go="tagteams">Back to tag teams (match saved)</button></section></div>';
-  session={id,T,c,settled:false,ready:false,token:null,journal:[],commentary:false,paused:resuming,timer:0,speed:1,view:'all'};
-  // Finished before a reload, but not yet paid: settle it now.
-  if(T.done){complete();return;}
-  openBeta(session);
+  session={id:c.id,T,c,settled:false,ready:false,token:null,journal:[],commentary:false,paused:resuming,timer:0,speed:1,view:'all'};
  }
  // The broadcast: the same frame and TV as singles, given a tag production.
  function openBeta(s){
@@ -343,13 +385,14 @@
   const loading=document.createElement('div');loading.className='office-beta-loading';loading.setAttribute('role','status');loading.textContent='Preparing the ring footage…';
   host.append(frame,loading);s.frame=frame;
   const reply=(type,data={})=>{if(frame.isConnected)frame.contentWindow?.postMessage({type,token:s.token,...data},location.origin);};
-  const fallback=message=>{if(session!==s)return;release(s);toast(message||'BETA-VISION unavailable. Your match is safe; continue with commentary.');startCommentary(s);};
+  const fallback=message=>{if(session!==s)return;release(s);toast(message||'BETA-VISION unavailable. Your match is safe; continue with commentary.');
+   if(s.settled){const stage=G.S.tagBookings.resume?.stage;remember(s.id,stage==='after'?'after':'result',{display:'commentary',engine:checkpoint(s.T)});if(stage==='after'){ $('tag-result').hidden=false;$('tag-beta').hidden=true;renderAfter(s.id,$('tag-result'));}else showResult(s);return;}
+   startCommentary(s);};
   s.startup=setTimeout(()=>{if(!s.ready)fallback();},45000);
   s.receive=e=>{
    if(e.origin!==location.origin||e.source!==frame.contentWindow||session!==s)return;
    const d=e.data;
    if(d?.type==='beta-career-ready'){
-    if(s.settled){release(s);showResult(s);return;}
     s.token=root.crypto?.randomUUID?.()||String(Math.random())+Date.now();s.journal=[];s.ready=true;s.base=checkpoint(s.T);
     clearTimeout(s.startup);loading.hidden=true;frame.focus({preventScroll:true});
     reply('beta-career-fixture',{snapshot:snapshot(s)});return;
@@ -366,6 +409,7 @@
     if(d.type==='beta-career-after'){
      if(!s.settled)throw Error('The result has not been recorded yet.');
      if(!root.OfficeTagAfter||!root.OfficeTagAfter.begin(G.S,s.id)){release(s);showResult(s);return;}
+     remember(s.id,'after',{display:'beta',engine:checkpoint(s.T)});
      reply('beta-career-after-state',{state:afterState(s),career:copy(G.S),choice:null});return;
     }
     if(d.type==='beta-career-after-choice'){
@@ -374,7 +418,7 @@
      root.OfficeUI?.refreshChrome?.();
      reply('beta-career-after-state',{state:afterState(s),career:copy(G.S),choice:{stage:'tag',id:d.id,from}});return;
     }
-    if(d.type==='beta-career-advance'){if(!s.settled)throw Error('The result has not been recorded yet.');release(s);showResult(s);return;}
+    if(d.type==='beta-career-advance'){if(!s.settled||root.OfficeTagAfter?.state(G.S)?.[s.id]?.stage!=='done')throw Error('Complete the post-bell scene first.');remember(s.id,'summary',{engine:checkpoint(s.T)});release(s);showResult(s);return;}
     if(d.type==='beta-career-fallback'){fallback('Continuing with commentary. Your match is safe.');return;}
    }catch(error){reply('beta-career-failure',{message:error.message+' Your match is safe: return to the tag teams screen and reopen it.'});}
   };
@@ -392,7 +436,7 @@
   const T=s.T,c=s.c;
   return {version:1,format:'tag',token:s.token,checkpoint:true,tag:{checkpoint:s.base},career:copy(G.S),
    contract:{id:c.id,pid:c.pid,wid:T.legal.w,rid:T.legal.f,finish:c.finish,title:c.title||null},
-   resume:T.log.length>0||T.M.t>0||!!T.M.decision,committed:false,afterState:null,requiredAfter:false,consequences:[],more:false,matchNumber:1,matchTotal:1};
+   resume:T.log.length>0||T.M.t>0||!!T.M.decision,committed:s.settled,afterState:s.settled&&G.S.tagBookings.resume?.stage==='after'?afterState(s):null,requiredAfter:false,consequences:s.consequences||[],more:false,matchNumber:1,matchTotal:1};
  }
  function progress(s,journal){
   if(!Array.isArray(journal)||journal.length>50000||journal.length<s.journal.length||JSON.stringify(journal.slice(0,s.journal.length))!==JSON.stringify(s.journal))throw Error('The match record changed.');
@@ -404,7 +448,7 @@
  // Full time: the broadcast's result must be the replay's, to the last event and roll.
  function verify(s,receipt){const problem=E.checkReceipt(s.T,receipt);if(problem)throw Error(problem);}
  function settle(s){
-  const out=G.atomicSettlement(()=>B.settle(G.S,s.id));
+  const out=G.atomicSettlement(()=>{const engine=checkpoint(s.T),out=B.settle(G.S,s.id);G.S.tagBookings.resume={cid:s.id,week:G.abs(),stage:'result',display:s.commentary?'commentary':'beta',engine};return out;});
   s.settled=true;s.settledOut=out;s.consequences=(out.consequences||[]).map(l=>l.text);
   root.OfficeUI?.refreshChrome?.();return out;
  }
@@ -419,7 +463,7 @@
  }
 
  function startCommentary(s){
-  s.commentary=true;$('tag-beta').hidden=true;$('tag-fallback').hidden=false;
+  s.commentary=true;remember(s.id,'live',{display:'commentary'});$('tag-beta').hidden=true;$('tag-fallback').hidden=false;
   $('tag-pause').onclick=()=>{s.paused=!s.paused;if(s.paused)clearTimeout(s.timer);controls();if(!s.paused)stepSoon(s,50);};
   $('tag-speed').onchange=e=>{s.speed=Number(e.target.value)||1;};
   $('tag-auto').onchange=e=>{s.T.auto.w=e.target.checked;save();};
@@ -581,7 +625,7 @@
    (bookable?'<div class="row" style="justify-content:space-between;margin-top:10px"><span class="purse">'+fee(s,o)+' <small class="dim">for the team</small></span><button class="btn go" style="min-height:44px;min-width:170px" data-book="'+esc(o.id)+'">Sign for '+esc(o.aName)+'</button></div>'
     :'<p class="bad" style="margin-top:10px">'+esc(o.aName)+' cannot take this date: both partners and both opponents must be free.</p>');
  }
- root.OfficeTagMatchUI={mount,dispose,bookingPanel,offerRow,offerCard,offerDetail,fixtures,historyReport};
+ root.OfficeTagMatchUI={mount,dispose,resumeId,dismissSummary,bookingPanel,offerRow,offerCard,offerDetail,fixtures,historyReport};
  if(typeof document==='undefined')return;
  document.addEventListener('click',e=>{
   const b=e.target.closest('[data-tag-book],[data-tag-cancel]');if(!b)return;
