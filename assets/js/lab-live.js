@@ -1419,6 +1419,13 @@ function restoreTagPresentation(production){
  stats(E.fmt(M.t));
  if(T.log.length)setStatus(T.log.at(-1).text,'Restored tag match checkpoint');
  if(!paused)setPaused(true);
+ if(production.committed){
+  // Reopen the paid report or the authoritative after-bell scene without
+  // generating another result, or replaying any career decisions.
+  debrief();
+  if(production.afterState){tagAfterReceive(production.afterState,null);resumeDelay=50;if(paused)setPaused(false);else schedule(50);}
+  return;
+ }
  if(T.done&&!production.committed)buffer.push({kind:'debrief'});
  else if(M.decision){buffer.push({kind:'decision'});process();}
  requestDraw();betaPublish();
