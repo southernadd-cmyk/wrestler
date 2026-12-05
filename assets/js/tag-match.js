@@ -83,6 +83,9 @@
     injury:0,injuryPart:null,workingHurt:false,graph:{damage:0,targets:side==='w'?M.graph.targets.w:M.graph.targets.f},
     activeSeconds:0,restSeconds:0,tagsIn:0,tagsOut:0,enteredAt:0,location:w.id===T.legal[side]?'ring':'apron'};
   }
+  if(o.promo?.format==='ambush'&&o.promo.opponentHurt){
+   const target=T.people[T.legal.f];target.stamina=clamp(target.stamina-o.promo.opponentHurt);
+  }
   // The team plan: tag rhythm and who finishes. An overruled partner works resentful.
   T.style={w:o.tagPlan?.tags||'normal',f:o.rivalPlan?.tags||'normal'};T.finisher=o.tagPlan?.finisher||null;
   if(o.tagPlan?.calledSpots?.some(Boolean)){

@@ -32,7 +32,7 @@
   const won=!!r.winner&&r.winner===c.a,lost=!!r.winner&&r.winner!==c.a;
   const scorer=won&&ours.includes(r.scorer)?r.scorer:null,fallen=lost&&ours.includes(r.loser)?r.loser:null;
   const mate=id=>ours.find(m=>m!==id);
-  const theirs=c.bMembers.map(id=>G.F(id)||G.W(id)||{id,short:id,name:id});
+  const theirs=c.bMembers.map(id=>root.OfficeTagCircuit.worker(s,id)||G.F(id)||G.W(id)||{id,short:id,name:id});
   // Fixture ids restart in every career, so outcomes hash on the id and the match's own seed.
   return {key:c.id+'|'+(c.seed??''),c,r,ours,w,won,lost,scorer,fallen,mate,theirs,p:G.P(c.pid),stars:Number(r.stars)||0,crowd:Number(r.crowd)||0,
    saves:id=>r.condition?.[id]?.saves||0,injured:id=>!!r.condition?.[id]?.injury,
@@ -52,6 +52,7 @@
   protect:{label:'Protect your partner',hint:'Check on the one who took the fall and help them to the back.'},
   blame:{label:'Blame your partner',hint:'In front of everyone. The one who took the fall may not stand there and take it.'},
   beatdown:{label:'Attack after the bell',hint:'Both of you jump the other team. Big heat if they agreed; a real fight if they did not.'},
+  challenge:{label:'Call for another match',hint:'Take the microphone and challenge the opposing team to settle it.'},
   none:{label:'Nothing. Back through the curtain',hint:'Let the match speak for itself.'}
  };
  function beatdownChance(s,x){
@@ -62,11 +63,44 @@
   const ego=Math.max(G.W(x.fallen).ego||0,G.W(blamer).ego||0);
   return ego>=70?Math.min(.75,.25+(ego-70)/40):0;
  }
+ const replies=[
+  {id:'support',label:'Back the fallen partner',hint:'Stand beside them and take their answer seriously.',tags:['Trust ▲']},
+  {id:'settle',label:'Bring them back together',hint:'Take the microphone and give the team a quiet exit.',tags:['Morale ▲']},
+  {id:'handmic',label:'Give them the microphone',hint:'Let the partner who took the fall address the other team.',tags:['Team feud heat ▲']}
+ ];
+ function record(s,st,x){
+  const h=s.history.find(row=>row.cid===st.cid);
+  if(!h||!st.choice||st.choice==='none')return;
+  const kind=st.turn?'attack':({beatdown:st.worked?'attack':'scuffle',staredown:'dispute',blame:'dispute',protect:'care',credit:'respect',celebrate:'respect',challenge:'challenge'})[st.choice];
+  const text=st.turn?x.short(st.turn.by)+' turned on '+x.short(st.turn.on)+'. '+x.c.aName+' split up.':st.publicLine||st.log[1];
+  const story={v:1,cid:st.cid,wid:h.wid,rid:h.rid,pid:x.c.pid,kind:st.reply==='handmic'?'challenge':kind,text};
+  h.after={plan:st.choice,story,effects:st.cons.map(c=>c.text)};
+  if(st.stage==='done'&&['attack','scuffle','dispute','challenge'].includes(story.kind)&&!s.inbox.some(m=>m.afterStory===st.cid))
+   G.msg({from:x.p.name,subject:'After the bell · '+x.c.aName,kind:'info',body:[text],afterStory:st.cid});
+ }
+ function reply(s,st,x,id){
+  if(!replies.some(o=>o.id===id))return false;
+  const fallen=x.short(x.fallen),mate=x.short(x.mate(x.fallen));
+  if(id==='support'){
+   st.publicLine=mate+' blamed '+fallen+' for the loss. Their manager stood beside '+fallen+' as they left.';
+   partners(s,x,{trust:{[x.fallen]:4}},'Their manager backed them after the fall.','reply');
+   st.cons.push({text:fallen+' regained 4 trust.',tone:1});
+  }else if(id==='settle'){
+   st.publicLine='The manager stepped between '+fallen+' and '+mate+' and took both partners backstage.';
+   for(const w of x.w)w.morale=clamp(w.morale+2);
+   st.cons.push({text:'Both partners recovered 2 morale.',tone:1});
+  }else{
+   st.publicLine=fallen+' took the microphone and challenged '+x.c.bName+' to wrestle them again.';
+   st.cons.push({text:'Team feud heat '+teamFeud(s,x,8)+'.',tone:1});
+  }
+  st.log.push(st.publicLine);st.reply=id;st.stage='done';record(s,st,x);G.save();return true;
+ }
  function options(s,st){
+  if(st?.stage==='reply')return replies;
   if(st?.stage!=='choose')return [];
   const x=ctx(s,st.cid);if(!x)return [];
   const ids=x.won?['celebrate',...(x.scorer?['credit']:[]),'staredown','none']:
-   x.lost?[...(x.fallen?['protect','blame']:[]),'beatdown','staredown','none']:['staredown','none'];
+   x.lost?[...(x.fallen?['protect','blame']:[]),'beatdown','staredown','none']:['challenge','staredown','none'];
   return ids.map(id=>({id,...ACTIONS[id],tags:tags(s,x,id)}));
  }
  // What each option can lead to, from the same numbers the scene applies.
@@ -76,6 +110,7 @@
   if(id==='credit')return ['Partners’ bond ▲'+(x.saves(x.mate(x.scorer))?'▲':''),x.short(x.mate(x.scorer))+' morale ▲'];
   if(id==='staredown')return ['Team feud heat ▲'+(x.stars>=2?'▲':''),'Rematch likelier'];
   if(id==='protect')return ['Partners’ bond ▲'+(x.injured(x.fallen)?'▲':''),x.short(x.fallen)+' morale ▲','Heat ▲'];
+  if(id==='challenge')return ['Team feud heat ▲','Rematch likelier'];
   if(id==='blame'){const w=walkChance(x,x.mate(x.fallen));return ['Partners’ bond ▼▼',x.short(x.fallen)+' morale ▼',...(w?['Walk-out risk: '+pct(w)]:[])];}
   if(id==='beatdown')return ['Odds they were told: '+pct(beatdownChance(s,x)),'Team feud heat ▲▲','Risk: real fight, £200 fine'];
   return ['Safe'];
@@ -91,9 +126,9 @@
    x.lost?x.c.bName+' have their hands raised.'+(x.fallen?' '+x.short(x.fallen)+' is still down.':''):'Nobody’s hand is raised.');
   // A turn agreed in the team meeting has already decided what happens.
   const turn=x.c.plan?.turn;
-  if(turn&&x.ours.includes(turn)){agreedTurn(s,st,x,turn);G.save();return st;}
+  if(turn&&x.ours.includes(turn)){agreedTurn(s,st,x,turn);record(s,st,x);G.save();return st;}
   // A partnership gone sour can end on its own after a loss.
-  if(x.fallen){const t=x.mate(x.fallen);if(soured(x,t)&&hash(x.key+'|betray')<.35){line(x.short(t)+' looks down at '+x.short(x.fallen)+' for a long second.');genuineTurn(s,st,x,t,x.fallen);G.save();return st;}}
+  if(x.fallen){const t=x.mate(x.fallen);if(soured(x,t)&&hash(x.key+'|betray')<.35){line(x.short(t)+' looks down at '+x.short(x.fallen)+' for a long second.');genuineTurn(s,st,x,t,x.fallen);record(s,st,x);G.save();return st;}}
   G.save();return st;
  }
  const soured=(x,turner)=>bondOf(turner,x.mate(turner))<=-40&&(G.W(turner).ego||0)>=70||
@@ -101,8 +136,9 @@
   root.OfficeTagGrievances?.refusing?.(G.S,x.c.a)===turner&&(root.OfficeTagTeams?.get?.(G.S,x.c.a)?.trust?.[turner]??100)<=20;
 
  function choose(s,cid,id){
-  const st=state(s)?.[cid];if(!st||st.stage!=='choose'||!options(s,st).some(o=>o.id===id))return false;
+  const st=state(s)?.[cid];if(!st||!options(s,st).some(o=>o.id===id))return false;
   const x=ctx(s,cid);if(!x)return false;
+  if(st.stage==='reply')return reply(s,st,x,id);
   st.choice=id;st.stage='done';
   const line=text=>st.log.push(text),add=(text,tone=0)=>st.cons.push({text,tone}),src=cid+':after';
   const [a,b]=x.ours,wa=G.W(a),wb=G.W(b),both=x.short(a)+' and '+x.short(b);
@@ -141,7 +177,8 @@
    remember(x.fallen,'grievance',x.short(x.fallen)+' remembers '+x.short(m)+' blaming them for the loss.',m,-2,src);
    add(x.short(m)+' blamed '+x.short(x.fallen)+' for the loss: bond −10, '+x.short(x.fallen)+' morale −5.',-1);
    partners(s,x,{trust:{[x.fallen]:-10},commitment:{[x.fallen]:-4}},x.short(m)+' blamed '+x.short(x.fallen)+' for the loss in front of everyone.','blame');
-   if(hash(x.key+'|walk')<walkChance(x,m)){
+   const walked=hash(x.key+'|walk')<walkChance(x,m);
+   if(walked){
     line(x.short(x.fallen)+' does not stand there and take it. They walk out and leave '+x.short(m)+' alone in the ring.');
     bond(m,x.fallen,-8,'walkout','Walked out and left them in the ring.',src+':walk');wm.morale=clamp(wm.morale-3);
     add(x.short(x.fallen)+' walked out on their partner: bond −8, '+x.short(m)+' morale −3.',-1);
@@ -149,8 +186,15 @@
    }
    // Blame on top of a sour partnership can end it there and then.
    if(soured(x,m)&&hash(x.key+'|blame-turn')<.3){line(x.short(m)+' is not finished.');genuineTurn(s,st,x,m,x.fallen);}
+   if(!st.turn&&!walked){
+    const answer=x.injured(x.fallen)?'I got hurt out there. You saw it.':x.saves(x.fallen)?'Who broke up the count when you needed saving?':'I took the fall. You can tell me what I did wrong in the back.';
+    line(x.short(x.fallen)+': “'+answer+'”');st.stage='reply';
+   }else if(walked)st.publicLine=x.short(x.fallen)+' walked out after '+x.short(m)+' blamed them for the loss.';
+  }else if(id==='challenge'){
+   line(x.c.aName+' take the microphone and demand a decision in another match against '+x.c.bName+'.');add('Team feud heat '+teamFeud(s,x,8)+'.',1);
   }else if(id==='beatdown'){
    const ok=hash(x.key+'|jump')<beatdownChance(s,x),them=x.theirs.map(f=>f.short).join(' and ');
+   st.worked=ok;
    line(both+' hit '+them+' from behind as they celebrate.');
    if(ok){
     line(them+' sell it all the way to the back. The booing goes on for a minute.');
@@ -159,6 +203,7 @@
     add(dt>0?x.p.name+' loved it. Trust +3.':x.p.name+' does not want that on the show. Trust −3.',Math.sign(dt));
    }else{
     line(them+' were not told. They turn round swinging, and suddenly it is not a show.');
+    st.publicLine=x.c.aName+' jumped '+x.c.bName+' and the locker room had to separate them.';
     line('It takes most of the locker room to pull them apart.');
     const h=teamFeud(s,x,25);x.p.trust=clamp(x.p.trust-6);G.S.cash-=200;for(const w of [wa,wb])w.morale=clamp(w.morale-3);
     for(const f of x.theirs)for(const w of [wa,wb])bond(w.id,f.id,-15,'grudge','Jumped after a tag match without warning.',src);
@@ -167,7 +212,7 @@
   }else{
    line(both+' leave through the curtain together.');
   }
-  G.save();return true;
+  record(s,st,x);G.save();return true;
  }
 
  // The team splits. Its other signed dates fall through, as when a partner leaves.
@@ -213,12 +258,12 @@
   st.cons.push({text:x.c.aName+' are finished as a team.',tone:-1});
  }
  // Every completed tag match of yours still waiting for its after-bell call.
- const waiting=(s=G.S)=>(s?.tagBookings?.fixtures||[]).filter(c=>c.status==='complete'&&c.week===G.abs()&&state(s)&&(!state(s)[c.id]||state(s)[c.id].stage==='choose')&&ctx(s,c.id));
+ const waiting=(s=G.S)=>(s?.tagBookings?.fixtures||[]).filter(c=>c.status==='complete'&&c.week===G.abs()&&state(s)&&(!state(s)[c.id]||state(s)[c.id].stage!=='done')&&ctx(s,c.id));
  function view(s,cid){
   const st=state(s)?.[cid],x=ctx(s,cid);if(!st||!x)return null;
-  return {stage:st.stage,title:st.stage==='choose'?'The bell has gone':'After the bell',ask:st.stage==='choose'?'The crowd is watching '+x.c.aName+'. What do they do now?':'',
+  return {stage:st.stage,title:st.stage==='choose'?'The bell has gone':'After the bell',ask:st.stage==='reply'?'Your partner has answered. What do you do?':st.stage==='choose'?'The crowd is watching '+x.c.aName+'. What do they do now?':'',
    log:st.log.slice(),cons:st.cons.slice(),options:options(s,st),turn:st.turn?{...st.turn}:null,split:!!st.split,choice:st.choice,
-   cast:{ours:x.ours.slice(),theirs:x.c.bMembers.slice(),scorer:x.scorer,fallen:x.fallen}};
+   worked:st.worked,cast:{ours:x.ours.slice(),theirs:x.c.bMembers.slice(),scorer:x.scorer,fallen:x.fallen}};
  }
  root.OfficeTagAfter={state,begin,options,choose,view,waiting,ACTIONS,beatdownChance,walkChance,soured:(s,cid,id)=>{const x=ctx(s,cid);return !!x&&soured(x,id);}};
 })(typeof window!=='undefined'?window:globalThis);

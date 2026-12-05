@@ -1408,8 +1408,8 @@ function restoreTagPresentation(production){
 let tagAfter=null;
 const tagActor=wid=>Object.values(world).find(a=>a.workerId===wid&&a.visible&&!a.leaving);
 function tagAfterView(){
- const v=tagAfter,done=v.stage!=='choose'&&afterShown>=v.log.length;
- return {stage:v.stage==='choose'?'angle':'done',title:v.title,ask:v.ask,stepLabel:v.stage==='choose'?'Choose an action':done?'Complete':'',planLabel:'',
+ const v=tagAfter,done=v.stage==='done'&&afterShown>=v.log.length;
+ return {stage:v.stage!=='done'?'angle':'done',title:v.title,ask:v.ask,stepLabel:v.stage!=='done'?'Choose an action':done?'Complete':'',planLabel:'',
   log:v.log.slice(0,afterShown).map(text=>({side:'stage',who:null,text})),cons:done?v.cons:[],visual:''};
 }
 function tagAfterReceive(state,choice){
@@ -1425,12 +1425,13 @@ function tagAfterReceive(state,choice){
   const beat=choice?{id:choice.id,at:choice.from}:null;tagAfter=state;tagAfter.beat=beat;mode='after';
  }else return false;
  for(let i=afterShown;i<tagAfter.log.length;i++)buffer.push({kind:'tagAfterLine',index:i});
- buffer.push(tagAfter.stage==='choose'?{kind:'tagAfterDecision'}:{kind:'exitF'},...(tagAfter.stage==='choose'?[]:[{kind:'exitW'},{kind:'complete'}]));
+ buffer.push(tagAfter.stage!=='done'?{kind:'tagAfterDecision'}:{kind:'exitF'},...(tagAfter.stage!=='done'?[]:[{kind:'exitW'},{kind:'complete'}]));
  betaPublish();return true;
 }
 function tagAfterLine(index){
  const text=tagAfter.log[index]||'',b=tagAfter.beat;afterShown=index+1;
  if(b&&b.at===index)tagAfterBeat(b.id);
+ if(b?.id==='beatdown'&&tagAfter.worked===false&&index===b.at+1)tagAfterBeat('fightback');
  // Moments the lines themselves call: a partner walking out, a turn after a blame.
  if(/walk out and leave/.test(text)){const f=tagActor(tagAfter.cast?.fallen);if(f){f.leaving=true;move(f.side,484,28,'stand',2600,[[f.teamSide==='f'||f.side[0]==='f'?736:236,113],[484,113]]);}}
  if(tagAfter.turn&&b?.id!=='turn'&&/ attacks .*This was not in anybody/.test(text))tagAfterBeat('turn');
@@ -1446,11 +1447,14 @@ function tagAfterBeat(id){
  const hold=(wid,p,ms=500)=>{const a=tagActor(wid);if(a){const q=tagAt(a);move(a.side,q.x,q.y,p,ms);}};
  const go=(wid,x,y,p,ms=750)=>{const a=tagActor(wid);if(a)move(a.side,x,y,p,ms);};
  const near=(wid,dx,dy=0)=>{const a=tagActor(wid);if(!a)return null;const q=tagAt(a);return [q.x+dx,q.y+dy];};
- if(id==='celebrate'||id==='credit'){ours.forEach(w=>hold(w,'celebrate',650));theirs.forEach(w=>hold(w,'sell',500));}
+ if(id==='credit'){const partner=ours.find(w=>w!==c.scorer),p=near(partner,-21);if(p)go(c.scorer,...p,'raisehand');hold(partner,'raisehand',1000);}
+ else if(id==='celebrate'){ours.forEach(w=>hold(w,'celebrate',650));theirs.forEach(w=>hold(w,'sell',500));}
  else if(id==='staredown'){go(ours[0],452,288,'guard');go(ours[1],452,318,'guard');go(theirs[0],518,288,'guard');go(theirs[1],518,318,'guard');}
  else if(id==='protect'){const m=ours.find(w=>w!==c.fallen),p=near(c.fallen,-20);hold(c.fallen,'down',300);if(p)go(m,...p,'kneel');}
  else if(id==='blame'){const m=ours.find(w=>w!==c.fallen),p=near(c.fallen,-34);hold(c.fallen,'kneel',300);if(p)go(m,...p,'talk');}
  else if(id==='beatdown'){ours.forEach((w,i)=>{const p=near(theirs[i],-26);if(p)go(w,...p,'strike',650);});theirs.forEach(w=>hold(w,'down',800));}
+ else if(id==='fightback'){theirs.forEach((w,i)=>{const p=near(ours[i],26);if(p)go(w,...p,'strike',650);});ours.forEach(w=>hold(w,'sell',750));}
+ else if(id==='handmic'||id==='challenge'){hold(c.fallen||ours[0],'talk',900);}
  else if(id==='turn'){const t=tagAfter.turn,p=t&&near(t.on,24);if(p){go(t.by,...p,'strike',650);hold(t.on,'down',850);}}
 }
 function tagClock(){return paused?(rigPausedAt??performance.now()):performance.now();}
