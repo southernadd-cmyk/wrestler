@@ -116,13 +116,17 @@
   const teams=s.tagTeams.teams.filter(t=>t.members.includes(id));if(!teams.length)return '';
   const now=teams.find(t=>t.status==='active'||t.status==='paused'),past=teams.filter(t=>t!==now);
   const partner=t=>person(s,t.members.find(m=>m!==id));
+  const record=w=>root.OfficeUI?.promoPresentation?.recordLink('w',w.id,w.name)||esc(w.name);
+  const label=t=>t.owner==='player'&&t.status!=='split'?'<button class="record-link" data-go="tagteams" data-id="'+esc(t.id)+'">'+esc(t.name)+'</button>':esc(t.name);
+  const held=now?(root.OfficeTagCircuit?.PROMOTIONS||[]).filter(pid=>root.OfficeTagCircuit.title(s,pid)?.holder===now.id):[];
   const belts=(s.tagCircuit?.titleLog||[]).filter(h=>h.to&&h.members?.includes(id));
   const R=now&&T.rel?.(now);
   return '<h3 class="section-h">Tag teams</h3>'+
-   (now?'<p><b>'+esc(now.name)+'</b> with '+esc(partner(now).name)+(now.status==='paused'?' (on hold)':'')+' · '+now.record.wins+' W / '+(now.record.losses||0)+' L'+
+   (now?'<p><b>'+label(now)+'</b> with '+record(partner(now))+(now.status==='paused'?' (on hold)':'')+' · '+now.record.wins+' W / '+(now.record.losses||0)+' L'+
     (R?'<br><small class="dim">Chemistry '+R.chemistry+' · trust in '+esc(partner(now).short||partner(now).name)+' '+R.trust[id]+' · commitment '+R.commitment[id]+'</small>':'')+'</p>':'<p class="dim">Not in a tag team at the moment.</p>')+
-   (belts.length?'<p>Tag champions: '+belts.map(h=>esc(root.OfficeTagCircuit?.belt(h.pid)?.name||h.pid)+' ('+period(h.week)+')').join(', ')+'</p>':'')+
-   (past.length?'<p class="dim">Past partnerships: '+past.map(t=>esc(t.name)+' with '+esc(partner(t).name)+' ('+t.record.wins+' W / '+(t.record.losses||0)+' L'+(t.reason?'; '+esc(t.reason.replace(/\.$/,'')):'')+')').join(' · ')+'</p>':'');
+   (held.length?'<p><b>Current tag championships:</b> '+held.map(pid=>'<button class="record-link" data-go="tagpyramid" data-id="'+esc(pid)+'">'+esc(root.OfficeTagCircuit.belt(pid).name)+'</button>').join(' · ')+'</p>':'')+
+   (belts.length?'<p>Tag championship history: '+belts.map(h=>esc(root.OfficeTagCircuit?.belt(h.pid)?.name||h.pid)+' ('+period(h.week)+')').join(', ')+'</p>':'')+
+   (past.length?'<p class="dim">Past partnerships: '+past.map(t=>esc(t.name)+' with '+record(partner(t))+' ('+t.record.wins+' W / '+(t.record.losses||0)+' L'+(t.reason?'; '+esc(t.reason.replace(/\.$/,'')):'')+')').join(' · ')+'</p>':'');
  }
  root.OfficeTagTeamsUI={view,desk,profile,formationComparison};
  if(typeof document==='undefined')return;
