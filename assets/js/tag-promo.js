@@ -83,7 +83,7 @@
   if(latest?.title&&latest.winner===c.a)return {topic:'titleRetained',match:latest.id,question:'You won your last tag title match together. What will you take from that performance?'};
   if(latest?.winner===c.a)return {topic:'win',match:latest.id,scorer:latest.scorer||null,question:latest.scorer&&c.aMembers.includes(latest.scorer)?short(latest.scorer)+' scored the deciding fall last time. What did each of you contribute to the win?':'You won your last match together. What worked well for the partnership?'};
   if(latest?.winner===latest?.b&&latest?.winner)return {topic:'loss',match:latest.id,question:'Your last match ended in defeat. What needs to change when you work together tonight?'};
-  if(latest)return {topic:'draw',match:latest.id,question:'Your last match ended without a winner. What will you change as a team tonight?'};
+  if(latest?.winner===null)return {topic:'draw',match:latest.id,question:'Your last match ended without a winner. What will you change as a team tonight?'};
   return {topic:'firstTag',question:'Your corner gets crowded fast. How will the two of you know when to make that first tag?'};
  }
  // Reviewed topic families; never select a random singles argument as a partner's reply.
