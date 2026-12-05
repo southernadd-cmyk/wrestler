@@ -309,3 +309,20 @@
 .tag-planning-desk .spot-choice-row[hidden]{display:none!important}
 
 .tag-live-layout{background:var(--deep);color:var(--white);padding:5px 7px;flex:none;min-width:0}.tag-live-layout header{display:flex;justify-content:space-between;gap:5px;flex-wrap:wrap}.tag-live-layout header span,.tag-live-layout small{color:var(--cyan);font-size:12px}.tag-live-layout .plan-strip{margin:4px 0;padding:0}.tag-live-layout .ps-lane{height:22px}.tag-live-layout .ps-beat.s-elapsed{background:var(--well-row);color:var(--dim)}.tag-live-layout .ps-beat.s-not-reached{opacity:.65;border-style:dashed}.tag-live-layout .ps-beat b{font-size:12px}.tag-live-layout .ps-beat>span{font-size:11px;overflow:hidden;text-overflow:ellipsis}.tag-live-layout .ps-beat.s-achieved b::before{content:'✓ '}.tag-live-layout .ps-beat.s-missed b::before{content:'✗ '}
+
+
+/* A format chooser is a full-width menu, not a conversation. Keep the cast
+   visible above the choices and allow long menus to scroll in the stage. */
+#tv.tag-promo-tv .tag-promo-picker{display:block;overflow-y:auto;overflow-x:hidden;align-content:start}
+#tv.tag-promo-tv .tag-promo-picker>.win{height:auto;min-height:0;overflow:visible;width:100%}
+#tv.tag-promo-tv .tag-promo-picker>.win>.wbody{display:flex;flex-direction:column;flex:0 0 auto;min-height:0;overflow:visible}
+#tv.tag-promo-tv .tag-promo-picker>.win>.wbody>.decide2{flex:none;min-height:0;max-height:none;overflow:visible;border-left:0}
+@media(min-width:901px) and (min-height:600px){
+ #tv.tag-promo-tv .tag-promo-picker .desk-table tbody{grid-template-columns:repeat(2,minmax(0,1fr))}
+ /* The four-person header must not share the crowd meter's grid row. */
+ #tv.tag-promo-tv .tag-promo-live>.win>.wbody{grid-template-rows:auto auto minmax(0,1fr)}
+ #tv.tag-promo-tv .tag-promo-live>.win>.wbody>.tag-promo-matchup{grid-column:1/-1;grid-row:1}
+ #tv.tag-promo-tv .tag-promo-live>.win>.wbody>.crowd-broadcast{grid-column:1/-1;grid-row:2}
+ #tv.tag-promo-tv .tag-promo-live>.win>.wbody>:is(.promo-conversation,.decide2){grid-row:3}
+ #tv.tag-promo-tv .tag-promo-live #tagPromoTalk.desk-transcript{flex:1 1 0;min-height:0;max-height:none;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain}
+}
