@@ -358,3 +358,26 @@ for(const [win,route,tired] of [[true,'outlasted','f'],[false,'outlasted','w'],[
 }
 console.log('PASS Phase 2 editorial planner: '+signedCount+' signed structure/lead/plan layouts, '+
  played+' real finishes, save/review, restrictions and unchanged Phase 1 compatibility.');
+
+// A heel can plan each dramatic beat even when the finish calls for unrelated work.
+for(const [wid,lead] of [['rex','w'],['lyra','f']]){
+ const wrestler=D.TALENT.find(x=>x.id===wid),c={...contract('heel-options-'+wid),wid};
+ const st=Room.begin(c,wrestler,f,p,{structure:{id:'chickenshit_heel',lead},structurePlanning:true,finishLedPlanning:true});
+ st.queue=[];Room.act(st,'plan_safe');
+ for(const route of ['limb_finish','reversal_finisher']){
+  Room.act(st,Room.options(st).find(o=>o.route===route).id);
+  for(const row of Room.view(st).board){
+   const cards=row.cards.filter(x=>!x.id.endsWith('_open'));
+   assert.ok(cards.length>=4,wid+' / '+route+' / '+row.slot+' needs four named choices');
+   const actions=new Set(),objective=st.structure.objectives.find(x=>x.id===row.slot);
+   for(const card of cards){
+    Room.act(st,card.id);
+    const {action,owner}=st.structureBoard[row.slot];
+    assert.equal(owner,objective.actor);
+    assert.ok(card.contribution>0||Sheets.DIRECTOR.compatibleCall(objective,action,owner),row.slot+' / '+action);
+    actions.add(action);
+   }
+   assert.equal(actions.size,cards.length);
+  }
+ }
+}
