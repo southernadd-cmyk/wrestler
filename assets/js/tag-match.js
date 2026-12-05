@@ -109,7 +109,7 @@
   tandem:{name:'Double-team showcase',description:'Create legal tag opportunities for coordinated combinations.',beats:['Show the partnership','Set up tandem offence','Seek a trademark or final combination']},
   struggle:{name:'Desperate survival',description:'Our team fights to stay in the match, looking for escapes and timely saves.',beats:['Test the starter','Survive pressure and seek rescue','Fight back without changing the booked result']}
  };
- const OBJECTIVE_LABELS={"balanced":["Both teams exchange legal tags","Both teams land offensive moves","Both teams land offence in the closing stretch"],"comeback":["Our starter lands offence","Our team endures isolation or a cutoff","Earn a hot tag or a witnessed comeback hit"],"isolate":["Isolate an opponent","Rotate while maintaining opponent isolation, or cut off their tag","Maintain pressure with a legal rotation or cutoff"],"sprint":["Both teams make an early legal tag","At least two legal exchanges","At least one fresh partner tags in"],"tandem":["Our team completes an early legal exchange","Our team lands a double-team move","Our team lands a closing double-team move"],"struggle":["Our starter withstands opposing offence","Our team earns a cutoff escape, hot tag or partner save","Our team fights back with a landed move or a save"]};
+ const OBJECTIVE_LABELS={"balanced":["Both teams exchange legal tags","Both teams land offensive moves","Both teams land offence in the closing stretch"],"comeback":["Our starter lands offence","Our team endures isolation or a cutoff","Earn a hot tag or a witnessed comeback hit"],"isolate":["Isolate an opponent","Rotate while maintaining opponent isolation, or cut off their tag","Maintain pressure with a legal rotation or cutoff"],"sprint":["Both teams make an early legal tag","At least two legal exchanges","At least one legal closing exchange"],"tandem":["Our team completes an early legal exchange","Our team lands a double-team move","Our team lands a closing double-team move"],"struggle":["Our starter withstands opposing offence","Our team earns a cutoff escape, hot tag or partner save","Our team fights back with a landed move or a save"]};
  const cleanLayout=id=>Object.hasOwn(LAYOUTS,id)?id:'balanced';
  function layoutPhase(T){
   const progress=T.M.t/Math.max(1,T.M.len);
@@ -124,6 +124,54 @@
   if(id==='tandem')return {id,phase,rotate:'w',tandem:'w'};
   if(id==='struggle')return phase===0?null:{id,phase,escape:'w',save:'w',pressure:phase===1?'f':null};
   return null;
+ }
+ // Extra advice is driven by an unmet, signed objective. The original
+ // layout remains the wrestlers' style; once the objective is witnessed,
+ // they stop chasing it. No new RNG calls, invented actions or forced tags.
+ function objectiveAdvice(T){
+  const M=T.M;
+  if(!M.o.tagPlan||T.done||M.stage!=='live'||M.decision||M.t>=M.len-75)return null;
+  const id=cleanLayout(T.layout),phase=layoutPhase(T),goal=layoutObjectives(T)[phase];
+  if(goal?.status!=='due')return null;
+  const advice={id,phase,tags:[],attack:[],escape:null,hold:null,tandem:null};
+  const sides=['w','f'],hasTag=side=>T.events.some(e=>e.id==='tag_contact'&&e.side===side&&e.refereeSaw&&e.from!==e.to&&T.sides[side].members.includes(e.from)&&T.sides[side].members.includes(e.to)&&e.before?.[side]===e.from&&e.after?.[side]===e.to&&e.t/M.len>=goal.from&&e.t/M.len<goal.to);
+  if(id==='balanced'){
+   if(phase===0)advice.tags=sides.filter(s=>!hasTag(s));
+   else advice.attack=sides;
+  }else if(id==='comeback'){
+   if(phase===0){if(T.legal.w===T.sides.w.members[0])advice.attack=['w'];}
+   else if(phase===1){advice.attack=['f'];advice.hold='w';}
+   else {advice.escape='w';if(isolationView(T).w.active)advice.tags=['w'];}
+  }else if(id==='isolate'){
+   advice.attack=['w'];
+   if(phase>0&&isolationView(T).f.active)advice.tags=['w'];
+  }else if(id==='sprint'){
+   advice.tags=phase===0?sides.filter(s=>!hasTag(s)):sides;
+  }else if(id==='tandem'){
+   advice.tags=['w'];
+   if(phase>0){advice.tandem='w';advice.attack=['w'];}
+  }else if(id==='struggle'){
+   if(phase===0)advice.attack=['f'];
+   else if(phase===1){advice.escape='w';advice.tags=['w'];}
+   else advice.attack=['w'];
+  }
+  return advice;
+ }
+ // A tag request is only a request. The regular approach/contact/refusal,
+ // cutoff and escape gates remain authoritative. Do not trade a healthy
+ // wrestler for a depleted or injured partner merely to tick a box.
+ function wantsObjectiveTag(T,side,advice=objectiveAdvice(T)){
+  const M=T.M,p=legal(T,side),q=partner(T,side),base=RHYTHM[T.style?.[side]]||RHYTHM.normal;
+  if(!advice?.tags.includes(side)||!T.auto[side]||T.requests[side]||T.approach||T.done||M.stage!=='live'||M.decision||M.t>=M.len-75||
+     T.comeback?.side===side&&!comebackStatus(T)||q.injury||q.stamina<35||q.stamina<p.stamina-8||M.t-p.enteredAt<Math.max(30,base.min-25))return false;
+  const planned=side==='w'?currentCall(T):null;
+  if(planned?.actor===p.worker.id)return false;
+  if(advice.id==='tandem'&&advice.phase>0){
+   return M.story.control===side&&canApproach(T,side)&&!p.injury&&tandemOptions([p.worker,q.worker]).some(o=>tandemLegal(T,side,o,p,q,legal(T,other(side))));
+  }
+  if(advice.id==='isolate')return M.story.control===side&&isolationView(T)[other(side)].active;
+  if(advice.id==='struggle')return isolationView(T)[side].active||p.stamina<=55||!!p.injury;
+  return true;
  }
  const CALL_WINDOWS=[{label:'Opening',from:.05,to:.33},{label:'Middle',from:.33,to:.66},{label:'Closing stretch',from:.66,to:.94}];
  const SOLO_COMMON=['st_forearm','st_chop','ch_snapmare','ch_deep_arm_drag','pw_body_slam'];
@@ -554,7 +602,7 @@
  // story around one wrestler. Times in seconds in the ring; stamina below which to tag.
  const RHYTHM={quick:{min:40,tired:70,max:70},normal:{min:65,tired:55,max:105},long:{min:90,tired:40,max:150}};
  function autoTags(T){
-  const M=T.M,closing=M.t>=M.len-75;
+  const M=T.M,closing=M.t>=M.len-75,advice=objectiveAdvice(T);
   for(const side of ['w','f']){
    const p=legal(T,side),q=partner(T,side),base=RHYTHM[T.style?.[side]]||RHYTHM.normal,intent=layoutIntent(T);
    const rotates=intent?.rotate===side||intent?.rotate==='both',holds=intent?.hold===side&&M.story.control===other(side)&&!p.injury&&p.stamina>30;
@@ -571,6 +619,10 @@
    // never override manual tags, a refused tag or the closing finisher.
    const planned=side==='w'&&!closing?currentCall(T):null;
    if(planned&&(planned.actor===q.worker.id||!planned.actor&&M.story.control===side&&p.stamina>=15&&!p.injury)&&!q.injury&&q.stamina>=25&&M.t-p.enteredAt>=r.min){requestTag(T,side);continue;}
+   if(wantsObjectiveTag(T,side,advice)){requestTag(T,side);continue;}
+   // Keep building the middle isolation while the wrestler can safely
+   // continue; emergency fatigue/injury and all manual/named calls win.
+   if(advice?.hold===side&&M.story.control===other(side)&&!p.injury&&p.stamina>45&&M.t-p.enteredAt<r.max+20)continue;
    if(M.t-p.enteredAt>=r.min&&(p.stamina<r.tired||M.t-p.enteredAt>=r.max||p.injury)&&q.stamina>p.stamina-8)requestTag(T,side);
   }
  }
@@ -602,7 +654,8 @@
    const planned=side==='w'?currentCall(T):null;
    const tandemCall=planned&&!planned.actor?planned:null;
    const combination=!canRally&&hadControl&&!q.injury&&!p.injury?selectTandem(T,side,p,q,opp,tandemCall):null;
-   const teamwork=!!combination&&roll(T,'double:'+side)<.25+(p.worker.style===q.worker.style?.15:0)+chemEdge(T,side,500)+(T.tactics?.[side]?.tandem||0)+(tandemCall ? .35 : 0)+(layoutIntent(T)?.tandem===side?.15:0);
+   const objectiveTandem=objectiveAdvice(T)?.tandem===side;
+   const teamwork=!!combination&&roll(T,'double:'+side)<.25+(p.worker.style===q.worker.style?.15:0)+chemEdge(T,side,500)+(T.tactics?.[side]?.tandem||0)+(tandemCall ? .35 : 0)+(layoutIntent(T)?.tandem===side?.15:0)+(objectiveTandem?.12:0);
    const before={...T.legal};T.legal[side]=q.worker.id;bind(T,side);
    isolation(T,side); // a legal tag releases the isolated wrestler, not their damage
 
@@ -762,7 +815,7 @@
   // survive a tag, expiry, a counter or an injury, or leak to singles.
   const beforeLines=[],beforeEvents=[];
   if(T.comeback){const reason=comebackStatus(T);if(reason)comebackEnd(T,reason,beforeLines,beforeEvents);else M.tagComeback={...T.comeback};}
-  const intent=layoutIntent(T);if(intent)M.tagLayoutIntent=intent;
+  const intent=layoutIntent(T),advice=objectiveAdvice(T);if(intent||advice)M.tagLayoutIntent={...(intent||{}),...(advice?{objectiveAttack:advice.attack,objectiveEscape:advice.escape}: {})};
   const first=E.next(M);delete M.tagCalledSpot;delete M.tagComeback;delete M.tagLayoutIntent;
   const lines=[...beforeLines,...(first?[first]:[]),...M.queue.splice(0)];
   const dt=Math.max(0,M.t-at);rest(T,dt);remember(T,'w');remember(T,'f');
@@ -895,7 +948,7 @@
    sprint:[
     ['Both teams make an early legal tag',es=>both(es,(e,s)=>contact(e)&&e.side===s)],
     ['At least two legal exchanges',es=>twoTags(es)],
-    ['At least one fresh partner tags in',es=>one(es,contact)]],
+    ['At least one legal closing exchange',es=>one(es,contact)]],
    tandem:[
     ['Our team completes an early legal exchange',es=>one(es,e=>contact(e)&&e.side==='w')],
     ['Our team lands a double-team move',es=>one(es,e=>e.side==='w'&&tandem(e))],
@@ -936,5 +989,5 @@
    layout:layoutProgress(T,true),
    phaseNames:E.PHASES.map(p=>p.name),callNames:Object.fromEntries(Object.entries(E.CALLS).map(([id,o])=>[id,{name:o.name}])),structureName:layout.name,objectives:[],sequences:[],sheet:null};
  }
- root.OfficeTagMatch={report,layoutProgress,layoutObjectives,OBJECTIVE_LABELS,CALL_IDS,canCall,CALL_WINDOWS,LAYOUTS,cleanLayout,layoutIntent,performance,tagColour,tandemOptions,teamIdentity,calledOptions,optionsForSlot,cleanCalls,finishOptions,create,next,requestTag,canApproach,isolationView,resolve,call,restore,legal,partner,replay,receipt:resultReceipt,checkReceipt};
+ root.OfficeTagMatch={report,layoutProgress,layoutObjectives,OBJECTIVE_LABELS,objectiveAdvice,wantsObjectiveTag,CALL_IDS,canCall,CALL_WINDOWS,LAYOUTS,cleanLayout,layoutIntent,performance,tagColour,tandemOptions,teamIdentity,calledOptions,optionsForSlot,cleanCalls,finishOptions,create,next,requestTag,canApproach,isolationView,resolve,call,restore,legal,partner,replay,receipt:resultReceipt,checkReceipt};
 })(typeof window!=='undefined'?window:globalThis);
