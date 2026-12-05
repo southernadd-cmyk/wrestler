@@ -1469,15 +1469,14 @@ function logList(log){return `<ol class="fulllog">${(log||[]).map(l=>`<li class=
 function proceed(){
  const s=S();
  if(route.s==='tagmatch')window.OfficeTagMatchUI?.dismissSummary(route.id);
- if(resumeTagMatch()||s.after?.autonomous&&resumeNight())return;
+ if(resumeNight()||resumeTagMatch())return;
  OfficeTerritory.reconcileOrdinaryTitles();
  if(G.pending().length){inboxFilter='action';openMsg=G.pending()[0].id;go('inbox',phoneLayout()?openMsg:null);toast('Reply to the messages marked in red first.');return}
- const tags=window.OfficeTagBookings?.pending(s)||[];
- if(tags.length){go('tagmatch',tags[0].id);return;}
- if(s.card.length){
+ const bookings=nightCard();
+ if(bookings.length){
   const week=G.officeBrief();
   if(week.today.length||week.deadline.length){
-   dialog('Start match night?',`<p>${s.card.length} ${plural(s.card.length,'match')} booked. This show will advance the week when finished.</p><p>${week.today.length} additional bookable current-week ${plural(week.today.length,'offer')} and ${week.deadline.length} future ${plural(week.deadline.length,'offer')} expiring this week remain.</p><p>Projected bank after signed purses and costs: <b>${money(week.after)}</b>.</p>`,[['Review offers','review-week-offers'],['Start match night','confirm-start-night','go']]);return;
+   dialog('Start match night?',`<p>${bookings.length} ${plural(bookings.length,'match')} booked. This show will advance the week when finished.</p><p>${week.today.length} additional bookable current-week ${plural(week.today.length,'offer')} and ${week.deadline.length} future ${plural(week.deadline.length,'offer')} expiring this week remain.</p><p>Projected bank after signed purses and costs: <b>${money(week.after)}</b>.</p>`,[['Review offers','review-week-offers'],['Start match night','confirm-start-night','go']]);return;
   }
   startNight();return;
  }
@@ -1518,7 +1517,7 @@ function resumeTagMatch(){
  if(!id)return false;
  go('tagmatch',id);return true;
 }
-function resumeSavedMatch(){return resumeTagMatch()||resumeNight();}
+function resumeSavedMatch(){return resumeNight()||resumeTagMatch();}
 function resumeNight(){
  let saved=null;try{saved=JSON.parse(localStorage.getItem(NIGHT_STORE)||'null')}catch(e){}
  saved=G.recoverNight(saved);
@@ -1526,6 +1525,7 @@ function resumeNight(){
  const afterOpen=saved?.stage==='after'&&!!saved.after;
  const resultOpen=saved.stage==='result'&&!!saved.resultHTML;
  night={...saved,paused:true};
+ if(saved.stage==='tag'){prep();return true;}
  if(afterOpen){openTV();showAfter();resumeBetaVision();return true}
  if(resultOpen){openTV();$('#tv').innerHTML=saved.resultHTML;
   if(night.afterReady||night.after)$('#tv').querySelectorAll('[data-tv="next"],[data-tv="done"]').forEach(b=>b.remove());
@@ -1543,17 +1543,39 @@ function resumeNight(){
  persistNight();return true;
 }
 const SPEED={slow:{line:2600,pause:1100},normal:{line:1500,pause:750},fast:{line:520,pause:260},skip:{line:0,pause:0}};
+function nightCard(){return [...S().card.filter(c=>c.eventAbs===G.abs()),...(window.OfficeTagBookings?.pending(S())||[])].sort((a,b)=>D.SLOTS[a.slot].rank-D.SLOTS[b.slot].rank);}
 function startNight(){
  if((S().after?.autonomous||S().after?.resumeScene?.period===G.abs())&&resumeNight())return;
- night={period:G.abs(),queue:S().card.slice().sort((a,b)=>D.SLOTS[a.slot].rank-D.SLOTS[b.slot].rank).map(c=>c.id),i:0,speed:night?.speed||'normal',results:[],before:OfficeNightReport.capture(S())};
+ night={period:G.abs(),queue:nightCard().map(c=>c.id),i:0,speed:night?.speed||'normal',results:[],before:OfficeNightReport.capture(S())};
  openTV();night.stage='prep';prep();persistNight();
+}
+function tagNightInfo(id){
+ if(night?.period!==G.abs()||night.stage!=='tag'||night.queue?.[night.i]!==id)return null;
+ return {matchNumber:night.i+1,matchTotal:night.queue.length,more:night.i+1<night.queue.length};
+}
+function advanceTagNight(id){
+ if(!tagNightInfo(id)||!S().history.some(h=>h.cid===id)||window.OfficeTagAfter?.state(S())?.[id]?.stage!=='done')return false;
+ const b=S().tagBookings;if(b.resume?.cid===id)delete b.resume;G.save();
+ window.OfficeTagMatchUI.dispose();
+ night.i++;night.stage='prep';night.M=null;night.beta=null;night.plan=null;night.promo=null;night.mouth=null;night.after=null;night.afterReady=null;night.signing=null;night.segment=null;night.seg=null;
+ persistNight();
+ if(night.i>=night.queue.length)endNight();else prep();
+ return true;
 }
 function current(){return S().card.find(c=>c.id===night.queue[night.i])}
 function strip(c,label){const p=G.P(c.pid);return `<div class="strip"><b>${esc(p.name)} ${label||'live'}</b><span>${esc(p.venue)}</span><span class="r">Match ${Math.min(night.i+1,night.queue.length)} of ${night.queue.length}</span></div>`}
 function cmpRow(label,a,b){const up=a>b;return `<div class="cmpr"><span class="v ${up?'up':''}">${a}</span><span class="l"><i style="width:${a}%"></i></span><span class="lab">${label}</span><span class="r"><i style="width:${b}%"></i></span><span class="v r2">${b}</span></div>`}
 function prep(){
  // v3.6: match night opens backstage. The game plan is the first thing Dennis asks about.
- const c=current();if(!c)return endNight();
+ const id=night.queue[night.i];
+ const tag=S().tagBookings?.fixtures.find(c=>c.id===id&&c.week===G.abs()&&['signed','complete'].includes(c.status));
+ if(tag){
+  if(tag.status==='complete'&&S().tagBookings.resume?.cid!==id&&window.OfficeTagAfter?.state(S())?.[id]?.stage==='done'){night.i++;night.stage='prep';persistNight();return prep();}
+  night.stage='tag';persistNight();go('tagmatch',id);return;
+ }
+ const c=current();if(!c){if(night.i<night.queue.length){night.i++;persistNight();return prep();}return endNight();}
+ // Leaving a tag stage for a singles meeting keeps the office inert.
+ if($('#tv').hidden)openTV();
  if(night.beta?.cid!==c.id)night.beta=null;
  const w=G.W(c.wid);
  night.plan=night.plan&&night.plan.cid===c.id?night.plan:{cid:c.id,...G.defaultPlan([w]),structureSelected:false};
@@ -2444,9 +2466,10 @@ function advanceNight(){
 function endNight(){
  if(!night?.queue||night.settling||night.i<night.queue.length||S().after?.autonomous||afterBlocksAdvance(night))return;
  if((night.period??night.before?.abs??G.abs())!==G.abs())return;
- // This week's tag matches were played on their own screen; report them with the show.
+ // Combine both match types exactly once, in the actual show order.
  const tagWeek=window.OfficeTagBookings?.week(S(),G.abs());
- const res=[...(tagWeek?.results||[]),...(night?.results||[])],before=tagWeek?.before||night?.before||null,speed=night?.speed||'normal';
+ const byId=new Map([...(night?.results||[]),...(tagWeek?.results||[])].map(r=>[r.cid,r]));
+ const res=[...byId.values()].sort((a,b)=>{const rank=id=>{const i=night.queue.indexOf(id);return i<0?-1:i;};return rank(a.cid)-rank(b.cid);}),before=night?.before||tagWeek?.before||null,speed=night?.speed||'normal';
  night.settling=true;
  // Weekly finance, world updates and the recap form one career commit.
  try{G.atomicSettlement(()=>{
@@ -2511,6 +2534,7 @@ document.addEventListener('click',e=>{
   if(!method)return;
   const err=method(d.adviceWid,d.adviceValue);render();toast(err||'Training plan updated.');return;
  }
+ if(d.go==='tagmatch'&&window.OfficeTagBookings?.pending(S()).some(c=>c.id===d.id)&&!tagNightInfo(d.id))return proceed();
  if(d.go)return go(d.go,d.id||null);
  if(d.openw)return go('profile',d.openw);
  if(d.sort){const [key,k]=d.sort.split(':');const s=sorts[key];sorts[key]=s&&s.k===k?{k,d:-s.d}:{k,d:['name','style','tier'].includes(k)?1:-1};render();return}
@@ -2591,10 +2615,10 @@ document.addEventListener('click',e=>{
  }
  if(d.dlg==='newgame'){$('#modal').close();newCareerApproved=true;identitySetup('new');return}
  if(d.dlg==='review-week-offers'){$('#modal').close();return go('offers')}
- if(d.dlg==='confirm-start-night'){$('#modal').close();if(G.pending().length||!S().card.length)return proceed();return startNight();}
+ if(d.dlg==='confirm-start-night'){$('#modal').close();if(G.pending().length||!nightCard().length)return proceed();return startNight();}
  if(d.dlg==='confirm-empty-week'){
   $('#modal').close();
-  if(S().card.length||G.pending().length)return proceed();
+  if(nightCard().length||G.pending().length)return proceed();
   const tagWeek=window.OfficeTagBookings?.week(S(),G.abs());
   try{G.atomicSettlement(()=>{G.endWeek();if(tagWeek?.results.length)G.msg(OfficeNightReport.build(tagWeek.before,S(),tagWeek.results.map(r=>({...r,label:starsText(r.stars)||'DUD'}))));});}catch(error){console.error('Weekly settlement rolled back',error);toast('Week settlement failed. Nothing was charged. Please retry.');return;}
   if(S().over)return gameOver();
@@ -2815,7 +2839,7 @@ function closeTagNight(){
  const tv=$('#tv');if(!tv.classList.contains('tag-night'))return;
  tv.hidden=true;tv.replaceChildren();tv.className='tv';document.body.style.overflow='';closeTVFocus();
 }
-window.OfficeUI={get night(){return night},go,openTagNight,closeTagNight,refreshChrome:renderChrome,promoPresentation:{win,deskTable,pickCards,deskTranscript,crowdBroadcast,face,sceneLog,recordLink,bar,finishTag}};
+window.OfficeUI={get night(){return night},go,openTagNight,closeTagNight,tagNightInfo,advanceTagNight,refreshChrome:renderChrome,promoPresentation:{win,deskTable,pickCards,deskTranscript,crowdBroadcast,face,sceneLog,recordLink,bar,finishTag}};
 window.addEventListener('office-save-status',showSaveStatus);
 window.addEventListener('DOMContentLoaded',()=>{
  posterBill();showSaveStatus();
