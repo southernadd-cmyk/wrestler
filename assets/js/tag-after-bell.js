@@ -31,10 +31,11 @@
   const ours=c.aMembers.slice(),w=ours.map(id=>G.W(id));if(w.some(x=>!x))return null;
   const won=!!r.winner&&r.winner===c.a,lost=!!r.winner&&r.winner!==c.a;
   const scorer=won&&ours.includes(r.scorer)?r.scorer:null,fallen=lost&&ours.includes(r.loser)?r.loser:null;
+  const refusal=r.events?.findLast(e=>e.id==='tag_refused'&&e.side==='w'&&e.from!==e.to&&ours.includes(e.from)&&ours.includes(e.to));
   const mate=id=>ours.find(m=>m!==id);
   const theirs=c.bMembers.map(id=>root.OfficeTagCircuit.worker(s,id)||G.F(id)||G.W(id)||{id,short:id,name:id});
   // Fixture ids restart in every career, so outcomes hash on the id and the match's own seed.
-  return {key:c.id+'|'+(c.seed??''),c,r,ours,w,won,lost,scorer,fallen,mate,theirs,p:G.P(c.pid),stars:Number(r.stars)||0,crowd:Number(r.crowd)||0,
+  return {key:c.id+'|'+(c.seed??''),c,r,ours,w,won,lost,scorer,fallen,refusal,mate,theirs,p:G.P(c.pid),stars:Number(r.stars)||0,crowd:Number(r.crowd)||0,
    saves:id=>r.condition?.[id]?.saves||0,injured:id=>!!r.condition?.[id]?.injury,
    short:id=>G.W(id)?.short||G.F(id)?.short||id};
  }
@@ -71,10 +72,10 @@
  function record(s,st,x){
   const h=s.history.find(row=>row.cid===st.cid);
   if(!h||!st.choice||st.choice==='none')return;
-  const kind=st.turn?'attack':({beatdown:st.worked?'attack':'scuffle',staredown:'dispute',blame:'dispute',protect:'care',credit:'respect',celebrate:'respect',challenge:'challenge'})[st.choice];
+  const kind=st.turn?'attack':({beatdown:st.worked?'attack':'scuffle',staredown:'dispute',blame:'dispute',confront:'dispute',micRespect:'respect',micGloat:'dispute',micConcede:'respect',micRematch:'challenge',protect:'care',credit:'respect',celebrate:'respect',challenge:'challenge'})[st.choice];
   const text=st.turn?x.short(st.turn.by)+' turned on '+x.short(st.turn.on)+'. '+x.c.aName+' split up.':st.publicLine||st.log[1];
   const story={v:1,cid:st.cid,wid:h.wid,rid:h.rid,pid:x.c.pid,kind:st.reply==='handmic'?'challenge':kind,text};
-  h.after={plan:st.choice,story,effects:st.cons.map(c=>c.text)};
+  h.after={plan:st.choice,story,...(st.talker?{talker:st.talker}:{}),...(st.refusal?{refusal:{...st.refusal},response:st.reply||null}:{}),effects:st.cons.map(c=>c.text)};
   if(st.stage==='done'&&['attack','scuffle','dispute','challenge'].includes(story.kind)&&!s.inbox.some(m=>m.afterStory===st.cid))
    G.msg({from:x.p.name,subject:'After the bell · '+x.c.aName,kind:'info',body:[text],afterStory:st.cid});
  }
@@ -93,15 +94,73 @@
    st.publicLine=fallen+' took the microphone and challenged '+x.c.bName+' to wrestle them again.';
    st.cons.push({text:'Team feud heat '+teamFeud(s,x,8)+'.',tone:1});
   }
+  if(id==='handmic')st.cons.push({text:root.OfficeTagBookings.rematchRequest(s,x.c),tone:0});
   st.log.push(st.publicLine);st.reply=id;st.stage='done';record(s,st,x);G.save();return true;
+ }
+ function refusalOptions(x,event){
+  const from=x.short(event.from),to=x.short(event.to);
+  return [
+   {id:'hear',label:'Hear '+to+' out',hint:'Give the partner who turned away the microphone.',tags:['Partners’ bond ▲']},
+   {id:'back',label:'Back '+from,hint:'Stand with the wrestler who reached for the tag.',tags:[from+' trust ▲',to+' trust ▼']},
+   {id:'backstage',label:'Take it backstage',hint:'End the public argument and bring both partners through the curtain.',tags:['No public escalation']}
+  ];
+ }
+ function resolveRefusal(s,st,x,id){
+  const {from,to}=st.refusal,a=x.short(from),b=x.short(to);
+  let ending;
+  if(id==='hear'){
+   st.log.push(b+': “I saw your hand. I turned away. You deserved to hear that from me.”');
+   ending=b+' acknowledged the refusal on the microphone.';
+   bond(from,to,3,'respect',ending,st.cid+':refusal-reply');
+   st.cons.push({text:'Both partners had their say. Bond +3.',tone:1});
+  }else if(id==='back'){
+   ending='Their manager backed '+a+' in front of the crowd.';
+   partners(s,x,{trust:{[from]:4,[to]:-3}},ending,'refusal-reply');
+   st.cons.push({text:a+' trust +4, '+b+' trust −3.',tone:0});
+  }else{
+   ending='Their manager took both partners backstage.';
+  }
+  st.log.push(ending);st.publicLine=a+' confronted '+b+' over the refused tag. '+ending;
+  st.reply=id;st.stage='done';record(s,st,x);G.save();return true;
+ }
+ function micOptions(x){
+  const opts=[{id:'micRespect',label:'Put the other team over',hint:'Give the opponents credit in front of the crowd.',tags:['Team rivalry cools']}];
+  if(x.won)opts.push({id:'micGloat',label:'Rub in the win',hint:'Make the other team listen to the winners.',tags:['Team feud heat ▲']});
+  if(x.lost)opts.push({id:'micConcede',label:'Own the loss',hint:'Take responsibility for the team.',tags:['Team morale ▲']});
+  opts.push({id:'micRematch',label:'Demand a rematch',hint:'Ask the promoter to find another date for these four.',tags:['Subject to availability']},
+   {id:'micWalk',label:'Hand the microphone back',hint:'Leave together without a speech.',tags:['Safe']});
+  return opts;
+ }
+ function postMatchMic(s,st,x,id){
+  const name=x.short(st.talker),team=x.c.aName,rival=x.c.bName;
+  if(id==='micWalk'){
+   st.log.push(name+' hands the microphone back.');st.choice='none';
+  }else{
+   const lines={
+    micRespect:['Give them a hand, too. It takes four of us to have that match.',name+' gave '+rival+' credit on behalf of '+team+'.'],
+    micGloat:['Take a good look before you leave. These are the hands the referee raised.',name+' rubbed in '+team+'’s win over '+rival+'.'],
+    micConcede:['We came up short. Both of us. Nobody is leaving here carrying that alone.',name+' took responsibility for '+team+'’s loss to '+rival+'.'],
+    micRematch:['Same four, one more time. Put us on the next card you can find.',name+' challenged '+rival+' to another tag match.']
+   };
+   const [said,publicLine]=lines[id];st.log.push(name+': “'+said+'”');st.publicLine=publicLine;st.choice=id;
+   if(id==='micRespect'||id==='micGloat')st.cons.push({text:'Team feud heat '+teamFeud(s,x,id==='micRespect'?-4:8)+'.',tone:0});
+   if(id==='micConcede'){for(const w of x.w)w.morale=clamp(w.morale+2);st.cons.push({text:'Both partners gained 2 morale.',tone:1});}
+   if(id==='micRematch'){teamFeud(s,x,8);st.cons.push({text:root.OfficeTagBookings.rematchRequest(s,x.c),tone:0});}
+  }
+  st.stage='done';record(s,st,x);G.save();return true;
  }
  function options(s,st){
   if(st?.stage==='reply')return replies;
-  if(st?.stage!=='choose')return [];
+  if(!['choose','refusal','mic'].includes(st?.stage))return [];
   const x=ctx(s,st.cid);if(!x)return [];
+  if(st.stage==='mic')return micOptions(x);
+  if(st.stage==='refusal')return refusalOptions(x,st.refusal);
   const ids=x.won?['celebrate',...(x.scorer?['credit']:[]),'staredown','none']:
    x.lost?[...(x.fallen?['protect','blame']:[]),'beatdown','staredown','none']:['challenge','staredown','none'];
-  return ids.map(id=>({id,...ACTIONS[id],tags:tags(s,x,id)}));
+  const opts=ids.map(id=>({id,...ACTIONS[id],tags:tags(s,x,id)}));
+  opts.splice(opts.length-1,0,...x.ours.map(id=>({id:'talk:'+id,label:'Give '+x.short(id)+' the microphone',hint:'Let this partner address the result or ask for another match.',tags:['Post-match promo']})));
+  if(x.refusal)opts.unshift({id:'confront',label:'Ask '+x.short(x.refusal.to)+' about the refused tag',hint:x.short(x.refusal.from)+' reached out. Their partner turned away.',tags:['Partners face each other']});
+  return opts;
  }
  // What each option can lead to, from the same numbers the scene applies.
  function tags(s,x,id){
@@ -138,11 +197,21 @@
  function choose(s,cid,id){
   const st=state(s)?.[cid];if(!st||!options(s,st).some(o=>o.id===id))return false;
   const x=ctx(s,cid);if(!x)return false;
+  if(st.stage==='mic')return postMatchMic(s,st,x,id);
+  if(id.startsWith('talk:')){
+   st.talker=id.slice(5);st.stage='mic';st.log.push(x.short(st.talker)+' asks for the microphone.');G.save();return true;
+  }
+  if(st.stage==='refusal')return resolveRefusal(s,st,x,id);
   if(st.stage==='reply')return reply(s,st,x,id);
   st.choice=id;st.stage='done';
   const line=text=>st.log.push(text),add=(text,tone=0)=>st.cons.push({text,tone}),src=cid+':after';
   const [a,b]=x.ours,wa=G.W(a),wb=G.W(b),both=x.short(a)+' and '+x.short(b);
-  if(id==='celebrate'){
+  if(id==='confront'){
+   const {from,to}=x.refusal;st.refusal={from,to};st.stage='refusal';
+   st.publicLine=x.short(from)+' confronted '+x.short(to)+' over the refused tag.';
+   line(x.short(from)+': “I was looking right at you. Why did you leave my hand hanging?”');
+   line(x.short(to)+': “You want to have this out here, in front of everybody?”');
+  }else if(id==='celebrate'){
    const hot=x.stars>=3&&x.crowd>=55;
    line(both+' go round the barrier together, slapping every hand they can reach.');
    if(hot){for(const w of [wa,wb]){w.heat=clamp(w.heat+3);w.morale=clamp(w.morale+3);}bond(a,b,4,'team','Celebrated a win together.',src);
@@ -191,7 +260,7 @@
     line(x.short(x.fallen)+': “'+answer+'”');st.stage='reply';
    }else if(walked)st.publicLine=x.short(x.fallen)+' walked out after '+x.short(m)+' blamed them for the loss.';
   }else if(id==='challenge'){
-   line(x.c.aName+' take the microphone and demand a decision in another match against '+x.c.bName+'.');add('Team feud heat '+teamFeud(s,x,8)+'.',1);
+   line(x.c.aName+' take the microphone and demand a decision in another match against '+x.c.bName+'.');add('Team feud heat '+teamFeud(s,x,8)+'.',1);add(root.OfficeTagBookings.rematchRequest(s,x.c));
   }else if(id==='beatdown'){
    const ok=hash(x.key+'|jump')<beatdownChance(s,x),them=x.theirs.map(f=>f.short).join(' and ');
    st.worked=ok;
@@ -261,9 +330,9 @@
  const waiting=(s=G.S)=>(s?.tagBookings?.fixtures||[]).filter(c=>c.status==='complete'&&c.week===G.abs()&&state(s)&&(!state(s)[c.id]||state(s)[c.id].stage!=='done')&&ctx(s,c.id));
  function view(s,cid){
   const st=state(s)?.[cid],x=ctx(s,cid);if(!st||!x)return null;
-  return {stage:st.stage,title:st.stage==='choose'?'The bell has gone':'After the bell',ask:st.stage==='reply'?'Your partner has answered. What do you do?':st.stage==='choose'?'The crowd is watching '+x.c.aName+'. What do they do now?':'',
+  return {stage:st.stage,title:st.stage==='choose'?'The bell has gone':'After the bell',ask:st.stage==='mic'?'What does '+x.short(st.talker)+' say for the team?':st.stage==='refusal'?'Both partners are looking to you. Who gets the next word?':st.stage==='reply'?'Your partner has answered. What do you do?':st.stage==='choose'?'The crowd is watching '+x.c.aName+'. What do they do now?':'',
    log:st.log.slice(),cons:st.cons.slice(),options:options(s,st),turn:st.turn?{...st.turn}:null,split:!!st.split,choice:st.choice,
-   worked:st.worked,cast:{ours:x.ours.slice(),theirs:x.c.bMembers.slice(),scorer:x.scorer,fallen:x.fallen}};
+   worked:st.worked,cast:{talker:st.talker||null,...(st.refusal?{refusal:{...st.refusal}}:{}),ours:x.ours.slice(),theirs:x.c.bMembers.slice(),scorer:x.scorer,fallen:x.fallen}};
  }
  root.OfficeTagAfter={state,begin,options,choose,view,waiting,ACTIONS,beatdownChance,walkChance,soured:(s,cid,id)=>{const x=ctx(s,cid);return !!x&&soured(x,id);}};
 })(typeof window!=='undefined'?window:globalThis);

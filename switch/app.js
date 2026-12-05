@@ -2033,7 +2033,7 @@ function tagPromoStart(c){
  screen('Before the match',c.aName+' versus '+c.bName+'. Choose a segment.',[
   ...TP.menu(c).map(o=>a(o.id,o.label+'. '+o.hint,()=>{
    showNotice('Preparing the microphone…');
-   Promise.resolve(window.OfficePromoBanks?.load(TP.bankIds(c))||[]).catch(()=>[]).then(banks=>{
+   Promise.resolve(window.OfficePromoBanks?.load(TP.bankIds(c,o.id))||[]).catch(()=>[]).then(banks=>{
     const [format,answerer]=o.id.split(':'),st=TP.begin(s(),c.id,{banks:banks||[],format,answerer});
     TB.promoState(s(),c.id,st);tagPromo(c,st,0);
    });
@@ -2044,7 +2044,7 @@ function tagPromo(c,st,shown){
  const v=TP.view(st),fresh=v.log.slice(shown),said=e=>(e.speaker?e.speaker+': ':'')+e.line,parts=fresh.map(e=>({text:said(e)}));
  if(st.stage==='done'){const res=TP.result(st);screen('The segment is over',v.log.slice(-6).map(said).join('\n')+'\n\n'+(res.reaction||''),[a('ring','To the ring',()=>{TB.promoDone(s(),c.id,res);tagNight(c);})],{speechParts:[...parts,{text:res.reaction||''}].filter(p=>p.text)});return;}
  screen(v.name||c.aName,v.log.slice(-6).map(said).join('\n')+'\nThe room: '+(v.meterWord||''),
-  v.options.map(o=>a(o.id,o.label+(o.hint?'. '+o.hint:''),()=>{const before=st.log.length;TP.choose(st,o.id);TB.promoState(s(),c.id,st);tagPromo(c,st,before);})).concat(a('skip','Stop and go to the ring',()=>{TB.promoDone(s(),c.id,null);tagNight(c);})),
+  v.options.map(o=>a(o.id,o.label+(o.hint?'. '+o.hint:'')+(o.tags?.length?'. '+o.tags.join(', '):''),()=>{const before=st.log.length;TP.choose(st,o.id);TB.promoState(s(),c.id,st);tagPromo(c,st,before);})).concat(a('skip','Stop and go to the ring',()=>{TB.promoDone(s(),c.id,null);tagNight(c);})),
   {speechParts:parts.length?parts:null});
 }
 // ---- The match ----

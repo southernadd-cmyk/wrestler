@@ -21,7 +21,12 @@
   return {ours,partner:c.aMembers.find(x=>x!==ours),theirs,theirPartner:c.bMembers.find(x=>x!==theirs)};
  }
  // The dialogue banks to load: all four wrestlers' voices.
- const bankIds=c=>c.participants.map(id=>{const w=person(id);return root.OfficePromoIdentity?.bankId?.(w)||id;});
+ function mouths(c){
+  const sp=speakers(c),reserved=root.OfficeTagBookings.reserved(G.S,c.week);
+  return (root.OfficeMouthpiece?.candidates({id:c.id,rid:sp.theirs,eventAbs:c.week},person(sp.ours))||[])
+   .filter(m=>!m.refuse&&(m.id===sp.partner||!reserved.includes(m.id)));
+ }
+ const bankIds=(c,selection='')=>[...new Set([...c.participants,...(selection.startsWith('mouthpiece:')?[selection.slice('mouthpiece:'.length)]:[])])].map(id=>{const w=person(id);return root.OfficePromoIdentity?.bankId?.(w)||id;});
  const brief=w=>({id:w.id,name:w.name,short:w.short,mic:mic(w),ego:w.ego||50});
  function begin(s,id,{banks=[],format="faceoff",answerer=null}={}){
   const c=fixture(s,id);if(!c)throw Error('That tag match is no longer signed.');
@@ -35,11 +40,24 @@
   // A singles-shaped contract for the duel, named for its staging.
   const contract={id:c.id+':promo',pid:c.pid,wid:w.id,rid:f.id,finish:c.finish,slot:c.slot,eventAbs:c.week,
    blowoff:c.tag==='Blow-off',title:c.title?{pid:c.pid,div:'tags'}:null,feudHeat:G.feud(c.a,c.b)?.heat||0,promoFormat:format};
-  const standalone=['solo','vignette','ambush'].includes(format);
-  const st=format==='signing'?root.OfficeSigning.begin(contract,w,f,p):standalone?root.OfficeSegments.begin(format,contract,w,f,p,{banks}):Mic().begin(contract,w,f,G.feud(w.id,f.id)||null,null,p,{directed:true,formats:true,dialogue:true,authored:true,banks,
+  const mouth=format==='mouthpiece'?mouths(c).find(m=>m.id===answerer):null;
+  if(format==='mouthpiece'&&!mouth)throw Error('That mouthpiece is unavailable for this booking.');
+  const standalone=['solo','vignette','ambush','grilling'].includes(format);
+  const st=format==='signing'?root.OfficeSigning.begin(contract,w,f,p):standalone?root.OfficeSegments.begin(format,contract,w,f,p,{banks}):Mic().begin(contract,w,f,G.feud(w.id,f.id)||null,null,p,{mouth,mouthProfile:mouth?person(mouth.id):null,directed:true,formats:true,dialogue:true,authored:true,banks,
    composition:true,semantic:true,fuzzy:true,fuzzyEmotion:true,fuzzyPacing:true,fuzzyAudience:true,fuzzyBalance:true});
   st.team={format,teamId:c.a,rivalId:c.b,fixture:c.id,teams:{w:c.aName,f:c.bName},speaker:brief(w),wp:brief(person(sp.partner)),fp:brief(person(sp.theirPartner)),
    theirSpeaker:brief(f),chosen:format==='interview'?null:c.plan?.speaker||null,interjections:[],swing:0,used:[]};
+  if(format==='interview'){
+   const latest=s.tagCircuit?.results?.find(row=>row.player&&row.a===c.a);
+   const event=latest?.events?.findLast(e=>e.id==='tag_refused'&&e.side==='w'&&e.from!==e.to&&c.aMembers.includes(e.from)&&c.aMembers.includes(e.to));
+   const topic=event?'refusal':'firstTag';
+   const refused=event?.to===w.id;
+   const question=event?(refused?'You turned away when '+st.team.wp.short+' reached for you. Why should they reach again?':
+    'You reached for '+st.team.wp.short+' and they turned away. What happens when you need the tag tonight?'):
+    'Your corner gets crowded fast. How will the two of you know when to make that first tag?';
+   st.team.question={topic,refused,answered:false,opening:st.log.splice(0)};
+   Mic().say(st,'host',question,'speech',0);
+  }
   return st;
  }
  // Plain speech in the partner's own words when their bank has nothing for the moment.
@@ -69,7 +87,7 @@
  // sometimes again. Backing the spokesperson nudges the room their way; a poor talker,
  // a bad bond or a big ego left off the microphone talks over them instead.
  function interject(st,side,stage){
-  const who=st.team[side];if(!who)return;
+  const who=st.team[side];if(!who||who.id===st.speaker?.id)return;
   const slot=Math.floor(hash(st.seed+'|slot|'+side)*3);
   // The director may skip a round, so a partner who has not spoken takes the last chance before the close.
   const spoken=st.team.interjections.some(x=>x.side===side),lastChance=Mic().ROUNDS[st.round]?.id==='close';
@@ -90,7 +108,25 @@
   Mic().say(st,side,text,poor?'uneven':'strong',swing);
   st.team.interjections.push({side,id:who.id,round:st.round,backed:!poor,swing,own:!!own});
  }
+ function interviewAnswers(st){
+  const q=st.team.question,mate=st.team.wp.short;
+  if(q.topic==='refusal')return [
+   {id:'answer-direct',label:q.refused?'Own the refusal':'Say what it cost you',line:q.refused?'I pulled my hand back. That was on me. '+mate+' shouldn’t have to look twice.':'I had to go back into the middle on my own. Next time I want to feel a hand, not fresh air.'},
+   {id:'answer-private',label:'Keep it between partners',line:'That conversation belongs in our dressing room. Ask us again after you’ve seen us wrestle.'}
+  ];
+  return [
+   {id:'answer-direct',label:'Explain the signal',line:'Watch the hand on the top rope. When '+mate+' opens it, we’ve got a change. No shouting across the ring.'},
+   {id:'answer-private',label:'Keep the signal secret',line:'With the other team listening? They can find out when the fresh wrestler comes through the ropes.'}
+  ];
+ }
  function choose(st,id){
+  const q=st.team?.question;
+  if(q&&!q.answered){
+   const answer=interviewAnswers(st).find(o=>o.id===id);if(!answer)return false;
+   Mic().say(st,'w',answer.line,'speech',0);
+   st.log.push(...q.opening);delete q.opening;q.answered=id;
+   return st;
+  }
   if(st.team?.format==='signing')return root.OfficeSigning.choose(st,id);
   if(st.type)return root.OfficeSegments.choose(st,id);
   const round=Mic().ROUNDS[st.round]?.id;
@@ -101,7 +137,10 @@
  }
  function result(st){
   const r=st.team?.format==='signing'?root.OfficeSigning.result(st):st.type?root.OfficeSegments.result(st):Mic().result(st);if(!r)return null;
-  return {...r,team:{speaker:st.team.speaker.id,partner:st.team.wp?.id||null,theirSpeaker:st.team.theirSpeaker.id,
+  const q=st.team.question;
+  const hook=q?.answered?(q.topic==='refusal'?(q.answered==='answer-direct'?'The missed hand came up in the interview. Watch that corner when the first tag comes.':'They kept the refused tag behind closed doors. Their next exchange will speak for them.'):
+   (q.answered==='answer-direct'?'Watch for that open hand on the top rope. They told us that is their signal.':'They kept their tag signal to themselves in the interview. Watch the apron.')):r.hook;
+  return {...r,hook,team:{speaker:st.team.speaker.id,partner:st.team.wp?.id||null,theirSpeaker:st.team.theirSpeaker.id,
    theirPartner:st.team.fp?.id||null,interjections:st.team.interjections.map(x=>({...x})),swing:st.team.swing}};
  }
  function menu(c){
@@ -109,6 +148,10 @@
   return [
    {id:'faceoff',label:'Face-off in the ring',hint:'Both teams trade words in front of the crowd.'},
    ...[sp.ours,sp.partner].map(id=>({id:'interview:'+id,label:'Team interview · '+person(id).name,hint:id===sp.ours?'Your spokesperson takes the interviewer’s questions.':'Hand the questions to your partner. Their microphone skill counts.'})),
+   {id:'grilling',label:'Interview grilling',hint:'Face the interviewer alone. Answer the hard questions or walk out.'},
+   {id:'callout',label:'In-ring call-out',hint:'Call the booked opponents down from the entrance and give them the chance to answer.'},
+   {id:'address',label:'Address the crowd',hint:'Speak directly to the hall while the opponents listen at ringside.'},
+   ...mouths(c).map(m=>({id:'mouthpiece:'+m.id,label:'Mouthpiece · '+m.name,hint:'Speak on behalf of '+person(sp.ours).short+'. '+(m.ego||'Their promises still belong to the team.')})),
    ...(c.title||c.tag==='Blow-off'?[{id:'signing',label:'Contract signing',hint:'Send the two spokespeople to the table. A provocation could start a fight.'}]:[]),
    {id:'ambush',label:'Backstage ambush',hint:'Your starting wrestler confronts the other team’s starter before the bell.'},
    {id:'solo',label:'Solo promo',hint:person(sp.ours).short+' gets the microphone alone.'},
@@ -116,6 +159,7 @@
   ];
  }
  function view(st){
+  if(st.team?.question&&!st.team.question.answered)return {stage:st.stage,name:'A question for '+st.team.speaker.short,help:'Choose how to answer for the team.',meterWord:Mic().meterWord(st.meter),options:interviewAnswers(st),log:st.log};
   const signing=st.team?.format==='signing';
   if(!st.type&&!signing)return Mic().view(st);
   const v=signing?root.OfficeSigning.view(st):root.OfficeSegments.view(st);

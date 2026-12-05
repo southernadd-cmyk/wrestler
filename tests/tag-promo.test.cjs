@@ -113,13 +113,29 @@ function talk(TP,st,pick=0){let n=0;while(st.stage!=='done'&&n++<12){const ch=TP
 // Every segment on the career menu returns the shared match result shape.
 {
  const {G,TP,c}=booked(43);
- c.title=true;
+ c.title=true;c.plan={speaker:c.aMembers[0]};G.W(c.aMembers[0]).mic=30;G.W(c.aMembers[1]).mic=80;
+ assert.deepEqual(new Set(Array.from(TP.menu(c),o=>o.id.split(':')[0])),new Set(['faceoff','solo','vignette','ambush','grilling','interview','address','callout','mouthpiece','signing']));
  for(const option of TP.menu(c)){
   const [format,answerer]=option.id.split(':'),st=TP.begin(G.S,c.id,{format,answerer,banks:promoBanks(...TP.bankIds(c))});
   let n=0;while(st.stage!=='done'&&n++<12)TP.choose(st,TP.view(st).options[0].id);
   const result=TP.result(st);
   assert.equal(result.format,format);
-  if(answerer)assert.equal(result.team.speaker,answerer);
+  if(format==='interview')assert.equal(result.team.speaker,answerer);
+  if(format==='mouthpiece')assert.equal(result.mouth.id,answerer);
   assert.ok(Number.isFinite(result.quality)&&TP.view(st).log.every(e=>typeof e.line==='string'));
  }
+}
+
+// Either partner can answer about the last match. A later clean match retires the question.
+{
+ const {G,TP,c}=booked(43),[from,to]=c.aMembers;
+ G.S.tagCircuit.results.unshift({id:'last',a:c.a,player:true,events:[{id:'tag_refused',side:'w',from,to}]});
+ for(const answerer of [from,to]){
+  const st=TP.begin(G.S,c.id,{format:'interview',answerer});
+  assert.match(st.log[0].line,/turned away/);assert.equal(st.team.question.refused,answerer===to);
+  assert.ok(TP.choose(st,'answer-direct'));assert.equal(st.log[1].speaker,G.W(answerer).name);
+  assert.match(talk(TP,st).hook,/missed hand/);
+ }
+ G.S.tagCircuit.results.unshift({id:'newer',a:c.a,player:true,events:[]});
+ assert.equal(TP.begin(G.S,c.id,{format:'interview'}).team.question.topic,'firstTag');
 }

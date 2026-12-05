@@ -116,6 +116,21 @@
    participants:[...own.members,...opp.members],finish,title:title?{pid,div:'tags'}:null,tag,blowoff:tag==='Blow-off',
    minutes:D.SLOTS[slot].mins+(tag==='Blow-off'?5:0),slot,boost,haggled:false,seed:Math.floor(rand()*4294967296)>>>0,...(tournament?{tournament}:{})});
  }
+ // A public call is still an offer. Use the normal promoter, ladder and date checks.
+ function rematchRequest(s,c){
+  const same=o=>o.a===c.a&&o.b===c.b&&o.pid===c.pid;
+  if(pending(s,c.week).some(same)||(s.tagBookings?.fixtures||[]).some(o=>same(o)&&o.status==='signed'&&o.week>c.week))
+   return 'The two teams already have another match signed.';
+  if(offers(s,c.a).some(same))return 'There is already an offer for these two teams.';
+  const own=team(s,c.a);
+  if(!own||own.status!=='active'||team(s,c.b)?.status!=='active'||!C.rank(s,c.pid).some(row=>row.id===c.b)||
+     s.offers.filter(isTagOffer).length>=MAX_OFFERS)return 'The promoter has no date to offer.';
+  for(const delay of [1,2,3]){
+   const offer=makeOffer(s,state(s),own,c.pid,delay,G.rand,{rival:c.b,tag:'Rematch',boost:1.15});
+   if(offer){offer.afterMatch=c.id;s.offers.push(offer);return 'The promoter has sent a rematch offer for '+c.aName+' and '+c.bName+'.';}
+  }
+  return 'The promoter could not find a date for all four wrestlers.';
+ }
  function makeOffers(s,rand=G.rand,{only=null}={}){
   if(!s?.tagTeams||!s.tagCircuit)return;
   const b=state(s),now=abs(s);
@@ -435,5 +450,5 @@
   if(G.S&&!G.S.over){makeOffers(G.S,G.rand);G.save?.();}
   return x;
  };
- root.OfficeTagBookings={state,pending,reserved,offers,makeOffers,candidates,teamFee,isTagOffer,profile,planFor,plan,promoState,promoDone,book,cancel,reconcile,start,settle,mutationError,results,played,week,resultOf};
+ root.OfficeTagBookings={state,pending,reserved,offers,makeOffers,candidates,teamFee,isTagOffer,profile,planFor,plan,rematchRequest,promoState,promoDone,book,cancel,reconcile,start,settle,mutationError,results,played,week,resultOf};
 })(typeof window!=='undefined'?window:globalThis);
