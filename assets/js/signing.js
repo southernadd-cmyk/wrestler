@@ -21,7 +21,7 @@
   return !!live&&c.programme.step===live.beats.length-1;
  }
  function eligible(c){return !!c&&(!!c.title||!!c.blowoff||payoff(c));}
- function prizeOf(c){return c.title?(D.belt?.(c.title.pid,c.title.div)?.name||'title'):c.blowoff?'last match':'big night';}
+ function prizeOf(c){if(c.title?.div==='tags')return root.OfficeTagCircuit?.belt(c.pid)?.name||'tag team title';return c.title?(D.belt?.(c.title.pid,c.title.div)?.name||'title'):c.blowoff?'last match':'big night';}
 
  const ROUNDS=[
   {id:'arrive',name:'The table',help:'The contract is on the table. {P} is holding the pen. How does {W} come to it?',options:[
@@ -154,7 +154,7 @@
   // The signing has already happened before the bell. Its heat enters the feud NOW,
   // not a second time through the promo/result wrapper.
   st.heatApplied=Math.max(0,st.tension)+(st.brawl?6:0);
-  const fd=G.feud?.(st.w.id,st.f.id);if(fd&&!fd.closed)fd.heat=clamp(fd.heat+st.heatApplied);
+  const fd=st.team?G.feud?.(st.team.teamId,st.team.rivalId):G.feud?.(st.w.id,st.f.id);if(fd&&!fd.closed)fd.heat=clamp(fd.heat+st.heatApplied);
   G.save?.();
  }
  function result(st){

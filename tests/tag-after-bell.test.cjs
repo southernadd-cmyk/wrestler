@@ -59,7 +59,11 @@ const bondOf=(r,a,b)=>r.OfficeBonds.score(a,b);
   assert.equal(cast.scorer,res.winner===c.a&&c.aMembers.includes(res.scorer)?res.scorer:null);assert.equal(cast.fallen,res.winner&&res.winner!==c.a&&c.aMembers.includes(res.loser)?res.loser:null);
   assert.equal(TA.view(G.S,c.id).choice,id,'the scene records the call');
   const v=TA.view(G.S,c.id),d=bondOf(r,a,z)-bond0;
-  assert.equal(v.stage,'done');assert.ok(v.cons.length||id==='none','the call reports its consequences');
+  if(v.stage==='reply'){
+   G.save();G.load();assert.equal(TA.view(G.S,c.id).stage,'reply');
+   assert.ok(TA.choose(G.S,c.id,'handmic'));assert.equal(TA.choose(G.S,c.id,'handmic'),false);
+   assert.equal(G.S.history.find(h=>h.cid===c.id).after.story.kind,'challenge');
+  }else assert.equal(v.stage,'done');assert.ok(v.cons.length||id==='none','the call reports its consequences');
   if(id==='credit'){assert.ok(d===8||d===10,'credit moves the partners’ bond');assert.equal(G.W(c.aMembers.find(m=>m!==scorer)).morale,Math.min(100,morale[c.aMembers.find(m=>m!==scorer)]+4));credited++;}
   if(id==='protect'){assert.ok(d===8||d===12,'protecting moves the bond up');assert.ok(G.W(fallen).morale>morale[fallen]||morale[fallen]>=97,'and lifts the fallen partner');protectedN++;}
   if(id==='blame'){assert.ok(d<=-10,'blame moves the bond down');assert.ok(G.W(fallen).morale<morale[fallen]||morale[fallen]<=5,'and the fallen partner feels it');blamed++;if(v.log.some(l=>/walk out/.test(l)))walked++;}
@@ -91,13 +95,15 @@ const bondOf=(r,a,b)=>r.OfficeBonds.score(a,b);
   const b=booked(seed,{setup:(r,G,c)=>{for(const m of c.aMembers)G.W(m).ego=40;}});if(!b)continue;
   const {r,G,B,TA,c}=b,[t,v]=c.aMembers;
   const p=B.plan(G.S,c.id,{...PLAN,starter:t,turn:t});assert.equal(p.plan?.turn,t,'a turn both agree to is booked');
-  play(b);const bond0=bondOf(r,t,v),heat=G.W(t).heat;
+  play(b);assert.equal(b.t.status,'split','the booked turn settles without opening the scene');
+  const bond0=bondOf(r,t,v),heat=G.W(t).heat;
   const st=TA.begin(G.S,c.id);
   assert.equal(st.stage,'done','an agreed turn decides the scene');
   assert.deepEqual({by:st.turn.by,on:st.turn.on,agreed:st.turn.agreed},{by:t,on:v,agreed:true});
   assert.equal(G.S.tagTeams.teams.find(x=>x.id===c.a).status,'split','the team splits');
-  assert.equal(bondOf(r,t,v)-bond0,-4,'the working relationship stays professional');
-  assert.ok(G.W(t).heat>heat||heat>=94,'the heel gets the heat');
+  assert.equal(bondOf(r,t,v),bond0,'viewing the turn cannot repeat the bond effect');
+  assert.equal(G.W(t).heat,heat,'replaying the scene cannot award heat again');
+  assert.equal(G.S.history.find(h=>h.cid===c.id).after.story.kind,'attack');
   assert.deepEqual(check(r,G.S,'agreed turn '+seed),[]);agreed++;
  }
  assert.ok(agreed>=3,'agreed turns played ('+agreed+')');

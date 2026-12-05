@@ -210,22 +210,31 @@
   for(const b of document.querySelectorAll('[data-tt-plan]'))b.onclick=()=>b.dataset.ttPlan==='insist'?agree(true):renderPlan(id,read(),[]);
  }
  // The team promo: the singles duel between the spokespeople, all four in the ring.
- function renderPromo(id,banks){
+ function renderPromo(id,banks,selection){
   const TP=root.OfficeTagPromo,c=G.S.tagBookings?.fixtures.find(c=>c.id===id);if(!TP||!c)return mount(id);
   let st=B.promoState(G.S,id);
   if(!st){
-   if(banks===undefined){
-    $('view').innerHTML='<div class="screen s-full"><section class="win"><h2 class="tbar">Face-off · '+esc(c.aName)+' v '+esc(c.bName)+'</h2><p role="status">Preparing the microphone…</p></section></div>';
-    Promise.resolve(root.OfficePromoBanks?.load(TP.bankIds(c))||[]).catch(()=>[]).then(b=>{if(G.S.tagBookings?.fixtures.find(x=>x.id===id)===c)renderPromo(id,b||[]);});return;
+   if(!selection){
+    $('view').innerHTML='<div class="screen s-full"><section class="win"><h2 class="tbar">Before the match · '+esc(c.aName)+' v '+esc(c.bName)+'</h2><div class="tt-choices">'+TP.menu(c).map(o=>'<button class="btn choice" data-segment-tag="'+esc(o.id)+'"><b>'+esc(o.label)+'</b><span>'+esc(o.hint)+'</span></button>').join('')+'</div><button class="btn" id="tt-skip">Skip the promo</button></section></div>';
+    for(const button of $('view').querySelectorAll('[data-segment-tag]'))button.onclick=()=>renderPromo(id,undefined,button.dataset.segmentTag);
+    $('tt-skip').onclick=()=>{B.promoDone(G.S,id,null);mount(id);};return;
    }
-   st=TP.begin(G.S,id,{banks});B.promoState(G.S,id,st);
+   if(banks===undefined){
+    $('view').innerHTML='<div class="screen s-full"><section class="win"><h2 class="tbar">Before the match · '+esc(c.aName)+' v '+esc(c.bName)+'</h2><p role="status">Preparing the microphone…</p></section></div>';
+    const pending=$('view').firstElementChild;
+    Promise.resolve(root.OfficePromoBanks?.load(TP.bankIds(c))||[]).catch(()=>[]).then(b=>{if(pending.isConnected&&G.S.tagBookings?.fixtures.find(x=>x.id===id)===c)renderPromo(id,b||[],selection);});return;
+   }
+   const [format,answerer]=selection.split(':');
+   st=TP.begin(G.S,id,{banks,format,answerer});B.promoState(G.S,id,st);
   }
-  const v=TP.view(st),done=st.stage==='done';
+  const v=TP.view(st),done=st.stage==='done',format=st.team.format||'faceoff';
+  const title=({faceoff:'Face-off',interview:'Team interview',solo:'Solo promo',ambush:'Backstage ambush',signing:'Contract signing',vignette:'Pre-taped vignette'})[format];
   const line=e=>'<li class="tt-line tt-'+esc(e.side||'')+'"><b>'+esc(e.speaker||'')+'</b> '+esc(e.line)+'</li>';
-  $('view').innerHTML='<div class="screen s-full"><section class="win"><h2 class="tbar">Face-off · '+esc(c.aName)+' v '+esc(c.bName)+'</h2>'+
-   '<p class="tt-read">All four in the ring. '+esc(st.team.speaker.name)+' talks for '+esc(c.aName)+'; '+esc(st.team.theirSpeaker.name)+' for '+esc(c.bName)+'. Partners may chip in.</p>'+
-   '<p><b>'+esc(v.name||'')+'</b> · The room: '+esc(v.meterWord||'')+'</p><ol class="tt-transcript">'+st.log.map(line).join('')+'</ol>'+
-   (done?'<p class="tt-read">'+esc(st.result?.reaction||'')+'</p><button class="btn go" id="tt-promo-done">To the ring</button>'
+  $('view').innerHTML='<div class="screen s-full"><section class="win"><h2 class="tbar">'+esc(title)+' · '+esc(c.aName)+' v '+esc(c.bName)+'</h2>'+
+   '<p class="tt-read">'+esc(st.team.speaker.name)+' represents '+esc(c.aName)+'.</p>'+
+   [...(v.record||[]),v.unresolved,...(v.read||[]),v.cue,v.help].filter(Boolean).map(t=>'<p class="tt-read">'+esc(t)+'</p>').join('')+
+   '<p><b>'+esc(v.name||'')+'</b> · '+esc(v.meterLabel||'The room')+': '+esc(v.meterWord||'')+'</p><ol class="tt-transcript">'+v.log.map(line).join('')+'</ol>'+
+   (done?'<p class="tt-read">'+esc(v.result?.reaction||'')+'</p><button class="btn go" id="tt-promo-done">To the ring</button>'
     :'<div class="tt-choices">'+v.options.map(o=>'<button class="btn choice" data-tt-say="'+esc(o.id)+'"><b>'+esc(o.label)+'</b>'+(o.hint?'<span>'+esc(o.hint)+'</span>':'')+'</button>').join('')+'</div><button class="btn" id="tt-promo-skip">Skip the promo</button>')+
    '</section></div>';
   for(const b of document.querySelectorAll('[data-tt-say]'))b.onclick=()=>{TP.choose(st,b.dataset.ttSay);B.promoState(G.S,id,st);renderPromo(id);};
@@ -237,7 +246,7 @@
   const TA=root.OfficeTagAfter,c=G.S.tagBookings?.fixtures.find(c=>c.id===id);if(!TA||!c)return;
   const st=TA.begin(G.S,id),v=st&&TA.view(G.S,id);if(!v)return;
   const html='<h3>'+esc(v.title)+'</h3><ol class="tt-transcript">'+v.log.map(l=>'<li>'+esc(l)+'</li>').join('')+'</ol>'+
-   (v.stage==='choose'?'<p class="tt-read"><b>'+esc(v.ask)+'</b></p><div class="tt-choices">'+v.options.map(o=>'<button class="btn choice" data-tt-after="'+esc(o.id)+'"><b>'+esc(o.label)+'</b><span>'+esc(o.hint)+'</span><small>'+esc(o.tags.join(' · '))+'</small></button>').join('')+'</div>':
+   (v.stage!=='done'?'<p class="tt-read"><b>'+esc(v.ask)+'</b></p><div class="tt-choices">'+v.options.map(o=>'<button class="btn choice" data-tt-after="'+esc(o.id)+'"><b>'+esc(o.label)+'</b><span>'+esc(o.hint)+'</span><small>'+esc(o.tags.join(' · '))+'</small></button>').join('')+'</div>':
     (v.cons.length?'<ul class="tag-consequences">'+v.cons.map(l=>'<li class="'+(l.tone>0?'up':l.tone<0?'down':'')+'">'+esc(l.text)+'</li>').join('')+'</ul>':'')+'<button class="btn go" data-go="tagteams">Return to tag teams</button>');
   const el=host||$('view');
   el.innerHTML=host?html:'<div class="screen s-full"><section class="win tt-after"><h2 class="tbar">After the bell · '+esc(c.aName)+' v '+esc(c.bName)+'</h2>'+html+'</section></div>';
@@ -440,9 +449,13 @@
   const now=(s.season-1)*16+s.week,rows=(s.tagBookings?.fixtures||[]).filter(c=>c.status==='signed'&&(future?c.week>now:c.week===now));
   return rows.length?'<section class="tt-dates"><h3>Signed tag matches</h3>'+rows.map(c=>'<article class="tt-date"><b>'+esc(c.aName)+' v '+esc(c.bName)+'</b><span>'+period(c.week)+' · '+esc(D.PROMOS.find(p=>p.id===c.pid).name)+' · '+money(c.purse)+' for the team</span><button class="btn" data-go="tagteams">Review tag booking</button></article>').join('')+'</section>':'';
  }
+ function afterReport(s,id){
+  const story=s.history.find(h=>h.cid===id)?.after?.story;
+  return story?'<p><b>After the bell</b> · '+esc(story.text)+'</p>':'';
+ }
  function results(s){
   const rows=B.results(s);if(!rows.length)return '';
-  return '<section class="tt-tag-results"><h3 class="section-h">Tag results</h3>'+rows.map(r=>'<details class="tt-date"><summary><b>'+esc(r.aName)+' v '+esc(r.bName)+'</b> · '+period(r.week)+' · '+r.stars+' stars</summary><p>'+esc(r.winner?(r.winner===r.a?r.aName:r.bName)+' won by '+r.finish:'No contest')+' · '+esc(D.PROMOS.find(p=>p.id===r.pid).name)+' · Team purse '+money(r.purse)+(r.titleChanged?' · New tag champions':'')+'</p><ul>'+r.participants.map(id=>{const p=r.condition[id],w=root.OfficeTagCircuit.worker(s,id);return '<li>'+esc(w?.name||id)+': '+(p.activeSeconds/60).toFixed(1)+' min legal · Stamina '+p.stamina+' · Fatigue +'+p.fatigueGain+(p.injury?' · Injured':'')+'</li>';}).join('')+'</ul>'+calledSpotReport(r.calledSpots)+'<ol class="tt-tag-report">'+(r.log||[]).map(l=>'<li><b>'+esc(l.t)+'</b> '+esc(l.text)+'</li>').join('')+'</ol></details>').join('')+'</section>';
+  return '<section class="tt-tag-results"><h3 class="section-h">Tag results</h3>'+rows.map(r=>'<details class="tt-date"><summary><b>'+esc(r.aName)+' v '+esc(r.bName)+'</b> · '+period(r.week)+' · '+r.stars+' stars</summary><p>'+esc(r.winner?(r.winner===r.a?r.aName:r.bName)+' won by '+r.finish:'No contest')+' · '+esc(D.PROMOS.find(p=>p.id===r.pid).name)+' · Team purse '+money(r.purse)+(r.titleChanged?' · New tag champions':'')+'</p>'+afterReport(s,r.id)+'<ul>'+r.participants.map(id=>{const p=r.condition[id],w=root.OfficeTagCircuit.worker(s,id);return '<li>'+esc(w?.name||id)+': '+(p.activeSeconds/60).toFixed(1)+' min legal · Stamina '+p.stamina+' · Fatigue +'+p.fatigueGain+(p.injury?' · Injured':'')+'</li>';}).join('')+'</ul>'+calledSpotReport(r.calledSpots)+'<ol class="tt-tag-report">'+(r.log||[]).map(l=>'<li><b>'+esc(l.t)+'</b> '+esc(l.text)+'</li>').join('')+'</ol></details>').join('')+'</section>';
  }
  // A tag offer in the shared Offers screen: the same row, phone card and detail
  // panel as a singles offer, naming the two teams instead of two wrestlers.

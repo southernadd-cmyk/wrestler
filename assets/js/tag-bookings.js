@@ -387,7 +387,9 @@
   }
   weekOf(s,b).results.push({name:c.aName,foe:c.bName,stars:r.stars,cid:c.id,wid:hist?.wid||null,rid:hist?.rid||null,pid:c.pid,
    season:s.season,week:s.week,actualOutcome:r.outcome,bookedFinish:c.finish,format:'tag',consequences:(out||[]).map(o=>o.text)});
-  c.status='complete';b.active=null;G.save();return {result,consequences:out};
+  c.status='complete';b.active=null;
+  if(c.plan?.turn)root.OfficeTagAfter?.begin(s,c.id);
+  G.save();return {result,consequences:out};
  }
  // The week's tag matches join the same night report as singles. The snapshot is
  // taken before the first tag match, so bank and reputation changes include it.

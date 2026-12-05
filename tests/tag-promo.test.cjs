@@ -109,3 +109,17 @@ function talk(TP,st,pick=0){let n=0;while(st.stage!=='done'&&n++<12){const ch=TP
  assert.ok(checked>=3&&backedRuns>0,'exact credit checked ('+checked+', '+backedRuns+' with a backing partner)');
  console.log('PASS promo credit: spokesperson full, backing partner half ('+checked+' checked, '+backedRuns+' backed)');
 }
+
+// Every segment on the career menu returns the shared match result shape.
+{
+ const {G,TP,c}=booked(43);
+ c.title=true;
+ for(const option of TP.menu(c)){
+  const [format,answerer]=option.id.split(':'),st=TP.begin(G.S,c.id,{format,answerer,banks:promoBanks(...TP.bankIds(c))});
+  let n=0;while(st.stage!=='done'&&n++<12)TP.choose(st,TP.view(st).options[0].id);
+  const result=TP.result(st);
+  assert.equal(result.format,format);
+  if(answerer)assert.equal(result.team.speaker,answerer);
+  assert.ok(Number.isFinite(result.quality)&&TP.view(st).log.every(e=>typeof e.line==='string'));
+ }
+}
