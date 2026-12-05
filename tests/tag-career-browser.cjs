@@ -113,6 +113,15 @@ async function run(){
    assert.ok(await desk.locator('.tt-past summary').isVisible(),'old partnership retained');
   }finally{await deskContext.close();}
   console.log('PASS tag management desk: real partner selection, comparison and formation, mobile inspector/back, rename, pause/resume and confirmed split');
+  await page.evaluate(key=>window.OfficeUI.go('offers',key),initial.key);
+  const offer=page.locator('.s-offers .phone-inspector');
+  assert.ok(await offer.getByText('Availability on the show date',{exact:true}).isVisible());
+  assert.equal(await offer.locator('.tt-offer-availability .record-link').count(),4);
+  assert.ok(await offer.getByText('Your team style',{exact:true}).isVisible());
+  await page.evaluate(()=>window.OfficeUI.go('tagpyramid','dock'));
+  assert.equal(await page.locator('[aria-label="Tag promotion"] button').count(),await page.evaluate(()=>window.OfficeData.PROMOS.length));
+  assert.ok(await page.locator('.tiers .record-link').count()>0);
+  await page.evaluate(()=>window.OfficeUI.go('tagteams'));
   await page.locator('[data-tag-book="'+initial.key+'"]').click();
   const c=await page.evaluate(team=>window.OfficeGame.S.tagBookings.fixtures.find(c=>c.a===team&&c.status==='signed'),initial.team);
   assert.ok(c,'booking accepted through UI');
@@ -157,6 +166,7 @@ async function run(){
    G.save();
   },c.id);
   await page.locator('[data-go="tagmatch"][data-id="'+c.id+'"]').first().click();
+  assert.ok(await page.locator('.tag-plan-facts').getByText('Partnership',{exact:true}).isVisible());
   await signLayout(page,'comeback');
   assert.equal(await page.evaluate(id=>window.OfficeGame.S.tagBookings.fixtures.find(c=>c.id===id).plan.layout,c.id),'comeback','signed tag-specific layout');
   const menu=page.locator('#tv.tag-promo-tv .desk-table');
