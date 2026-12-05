@@ -227,3 +227,36 @@ function talk(TP,st,pick=0){let n=0;while(st.stage!=='done'&&n++<12){const ch=TP
  }
  assert.notEqual(lines[0],lines[1]);
 }
+
+ // Same wrestlers, different relationship history: direction matters and
+ // the portrait is derived from existing state, never a save migration.
+{
+ const {r,G,TP,t,c}=booked(43),[a,b]=c.aMembers;
+ const TT=r.OfficeTagTeams;
+ TT.rel(t);t.record.matches=0;t.chemistry=35;t.trust[a]=t.trust[b]=70;t.commitment[a]=t.commitment[b]=70;
+ const snapshot=JSON.stringify(t);
+ assert.equal(TT.portrait(G.S,t.id,b).mode,'new');
+ assert.equal(JSON.stringify(t),snapshot);
+ c.plan={speaker:a};G.W(a).mic=65;G.W(b).mic=65;G.W(b).ego=40;
+ function exchange(){
+  const st=TP.begin(G.S,c.id);st.round=3;
+  const at=st.log.length;r.OfficeMic.say(st,'w','Pace matters.','speech',0);st.log[at].semantic={claim:'pace'};
+  TP.interject(st,'wp','answer',at);
+  return {line:st.log.at(-1).line,reply:st.team.interjections[0]};
+ }
+ const novice=exchange();assert.equal(novice.reply.partnership,'new');assert.match(novice.line,/still learning/);
+ t.record.matches=12;t.chemistry=80;
+ const veteran=exchange();assert.equal(veteran.reply.partnership,'established');assert.match(veteran.line,/timing/);
+ assert.ok(veteran.reply.swing>novice.reply.swing);
+ t.trust[b]=20;
+ assert.equal(TT.portrait(G.S,t.id,a).mode,'established');
+ assert.equal(TT.portrait(G.S,t.id,b).mode,'strained');
+ const strained=exchange();assert.equal(strained.reply.backed,false);assert.match(strained.line,/waiting for a tag/);
+ t.trust[b]=50;t.commitment[b]=45;t.trust[a]=85;
+ assert.equal(TT.portrait(G.S,t.id,b).mode,'uneasy');
+ const cautious=TP.begin(G.S,c.id,{format:'interview',answerer:a});TP.choose(cautious,'answer-direct');
+ assert.equal(cautious.team.question.follow.stance,'guarded');
+ t.trust[b]=80;t.commitment[b]=80;t.spells.push({startedAt:G.abs()});
+ assert.equal(TT.portrait(G.S,t.id,b).mode,'reunited');
+ const reunited=exchange();assert.equal(reunited.reply.partnership,'reunited');assert.match(reunited.line,/from before/);
+}
