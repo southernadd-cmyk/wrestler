@@ -663,10 +663,10 @@ function renderRecord(){
   return n<0?[]:[{p,place:n+1,row:list[n],total:list.length}];
  });
  const rankings=ranks.length?'<ul class="cons">'+ranks.map(r=>`<li>${recordLink('p',r.p.id,r.p.name)} · rank ${r.place}/${r.total} · ${esc(D.SLOTS[r.row.slot]?.name||'Card')} · ${r.row.score} points</li>`).join('')+'</ul>':'<p class="dim">Not currently ranked on these cards.</p>';
- const recent=s.history.map((h,i)=>({...h,i})).filter(h=>h.wid===id||h.rid===id).slice(0,8);
+ const recent=resultRows(s).filter(h=>h.format==='tag'?(h.participants||h.tagResult?.participants||[]).includes(id):h.wid===id||h.rid===id).slice(0,8);
  const results=recent.length?'<div class="well"><table class="grid"><thead><tr><th>Week</th><th>Opponent</th><th>Rating</th><th></th></tr></thead><tbody>'+recent.map(h=>{
   const other=h.wid===id?{id:h.rid,name:h.foe}:{id:h.wid,name:h.name};
-  return `<tr><td>S${h.season} W${h.week}</td><td>${recordLink('w',other.id,other.name||'Opponent')}</td><td>${starsText(h.stars)||'DUD'}</td><td><button class="btn link" data-replay="${h.i}">Match report</button></td></tr>`;
+  return `<tr><td>S${h.season} W${h.week}</td><td>${h.format==='tag'?resultMatch(h):recordLink('w',other.id,other.name||'Opponent')}</td><td>${starsText(h.stars)||'DUD'}</td><td><button class="btn link" data-result-report="${esc(h.reportId)}">Match report</button></td></tr>`;
  }).join('')+'</tbody></table></div>':'<p class="dim">No meetings with your stable recorded yet.</p>';
  const rivalries=Object.values(s.feuds||{}).filter(f=>f.wid===id||f.rid===id);
  const feuds=rivalries.length?'<ul class="cons">'+rivalries.map(f=>{
@@ -1232,11 +1232,47 @@ function renderRivalries(){
  const table=info.length?`<div class="well"><table class="grid"><thead><tr><th>Rivalry</th><th>Heat</th><th>Head to head</th><th class="n">Promos</th><th>Status</th><th>Latest angle</th></tr></thead><tbody>${rows}</tbody></table></div>`:'<div class="empty">No rivalries yet. Book a match to begin a storyline, then choose a microphone approach before the bell.</div>';
  paint('s-full',win('Rivalries',`<p class="lede">${esc(intro)}</p>${phoneList(table,cards)}`,{keep:'feuds'}));
 }
+// Merge the two retained archives by fixture ID, keeping the general history's
+// ordering within each week and its career consequences and promo evidence.
+function resultRows(s){
+ const tags=window.OfficeTagMatchUI?.resultRows(s)||[],byId=new Map(tags.map(r=>[r.id,r])),seen=new Set();
+ const rows=s.history.map((h,i)=>{
+  if(h.cid)seen.add(h.cid);
+  const r=byId.get(h.cid);
+  return {...h,i,reportId:'history:'+i,tagResult:r||null,format:r?'tag':h.format,
+   ...(r?{name:r.aName,foe:r.bName}:{} )};
+ });
+ for(const r of tags)if(!seen.has(r.id))rows.push({
+  cid:r.id,reportId:'tag:'+r.id,format:'tag',tagResult:r,
+  season:Math.floor((r.week-1)/16)+1,week:(r.week-1)%16+1,
+  name:r.aName,foe:r.bName,pid:r.pid,promoter:D.PROMOS.find(p=>p.id===r.pid)?.name||r.pid,
+  stars:r.stars,crowd:r.crowd,purse:r.purse,log:r.log||[],
+  title:r.title?{pid:r.pid,div:'tags',changed:!!r.titleChanged}:null
+ });
+ return rows.sort((a,b)=>b.season-a.season||b.week-a.week);
+}
+function resultMatch(x){
+ if(x.format==='tag')return '<b>'+esc(x.name)+' v '+esc(x.foe)+'</b> <span class="tag">Tag</span>';
+ return '<b>'+recordLink('w',x.wid,x.name)+' v '+recordLink('w',x.rid,x.foe)+'</b>';
+}
+function resultFinish(x){
+ const r=x.tagResult;
+ if(!r)return recordedFinishTag(x);
+ return r.winner?'<span class="tag '+(r.winner===r.a?'tw':'tl')+'">'+esc(r.winner===r.a?r.aName:r.bName)+' · '+esc(String(r.finish||'').replace(/_/g,' '))+'</span>':'<span class="tag">No contest</span>';
+}
 function renderResults(){
- const s=S();
- const cards=s.history.map((x,i)=>`<article class="phone-card"><span class="phone-card-line"><small>S${x.season} W${x.week} · ${esc(x.promoter)}</small><b>${starsText(x.stars)||'DUD'}</b></span><span>${recordLink('w',x.wid,x.name)} v ${recordLink('w',x.rid,x.foe)}</span><small>${x.outcome==='dq'?'Unplanned disqualification · ':x.outcome==='nc'?'No contest · ':x.outcome==='double'?'Finish broken · ':''}Crowd ${x.crowd} · Purse ${money(x.purse)}</small><div class="record-actions"><button class="btn sm" data-replay="${i}">Read match report</button></div></article>`).join('');
- const table=s.history.length?`<div class="well"><table class="grid"><thead><tr><th>When</th><th>Match</th><th>Promoter</th><th>Finish</th><th class="n">Rating</th><th class="n">Crowd</th><th class="n">Paid</th></tr></thead><tbody>${s.history.map((x,i)=>`<tr class="pick" data-replay="${i}"><td><button class="btn link" data-replay="${i}" aria-label="Read ${esc(x.name)} versus ${esc(x.foe)}, season ${x.season} week ${x.week}">S${x.season} W${x.week}</button></td><td><b>${recordLink('w',x.wid,x.name)} v ${recordLink('w',x.rid,x.foe)}</b>${boutStakes(x)}</td><td>${esc(x.promoter)}</td><td>${recordedFinishTag(x)}</td><td class="n"><span class="stars">${starsText(x.stars)||'DUD'}</span></td><td class="n">${x.crowd}</td><td class="n">${money(x.purse)}</td></tr>`).join('')}</tbody></table></div><p class="dim" style="margin-top:8px">Select a match to read the commentary.</p>`:'<div class="empty">No matches yet.</div>';
- paint('s-full',win('Results',`<h3 class="section-h">Season ${s.season} so far</h3>${seasonChart()}${window.OfficeTagMatchUI?.results(s)||''}${s.history.length?phoneList(table,cards):(window.OfficeTagBookings?.played(s)?'':phoneList(table,cards))}`,{keep:'res',note:`${careerMatchCount(s)} ${plural(careerMatchCount(s),'match','matches')}`}));
+ const s=S(),rows=resultRows(s);
+ const cards=rows.map(x=>`<article class="phone-card"><span class="phone-card-line"><small>S${x.season} W${x.week} · ${esc(x.promoter)}</small><b>${starsText(x.stars)||'DUD'}</b></span><span>${resultMatch(x)}</span><small>${resultFinish(x)} · Crowd ${x.crowd??'—'} · Purse ${Number.isFinite(x.purse)?money(x.purse):'—'}</small><div class="record-actions"><button class="btn sm" data-result-report="${esc(x.reportId)}">Read match report</button></div></article>`).join('');
+ const table=rows.length?`<div class="well"><table class="grid"><thead><tr><th>When</th><th>Match</th><th>Promoter</th><th>Finish</th><th class="n">Rating</th><th class="n">Crowd</th><th class="n">Paid</th></tr></thead><tbody>${rows.map(x=>`<tr class="pick" data-result-report="${esc(x.reportId)}"><td><button class="btn link" data-result-report="${esc(x.reportId)}" aria-label="Read ${esc(x.name)} versus ${esc(x.foe)}, season ${x.season} week ${x.week}">S${x.season} W${x.week}</button></td><td class="wrap">${resultMatch(x)}${boutStakes(x)}</td><td>${esc(x.promoter)}</td><td class="wrap">${resultFinish(x)}</td><td class="n"><span class="stars">${starsText(x.stars)||'DUD'}</span></td><td class="n">${x.crowd??'—'}</td><td class="n">${Number.isFinite(x.purse)?money(x.purse):'—'}</td></tr>`).join('')}</tbody></table></div><p class="dim" style="margin-top:8px">Select a match to read its report.</p>`:'<div class="empty">No matches yet.</div>';
+ paint('s-full',win('Results',`<h3 class="section-h">Season ${s.season} so far</h3>${seasonChart()}${phoneList(table,cards)}`,{keep:'res',note:`${rows.length} retained ${plural(rows.length,'match','matches')}`}));
+}
+function openMatchReport(x){
+ if(!x)return;
+ const s=S(),r=x.tagResult,tag=x.format==='tag';
+ const promo=x.promo?`<h3 class="section-h">Microphone time — ${esc(x.promo.style||'Promo')}</h3>${x.promo.dialogue?.length?x.promo.dialogue.map(z=>`<p><b>${esc(z.speaker)}:</b> ${esc(z.line)}</p>`).join(''):`<p>${(x.promo.speech||[]).map(z=>'“'+esc(z)+'”').join(' ')}</p>${x.promo.reply?`<p><b>${esc(x.promo.opponent)}:</b> “${esc(x.promo.reply)}”</p>`:''}`}${x.promo.promise?.kept===true?'<p><b>Promise kept in the match.</b></p>':x.promo.promise?.kept===false?'<p><b>Promise broken in the match.</b></p>':''}`:'';
+ const after=x.after?.story?.text?`<h3 class="section-h">After the bell</h3><p>${esc(x.after.story.text)}</p>`:'';
+ const detail=tag?window.OfficeTagMatchUI?.resultDetail(s,r,x)||'':'';
+ dialog(esc(x.name)+' v '+esc(x.foe),`<div class="career-match-report"><p class="dim">${esc(x.promoter)}, season ${x.season} week ${x.week}. <span class="stars">${starsText(x.stars)||'DUD'}</span></p>${tag?`<p><b>Result:</b> ${resultFinish(x)} · Team purse ${Number.isFinite(x.purse)?money(x.purse):'—'}</p>`:''}${x.i!==undefined?historyDetails(x):boutStakes(x)}${promo}${detail}${after}${(x.notes||[]).map(n=>`<p>${esc(n)}</p>`).join('')}<h3 class="section-h">Commentary</h3><div class="well">${logList(r?.log?.length?r.log:x.log||[])}</div></div>`);
 }
 function renderGame(){
  const saved=G.saveStatus(),status=saved.ok===false?'Save FAILED — recent changes are not stored. Export your career immediately.':saved.ok===true?'Last saved successfully in this session at '+new Date(saved.lastSaved).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'})+'.':'No save confirmation this session.';
@@ -2408,7 +2444,7 @@ function showSaveStatus(){
 function startApp(screen){$('#title').hidden=true;$('#app').hidden=false;past=[];ahead=[];route={s:screen,id:null};render(true)}
 document.addEventListener('click',e=>{
  if(e.target.closest('select,option'))return;
- const t=e.target.closest('button,[data-openw],[data-selo],[data-self],[data-replay],tr[data-go]');if(!t||t.disabled)return;const d=t.dataset;
+ const t=e.target.closest('button,[data-openw],[data-selo],[data-self],[data-replay],[data-result-report],tr[data-go]');if(!t||t.disabled)return;const d=t.dataset;
  if(t.id==='continue')return proceed();
  if(d.hist)return histMove(d.hist==='back'?-1:1);
  if(d.record)return openRecord(d.record);
@@ -2508,7 +2544,8 @@ document.addEventListener('click',e=>{
   const said=(res.talk?.log||[]).filter(x=>x.who!=='You').at(-1);
   dialog('Booking withdrawn',`${said?.text?`<p><b>${esc(said.who)}:</b> “${esc(said.text)}”</p>`:''}<p>${esc(res.detail||'The booking has been withdrawn.')}</p>`,[['Back to offers','close']]);return}renderMeeting(d.oid,d.wid);return}
  if(d.talkbook){const o=S().offers.find(o=>o.id===d.talkbook);const when=o?.eventAbs;if(d.revert){const res=G.talkMove(d.talkbook,d.wid,'revert');if(res.error)return toast(res.error)}const err=G.book(d.talkbook,d.wid);if(err)return toast(err);$('#modal').close();refreshList('offers');toast(when>G.abs()?`Future booking confirmed for ${weekLabel(when)}.`:`Contract signed for ${money(G.purse(o,G.W(d.wid)))}.`);return}
- if(d.replay){const x=S().history[+d.replay];dialog(`${x.name} v ${x.foe}`,`${x.promo?`<p><b>Microphone time — ${esc(x.promo.style)}</b></p>${x.promo.dialogue?.length?x.promo.dialogue.map(z=>`<p><b>${esc(z.speaker)}:</b> ${esc(z.line)}</p>`).join(''):`<p>${x.promo.speech.map(z=>'“'+esc(z)+'”').join(' ')}</p><p><b>${esc(x.promo.opponent)}:</b> “${esc(x.promo.reply)}”</p>`}${x.promo.promise?.kept===true?'<p><b>Promise kept in the match.</b></p>':x.promo.promise?.kept===false?'<p><b>Promise broken in the match.</b></p>':''}`:''}<p class="dim">${esc(x.promoter)}, season ${x.season} week ${x.week}. <span class="stars">${starsText(x.stars)||'DUD'}</span></p>${historyDetails(x)}${(x.notes||[]).map(n=>`<p>${esc(n)}</p>`).join('')}<div class="well">${logList(x.log||[])}</div>`);return}
+ if(d.resultReport){openMatchReport(resultRows(S()).find(x=>x.reportId===d.resultReport));return}
+ if(d.replay!==undefined){openMatchReport(resultRows(S()).find(x=>x.i===+d.replay));return}
  if(d.act==='export'){const blob=new Blob([JSON.stringify(S())],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=`the-office-s${S().season}w${S().week}.json`;a.click();return}
  if(d.act==='import'){const i=document.createElement('input');i.type='file';i.accept='.json,application/json';i.onchange=()=>{const f=i.files[0];if(!f)return;f.text().then(t=>{try{const x=JSON.parse(t);if(!G.importCareer(x))throw 0;clearNight();night=null;G.save();startApp('desk');if(!resumeNight())toast('Save loaded.')}catch(err){toast('That file isn’t a valid save from v2 to v2.3.')}})};i.click();return}
  if(d.act==='profile'){identitySetup('edit');return}
