@@ -63,6 +63,9 @@ const bondOf=(r,a,b)=>r.OfficeBonds.score(a,b);
    G.save();G.load();assert.equal(TA.view(G.S,c.id).stage,'reply');
    assert.ok(TA.choose(G.S,c.id,'handmic'));assert.equal(TA.choose(G.S,c.id,'handmic'),false);
    assert.equal(G.S.history.find(h=>h.cid===c.id).after.story.kind,'challenge');
+  }else if(v.stage==='postAngle'){
+   G.save();G.load();assert.equal(TA.view(G.S,c.id).stage,'postAngle');
+   assert.ok(TA.choose(G.S,c.id,'endAngle'));assert.equal(TA.choose(G.S,c.id,'endAngle'),false);
   }else assert.equal(v.stage,'done');assert.ok(v.cons.length||id==='none','the call reports its consequences');
   if(id==='credit'){assert.ok(d===8||d===10,'credit moves the partners’ bond');assert.equal(G.W(c.aMembers.find(m=>m!==scorer)).morale,Math.min(100,morale[c.aMembers.find(m=>m!==scorer)]+4));credited++;}
   if(id==='protect'){assert.ok(d===8||d===12,'protecting moves the bond up');assert.ok(G.W(fallen).morale>morale[fallen]||morale[fallen]>=97,'and lifts the fallen partner');protectedN++;}
@@ -188,4 +191,29 @@ const bondOf=(r,a,b)=>r.OfficeBonds.score(a,b);
   assert.equal(after.story.kind,'challenge');assert.equal(after.talker,id);
   assert.equal(TA.choose(G.S,c.id,'micRematch'),false);
  }
+}
+
+// An angle and a microphone are distinct, reload-safe decisions.
+{
+ const b=booked(43,{finish:'win_clean'}),{G,TA,c}=b,res=play(b);
+ assert.equal(res.winner,c.a);
+ const saver=c.aMembers.find(id=>id!==res.scorer);
+ assert.ok(saver);
+ res.condition[saver].saves=1;
+ TA.begin(G.S,c.id);
+ assert.ok(TA.choose(G.S,c.id,'credit'));
+ const v=TA.view(G.S,c.id);
+ assert.equal(v.stage,'postAngle');assert.equal(v.angle,'credit');
+ const bond=bondOf(b.r,res.scorer,saver);
+ G.save();G.load();
+ assert.ok(TA.choose(G.S,c.id,'talk:'+saver));
+ assert.ok(TA.choose(G.S,c.id,'micRematch'));
+ const after=G.S.history.find(h=>h.cid===c.id).after;
+ assert.equal(after.angle,'credit');assert.equal(after.mic.target,c.b);
+ assert.equal(after.talker,saver);assert.equal(after.story.kind,'challenge');
+ assert.match(after.story.text,/broke up a count/);
+ assert.match(TA.view(G.S,c.id).log.join(' '),/I broke up the count/);
+ assert.equal(bondOf(b.r,res.scorer,saver),bond);
+ assert.equal(TA.choose(G.S,c.id,'micRematch'),false);
+ assert.equal(TA.begin(G.S,c.id).stage,'done');
 }
