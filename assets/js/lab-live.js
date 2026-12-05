@@ -1394,7 +1394,9 @@ function tagView(){
 }
 function tagReport(fin){
  const team=T.final?.winnerSide?T.sides[T.final.winnerSide].name:null;
- return {fin,receipt:betaCareerPlay?TagE.receipt(T):null,
+ const result=T.final;
+ const tag={sides:Object.fromEntries(['w','f'].map(side=>[side,{name:T.sides[side].name,members:T.sides[side].members.map(id=>({id,name:T.people[id].worker.name,short:T.people[id].worker.short,...result?.condition?.[id]}))}])),performance:result?.performance||null,scorer:result?.scorer||null,loser:result?.loser||null,finish:result?.finish||null};
+ return {fin:{...fin,log:(result?.log||T.log).map(({t,text,kind,big,who,actionId})=>({t,text,kind,big,who,actionId}))},tag,receipt:betaCareerPlay?TagE.receipt(T):null,
   w:{name:T.sides.w.name,short:T.sides.w.name},f:{name:T.sides.f.name,short:T.sides.f.name},
   booked:D.FINISHES[c.finish]?.name||c.finish,actual:(T.final?.finish||'')+(T.final?.route?' · '+String(T.final.route).replace(/_/g,' '):''),winner:team,duration:E.fmt(M.t),layout:betaLayout(true),
   phaseNames:E.PHASES.map(p=>p.name),callNames:Object.fromEntries(Object.entries(E.CALLS).map(([id,o])=>[id,{name:o.name}])),structureName:T.final?.tagLayout?TagE.LAYOUTS[TagE.cleanLayout(T.final.tagLayout)].name:'Tag match',objectives:['w','f'].map(side=>{const p=T.final?.performance?.sides?.[side];return p?{title:p.name,status:'Witnessed teamwork',detail:p.tags+' legal tags · '+p.hotTags+' hot tags · '+p.payoffs+' delivered comebacks · '+p.rotations+' pressure rotations · '+p.tandems+' tandem moves · '+p.saves+' saves'}:null;}).filter(Boolean),sequences:[],sheet:null};

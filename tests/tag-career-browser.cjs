@@ -266,6 +266,16 @@ async function run(){
   assert.equal(await controls.locator('label.tag-auto').count(),1);
   const bounds=await controls.locator('button.call, label.tag-auto').evaluateAll(es=>es.map(e=>({top:e.getBoundingClientRect().top,bottom:e.getBoundingClientRect().bottom})));
   assert.ok(Math.max(...bounds.map(b=>b.top))<Math.min(...bounds.map(b=>b.bottom)),'all desktop tag controls share one row');
+  // Stress the real layout without altering engine state or the saved commentary.
+  const lineLayout=await beta.locator('#lNow').evaluate(el=>{
+   const line=el.querySelector('#lineText'),original=line.textContent;
+   line.textContent='Long commentary stress line. '.repeat(30);
+   const archive=el.parentElement.querySelector('#archive'),views=el.parentElement.querySelector('.commentary-views');
+   const before=el.scrollHeight,visible=el.clientHeight;el.scrollTop=before;
+   const out={scrollable:before>visible&&el.scrollTop>0,archive:archive.clientHeight,views:views.clientHeight};
+   line.textContent=original;el.scrollTop=0;return out;
+  });
+  assert.ok(lineLayout.scrollable&&lineLayout.archive>0&&lineLayout.views>0,'long live commentary scrolls without hiding archive');
   // Use a real live checkpoint, reload the outer page and press Continue as a player.
   if(await ring.locator('#betaAudioSilent').isVisible())await ring.locator('#betaAudioSilent').click();
   await ring.locator('#betaSkipEntrance').waitFor({state:'visible'});
@@ -309,6 +319,23 @@ async function run(){
   assert.ok(settled,'Match did not reach a settled report: '+JSON.stringify(await status()));
   const shellReport=await page.frames().find(f=>f.url().includes('beta-vision-preview.html')).evaluate(()=>window.__tagAuditReport);
   assert.ok(shellReport?.fin,'BETA-VISION published a final rating report');
+  const tag=shellReport.tag;
+  assert.ok(tag?.performance?.sides,'full-time broadcast includes witnessed tag performance');
+  const conditionRows=beta.locator('[data-tag-report-worker]');
+  assert.equal(await conditionRows.count(),4,'full-time condition table shows all four workers');
+  for(const side of ['w','f'])for(const p of tag.sides[side].members){
+   const row=conditionRows.filter({hasText:p.name});
+   assert.equal(await row.count(),1);
+   assert.match(await row.innerText(),new RegExp(String(p.stamina)+' stamina'));
+  }
+  await beta.locator('[data-report-tab="performance"]').click();
+  assert.ok(await beta.locator('#bv-panel-performance').getByText('Team performance',{exact:true}).isVisible());
+  for(const side of ['w','f'])assert.equal(await beta.locator('[data-tag-stat="tags-'+side+'"]').innerText(),String(tag.performance.sides[side].tags));
+  await beta.locator('[data-report-tab="commentary"]').click();
+  assert.equal(await beta.locator('#bv-panel-commentary .fulllog li').count(),shellReport.fin.log.length);
+  assert.deepEqual(shellReport.fin.log.map(l=>l.text),shellReport.receipt.final.log.map(l=>l.text),'report uses actual retained tag tape');
+  await beta.locator('[data-report-tab="overview"]').click();
+  console.log('PASS full-time tag report: four individual conditions, team performance and retained commentary');
   await beta.locator('#continueAfter').click();
   const result=await page.evaluate(id=>window.OfficeGame.S.tagCircuit.results.find(r=>r.id===id),c.id);
   assert.ok(result&&result.participants.length===4,'real match settled');
