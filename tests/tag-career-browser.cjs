@@ -114,10 +114,10 @@ async function run(){
   }finally{await deskContext.close();}
   console.log('PASS tag management desk: real partner selection, comparison and formation, mobile inspector/back, rename, pause/resume and confirmed split');
   await page.evaluate(key=>window.OfficeUI.go('offers',key),initial.key);
-  const offer=page.locator('.s-offers .phone-inspector');
-  assert.ok(await offer.getByText('Availability on the show date',{exact:true}).isVisible());
-  assert.equal(await offer.locator('.tt-offer-availability .record-link').count(),4);
-  assert.ok(await offer.getByText('Your team style',{exact:true}).isVisible());
+  const tagOfferPanel=page.locator('.s-offers .phone-inspector');
+  assert.ok(await tagOfferPanel.getByText('Availability on the show date',{exact:true}).isVisible());
+  assert.equal(await tagOfferPanel.locator('.tt-offer-availability .record-link').count(),4);
+  assert.ok(await tagOfferPanel.getByText('Your team style',{exact:true}).isVisible());
   await page.evaluate(()=>window.OfficeUI.go('tagpyramid','dock'));
   assert.equal(await page.locator('[aria-label="Tag promotion"] button').count(),await page.evaluate(()=>window.OfficeData.PROMOS.length));
   assert.ok(await page.locator('.tiers .record-link').count()>0);
