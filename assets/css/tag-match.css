@@ -263,7 +263,7 @@
 #tag-result .tag-called-report{max-width:100%;overflow-x:auto}
 #tag-result .tag-called-report .grid th,#tag-result .tag-called-report .grid td{white-space:normal;overflow-wrap:anywhere}
 @media(max-width:360px){
- .tag-planning-desk .desk-rail{grid-template-columns:repeat(3,minmax(0,1fr))}
+ #tv.tag-night-planning .tag-planning-desk .desk-rail{grid-template-columns:repeat(3,minmax(0,1fr))}
  .tag-planning-desk .desk-rail button{min-height:36px}
  .tag-planning-desk .tag-plan-actions .btn{white-space:normal;max-width:100%}
  #tv.tag-promo-tv .tag-promo-person{align-items:flex-start}

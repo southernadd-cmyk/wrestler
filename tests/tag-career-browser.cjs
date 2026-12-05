@@ -3,6 +3,25 @@
 // settlement and a later interview. No synthetic match events or result injection.
 const assert=require('node:assert/strict');
 const {chromium}=require('playwright');
+const fs=require('node:fs/promises'),path=require('node:path');
+const auditDir=process.env.OFFICE_TAG_VISUAL_DIR;
+async function visual(page,label){
+ if(!auditDir)return;
+ const size=page.viewportSize();
+ if(![320,390,1024,1440].includes(size.width))return;
+ await fs.mkdir(auditDir,{recursive:true});
+ const file=path.join(auditDir,label+'-'+size.width+'x'+size.height+'.png');
+ await page.screenshot({path:file,timeout:15000});
+ console.log('VISUAL '+file);
+}
+async function paired(page,label){
+ if(!auditDir)return;
+ const size=page.viewportSize();
+ for(const next of [{width:1440,height:900},{width:390,height:844}]){
+  await page.setViewportSize(next);await visual(page,label);
+ }
+ await page.setViewportSize(size);
+}
 const URL=process.env.OFFICE_BROWSER_URL||'http://127.0.0.1:8765/';
 async function advanceTo(page,week){
  await page.evaluate(week=>{
@@ -226,6 +245,11 @@ async function run(){
   for(const size of responsiveSizes){
    await page.setViewportSize(size);
    await reachable(page.locator('.tag-planning-desk .desk-rail button').last(),size,'planning rail');
+   if(size.width<=360){
+    const cols=await page.locator('.tag-planning-desk .desk-rail').evaluate(e=>getComputedStyle(e).gridTemplateColumns.split(' ').length);
+    assert.equal(cols,3,'small-phone stage rail has three usable columns');
+   }
+   await visual(page,'tag-planning-approach');
    await scrollMeeting(page,'Approach '+size.width+'x'+size.height);
   }
   for(const size of [{width:1440,height:900},{width:1024,height:768},{width:390,height:844}]){
@@ -233,6 +257,7 @@ async function run(){
    for(const step of [1,2,3,4]){
     await page.locator('.tag-planning-desk .desk-rail button').nth(step).click();
     await scrollMeeting(page,'Planning step '+step+' '+size.width+'x'+size.height);
+    if(step===2||step===4)await visual(page,'tag-planning-step-'+step+'-bottom');
    }
    await page.locator('.tag-planning-desk .desk-rail button').nth(2).click();
    await page.locator('[data-tag-spot-toggle="1"]').click();
@@ -280,6 +305,7 @@ async function run(){
    assert.ok(bounds&&bounds.x>=-1&&bounds.x+bounds.width<=width+1,'last format remains reachable at width '+width);
    assert.ok(await page.locator('#tt-skip').isVisible(),'skip remains visible');
   }
+  await paired(page,'tag-promo-format');
   await page.locator('[data-segment-tag="faceoff"]').click();
   await page.locator('#tv.tag-promo-tv .desk-transcript').waitFor();
   await page.locator('#tv.tag-promo-tv .crowd-broadcast').waitFor();
@@ -290,6 +316,7 @@ async function run(){
    await reachable(page.locator('[data-tt-say]').last(),size,'promo answer');
   }
   await page.setViewportSize({width:1440,height:900});
+  await paired(page,'tag-promo-response');
   await finishPromo(page);
   // Search deterministic starting seeds using the actual booked-match engine.
   // Retain its *untouched* starting checkpoint, not the simulated outcome.
@@ -426,6 +453,7 @@ async function run(){
    await reachable(beta.locator('#lNow'),size,'live commentary');
   }
   await page.setViewportSize({width:1440,height:900});
+  await paired(page,'tag-live-paused');
   console.log('PASS responsive paused tag broadcast at five phone/tablet sizes');
   // Mulberry's live state is signed, while restoring a seed normalises it to unsigned.
   // Compare the same 32 bits, not their signed decimal representation.
@@ -494,6 +522,7 @@ async function run(){
    await reachable(conditionRows.last(),size,'fourth wrestler condition');
   }
   await page.setViewportSize({width:1440,height:900});
+  await paired(page,'tag-report-overview');
   console.log('PASS full-time tag report: four individual conditions, team performance and retained commentary');
   const paidBefore=await page.evaluate(id=>({cash:window.OfficeGame.S.cash,count:window.OfficeGame.S.history.filter(h=>h.cid===id).length}),c.id);
   await page.reload({waitUntil:'domcontentloaded'});
@@ -534,6 +563,7 @@ async function run(){
   };
   await beta.locator('#afterOptions button').first().waitFor();
   assert.ok(await beta.locator('#afterOptions button.decision-option .tags i').count()>0,'broadcast shows consequence chips');
+  await paired(page,'tag-after-bell');
   // Open the actual persisted pending scene in an isolated browser context.
   // Do not change its choices or disturb the live match/choreography.
   const resumedContext=await browser.newContext({storageState:await page.context().storageState(),viewport:{width:390,height:844}});
@@ -658,6 +688,7 @@ async function run(){
   assert.deepEqual(await page.evaluate(()=>window.OfficeUI.night.queue),[single.id,next.id],'mixed show follows the signed card order');
   assert.equal(await page.locator('#tv .strip .r').innerText(),'Match 1 of 2');
   assert.equal(await page.locator('#tv .structure-option').count(),5,'singles planner has five structures');
+  await paired(page,'singles-planning-approach');
   await page.locator('#tv [data-structure="kings_road"]').click();
   await page.waitForFunction(()=>window.OfficeUI.night.plan.room?.structurePlanning===true);
   await page.locator('#tv [data-room="plan_technical"]').click();
@@ -671,8 +702,12 @@ async function run(){
   }
   await page.locator('#tv [data-room="review_ok"]').click();
   await page.locator('#tv [data-room="talk_none"]').click();
+  let capturedSinglesPromo=false;
   for(let i=0;i<25;i++){
    if(await page.locator('#officeBetaFrame').count())break;
+   if(!capturedSinglesPromo&&await page.locator('#tv .s-promo').isVisible()){
+    await paired(page,'singles-promo-format');capturedSinglesPromo=true;
+   }
    await page.locator('#tv [data-tv="bell"]:visible, #tv [data-tv="promos"]:visible, #tv [data-tv="signing"]:visible, #tv [data-segment="duel"]:visible, #tv [data-mouth]:visible, #tv [data-mic]:visible, #tv [data-contract]:visible').first().click();
   }
   const singles=page.frameLocator('#officeBetaFrame'),singlesRing=singles.frameLocator('#feed').frameLocator('#frame');
@@ -686,6 +721,7 @@ async function run(){
   await page.waitForFunction(()=>window.OfficeUI.night?.M?.t>0);
   await singles.locator('#pause').click();
   await singles.getByRole('button',{name:'Resume',exact:true}).waitFor();
+  await paired(page,'singles-live-paused');
   const checkpointSingle=()=>page.evaluate(()=>{const m=window.OfficeUI.night.M;return {t:m.t,rng:m.r.getState()>>>0,log:m.log.length,finish:m.o.finish};});
   const singleSaved=await checkpointSingle();
   assert.equal(singleSaved.finish,single.finish);
@@ -712,6 +748,7 @@ async function run(){
   assert.equal(await singles.locator('[data-tag-report-worker]').count(),0,'singles retains two-wrestler condition report');
   assert.equal(await singles.locator('[data-tag-stat]').count(),0);
   assert.ok(await singles.locator('#bv-panel-overview').getByText('Wrestler condition',{exact:true}).isVisible());
+  await paired(page,'singles-report-overview');
   await singles.locator('[data-report-tab="performance"]').click();
   assert.ok(await singles.locator('#bv-panel-performance').getByText('How the match went',{exact:true}).isVisible());
   await singles.locator('[data-report-tab="layout"]').click();
@@ -723,7 +760,7 @@ async function run(){
   // Wait for either a new decision OR the completed show, not only a button
   // that will never reappear after the last decision.
   const afterDeadline=Date.now()+90000;
-  let singlesAfterDone=false,lastAfterState=null,lastChoiceKey=null;
+  let singlesAfterDone=false,lastAfterState=null,lastChoiceKey=null,capturedSinglesAfter=false;
   while(Date.now()<afterDeadline){
    if(await singles.locator('#betaError').isVisible())throw Error('Singles aftermath: '+await singles.locator('#betaErrorText').innerText());
    const advance=singles.locator('#careerAdvance');
@@ -733,6 +770,9 @@ async function run(){
    const key=JSON.stringify({state,currentAfter});
    if(key!==lastAfterState){console.log('SINGLES AFTER '+key);lastAfterState=key;}
    const choice=singles.locator('#afterOptions button:visible').first();
+   if(!capturedSinglesAfter&&await choice.isVisible()&&await choice.isEnabled()){
+    await paired(page,'singles-after-bell');capturedSinglesAfter=true;
+   }
    const choiceKey=JSON.stringify(currentAfter);
    if(choiceKey!==lastChoiceKey&&await choice.isVisible()&&await choice.isEnabled()){await choice.click();lastChoiceKey=choiceKey;}
    await page.waitForTimeout(250);
