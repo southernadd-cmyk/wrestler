@@ -459,3 +459,28 @@ for(const kind of ['leveragePin','leverageHold','footBreak'])for(const face of [
  const rope=rig.build(null,A.rope_run),load=rope.seq.find(k=>k.stage==='Load side rope');assert.ok(load);
  assert.equal(env(rope,load.t).rope?.key,'right','whipped wrestler loads the right rope');
 }
+
+ // Every authored tandem track has three performers, valid articulated poses,
+ // strictly increasing key times, and a distinct sequence of movement.
+ {
+  const tandem=context.window.OfficeTagTandem;
+  assert.equal(Object.keys(tandem.tracks).length,8);
+  const signatures=new Set();
+  for(const [name,frames] of Object.entries(tandem.tracks)){
+   assert.equal(frames[0][0],0);assert.equal(frames.at(-1)[0],1);
+   assert.ok(tandem.duration(name)>=1400);
+   let previous=-1;
+   for(const [t,...actors] of frames){
+    assert.ok(t>previous);previous=t;assert.equal(actors.length,3);
+    for(const [x,y,z,pose,face] of actors){
+     assert.ok([x,y,z].every(Number.isFinite)&&z>=0);
+     assert.ok(face===1||face===-1);
+     const authored=rig.R(0,0,z,pose,face);
+     const shown=rig.presentationFrame(240,146,'tag:'+pose,face,0,z);
+     assert.deepEqual(Array.from(shown.r.angles),Array.from(authored.angles),name+' uses actual '+pose+' pose');
+    }
+   }
+   signatures.add(JSON.stringify(frames));
+  }
+  assert.equal(signatures.size,8,'no shared generic tandem clip');
+ }
