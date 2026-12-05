@@ -194,7 +194,7 @@ function importCareer(x){
 // never be replayed and a previous week's result cannot advance the current one.
 function recoverNight(saved){
  if(!S)return null;
- const now=abs(),card=S.card.filter(c=>c.eventAbs===now&&!resultRecorded(c)),ids=card.map(c=>c.id);
+ const now=abs(),card=[...S.card.filter(c=>c.eventAbs===now),...(root.OfficeTagBookings?.pending(S)||[])].filter(c=>!resultRecorded(c)).sort((a,b)=>D.SLOTS[a.slot].rank-D.SLOTS[b.slot].rank),ids=card.map(c=>c.id);
  const pending=S.after?.autonomous;
  const resume=S.after?.resumeScene,scene=resume?.period===now&&['angle','follow','mic','done'].includes(resume.state?.stage)&&S.history.some(h=>h.cid===resume.state.cid&&(h.season-1)*16+h.week===now)?resume.state:null;
  const resultsFor=(queue,previous=[])=>queue.map(cid=>{
@@ -219,6 +219,12 @@ function recoverNight(saved){
  }
  if(!valid)return null;
  const current=saved.queue[saved.i];
+ // Tags keep the queue index on the current bout through its paid result and
+ // aftermath. Its stage/engine is atomically saved in the career itself.
+ if(saved.stage==='tag'&&saved.queue.slice(0,saved.i).every(id=>resultRecorded({id}))){
+  const fixture=S.tagBookings?.fixtures.find(c=>c.id===current&&c.week===now);
+  if(fixture&&(ids.includes(current)||fixture.status==='complete'&&resultRecorded({id:current})))return {...saved,results:resultsFor(saved.queue.slice(0,saved.i),saved.results||[])};
+ }
  const completed=saved.stage==='result'||saved.stage==='after';
  if(completed&&saved.i>0&&resultRecorded({id:saved.queue[saved.i-1]})&&
   (saved.stage==='result'?typeof saved.resultHTML==='string':saved.after?.cid===saved.queue[saved.i-1]&&['angle','follow','mic','done'].includes(saved.after.stage)))return {...saved,results:resultsFor(saved.queue.slice(0,saved.i),saved.results||[])};
