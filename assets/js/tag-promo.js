@@ -75,7 +75,7 @@
   const targetId=after?.mic?.target||(after?.story?.kind==='challenge'?latest?.b:null);
   if(targetId){
    const target=s.tagTeams?.teams?.find(t=>t.id===targetId)?.name|| (targetId===latest.b?latest.bName:null);
-   if(target)return {topic:'challenge',match:latest.id,target,challenger:after?.mic?.talker||after?.talker,question:(after?.mic?.talker||after?.talker?short(after.mic?.talker||after.talker):'Your team')+' called out '+target+' after the last match. Are you both behind that challenge?'};
+   if(target)return {topic:'challenge',match:latest.id,target,challenger:after?.mic?.talker||after?.talker,question:(after?.mic?.talker||after?.talker?short(after.mic?.talker||after.talker):'Your team')+' called out '+target+' after the last match. '+(after?.mic?.partnerReaction?.stance==='disagree'?'Your partner publicly disagreed. Where do you stand now?':after?.mic?.partnerReaction?.stance==='guarded'?'Your partner sounded cautious. Are you both behind that challenge?':'Are you both behind that challenge?')};
   }
   const saver=c.aMembers.filter(id=>Number(latest?.condition?.[id]?.saves)>0).sort((a,b)=>latest.condition[b].saves-latest.condition[a].saves)[0];
   if(saver)return {topic:'save',match:latest.id,saver,question:short(saver)+' broke up a count in your last match. How important was that moment to your partnership?'};
@@ -170,8 +170,8 @@
   const poor=friction||who.mic<speaker.mic-15;
   if(poor&&!friction&&hash(st.seed+'|quiet|'+side+'|'+st.round)<.65)return;
   const [,back,over]=TOPICS[topic],voice=who.voice||voiceFor(person(who.id)||who);
-  const own=!friction&&ownTeamLine(st,who,topic,stage,side);
   const teamLine=partnershipReply(mode,topic,friction);
+  const own=!friction&&!teamLine&&ownTeamLine(st,who,topic,stage,side);
   const text=teamLine?voiceDelivery(who,'partnership-'+topic,friction,teamLine,st.seed+'|'+side+'|'+st.round):own?.line||voiceDelivery(who,topic,friction,friction?over:back,st.seed+'|'+side+'|'+st.round),key=side+':'+topic+':'+(friction?'over':'back');
   if(st.team.used.includes(key)||PROMISE.test(text))return;
   st.team.used.push(key);
@@ -222,7 +222,7 @@
  function followOptions(st){
   const f=st.team.question.follow,mate=st.team.wp.short;
   return [{id:'follow-ack',label:f.stance==='disagree'?'Acknowledge the disagreement':f.stance==='guarded'?'Acknowledge the hesitation':'Back '+mate,line:f.stance==='disagree'?'I hear that. We have something to work on together.':f.stance==='guarded'?'Fair enough. We can work on that together.':'That is why I wanted both of us here.'},
-   {id:'follow-clarify',label:'Clarify your own position',line:f.stance==='disagree'?'We do not see every part of it the same way. We still have a match to work.':'We agree on the important part. There are details we can keep between us.'},
+   {id:'follow-clarify',label:'Clarify your own position',line:f.stance==='disagree'?'We do not see every part of it the same way. We still have a match to work.':f.stance==='guarded'?'I understand the hesitation. We can settle the details before we go out.':'We agree on the important part. There are details we can keep between us.'},
    {id:'follow-close',label:'Move on to tonight',line:'We have said enough about that for now. There is a match in front of us.'}];
  }
  function releaseOpening(st,q){if(q.opening){st.log.push(...q.opening);delete q.opening;}}
@@ -258,7 +258,7 @@
    firstTag:['Watch for that open hand on the top rope. They told us that is their signal.','They kept their tag signal to themselves in the interview. Watch the apron.']
   };
   const baseHook=q?.answered?(hooks[q.topic]||hooks.firstTag)[q.answered==='answer-direct'?0:1]:r.hook;
-  const hook=q?.follow?.stance==='disagree'?baseHook+' The partners did not see it the same way.':baseHook;
+  const hook=q?.follow?.stance==='disagree'?baseHook+' The partners did not see it the same way.':q?.follow?.stance==='guarded'?baseHook+' The second partner was cautious about it.':baseHook;
   return {...r,hook,team:{speaker:st.team.speaker.id,partner:st.team.wp?.id||null,theirSpeaker:st.team.theirSpeaker.id,
    theirPartner:st.team.fp?.id||null,...(q?.answered?{interview:{topic:q.topic,answer:q.answered,match:q.match||null,...(q.follow?{follow:{...q.follow}}:{})}}:{}),interjections:st.team.interjections.map(x=>({...x})),swing:st.team.swing}};
  }
