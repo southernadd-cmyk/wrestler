@@ -381,3 +381,26 @@ for(const [wid,lead] of [['rex','w'],['lyra','f']]){
   }
  }
 }
+
+// A cradle finish can leave whole phases without a themed move. The phase
+// still needs a choice of legal calls, including either performer's suggestions.
+for(const structure of ['classic_american','kings_road','dominant_ace']){
+ const worker=D.findWrestler('juno'),opponent=D.findWrestler('rex');
+ const c={...contract('cradle-options-'+structure),wid:worker.id,rid:opponent.id};
+ const st=Room.begin(c,worker,opponent,p,{structure:{id:structure,lead:'w'},structurePlanning:true,finishLedPlanning:true});
+ Room.act(st,'plan_safe');
+ Room.act(st,Room.options(st).find(o=>o.route==='small_package').id);
+ for(const row of Room.boardView(st)){
+  const actions=new Set(),owners=new Set(),objective=st.structure.objectives.find(o=>o.id===row.slot);
+  for(const card of row.cards.filter(x=>!x.id.endsWith('_open'))){
+   Room.act(st,card.id);
+   const {action,owner}=st.structureBoard[row.slot];
+   assert.ok(Sheets.DIRECTOR.compatibleCall(objective,action,owner));
+   assert.ok(Room.legal(action,owner==='w'?worker:opponent,owner==='w'?opponent:worker));
+   assert.ok(!Room.banned(st,action)&&!E.GRAPH.A[action].risk);
+   actions.add(action);owners.add(owner);
+  }
+  assert.ok(actions.size>=4,structure+' / '+row.slot+' needs four distinct moves');
+  if(structure==='kings_road'&&row.slot==='earned_escalation')assert.equal(owners.size,2);
+ }
+}
