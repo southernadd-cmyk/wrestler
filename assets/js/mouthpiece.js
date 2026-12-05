@@ -29,7 +29,7 @@
   const s=G.S,seen=!!(c&&s?.history?.some(h=>h.cid===c.id));
   const out=originalApply.apply(this,arguments);
   try{
-   const m=fin?.promo?.mouth,w=G.W(c?.wid),x=G.W(m?.id);
+   const m=fin?.promo?.mouth,w=G.W(fin?.promo?.team?.speaker||c?.wid),x=G.W(m?.id);
    const st=s.mouthpiece??={done:{}};
    if(m&&w&&x&&!seen&&!st.done[c.id]){
     st.done[c.id]=1;

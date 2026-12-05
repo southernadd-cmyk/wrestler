@@ -222,20 +222,20 @@
    if(banks===undefined){
     $('view').innerHTML='<div class="screen s-full"><section class="win"><h2 class="tbar">Before the match · '+esc(c.aName)+' v '+esc(c.bName)+'</h2><p role="status">Preparing the microphone…</p></section></div>';
     const pending=$('view').firstElementChild;
-    Promise.resolve(root.OfficePromoBanks?.load(TP.bankIds(c))||[]).catch(()=>[]).then(b=>{if(pending.isConnected&&G.S.tagBookings?.fixtures.find(x=>x.id===id)===c)renderPromo(id,b||[],selection);});return;
+    Promise.resolve(root.OfficePromoBanks?.load(TP.bankIds(c,selection))||[]).catch(()=>[]).then(b=>{if(pending.isConnected&&G.S.tagBookings?.fixtures.find(x=>x.id===id)===c)renderPromo(id,b||[],selection);});return;
    }
    const [format,answerer]=selection.split(':');
    st=TP.begin(G.S,id,{banks,format,answerer});B.promoState(G.S,id,st);
   }
   const v=TP.view(st),done=st.stage==='done',format=st.team.format||'faceoff';
-  const title=({faceoff:'Face-off',interview:'Team interview',solo:'Solo promo',ambush:'Backstage ambush',signing:'Contract signing',vignette:'Pre-taped vignette'})[format];
+  const title=({faceoff:'Face-off',interview:'Team interview',grilling:'Interview grilling',callout:'In-ring call-out',address:'Address the crowd',mouthpiece:'Mouthpiece address',solo:'Solo promo',ambush:'Backstage ambush',signing:'Contract signing',vignette:'Pre-taped vignette'})[format];
   const line=e=>'<li class="tt-line tt-'+esc(e.side||'')+'"><b>'+esc(e.speaker||'')+'</b> '+esc(e.line)+'</li>';
   $('view').innerHTML='<div class="screen s-full"><section class="win"><h2 class="tbar">'+esc(title)+' · '+esc(c.aName)+' v '+esc(c.bName)+'</h2>'+
-   '<p class="tt-read">'+esc(st.team.speaker.name)+' represents '+esc(c.aName)+'.</p>'+
+   '<p class="tt-read">'+esc(st.speaker?.name||st.team.speaker.name)+' represents '+esc(c.aName)+'.</p>'+
    [...(v.record||[]),v.unresolved,...(v.read||[]),v.cue,v.help].filter(Boolean).map(t=>'<p class="tt-read">'+esc(t)+'</p>').join('')+
    '<p><b>'+esc(v.name||'')+'</b> · '+esc(v.meterLabel||'The room')+': '+esc(v.meterWord||'')+'</p><ol class="tt-transcript">'+v.log.map(line).join('')+'</ol>'+
    (done?'<p class="tt-read">'+esc(v.result?.reaction||'')+'</p><button class="btn go" id="tt-promo-done">To the ring</button>'
-    :'<div class="tt-choices">'+v.options.map(o=>'<button class="btn choice" data-tt-say="'+esc(o.id)+'"><b>'+esc(o.label)+'</b>'+(o.hint?'<span>'+esc(o.hint)+'</span>':'')+'</button>').join('')+'</div><button class="btn" id="tt-promo-skip">Skip the promo</button>')+
+    :'<div class="tt-choices">'+v.options.map(o=>'<button class="btn choice" data-tt-say="'+esc(o.id)+'"><b>'+esc(o.label)+'</b>'+(o.hint?'<span>'+esc(o.hint)+'</span>':'')+(o.tags?.length?'<small>'+esc(o.tags.join(' · '))+'</small>':'')+'</button>').join('')+'</div><button class="btn" id="tt-promo-skip">Skip the promo</button>')+
    '</section></div>';
   for(const b of document.querySelectorAll('[data-tt-say]'))b.onclick=()=>{TP.choose(st,b.dataset.ttSay);B.promoState(G.S,id,st);renderPromo(id);};
   if($('tt-promo-done'))$('tt-promo-done').onclick=()=>{B.promoDone(G.S,id,TP.result(st));mount(id);};
@@ -481,6 +481,7 @@
   const side=(ids,name)=>'<div class="side"><div class="row" style="gap:6px;flex-wrap:nowrap">'+ids.map(id=>{const w=C.worker(s,id);return w?face('wrestler',w.id,w.name,'portrait'):'';}).join('')+'</div><b>'+esc(name)+'</b><span class="dim">'+names(s,ids)+'</span></div>';
   return '<div class="row" style="flex-wrap:nowrap;gap:12px">'+face('booker',p.id,p.voice,'portrait')+'<div><div style="font:30px/.9 var(--jersey);color:var(--blood)">'+esc(p.name)+'</div><div class="dim">'+esc(p.desc)+', '+esc(p.venue)+'. Booker '+esc(p.voice)+'. Tag team offer.</div></div></div>'+
    '<div class="well matchup" style="margin-top:10px">'+side(o.aMembers,o.aName)+'<div class="vs">v</div>'+side(o.bMembers,o.bName)+'</div>'+
+   (o.afterMatch?'<p class="tt-read">'+esc(p.voice)+' has found a date after '+esc(o.aName)+' asked for the rematch on the microphone.</p>':'')+
    (o.title&&b?'<div class="title-line"><span class="belt-badge"><img class="belt-img" src="'+esc(b.img)+'" alt="" loading="lazy"><span>'+esc(b.name)+'</span></span><small>'+(o.tag==='Title defence'?'Your team defends the belts.':'A shot at the champions.')+' The promoter has already decided the result.</small></div>':'')+
    '<dl class="kv"><dt>Show</dt><dd>'+period(o.eventAbs)+'</dd><dt>Slot</dt><dd>'+esc(D.SLOTS[o.slot]?.name||o.slot)+', '+o.minutes+' minutes</dd><dt>Finish</dt><dd>'+esc(D.FINISHES[o.finish]?.name||o.finish)+'</dd><dt>Reply by</dt><dd>'+(o.expiresAbs<=now?'This week':period(o.expiresAbs))+'</dd></dl>'+
    (bookable?'<div class="row" style="margin-top:8px"><button class="btn" data-talkopen="'+esc(o.id)+'" '+((!o.talk||o.talk.step==='start')&&s.focus<1?'disabled':'')+'>'+(o.talk?.step==='done'?'Review the discussion':o.talk&&o.talk.step!=='start'?'Resume the discussion':'Speak with '+esc(p.voice))+'</button><span class="dim" style="font-size:13px">'+(o.talk?.step==='done'?esc(o.talk.detail||''):'Negotiate the team fee, a protected finish or a better slot. Uses one meeting.')+'</span></div>':'')+

@@ -153,3 +153,39 @@ const bondOf=(r,a,b)=>r.OfficeBonds.score(a,b);
  assert.ok(walks>=1&&turns>=1,'blame can bring a walk-out ('+walks+') and a betrayal ('+turns+') in '+blames+' blames');
  console.log('PASS blame with big egos: '+walks+' walk-outs and '+turns+' betrayals in '+blames+' blames');
 }
+
+// Only a recorded refusal from this team opens the confrontation. Replaying
+// the response after a reload must not award a second relationship change.
+{
+ const b=booked(43,{finish:'win_clean'}),{G,TA,c}=b,r=play(b);
+ const [from,to]=c.aMembers,st=TA.begin(G.S,c.id);
+ const offered=()=>TA.options(G.S,st).some(o=>o.id==='confront');
+ assert.equal(offered(),false);
+ r.events.push({id:'tag_refused',side:'f',from:c.bMembers[0],to:c.bMembers[1]});
+ assert.equal(offered(),false);
+ r.events.push({id:'tag_refused',side:'w',from,to});
+ assert.equal(offered(),true);assert.ok(TA.choose(G.S,c.id,'confront'));
+ const saved=json(G.S);
+ for(const response of ['hear','back','backstage']){
+  G.S=json(saved);assert.equal(TA.view(G.S,c.id).stage,'refusal');
+  assert.ok(TA.choose(G.S,c.id,response));assert.equal(TA.choose(G.S,c.id,response),false);
+  const after=G.S.history.find(h=>h.cid===c.id).after;
+  assert.equal(after.response,response);assert.deepEqual(json(after.refusal),{from,to});
+  assert.match(after.story.text,/refused tag/);
+ }
+}
+
+// Either member can speak. Only the chosen member takes the microphone, and
+// replaying their demand cannot create another offer or another public story.
+{
+ const b=booked(43,{finish:'win_clean'}),{G,TA,c}=b;play(b);
+ const st=TA.begin(G.S,c.id);assert.equal(st.stage,'choose');
+ const initial=json(G.S);
+ for(const id of c.aMembers){
+  G.S=json(initial);assert.ok(TA.choose(G.S,c.id,'talk:'+id));
+  assert.equal(TA.view(G.S,c.id).stage,'mic');assert.ok(TA.choose(G.S,c.id,'micRematch'));
+  const after=G.S.history.find(h=>h.cid===c.id).after;
+  assert.equal(after.story.kind,'challenge');assert.equal(after.talker,id);
+  assert.equal(TA.choose(G.S,c.id,'micRematch'),false);
+ }
+}
