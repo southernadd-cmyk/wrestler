@@ -73,6 +73,13 @@
   const finishField=byName.get('finisher');
   if(finishField){
    finishField.classList.add('tag-finish-choice');
+   const table=make('table','grid finish-table','<thead><tr><th scope="col">'+(P.winning?'Scores the fall':'Takes the fall')+'</th><th scope="col">Needs in the ring</th></tr></thead><tbody></tbody>');
+   for(const label of [...finishField.querySelectorAll('label.tt-choice')]){
+    const input=label.querySelector('input'),row=table.tBodies[0].insertRow(),cell=row.insertCell(),requirement=row.insertCell();
+    cell.append(label);row.classList.toggle('chosen',input.checked);
+    requirement.textContent=input.value?'Legal wrestler at the finish':'Either partner may be legal';
+   }
+   finishField.append(table);
    const heading=make('div','rorder-heading','<b>1 How does it end?</b><span>'+esc(result)+' either way</span>');
    panels[2].insertBefore(heading,finishField);
   }
@@ -90,12 +97,11 @@
   oldActions.remove();form.append(...panels,actions);room.append(matchup,context,form);desk.append(sheet,room);body.append(rail,desk);win.append(body);
   let step=against.length?4:0;
   const tabs=stages.map((stage,i)=>{const b=button((i+1)+' '+stage.name,'');b.setAttribute('aria-controls',panels[i].id);b.onclick=()=>show(i);rail.append(b);return b;});
-  const rows=[['game','Approach'],['leash','Leash'],['starter','Starts'],['tags','Tag rhythm'],['finisher',P.winning?'Winning fall':'Takes the fall'],['talk','Team talk'],['entranceIdea','Entrance'],['speaker','Microphone'],['corner','In the corner'],['turn','After the bell']];
+  const rows=[['game','Approach'],['leash','Leash'],['starter','Starts'],['tags','Tag rhythm'],['talk','Team talk'],['entranceIdea','Entrance'],['speaker','Microphone'],['corner','In the corner'],['turn','After the bell']];
   function summary(){
    const entries=rows.filter(([key])=>byName.has(key)).map(([key,label])=>{
     const selected=byName.get(key).querySelector('input:checked');
-    const option=byName.get(key).querySelector('select')?.selectedOptions?.[0];
-    return '<div><dt>'+esc(label)+'</dt><dd>'+esc(option?.textContent||selected?.closest('label')?.querySelector('b')?.textContent||'No preference')+'</dd></div>';
+    return '<div><dt>'+esc(label)+'</dt><dd>'+esc(selected?.closest('label')?.querySelector('b')?.textContent||'No preference')+'</dd></div>';
    }).join('');
    const chosen=E.CALL_WINDOWS.map((x,i)=>({phase:x,option:P.calledOptions.find(o=>o.key===form.elements['spot'+i].value)}));
    const named=chosen.filter(x=>x.option).length;
@@ -107,6 +113,7 @@
    sheet.querySelector('.sheet-body').innerHTML='<small>Booked by '+esc(D.PROMOS.find(p=>p.id===c.pid)?.name||'Promoter')+' (locked)</small><h3>'+esc(result)+'</h3><p>'+esc(D.SLOTS[c.slot]?.name||c.slot)+' · '+esc(c.minutes)+' minutes · '+period(c.week)+'</p><b>Called spots · '+named+' of 3 named</b>'+timing+running+'<p class="desk-finish"><b>Fall:</b> '+esc(finish)+'</p>'+details;
    review.innerHTML='<h4>Agreed instructions (draft)</h4>'+running+'<p><b>Fall:</b> '+esc(finish)+'</p>'+details+'<button type="button" class="btn" data-tag-revise>Revise finish &amp; spots</button>';
    review.querySelector('[data-tag-revise]').onclick=()=>show(2);
+   for(const row of finishField.querySelectorAll('tbody tr'))row.classList.toggle('chosen',!!row.querySelector('input:checked'));
    board.querySelector('[data-tag-finish-lead]').textContent=finishField?.querySelector('input:checked')?.value?finish:'Either';
   }
   function show(i,focus=true){
@@ -160,7 +167,8 @@
    const n=o?.actor?graph.A[o.move]:null,team=o&&!o.actor;
    const risk=n?.risk?'High risk':team?'Referee warning':'';
    const detail=n?[n.part?'Target: '+n.part:null,n.focus?'Focused damage +'+n.focus:null].filter(Boolean).join(' · '):team?'Legal tag · both partners fit enough':'';
-   const stamina=n?'−'+graph.costOf(o.move):team?'−2 each':'';
+   const cost=n?graph.costOf(o.move):null;
+   const stamina=n?(cost>0?'−'+cost:cost<0?'+'+Math.abs(cost):'0'):team?'−2 each':'';
    const crowd=n?(n.crowd<0?'Negative':!n.crowd?'Neutral':n.crowd>=4?'High':n.crowd>=2?'Medium':'Low'):team?'Medium':'';
    const active=(o?.key||'')===(selectedSpot(i)?.key||'');
    return '<button type="button" class="spot-choice-row'+(active?' selected':'')+(!o?' open-choice':'')+'" data-tag-spot="'+i+'" data-value="'+esc(o?.key||'')+'" aria-pressed="'+active+'"><span class="spot-choice-name">'+esc(moveName(o))+'</span>'+(o?'<span class="spot-choice-detail">'+esc(detail||'Standard offence')+'</span><span class="spot-choice-stamina"><small>Stamina </small>'+esc(stamina)+'</span><span class="spot-choice-crowd"><small>Crowd </small>'+esc(crowd)+'</span><span class="spot-choice-meta">'+esc(risk)+'</span>':'')+'</button>';
