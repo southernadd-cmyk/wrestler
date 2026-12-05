@@ -34,6 +34,75 @@
   normal:['Normal','Tag when tired or after a fair stint.'],long:['Long stints','Leave one partner in longer to build sympathy. Tiring.']};
  const TALK_TEXT={none:['Say nothing','Let them work their own match.'],calm:['Keep them calm','Steadier, less likely to lose their heads.'],
   fire:['Fire them up','More aggression, and a referee who may lose patience.']};
+
+ // Use the singles planning desk's visual grammar: a stage rail, a persistent
+ // match sheet and a decision pane. Tag decisions stay on the tag plan contract.
+ function arrangePlan(c,P,against){
+  const form=$('tt-plan'),win=form.closest('.win'),screen=win.parentElement;
+  screen.classList.add('tag-planning-desk');
+  const make=(tag,cls,html='')=>{const el=document.createElement(tag);el.className=cls;el.innerHTML=html;return el;};
+  const fields=Array.from(form.querySelectorAll('fieldset'));
+  const byName=new Map(fields.map(el=>[el.querySelector('input')?.name,el]));
+  const oldActions=form.lastElementChild,objections=form.querySelector('.tt-objections');
+  const stages=[
+   {name:'Approach',heading:'How should they work?',help:'Choose the performance approach and how closely they follow your calls.',keys:['game','leash']},
+   {name:'Teamwork',heading:'How do they work together?',help:'Choose the legal starter and how often the partners change over.',keys:['starter','tags']},
+   {name:'Finish',heading:'How does it end?',help:'The booked result is locked. Decide which partner should be involved in the fall.',keys:['finisher']},
+   {name:'Backstage',heading:'Before and after the bell',help:'Agree the entrance, microphone, ringside support and what happens after the match.',keys:['talk','entranceIdea','speaker','corner','turn']},
+   {name:'Sign',heading:'Review the match',help:'Check the team instructions before signing the layout.',keys:[]}
+  ];
+  const body=make('div','wbody tag-plan-body'),rail=make('nav','desk-rail');rail.setAttribute('aria-label','Planning stage');
+  const desk=make('div','match-desk'),sheet=make('aside','paper match-desk-sheet','<h3 class="desk-title">Match sheet</h3><details class="sheet-mobile"><summary>Match sheet · booked result locked</summary></details><div class="sheet-body"></div>');
+  const room=make('section','match-desk-room','<h3 class="desk-title">Team meeting</h3>');
+  const name=id=>C.worker(G.S,id)?.name||G.W(id)?.name||id;
+  const side=(ids,title)=>'<section><b>'+esc(title)+'</b>'+ids.map(id=>{
+   const w=C.worker(G.S,id)||G.W(id);
+   return '<div class="tag-plan-person">'+(root.OfficePortraits?.avatar({key:'wrestler:'+id,type:'wrestler',name:name(id)},null,'portrait')||'')+'<div><b>'+esc(name(id))+'</b>'+(w?'<small>Mic '+esc(w.mic??'–')+' · Psy '+esc(w.psych??'–')+' · Safe '+esc(w.safe??'–')+' · Ego '+esc(w.ego??'–')+'</small>':'')+'</div></div>';
+  }).join('')+'</section>';
+  const result=D.FINISHES[c.finish]?.name||c.finish;
+  const matchup=make('div','tag-plan-matchup',side(c.aMembers,c.aName)+'<div class="tag-plan-result"><b>'+esc(result)+'</b><small>Booked result · locked</small></div>'+side(c.bMembers,c.bName));
+  const context=make('div','tag-plan-context');
+  for(const p of Array.from(win.children).filter(el=>el.tagName==='P'))context.append(p);
+  const panels=stages.map((stage,i)=>{
+   const panel=make('section','tag-plan-stage decide2','<h3 class="section-h" tabindex="-1">'+esc(stage.heading)+'</h3><p class="lede">'+esc(stage.help)+'</p>');
+   panel.id='tag-plan-stage-'+i;
+   for(const key of stage.keys){const field=byName.get(key);if(field)panel.append(field);}
+   return panel;
+  });
+  // No control is disabled when moving between stages: native FormData must
+  // continue to contain every choice, including those on hidden stages.
+  const review=make('div','tag-plan-review');panels[4].append(review);
+  if(objections)panels[4].append(objections);
+  const actions=make('div','tag-plan-actions');
+  const button=(label,cls)=>{const b=make('button',cls);b.type='button';b.textContent=label;return b;};
+  const previous=button('Previous','btn'),next=button('Next','btn go');
+  const submit=oldActions.querySelector('[type=submit]'),back=oldActions.querySelector('[data-go]');
+  submit.textContent='Sign this layout';
+  actions.append(back,previous,next,submit);
+  oldActions.remove();form.append(...panels,actions);room.append(matchup,context,form);desk.append(sheet,room);body.append(rail,desk);win.append(body);
+  let step=against.length?4:0;
+  const tabs=stages.map((stage,i)=>{const b=button((i+1)+' '+stage.name,'');b.setAttribute('aria-controls',panels[i].id);b.onclick=()=>show(i);rail.append(b);return b;});
+  const rows=[['game','Approach'],['leash','Leash'],['starter','Starts'],['tags','Tag rhythm'],['finisher',P.winning?'Winning fall':'Takes the fall'],['talk','Team talk'],['entranceIdea','Entrance'],['speaker','Microphone'],['corner','In the corner'],['turn','After the bell']];
+  function summary(){
+   const entries=rows.filter(([key])=>byName.has(key)).map(([key,label])=>{
+    const selected=byName.get(key).querySelector('input:checked');
+    return '<div><dt>'+esc(label)+'</dt><dd>'+esc(selected?.closest('label')?.querySelector('b')?.textContent||'No preference')+'</dd></div>';
+   }).join('');
+   const details='<dl class="tag-plan-summary">'+entries+'</dl>';
+   sheet.querySelector('.sheet-body').innerHTML='<small>Booked by '+esc(D.PROMOS.find(p=>p.id===c.pid)?.name||'Promoter')+' (locked)</small><h3>'+esc(result)+'</h3><p>'+esc(D.SLOTS[c.slot]?.name||c.slot)+' · '+esc(c.minutes)+' minutes · '+period(c.week)+'</p>'+details;
+   review.innerHTML='<h4>Agreed instructions (draft)</h4>'+details;
+  }
+  function show(i,focus=true){
+   step=i;panels.forEach((p,n)=>{p.hidden=n!==step;tabs[n].className=n===step?'active':n<step?'complete':'';if(n===step)tabs[n].setAttribute('aria-current','step');else tabs[n].removeAttribute('aria-current');});
+   previous.hidden=step===0;next.hidden=step===4;submit.hidden=step!==4||!!objections;
+   next.textContent=step===3?'Review the match':'Next: '+(stages[step+1]?.name||'');
+   summary();
+   if(focus)panels[step].querySelector('h3').focus();
+  }
+  previous.onclick=()=>show(step-1);next.onclick=()=>show(step+1);
+  form.addEventListener('change',summary);show(step,false);
+  return ()=>step===4;
+ }
  function renderPlan(id,draft=null,against=[]){
   const P=B.planFor(G.S,id);if(!P){$('view').innerHTML='<div class="screen s-full"><section class="win"><h2>Tag booking unavailable</h2><button class="btn" data-go="tagteams">Back to tag teams</button></section></div>';return;}
   const c=P.fixture,d=draft||{game:P.base.game,leash:P.base.leash,talk:'none',starter:c.aMembers[0],tags:'normal',finisher:null};
@@ -62,9 +131,10 @@
    (against.length?'<div class="tt-objections" role="alert"><h3>Objections</h3><ul>'+against.map(x=>'<li>'+esc(x.reason)+'</li>').join('')+'</ul><p class="dim">Insisting costs each of them 4 morale, and they work the match resentful.'+(against.some(x=>x.firm)?' A refused turn cannot be insisted on: insisting drops it.':'')+'</p>'+
     '<button type="button" class="btn" data-tt-plan="insist">Insist</button> <button type="button" class="btn" data-tt-plan="change">Change the plan</button></div>':'')+
    '<div class="row" style="margin-top:10px"><button type="submit" class="btn go">Agree the plan</button> <button type="button" class="btn" data-go="tagteams">Back</button></div></form></section></div>';
+  const canSign=arrangePlan(c,P,against);
   const read=()=>{const f=new FormData($('tt-plan'));return {game:f.get('game'),leash:f.get('leash'),talk:f.get('talk'),starter:f.get('starter'),tags:f.get('tags'),finisher:f.get('finisher')||null,corner:f.get('corner')||null,speaker:f.get('speaker')||null,turn:f.get('turn')||null,entranceIdea:f.get('entranceIdea')==='yes'};};
   const agree=insist=>{const r=B.plan(G.S,id,read(),{insist});if(r.error){toast(r.error);return;}if(r.objections)return renderPlan(id,r.plan,r.objections);mount(id);};
-  $('tt-plan').onsubmit=e=>{e.preventDefault();agree(false);};
+  $('tt-plan').onsubmit=e=>{e.preventDefault();if(canSign()&&!against.length)agree(false);};
   for(const b of document.querySelectorAll('[data-tt-plan]'))b.onclick=()=>b.dataset.ttPlan==='insist'?agree(true):renderPlan(id,read(),[]);
  }
  // The team promo: the singles duel between the spokespeople, all four in the ring.

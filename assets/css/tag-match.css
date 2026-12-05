@@ -8,3 +8,70 @@
 .tt-after .tt-transcript,#tag-result .tt-transcript{list-style:none;padding:0;margin:6px 0}.tt-after .tt-transcript li,#tag-result .tt-transcript li{padding:4px 0;line-height:1.3}.tt-choices .choice small{display:block;font-weight:normal;opacity:.85;margin-top:2px}
 .tt-after{padding-bottom:12px}.tt-after>:not(.tbar){margin-left:12px;margin-right:12px}
 .tag-beta:not(:empty){position:fixed;inset:0;z-index:41;display:block;background:var(--desk);overflow:hidden;height:100dvh;overscroll-behavior:none}.tag-beta[hidden]{display:none}.tag-beta-frame{display:block;width:100%;height:100%;border:0;background:var(--desk)}
+
+/* Tag team planning: match the singles backstage desk without changing the
+   television, Switch Edition or the tag engine's plan schema. */
+.tag-planning-desk .tag-plan-body{display:flex;flex-direction:column;gap:6px;padding:6px;min-width:0;min-height:0;overflow:auto}
+.tag-planning-desk .desk-rail{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:3px}
+.tag-planning-desk .desk-rail button{min-width:0;padding:5px 6px;border:1px solid var(--ink);font:inherit;text-align:left;background:var(--deep);color:var(--dim);cursor:pointer}
+.tag-planning-desk .desk-rail button.active{background:var(--gold);color:var(--ink);font-weight:bold}
+.tag-planning-desk .desk-rail button.complete{color:var(--white)}
+.tag-planning-desk .desk-rail button:focus-visible{outline:2px solid var(--cyan);outline-offset:-2px}
+.tag-planning-desk .match-desk{display:grid;grid-template-columns:minmax(220px,30%) minmax(0,1fr);gap:6px;flex:1;align-items:stretch}
+.tag-planning-desk .match-desk-sheet,.tag-planning-desk .match-desk-room{min-width:0;border:2px solid var(--ink)}
+.tag-planning-desk .match-desk-room{display:flex;flex-direction:column;background:var(--stone)}
+.tag-planning-desk .desk-title{margin:0;background:var(--blood);color:white;padding:4px 8px;font:22px/1.2 var(--jersey);border-bottom:2px solid var(--ink)}
+.tag-planning-desk .sheet-body{padding:8px;line-height:1.25;overflow-wrap:anywhere}
+.tag-planning-desk .sheet-body h3{font:25px/1.1 var(--jersey);margin:3px 0}
+.tag-planning-desk .sheet-body p{margin:4px 0 7px}
+.tag-planning-desk .sheet-mobile{display:none}
+.tag-plan-summary{margin:6px 0}
+.tag-plan-summary>div{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);gap:8px;padding:5px 3px;border-top:1px solid var(--stone-lo);line-height:1.25;overflow-wrap:anywhere}
+.tag-plan-summary dt{color:var(--ink-2);font-size:.88em}
+.tag-plan-summary dd{margin:0;font-weight:bold}
+.tag-plan-matchup{display:grid;grid-template-columns:minmax(0,1fr) minmax(80px,.6fr) minmax(0,1fr);gap:6px;background:var(--well);color:var(--white);border-bottom:2px solid var(--ink);padding:6px 8px}
+.tag-plan-matchup section{min-width:0}
+.tag-plan-matchup section>b{color:var(--gold);display:block;margin-bottom:4px}
+.tag-plan-person{display:flex;align-items:center;gap:6px;margin:4px 0;min-width:0}
+.tag-plan-person .portrait{flex:none;width:36px;height:45px}
+.tag-plan-person>div{min-width:0;overflow-wrap:anywhere}
+.tag-plan-person small,.tag-plan-result small{display:block;color:var(--dim);font-size:.8em;line-height:1.2}
+.tag-plan-result{align-self:center;text-align:center;color:var(--gold)}
+.tag-plan-context{padding:4px 8px;border-bottom:1px solid var(--stone-lo)}
+.tag-plan-context .tt-read{margin:3px 0;font-size:.85em;line-height:1.3}
+.tag-planning-desk .tt-plan{display:flex;flex-direction:column;flex:1;min-width:0}
+.tag-planning-desk .tag-plan-stage{display:block;border:0;padding:6px 8px;min-width:0;flex:1;overflow:visible}
+.tag-planning-desk [hidden]{display:none!important}
+.tag-planning-desk .tag-plan-stage .lede{margin:3px 0 8px;line-height:1.3}
+.tag-planning-desk fieldset{margin:6px 0 12px;padding:0;border:1px solid var(--ink);min-width:0;background:var(--well);color:var(--white)}
+.tag-planning-desk legend{padding:2px 6px;background:var(--stone);color:var(--ink);font-weight:bold}
+.tag-planning-desk .tt-choice{display:grid;grid-template-columns:20px minmax(0,1fr);gap:2px 6px;align-items:center;padding:6px 8px;margin:0;min-width:0;border-bottom:1px solid var(--well-line);cursor:pointer;line-height:1.2}
+.tag-planning-desk .tt-choice:last-child{border-bottom:0}
+.tag-planning-desk .tt-choice input{grid-column:1;grid-row:1;align-self:start;margin:3px 0;accent-color:var(--gold)}
+.tag-planning-desk .tt-choice b{grid-column:2;font-weight:500}
+.tag-planning-desk .tt-choice span{grid-column:2;font-size:.85em;color:var(--dim);overflow-wrap:anywhere}
+.tag-planning-desk .tt-choice span:empty{display:none}
+.tag-planning-desk .tt-choice:has(input:checked){background:var(--gold);color:var(--ink)}
+.tag-planning-desk .tt-choice:has(input:checked) span{color:var(--ink)}
+.tag-planning-desk .tt-choice:focus-within{outline:2px solid var(--cyan);outline-offset:-2px}
+.tag-planning-desk .tt-choice:has(input:disabled){cursor:not-allowed;opacity:.65}
+.tag-planning-desk fieldset .tt-read{padding:4px 8px;margin:0;border-top:1px solid var(--well-line)}
+.tag-plan-review{padding:8px;background:var(--paper);border:1px solid var(--ink)}
+.tag-plan-review h4{margin:0 0 5px}
+.tag-planning-desk .tt-objections{border:2px solid var(--blood);padding:8px;margin:8px 0;background:var(--paper)}
+.tag-planning-desk .tt-objections h3{margin:0}
+.tag-plan-actions{display:flex;flex-wrap:wrap;gap:5px;padding:7px 8px;border-top:1px solid var(--ink);background:var(--stone);margin-top:auto}
+.tag-plan-actions .go{margin-left:auto}
+@media(max-width:760px){
+ .tag-planning-desk .match-desk{grid-template-columns:minmax(0,1fr)}
+ .tag-planning-desk .desk-rail button{font-size:12px;padding:5px 2px;overflow-wrap:anywhere}
+ .tag-planning-desk .sheet-mobile{display:block;padding:6px 8px}
+ .tag-planning-desk .match-desk-sheet>.desk-title{display:none}
+ .tag-planning-desk .match-desk-sheet:not(:has(.sheet-mobile[open])) .sheet-body{display:none}
+ .tag-plan-matchup{grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;padding:5px}
+ .tag-plan-result{grid-column:1/-1;grid-row:1}
+ .tag-plan-person .portrait{width:26px;height:33px}
+ .tag-plan-person{gap:4px}
+ .tag-planning-desk .tt-choice{min-height:40px}
+ .tag-plan-actions .btn{min-height:36px}
+}
