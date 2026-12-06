@@ -1649,7 +1649,7 @@
   const lines=[...beforeLines,...(first?[first]:[]),...M.queue.splice(0)];
   const dt=Math.max(0,M.t-at);rest(T,dt);remember(T,'w');remember(T,'f');
   // A floor finish moves only the legal pair; partners remain in their corners.
-  for(const side of ['w','f']){const area=M.graph.physical?.locations?.[side];if(area==='floor'||area==='ring')legal(T,side).location=area;}
+  if(M.o.stip==='anywhere'||M.o.stip==='falls')for(const side of ['w','f']){const area=M.graph.physical?.locations?.[side];if(area==='floor'||area==='ring')legal(T,side).location=area;}
   const events=M.graph.events.filter(e=>!seen.has(e)).map(e=>{e.participants={...T.legal};return receipt(T,e.id,{...clone(e),graph:true});});
   events.unshift(...beforeEvents);
   if(!entrance)updateIsolation(T,dt,lines,events);
