@@ -121,7 +121,7 @@ function talk(TP,st,pick=0){let n=0;while(st.stage!=='done'&&n++<12){const ch=TP
   let n=0;while(st.stage!=='done'&&n++<12)TP.choose(st,TP.view(st).options[0].id);
   const result=TP.result(st);
   assert.equal(result.format,format);
-  if(format==='interview')assert.equal(result.team.speaker,answerer);
+  if(['interview','solo','vignette','grilling'].includes(format)&&answerer)assert.equal(result.team.speaker,answerer);
   if(format==='mouthpiece')assert.equal(result.mouth.id,answerer);
   assert.ok(Number.isFinite(result.quality)&&TP.view(st).log.every(e=>typeof e.line==='string'));
  }
@@ -259,4 +259,26 @@ function talk(TP,st,pick=0){let n=0;while(st.stage!=='done'&&n++<12){const ch=TP
  t.trust[b]=80;t.commitment[b]=80;t.spells.push({startedAt:G.abs()});
  assert.equal(TT.portrait(G.S,t.id,b).mode,'reunited');
  const reunited=exchange();assert.equal(reunited.reply.partnership,'reunited');assert.match(reunited.line,/from before/);
+}
+
+// P7B: menu advice, chosen solo speaker and repeat penalties are based on the
+// actual segment, without altering the signed spokesperson agreement.
+{
+ const {G,TP,c}=booked(43),[a,b]=c.aMembers;
+ c.plan={speaker:a};G.W(a).mic=30;G.W(b).mic=85;
+ assert.match(TP.advice(c),/stronger microphone option/);
+ G.S.history.unshift({promo:{format:'vignette',team:{speaker:b}}},{promo:{format:'solo',team:{speaker:a}}},{promo:{format:'vignette',team:{speaker:b}}});
+ const options=TP.menu(c),find=id=>options.find(o=>o.id===id);
+ assert.ok(find('vignette:'+b).tags.some(x=>x.includes('Seen it lately')));
+ assert.ok(!find('vignette').tags.some(x=>x.includes('Seen it lately')));
+ assert.ok(find('ambush').tags.includes('Trust risk'));
+ assert.ok(find('solo').tags.some(x=>x.includes('Seen it lately')));
+ for(const format of ['solo','vignette','grilling']){
+  const st=TP.begin(G.S,c.id,{format,answerer:b});assert.equal(st.w.id,b);assert.equal(st.team.speaker.id,b);assert.equal(c.plan.speaker,a);
+  if(format==='vignette')assert.equal(st.stale,2);
+  const restored=json(st);assert.equal(talk(TP,restored).team.speaker,b);
+  assert.throws(()=>TP.begin(G.S,c.id,{format,answerer:c.bMembers[0]}),/not in this booked team/);
+ }
+ assert.equal(TP.begin(G.S,c.id,{format:'faceoff'}).team.speaker.id,a);
+ console.log('PASS P7B actual segment advice, history and individual speaker selection');
 }
