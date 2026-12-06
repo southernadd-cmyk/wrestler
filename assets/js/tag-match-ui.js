@@ -687,7 +687,7 @@
   $('tag-ask-counter').onchange=e=>{if(E.setCounterChoice(s.T,e.target.checked))save();controls();};
   $('tag-now').onclick=()=>{const view=E.tagControls(s.T);if((view.canHold?E.holdTag(s.T):E.requestTag(s.T))){save();}controls();};
   $('tag-end').onclick=()=>{let n=0;while(!s.T.done&&!s.T.M.decision&&n++<4000)E.next(s.T);save();renderLog();controls();if(s.T.M.decision)decision();else if(s.T.done)complete();};
-  for(const b of document.querySelectorAll('[data-tag-call]'))b.onclick=()=>{const call=root.OfficeMatch.CALLS[b.dataset.tagCall];if(E.call(s.T,b.dataset.tagCall)){$('tag-hint').textContent=call.hint;save();renderLog();}controls();};
+  for(const b of document.querySelectorAll('[data-tag-call]'))b.onclick=()=>{if(E.call(s.T,b.dataset.tagCall)){save();renderLog();}controls();};
   for(const b of document.querySelectorAll('[data-tag-view]'))b.onclick=()=>{s.view=b.dataset.tagView;renderLog();};
   renderLog();controls();if(s.T.M.decision)decision();else if(!s.paused)stepSoon(s,400);
  }
@@ -742,7 +742,8 @@ function renderTagEvidence(anchor,rows,id){
    }
   }
   const condition=E.liveCondition(T);
-  $('tag-live-control').textContent=condition.live?(condition.control?'Control: '+condition.control:'Control: contested')+' · Momentum '+(condition.momentum>0?'+':'')+condition.momentum+' · '+(condition.offScript==='showboat'?'Showboating':condition.offScript?'Audibles':'On the layout'):'Before the bell';
+  $('tag-live-control').textContent=condition.controlText+(condition.pressureText?' · '+condition.pressureText:'');
+  $('tag-hint').textContent=condition.callFeedback?.text||'Your calls go to the legal wrestler. They may not listen.';
   $('tag-roster').innerHTML=['w','f'].map(side=>'<section><h3>'+esc(T.sides[side].name)+'</h3>'+T.sides[side].members.map(id=>{const p=T.people[id],q=condition[side].members.find(w=>w.id===id),active=q.legal;return '<div class="tag-worker '+(active?'legal':'')+'">'+root.OfficePortraits.avatar({key:'wrestler:'+id,type:'wrestler',name:p.worker.name},null,'portrait')+'<div><b>'+esc(p.worker.short)+'</b><small>'+(active?'Legal':'On apron')+(q.injured?' · Injured'+(q.injuryPart?' ('+esc(q.injuryPart)+')':''):'')+' · Stamina '+q.stamina+' · Damage '+q.damage+'</small><meter min="0" max="100" value="'+p.stamina+'" aria-label="'+esc(p.worker.name)+' stamina"></meter></div></div>';}).join('')+'</section>').join('');
  }
  // The singles commentary archive: each line in its commentator's voice, and a
