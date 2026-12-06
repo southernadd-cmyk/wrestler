@@ -52,12 +52,16 @@
   let L=all[k];
   if(!L){L=all[k]={v:1,w:wid,f:rid,meetings:[],claims:[],talks:[],done:{}};backfill(L,skip);}
   L.meetings??=[];L.claims??=[];L.talks??=[];L.done??={};
+  // Earlier tag builds put the last legal pair in the singles rivalry ledger.
+  // Remove only identifiable tag records, not genuine singles encounters.
+  const tagIds=new Set([...(G.S.tagBookings?.results||[]).map(r=>r.id),...(G.S.history||[]).filter(h=>h.format==='tag').map(h=>h.cid)]);
+  if(L.meetings.some(m=>tagIds.has(m.cid))){L.meetings=L.meetings.filter(m=>!tagIds.has(m.cid));L.claims=L.claims.filter(m=>!tagIds.has(m.cid));L.talks=L.talks.filter(m=>!tagIds.has(m.cid));L.meetings.forEach((m,i)=>{m.n=i+1;});}
   return L;
  }
  // An older career already has matches between these two. Their results are facts too, but older
  // saves never recorded how a match ended, so only what the contract and result say is used.
  function backfill(L,skip){
-  const rows=(G.S.history||[]).filter(h=>h.wid===L.w&&h.rid===L.f&&h.cid!==skip).slice().reverse();
+  const rows=(G.S.history||[]).filter(h=>h.format!=='tag'&&h.wid===L.w&&h.rid===L.f&&h.cid!==skip).slice().reverse();
   for(const h of rows){
    const cid=h.cid||('legacy:'+h.season+':'+h.week);if(L.done[cid])continue;L.done[cid]=1;
    const winner=h.outcome==='nc'?null:h.outcome==='double'?'w':h.outcome==='dq'?'f':String(h.finish||'').startsWith('win')?'w':'f';
@@ -839,6 +843,7 @@
  const GENERIC_RES={turn:'defended',calm:'reframed',challenge:'reframed',personal:'unresolved',callback:'withdrawn',confession:'unresolved',fakeout:'withdrawn'};
  const ANGLE_FAMILY={people:'mutual_recognition',proof:'ability',imagery:'psychological',accusation:'personal_grievance',swagger:'status',hometown:'psychological',numbers:'past_results'};
  function recordMatch(c,fin,out){
+  if(G.isTag?.(c))return;
   const w=G.W(c.wid),f=G.F(c.rid);if(!w||!f)return;
   const L=ledger(w.id,f.id,c.id);if(L.done[c.id])return;L.done[c.id]=1;
   const m=meetingFrom(c,fin,w,f,L.meetings.length+1);
