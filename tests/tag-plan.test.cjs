@@ -1085,3 +1085,33 @@ function run(r,T){let n=0;while(!T.done&&n++<2500){r.OfficeTagMatch.next(T);if(T
  assert.equal(live.control,['w','f'].includes(T.M.story.control)?T.people[T.legal[T.M.story.control]].worker.short:null);
  console.log('PASS P6A shared live condition and legal identities');
 }
+
+// P6C: a queued tag can be withdrawn without forcing an exchange. A
+// committed approach cannot be undone, and the career journal replays holds.
+{
+ const {r,G,B,c}=booked(43),E=r.OfficeTagMatch;
+ assert.ok(B.plan(G.S,c.id,{game:'story',leash:'script',talk:'none',tags:'normal',finisher:null}).plan);
+ const T=B.start(G.S,c.id);
+ assert.equal(E.holdTag(T),false);
+ let n=0;while(T.M.stage!=='live'&&!T.done&&n++<100){E.next(T);if(T.M.decision)E.resolve(T,T.M.decision.options[0].id);}
+ assert.equal(T.M.stage,'live');
+ T.requests.w=null;T.approach=null;T.auto.w=true;
+ const before=json(T),view=E.tagControls(T);
+ assert.equal(view.canTag,true);assert.equal(view.canHold,false);assert.deepEqual(json(T),before);
+ const copy=E.restore(json(T));
+ const legal=T.legal.w,opponent=T.legal.f,calls=T.M.calls,rng=json(T.M.r.getState());
+ assert.ok(E.requestTag(T));E.replay(copy,['t']);
+ const queued=E.tagControls(T);
+ assert.equal(queued.canHold,true);assert.equal(queued.canTag,false);
+ assert.match(queued.tagStatus,/requested/);
+ const approach=T.approach;T.approach={side:'w'};
+ assert.equal(E.tagControls(T).canHold,false);assert.equal(E.holdTag(T),false);
+ T.approach=approach;
+ assert.ok(E.holdTag(T));E.replay(copy,['h']);
+ assert.equal(T.requests.w,null);assert.equal(T.auto.w,false);
+ assert.equal(T.legal.w,legal);assert.equal(T.legal.f,opponent);assert.equal(T.M.calls,calls);assert.deepEqual(json(T.M.r.getState()),rng);
+ assert.deepEqual(json(E.tagControls(T)),json(E.tagControls(copy)));
+ assert.equal(E.holdTag(T),false);assert.throws(()=>E.replay(copy,['h']));
+ assert.ok(E.requestTag(T),'manual calls still possible after holding');
+ console.log('PASS P6C queued tag withdrawal, committed approach guard and replay');
+}
