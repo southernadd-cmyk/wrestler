@@ -238,3 +238,33 @@ function run(r,T){let n=0;while(!T.done&&n++<2500){r.OfficeTagMatch.next(T);if(T
   assert.match(E.layoutProgress(T).beats[0].title,/witnessed/);
   console.log('PASS P2A named isolation target, role assignment, pressure preference and identity-specific receipt');
  }
+
+ // P2B: all 18 alternate objectives are selectable, scoped and distinct.
+ {
+  const {r,G,B,c}=booked(43),E=r.OfficeTagMatch,own=c.aMembers,rivals=c.bMembers;
+  const variants=[];
+  for(const layout of Object.keys(E.LAYOUTS)){
+   const base=E.objectiveSpecs(layout,own,rivals,own[0]);
+   assert.equal(base.length,3);
+   const alt=base.map(x=>x.options[1].value);
+   assert.ok(alt.every(Boolean));assert.equal(new Set(alt).size,3);
+   const selected=E.objectiveSpecs(layout,own,rivals,own[0],null,alt);
+   for(let i=0;i<3;i++){assert.equal(selected[i].id,alt[i]);assert.equal(selected[i].alternate,true);assert.notEqual(selected[i].label,base[i].label);assert.ok(selected[i].mode);}
+   assert.equal(E.cleanObjectives(layout,[alt[1],alt[2],alt[0]]).filter(Boolean).length,0);
+   variants.push(...alt);
+  }
+  assert.equal(new Set(variants).size,18);
+  const layout='balanced',choice=E.objectiveSpecs(layout,own,rivals,own[0]).map(x=>x.options[1].value);
+  const res=B.plan(G.S,c.id,{layout,game:'story',starter:own[0],tags:'normal',objectives:choice},{insist:true});
+  assert.equal(JSON.stringify(res.plan.objectives),JSON.stringify(choice));
+  const T=B.start(G.S,c.id);assert.equal(JSON.stringify(T.M.o.tagPlan.objectives),JSON.stringify(choice));
+  T.M.stage='live';T.M.t=Math.round(T.M.len*.2);
+  assert.equal(E.layoutIntent(T).rotate,'w');
+  assert.equal(JSON.stringify(E.objectiveAdvice(T).tags),'["w"]');
+  const tag=(side,seq)=>{const [from,to]=T.sides[side].members;return {seq,id:'tag_contact',t:T.M.t,side,from,to,refereeSaw:true,before:{[side]:from},after:{[side]:to}};};
+  T.events=[tag('f',1)];assert.equal(E.layoutObjectives(T)[0].status,'due');
+  T.events.push(tag('w',2));assert.equal(E.layoutObjectives(T)[0].status,'witnessed');
+  assert.equal(E.layoutObjectives(T)[0].evidence[0].seq,2);
+  assert.equal(E.objectiveAdvice(T),null);
+  console.log('PASS P2B 18 scoped alternate objectives, signed choice, tactical intent and own-team evidence');
+ }

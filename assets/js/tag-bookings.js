@@ -394,6 +394,7 @@
    entranceIdea:choice.entranceIdea===true&&P.entrances.length>0,
    turn:root.OfficeTagAfter&&c.aMembers.includes(choice.turn)?choice.turn:null};
   const target=E.objectiveTarget(pick.layout,choice.objectiveTarget,c.bMembers);if(target)pick.objectiveTarget=target;
+  const objectives=E.cleanObjectives(pick.layout,choice.objectives);if(objectives.some(Boolean))pick.objectives=objectives;
   if(P.finishOptions.some(x=>x.id===choice.finishRoute))pick.finishRoute=choice.finishRoute;
   const calls=E.cleanCalls(P.members,choice.calledSpots,c.bMembers.map(id=>C.worker(s,id)).filter(Boolean));
   if(calls.some(Boolean))pick.calledSpots=calls;
@@ -437,7 +438,7 @@
   const engine=E.create({cid:c.id,seed:c.seed,p:copy(s.promoters.find(p=>p.id===c.pid)),teams,finish:c.finish,minutes:c.minutes,slot:c.slot,...(sheet?{sheet}:{}),
    // The same unagreed plan as a singles match: the starter's style, a free leash only if both partners have earned it.
    identity:copy(s.identity),plan:c.plan?{game:c.plan.game,leash:c.plan.leash,talk:c.plan.talk}:G.defaultPlan(teams[0].members),
-   tagPlan:c.plan?{layout:c.plan.layout,objectiveTarget:c.plan.objectiveTarget||null,tags:c.plan.tags,finisher:c.plan.finisher,finishRoute:c.plan.finishRoute||null,overruled:c.plan.overruled||[],calledSpots:c.plan.calledSpots||[]}:null,
+   tagPlan:c.plan?{layout:c.plan.layout,objectiveTarget:c.plan.objectiveTarget||null,objectives:c.plan.objectives||null,tags:c.plan.tags,finisher:c.plan.finisher,finishRoute:c.plan.finishRoute||null,overruled:c.plan.overruled||[],calledSpots:c.plan.calledSpots||[]}:null,
    rivalPlan:{tags:rival.tags,finisher:rival.finisher,dirty:rival.dirty},
    preparation:preparations[teams[0].members[0].id]||null,preparations,
    promo:c.promo&&!c.promo.skipped?copy(c.promo):null,

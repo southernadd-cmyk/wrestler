@@ -124,7 +124,7 @@
   panels[2].classList.add('tag-finish-stage');panels[2].append(board);
   // No control is disabled when moving between stages: native FormData must
   // continue to contain every choice, including those on hidden stages.
-  const tactical=make('section','well tag-objective-brief','<h4>Match objectives</h4><div data-tag-objective-brief></div>');panels[0].append(tactical);
+  const tactical=make('section','well tag-objective-brief','<h4>Match objectives</h4><p class="dim">Choose a tactical priority for each phase. The booked result stays locked.</p><div data-tag-objective-choices></div><div data-tag-objective-brief></div>');panels[0].append(tactical);
   const review=make('div','tag-plan-review');panels[4].append(review);
   if(objections)panels[4].append(objections);
   const actions=make('div','tag-plan-actions');
@@ -138,7 +138,9 @@
   const tabs=stages.map((stage,i)=>{const b=button((i+1)+' '+stage.name,'');b.setAttribute('aria-controls',panels[i].id);b.onclick=()=>show(i);rail.append(b);return b;});
   const rows=[['layout','Tag layout'],['game','Approach'],['starter','Starts'],['tags','Tag rhythm'],['talk','Team talk'],['entranceIdea','Entrance'],['speaker','Microphone'],['corner','In the corner'],['turn','After the bell']];
   const overrides=E.CALL_WINDOWS.map((_,i)=>!!draftState.spotOverrides?.[i]);
-  let proposalContext=null;
+  let proposalContext=null,objectiveLayout=null,objectiveChoices=E.cleanObjectives(form.elements.layout.value,draftState.objectives);
+  const objectiveControls=tactical.querySelector('[data-tag-objective-choices]');
+  objectiveControls.addEventListener('change',e=>{if(!e.target.matches('[data-tag-objective]'))return;objectiveChoices[Number(e.target.dataset.tagObjective)]=e.target.value||null;});
   function summary(){
    const context=[form.elements.layout.value,form.elements.starter.value,form.elements.tags.value,form.elements.finishRoute.value,form.elements.finisher.value].join('|');
    if(proposalContext!==context){
@@ -162,7 +164,12 @@
    }).join('');
    const layoutId=E.cleanLayout(form.elements.layout.value),layout=E.LAYOUTS[layoutId],targetField=byName.get('objectiveTarget');
    targetField.hidden=layoutId!=='isolate';targetField.disabled=targetField.hidden;
-   const specs=E.objectiveSpecs(layoutId,c.aMembers,c.bMembers,form.elements.starter.value,form.elements.objectiveTarget.value);
+   if(objectiveLayout!==layoutId){
+    objectiveChoices=E.cleanObjectives(layoutId,objectiveChoices);objectiveLayout=layoutId;
+    const choices=E.objectiveSpecs(layoutId,c.aMembers,c.bMembers,form.elements.starter.value,form.elements.objectiveTarget.value,objectiveChoices);
+    objectiveControls.innerHTML=choices.map((spec,i)=>'<label class="tt-read" style="display:block"><b>'+esc(E.CALL_WINDOWS[i].label)+'</b> <select aria-label="'+esc(E.CALL_WINDOWS[i].label)+' tactical objective" data-tag-objective="'+i+'">'+spec.options.map(o=>'<option value="'+esc(o.value)+'" '+((objectiveChoices[i]||'')===o.value?'selected':'')+'>'+esc(o.label)+'</option>').join('')+'</select></label>').join('');
+   }
+   const specs=E.objectiveSpecs(layoutId,c.aMembers,c.bMembers,form.elements.starter.value,form.elements.objectiveTarget.value,objectiveChoices);
    const actorNames=spec=>spec.role==='both teams'?'Both teams':spec.role==='our legal wrestler'?'Either legal partner':spec.actors.map(name).join(' / ');
    const objectives='<ol class="desk-objectives">'+specs.map(spec=>'<li><b>'+esc(spec.label)+'</b><span>'+esc(actorNames(spec))+(spec.target?' · Target: '+esc(name(spec.target)):'')+'</span><small>'+esc(spec.requires)+(spec.dependency?' · '+esc(spec.dependency):'')+'</small></li>').join('')+'</ol>';
    tactical.querySelector('[data-tag-objective-brief]').innerHTML=objectives;
@@ -188,7 +195,7 @@
    board.querySelector('[data-tag-finish-lead]').textContent=finishField?.querySelector('input:checked')?.value?finish:'Either';
    board.querySelector('[data-tag-finish-move]').textContent=finishMove;
    const f=new FormData(form),draft={};for(const key of ['layout','objectiveTarget','game','talk','starter','tags','finisher','finishRoute','corner','speaker','turn'])draft[key]=f.get(key)||null;
-   draft.entranceIdea=f.get('entranceIdea')==='yes';draft.calledSpots=E.CALL_WINDOWS.map((_,i)=>f.get('spot'+i)||null);draft.spotOverrides=overrides.slice();form.spotOverrides=overrides.slice();
+   draft.entranceIdea=f.get('entranceIdea')==='yes';draft.calledSpots=E.CALL_WINDOWS.map((_,i)=>f.get('spot'+i)||null);draft.spotOverrides=overrides.slice();form.spotOverrides=overrides.slice();draft.objectives=objectiveChoices.slice();form.objectives=objectiveChoices.slice();
    remember(c.id,'plan',{draft,step,against});
   }
   function show(i,focus=true){
@@ -339,7 +346,7 @@
     '<button type="button" class="btn" data-tt-plan="insist">Insist</button> <button type="button" class="btn" data-tt-plan="change">Change the plan</button></div>':'')+
    '<div class="row" style="margin-top:10px"><button type="submit" class="btn go">Agree the plan</button> <button type="button" class="btn" data-go="tagteams">Back</button></div></form></section></div>','tag-night-planning');
   const canSign=arrangePlan(c,P,against,initialStep,d);
-  const read=()=>{const f=new FormData($('tt-plan'));return {layout:f.get('layout'),objectiveTarget:f.get('objectiveTarget')||null,game:f.get('game'),talk:f.get('talk'),starter:f.get('starter'),tags:f.get('tags'),finisher:f.get('finisher')||null,finishRoute:f.get('finishRoute')||null,corner:f.get('corner')||null,speaker:f.get('speaker')||null,turn:f.get('turn')||null,entranceIdea:f.get('entranceIdea')==='yes',calledSpots:E.CALL_WINDOWS.map((_,i)=>f.get('spot'+i)||null),spotOverrides:$('tt-plan').spotOverrides?.slice()};};
+  const read=()=>{const f=new FormData($('tt-plan'));return {layout:f.get('layout'),objectiveTarget:f.get('objectiveTarget')||null,objectives:$('tt-plan').objectives?.slice(),game:f.get('game'),talk:f.get('talk'),starter:f.get('starter'),tags:f.get('tags'),finisher:f.get('finisher')||null,finishRoute:f.get('finishRoute')||null,corner:f.get('corner')||null,speaker:f.get('speaker')||null,turn:f.get('turn')||null,entranceIdea:f.get('entranceIdea')==='yes',calledSpots:E.CALL_WINDOWS.map((_,i)=>f.get('spot'+i)||null),spotOverrides:$('tt-plan').spotOverrides?.slice()};};
   const agree=insist=>{const choice=read(),r=B.plan(G.S,id,choice,{insist});if(r.error){toast(r.error);return;}if(r.objections)return renderPlan(id,{...r.plan,calledSpots:choice.calledSpots,spotOverrides:choice.spotOverrides},r.objections);mount(id);};
   $('tt-plan').onsubmit=e=>{e.preventDefault();if(canSign()&&!against.length)agree(false);};
   for(const b of document.querySelectorAll('[data-tt-plan]'))b.onclick=()=>b.dataset.ttPlan==='insist'?agree(true):renderPlan(id,read(),[]);
