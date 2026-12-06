@@ -15,6 +15,7 @@ const scenarios=[
 ];
 function boot(seed,mode){
  const transform=mode==='adaptive'?null:src=>{
+  if(mode==='tp13a-off'){const flag='const TP13A_TUNING=true;';assert.equal(src.split(flag).length,2);return src.replace(flag,'const TP13A_TUNING=false;');}
   const showcase='const TP11_TUNING=true;';
   assert.equal(src.split(showcase).length,2,'exactly one TP11 tuning flag');
   src=src.replace(showcase,'const TP11_TUNING=false;');
@@ -40,8 +41,8 @@ function fixture(r,seed,i){
   teams:pair.map((t,j)=>({id:t.id,name:t.name,identity:true,chemistry:sc.chemistry,
    members:t.members.map((id,k)=>({...json(r.OfficeTagCircuit.worker(s,id)),fatigue:sc.fatigue[j*2+k]}))}))};
 }
-function bout(r,o,layout){
- const E=r.OfficeTagMatch,T=E.create({...json(o),tagPlan:{layout,tags:'normal'}});
+function bout(r,o,layout,calls=[]){
+ const E=r.OfficeTagMatch,T=E.create({...json(o),tagPlan:{layout,tags:'normal',...(calls.length?{calledSpots:calls}:{})}});
  let steps=0;
  while(!T.done&&steps++<2000){
   E.next(T);
@@ -62,6 +63,13 @@ function bout(r,o,layout){
   assert.ok(T.events.some(x=>x.seq===e.seq&&x.id===e.id),label+' real objective evidence');
   assert.ok(e.t/T.M.len>=obj.from&&(obj.phase===2?e.t/T.M.len<=obj.to:e.t/T.M.len<obj.to),label+' objective timing');
  }
+ for(const call of f.calledSpots||[]){
+  if(!call.delivered)continue;
+  const e=T.events.find(x=>x.seq===call.delivered.seq),window=E.CALL_WINDOWS[call.slot];
+  assert.ok(e&&e.t===call.delivered.t&&e.t/T.M.len>=window.from&&e.t/T.M.len<window.to,label+' actual named spot in window');
+  if(call.actor)assert.ok(e.graph&&e.id===call.move&&e.participants.w===call.actor,label+' named legal performer');
+  else assert.ok(e.id==='double_team'&&e.moveKey===call.key&&e.side==='w',label+' exact combination');
+ }
  const n=k=>(p.w[k]||0)+(p.f[k]||0);
  return {seed:o.seed,layout,minutes:o.minutes,finish:o.finish,objectives:Array.from(objectives,x=>x.status),
   witnessed:objectives.filter(x=>x.status==='witnessed').length,
@@ -71,6 +79,7 @@ function bout(r,o,layout){
   ourComebacks:p.w.payoffs,ourTandems:p.w.tandems,ourSaves:p.w.saves,
   ourRallyStarts:T.events.filter(e=>e.id==='tag_comeback_start'&&e.side==='w').length,
   ourRallyHits:T.events.filter(e=>e.id==='tag_comeback_hit'&&e.side==='w').length,
+  called:(f.calledSpots||[]).length,calledLanded:(f.calledSpots||[]).filter(x=>x.delivered).length,
   allWorked:p.w.bothWorked&&p.f.bothWorked?1:0,stars:f.stars,botches:f.botches,
   booked:f.outcome==='booked'?1:0,outcome:f.outcome};
 }
@@ -106,4 +115,30 @@ if(require.main===module){
  const audit=run();
  console.log(JSON.stringify(process.argv.includes('--rows')?audit:{matches:audit.matches,baseline:audit.baseline,tp10:audit.tp10,adaptive:audit.adaptive,comparison:audit.comparison,tuning:audit.tuning},null,2));
 }
-module.exports={run};
+// A small paired diagnostic with three phase-valid representative catalogue
+// calls, identical in both arms. This is not a browser planner replay.
+function runNamed({count=6}={}){
+ assert.ok(count>0&&count<=seeds.length);
+ const previous=[],adaptive=[];
+ for(let i=0;i<count;i++){
+  const seed=seeds[i],r=boot(seed,'adaptive'),b=boot(seed,'tp13a-off'),o=fixture(r,seed,i);
+  const E=r.OfficeTagMatch,[a,f]=o.teams,options=E.calledOptions(a.members,f.members);
+  for(const layout of layouts){
+   const used=new Set(),calls=E.CALL_WINDOWS.map((_,slot)=>{
+    const actor=a.members[slot===0||slot===1&&layout==='comeback'?0:1].id;
+    const available=E.optionsForSlot(options,slot).filter(x=>!used.has(x.key));
+    const pick=(layout==='tandem'&&slot>0?available.find(x=>!x.actor):null)||
+     available.find(x=>x.actor===actor&&x.move==='st_forearm')||
+     available.find(x=>x.actor===actor&&x.kind==='offence'&&x.after<=E.CALL_WINDOWS[slot].from);
+    assert.ok(pick,'named fixture has a valid call');used.add(pick.key);return pick.key;
+   });
+   previous.push(bout(b,o,layout,calls));adaptive.push(bout(r,o,layout,calls));
+  }
+ }
+ const summary=rows=>Object.fromEntries(layouts.map(layout=>{
+  const group=rows.filter(x=>x.layout===layout),sum=k=>group.reduce((v,x)=>v+x[k],0);
+  return [layout,{matches:group.length,objectiveDelivery:round(sum('witnessed')/sum('reached')),calledDelivery:round(sum('calledLanded')/sum('called')),stars:round(sum('stars')/group.length),booked:sum('booked'),botches:sum('botches')}];
+ }));
+ return {matches:previous.length+adaptive.length,previous:summary(previous),adaptive:summary(adaptive)};
+}
+module.exports={run,runNamed};
