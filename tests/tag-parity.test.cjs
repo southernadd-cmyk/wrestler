@@ -107,9 +107,48 @@ function playTag(seed){
  assert.equal(result.bookings.reduce((sum,c)=>sum+c.purse,0),total);
  for(const c of result.bookings)assert.deepEqual(json(B.reserved(s,c.week)).sort(),json(c.participants).sort());
  assert.ok(!s.offers.some(o=>o.id===prog.id));
+ const p=G.P(prog.pid),trust=p.trust;
+ const saved=B.programmeView(s).find(q=>q.id===prog.tagProgramme.id);
+ assert.equal(saved.status,'active');assert.equal(saved.chapters.length,3);
  assert.ok(!B.cancel(s,result.bookings[1].id).error);
+ assert.equal(p.trust,Math.max(0,trust-15));
+ const walked=B.programmeView(s).find(q=>q.id===prog.tagProgramme.id);
+ assert.equal(walked.status,'walked');assert.ok(walked.chapters.every(q=>q.status==='cancelled'));
+ assert.ok(B.cancel(s,result.bookings[1].id).error,'withdrawal is once only');
+ assert.equal(p.trust,Math.max(0,trust-15));
+ G.save();assert.ok(G.load());
+ assert.equal(B.programmeView(G.S).find(q=>q.id===prog.tagProgramme.id).status,'walked');
  assert.ok(result.bookings.every(c=>c.status==='cancelled'));
  for(const c of result.bookings)assert.ok(!B.reserved(s,c.week).some(id=>c.participants.includes(id)));
+}
+// P9D: play a real opening chapter and retain its evidence independently of the fixture.
+{
+ const r=boot(43),G=r.OfficeGame,B=r.OfficeTagBookings,s=G.S;
+ assert.equal(G.sign('kit'),null);assert.equal(G.sign('sol'),null);
+ const t=r.OfficeTagTeams.create(s,'kit','sol','Chapter audit').team,o=firstOffer(r,s,t.id);
+ assert.ok(o);t.record.matches=3;
+ s.feuds[t.id+':'+o.b]={format:'tag',wid:t.id,rid:o.b,heat:75,matches:2,closed:false};
+ const prog=B.makeProgramme(s,t.id,o.pid,o.b,'grudge',G.rand);assert.ok(prog);
+ s.offers.push(prog);const {bookings}=B.book(s,prog.id),c=bookings[0];
+ reach(G,c.week);
+ assert.equal(c.status,'signed');
+ const live=run(r,B.start(s,c.id));assert.ok(live.done);
+ G.atomicSettlement(()=>B.settle(s,c.id));
+ const receipt=B.programmeView(s).find(p=>p.id===prog.tagProgramme.id),h=s.history.find(h=>h.cid===c.id);
+ assert.equal(receipt.chapters[0].status,'complete');
+ assert.equal(receipt.chapters[0].honoured,h.contractHonoured);
+ assert.equal(h.tagProgramme.completed,1);
+ assert.equal(receipt.status,h.contractHonoured?'active':'broken');
+ const snapshot=JSON.stringify(receipt);
+ assert.ok(B.settle(s,c.id).already);
+ assert.equal(JSON.stringify(B.programmeView(s).find(p=>p.id===receipt.id)),snapshot);
+ if(receipt.status==='active'){
+  // An unavailable later participant collapses the package and voids outstanding dates.
+  G.W(c.aMembers[0]).injury=20;B.reconcile(s);
+  const collapsed=B.programmeView(s).find(p=>p.id===receipt.id);
+  assert.equal(collapsed.status,'collapsed');assert.equal(collapsed.chapters[0].status,'complete');
+  assert.ok(collapsed.chapters.slice(1).every(q=>q.status==='cancelled'));
+ }
 }
 let moved=0;
 for(const seed of [43,17,91]){
