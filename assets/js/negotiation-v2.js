@@ -9,8 +9,12 @@
  const originalMeeting=G.meeting, originalMove=G.talkMove;
  const clamp=n=>Math.max(0,Math.min(100,Math.round(n)));
  const snap=o=>({slot:o.slot,finish:o.finish,stip:o.stip||null,bump:o.bump||1});
- const apply=(o,x)=>{o.slot=x.slot;o.finish=x.finish;o.bump=x.bump;o.stip=x.stip||null};
- const round=n=>+n.toFixed(4);
+ const apply=(o,x)=>{o.slot=x.slot;o.finish=x.finish;o.bump=x.bump;o.stip=x.stip||null;if(o.format==='tag')o.minutes=tagMinutes(o,x.slot);};
+ const tagMinutes=(o,slot)=>D.SLOTS[slot].mins+(o.tag==='Blow-off'?5:0);
+ const tagWorkers=(s,o)=>o.format==='tag'?(o.aMembers||[]).map(id=>root.OfficeTagCircuit?.worker(s,id)).filter(Boolean):[];
+ const tagPast=(s,o)=>o.format==='tag'?(s.history||[]).filter(h=>h.format==='tag'&&h.pid===o.pid&&h.teamIds?.[0]===o.a):[];
+ const lastBooking=(s,o,w)=>o.format==='tag'?tagPast(s,o)[0]:(s.history||[]).find(h=>h.pid===o.pid&&h.wid===w.id);
+  const round=n=>+n.toFixed(4);
  // Promoters disagree about WHAT constitutes a good business case. Profiles
  // affect outcomes, offers, hardball tolerance and how they speak; they do not
  // alter the underlying finish/winner or invent wrestler/promoter history.
@@ -67,10 +71,19 @@
  const storyLeverage=(s,o,w,topic,arg)=>{
   const now=(s.season-1)*16+s.week,past=s.history||[];
   const recent=h=>h&&Number.isFinite(h.season)&&Number.isFinite(h.week)&&now-((h.season-1)*16+h.week)>=0&&now-((h.season-1)*16+h.week)<=6;
-  const last=past.find(h=>h.pid===o.pid&&h.wid===w.id);
+  const last=lastBooking(s,o,w);
   const pair=past.find(h=>h.pid===o.pid&&h.wid===w.id&&h.rid===o.rid);
   const story=recent(pair)&&pair.after?.story?.v===1&&pair.after.story.cid===pair.cid&&pair.after.story.wid===w.id&&pair.after.story.rid===o.rid&&pair.after.story.pid===o.pid?pair.after.story:null;
   const zero={delta:0,text:'',cid:null};
+  if(o.format==='tag'){
+   const match=tagPast(s,o).find(h=>h.teamIds?.[1]===o.b);
+   if(arg==='crowd'&&['fee','slot'].includes(topic)&&recent(match)&&match.after?.terminal===true){
+    const a=match.after,kind=a.kind||a.story?.kind;
+    if(['challenge','dispute','scuffle'].includes(kind))return {delta:3,text:'The teams have recent public unfinished business.',cid:match.cid};
+   }
+   if(arg==='reliability'&&recent(last)&&last.contractHonoured===true&&last.stars>=3.5)return {delta:4,text:'Both partners delivered their last agreed tag booking here.',cid:last.cid};
+   return zero;
+  }
   if(!['fee','slot','protect'].includes(topic))return zero;
   if(arg==='crowd'&&story&&['fee','slot'].includes(topic)){
    const delta=({challenge:5,dispute:3,scuffle:2})[story.kind]||0;
@@ -88,7 +101,7 @@
   return zero;
  };
  const introLine=(p,w,o)=>{
-  const past=G.S.history?.find(h=>h.pid===p.id&&h.wid===w.id);
+  const past=lastBooking(G.S,o,w);
   const realMemory=root.OfficeNegotiationCareer?.memory?.(p.id,w.id);
   const remembered=realMemory?.line?' '+realMemory.line:past&&Number.isFinite(past.stars)?
     ' I remember your last match on my show: '+past.stars+' stars.':'';
@@ -134,7 +147,7 @@
     (kind==='agreed'?' Accept these terms and then sign.':kind==='counter'?' Take this or make one final push.':'');
  };
  const read=(o,w)=>{
-  const p=G.P(o.pid),v=profile(p),past=G.S.history?.find(h=>h.pid===p.id&&h.wid===w.id);
+  const p=G.P(o.pid),v=profile(p),past=lastBooking(G.S,o,w);
   const realMemory=root.OfficeNegotiationCareer?.memory?.(p.id,w.id);
   const story=root.OfficeAfter?.latestStory?.(G.S,w.id,o.rid,p.id);
   return {
@@ -144,7 +157,7 @@
    evidence:story?.text||realMemory?.evidence||(
     past&&Number.isFinite(past.stars)?
      'Past booking: '+w.short+' earned '+past.stars+' stars on '+p.name+'.':
-     'No completed booking with this wrestler recorded for '+p.name+'.')
+     'No completed booking with this '+(o.format==='tag'?'team':'wrestler')+' recorded for '+p.name+'.')
   };
  };
  const log=(t,p,player,promoter)=>{t.log.push({who:'You',text:player},{who:p.voice,text:promoter});t.turns++;G.save()};
@@ -153,7 +166,7 @@
   if(x.slot!==before.slot)parts.push(D.SLOTS[x.slot].name);
   if(x.finish!==before.finish)parts.push(D.FINISHES[x.finish].name.toLowerCase());
   if((x.stip||null)!==(before.stip||null))parts.push(X.STIPS[x.stip]?.name||'no stipulation');
-  parts.push(G.money(G.purse({...o,...x},w))+' appearance fee');
+  parts.push(G.money(G.purse({...o,...x},w))+(o.format==='tag'?' team appearance fee':' appearance fee'));if(o.format==='tag'&&x.slot!==before.slot)parts.push(tagMinutes(o,x.slot)+' minutes');
   return parts.join(' · ')+'.';
  };
  const adjusted=(o,t,degree)=>{
@@ -187,9 +200,11 @@
  const pressure=(o,w,t,arg)=>{
   if(t.topic==='stip'){const v=X.chance(o,w,t.stip,arg);return {strength:v.strength,threshold:v.need};}
   const p=G.P(o.pid),s=G.S;
-  const base=p.trust*.38+w.heat*.27+w.pro*.13+s.rep*.12+(D.STYLE_PLAN[w.style]===p.likes?10:0);
+  const members=tagWorkers(s,o),fit=members.length?members.filter(q=>D.STYLE_PLAN[q.style]===p.likes).length/members.length:(D.STYLE_PLAN[w.style]===p.likes?1:0);
+  const base=p.trust*.38+w.heat*.27+w.pro*.13+s.rep*.12+10*fit;
+  const reliability=members.length?Math.min(...members.map(q=>q.pro??50)):w.pro;
   const bonus=arg==='crowd'?Math.round(w.heat*.2+(p.personality==='showman'?9:0)):
-   arg==='reliability'?Math.round(w.pro*.16+(p.personality==='traditional'?9:0)):
+   arg==='reliability'?Math.round(reliability*.16+(p.personality==='traditional'?9:0)):
    Math.round(13+(p.personality==='cold'?8:0));
   // Expensive fee increases and promotions up the card require a stronger
   // justification. All stakes come from the offered contract, not dice rolls.
@@ -204,7 +219,7 @@
  // permitted slot/finish/stipulation vocabulary; they never change the winner.
  // Building options is pure: proposed changes do not mutate live offers.
  const compatibleStip=(o,kind)=>
-  !!X.STIPS[kind]&&!(o.programme||o.stip)&&
+  o.format!=='tag'&&!!X.STIPS[kind]&&!(o.programme||o.stip)&&
   !(['nodq','anywhere'].includes(kind)&&['win_dq','lose_dq'].includes(o.finish));
  const requestedBenefit=(t)=>{
   if(t.topic==='fee')return 'a higher appearance fee';
@@ -556,7 +571,7 @@
   return {error:'No response is available at this stage.'};
  };
  root.OfficeNegotiationsV2={active:true,read,storyLeverage,
-  tradeOptions:(o,w,t)=>tradeCandidates(o,w,t).map(({id,label,hint,give,get})=>({id,label,hint,give,get})),
+  tradeOptions:(o,w,t)=>tradeCandidates(o,w,t).map(({id,label,hint,give,get,terms})=>({id,label,hint:hint+(o.format==='tag'?' Both partners work '+tagMinutes(o,terms.slot)+' minutes; fee covers the team.':''),give,get})),
   profileFor:pid=>{
   const p=G.P(pid);return p?profile(p):null;
  }};

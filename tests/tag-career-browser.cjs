@@ -266,6 +266,17 @@ async function run(){
   assert.ok(await tagOfferPanel.locator('.tt-offer-fit [data-fit-kind="style"]').count()>0);
 
   assert.ok(await tagOfferPanel.getByText('Your team style',{exact:true}).isVisible());
+  const beforeTalk=await page.evaluate(()=>window.OfficeGame.S.focus);
+  await tagOfferPanel.locator('[data-talkopen]').click();
+  const negotiation=page.locator('#modal.negotiation-dialog');
+  await negotiation.waitFor();
+  assert.ok(await negotiation.getByRole('region',{name:'Team commitments'}).count());
+  assert.ok(await negotiation.getByText('Team appearance fee',{exact:true}).count());
+  assert.ok(await negotiation.getByText('Match length',{exact:true}).count());
+  assert.equal(await negotiation.locator('[data-talkaction^="ask:stip:"]').count(),0);
+  await negotiation.locator('[data-dlg="close"]').click();
+  assert.equal(await page.evaluate(()=>window.OfficeGame.S.focus),beforeTalk,'reviewing a tag negotiation costs no meeting');
+
   const rivalId=await page.evaluate(key=>window.OfficeGame.S.offers.find(o=>o.id===key).b,initial.key);
   assert.equal(await tagOfferPanel.locator('[data-team-availability]').count(),2);
   assert.equal(await tagOfferPanel.locator('[data-team-availability="'+rivalId+'"]').innerText(),'Both partners available');
