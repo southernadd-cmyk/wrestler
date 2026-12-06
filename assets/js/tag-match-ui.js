@@ -139,8 +139,8 @@
   const rows=[['layout','Tag layout'],['game','Approach'],['starter','Starts'],['tags','Tag rhythm'],['talk','Team talk'],['entranceIdea','Entrance'],['speaker','Microphone'],['corner','In the corner'],['turn','After the bell']];
   const overrides=E.CALL_WINDOWS.map((_,i)=>!!draftState.spotOverrides?.[i]);
   const sequenceDraft=E.CALL_WINDOWS.map((_,i)=>draftState.sequences?.[i]||null),sequenceCache=new Map();
-  const sequenceKey=q=>JSON.stringify([q.opponent,q.actions,q.start.control,q.start.position,q.start.down]);
-  const sequenceLabel=q=>q.actions.map(id=>root.OfficeMatch.GRAPH.A[id]?.name||id).join(' → ')+' · against '+name(q.opponent);
+  const sequenceKey=q=>JSON.stringify([q.scope,q.from||null,q.to||null,q.opponent,q.actions,q.start.control,q.start.position,q.start.down]);
+  const sequenceLabel=q=>(q.from?name(q.from)+' → '+name(q.to)+': ':'')+q.actions.map(id=>E.sequenceLabel(q,id)).join(' → ')+' · against '+name(q.opponent);
   const sequenceOptions=(i,call)=>{
    const key=i+'|'+call;
    if(!sequenceCache.has(key))sequenceCache.set(key,call?E.sequenceCandidates(P.members,P.rivals,i,call):[]);
@@ -202,7 +202,7 @@
      }
      const index=sequenceDraft[i]?candidates.findIndex(q=>sequenceKey(q)===sequenceKey(sequenceDraft[i])):-1;
      select.value=index<0?'':String(index+1);
-     holder.querySelector('small').textContent=index<0?'Optional setup and payoff; attempted only in the legal move pool.':'Requires '+name(candidates[index].actor)+' and '+name(candidates[index].opponent)+' to remain legal. The engine attempts the sequence when legal; delivery is not guaranteed.';
+     holder.querySelector('small').textContent=index<0?'Optional setup and payoff; attempted only in the legal move pool.':(candidates[index].from?'Requires '+name(candidates[index].from)+' to tag '+name(candidates[index].to)+' while '+name(candidates[index].opponent)+' stays legal.':'Requires '+name(candidates[index].actor)+' and '+name(candidates[index].opponent)+' to remain legal.')+' The engine attempts the sequence when legal; delivery is not guaranteed.';
     }
     const spec=specs[i],recs=dennisSpots(P,layoutId,form.elements.starter.value,i,spec);
     for(const row of board.querySelectorAll('[data-tag-spot-group="'+i+'"] [data-tag-spot]')){
@@ -404,7 +404,7 @@
   const c=P.fixture,o=m.pending[0],name=id=>C.worker(G.S,id)?.name||id;
   const roles='<dl class="tag-plan-summary">'+[['Starts',name(m.plan.starter)],['Fall performer',m.plan.finisher?name(m.plan.finisher):'Leave open'],['Microphone',m.plan.speaker?name(m.plan.speaker):'Leave open'],['After the bell',m.plan.turn?name(m.plan.turn)+' turns':'Stay together'],['Tag rhythm',RHYTHM_TEXT[m.plan.tags]?.[0]||m.plan.tags]].map(([k,v])=>'<div><dt>'+esc(k)+'</dt><dd>'+esc(v)+'</dd></div>').join('')+'</dl>';
   const goals=E.objectiveSpecs(m.plan.layout,c.aMembers,c.bMembers,m.plan.starter,m.plan.objectiveTarget,m.plan.objectives);
-  const running='<ol class="desk-objectives">'+goals.map((g,i)=>'<li><b>'+esc(E.CALL_WINDOWS[i].label)+'</b><span>'+esc(g.label)+'</span><small>Called move: '+esc(P.calledOptions.find(o=>o.key===m.plan.calledSpots?.[i])?.label||'Leave open')+'</small>'+(m.plan.sequences?.[i]?'<small>Sequence (planned): '+esc(m.plan.sequences[i].actions.map(id=>root.OfficeMatch.GRAPH.A[id]?.name||id).join(' → ')+' · against '+name(m.plan.sequences[i].opponent))+'</small>':'')+'</li>').join('')+'</ol>';
+  const running='<ol class="desk-objectives">'+goals.map((g,i)=>'<li><b>'+esc(E.CALL_WINDOWS[i].label)+'</b><span>'+esc(g.label)+'</span><small>Called move: '+esc(P.calledOptions.find(o=>o.key===m.plan.calledSpots?.[i])?.label||'Leave open')+'</small>'+(m.plan.sequences?.[i]?'<small>Sequence (planned): '+esc((m.plan.sequences[i].from?name(m.plan.sequences[i].from)+' → '+name(m.plan.sequences[i].to)+': ':'')+m.plan.sequences[i].actions.map(id=>E.sequenceLabel(m.plan.sequences[i],id)).join(' → ')+' · against '+name(m.plan.sequences[i].opponent))+'</small>':'')+'</li>').join('')+'</ol>';
   const terms=deal=>Object.entries(deal.terms).map(([k,v])=>({starter:'Starts',speaker:'Microphone',finisher:'Takes the fall'}[k]||k)+': '+name(v)).join(' · ');
   const agreements=(m.agreements.length?'<h4>Agreed compromises</h4><ul>'+m.agreements.map(g=>'<li>'+esc(name(g.worker)+' / '+name(g.partner)+': '+terms(g))+'</li>').join('')+'</ul>':'')+(m.proposal?'<p class="well"><b>Proposed package (not agreed yet)</b> · '+esc(terms(m.proposal))+'</p>':'');
   const transcript=m.transcript.map(x=>'<li><b>'+esc(x.speaker)+'</b> · '+esc(x.objection)+(x.line?'<p>'+esc(x.line)+'</p>':'')+'<p><b>You:</b> '+esc(x.response)+'</p><p><b>'+esc(x.speaker)+':</b> '+esc(x.reply)+'</p></li>').join('');
