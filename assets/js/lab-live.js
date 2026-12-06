@@ -1585,7 +1585,7 @@ function enqueueTag(){
   return;
  }
  const approach=f.events.find(e=>e.id==='tag_approach'),contact=f.events.find(e=>e.id==='tag_contact');
- const double=f.events.find(e=>e.id==='double_team'),save=f.events.find(e=>e.id==='partner_save'),cheap=f.events.find(e=>e.id==='illegal_interference');
+ const double=f.events.find(e=>e.id==='double_team'),save=f.events.find(e=>e.id==='partner_save'),cheap=f.events.find(e=>e.id==='illegal_interference'),prevented=f.events.find(e=>e.id==='tag_interference_prevented');
  if(approach)buffer.push({kind:'tagApproach',side:approach.side,hope:f.events.some(e=>e.id==='tag_hope')});
  const escape=f.events.find(e=>e.id==='tag_escape_opening');if(escape)buffer.push({kind:'tagEscapeOpening',side:escape.side});
  const cutoff=f.events.find(e=>e.id==='tag_cutoff');if(cutoff)buffer.push({kind:'tagCutoff',side:cutoff.side},{kind:'tagCutoffReturn',side:cutoff.side});
@@ -1604,6 +1604,7 @@ function enqueueTag(){
   // The partner breaks up the count as the call is made, and the cheap shot lands
   // as it is called, so the picture never runs ahead of the commentary.
   if(save&&l.textureId==='tag-partner-save'){buffer.push({kind:'tagRunIn',side:save.side},{kind:'tagHit',side:save.side},{kind:'tagWarning',side:save.side});returns.add(save.side);}
+  if(prevented&&l.textureId==='tag-interference-prevented')buffer.push({kind:'tagWarning',side:prevented.side});
   if(cheap&&l.kind==='bad'&&/cheap shot/.test(l.text))buffer.push({kind:'tagCheap',side:cheap.side,seen:!!cheap.refereeSaw},{kind:'tagHit',side:cheap.side,reach:true},...(cheap.refereeSaw?[{kind:'tagWarning',side:cheap.side}]:[]));
   buffer.push({kind:'line',l,condition,crowd:M.crowd});
  }
@@ -2195,6 +2196,7 @@ if(beta)window.addEventListener('message',e=>{
  else if(d.action==='tag-hold'&&T&&mode==='live'&&!T.done){if(TagE.holdTag(T)&&betaCareerPlay)betaJournal.push(['h']);}
  else if(d.action==='tag-interference'&&T&&!T.done&&typeof d.on==='boolean'){if(TagE.setInterferenceChoice(T,d.on)&&betaCareerPlay)betaJournal.push(['i',d.on?1:0]);}
  else if(d.action==='tag-rescue'&&T&&!T.done&&typeof d.on==='boolean'){if(TagE.setRescueChoice(T,d.on)&&betaCareerPlay)betaJournal.push(['r',d.on?1:0]);}
+ else if(d.action==='tag-counter'&&T&&!T.done&&typeof d.on==='boolean'){if(TagE.setCounterChoice(T,d.on)&&betaCareerPlay)betaJournal.push(['x',d.on?1:0]);}
   else if(d.action==='tag-auto'&&T&&!T.done&&typeof d.on==='boolean'&&T.auto.w!==d.on){T.auto.w=d.on;if(betaCareerPlay)betaJournal.push(['a',d.on?1:0]);}
   else if(d.action==='choose'&&waiting&&betaChoice&&d.token===betaChoice.token){const i=betaChoice.options.findIndex(o=>o.id===d.id);if(i>=0)$('decision').querySelectorAll('button')[i]?.click();}
   requestDraw();betaPublish();
