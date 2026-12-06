@@ -643,6 +643,12 @@ async function run(){
    await desk.locator('#tag-auto').uncheck();
    assert.equal(await fallback.evaluate(()=>window.OfficeGame.S.tagBookings.active.engine.auto.w),false);
    await desk.locator('#tag-auto').check();
+   for(const [id,key] of [['interference','askInterference'],['rescue','askRescue'],['counter','askCounter']]){
+    const check=desk.locator('#tag-ask-'+id);await check.check();
+    assert.equal(await fallback.evaluate(k=>window.OfficeGame.S.tagBookings.active.engine[k],key),true);
+    await check.uncheck();
+    assert.equal(await fallback.evaluate(k=>window.OfficeGame.S.tagBookings.active.engine[k],key),false);
+   }
    for(let i=0;i<30&&!(await fallback.locator('#tag-result [data-report-tab]').count());i++){
     const choice=fallback.locator('[data-tag-choice]').first();
     if(await choice.isVisible())await choice.click();else await desk.locator('#tag-end').click();
@@ -718,12 +724,24 @@ async function run(){
   }
   await page.setViewportSize({width:1440,height:900});
   await paired(page,'tag-live-paused');
+  await beta.locator('#betaTagCondition summary').click();
+  for(const key of ['Interference','Rescue','Counter']){
+   const check=beta.locator('#betaAsk'+key);await check.check();
+   await page.waitForFunction(k=>window.OfficeGame.S.tagBookings.active.engine['ask'+k]===true,key);
+   assert.ok(await check.isChecked());
+  }
+  await beta.locator('#betaAskCounter').focus();
+  await beta.locator('#betaAskInterference').evaluate(el=>{el.checked=false;el.dispatchEvent(new Event('change',{bubbles:true}));});
+  await page.waitForFunction(()=>window.OfficeGame.S.tagBookings.active.engine.askInterference===false);
+  assert.ok(await beta.locator('#betaAskCounter').evaluate(el=>el===el.ownerDocument.activeElement),'condition refresh retains preference keyboard focus');
+  await beta.locator('#betaAskInterference').check();
+  await page.waitForFunction(()=>window.OfficeGame.S.tagBookings.active.engine.askInterference===true);
   console.log('PASS responsive paused tag broadcast at five phone/tablet sizes');
   // Mulberry's live state is signed, while restoring a seed normalises it to unsigned.
   // Compare the same 32 bits, not their signed decimal representation.
   const checkpoint=()=>page.evaluate(()=>{
    const s=window.OfficeGame.S,a=s.tagBookings.active,T=a.engine;
-   return {cid:a.cid,clock:T.M.t,legal:T.legal,log:T.log.length,events:T.events.length,rng:T.M.r.getState()>>>0,calls:T.M.calls,auto:T.auto,requests:T.requests,decision:T.M.decision?.id||null,cash:s.cash,history:s.history.length};
+   return {cid:a.cid,clock:T.M.t,legal:T.legal,log:T.log.length,events:T.events.length,rng:T.M.r.getState()>>>0,calls:T.M.calls,auto:T.auto,requests:T.requests,interventionPrefs:[!!T.askInterference,!!T.askRescue,!!T.askCounter],decision:T.M.decision?.id||null,cash:s.cash,history:s.history.length};
   });
   const saved=await checkpoint();
   assert.ok(saved.clock>0,'a live match checkpoint was saved');
@@ -736,6 +754,13 @@ async function run(){
   assert.deepEqual(await checkpoint(),saved,'Continue restored the identical live tag checkpoint without advancing or settling');
   assert.equal(await beta.locator('#clock').innerText(),await page.evaluate(t=>window.OfficeMatch.fmt(t),saved.clock));
   console.log('PASS reload and Continue: actual live tag checkpoint, clock, legal workers, RNG, commentary, calls and money retained; paused on return');
+  await beta.locator('#betaTagCondition summary').click();
+  for(const key of ['Interference','Rescue','Counter']){
+   const check=beta.locator('#betaAsk'+key);
+   assert.ok(await check.isChecked(),'restored '+key+' preference');
+   await check.uncheck();await page.waitForFunction(k=>window.OfficeGame.S.tagBookings.active.engine['ask'+k]===false,key);
+  }
+  console.log('PASS P6G both presentations, preference focus and saved preference restoration');
   let settled=false,last=null;
   const deadline=Date.now()+120000;
   while(Date.now()<deadline){
