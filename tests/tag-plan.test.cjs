@@ -626,12 +626,12 @@ function run(r,T){let n=0;while(!T.done&&n++<2500){r.OfficeTagMatch.next(T);if(T
   const {r,G,B,c}=booked(43),P=B.planFor(G.S,c.id),E=r.OfficeTagMatch;
   const baseEngine=engine(43,source=>{
    assert.ok(source.includes('const P4EA_TUNING=true;'));
-   return source.replace('const P4EA_TUNING=true;','const P4EA_TUNING=false;');
+   return source.replace('const P4EA_TUNING=true;','const P4EA_TUNING=false;').replace('const P4EB_DELIVERY=true;','const P4EB_DELIVERY=false;');
   },{features:{tagTeams:true}}).root;
   baseEngine.OfficeGame.fresh();
   const policies=[['baseline',baseEngine],['tuned',r]];
   const scopes=['same pair','solo transfer','tandem transfer'];
-  const totals=Object.fromEntries(policies.map(([id])=>[id,Object.fromEntries(scopes.map(scope=>[scope,{matches:0,delivered:0,partial:0,missed:0,steps:0,possible:0,opportunities:0,tags:0,injuries:0,stars:0,interruptions:{}}]))]));
+  const totals=Object.fromEntries(policies.map(([id])=>[id,Object.fromEntries(scopes.map(scope=>[scope,{matches:0,delivered:0,partial:0,missed:0,steps:0,possible:0,opportunities:0,tags:0,injuries:0,stars:0,interruptions:{},pairTicks:0,entryTicks:0,legalTicks:0,neutralTicks:0}]))]));
   for(const scope of scopes){
    for(const [i,seed] of [3,36,91,777].entries()){
     const slot=i%3,opts=E.optionsForSlot(P.calledOptions,slot);
@@ -652,6 +652,7 @@ function run(r,T){let n=0;while(!T.done&&n++<2500){r.OfficeTagMatch.next(T);if(T
      const q=T.final.sequences[0],v=totals[id][scope];v.matches++;
      v[q.status==='delivered'?'delivered':q.best?'partial':'missed']++;
      v.steps+=q.best;v.possible+=q.total;v.opportunities+=T.sequences[0].opportunities;
+     for(const k of ['pairTicks','entryTicks','legalTicks','neutralTicks'])v[k]+=T.sequences[0].diagnostics?.[k]||0;
      v.tags+=T.events.filter(e=>e.id==='tag_contact'&&e.side==='w').length;
      v.injuries+=Object.values(T.final.condition).filter(w=>w.injury).length;v.stars+=T.final.stars;
      for(const [why,count] of Object.entries(q.interruptions))v.interruptions[why]=(v.interruptions[why]||0)+count;
@@ -663,5 +664,6 @@ function run(r,T){let n=0;while(!T.done&&n++<2500){r.OfficeTagMatch.next(T);if(T
     }
    }
   }
-  console.log('P4EA paired delivery audit '+JSON.stringify(totals));
+  console.log('P4EB paired delivery audit '+JSON.stringify(totals));
+  assert.ok(Object.values(totals.tuned).some(v=>v.steps>0),'sequence system must witness at least one real step in the paired audit');
  }
