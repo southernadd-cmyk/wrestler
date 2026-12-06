@@ -155,20 +155,7 @@
    minutes:D.SLOTS[slot].mins+(tag==='Blow-off'?5:0),slot,boost,haggled:false,seed:Math.floor(rand()*4294967296)>>>0,...(tournament?{tournament}:{})});
  }
  // A public call is still an offer. Use the normal promoter, ladder and date checks.
- function rematchRequest(s,c,speaker=null){
-  const same=o=>o.a===c.a&&o.b===c.b&&o.pid===c.pid;
-  if(pending(s,c.week).some(same)||(s.tagBookings?.fixtures||[]).some(o=>same(o)&&o.status==='signed'&&o.week>c.week))
-   return 'The two teams already have another match signed.';
-  if(offers(s,c.a).some(same))return 'There is already an offer for these two teams.';
-  const own=team(s,c.a);
-  if(!own||own.status!=='active'||team(s,c.b)?.status!=='active'||!C.rank(s,c.pid).some(row=>row.id===c.b)||
-     s.offers.filter(isTagOffer).length>=MAX_OFFERS)return 'The promoter has no date to offer.';
-  for(const delay of [1,2,3]){
-   const offer=makeOffer(s,state(s),own,c.pid,delay,G.rand,{rival:c.b,tag:'Rematch',boost:1.15});
-   if(offer){offer.afterMatch=c.id;if(c.aMembers.includes(speaker))offer.afterSpeaker=speaker;s.offers.push(offer);return 'The promoter has sent a rematch offer for '+c.aName+' and '+c.bName+'.';}
-  }
-  return 'The promoter could not find a date for all four wrestlers.';
- }
+ function rematchRequest(s,c,speaker=null){return publicRequest(s,c,'micRematch',speaker).line;}
  // Public challenges use the same ladder, date and promoter rules as ordinary offers.
  function challengeTargets(s,c){
   const own=team(s,c.a),rows=C.rank(s,c.pid),row=rows.find(r=>r.id===c.a),held=C.title(s,c.pid);
@@ -184,32 +171,57 @@
    const name=team(s,r.id).name;
    options.push({id:'micCall:'+r.id,target:r.id,label:'Call out '+name,hint:'Challenge a nearby team on the ladder.',speech:'Next time, we want '+name+' across that ring.',report:'challenged '+name+' to a tag match',tag:'Call-out'});
   }
-  const better=D.SLOT_ORDER[D.SLOT_ORDER.indexOf(row.slot)+1];
+  const better=D.SLOT_ORDER[Math.max(D.SLOT_ORDER.indexOf(row.slot),D.SLOT_ORDER.indexOf(c.slot))+1];
   const result=s.tagCircuit?.results?.find(r=>r.id===c.id);
   if(better&&eligible(rows.find(r=>r.id===c.b))&&Number(result?.stars)>=3)
-   options.push({id:'micSlot',target:c.b,label:'Ask for a better card slot',hint:'Ask the promoter for a higher billing next time.',speech:'We have earned a better spot on this card. Give us a chance to prove it.',report:'asked for a higher card slot against '+c.bName,tag:'Call-out',slot:better});
+   options.push({id:'micSlot',target:c.b,label:'Ask for a better card slot',hint:'Ask the promoter for '+D.SLOTS[better].name+' billing next time.',speech:'We have earned a better spot on this card. Give us a chance to prove it.',report:'asked for a higher card slot against '+c.bName,tag:'Call-out',slot:better});
   return options;
  }
- function challengeRequest(s,c,id,speaker=null){
-  const q=challengeTargets(s,c).find(q=>q.id===id);
-  if(!q)return 'That challenge is no longer available.';
+ // Keep crowd acceptance separate from actual promoter availability.
+ // Existing signed dates and live offers cannot be silently overwritten.
+ function publicRequest(s,c,id,speaker=null){
+  const q=id==='micRematch'?{id,target:c.b,tag:'Rematch'}:challengeTargets(s,c).find(q=>q.id===id);
+  const reply=(status,line,o=null)=>({status,line,target:q?.target||null,requestedSlot:q?.slot||null,offerId:o?.id||null,offeredSlot:o?.slot||null});
+  if(!q)return reply('unavailable','That challenge is no longer available.');
+  const own=team(s,c.a),rival=team(s,q.target);
+  if(!own||own.owner!=='player'||own.status!=='active'||!rival||rival.owner==='player'||rival.status!=='active'||!C.rank(s,c.pid).some(row=>row.id===q.target))
+   return reply('unavailable','The promoter cannot arrange that match with the current teams.');
   const same=o=>o.a===c.a&&o.b===q.target&&o.pid===c.pid;
-  if((s.tagBookings?.fixtures||[]).some(o=>same(o)&&o.status==='signed'&&o.week>c.week&&(!q.title||o.title)))
-   return q.title?'There is already a title match signed for these teams.':'There is already a match signed for these teams.';
-  const existing=offers(s,c.a).find(o=>same(o)&&(!q.title||o.title));
-  if(existing){
-   const offer=s.offers.find(o=>o.id===existing.id);
-   if(q.title&&offer&&!offer.afterChallenge){offer.afterMatch=c.id;offer.afterChallenge=id;if(c.aMembers.includes(speaker))offer.afterSpeaker=speaker;}
-   return q.title?'There is already a title offer for these teams.':'There is already an offer for these teams.';
+  const adequate=o=>(!q.title||o.title)&&(!q.slot||D.SLOT_ORDER.indexOf(o.slot)>=D.SLOT_ORDER.indexOf(q.slot));
+  const signed=(s.tagBookings?.fixtures||[]).filter(o=>same(o)&&o.status==='signed'&&o.week>=abs(s));
+  if(signed.length){
+   const match=signed.find(adequate);
+   return match?reply('signed','A suitable match is already signed.',match):reply('unavailable','A match is already signed, but it does not meet this demand. The signed terms remain unchanged.');
   }
-  if(s.offers.filter(isTagOffer).length>=MAX_OFFERS)return 'The promoter has no date to offer.';
-  const own=team(s,c.a);
+  const existing=offers(s,c.a).filter(same);
+  const adequateOffer=existing.find(adequate);
+  if(adequateOffer){
+   const offer=s.offers.find(o=>o.id===adequateOffer.id);
+   if(offer&&!offer.afterChallenge){offer.afterMatch=c.id;offer.afterChallenge=id;if(c.aMembers.includes(speaker))offer.afterSpeaker=speaker;}
+   return reply('existing','A suitable offer is already on the desk.',offer||adequateOffer);
+  }
+  // An unsigned ordinary offer can be replaced by a better-slot offer
+  // on the same available date. Keep title/negotiated/special offers intact.
+  if(id==='micSlot'&&existing.length){
+   const old=existing.find(o=>!o.title&&!o.haggled&&!o.tournament&&!o.blowoff&&!o.afterChallenge);
+   if(old){
+    const offer=s.offers.find(o=>o.id===old.id);
+    if(offer){Object.assign(offer,{slot:q.slot,minutes:D.SLOTS[q.slot].mins,afterMatch:c.id,afterChallenge:id});
+     if(c.aMembers.includes(speaker))offer.afterSpeaker=speaker;
+     return reply('upgraded','The promoter improved the unsigned offer to '+D.SLOTS[q.slot].name+'.',offer);}
+   }
+   return reply('unavailable','The existing offer cannot be upgraded without reopening its terms.');
+  }
+  if(existing.length)return reply('unavailable','An existing offer does not meet the demand; its terms remain unchanged.');
+  if(s.offers.filter(isTagOffer).length>=MAX_OFFERS)return reply('unavailable','The promoter has no room for another offer.');
   for(const delay of [1,2,3]){
    const offer=makeOffer(s,state(s),own,c.pid,delay,G.rand,{rival:q.target,slot:q.slot,tag:q.tag,title:!!q.title,boost:q.title?1.5:1.15});
-   if(offer){offer.afterMatch=c.id;offer.afterChallenge=id;if(c.aMembers.includes(speaker))offer.afterSpeaker=speaker;s.offers.push(offer);return 'The promoter sent an offer for '+offer.aName+' and '+offer.bName+'.';}
+   if(offer){offer.afterMatch=c.id;offer.afterChallenge=id;if(c.aMembers.includes(speaker))offer.afterSpeaker=speaker;s.offers.push(offer);
+    return reply('offered','The promoter sent '+(q.title?'a title match':q.slot?'a '+D.SLOTS[q.slot].name.toLowerCase()+' match':'a match')+' offer for '+offer.aName+' and '+offer.bName+'.',offer);}
   }
-  return 'The promoter could not find a date for all four wrestlers.';
+  return reply('unavailable','The promoter could not find a date for all four wrestlers.');
  }
+ function challengeRequest(s,c,id,speaker=null){return publicRequest(s,c,id,speaker).line;}
  function makeOffers(s,rand=G.rand,{only=null}={}){
   if(!s?.tagTeams||!s.tagCircuit)return;
   const b=state(s),now=abs(s);
@@ -779,5 +791,5 @@
   if(G.S&&!G.S.over){makeOffers(G.S,G.rand);G.save?.();}
   return x;
  };
- root.OfficeTagBookings={state,pending,reserved,offers,makeOffers,candidates,teamFee,isTagOffer,profile,offerAvailability,teamAvailability,planFor,plan,meetingVoice,tacticalSuggestions,meetingReview,signMeeting,rematchRequest,challengeTargets,challengeRequest,promoState,promoDone,book,cancel,reconcile,start,settle,mutationError,results,played,week,resultOf};
+ root.OfficeTagBookings={state,pending,reserved,offers,makeOffers,candidates,teamFee,isTagOffer,profile,offerAvailability,teamAvailability,planFor,plan,meetingVoice,tacticalSuggestions,meetingReview,signMeeting,rematchRequest,challengeTargets,challengeRequest,publicRequest,promoState,promoDone,book,cancel,reconcile,start,settle,mutationError,results,played,week,resultOf};
 })(typeof window!=='undefined'?window:globalThis);
