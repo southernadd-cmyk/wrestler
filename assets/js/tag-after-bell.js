@@ -94,7 +94,7 @@
   const corner=e.rivalCorner;
   if(interfered(corner)&&!corner.ejected&&corner.second&&corner.secondName&&![...x.ours,...x.c.bMembers].includes(corner.second))
    add('corner_protest',corner.second,from,.22,corner.secondName+' calls towards the ring, defending their involvement.',{actorName:corner.secondName,role:'corner'});
-  if(e.dirty.w===false&&e.dirty.f===false&&!interfered(e.ringside)&&!interfered(corner)&&e.winner&&x.stars>=3.5&&Object.values(e.condition).every(q=>q.injured===false))
+  if(e.legal.w&&e.legal.f&&e.dirty.w===false&&e.dirty.f===false&&!interfered(e.ringside)&&!interfered(corner)&&e.winner&&x.stars>=3.5&&Object.values(e.condition).every(q=>q.injured===false))
    add('respect_offer',to,from,.20*responseChance(x,from,to,'acknowledge'),x.short(to)+' gestures for '+x.short(from)+' to join them in acknowledging the crowd.');
   return out;
  }
@@ -122,14 +122,14 @@
   if(o?.id==='respect_offer')add('join_respect','Join the opponent in acknowledging the crowd','Answer the gesture without contact.',o.target,o.actor,{id:'shared_respect',bond:8,morale:2},{id:'brief_respect',bond:3},'respect');
   if(o?.id==='rival_protest')add('answer_protest','Answer '+x.short(o.actor)+'’s protest','Respond to the witnessed grievance.',o.target,o.actor,{id:'hear_explanation',bond:2},{id:'reject_explanation',bond:-3,feud:6},'dispute');
   if(o?.id==='corner_protest')add('address_corner','Respond to '+o.actorName,'Answer the protest from inside the ring.',from,to,{id:'corner_ignored',bond:1},{id:'corner_backed',bond:-3,feud:6},'dispute',{corner:o.actor,cornerName:o.actorName});
-  if(x.stars>=3&&e.winner&&e.dirty.w===false&&!interfered(e.ringside))
+  if(e.legal.w&&e.legal.f&&x.stars>=3&&e.winner&&e.dirty.w===false&&!interfered(e.ringside))
    add('acknowledge','Applaud the other team','Recognise the match without insisting on a handshake.',from,to,{id:'reciprocate',bond:7,morale:2},{id:'dismiss',bond:-2,feud:3},'respect');
   const foul=e.fouls.findLast(q=>q.side==='w');
   if(foul)add('apologise','Apologise for '+x.short(foul.by)+'’s cheap shot','The wrestler who actually committed it offers an apology.',foul.by,foul.on,{id:'accept_apology',bond:8,feud:-5},{id:'reject_apology',bond:-3,feud:5},'respect');
   const opposing=e.fouls.findLast(q=>q.side==='f');
   if(['dq','countout','nc'].includes(e.finish)||opposing||interfered(e.rivalCorner))
    add('protest','Ask the referee to explain the finish','The decision stands, regardless of the response.',opposing?.on||from,opposing?.by||to,{id:'disengage',morale:1},{id:'argue_back',bond:-3,feud:7},'dispute');
-  if(interfered(e.rivalCorner))
+  if(interfered(e.rivalCorner)&&e.rivalCorner.second&&e.rivalCorner.secondName)
    add('confront_corner','Call out the ringside interference','Raise the witnessed interference without entering the aisle.',from,to,{id:'distance_corner',bond:3,feud:2},{id:'defend_corner',bond:-4,feud:8},'dispute',{corner:e.rivalCorner.second,cornerName:e.rivalCorner.secondName});
   return out;
  }
@@ -146,7 +146,7 @@
    protest:[a+' asks the referee to explain the decision.',good?b+' leaves the discussion to the referee. The decision stands.':b+' argues their side. The referee refuses to reopen the match.'],
    confront_corner:[a+' points towards ringside, protesting the interference.',good?b+' refuses to defend the interference.':b+' defends their corner’s actions.']
   }[n.id.split(':')[0]];
-  st.choice=n.id;st.angle=n.id;st.stage='postAngle';
+  st.choice=n.id;st.angle=n.id;st.stage=n.kind==='care'?'done':'postAngle';
   st.contextAngle={id:n.id,from:n.from,to:n.to,reaction:r.id,chance:Math.round(n.chance*100),kind:!good&&r.feud>0?'dispute':n.kind,opening:st.intervention?.id||null,...(n.corner?{corner:n.corner}:{})};
   cue(st,'contextAction',[n.from,n.to],{action:n.id});st.log.push(lines[0]);
   cue(st,'contextReaction',[n.to,n.from],{reaction:r.id});st.log.push(lines[1]);st.publicLine=lines.join(' ');
@@ -195,12 +195,12 @@
  ];
  function record(s,st,x){
   const h=s.history.find(row=>row.cid===st.cid);
-  if(!h||!st.choice||st.choice==='none')return;
+  if(!h||!st.choice||st.choice==='none'&&!st.intervention)return;
   const angleKind=st.turn?'attack':st.contextAngle?.kind||({handshake:st.handshake?.accepted?'respect':'dispute',beatdown:st.worked?'attack':'scuffle',staredown:'dispute',blame:'dispute',confront:'dispute',micRespect:'respect',micGloat:'dispute',micConcede:'respect',micRematch:'challenge',protect:'care',credit:'respect',celebrate:'respect',challenge:'challenge'})[st.choice];
   const micKind=st.mic?.kind;
-  const kind=st.reply==='handmic'||micKind==='challenge'?'challenge':angleKind||micKind;
-  const angleText=st.turn?x.short(st.turn.by)+' turned on '+x.short(st.turn.on)+'. '+x.c.aName+' split up.':st.publicLine||(!st.mic||st.angle?st.log[1]:null);
-  const text=[angleText,st.mic?.text,st.mic?.partnerReaction?.report].filter(Boolean).join(' ');
+  const kind=st.reply==='handmic'||micKind==='challenge'?'challenge':angleKind||micKind||({respect_offer:'respect',own_assistance:'care',official_space:'care',rival_protest:'dispute',corner_protest:'dispute'})[st.intervention?.id];
+  const angleText=st.turn?x.short(st.turn.by)+' turned on '+x.short(st.turn.on)+'. '+x.c.aName+' split up.':st.publicLine||(!st.mic||st.angle?st.log[st.intervention?2:1]:null);
+  const text=[st.intervention?.line,angleText,st.mic?.text,st.mic?.partnerReaction?.report].filter(Boolean).join(' ');
   const story={v:1,cid:st.cid,wid:h.wid,rid:h.rid,pid:x.c.pid,kind,text};
   h.after={plan:st.choice,story,...(st.angle?{angle:st.angle}:{}),...(st.handshake?{handshake:{...st.handshake}}:{}),...(st.intervention?{intervention:{...st.intervention}}:{}),...(st.contextAngle?{contextAngle:{...st.contextAngle}}:{}),...(st.mic?{mic:{...st.mic}}:{}),...(st.talker?{talker:st.talker}:{}),...(st.refusal?{refusal:{...st.refusal},response:st.reply||null}:{}),effects:st.cons.map(c=>c.text)};
   if(st.stage==='done'&&['attack','scuffle','dispute','challenge'].includes(story.kind)&&!s.inbox.some(m=>m.afterStory===st.cid))
