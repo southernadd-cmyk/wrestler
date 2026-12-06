@@ -764,9 +764,10 @@
      foeHurt:!!q.injury,foeInjuryPart:q.injuryPart||null};
   }
   // Cheating from the apron is the team's dirty work, read by promises like a singles cheap shot.
-  const cheated=side=>(r.events||e.events||[]).some(x=>x.id==='illegal_interference'&&x.side===side);
+  const cheated=side=>(r.events||e.events||[]).some(x=>x.id==='illegal_interference'&&x.side===side||x.graph&&x.id==='cheap_shot'&&x.preControl===side);
   if(cheated('w')||cheated('f'))base.evidence={...(base.evidence||{}),dirty:{...(base.evidence?.dirty||{}),w:!!(base.evidence?.dirty?.w||cheated('w')),f:!!(base.evidence?.dirty?.f||cheated('f'))}};
-  return {...base,stars:r.stars,crowd:r.crowd,minutes:r.minutes,outcome:r.outcome,botches:base.botches??r.botches??0,
+  const tagPromoEvidence=root.OfficeOutcome.tagPromoEvidence(base.promo||c.promo,r,base,r.events||e.events,e.M.len);
+  return {...base,...(tagPromoEvidence?{tagPromoEvidence}:{}),stars:r.stars,crowd:r.crowd,minutes:r.minutes,outcome:r.outcome,botches:base.botches??r.botches??0,
    adj:{purseMul:1,rep:0,heat:0,trust:0,morale:0,...(base.adj||{}),purseMul:r.purseMul??base.adj?.purseMul??1},
    log:copy(e.log),scorer:r.scorer,loser:r.loser,finishRoute:r.route,members};
  }
