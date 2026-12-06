@@ -272,9 +272,9 @@ async function run(){
   assert.equal(await dennis.count(),3,'Dennis recommends both partners and a combination');
   assert.ok(await page.locator('[data-tag-dennis-hint="1"]').isVisible());
   const suggestion=await dennis.first().getAttribute('data-value');
-  const initial=await page.locator('#tt-plan input[name^="spot"]').evaluateAll(es=>es.map(e=>e.value));
-  assert.ok(initial.every(Boolean),'fresh team meeting proposes all three available spots');
-  assert.equal(new Set(initial).size,3,'proposed calls are distinct');
+  const initialProposals=await page.locator('#tt-plan input[name^="spot"]').evaluateAll(es=>es.map(e=>e.value));
+  assert.ok(initialProposals.every(Boolean),'fresh team meeting proposes all three available spots');
+  assert.equal(new Set(initialProposals).size,3,'proposed calls are distinct');
   assert.match(await page.locator('[data-tag-proposal="1"]').innerText(),/proposes/);
   await dennis.first().click();
   assert.equal(await page.locator('input[name="spot1"]').inputValue(),suggestion);
