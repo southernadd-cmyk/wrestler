@@ -38,7 +38,7 @@
  function decide(s,t,week,busy=new Set((s.card||[]).map(c=>c.rid))){
   const st=JSON.parse(JSON.stringify(t.booking||blank(week)));
   for(const p of D.PROMOS)st.promos[p.id]??={live:[],done:[],next:Object.fromEntries(D.DIVISION_ORDER.map(d=>[d,week]))};
-  busy=new Set(busy);
+  busy=new Set([...busy,...(root.OfficeTagBookings?.reserved(s,week)||[])]);
   const notes=[],bill=[];
   const amb=id=>s.ambitions?.w?.[id]||null;
   const info=id=>G.personnel(s,id)||{};
