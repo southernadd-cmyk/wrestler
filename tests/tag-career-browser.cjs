@@ -1092,6 +1092,7 @@ async function run(){
   const challenge=options.find(o=>o.id==='micTitle');
   assert.ok(challenge,'earned title challenge available; no rematch fallback');
   await choose(challenge.id);
+  if((await view()).stage==='follow')await choose('partner_private');
   await beta.locator('#careerAdvance').waitFor({timeout:90000});
   const shell=page.frames().find(f=>f.url().includes('beta-vision-preview.html'));
   const visuals=await shell.evaluate(()=>window.__tagAuditVisuals||[]);
