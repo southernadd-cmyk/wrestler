@@ -231,9 +231,12 @@ function run(r,T){let n=0;while(!T.done&&n++<2500){r.OfficeTagMatch.next(T);if(T
   T.legal.f=target;assert.equal(E.layoutIntent(T).pressure,'w');assert.ok(E.objectiveAdvice(T).attack.includes('w'));
   T.events=[{id:'tag_isolation',seq:1,t:T.M.t,side:'f',worker:other,participants:{w:starter,f:other}}];
   assert.equal(E.layoutObjectives(T)[0].status,'due','wrong opponent earns no named objective credit');
+  assert.equal(E.layoutProgress(T).evidenceRows[0].status,'due');
   T.events.push({id:'tag_isolation',seq:2,t:T.M.t,side:'f',worker:target,participants:{w:starter,f:target}});
   assert.equal(E.layoutObjectives(T)[0].status,'witnessed');
   assert.equal(E.layoutObjectives(T)[0].evidence[0].seq,2);
+  assert.equal(E.layoutProgress(T).evidenceRows[0].status,'witnessed');
+  assert.match(E.layoutProgress(T).evidenceRows[0].detail,/Witnessed at /);
   assert.match(E.layoutProgress(T).label,/1\/3 objectives witnessed/);
   assert.match(E.layoutProgress(T).beats[0].title,/witnessed/);
   console.log('PASS P2A named isolation target, role assignment, pressure preference and identity-specific receipt');
@@ -560,6 +563,12 @@ function run(r,T){let n=0;while(!T.done&&n++<2500){r.OfficeTagMatch.next(T);if(T
   // replay from a checkpoint. A delivered payoff alone is not delivery.
   assert.equal(T.sequences.length,1);
   assert.equal(T.sequences[0].status,'pending');
+  const preView=json(T),preProgress=E.layoutProgress(T),preSequence=preProgress.evidenceRows.find(x=>x.label.endsWith(' sequence'));
+  assert.deepEqual(json(T),preView,'P6B progress is read-only');
+  assert.equal(preSequence.status,'pending');assert.match(preSequence.detail,/Current attempt 0\//);
+  assert.match(preSequence.detail,/Waiting for its timing window/);
+  assert.equal(preProgress.beats.filter(b=>b.lane===2).length,1);
+  assert.equal(preProgress.evidenceRows.filter(x=>x.status==='witnessed').length,0);
   let steps=0;
   while(!T.done&&T.M.t<T.M.len*.70&&steps++<2500){E.next(T);if(T.M.decision)E.resolve(T,T.M.decision.options[0].id);}
   const resumed=E.restore(json(T));
@@ -567,6 +576,12 @@ function run(r,T){let n=0;while(!T.done&&n++<2500){r.OfficeTagMatch.next(T);if(T
   assert.ok(T.done&&resumed.done);
   assert.equal(JSON.stringify(E.receipt(T)),JSON.stringify(E.receipt(resumed)),'sequence checkpoint replays the same tape and receipt');
   const result=T.final.sequences[0];
+  const finalView=E.layoutProgress(T,true),finalSequence=finalView.evidenceRows.find(x=>x.label.endsWith(' sequence'));
+  assert.equal(finalSequence.status,result.status);
+  assert.deepEqual(json(finalView),json(E.layoutProgress(resumed,true)));
+  assert.equal(finalView.evidenceRows.filter(x=>x.status==='witnessed').length,E.layoutObjectives(T,true).filter(x=>x.status==='witnessed').length);
+  if(result.status==='delivered')assert.ok(finalSequence.detail.includes(result.total+'/'+result.total+' steps witnessed'));
+  else assert.ok(finalSequence.detail.includes('Best '+result.best+'/'+result.total));
   assert.ok(['delivered','missed'].includes(result.status));
   assert.equal(result.total,q.steps.length);
   assert.ok(result.best>=0&&result.best<=result.total);
