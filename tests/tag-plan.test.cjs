@@ -750,7 +750,7 @@ function run(r,T){let n=0;while(!T.done&&n++<2500){r.OfficeTagMatch.next(T);if(T
      tagPlan:{layout:'balanced',tags:'normal',calledSpots:[q.call,null,null],sequences:[q,null,null]}}));
     assert.ok(T.done&&T.final.sequences?.length===1);
     const f=T.final.sequences[0];
-    results.push({seed,scope,available:true,alternatives,opponents:P.rivals.map(w=>w.id),status:f.status,best:f.best,total:f.total,stars:T.final.stars});
+    results.push({seed,scope,available:true,alternatives,actions:q.actions,from:q.from,to:q.to,opponent:q.opponent,diagnostics:T.sequences[0].diagnostics||null,opponents:P.rivals.map(w=>w.id),status:f.status,best:f.best,total:f.total,stars:T.final.stars});
    }
   }
   console.log('P4ED broader booked opponent audit '+JSON.stringify({casts:[...casts],results}));
