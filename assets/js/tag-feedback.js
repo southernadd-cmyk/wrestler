@@ -15,7 +15,7 @@
  // Bond changes the partnership already counts for itself (tag matches, after-bell scenes,
  // turns): reading them again here would count them twice.
  const TEAM_KINDS=new Set(['team','match','respect','loyalty','blame','walkout','betrayal','angle']);
- const AMBITION_TEXT={title:'wants a singles title shot',push:'wants a singles push up the card',stage:'wants a bigger singles stage'};
+ const AMBITION_TEXT={title:'wants a championship opportunity',push:'wants a push up the card',stage:'wants a bigger stage'};
 
  // ---- After a singles match --------------------------------------------------------------
  // One member gets the spotlight on their own: they start to look at singles, and a partner
@@ -79,7 +79,7 @@
   const entries=s.officeMemory?.entries||{};
   const first=!Array.isArray(t.memSeen);t.memSeen??=[];
   for(const id of t.members)for(const e of entries[id]||[]){
-   if(!['promise_broken','ambition'].includes(e.kind))continue;
+   if(e.kind!=='promise_broken'&&!(e.kind==='ambition'&&String(e.id).startsWith('ambbroken:')))continue;
    const k=id+'|'+e.id;if(t.memSeen.includes(k))continue;t.memSeen.push(k);
    if(first)continue;
    TT.relate(s,t,{commitment:{[id]:-6}},'You broke a promise to '+short(id)+'.','promise:'+k);
