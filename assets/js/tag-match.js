@@ -598,8 +598,10 @@
   if(!P4EB_DELIVERY)return {move:step.move,entry:step.entry,exact:sequenceEntry(M.story,step.entry),weight,bridge:!q.progress.length&&M.story.control==='w'&&step.entry.control==='w'};
   const exact=sequenceEntry(M.story,step.entry);
   const neutral=M.story.control==='neutral'&&M.story.position===step.entry.position&&(M.story.down||null)===(step.entry.down||null);
-  const d=q.diagnostics??={pairTicks:0,entryTicks:0,legalTicks:0,neutralTicks:0};
+  const d=q.diagnostics??={pairTicks:0,entryTicks:0,legalTicks:0,neutralTicks:0,states:{}};
   d.pairTicks++;if(exact)d.entryTicks++;if(neutral)d.neutralTicks++;
+  const state=[M.story.control,M.story.position,M.story.down||'-'].join('/');
+  d.states??={};d.states[state]=(d.states[state]||0)+1;
   if(exact&&Graph.isValid(M,step.move))d.legalTicks++;
   return {move:step.move,entry:step.entry,exact,neutral,weight,continuation:!!q.progress.length,bridge:!q.progress.length&&M.story.control==='w'&&step.entry.control==='w',delivery:true};
  }
