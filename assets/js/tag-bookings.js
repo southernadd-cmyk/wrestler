@@ -423,7 +423,7 @@
    const a=team(s,c.a),z=team(s,c.b);
    const partnership=a&&z&&a.owner==='player'&&z.owner!=='player'&&a.status==='active'&&z.status==='active'&&c.aMembers.every(id=>T.stableOf(s,id)==='player')&&c.bMembers.every(id=>T.stableOf(s,id)===z.owner);
    if(b.active?.cid===c.id&&partnership)continue;
-   if(c.week<abs(s)||!titleValid(s,c)||!a||!z||a.owner!=='player'||z.owner==='player'||
+   if(c.week<abs(s)||(c.tagProgramme&&!titleValid(s,c))||!a||!z||a.owner!=='player'||z.owner==='player'||
       a.members.join('|')!==c.aMembers.join('|')||z.members.join('|')!==c.bMembers.join('|')||
       !ready(s,a,c.week,busy(s,c.week,c.id))||!ready(s,z,c.week,busy(s,c.week,c.id))){
     c.status='cancelled';c.reason='A participant or partnership became unavailable';
