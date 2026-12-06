@@ -440,6 +440,68 @@
   if(mode==='attack_w'||mode==='starter_attack')return landed?yes('Qualifying landed offence by the agreed legal wrestler'):no('This objective requires landed individual offence');
   return no('Not a direct fit for this objective');
  }
+ // P4A: a conditional fragment on the actual legal pair. It is not a
+ // promise to force a move or a tag; execution must later use live receipts.
+ const SEQUENCE_ZONES=['standing','mat','corner','top','outside'];
+ const sequenceNode=n=>n&&!n.counterOf&&!n.blockOf&&!n.nearfall&&n.family!=='pin'&&
+  !['early_cover','cover','near_kickout','counter_rollup','finish_tease','finish_counter'].includes(n.id);
+ function sequenceEvidence(members,rivals,slot,call,fragment){
+  return validateSequence(members,rivals,slot,call,fragment,calledOptions(members,rivals));
+ }
+ function validateSequence(members,rivals,slot,call,fragment,options){
+  const deny=(reason,index=null)=>({eligible:false,reason,index});
+  const phase=CALL_WINDOWS[slot],option=options.find(o=>o.key===call&&o.actor);
+  if(!phase||!option||!optionsForSlot([option],slot).length)return deny('invalid_call');
+  const actor=members.find(w=>w.id===option.actor),target=rivals.find(w=>w.id===fragment?.opponent);
+  const ids=fragment?.actions,start=fragment?.start;
+  if(!actor||!target||actor.id===target.id||!Array.isArray(ids)||ids.length<2||ids.length>4||
+     ids.at(-1)!==option.move||!['w','f'].includes(start?.control)||!SEQUENCE_ZONES.includes(start?.position)||
+     ![null,'w','f'].includes(start?.down)||start.position==='mat'&&start.down===null||
+     start.position!=='mat'&&start.down!==null)return deny('invalid_fragment');
+  const cast={w:actor,f:target},steps=[];
+  let {control,position,down}=start;
+  for(let i=0;i<ids.length;i++){
+   const n=Graph.A[ids[i]],previous=steps.at(-1);
+   if(typeof ids[i]!=='string'||!sequenceNode(n))return deny('attempt_or_finish_out_of_scope',i);
+   if(previous&&!Graph.A[previous.move].next.some(([to,weight])=>to===ids[i]&&weight>0))return deny('missing_graph_edge',i);
+   if(!['any',position].includes(n.requires)||n.requires==='mat'&&down===null||
+      n.family==='ground'&&(position!=='mat'||down!==other(control)))return deny('position_mismatch',i);
+   if((n.after||0)>=phase.to)return deny('outside_phase',i);
+   const performer=n.reverse?other(control):control,receiver=other(performer);
+   if(!staticLegal(n,cast[control],cast[other(control)])||!staticLegal(n,cast[performer],cast[receiver]))return deny('physical_mismatch',i);
+   if(ids[i]==='snap_suplex'&&Graph.fighter(cast[receiver]).kg>Graph.fighter(cast[performer]).kg+Math.max(-5,((cast[performer].ring||60)-60)*.23)+42)return deny('physical_mismatch',i);
+   if(performer==='w'&&!options.some(o=>o.actor===actor.id&&o.move===ids[i]))return deny('outside_repertoire',i);
+   if(!SEQUENCE_ZONES.includes(n.zone))return deny('unsupported_position',i);
+   const exitDown=n.down==='d'?receiver:n.down==='a'?performer:null;
+   steps.push({move:ids[i],actor:cast[performer].id,opponent:cast[receiver].id,
+    entry:{control,position,down},exit:{control:performer,position:n.zone,down:exitDown},cost:Graph.costOf(ids[i]),risk:!!n.risk});
+   control=performer;position=n.zone;down=exitDown;
+  }
+  if(steps.at(-1).actor!==actor.id)return deny('wrong_payoff_actor');
+  return {version:1,eligible:true,scope:'conditional_legal_pair',slot,call,actor:actor.id,opponent:target.id,start:{...start},actions:ids.slice(),steps,execution:'unverified_live_state'};
+ }
+ function sequenceCandidates(members,rivals,slot,call){
+  const options=calledOptions(members,rivals),option=options.find(o=>o.key===call&&o.actor);
+  if(!option||!CALL_WINDOWS[slot]||!sequenceNode(Graph.A[option.move]))return [];
+  // Bounded reverse search, sorted for repeatability. Every path is then
+  // validated against named identities and the actual graph transitions.
+  const incoming=id=>Object.keys(Graph.A).filter(from=>sequenceNode(Graph.A[from])&&Graph.A[from].next?.some(([to,w])=>to===id&&w>0)).sort();
+  const paths=incoming(option.move).slice(0,32).map(id=>[id,option.move]);
+  const longer=paths.flatMap(p=>incoming(p[0]).filter(id=>!p.includes(id)).slice(0,4).map(id=>[id,...p])).slice(0,64);
+  const out=[];
+  for(const opponent of rivals)for(const actions of [...paths,...longer]){
+   const control=actions.reduce((side,id)=>Graph.A[id].reverse?other(side):side,'w');
+   const n=Graph.A[actions[0]],positions=n.requires==='any'?SEQUENCE_ZONES:[n.requires];
+   for(const position of positions)for(const down of position==='mat'?['w','f']:[null]){
+    const evidence=validateSequence(members,rivals,slot,call,{opponent:opponent.id,actions,start:{control,position,down}},options);
+    if(evidence.eligible){out.push(evidence);break;}
+   }
+  }
+  const rank=x=>x.steps.reduce((sum,y)=>sum+Math.max(0,y.cost||0)+(y.risk?4:0),0);
+  const best=out.sort((a,b)=>rank(a)-rank(b)||a.actions.length-b.actions.length||a.actions.join('|').localeCompare(b.actions.join('|'))||a.opponent.localeCompare(b.opponent));
+  const seen=new Set();
+  return best.filter(x=>{const k=x.opponent+'|'+x.actions.join('|');if(seen.has(k))return false;seen.add(k);return true;}).slice(0,12);
+ }
  function cleanCalls(members,calls,rivals=[]){
   const options=calledOptions(members,rivals);
   return CALL_WINDOWS.map((_,i)=>optionsForSlot(options,i).some(x=>x.key===calls?.[i])?calls[i]:null);
@@ -1360,5 +1422,5 @@
    layout:layoutProgress(T,true),
    phaseNames:E.PHASES.map(p=>p.name),callNames:Object.fromEntries(Object.entries(E.CALLS).map(([id,o])=>[id,{name:o.name}])),structureName:layout.name,objectives:[],sequences:[],sheet:null};
  }
- root.OfficeTagMatch={coordination,report,layoutProgress,layoutObjectives,objectiveSpecs,objectiveTarget,cleanObjectives,objectiveMoveFit,OBJECTIVE_LABELS,objectiveAdvice,wantsObjectiveTag,CALL_IDS,canCall,CALL_WINDOWS,LAYOUTS,cleanLayout,layoutIntent,performance,tagColour,tandemOptions,teamIdentity,calledOptions,optionsForSlot,cleanCalls,finishOptions,create,next,requestTag,canApproach,isolationView,resolve,call,restore,legal,partner,replay,receipt:resultReceipt,checkReceipt};
+ root.OfficeTagMatch={coordination,report,layoutProgress,layoutObjectives,objectiveSpecs,objectiveTarget,cleanObjectives,objectiveMoveFit,sequenceEvidence,sequenceCandidates,OBJECTIVE_LABELS,objectiveAdvice,wantsObjectiveTag,CALL_IDS,canCall,CALL_WINDOWS,LAYOUTS,cleanLayout,layoutIntent,performance,tagColour,tandemOptions,teamIdentity,calledOptions,optionsForSlot,cleanCalls,finishOptions,create,next,requestTag,canApproach,isolationView,resolve,call,restore,legal,partner,replay,receipt:resultReceipt,checkReceipt};
 })(typeof window!=='undefined'?window:globalThis);
