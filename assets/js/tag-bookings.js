@@ -89,7 +89,7 @@
   const own=team(s,o.a),rival=team(s,o.b);
   return !!own&&!!rival&&own.owner==='player'&&own.status==='active'&&rival.owner!=='player'&&rival.status==='active'&&
    own.members.join('|')===o.aMembers.join('|')&&rival.members.join('|')===o.bMembers.join('|')&&
-   !(s.promoters.find(p=>p.id===o.pid)?.blacklist>0)&&titleValid(s,o)&&
+   !(s.promoters.find(p=>p.id===o.pid)?.blacklist>0)&&titleValid(s,o)&&(!o.title||!titleClaim(s,o.pid))&&
    (!programmeBeats(o)||(!programmeBeats(o).some(b=>b.title)||(!titleClaim(s,o.pid)&&C.title(s,o.pid)?.holder===o.b)))&&
    (o.afterChallenge!=='micTitle'||C.title(s,o.pid)?.holder===o.b);
  }
@@ -259,7 +259,7 @@
   if(!own||own.owner!=='player'||own.status!=='active'||!rival||rival.owner==='player'||rival.status!=='active'||!C.rank(s,c.pid).some(row=>row.id===q.target))
    return reply('unavailable','The promoter cannot arrange that match with the current teams.');
   const same=o=>o.a===c.a&&o.b===q.target&&o.pid===c.pid;
-  const adequate=o=>(!q.title||o.title)&&(!q.slot||D.SLOT_ORDER.indexOf(o.slot)>=D.SLOT_ORDER.indexOf(q.slot));
+  const adequate=o=>!programmeBeats(o)&&(!q.title||o.title)&&(!q.slot||D.SLOT_ORDER.indexOf(o.slot)>=D.SLOT_ORDER.indexOf(q.slot));
   const signed=(s.tagBookings?.fixtures||[]).filter(o=>same(o)&&o.status==='signed'&&o.week>=abs(s));
   if(signed.length){
    const match=signed.find(adequate);
@@ -314,7 +314,7 @@
   s.offers=s.offers.filter(o=>!isTagOffer(o)||o.eventAbs>=now&&o.expiresAbs>=now&&stillValid(s,o)&&free(s,o));
   const mine=()=>s.offers.filter(isTagOffer);
   const open=(id,pid,kind)=>mine().some(o=>o.a===id&&(!pid||o.pid===pid)&&(!kind||o.tag===kind));
-  const add=o=>{if(o&&!mine().some(x=>x.a===o.a&&x.b===o.b&&x.eventAbs===o.eventAbs))s.offers.push(o);};
+  const add=o=>{if(o&&!mine().some(x=>x.a===o.a&&x.b===o.b&&x.eventAbs===o.eventAbs&&!!programmeBeats(x)===!!programmeBeats(o)))s.offers.push(o);};
   for(const own of s.tagTeams.teams.filter(t=>t.owner==='player'&&t.status==='active'&&(!only||t.id===only))){
    // A launch tournament place: the promoter books it, and decides who goes through.
    for(const q of C.tournamentFor?.(s,own.id)||[]){
@@ -409,10 +409,10 @@
   const b=state(s),c=b.fixtures.find(c=>c.id===id&&c.status==='signed');
   if(!c)return {error:'That tag booking is no longer active.'};
   if(b.active?.cid===id)return {error:'The match has started. Resume it to complete the booking.'};
-  c.status='cancelled';c.reason='Withdrawn by the manager';
+  const group=c.tagProgramme?b.fixtures.filter(x=>x.status==='signed'&&x.tagProgramme?.id===c.tagProgramme.id):[c];
+  if(group.some(x=>b.active?.cid===x.id))return {error:'Finish the active programme match before withdrawing.'};
+  for(const x of group){x.status='cancelled';x.reason='Withdrawn by the manager';root.OfficeNegotiationCareer?.cancelled(x.id);root.OfficeRingfax?.voidPrediction?.(s,x.id);}
   const p=s.promoters.find(p=>p.id===c.pid);p.trust=clamp(p.trust-6);
-  root.OfficeNegotiationCareer?.cancelled(id);
-  root.OfficeRingfax?.voidPrediction?.(s,id);
   G.save();return {booking:c};
  }
  function reconcile(s){
@@ -422,12 +422,16 @@
    const a=team(s,c.a),z=team(s,c.b);
    const partnership=a&&z&&a.owner==='player'&&z.owner!=='player'&&a.status==='active'&&z.status==='active'&&c.aMembers.every(id=>T.stableOf(s,id)==='player')&&c.bMembers.every(id=>T.stableOf(s,id)===z.owner);
    if(b.active?.cid===c.id&&partnership)continue;
-   if(c.week<abs(s)||!a||!z||a.owner!=='player'||z.owner==='player'||
+   if(c.week<abs(s)||!titleValid(s,c)||!a||!z||a.owner!=='player'||z.owner==='player'||
       a.members.join('|')!==c.aMembers.join('|')||z.members.join('|')!==c.bMembers.join('|')||
       !ready(s,a,c.week,busy(s,c.week,c.id))||!ready(s,z,c.week,busy(s,c.week,c.id))){
     c.status='cancelled';c.reason='A participant or partnership became unavailable';
     if(b.active?.cid===c.id)b.active=null;
    }
+  }
+  const broken=new Set(b.fixtures.filter(c=>c.status==='cancelled'&&c.tagProgramme).map(c=>c.tagProgramme.id));
+  for(const c of b.fixtures.filter(c=>c.status==='signed'&&c.tagProgramme&&broken.has(c.tagProgramme.id)&&b.active?.cid!==c.id)){
+   c.status='cancelled';c.reason='Another programme chapter became unavailable';root.OfficeNegotiationCareer?.promoterCancelled?.(c.id,c.reason);root.OfficeRingfax?.voidPrediction?.(s,c.id);
   }
   b.fixtures=b.fixtures.filter(c=>c.status==='signed'||c.week>=abs(s)-16);
   if(b.resume&&(b.resume.week!==abs(s)||!b.fixtures.some(c=>c.id===b.resume.cid&&c.status!=='cancelled')))delete b.resume;
