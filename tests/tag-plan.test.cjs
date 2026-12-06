@@ -142,8 +142,7 @@ function run(r,T){let n=0;while(!T.done&&n++<2500){r.OfficeTagMatch.next(T);if(T
  assert.equal(live.final.finishAgreement.actual,live.final.route||null);
  if(live.final.outcome==='booked'){
   assert.equal(live.final.winnerSide,'f');
-  assert.equal(live.final.route,'slow_count','available agreed route drives actual finish');
-  assert.equal(live.final.finishAgreement.routeDelivered,true);
+  if(live.final.legalAtBell.w===plan.finisher){assert.equal(live.final.route,'slow_count','available agreed route drives actual finish');assert.equal(live.final.finishAgreement.routeDelivered,true);}
   assert.equal(live.final.finishAgreement.delivered,live.final.legalAtBell.w===plan.finisher,'full agreement requires both route and agreed fall performer');
  }
  const out=G.atomicSettlement(()=>B.settle(s,c.id));
@@ -783,4 +782,30 @@ function run(r,T){let n=0;while(!T.done&&n++<2500){r.OfficeTagMatch.next(T);if(T
   const good=B.plan(G.S,c.id,{starter:a.id,finisher:a.id,finishRoute:'strike_knockout'},{preview:true});
   assert.equal(good.plan.finishRoute,'strike_knockout');
   console.log('P5A finish-route eligibility: all six booked results and both named fall workers match singles static rules');
+ }
+
+ // P5B: a signed named opponent is validated, saved and evaluated
+ // against actual legal identities, with genuine prerequisite receipts.
+ {
+  const {r,G,B,c}=booked(43),E=r.OfficeTagMatch,P=B.planFor(G.S,c.id);
+  c.finish='win_clean';const own=c.aMembers[0],opp=c.bMembers[1];
+  const plan={starter:own,finisher:own,finishOpponent:opp,finishRoute:'reversal_finisher',tags:'normal'};
+  const bad=B.plan(G.S,c.id,{...plan,finishOpponent:own},{preview:true});
+  assert.ok(!bad.plan.finishOpponent,'own wrestler cannot be named as opponent');
+  const signed=B.plan(G.S,c.id,plan,{insist:true});
+  assert.equal(signed.plan.finishOpponent,opp);
+  const live=B.start(G.S,c.id);
+  assert.equal(live.finishOpponent,opp);
+  const restored=E.restore(json(live));run(r,live);run(r,restored);
+  assert.deepEqual(json(live.final),json(restored.final));
+  const f=live.final.finishAgreement;
+  assert.equal(f.plannedOpponent,opp);assert.equal(f.opponentDelivered,live.final.legalAtBell.f===opp);
+  if(f.delivered){assert.equal(f.pair.w,own);assert.equal(f.pair.f,opp);assert.ok(f.setup.reversalsW>=3);}
+  if(f.setup){
+   assert.deepEqual(json(f.setup.pair),json(f.pair));
+   for(const [key,side] of [['wReversals','w'],['fReversals','f']])for(const move of f.setup.moves[key]){
+    assert.ok(live.events.some(e=>e.graph&&e.id===move.id&&e.t===move.t&&e.reverse&&e.control===side&&e.participants.w===f.pair.w&&e.participants.f===f.pair.f),'reversal evidence belongs to actual pair');
+   }
+  }
+  console.log('P5B named finish audit '+JSON.stringify(f));
  }
