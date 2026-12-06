@@ -697,6 +697,10 @@ async function run(){
     if(result?.winner!==c.a||result.finish!=='pinfall')continue;
     const save=probe.events.find(e=>e.id==='partner_save'&&e.side==='w'&&e.saver!==result.scorer&&e.defender===result.scorer);
     if(!save||probe.events.some(e=>e.id==='tag_refused'&&e.side==='w'))continue;
+    // A deterministic successful crowd response is a fixture prerequisite,
+    // just as the witnessed save is. Never alter the actual settled result.
+    let hash=2166136261;for(const ch of c.id+'|'+c.seed+'|p8f|'+save.saver+'|micTitle'){hash^=ch.charCodeAt(0);hash=Math.imul(hash,16777619);}
+    if(((hash>>>0)%10007)/10007>=.32)continue;
     G.save();return {seed:c.seed,scorer:result.scorer,saver:save.saver,champion:window.OfficeTagCircuit.title(s,c.pid).holder,attempt:i+1};
    }
    s.tagBookings.active=null;c.seed=base;G.save();throw Error('No earned pin-save followed by the saved wrestler’s winning pin in 180 genuine engine runs');
@@ -1111,6 +1115,8 @@ async function run(){
   assert.ok(recorded.after.angle,'physical angle retained');
   assert.equal(recorded.state.stage,'done');
   assert.equal(recorded.after.mic.target,expected.champion);
+  assert.equal(recorded.after.demand.ok,true,'the actual public title demand lands');
+  assert.ok(['offered','upgraded','existing'].includes(recorded.after.demand.booking.status));
   assert.match(recorded.after.story.text,/broke up a count/);
   assert.equal(await beta.locator('#careerAdvance').innerText(),'Finish show');
   await beta.locator('#careerAdvance').click({timeout:90000});
