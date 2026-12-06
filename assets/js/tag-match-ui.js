@@ -529,8 +529,10 @@
  // After the bell: an angle followed by an optional microphone, or a decisive turn.
  function renderAfter(id,host=null){
   const TA=root.OfficeTagAfter,c=G.S.tagBookings?.fixtures.find(c=>c.id===id);if(!TA||!c)return;
-  const st=TA.begin(G.S,id),v=st&&TA.view(G.S,id);if(!v)return;
-  const old=G.S.tagBookings.resume;remember(id,v.stage==='done'?'summary':'after',{display:'commentary',...(old?.cid===id&&old.engine?{engine:old.engine}:{})});
+  let v;
+  try{v=G.atomicSettlement(()=>{const st=TA.begin(G.S,id),view=st&&TA.view(G.S,id);if(!view)return null;const old=G.S.tagBookings.resume;remember(id,view.stage==='done'?'summary':'after',{display:'commentary',...(old?.cid===id&&old.engine?{engine:old.engine}:{})});return view;});}
+  catch(error){toast('After-bell scene not saved. Reopen the match to retry.');return;}
+  if(!v)return;
   const P=root.OfficeUI.promoPresentation,p=G.P(c.pid),result=G.S.tagCircuit?.results.find(r=>r.id===id),done=v.stage==='done';
   const person=wid=>G.W(wid)||G.F(wid)||C.worker(G.S,wid)||{id:wid,name:wid,short:wid};
   const people={w:c.aMembers.map(person),f:c.bMembers.map(person)};
@@ -554,7 +556,7 @@
   const el=surface('tag-promo-tv tag-after-tv');
   el.innerHTML='<div class="strip"><b>'+esc(p?.name||'')+': after the bell</b><span>'+esc(c.aName)+' v '+esc(c.bName)+'</span>'+matchCount(c.id)+'</div><div class="stage screen s-back s-after'+(done?' is-done':'')+'">'+P.win('After the bell',matchup+scene+decide+cons,{h:'h3',body:'tight'})+'</div><div class="tv-foot">'+footer+'</div>';
   if($('tag-show-next'))$('tag-show-next').onclick=()=>root.OfficeUI.advanceTagNight(id);
-  for(const b of el.querySelectorAll('[data-tt-after]'))b.onclick=()=>{if(TA.choose(G.S,id,b.dataset.ttAfter)){root.OfficeUI?.refreshChrome?.();renderAfter(id,host);}};
+  for(const b of el.querySelectorAll('[data-tt-after]'))b.onclick=()=>{try{if(TA.choose(G.S,id,b.dataset.ttAfter)){root.OfficeUI?.refreshChrome?.();renderAfter(id,host);}}catch(error){toast('Decision not applied. Retry the choice.');}};
   const talk=$('tagAfterTalk');if(talk)talk.scrollTop=talk.scrollHeight;
   (el.querySelector('[data-tt-after]')||el.querySelector('.tv-foot .go'))?.focus({preventScroll:true});
  }
@@ -635,8 +637,8 @@
     // call; the broadcast only plays and animates what it is sent.
     if(d.type==='beta-career-after'){
      if(!s.settled)throw Error('The result has not been recorded yet.');
-     if(!root.OfficeTagAfter||!root.OfficeTagAfter.begin(G.S,s.id)){release(s);showResult(s);return;}
-     remember(s.id,'after',{display:'beta',engine:checkpoint(s.T)});
+     const started=G.atomicSettlement(()=>{const st=root.OfficeTagAfter?.begin(G.S,s.id);if(st)remember(s.id,'after',{display:'beta',engine:checkpoint(s.T)});return st;});
+     if(!started){release(s);showResult(s);return;}
      reply('beta-career-after-state',{state:afterState(s),career:copy(G.S),choice:null});return;
     }
     if(d.type==='beta-career-after-choice'){
@@ -849,13 +851,14 @@ function renderTagEvidence(anchor,rows,id){
    const w=who(id),p=r?.condition?.[id],role=[id===scorer?'Scored the fall':null,id===loser?'Took the fall':null].filter(Boolean).join(' · ');
    return '<div class="tag-history-person" data-report-worker="'+esc(id)+'">'+face('wrestler',id,w.name)+'<div><b>'+esc(w.name)+'</b>'+(role?'<small>'+esc(role)+'</small>':'')+(p?'<small>'+esc((p.activeSeconds/60).toFixed(1))+' min legal · Stamina '+esc(p.stamina)+' · Fatigue +'+esc(p.fatigueGain)+(p.injury?' · Injured':'')+'</small>':'<small>Detailed condition not retained.</small>')+'</div></div>';
   }).join(''))+'</section>';
-  const story=h?.after?.story;
+  const after=h?.after,story=root.OfficeTagAfter?.storyOf(s,h);
+  const aftermath=after?.terminal===true?'<h3 class="section-h">After the bell</h3>'+(story?'<p>'+esc(story.text)+'</p>':'<p class="dim">The scene ended without a further public story.</p>')+(after.effects?.length?'<ul class="cons">'+after.effects.map(t=>'<li>'+esc(t)+'</li>').join('')+'</ul>':'')+(after.log?.length?'<details data-after-history><summary>Full post-match scene</summary><ul>'+after.log.map(t=>'<li>'+esc(t)+'</li>').join('')+'</ul></details>':''):story?'<h3 class="section-h">After the bell</h3><p>'+esc(story.text)+'</p>':'';
   return '<section class="tag-history-detail" aria-label="Tag match details"><div class="tag-history-teams">'+team('w',r?.aName||h?.name||'Your team')+team('f',r?.bName||h?.foe||'Opposing team')+'</div>'+
    (r?.tagLayout?'<p><b>Planned layout:</b> '+esc(E.LAYOUTS[E.cleanLayout(r.tagLayout)].name)+'</p>':'')+
    (r?.winner?'<p><b>Winner:</b> '+esc(r.winner===r.a?r.aName:r.bName)+' · '+esc(r.finish)+(r.titleChanged?' · New champions':'')+'</p>':'')+
    (r?.layoutObjectives?.length?'<h3 class="section-h">Match psychology</h3><ul data-tag-history-objectives>'+r.layoutObjectives.map(x=>'<li><b>'+esc(x.label)+'</b> · '+esc(x.status)+'<br><small>'+esc(x.explanation?.text||'')+'</small></li>').join('')+'</ul>':'')+
    (r?finishAgreementReport(r.finishAgreement)+calledSpotReport(r.calledSpots)+sequenceResults(r.sequences)+tagPerformanceReport(r.performance,r.starParts):'<p class="dim">The detailed team-performance record is no longer retained.</p>')+
-   (story?'<h3 class="section-h">After the bell</h3><p>'+esc(story.text)+'</p>':'')+'</section>';
+   aftermath+'</section>';
  }
  // A tag offer in the shared Offers screen: the same row, phone card and detail
  // panel as a singles offer, naming the two teams instead of two wrestlers.
