@@ -150,9 +150,10 @@ function renderTagCondition(tag){
  if(!panel){panel=document.createElement('details');panel.id='betaTagCondition';panel.className='ringside-plan';const summary=document.createElement('summary');summary.className='section-h';summary.textContent='Tag team condition';const body=document.createElement('div');body.id='betaTagConditionBody';panel.append(summary,body);$('matchControls').prepend(panel);}
  panel.hidden=!tag;if(!tag)return;
  const key=JSON.stringify(tag);if(panel.dataset.key===key)return;panel.dataset.key=key;
- const body=$('betaTagConditionBody'),control=document.createElement('p');control.textContent=tag.live?(tag.control?'Control: '+tag.control:'Control: contested')+' · Momentum '+(tag.momentum>0?'+':'')+tag.momentum+' · '+(tag.offScript==='showboat'?'Showboating':tag.offScript?'Audibles':'On the layout'):'Before the bell';
+ const body=$('betaTagConditionBody'),control=document.createElement('p');control.textContent=tag.controlText+(tag.pressureText?' · '+tag.pressureText:'');control.id='betaTagLiveControl';
  const rows=['w','f'].flatMap(side=>tag[side].members.map(q=>{const row=document.createElement('div');const name=document.createElement('b');name.textContent=q.short;const info=document.createElement('small');info.textContent=' · '+(q.legal?'Legal':'On apron')+' · Stamina '+q.stamina+' · Damage '+q.damage+(q.injured?' · Injured'+(q.injuryPart?' ('+q.injuryPart+')':''):'');row.append(name,info);return row;}));
- body.replaceChildren(control,...rows);
+ const feedback=document.createElement('p');feedback.id='betaTagCallFeedback';feedback.className='dim';feedback.hidden=!tag.callFeedback;feedback.textContent=tag.callFeedback?.text||'';
+ body.replaceChildren(control,...rows,feedback);
  let prefs=$('betaTagInterventions');
  if(!prefs){
   prefs=document.createElement('fieldset');prefs.id='betaTagInterventions';
