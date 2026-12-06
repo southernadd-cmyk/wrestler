@@ -1112,6 +1112,8 @@ async function run(){
   assert.equal(recorded.after.talker,speaker);
   assert.equal(recorded.after.mic.talker,speaker);
   assert.equal(recorded.after.story.kind,'challenge');
+  assert.equal(recorded.after.terminal,true);assert.deepEqual(recorded.after.log,recorded.state.log);
+  assert.ok(recorded.after.actors.includes(speaker));
   assert.ok(recorded.after.angle,'physical angle retained');
   assert.equal(recorded.state.stage,'done');
   assert.equal(recorded.after.mic.target,expected.champion);

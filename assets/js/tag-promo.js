@@ -38,7 +38,8 @@
   const last=rows[0],wins=rows.filter(r=>r.winner===c.a).length,losses=rows.filter(r=>r.winner===c.b).length;
   const record=rows.length?c.aName+' v '+c.bName+': '+wins+' wins, '+losses+' defeats, '+(rows.length-wins-losses)+' undecided (recorded meetings: '+rows.length+').':null;
   const scorer=last?.scorer&&[...c.aMembers,...c.bMembers].includes(last.scorer)?person(last.scorer)?.short:null;
-  const latest=last?(last.winner===c.a?c.aName+' won their last meeting.':last.winner===c.b?c.bName+' won their last meeting.':'Their last meeting ended without a winner.')+(scorer?' '+scorer+' scored the deciding fall.':''):null;
+  const h=s.history?.find(h=>h.cid===last?.id),story=root.OfficeTagAfter?.storyOf(s,h);
+  const latest=last?(last.winner===c.a?c.aName+' won their last meeting.':last.winner===c.b?c.bName+' won their last meeting.':'Their last meeting ended without a winner.')+(scorer?' '+scorer+' scored the deciding fall.':'')+(story?' '+story.text:''):null;
   return {record,latest,match:last?.id||null,meetings:rows.length,title:!!c.title};
  }
  function planContext(c,w){
@@ -110,7 +111,9 @@
  // Interview topics come from the latest completed match and its public record.
  function interviewTopic(s,c,answerer,mate){
   const latest=s.tagCircuit?.results?.find(row=>row.player&&row.a===c.a&&(!Number.isFinite(row.week)||row.week<=c.week));
-  const after=s.history?.find(h=>h.cid===latest?.id)?.after;
+  const history=s.history?.find(h=>h.cid===latest?.id),raw=history?.after;
+  const pending=s.tagBookings?.after?.[latest?.id];
+  const after=raw?.terminal===false||pending&&pending.stage!=='done'?null:raw;
   const short=id=>person(id)?.short||id;
   const event=latest?.events?.findLast(e=>e.id==='tag_refused'&&e.side==='w'&&e.from!==e.to&&c.aMembers.includes(e.from)&&c.aMembers.includes(e.to));
   const refused=event?.to===answerer;
@@ -122,10 +125,15 @@
   }
   if(latest?.titleChanged&&latest.winner===c.a)return {topic:'titleWon',match:latest.id,question:'You left your last match with the tag belts. How does that change the way you work together?'};
   if(latest?.titleChanged&&latest.winner===latest.b)return {topic:'titleLost',match:latest.id,question:'You lost the tag belts in your last match. How do you regroup as partners?'};
-  const targetId=after?.mic?.target||(after?.story?.kind==='challenge'?latest?.b:null);
+  const targetId=after?.demand?.target||after?.mic?.target||(after?.story?.kind==='challenge'?latest?.b:null);
   if(targetId){
    const target=s.tagTeams?.teams?.find(t=>t.id===targetId)?.name|| (targetId===latest.b?latest.bName:null);
-   if(target)return {topic:'challenge',match:latest.id,target,challenger:after?.mic?.talker||after?.talker,question:(after?.mic?.talker||after?.talker?short(after.mic?.talker||after.talker):'Your team')+' called out '+target+' after the last match. '+(after?.mic?.partnerReaction?.stance==='disagree'?'Your partner publicly disagreed. Where do you stand now?':after?.mic?.partnerReaction?.stance==='guarded'?'Your partner sounded cautious. Are you both behind that challenge?':'Are you both behind that challenge?')};
+   if(target){
+    const challenger=after?.demand?.speaker||after?.mic?.talker||after?.talker,who=challenger?short(challenger):'Your team',d=after?.demand;
+    const result=d?d.ok===false?' The crowd did not back the demand.':d.booking?.status==='unavailable'?' The crowd backed it, but the promoter could not arrange it.':d.booking?' The promoter identified a suitable date or offer.':'':'';
+    const question=who+(d?.id==='micSlot'?' asked for higher billing against ':' called out ')+target+' after the last match.'+result+' '+(after?.follow?.type==='partner'&&after.follow.choice==='partner_ack'?'You acknowledged the disagreement. Where do you stand now?':after?.follow?.type==='partner'&&after.follow.choice==='partner_private'?'You took the discussion backstage. Are you both behind the demand?':after?.mic?.partnerReaction?.stance==='disagree'?'Your partner publicly disagreed. Where do you stand now?':after?.mic?.partnerReaction?.stance==='guarded'?'Your partner sounded cautious. Are you both behind that demand?':'Are you both behind that demand?');
+    return {topic:'challenge',match:latest.id,target,challenger,question,demand:d?{id:d.id,ok:d.ok,status:d.booking?.status||null}:null};
+   }
   }
   const saver=c.aMembers.filter(id=>Number(latest?.condition?.[id]?.saves)>0).sort((a,b)=>latest.condition[b].saves-latest.condition[a].saves)[0];
   if(saver)return {topic:'save',match:latest.id,saver,question:short(saver)+' broke up a count in your last match. How important was that moment to your partnership?'};
@@ -241,6 +249,8 @@
   if(q.topic==='trust')return pair('Address the trust between you',q.refused?'Words after a match are one thing. '+mate+' needs to see me there when the hand comes out.':'It is what happens at that corner that matters now. I want to see that hand there when I reach for it.','Leave the issue in the dressing room');
   if(q.topic==='titleWon')return pair('Talk about defending together','The belts belong to both of us. We have to keep doing the things that got us here.','Keep the defence plan private');
   if(q.topic==='titleLost')return pair('Talk about rebuilding','The belts are gone, but there are still two of us. We need to work out what went wrong together.','Keep the defeat behind closed doors');
+  if(q.topic==='challenge'&&q.demand?.id==='micSlot')return pair('Address the billing request','There are two names on our part of the card. We have to earn the higher billing together.','Keep the negotiations private');
+  if(q.topic==='challenge'&&q.demand?.ok===false)return pair('Address the rejected demand','The crowd did not get behind that request. We have to make our case in the ring first.','Leave the demand there');
   if(q.topic==='challenge')return pair('Address the challenge',me===q.challenger?'I called out '+q.target+'. I need '+mate+' beside me if we get that match.':(q.challenger?mate+' said it out there. ':'We made our challenge. ')+'If '+q.target+' want that match, we need to discuss it together.','Leave the challenge open','The promoter has the final say. We will deal with tonight first.');
   if(q.topic==='save')return pair('Give credit for the save',me===q.saver?'I saw the count and got there. That is my job when '+mate+' is in trouble.':mate+' got there before the count. That is the difference between wrestling alone and having a partner.','Keep the teamwork private');
   if(q.topic==='fall')return pair('Address the defeat',me===q.fallen?'I took the fall. We have to look at the whole match, not just the last three seconds.':mate+' took the fall, but I was part of that match too. We have to look at it together.','Keep the review private');

@@ -701,7 +701,7 @@
  function fanMatchFacts(h){
   const settled=!!h?.finish&&['booked','dq','nc','double'].includes(h.outcome);
   const out=settled?root.OfficeOutcome?.interpret(h,{actualOutcome:h.outcome}):null;
-  const story=h?.after?.story;
+  const story=h?.after?.terminal===false?null:h?.after?.story;
   const publicAngle=story?.v===1&&story.cid===h.cid&&['attack','scuffle','dispute','respect','resolved','challenge','care'].includes(story.kind)?story.kind:null;
   const winner=out?.winner==='w'?h.name:out?.winner==='f'?h.foe:null;
   const loser=out?.winner==='w'?h.foe:out?.winner==='f'?h.name:null;
@@ -858,7 +858,7 @@
   const player=recents(s).filter(h=>h.name&&h.foe&&Number.isInteger(h.season)&&Number.isInteger(h.week))
    .map(h=>({h,at:(h.season-1)*16+h.week})).filter(x=>x.at>=now-1&&x.at<=now);
   for(const {h,at} of player){
-   const after=h.after?.story;
+   const after=h.after?.terminal===false?null:h.after?.story;
    const publicStory=after?.v===1&&after.cid===h.cid&&typeof after.text==='string';
    push({id:'player:'+h.cid,kind:'player',at,h,score:rating(h.stars)+12+
     (publicStory?14:0)+(['dq','nc'].includes(h.outcome)?10:0)+(h.title?8:0)-(now-at)*5});
@@ -1256,7 +1256,7 @@
    a.push(item(' '+fan.name+' SAYS:','green'));
    paragraphs(a,'"'+fan.quote+'"');
    a.push(item(''));
-   const story=h.after?.story;
+   const story=h.after?.terminal===false?null:h.after?.story;
    paragraphs(a,story?.v===1&&story.cid===h.cid?story.text:'The record tells you who won. It cannot say what the audience remembers.','yellow');
   }else{
    paragraphs(a,openingWeek?'NO BELL HAS RUNG YET':'NO FRESH PLAYER MATCH','green');

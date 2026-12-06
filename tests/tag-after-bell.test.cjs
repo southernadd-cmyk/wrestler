@@ -187,6 +187,7 @@ const bondOf=(r,a,b)=>r.OfficeBonds.score(a,b);
  for(const id of c.aMembers){
   G.S=json(initial);assert.ok(TA.choose(G.S,c.id,'talk:'+id));
   assert.equal(TA.view(G.S,c.id).stage,'mic');assert.ok(TA.choose(G.S,c.id,'micRematch'));
+  if(TA.view(G.S,c.id).stage==='follow')assert.ok(TA.choose(G.S,c.id,'partner_private'));
   const after=G.S.history.find(h=>h.cid===c.id).after;
   assert.equal(after.story.kind,'challenge');assert.equal(after.talker,id);
   assert.equal(TA.choose(G.S,c.id,'micRematch'),false);
@@ -208,6 +209,7 @@ const bondOf=(r,a,b)=>r.OfficeBonds.score(a,b);
  G.save();G.load();
  assert.ok(TA.choose(G.S,c.id,'talk:'+saver));
  assert.ok(TA.choose(G.S,c.id,'micRematch'));
+ if(TA.view(G.S,c.id).stage==='follow')assert.ok(TA.choose(G.S,c.id,'partner_private'));
  const after=G.S.history.find(h=>h.cid===c.id).after;
  assert.equal(after.angle,'credit');assert.equal(after.mic.target,c.b);
  assert.equal(after.talker,saver);assert.equal(after.story.kind,'challenge');
@@ -247,6 +249,10 @@ const bondOf=(r,a,b)=>r.OfficeBonds.score(a,b);
   const team=r.OfficeTagTeams.get(G.S,c.a);if(mode==='strained')team.trust[z]=20;
   assert.ok(TA.choose(G.S,c.id,'talk:'+a));
   assert.ok(TA.choose(G.S,c.id,'micRematch'));
+  if(TA.view(G.S,c.id).stage==='follow'){
+   const pending=G.S.history.find(h=>h.cid===c.id).after;assert.equal(pending.terminal,false);assert.equal(pending.story,undefined);
+   assert.ok(TA.choose(G.S,c.id,'partner_private'));
+  }
   const after=G.S.history.find(h=>h.cid===c.id).after,reaction=after.mic.partnerReaction;
   assert.equal(reaction.id,z);assert.equal(reaction.mode,mode);assert.equal(after.mic.target,c.b);
   assert.equal(reaction.stance,mode==='strained'?'disagree':'support');
@@ -544,4 +550,37 @@ const bondOf=(r,a,b)=>r.OfficeBonds.score(a,b);
  const already=B.publicRequest(s,fixture,'micSlot',c.aMembers[0]);assert.equal(already.status,'signed');
  assert.equal(signed.afterSpeaker,c.aMembers[1]);
  console.log('PASS P8F crowd outcomes, unavailable dates, higher unsigned slot and no duplicate offers');
+}
+
+
+// P8G: rollback must include effects applied before a late exception,
+// and a completed history receipt must never pay a second time.
+{
+ const b=booked(43,{finish:'win_clean'}),{G,TA,c,r}=b;play(b);
+ const [a,z]=c.aMembers;
+ TA.begin(G.S,c.id);
+ const h=()=>G.S.history.find(h=>h.cid===c.id),before=()=>JSON.stringify(G.S);
+ assert.equal(h().after.terminal,false);assert.equal(TA.storyOf(G.S,h()),null);
+ const orig=r.OfficeBonds.shift,baseline=before();
+ r.OfficeBonds.shift=(...args)=>{orig(...args);throw Error('P8G injected late failure');};
+ try{assert.throws(()=>TA.choose(G.S,c.id,'credit'),/P8G injected late failure/);}
+ finally{r.OfficeBonds.shift=orig;}
+ assert.equal(before(),baseline,'career transaction rolled back all partial effects');
+ assert.ok(TA.choose(G.S,c.id,'credit'));
+ assert.equal(h().after.terminal,false);assert.equal(h().after.story,undefined);
+ assert.ok(h().after.effects.length);assert.equal(TA.storyOf(G.S,h()),null);
+ G.save();G.load();assert.equal(TA.view(G.S,c.id).stage,'postAngle');
+ assert.ok(TA.choose(G.S,c.id,'endAngle'));
+ assert.equal(h().after.terminal,true);assert.equal(h().after.v,2);
+ assert.equal(h().after.story.kind,'respect');assert.ok(h().after.actors.includes(a));assert.ok(h().after.actors.includes(z));
+ assert.deepEqual(json(h().after.log),json(TA.view(G.S,c.id).log));
+ for(const line of h().after.effects)assert.equal(h().notes.filter(t=>t==='After the bell: '+line).length,1);
+ const receipt=json(h().after),cash=G.S.cash,bond=bondOf(r,a,z),notes=json(h().notes);
+ G.save();G.load();assert.deepEqual(json(h().after),receipt);
+ delete TA.state(G.S)[c.id];
+ assert.equal(TA.begin(G.S,c.id).stage,'done','terminal history can restore a lost scene cache');
+ assert.equal(G.S.cash,cash);assert.equal(bondOf(r,a,z),bond);assert.deepEqual(json(h().notes),notes);
+ assert.equal(TA.choose(G.S,c.id,'credit'),false);
+ assert.deepEqual(json(h().after),receipt);
+ console.log('PASS P8G terminal record, rollback, reload and terminal receipt recovery');
 }
