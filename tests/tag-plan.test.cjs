@@ -832,4 +832,11 @@ function run(r,T){let n=0;while(!T.done&&n++<2500){r.OfficeTagMatch.next(T);if(T
   console.log('P5C finish delivery matrix '+JSON.stringify(totals));
   assert.ok(Object.values(totals).every(x=>x.matches===4),'all fixed finish cases completed');
   assert.ok(Object.values(totals).some(x=>x.delivered>0),'at least one genuine demanding finish delivered');
+  // Freeze the P5C results as comparison gates. No weakened prerequisites.
+  assert.ok(totals.reversal_finisher.delivered>=3,'retain winning reversal baseline');
+  assert.ok(totals.submission_defeat.delivered>=2,'retain submission defeat baseline');
+  assert.ok(totals.finisher_reversed.delivered>=1,'improve losing reversal delivery from zero');
+  assert.ok(totals.limb_finish.delivered>=2,'improve winning limb delivery from one');
+  console.log('P5D baseline 6/16; current '+Object.values(totals).reduce((n,x)=>n+x.delivered,0)+'/16');
+
  }
