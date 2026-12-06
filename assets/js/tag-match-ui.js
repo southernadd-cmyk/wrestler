@@ -857,6 +857,8 @@ function renderTagEvidence(anchor,rows,id){
    return '<div class="tag-history-person" data-report-worker="'+esc(id)+'">'+face('wrestler',id,w.name)+'<div><b>'+esc(w.name)+'</b>'+(role?'<small>'+esc(role)+'</small>':'')+(p?'<small>'+esc((p.activeSeconds/60).toFixed(1))+' min legal · Stamina '+esc(p.stamina)+' · Fatigue +'+esc(p.fatigueGain)+(p.injury?' · Injured':'')+'</small>':'<small>Detailed condition not retained.</small>')+'</div></div>';
   }).join(''))+'</section>';
   const after=h?.after,story=root.OfficeTagAfter?.storyOf(s,h);
+  const rules=r?.stip||h?.stip,score=r?.fallScore||h?.fallScore,ledger=r?.fallLedger||h?.fallLedger,location=r?.finishLocation||h?.finishLocation;
+  const rulesReport=rules?'<h3 class="section-h">'+esc(root.OfficeStips.name(rules))+'</h3>'+(score?'<p>Falls: '+esc(score.w)+'–'+esc(score.f)+'</p><ul>'+ (ledger||[]).map(f=>'<li>'+esc(C.worker(s,f.scorer)?.name||f.scorer||f.side)+' scored on '+esc(C.worker(s,f.loser)?.name||f.loser||'opponent')+' · '+esc(f.method)+' · '+esc(f.score.w)+'–'+esc(f.score.f)+'</li>').join('')+'</ul>':'')+(location?'<p>Finish location: '+esc(location)+'</p>':''):'';
   const prog=h?.tagProgramme||r?.tagProgramme,programme=prog?'<h3 class="section-h">Programme chapter '+(prog.step+1)+'/'+prog.total+'</h3><p>'+esc(prog.note||'Signed programme match.')+'</p>':'';
   const aftermath=after?.terminal===true?'<h3 class="section-h">After the bell</h3>'+(story?'<p>'+esc(story.text)+'</p>':'<p class="dim">The scene ended without a further public story.</p>')+(after.effects?.length?'<ul class="cons">'+after.effects.map(t=>'<li>'+esc(t)+'</li>').join('')+'</ul>':'')+(after.log?.length?'<details data-after-history><summary>Full post-match scene</summary><ul>'+after.log.map(t=>'<li>'+esc(t)+'</li>').join('')+'</ul></details>':''):story?'<h3 class="section-h">After the bell</h3><p>'+esc(story.text)+'</p>':'';
   return '<section class="tag-history-detail" aria-label="Tag match details"><div class="tag-history-teams">'+team('w',r?.aName||h?.name||'Your team')+team('f',r?.bName||h?.foe||'Opposing team')+'</div>'+
@@ -864,7 +866,7 @@ function renderTagEvidence(anchor,rows,id){
    (r?.winner?'<p><b>Winner:</b> '+esc(r.winner===r.a?r.aName:r.bName)+' · '+esc(r.finish)+(r.titleChanged?' · New champions':'')+'</p>':'')+
    (r?.layoutObjectives?.length?'<h3 class="section-h">Match psychology</h3><ul data-tag-history-objectives>'+r.layoutObjectives.map(x=>'<li><b>'+esc(x.label)+'</b> · '+esc(x.status)+'<br><small>'+esc(x.explanation?.text||'')+'</small></li>').join('')+'</ul>':'')+
    (r?finishAgreementReport(r.finishAgreement)+calledSpotReport(r.calledSpots)+sequenceResults(r.sequences)+tagPerformanceReport(r.performance,r.starParts):'<p class="dim">The detailed team-performance record is no longer retained.</p>')+
-   programme+aftermath+'</section>';
+   rulesReport+programme+aftermath+'</section>';
  }
  // A tag offer in the shared Offers screen: the same row, phone card and detail
  // panel as a singles offer, naming the two teams instead of two wrestlers.

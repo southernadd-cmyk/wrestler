@@ -60,7 +60,10 @@ function playTag(seed){
  p.trust=100;s.rep=100;
  for(const id of o.aMembers){const w=G.W(id);w.heat=100;w.pro=100;}
  const original={slot:o.slot,minutes:o.minutes,fee:G.purse(o,G.W(o.a))},focus=s.focus;
- assert.ok(G.talkMove(o.id,o.a,'ask:stip:nodq').error,'unsupported tag stipulation rejected');
+ o.finish='lose_dq';
+ for(const rule of Object.keys(r.OfficeStips.STIPS))assert.ok(G.talkMove(o.id,o.a,'ask:stip:'+rule).error,'incompatible DQ contract rejected: '+rule);
+ o.finish='lose_clean';
+ assert.ok(G.talkMove(o.id,o.a,'ask:stip:unknown').error,'unknown rule rejected');
  assert.equal(s.focus,focus);
  assert.ok(!G.meeting(o.id,o.a).error);
  assert.ok(!G.talkMove(o.id,o.a,'ask:slot').error);
@@ -69,7 +72,7 @@ function playTag(seed){
  assert.ok(['offer','counter'].includes(o.talk.step),'strong case yields a proposal');
  assert.equal(o.slot,original.slot);assert.equal(o.minutes,original.minutes);
  const tradeView={...o.talk,step:'challenge',pushes:0,tradeMade:null};
- assert.ok(r.OfficeNegotiationsV2.tradeOptions(o,G.W(o.a),tradeView).filter(x=>x.id==='stip').every(x=>/Submission only/i.test(x.give)),'only compatible stipulation trades');
+ assert.ok(r.OfficeNegotiationsV2.tradeOptions(o,G.W(o.a),tradeView).filter(x=>x.id==='stip').every(x=>Object.values(r.OfficeStips.STIPS).some(k=>String(x.give).includes(k.name))),'only compatible stipulation trades');
  assert.ok(!G.talkMove(o.id,o.a,'reply:accept').error);
  assert.equal(o.slot,'mid');assert.equal(o.minutes,D.SLOTS.mid.mins+(o.tag==='Blow-off'?5:0));
  assert.equal(s.focus,focus-1);assert.equal(o.finish,'lose_clean');
@@ -158,9 +161,9 @@ function playTag(seed){
  assert.ok(off);const o=s.offers.find(x=>x.id===off.id),p=G.P(o.pid);
  o.finish='win_clean';o.slot='main';o.minutes=r.OfficeData.SLOTS.main.mins;p.trust=100;s.rep=100;
  for(const id of o.aMembers){G.W(id).heat=100;G.W(id).pro=100;}
- assert.deepEqual(json(X.available(o)),['submission']);
+ assert.deepEqual(json(X.available(o)),['nodq','submission','anywhere','falls']);
  assert.deepEqual(json(X.available({...o,finish:'lose_dq'})),[]);
- for(const k of ['nodq','anywhere','falls'])assert.ok(G.talkMove(o.id,o.a,'ask:stip:'+k).error);
+ assert.ok(G.talkMove(o.id,o.a,'ask:stip:unknown').error);
  assert.ok(!G.talkMove(o.id,o.a,'ask:stip:submission').error);
  assert.ok(!G.talkMove(o.id,o.a,'arg:trade').error);
  assert.equal(o.stip||null,null,'proposal is not yet agreed');
@@ -177,6 +180,36 @@ function playTag(seed){
  assert.ok(['submission','nc','dq'].includes(live.final.finish),'no pinfall/countout decision');
  G.atomicSettlement(()=>B.settle(s,c.id));
  assert.equal(s.history.find(h=>h.cid===c.id).stip,'submission');
+}
+// P9F: real four-person careers with each remaining stipulation.
+for(const stip of ['nodq','anywhere','falls']){
+ const r=boot(43),G=r.OfficeGame,B=r.OfficeTagBookings,s=G.S;
+ assert.equal(G.sign('kit'),null);assert.equal(G.sign('sol'),null);
+ const t=r.OfficeTagTeams.create(s,'kit','sol','Rules audit').team,off=firstOffer(r,s,t.id);
+ assert.ok(off);const o=s.offers.find(x=>x.id===off.id);
+ o.finish='win_clean';o.stip=stip;
+ const c=B.book(s,o.id).booking;assert.ok(c);
+ assert.equal(c.stip,stip);
+ if(stip==='falls')assert.equal(c.minutes,r.OfficeData.SLOTS[c.slot].mins+(c.tag==='Blow-off'?5:0)+5);
+ reach(G,c.week);const live=run(r,B.start(s,c.id));assert.ok(live.done);
+ const result=live.final;assert.equal(result.stip,stip);
+ if(stip==='nodq'||stip==='anywhere'){
+  assert.ok(!['dq','countout'].includes(result.finish));
+  assert.ok(!live.events.some(e=>e.id==='illegal_interference'));
+  if(stip==='anywhere'&&result.outcome==='booked')assert.ok(result.finishLocation);
+ }else if(result.outcome==='booked'){
+  assert.equal(result.fallScore[result.winnerSide],2);
+  assert.ok(result.fallLedger.length>=2);
+  for(const fall of result.fallLedger){
+   assert.ok(c.aMembers.includes(fall.pair.w)&&c.bMembers.includes(fall.pair.f));
+   assert.equal(fall.scorer,fall.pair[fall.side]);
+   assert.equal(fall.loser,fall.pair[fall.side==='w'?'f':'w']);
+  }
+ }
+ G.atomicSettlement(()=>B.settle(s,c.id));
+ const h=s.history.find(h=>h.cid===c.id);assert.equal(h.stip,stip);
+ if(stip==='falls')assert.deepEqual(json(h.fallLedger),json(result.fallLedger));
+ if(result.finishLocation)assert.equal(h.finishLocation,result.finishLocation);
 }
 let moved=0;
 for(const seed of [43,17,91]){

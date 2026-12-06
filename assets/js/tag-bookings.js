@@ -460,6 +460,7 @@
   const b=state(s),c={...copy(offer),id:'player-tag-'+b.nextId++,status:'signed',format:'tag',
    winner:D.FINISHES[offer.finish]?.win?offer.a:offer.b,purse:teamFee(s,offer)};
   delete c.talk;delete c.key;
+  if(c.stip==='falls')c.minutes=D.SLOTS[c.slot].mins+(c.tag==='Blow-off'?5:0)+5;
   s.offers=s.offers.filter(o=>o.id!==offer.id);
   if(offer.pid==='union')s.goals.union=true;
   b.fixtures.push(c);
@@ -903,14 +904,14 @@
    for(const id of c.participants){
     const w=C.worker(s,id);if(w)G.updatePersonnel(s,id,{fatigue:clamp((w.fatigue||0)+rule.tired)});
    }
-   if(h)h.stip=c.stip;
+   if(h){h.stip=c.stip;if(r.fallScore){h.fallScore=copy(r.fallScore);h.fallLedger=copy(r.fallLedger);}if(r.finishLocation)h.finishLocation=r.finishLocation;}
    out.push({text:rule.name+': all four wrestlers gain up to '+rule.tired+' fatigue.',tone:-1});
    const fd=s.feuds?.[c.a+':'+c.b];if(fd&&!fd.closed&&r.outcome!=='nc'){fd.heat=clamp(fd.heat+5);}
   }
   for(const id of c.participants)condition[id]={...r.condition[id],fatigue:C.worker(s,id)?.fatigue??null};
   // The tag ladder, tag belts and team records are this division's own.
   const result=C.record(s,{...c,winner:r.winner,finish:r.finish,minutes:r.minutes,player:true},
-   {status:'complete',stars:r.stars,crowd:r.crowd,condition,purse:h?.purse??0,route:r.route,scorer:r.scorer,loser:r.loser,legalAtBell:r.legalAtBell,log:copy(e.log),events:copy(e.events),terminalDirty:['w','f'].includes(e.M.terminalDirty)?e.M.terminalDirty:null,...(r.tagLayout?{tagLayout:r.tagLayout}:{}),...(e.M.o.tagPlan?{layoutObjectives:copy(E.layoutObjectives(e,true))}:{}),...(r.performance?{performance:copy(r.performance),starParts:copy(r.starParts)}:{}),...(r.calledSpots?{calledSpots:copy(r.calledSpots)}:{}),...(r.sequences?{sequences:copy(r.sequences)}:{}),...(r.finishAgreement?{finishAgreement:copy(r.finishAgreement)}:{})});
+   {status:'complete',stars:r.stars,crowd:r.crowd,condition,purse:h?.purse??0,route:r.route,stip:r.stip,finishLocation:r.finishLocation,...(r.fallScore?{fallScore:copy(r.fallScore),fallLedger:copy(r.fallLedger)}:{}),scorer:r.scorer,loser:r.loser,legalAtBell:r.legalAtBell,log:copy(e.log),events:copy(e.events),terminalDirty:['w','f'].includes(e.M.terminalDirty)?e.M.terminalDirty:null,...(r.tagLayout?{tagLayout:r.tagLayout}:{}),...(e.M.o.tagPlan?{layoutObjectives:copy(E.layoutObjectives(e,true))}:{}),...(r.performance?{performance:copy(r.performance),starParts:copy(r.starParts)}:{}),...(r.calledSpots?{calledSpots:copy(r.calledSpots)}:{}),...(r.sequences?{sequences:copy(r.sequences)}:{}),...(r.finishAgreement?{finishAgreement:copy(r.finishAgreement)}:{})});
   b.results.unshift(compact(result));b.results=b.results.slice(0,40);
   for(const tid of [c.a,c.b]){const t=team(s,tid);t.history.push({at:abs(s),kind:'match',text:c.aName+' v '+c.bName+': '+(r.winner?(r.winner===tid?'won':'lost')+' by '+r.finish:'no contest')+'.'});}
   const hist=s.history.find(x=>x.cid===c.id);
