@@ -263,6 +263,7 @@ async function run(){
   assert.equal(await tagOfferPanel.locator('.tt-offer-availability .record-link').count(),4);
   assert.ok(await tagOfferPanel.getByRole('heading',{name:'Booking suitability'}).isVisible());
   assert.equal(await tagOfferPanel.locator('.tt-offer-fit [data-fit-worker]').count(),4);
+  const opposition=tagOfferPanel.locator('[data-tag-scout]');assert.equal(await opposition.count(),1);assert.match(await opposition.innerText(),/Opposition comparison/);assert.match(await opposition.innerText(),/detailed bouts only/i);
   assert.ok(await tagOfferPanel.locator('.tt-offer-fit [data-fit-kind="style"]').count()>0);
 
   assert.ok(await tagOfferPanel.getByText('Your team style',{exact:true}).isVisible());
