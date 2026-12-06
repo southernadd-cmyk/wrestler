@@ -39,6 +39,41 @@
  // wrestler are empty; the team, its opponents and the dates carry the offer.
  const asListed=o=>({...o,format:'tag',wid:null,rid:o.b,key:o.id,title:o.title===true?{pid:o.pid,div:'tags'}:o.title||null});
  const results=s=>s.tagBookings?.results||(s.tagCircuit?.results||[]).filter(r=>r.player);
+ // Public results are not a play-by-play tape. Keep the two evidence
+ // levels separate, dedupe by real match ID, and never inspect a rival's
+ // private chemistry, future instructions or attributes for a scouting claim.
+ function scout(s,id){
+  const t=team(s,id);if(!t)return null;
+  const seen=new Map();
+  for(const r of [...(s.tagBookings?.results||[]),...(s.tagCircuit?.results||[])])
+   if(r.id&&[r.a,r.b].includes(id)&&r.week<=abs(s))seen.set(r.id,r);
+  const matches=[...seen.values()].sort((a,b)=>b.week-a.week).slice(0,8);
+  const name=wid=>C.worker(s,wid)?.name||wid;
+  const observations=matches.map(r=>{
+   const side=r.a===id?'w':'f',own=side==='w'?r.aMembers:r.bMembers,other=side==='w'?r.bMembers:r.aMembers;
+   const p=r.performance?.sides?.[side],tape=Array.isArray(r.events)?r.events:null;
+   const contacts=tape?.filter(e=>e.id==='tag_contact'&&e.side===side&&e.refereeSaw&&own.includes(e.from)&&own.includes(e.to))||[];
+   const signature=tape?.filter(e=>e.id==='double_team'&&e.side===side&&e.signature&&e.by?.every(w=>own.includes(w))).map(e=>e.move)||[];
+   return {id:r.id,week:r.week,pid:r.pid,opponent:side==='w'?r.bName:r.aName,opponentId:side==='w'?r.b:r.a,result:r.winner==null?'D':r.winner===id?'W':'L',finish:r.finish,stars:Number.isFinite(r.stars)?r.stars:null,detail:!!p,
+    pair:r.legalAtBell?{own:r.legalAtBell[side],opponent:r.legalAtBell[side==='w'?'f':'w']}:null,
+    scorer:own.includes(r.scorer)?r.scorer:null,fall:own.includes(r.loser)?r.loser:null,stats:p?Object.fromEntries(['tags','hotTags','cutoffsMade','isolations','tandems','saves','refusals','interference','legalInterference'].filter(k=>Number.isFinite(p[k])).map(k=>[k,p[k]])):null,
+    contacts:contacts.map(e=>({from:e.from,to:e.to})),signature:[...new Set(signature)],injuries:own.filter(w=>r.condition?.[w]?.injury>0).map(w=>({id:w,name:name(w)}))};
+  });
+  const detailed=observations.filter(o=>o.detail),total=k=>detailed.reduce((n,o)=>n+(o.stats[k]||0),0);
+  const rates=Object.fromEntries(['tags','hotTags','cutoffsMade','isolations','tandems','saves','refusals','interference','legalInterference'].map(k=>[k,detailed.length?Math.round(total(k)/detailed.length*10)/10:null]));
+  const marks=[],note=(kind,text)=>marks.push({kind,text});
+  if(detailed.length){
+   if(total('tandems'))note('strength',total('tandems')+' witnessed double-team moves across '+detailed.length+' detailed bouts. Keep the legal opponent away from their corner.');
+   if(total('hotTags'))note('strength',total('hotTags')+' witnessed hot tags. Maintain isolation rather than chasing the waiting partner.');
+   if(total('isolations'))note('opportunity',total('isolations')+' isolation sequences endured. Cutting off their escape has worked before.');
+   if(total('refusals'))note('opportunity',total('refusals')+' refused tags recorded. Partnership coordination has broken down under pressure.');
+   if(total('interference'))note('risk',total('interference')+' illegal interventions recorded. Watch the apron.');
+  }
+  const signatures=[...new Set(observations.flatMap(o=>o.signature))];
+  const scored=Object.fromEntries(t.members.map(w=>[w,{name:name(w),scored:observations.filter(o=>o.scorer===w).length,took:observations.filter(o=>o.fall===w).length}]));
+  const known=observations.filter(o=>o.stars!==null);
+  return {id,name:t.name,record:{matches:t.record.matches,wins:t.record.wins,losses:t.record.losses||0,draws:t.record.draws||0},sample:observations.length,detailed:detailed.length,confidence:detailed.length>=4?'Established tape':detailed.length>=2?'Developing tape':detailed.length?'Limited tape':observations.length?'Results only':'Unscouted',average:known.length?Math.round(known.reduce((n,o)=>n+o.stars,0)/known.length*100)/100:null,form:observations.map(o=>o.result).join(' '),rates,marks,signatures,scored,observations};
+ }
  const played=s=>(s.tagTeams?.teams||[]).filter(t=>t.owner==='player').reduce((n,t)=>n+(t.record.matches||0),0);
  function compact(r){const {events,...rest}=copy(r);rest.log=(rest.log||[]).slice(-90);return rest;}
  function ledger(s,r){
@@ -548,7 +583,7 @@
   const c=(s.tagBookings?.fixtures||[]).find(c=>c.id===id&&c.status==='signed');if(!c)return null;
   const members=c.aMembers.map(m=>G.W(m)).filter(Boolean),base=G.defaultPlan(members);
   return {fixture:c,members,rivals:c.bMembers.map(id=>C.worker(s,id)).filter(Boolean),base,freeLeash:base.leash==='free',winning:!!D.FINISHES[c.finish]?.win,
-   finishOptions:E.finishOptions(c.finish,members,c.bMembers.map(id=>C.worker(s,id)).filter(Boolean),{stip:c.stip}),games:Object.keys(D.PLANS),layouts:Object.keys(E.LAYOUTS),styles:TAG_STYLES.slice(),identity:E.teamIdentity(members,team(s,c.a)?.tandems),calledOptions:E.calledOptions(members,c.bMembers.map(id=>C.worker(s,id)).filter(Boolean)),current:c.plan||null,corners:cornerOptions(s,c),rival:rivalPlan(s,c),
+   finishOptions:E.finishOptions(c.finish,members,c.bMembers.map(id=>C.worker(s,id)).filter(Boolean),{stip:c.stip}),games:Object.keys(D.PLANS),layouts:Object.keys(E.LAYOUTS),styles:TAG_STYLES.slice(),identity:E.teamIdentity(members,team(s,c.a)?.tandems),calledOptions:E.calledOptions(members,c.bMembers.map(id=>C.worker(s,id)).filter(Boolean)),current:c.plan||null,corners:cornerOptions(s,c),rival:rivalPlan(s,c),oppositionScout:scout(s,c.b),
    entrances:root.OfficeRoom?.daftFor?members.map(w=>({id:w.id,pitch:root.OfficeRoom.daftFor({seed:c.seed},w).pitch})):[]};
  }
  function objections(s,c,choice){
@@ -984,5 +1019,5 @@
   if(G.S&&!G.S.over){for(const p of G.S.tagBookings?.programmes||[])if(p.noticePending){delete p.noticePending;G.msg({from:'The Office',subject:programmeName(p.type)+' cancelled',kind:'info',body:[p.aName+' v '+p.bName,p.reason]});}makeOffers(G.S,G.rand);G.save?.();}
   return x;
  };
- root.OfficeTagBookings={state,pending,reserved,offers,makeOffers,candidates,teamFee,isTagOffer,profile,offerAvailability,programmeAvailability,makeProgramme,programmeView,titleProtection,offerFit,teamAvailability,planFor,plan,meetingVoice,tacticalSuggestions,meetingReview,signMeeting,rematchRequest,challengeTargets,challengeRequest,publicRequest,promoState,promoDone,book,cancel,reconcile,start,settle,mutationError,results,played,week,resultOf};
+ root.OfficeTagBookings={state,pending,reserved,offers,makeOffers,candidates,teamFee,isTagOffer,profile,scout,offerAvailability,programmeAvailability,makeProgramme,programmeView,titleProtection,offerFit,teamAvailability,planFor,plan,meetingVoice,tacticalSuggestions,meetingReview,signMeeting,rematchRequest,challengeTargets,challengeRequest,publicRequest,promoState,promoDone,book,cancel,reconcile,start,settle,mutationError,results,played,week,resultOf};
 })(typeof window!=='undefined'?window:globalThis);
