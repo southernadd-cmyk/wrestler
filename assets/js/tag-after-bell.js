@@ -323,13 +323,13 @@
  function speechOutcomes(s,x,st,id){
   const w=G.W(st.talker),mate=x.mate(st.talker),to=x.facts.legal.f||x.c.bMembers[0],f=freshness(s,x,id,true);
   const score=((w?.mic??50)-50)*.005+((w?.heat??50)-50)*.002+(x.crowd-50)*.004+(x.stars-2.5)*.045;
-  const grievance=x.facts.dirty.f===true||interfered(x.facts.rivalCorner)||['dq','countout','nc'].includes(x.facts.finish);
+  const grievance=x.facts.dirty.f===true||interfered(x.facts.rivalCorner),contested=['dq','countout','nc'].includes(x.facts.finish);
   const two=(p,ok,bad)=>({chance:Math.max(.08,Math.min(.90,p)),ok,bad,repeats:f.repeats,mate,to});
   const one=ok=>({chance:1,ok,bad:null,repeats:0,mate,to});
   if(id==='micGloat')return two(.60+score-f.repeats*.10,{heat:Math.round(3*f.multiplier),feud:Math.round(8*f.multiplier),bond:-4},{morale:-2});
-  if(id==='micDispute')return two((grievance?.62:.18)+score,{heat:2,feud:8},{heat:-2});
+  if(id==='micDispute')return two((grievance?.62:contested?.38:.18)+score,{heat:2,feud:8},{heat:-2});
   if(id==='micUnresolved')return two(.54+score,{heat:2,feud:6},{morale:-1});
-  if(id==='micRespect')return one({bond:6,feud:-4,morale:1,trust:['traditional','cold'].includes(x.p?.personality)?1:0,rep:x.stars>=3?1:0});
+  if(id==='micRespect')return one({bond:6,feud:s.feuds[x.c.a+':'+x.c.b]&&!s.feuds[x.c.a+':'+x.c.b].closed?-4:0,morale:1,trust:['traditional','cold'].includes(x.p?.personality)?1:0,rep:x.stars>=3?1:0});
   if(id==='micConcede')return one({bond:4,morale:3,heat:-1,trust:likesTrouble(x.p)?0:1});
   if(id==='micBelts')return one({morale:3,mateMorale:1});
   return null;
@@ -359,7 +359,7 @@
   };
   const line=lines[id],add=(text,tone)=>st.cons.push({text,tone});
   cue(st,'micCrowd',[st.talker],{landed:ok,topic:id});st.log.push(line);
-  st.mic.outcome={ok,chance:Math.round(o.chance*100),repeats:o.repeats,fx:{...fx},line};
+  st.mic.outcome={ok,chance:Math.round(o.chance*100),repeats:o.repeats,speaker:st.talker,partner:o.mate,rival:o.to,fx:{...fx},line};
   const stat=(w,k,d)=>{if(!d)return;const old=w[k];w[k]=clamp(old+d);const actual=w[k]-old;if(actual)add(w.short+' '+k+' '+(actual>0?'+':'')+actual+'.',Math.sign(actual));};
   stat(speaker,'heat',fx.heat);stat(speaker,'morale',fx.morale);stat(mate,'morale',fx.mateMorale);
   if(fx.bond){bond(st.talker,o.to,fx.bond,fx.bond>0?'respect':'gloat',st.mic.text,src);add(name+' / '+x.short(o.to)+' bond '+(fx.bond>0?'+':'')+fx.bond+'.',Math.sign(fx.bond));}
@@ -373,7 +373,7 @@
   if(x.won)opts.push({id:'micGloat',label:'Rub in the win',hint:'Make the other team listen to the winners.',tags:['Team feud heat ▲']});
   if(x.lost)opts.push({id:'micConcede',label:'Own the loss',hint:'Take responsibility for the team.',tags:['Team morale ▲']});
   if(x.lost)
-   opts.push({id:'micDispute',label:'Dispute the finish',hint:x.facts.dirty.f===true||interfered(x.facts.rivalCorner)||['dq','countout'].includes(x.facts.finish)?'There is evidence behind the complaint; the recorded result stands.':'No witnessed foul supports the complaint. Risk of sour grapes.',tags:['Team feud heat ▲']});
+   opts.push({id:'micDispute',label:'Dispute the finish',hint:x.facts.dirty.f===true||interfered(x.facts.rivalCorner)?'There is evidence behind the complaint; the recorded result stands.':['dq','countout'].includes(x.facts.finish)?'Question the decision without claiming the opponent cheated.':'No witnessed foul supports the complaint. Risk of sour grapes.',tags:['Team feud heat ▲']});
   if(x.r.titleChanged)opts.push({id:'micBelts',label:x.won?'Address the new championship':'Address losing the championship',hint:'Speak about the title change.',tags:[x.won?'Team morale ▲':'Team morale ▲']});
   if(!x.won&&!x.lost)opts.push({id:'micUnresolved',label:'Address the no contest',hint:'Acknowledge that neither team won.',tags:['Team feud heat ▲']});
   opts.push({id:'micRematch',label:'Demand a rematch',hint:'Ask the promoter to find another date for these four.',tags:['Subject to availability']});
