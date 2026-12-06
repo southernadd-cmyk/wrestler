@@ -134,32 +134,36 @@ async function run(){
    await review.goto(new URL('ring-animation-lab.html?view=match&tag=1&tagReview=tag&sfx=0',BASE_URL).href,{waitUntil:'domcontentloaded'});
    const lab=review.frameLocator('#frame');
    await lab.locator('#tagReview').waitFor();
-   assert.equal(await lab.locator('#tagReview option').count(),18);
+   assert.equal(await lab.locator('#tagReview option').count(),20);
    // TP16: exercise every real production dispatcher beat, mirrored.
    // Expected swaps, warnings and step counts are independent of the
    // review implementation, so an omitted or extra beat fails the audit.
    const cases=[['tag',true,3,false],['hot',true,3,false],['refused',false,3,false],
     ['cutoff',false,3,false],['escape',true,4,false],['save',false,4,true],
-    ['cheap-unseen',false,2,false],['cheap-seen',false,3,true],['handover',true,4,false],
+    ['cheap-unseen',false,2,false],['cheap-seen',false,3,true],['counter-prevented',false,3,true],['counter-missed',false,4,false],['handover',true,4,false],
     ...Array.from({length:8},(_,i)=>['tandem-'+i,true,6,false])];
    let scenarios=0,steps=0,warnings=0,swaps=0;
    const initialErrors=errors.length;
    for(const [id,swap,beats,warn] of cases)for(const side of ['w','f']){
     const label=id+' '+side,foe=side==='w'?'f':'w';
     await lab.locator('#tagReview').selectOption(id);await lab.locator('#tagReviewSide').selectOption(side);
-    await lab.locator('#start').click();await lab.locator('#phase').filter({hasText:'Tag animation review'}).waitFor();
+    await lab.locator('#start').click();
+    try{await lab.locator('#phase').filter({hasText:'Tag animation review'}).waitFor();}
+    catch(err){throw Error(label+' failed to start: '+JSON.stringify({phase:await lab.locator('#phase').textContent(),error:await lab.locator('#error').textContent(),pageErrors:errors.slice(initialErrors)})+'; '+err.message);}
     const actorFrame=review.frames().find(f=>f.url().includes('frame=1'));
     assert.ok(actorFrame,label+' has the actual animation frame');
     const inspect=()=>actorFrame.evaluate(()=>window.OfficeRingLabInspect());
     const before=await inspect(),keys=['w','f','wApron','fApron'];
     const identities=keys.map(k=>before[k]?.workerId);
     assert.ok(identities.every(Boolean)&&new Set(identities).size===4,label+' starts with four distinct workers');
-    let sawWarning=false;
+    let sawWarning=false,sawAlert=false,sawImpact=false;
     for(let i=0;i<beats;i++){
      await lab.locator('#step').click();
      const phase=(await lab.locator('#phase').textContent()).trim(),state=await inspect();
      assert.notEqual(phase,'Review complete',label+' did not finish early');
      if(phase==='Referee warns the partner')sawWarning=true;
+     if(phase==='Apron partner alerts the referee')sawAlert=true;
+     if(/Unseen apron interference|Apron interference witnessed/.test(phase))sawImpact=true;
      assert.ok(keys.every(k=>state[k]?.workerId&&[state[k].x,state[k].y,...state[k].to].every(Number.isFinite)),label+' finite actor positions at beat '+i);
      assert.deepEqual(keys.map(k=>state[k].workerId).sort(),identities.slice().sort(),label+' never duplicates or loses a worker');
      assert.equal(await lab.locator('#error').isVisible(),false,label+' no renderer error at beat '+i);
@@ -173,6 +177,7 @@ async function run(){
     assert.equal(after[foe].workerId,before[foe].workerId,label+' opposing legal worker unchanged');
     assert.equal(after[foe+'Apron'].workerId,before[foe+'Apron'].workerId,label+' opposing apron unchanged');
     assert.equal(sawWarning,warn,label+' warning matches the actual scenario');
+    if(id.startsWith('counter-')){assert.ok(sawAlert,label+' actual alert gesture');assert.equal(sawImpact,id==='counter-missed',label+' impact only when the referee misses the alert');}
     assert.equal(await lab.locator('#error').isVisible(),false,label+' no renderer error');
     assert.equal(errors.length,initialErrors,label+' no uncaught page errors');
     scenarios++;if(swap)swaps++;if(sawWarning)warnings++;

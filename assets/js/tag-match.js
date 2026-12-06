@@ -1461,7 +1461,7 @@
   const M=T.M,at=lines.findIndex(l=>l?.textureId==='earned-nearfall-kickout'),p=legal(T,side),q=partner(T,side),cover=legal(T,other(side));
   if(at<0)return null;
   lines[at]={...lines[at],kind:'crowd',big:true,textureId:'tag-partner-save',text:tagCall(T,'save',{A:q.worker.short,B:p.worker.short})};
-  const ref={t:lines[at].t,kind:'story',who:'colour',text:'The referee sends '+q.worker.short+' back to the apron. '+p.worker.short+' survives because a partner was there.'};
+  const ref={t:lines[at].t,kind:'story',who:'colour',textureId:'tag-save-warning',text:'The referee sends '+q.worker.short+' back to the apron. '+p.worker.short+' survives because a partner was there.'};
   if(lines[at+1]?.who==='colour'&&lines[at+1]?.kind==='story')lines[at+1]=ref;else lines.splice(at+1,0,ref);
   if(roll(T,'vic-save:'+side)<.5)lines.splice(at+2,0,vic(T,'save',{A:q.worker.short,B:p.worker.short,D:cover.worker.short}));
   q.stamina=Math.max(0,q.stamina-3);q.saves=(q.saves||0)+1;warn(q);cheer(T,2);
@@ -1512,7 +1512,7 @@
     lines.push({t:E.fmt(M.t),kind:'story',big:false,textureId:'tag-interference-prevented',text:defender.worker.short+' alerts the referee, who catches '+attacker.worker.short+' reaching through the ropes and warns them before contact. '+victim.worker.short+' keeps control.'});
     events.push(receipt(T,'tag_interference_prevented',{side:'f',by:attacker.worker.id,on:victim.worker.id,counterBy:defender.worker.id,refereeSaw:true}));return;
    }
-   lines.push({t:E.fmt(M.t),kind:'story',text:defender.worker.short+' tries to get the referee’s attention, but the official misses the warning.'});
+   lines.push({t:E.fmt(M.t),kind:'story',textureId:'tag-counter-missed',text:defender.worker.short+' tries to get the referee’s attention, but the official misses the warning.'});
   }
   executeInterference(T,'f',lines,events);
  }
@@ -1523,7 +1523,7 @@
   q.cheapShots=(q.cheapShots||0)+1;q.lastCheap=M.t;q.stamina=Math.max(0,q.stamina-1);
   if(seen)warn(q);
   M.story.control=side;cheer(T,1);
-  lines.push({t:E.fmt(M.t),kind:'bad',big:false,text:q.worker.short+' reaches through the ropes and catches '+victim.worker.short+' with a cheap shot!'+(seen?' The referee saw it and warns '+q.worker.short+'.':' The referee was looking the other way.')});
+  lines.push({t:E.fmt(M.t),kind:'bad',big:false,textureId:'tag-cheap-shot',text:q.worker.short+' reaches through the ropes and catches '+victim.worker.short+' with a cheap shot!'+(seen?' The referee saw it and warns '+q.worker.short+'.':' The referee was looking the other way.')});
   if(!seen)lines.push(vic(T,'cheap',{A:q.worker.short,D:victim.worker.short}));
   const e=receipt(T,'illegal_interference',{side,by:q.worker.id,on:victim.worker.id,refereeSaw:seen});
   events.push(e);return e;
@@ -1644,8 +1644,13 @@
   }
   if(!entrance){partnerSave(T,lines,events);
    if(T.intervention?.kind==='rescue'&&!T.intervention.choice){
-    T.intervention.lines=clone(lines);T.intervention.events=clone(events);
-    return frame(T,'decision',[]);
+    // Publish the actual cover and count before asking; hold only the escape.
+    // The graph events travel with the cover once, never with the later escape.
+    const at=lines.findIndex(l=>l.textureId==='earned-nearfall-kickout');
+    const prefix=lines.slice(0,at);
+    T.intervention.lines=clone(lines.slice(at));T.intervention.events=[];T.intervention.prefixPublished=true;
+    observeComeback(T,prefix,events);observeSequences(T,events,false,prefix);
+    return frame(T,'decision',prefix,events);
    }
    if(!M.final&&!M.decision)interfere(T,lines,events);observeComeback(T,lines,events);observeSequences(T,events,!!M.final,lines);}
   // Preserve the real engine's entrance, lighting, equipment and bell cues in order.

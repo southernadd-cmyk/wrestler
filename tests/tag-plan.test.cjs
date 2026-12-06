@@ -1178,7 +1178,10 @@ function run(r,T){let n=0;while(!T.done&&n++<2500){r.OfficeTagMatch.next(T);if(T
  const {E,T}=found,q=T.intervention,checkpoint=json(T);
  assert.equal(q.defender,T.legal.w);assert.equal(q.victim,T.legal.f);
  assert.equal(q.actor,T.sides.w.members.find(id=>id!==T.legal.w));
- assert.ok(q.lines.some(l=>l.textureId==='earned-nearfall-cover'));
+ assert.ok(T.lastFrame.lines.some(l=>l.textureId==='earned-nearfall-cover'));
+ assert.ok(T.lastFrame.lines.some(l=>l.text==='TWO!'));
+ assert.ok(q.prefixPublished);
+ assert.equal(q.lines.some(l=>l.textureId==='earned-nearfall-cover'),false);
  assert.ok(q.lines.some(l=>l.textureId==='earned-nearfall-kickout'));
  assert.equal(T.lastFrame.kind,'decision');
  assert.equal(T.lastFrame.lines.some(l=>l.textureId==='earned-nearfall-kickout'),false);
@@ -1188,12 +1191,13 @@ function run(r,T){let n=0;while(!T.done&&n++<2500){r.OfficeTagMatch.next(T);if(T
  E.replay(stay,['d','tag_trust_kickout']);const a=E.next(stay);
  E.replay(save,['d','tag_partner_save']);const b=E.next(save);
  E.replay(replay,['d','tag_partner_save']);E.replay(replay,['n']);
- assert.ok(a.lines.some(l=>l.textureId==='earned-nearfall-cover'));
+ assert.equal(a.lines.some(l=>l.textureId==='earned-nearfall-cover'),false);
  assert.ok(a.lines.some(l=>l.textureId==='earned-nearfall-kickout'));
  assert.equal(a.events.some(e=>e.id==='partner_save'),false);
- assert.ok(b.lines.some(l=>l.textureId==='earned-nearfall-cover'));
+ assert.equal(b.lines.some(l=>l.textureId==='earned-nearfall-cover'),false);
  assert.equal(b.lines.some(l=>l.textureId==='earned-nearfall-kickout'),false);
  assert.ok(b.lines.some(l=>l.textureId==='tag-partner-save'));
+ assert.ok(b.lines.findIndex(l=>l.textureId==='tag-save-warning')>b.lines.findIndex(l=>l.textureId==='tag-partner-save'));
  const event=b.events.find(e=>e.id==='partner_save');
  assert.ok(event);assert.equal(event.saver,q.actor);assert.equal(event.defender,q.defender);assert.equal(event.attacker,q.victim);
  assert.equal(save.people[q.actor].saves,saves+1);assert.equal(save.people[q.actor].warnings,warnings+1);
