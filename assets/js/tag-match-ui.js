@@ -76,7 +76,7 @@
   const byName=new Map(fields.map(el=>[el.querySelector('input,select')?.name,el]));
   const oldActions=form.lastElementChild,objections=form.querySelector('.tt-objections');
   const stages=[
-   {name:'Approach',heading:'How should they work?',help:'Choose a tag-specific story and wrestling approach. The agreed layout and called spots guide the wrestlers.',keys:['layout','game']},
+   {name:'Approach',heading:'How should they work?',help:'Choose a tag-specific story and wrestling approach. The agreed layout and called spots guide the wrestlers.',keys:['layout','objectiveTarget','game']},
    {name:'Teamwork',heading:'How do they work together?',help:'Choose the legal starter and how often the partners change over.',keys:['starter','tags']},
    {name:'Finish & spots',heading:'Agree the finish and called spots',help:'The booked result is locked. Call individual moves or a tandem move for each phase. These are intentions, not guaranteed landings.',keys:['finisher','finishRoute']},
    {name:'Backstage',heading:'Before and after the bell',help:'Agree the entrance, microphone, ringside support and what happens after the match.',keys:['talk','entranceIdea','speaker','corner','turn']},
@@ -124,6 +124,7 @@
   panels[2].classList.add('tag-finish-stage');panels[2].append(board);
   // No control is disabled when moving between stages: native FormData must
   // continue to contain every choice, including those on hidden stages.
+  const tactical=make('section','well tag-objective-brief','<h4>Match objectives</h4><div data-tag-objective-brief></div>');panels[0].append(tactical);
   const review=make('div','tag-plan-review');panels[4].append(review);
   if(objections)panels[4].append(objections);
   const actions=make('div','tag-plan-actions');
@@ -159,8 +160,13 @@
     const selected=byName.get(key).querySelector('input:checked');
     return '<div><dt>'+esc(label)+'</dt><dd>'+esc(selected?.closest('label')?.querySelector('b')?.textContent||'No preference')+'</dd></div>';
    }).join('');
-   const layout=E.LAYOUTS[E.cleanLayout(form.elements.layout.value)];
-   const chosen=E.CALL_WINDOWS.map((x,i)=>({phase:x,beat:E.OBJECTIVE_LABELS[E.cleanLayout(form.elements.layout.value)][i],option:P.calledOptions.find(o=>o.key===form.elements['spot'+i].value)}));
+   const layoutId=E.cleanLayout(form.elements.layout.value),layout=E.LAYOUTS[layoutId],targetField=byName.get('objectiveTarget');
+   targetField.hidden=layoutId!=='isolate';targetField.disabled=targetField.hidden;
+   const specs=E.objectiveSpecs(layoutId,c.aMembers,c.bMembers,form.elements.starter.value,form.elements.objectiveTarget.value);
+   const actorNames=spec=>spec.role==='both teams'?'Both teams':spec.role==='our legal wrestler'?'Either legal partner':spec.actors.map(name).join(' / ');
+   const objectives='<ol class="desk-objectives">'+specs.map(spec=>'<li><b>'+esc(spec.label)+'</b><span>'+esc(actorNames(spec))+(spec.target?' · Target: '+esc(name(spec.target)):'')+'</span><small>'+esc(spec.requires)+(spec.dependency?' · '+esc(spec.dependency):'')+'</small></li>').join('')+'</ol>';
+   tactical.querySelector('[data-tag-objective-brief]').innerHTML=objectives;
+   const chosen=E.CALL_WINDOWS.map((x,i)=>({phase:x,beat:specs[i].label+(specs[i].target?' · '+name(specs[i].target):''),option:P.calledOptions.find(o=>o.key===form.elements['spot'+i].value)}));
    for(let i=0;i<3;i++){
     const recs=dennisSpots(P,E.cleanLayout(form.elements.layout.value),form.elements.starter.value,i);
     const panel=board.querySelector('[data-tag-dennis="'+i+'"]');
@@ -175,13 +181,13 @@
    const finish=finishField?.querySelector('input:checked')?.closest('label')?.querySelector('b')?.textContent||'No preference';
    const finishMove=P.finishOptions.find(x=>x.id===form.elements.finishRoute.value)?.label||'Leave open';
    sheet.querySelector('.sheet-mobile summary').textContent=named+' of 3 named · '+stages[step].name;
-   sheet.querySelector('.sheet-body').innerHTML='<small>Booked by '+esc(D.PROMOS.find(p=>p.id===c.pid)?.name||'Promoter')+' (locked)</small><h3>'+esc(result)+'</h3><p>'+esc(D.SLOTS[c.slot]?.name||c.slot)+' · '+esc(c.minutes)+' minutes · '+period(c.week)+'</p><b>Called spots · '+named+' of 3 named</b>'+timing+running+'<p class="desk-finish"><b>Fall:</b> '+esc(finish)+'</p><p><b>Agreed finish:</b> '+esc(finishMove)+'</p>'+details;
-   review.innerHTML='<h4>Agreed instructions (draft)</h4>'+running+'<p><b>Fall:</b> '+esc(finish)+'</p><p><b>Agreed finish:</b> '+esc(finishMove)+'</p>'+details+'<button type="button" class="btn" data-tag-revise>Revise finish &amp; spots</button>';
+   sheet.querySelector('.sheet-body').innerHTML='<small>Booked by '+esc(D.PROMOS.find(p=>p.id===c.pid)?.name||'Promoter')+' (locked)</small><h3>'+esc(result)+'</h3><p>'+esc(D.SLOTS[c.slot]?.name||c.slot)+' · '+esc(c.minutes)+' minutes · '+period(c.week)+'</p><b>Match objectives</b>'+objectives+'<b>Called spots · '+named+' of 3 named</b>'+timing+running+'<p class="desk-finish"><b>Fall:</b> '+esc(finish)+'</p><p><b>Agreed finish:</b> '+esc(finishMove)+'</p>'+details;
+   review.innerHTML='<h4>Agreed instructions (draft)</h4>'+objectives+running+'<p><b>Fall:</b> '+esc(finish)+'</p><p><b>Agreed finish:</b> '+esc(finishMove)+'</p>'+details+'<button type="button" class="btn" data-tag-revise>Revise finish &amp; spots</button>';
    review.querySelector('[data-tag-revise]').onclick=()=>show(2);
    for(const row of finishField.querySelectorAll('tbody tr'))row.classList.toggle('chosen',!!row.querySelector('input:checked'));
    board.querySelector('[data-tag-finish-lead]').textContent=finishField?.querySelector('input:checked')?.value?finish:'Either';
    board.querySelector('[data-tag-finish-move]').textContent=finishMove;
-   const f=new FormData(form),draft={};for(const key of ['layout','game','talk','starter','tags','finisher','finishRoute','corner','speaker','turn'])draft[key]=f.get(key)||null;
+   const f=new FormData(form),draft={};for(const key of ['layout','objectiveTarget','game','talk','starter','tags','finisher','finishRoute','corner','speaker','turn'])draft[key]=f.get(key)||null;
    draft.entranceIdea=f.get('entranceIdea')==='yes';draft.calledSpots=E.CALL_WINDOWS.map((_,i)=>f.get('spot'+i)||null);draft.spotOverrides=overrides.slice();form.spotOverrides=overrides.slice();
    remember(c.id,'plan',{draft,step,against});
   }
@@ -312,6 +318,7 @@
    (P.rival?'<p class="tt-read">Across the ring: '+esc(P.rival.manager)+' sends '+esc(c.bName)+' out with '+esc(P.rival.word)+'. '+esc(G.F(P.rival.starter)?.short||C.worker?.(G.S,P.rival.starter)?.short||P.rival.starter)+' starts for them.'+(P.rival.identity?.signature?' Trademark: '+esc(P.rival.identity.signature.move)+'.':'')+'</p>':'')+
    '<form id="tt-plan" class="tt-plan">'+
    '<fieldset><legend>Tag match layout</legend>'+P.layouts.map(id=>radio('layout',id,E.LAYOUTS[id].name,E.LAYOUTS[id].description,E.cleanLayout(d.layout)===id)).join('')+'</fieldset>'+
+   '<fieldset><legend>Who should be isolated?</legend>'+radio('objectiveTarget','','Either opponent','Take opportunities as they arise.',!d.objectiveTarget)+c.bMembers.map(id=>radio('objectiveTarget',id,C.worker(G.S,id)?.name||id,'Focus the isolation plan on this wrestler when legal. Never force an opponent to tag.',d.objectiveTarget===id)).join('')+'</fieldset>'+
    '<fieldset><legend>Wrestling approach</legend>'+P.games.map(g=>radio('game',g,D.PLANS[g]?.name||g,g===P.base.game?'Suits this team':'',d.game===g)).join('')+'</fieldset>'+
    '<fieldset><legend>Before they go out</legend>'+Object.entries(TALK_TEXT).map(([k,[l,h]])=>radio('talk',k,l,h,d.talk===k)).join('')+'</fieldset>'+
    '<fieldset><legend>Who starts</legend>'+c.aMembers.map(m=>radio('starter',m,G.W(m)?.name||m,'',d.starter===m)).join('')+'</fieldset>'+
@@ -332,7 +339,7 @@
     '<button type="button" class="btn" data-tt-plan="insist">Insist</button> <button type="button" class="btn" data-tt-plan="change">Change the plan</button></div>':'')+
    '<div class="row" style="margin-top:10px"><button type="submit" class="btn go">Agree the plan</button> <button type="button" class="btn" data-go="tagteams">Back</button></div></form></section></div>','tag-night-planning');
   const canSign=arrangePlan(c,P,against,initialStep,d);
-  const read=()=>{const f=new FormData($('tt-plan'));return {layout:f.get('layout'),game:f.get('game'),talk:f.get('talk'),starter:f.get('starter'),tags:f.get('tags'),finisher:f.get('finisher')||null,finishRoute:f.get('finishRoute')||null,corner:f.get('corner')||null,speaker:f.get('speaker')||null,turn:f.get('turn')||null,entranceIdea:f.get('entranceIdea')==='yes',calledSpots:E.CALL_WINDOWS.map((_,i)=>f.get('spot'+i)||null),spotOverrides:$('tt-plan').spotOverrides?.slice()};};
+  const read=()=>{const f=new FormData($('tt-plan'));return {layout:f.get('layout'),objectiveTarget:f.get('objectiveTarget')||null,game:f.get('game'),talk:f.get('talk'),starter:f.get('starter'),tags:f.get('tags'),finisher:f.get('finisher')||null,finishRoute:f.get('finishRoute')||null,corner:f.get('corner')||null,speaker:f.get('speaker')||null,turn:f.get('turn')||null,entranceIdea:f.get('entranceIdea')==='yes',calledSpots:E.CALL_WINDOWS.map((_,i)=>f.get('spot'+i)||null),spotOverrides:$('tt-plan').spotOverrides?.slice()};};
   const agree=insist=>{const choice=read(),r=B.plan(G.S,id,choice,{insist});if(r.error){toast(r.error);return;}if(r.objections)return renderPlan(id,{...r.plan,calledSpots:choice.calledSpots,spotOverrides:choice.spotOverrides},r.objections);mount(id);};
   $('tt-plan').onsubmit=e=>{e.preventDefault();if(canSign()&&!against.length)agree(false);};
   for(const b of document.querySelectorAll('[data-tt-plan]'))b.onclick=()=>b.dataset.ttPlan==='insist'?agree(true):renderPlan(id,read(),[]);
