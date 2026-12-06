@@ -116,12 +116,14 @@ function tagTandemScene(side,move,p){
 window.OfficeTagTandem={tracks:tagTandemTracks,duration:tagTandemDuration,contacts:tagTandemContacts,weight:tandemContactWeight,apply:applyTandemContacts,scene:tagTandemScene};
 // Isolated, explicitly staged presentation fixtures. These are the very
 // same frame kinds consumed by the production broadcast dispatcher.
-const tagReviewOptions=[['tag','Ordinary legal tag'],['hot','Hot tag and comeback entry'],['refused','Refused tag'],['cutoff','Tag cut off'],['escape','Escape opening and legal tag'],['save','Partner breaks up a pin'],['cheap-unseen','Apron interference — unseen'],['cheap-seen','Apron interference — witnessed'],['handover','Coordinated handover and maintained pressure'],
+const tagReviewOptions=[['tag','Ordinary legal tag'],['hot','Hot tag and comeback entry'],['refused','Refused tag'],['cutoff','Tag cut off'],['escape','Escape opening and legal tag'],['save','Partner breaks up a pin'],['cheap-unseen','Apron interference — unseen'],['cheap-seen','Apron interference — witnessed'],['counter-prevented','Counter-intervention — referee stops the shot'],['counter-missed','Counter-intervention — referee misses the alert'],['handover','Coordinated handover and maintained pressure'],
  ...Object.keys(tagTandemTracks).map((move,i)=>['tandem-'+i,move.replace(/^a /,'')])];
 function tagReviewFrames(id,side){
  if(!['w','f'].includes(side)||!tagReviewOptions.some(x=>x[0]===id))throw Error('Unknown tag review scenario');
  const f=(kind,extra={})=>({kind,side,...extra}),approach=hope=>f('tagApproach',{hope}),contact=(hot=false,double=false)=>f('tagContact',{hot,double,rally:hot,review:true});
  if(id==='save')return [f('tagRunIn'),f('tagHit'),f('tagWarning'),f('tagApronReturn')];
+ if(id==='counter-prevented')return [f('tagAlert',{side:otherSide(side)}),f('tagWarning'),f('tagAlertReset',{side:otherSide(side)})];
+ if(id==='counter-missed')return [f('tagAlert',{side:otherSide(side)}),f('tagAlertReset',{side:otherSide(side)}),f('tagCheap',{seen:false}),f('tagHit',{reach:true})];
  if(id.startsWith('cheap-'))return [f('tagCheap',{seen:id==='cheap-seen'}),f('tagHit',{reach:true}),...(id==='cheap-seen'?[f('tagWarning')]:[])];
  if(id==='refused')return [approach(false),f('tagHands',{refused:true}),f('tagRecover')];
  if(id==='cutoff')return [approach(true),f('tagCutoff'),f('tagCutoffReturn')];
@@ -1603,13 +1605,20 @@ function enqueueTag(){
  for(const l of f.lines){
   // The partner breaks up the count as the call is made, and the cheap shot lands
   // as it is called, so the picture never runs ahead of the commentary.
-  if(save&&l.textureId==='tag-partner-save'){buffer.push({kind:'tagRunIn',side:save.side},{kind:'tagHit',side:save.side},{kind:'tagWarning',side:save.side});returns.add(save.side);}
-  if(prevented&&l.textureId==='tag-interference-prevented')buffer.push({kind:'tagWarning',side:prevented.side});
-  if(cheap&&l.kind==='bad'&&/cheap shot/.test(l.text))buffer.push({kind:'tagCheap',side:cheap.side,seen:!!cheap.refereeSaw},{kind:'tagHit',side:cheap.side,reach:true},...(cheap.refereeSaw?[{kind:'tagWarning',side:cheap.side}]:[]));
+  const saveHit=save&&l.textureId==='tag-partner-save',saveWarning=save&&l.textureId==='tag-save-warning';
+  const stopped=prevented&&l.textureId==='tag-interference-prevented',missed=cheap&&l.textureId==='tag-counter-missed';
+  const cheapHit=cheap&&(l.textureId==='tag-cheap-shot'||l.kind==='bad'&&/cheap shot/.test(l.text));
+  if(saveHit){buffer.push({kind:'tagRunIn',side:save.side},{kind:'tagHit',side:save.side});returns.add(save.side);}
+  if(stopped||missed)buffer.push({kind:'tagAlert',side:otherSide((stopped?prevented:cheap).side)});
+  if(cheapHit)buffer.push({kind:'tagCheap',side:cheap.side,seen:!!cheap.refereeSaw},{kind:'tagHit',side:cheap.side,reach:true});
   buffer.push({kind:'line',l,condition,crowd:M.crowd});
+  if(saveWarning)buffer.push({kind:'tagWarning',side:save.side});
+  if(stopped)buffer.push({kind:'tagWarning',side:prevented.side},{kind:'tagAlertReset',side:otherSide(prevented.side)});
+  if(missed)buffer.push({kind:'tagAlertReset',side:otherSide(cheap.side)});
+  if(cheapHit&&cheap.refereeSaw)buffer.push({kind:'tagWarning',side:cheap.side});
  }
  for(const side of returns)buffer.push({kind:'tagApronReturn',side});
- if(f.kind==='decision'&&!f.lines.length&&M.decision)buffer.push({kind:'decision'});
+ if(f.kind==='decision'&&M.decision)buffer.push({kind:'decision'});
 }
 function tagView(){
  const controls=TagE.tagControls(T);return {...TagE.liveCondition(T),...controls,canTag:mode==='live'&&controls.canTag,canHold:mode==='live'&&controls.canHold};
@@ -1635,6 +1644,7 @@ function restoreTagPresentation(production){
  stats(E.fmt(M.t));
  if(T.log.length)setStatus(T.log.at(-1).text,'Restored tag match checkpoint');
  if(!paused)setPaused(true);
+ if(!production.committed&&T.intervention?.kind==='rescue'&&T.intervention.prefixPublished){const now=rigPausedAt??performance.now();officialClip('f','hold',now);officialPin={side:'f',count:2};rigPausedAt=now+rigDuration;phase('Pin attempt');}
  if(production.committed){
   // Reopen the paid report or the authoritative after-bell scene without
   // generating another result, or replaying any career decisions.
@@ -1942,6 +1952,13 @@ function tagCheap(side,seen=false){
  else move('ref',k.inside[0]+q.i*90,k.inside[1]-q.i*55,'guard',650);
  phase(seen?'Referee watching the corner':'Referee distracted');return 750;
 }
+function tagAlert(side,reset=false){
+ const a=world[side+'Apron'];if(!a)return 200;
+ const now=tagClock();updateActor(a,now);a.lastPose=presentationPose(a,now).r;
+ move(a.side,a.x,a.y,reset?'stand':'point',reset?280:450);
+ if(!reset)phase('Apron partner alerts the referee');
+ return reset?300:550;
+}
 function tagWarning(side){
  const k=TAG_CORNER[side],i=side==='w'?1:-1,a=world[side+'Apron'];
  if(!a)return 200;
@@ -2227,6 +2244,8 @@ function process(){
  case 'tagTandem':return tagTandem(frame.side,frame.move);
  case 'tagHit':return tagHit(frame.side,frame);
  case 'tagCheap':return tagCheap(frame.side,frame.seen);
+ case 'tagAlert':return tagAlert(frame.side);
+ case 'tagAlertReset':return tagAlert(frame.side,true);
  case 'tagWarning':return tagWarning(frame.side);
  case 'tagApronReturn':return tagApronReturn(frame.side);
  case 'tagAfterLine':return tagAfterLine(frame.index);
