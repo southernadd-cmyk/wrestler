@@ -408,7 +408,8 @@
   const target=E.objectiveTarget(pick.layout,choice.objectiveTarget,c.bMembers);if(target)pick.objectiveTarget=target;
   const objectives=E.cleanObjectives(pick.layout,choice.objectives);if(objectives.some(Boolean))pick.objectives=objectives;
   pick.objectiveVersion=2;
-  if(E.finishOptions(c.finish,P.members,P.rivals,{finisher:pick.finisher}).some(x=>x.id===choice.finishRoute))pick.finishRoute=choice.finishRoute;
+  if(c.bMembers.includes(choice.finishOpponent))pick.finishOpponent=choice.finishOpponent;
+  if(E.finishOptions(c.finish,P.members,P.rivals,{finisher:pick.finisher,opponent:pick.finishOpponent}).some(x=>x.id===choice.finishRoute))pick.finishRoute=choice.finishRoute;
   const calls=E.cleanCalls(P.members,choice.calledSpots,c.bMembers.map(id=>C.worker(s,id)).filter(Boolean));
   if(calls.some(Boolean))pick.calledSpots=calls;
   cleanSequences(P,pick,choice.sequences);
@@ -611,7 +612,7 @@
     resolved.add(o.key);
     if(option.patch)pick={...pick,...option.patch};else if(!o.suggestion)overruled.set(o.key,o);
    }
-   if(pick.finishRoute&&!E.finishOptions(c.finish,P.members,P.rivals,{finisher:pick.finisher}).some(x=>x.id===pick.finishRoute))delete pick.finishRoute;
+   if(pick.finishRoute&&!E.finishOptions(c.finish,P.members,P.rivals,{finisher:pick.finisher,opponent:pick.finishOpponent}).some(x=>x.id===pick.finishRoute))delete pick.finishRoute;
    cleanSequences(P,pick,pick.sequences);
    transcript.push({key:o.key,kind:o.kind,worker:o.id,speaker:o.speaker,objection:o.reason,...(o.line?{line:o.line,voice:o.voice,stance:o.stance}:{}),response:option.label,reply:option.reply,option:option.id,firm:!!o.firm,suggestion:!!o.suggestion,...(option.deal||o.trade?{trade:true}:{}),...(confirmed?{agreement:{worker:confirmed.worker,partner:confirmed.partner,terms:confirmed.terms}}:{}),...(o.phase!=null?{phase:o.phase}:{})});
   }
@@ -666,7 +667,7 @@
   const engine=E.create({cid:c.id,seed:c.seed,p:copy(s.promoters.find(p=>p.id===c.pid)),teams,finish:c.finish,minutes:c.minutes,slot:c.slot,...(sheet?{sheet}:{}),
    // The same unagreed plan as a singles match: the starter's style, a free leash only if both partners have earned it.
    identity:copy(s.identity),plan:c.plan?{game:c.plan.game,leash:c.plan.leash,talk:c.plan.talk}:G.defaultPlan(teams[0].members),
-   tagPlan:c.plan?{layout:c.plan.layout,objectiveTarget:c.plan.objectiveTarget||null,objectives:c.plan.objectives||null,objectiveVersion:c.plan.objectiveVersion||null,tags:c.plan.tags,finisher:c.plan.finisher,finishRoute:c.plan.finishRoute||null,overruled:c.plan.overruled||[],calledSpots:c.plan.calledSpots||[],sequences:copy(c.plan.sequences||[])}:null,
+   tagPlan:c.plan?{layout:c.plan.layout,objectiveTarget:c.plan.objectiveTarget||null,objectives:c.plan.objectives||null,objectiveVersion:c.plan.objectiveVersion||null,tags:c.plan.tags,finisher:c.plan.finisher,finishOpponent:c.plan.finishOpponent||null,finishRoute:c.plan.finishRoute||null,overruled:c.plan.overruled||[],calledSpots:c.plan.calledSpots||[],sequences:copy(c.plan.sequences||[])}:null,
    rivalPlan:{tags:rival.tags,finisher:rival.finisher,dirty:rival.dirty},
    preparation:preparations[teams[0].members[0].id]||null,preparations,
    promo:c.promo&&!c.promo.skipped?copy(c.promo):null,

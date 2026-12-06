@@ -758,7 +758,7 @@
   if(!o?.teams||o.teams.length!==2||o.teams[0].id===o.teams[1].id||o.teams.some(t=>!t.id||t.members?.length!==2)||
      new Set(o.teams.flatMap(t=>t.members.map(w=>w.id))).size!==4)throw Error('A tag match needs four different wrestlers.');
   const [a,b]=o.teams;
-  const agreed=finishOptions(o.finish,a.members,b.members,{finisher:o.tagPlan?.finisher,heat:o.feudHeat,stip:o.stip}).find(r=>r.id===o.tagPlan?.finishRoute);
+  const agreed=finishOptions(o.finish,a.members,b.members,{finisher:o.tagPlan?.finisher,opponent:o.tagPlan?.finishOpponent,heat:o.feudHeat,stip:o.stip}).find(r=>r.id===o.tagPlan?.finishRoute);
   const M=E.create({...o,...(agreed?{sheet:{...(o.sheet||{}),finishRoute:agreed.id}}:{}),w:clone(a.members[0]),f:clone(b.members[0]),
    plan:{game:'story',leash:'script',talk:'none',...(o.plan||{})}});
   const T={version:1,cid:o.cid||null,M,people:{},sides:{w:{id:a.id,name:a.name,members:a.members.map(w=>w.id)},f:{id:b.id,name:b.name,members:b.members.map(w=>w.id)}},
@@ -775,7 +775,7 @@
   T.tactics={w:a.identity?teamIdentity(a.members,a.learned):null,f:b.identity?teamIdentity(b.members,b.learned):null};
   T.broadcastContext={w:clone(a.broadcastContext||null),f:clone(b.broadcastContext||null)};
   T.layout=cleanLayout(o.tagPlan?.layout);
-  T.style={w:o.tagPlan?.tags||T.tactics.w?.rhythm||'normal',f:o.rivalPlan?.tags||T.tactics.f?.rhythm||'normal'};T.finisher=o.tagPlan?.finisher||null;
+  T.style={w:o.tagPlan?.tags||T.tactics.w?.rhythm||'normal',f:o.rivalPlan?.tags||T.tactics.f?.rhythm||'normal'};T.finisher=o.tagPlan?.finisher||null;T.finishOpponent=b.members.some(w=>w.id===o.tagPlan?.finishOpponent)?o.tagPlan.finishOpponent:null;
   if(o.tagPlan?.calledSpots?.some(Boolean)){
    const options=calledOptions(a.members,b.members),calls=cleanCalls(a.members,o.tagPlan.calledSpots,b.members);
    if(calls.some(Boolean))T.calledSpots=calls.flatMap((key,slot)=>key?[{slot,...options.find(x=>x.key===key),delivered:null}]:[]);
@@ -1161,10 +1161,18 @@
    if(!T.auto[side]||T.requests[side])continue;
    if(T.comeback?.side===side&&!comebackStatus(T))continue;
    // Near the end, work to have the agreed finisher legal, and keep them in.
-   const finisher=side==='w'?T.finisher:T.finisherF;
+   const finisher=side==='w'?T.finisher:T.finishOpponent||T.finisherF;
    if(closing&&finisher){
     if(p.worker.id!==finisher&&q.worker.id===finisher&&!q.injury)requestTag(T,side);
     continue;
+   }
+   // A named closing pair needs time to establish its prerequisites.
+   // Do not override manual requests, injuries, isolation or emergency tags.
+   if(T.finishOpponent&&M.stage==='live'&&M.o.tagPlan?.finishRoute&&M.t>=M.len-Math.min(180,M.len*.24)&&finisher&&!p.injury&&!q.injury&&!isolationView(T)[side].active){
+    if(p.worker.id!==finisher&&q.worker.id===finisher&&q.stamina>=35&&M.t-p.enteredAt>=Math.min(r.min,35)){
+     requestTag(T,side);continue;
+    }
+    if(p.worker.id===finisher&&p.stamina>Math.max(40,r.tired-10)&&M.t-p.enteredAt<r.max+45)continue;
    }
    // A called solo spot can bring the intended partner into the ring, but
    // never override manual tags, a refused tag or the closing finisher.
@@ -1399,7 +1407,7 @@
    callsUsed:clone(M.callsUsed),events:clone(T.events),log:clone(T.log),purseMul:M.adj.purseMul,
    // Whether the agreed finisher was the one who scored (a win) or took the fall (a loss).
    finisherPlanned:T.finisher||null,finisherDelivered:T.finisher&&side?(side==='w'?T.legal.w===T.finisher:T.legal.w===T.finisher):null};
-  if(M.o.tagPlan?.finishRoute)T.final.finishAgreement={planned:M.o.tagPlan.finishRoute,actual:M.finishRoute||null,delivered:M.finishRoute===M.o.tagPlan.finishRoute&&M.outcome!=='nc'&&M.outcome!=='dq'&&M.outcome!=='double'&&(!T.finisher||T.legal.w===T.finisher),pair:{...T.legal},plannedWorker:T.finisher||null,routeDelivered:M.finishRoute===M.o.tagPlan.finishRoute,workerDelivered:T.finisher?T.legal.w===T.finisher:null};
+  if(M.o.tagPlan?.finishRoute)T.final.finishAgreement={planned:M.o.tagPlan.finishRoute,actual:M.finishRoute||null,delivered:M.finishRoute===M.o.tagPlan.finishRoute&&M.outcome!=='nc'&&M.outcome!=='dq'&&M.outcome!=='double'&&(!T.finisher||T.legal.w===T.finisher)&&(!T.finishOpponent||T.legal.f===T.finishOpponent),pair:{...T.legal},plannedWorker:T.finisher||null,plannedOpponent:T.finishOpponent||null,opponentDelivered:T.finishOpponent?T.legal.f===T.finishOpponent:null,setup:M.tagFinishEvidence||null,routeDelivered:M.finishRoute===M.o.tagPlan.finishRoute,workerDelivered:T.finisher?T.legal.w===T.finisher:null};
   if(T.calledSpots?.length)T.final.calledSpots=clone(T.calledSpots);
   if(T.sequences?.length)T.final.sequences=sequenceReport(T);
   T.done=true;M.done=true;T.requests={w:null,f:null};T.comeback=null;
@@ -1441,7 +1449,8 @@
   // A tag archives the previous legal pairing. Use its witnessed attacks
   // for variety only, never as evidence of a setup in the new pairing.
   if(TP13D_TUNING&&M.stage==='live'&&M.t<M.len-75)M.tagVariety=true;
-  const first=E.next(M);delete M.tagCalledSpot;delete M.tagComeback;delete M.tagLayoutIntent;delete M.tagVariety;delete M.tagSequenceTrace;delete M.tagSequenceStep;delete M.tagSequenceGuide;
+  if(M.stage==='live'&&M.o.tagPlan?.finishRoute&&!M.tagSequenceGuide&&(!T.finisher||T.legal.w===T.finisher)&&(!T.finishOpponent||T.legal.f===T.finishOpponent))M.tagFinishPrep={route:M.o.tagPlan.finishRoute};
+  const first=E.next(M);delete M.tagFinishPrep;delete M.tagCalledSpot;delete M.tagComeback;delete M.tagLayoutIntent;delete M.tagVariety;delete M.tagSequenceTrace;delete M.tagSequenceStep;delete M.tagSequenceGuide;
   const lines=[...beforeLines,...(first?[first]:[]),...M.queue.splice(0)];
   const dt=Math.max(0,M.t-at);rest(T,dt);remember(T,'w');remember(T,'f');
   const events=M.graph.events.filter(e=>!seen.has(e)).map(e=>{e.participants={...T.legal};return receipt(T,e.id,{...clone(e),graph:true});});
