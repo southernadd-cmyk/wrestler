@@ -639,6 +639,10 @@ const Graph=(function makeGraph(){
   const candidates=new Set([...common,...(A[M.graph.node]?.next||[]).map(([id])=>id)]);
   const distance=(control,position,down)=>Number(control!==goal.control)*2+Number(position!==goal.position)+Number((down||null)!==(goal.down||null));
   const before=distance(p.control,p.position,p.down),out=[];
+  const grip=PHYSICAL_GRIP_MOVES[guide.move];
+  if(grip&&p.control===goal.control&&p.position===goal.position){
+   for(const [id,type] of Object.entries(GRIP_ENTRY))if(type===grip&&isValid(M,id))out.push([id,8]);
+  }
   for(const id of candidates){
    const n=A[id];
    if(!n||n.counterOf||n.blockOf||n.nearfall||n.family==='pin'||!isValid(M,id))continue;
@@ -3500,7 +3504,7 @@ const Graph=(function makeGraph(){
    const tagActor=M.tagLayoutIntent?.comebackInitiative;
    const chance=actor==='w'?Math.min(.85,base+.22):actor==='f'?Math.max(.15,base-.22):
     tagActor==='w'?Math.min(.82,base+.18):tagActor==='f'?Math.max(.18,base-.18):
-    M.tagSequenceGuide?.delivery&&M.tagSequenceGuide.neutral?(M.tagSequenceGuide.entry.control==='w'?Math.min(.85,base+.18):Math.max(.15,base-.18)):base;
+    M.tagSequenceGuide?.delivery&&M.tagSequenceGuide.entry.position===p.position&&(M.tagSequenceGuide.entry.down||null)===(p.down||null)?(M.tagSequenceGuide.entry.control==='w'?Math.min(.85,base+.18):Math.max(.15,base-.18)):base;
    p.control=M.r()<chance?'w':'f';p.changes++;
   }
   const candidates=validPool(M),id=pick(M,candidates);
