@@ -150,7 +150,7 @@
   const own=team(s,o.a),rival=team(s,o.b);
   return !!own&&!!rival&&own.owner==='player'&&own.status==='active'&&rival.owner!=='player'&&rival.status==='active'&&
    own.members.join('|')===o.aMembers.join('|')&&rival.members.join('|')===o.bMembers.join('|')&&
-   !(s.promoters.find(p=>p.id===o.pid)?.blacklist>0)&&titleValid(s,o)&&(!o.title||!titleClaim(s,o.pid))&&
+   !(s.promoters.find(p=>p.id===o.pid)?.blacklist>0)&&(!o.stip||root.OfficeStips?.tagCompatible(o,o.stip))&&titleValid(s,o)&&(!o.title||!titleClaim(s,o.pid))&&
    (!programmeBeats(o)||(!programmeBeats(o).some(b=>b.title)||(!titleClaim(s,o.pid)&&C.title(s,o.pid)?.holder===o.b)))&&
    (o.afterChallenge!=='micTitle'||C.title(s,o.pid)?.holder===o.b);
  }
@@ -540,7 +540,7 @@
   const c=(s.tagBookings?.fixtures||[]).find(c=>c.id===id&&c.status==='signed');if(!c)return null;
   const members=c.aMembers.map(m=>G.W(m)).filter(Boolean),base=G.defaultPlan(members);
   return {fixture:c,members,rivals:c.bMembers.map(id=>C.worker(s,id)).filter(Boolean),base,freeLeash:base.leash==='free',winning:!!D.FINISHES[c.finish]?.win,
-   finishOptions:E.finishOptions(c.finish,members,c.bMembers.map(id=>C.worker(s,id)).filter(Boolean)),games:Object.keys(D.PLANS),layouts:Object.keys(E.LAYOUTS),styles:TAG_STYLES.slice(),identity:E.teamIdentity(members,team(s,c.a)?.tandems),calledOptions:E.calledOptions(members,c.bMembers.map(id=>C.worker(s,id)).filter(Boolean)),current:c.plan||null,corners:cornerOptions(s,c),rival:rivalPlan(s,c),
+   finishOptions:E.finishOptions(c.finish,members,c.bMembers.map(id=>C.worker(s,id)).filter(Boolean),{stip:c.stip}),games:Object.keys(D.PLANS),layouts:Object.keys(E.LAYOUTS),styles:TAG_STYLES.slice(),identity:E.teamIdentity(members,team(s,c.a)?.tandems),calledOptions:E.calledOptions(members,c.bMembers.map(id=>C.worker(s,id)).filter(Boolean)),current:c.plan||null,corners:cornerOptions(s,c),rival:rivalPlan(s,c),
    entrances:root.OfficeRoom?.daftFor?members.map(w=>({id:w.id,pitch:root.OfficeRoom.daftFor({seed:c.seed},w).pitch})):[]};
  }
  function objections(s,c,choice){
@@ -594,7 +594,7 @@
   const objectives=E.cleanObjectives(pick.layout,choice.objectives);if(objectives.some(Boolean))pick.objectives=objectives;
   pick.objectiveVersion=2;
   if(c.bMembers.includes(choice.finishOpponent))pick.finishOpponent=choice.finishOpponent;
-  if(E.finishOptions(c.finish,P.members,P.rivals,{finisher:pick.finisher,opponent:pick.finishOpponent}).some(x=>x.id===choice.finishRoute))pick.finishRoute=choice.finishRoute;
+  if(E.finishOptions(c.finish,P.members,P.rivals,{finisher:pick.finisher,opponent:pick.finishOpponent,stip:c.stip}).some(x=>x.id===choice.finishRoute))pick.finishRoute=choice.finishRoute;
   const calls=E.cleanCalls(P.members,choice.calledSpots,c.bMembers.map(id=>C.worker(s,id)).filter(Boolean));
   if(calls.some(Boolean))pick.calledSpots=calls;
   cleanSequences(P,pick,choice.sequences);
@@ -797,7 +797,7 @@
     resolved.add(o.key);
     if(option.patch)pick={...pick,...option.patch};else if(!o.suggestion)overruled.set(o.key,o);
    }
-   if(pick.finishRoute&&!E.finishOptions(c.finish,P.members,P.rivals,{finisher:pick.finisher,opponent:pick.finishOpponent}).some(x=>x.id===pick.finishRoute))delete pick.finishRoute;
+   if(pick.finishRoute&&!E.finishOptions(c.finish,P.members,P.rivals,{finisher:pick.finisher,opponent:pick.finishOpponent,stip:c.stip}).some(x=>x.id===pick.finishRoute))delete pick.finishRoute;
    cleanSequences(P,pick,pick.sequences);
    transcript.push({key:o.key,kind:o.kind,worker:o.id,speaker:o.speaker,objection:o.reason,...(o.line?{line:o.line,voice:o.voice,stance:o.stance}:{}),response:option.label,reply:option.reply,option:option.id,firm:!!o.firm,suggestion:!!o.suggestion,...(option.deal||o.trade?{trade:true}:{}),...(confirmed?{agreement:{worker:confirmed.worker,partner:confirmed.partner,terms:confirmed.terms}}:{}),...(o.phase!=null?{phase:o.phase}:{})});
   }
@@ -849,7 +849,7 @@
   const room=root.OfficeRoom,entrant=teams[0].members[0];
   const stunt=c.plan?.entranceIdea&&room?.entranceStuntOutcome?room.entranceStuntOutcome(c.seed,entrant,'w'):null;
   const sheet=stunt?{flags:{entranceStunt:stunt},entrance:[stunt.line],fx:{crowd:stunt.ok?4:-3}}:null;
-  const engine=E.create({cid:c.id,seed:c.seed,p:copy(s.promoters.find(p=>p.id===c.pid)),teams,finish:c.finish,minutes:c.minutes,slot:c.slot,...(sheet?{sheet}:{}),
+  const engine=E.create({cid:c.id,seed:c.seed,p:copy(s.promoters.find(p=>p.id===c.pid)),teams,finish:c.finish,stip:c.stip||null,minutes:c.minutes,slot:c.slot,...(sheet?{sheet}:{}),
    // The same unagreed plan as a singles match: the starter's style, a free leash only if both partners have earned it.
    identity:copy(s.identity),plan:c.plan?{game:c.plan.game,leash:c.plan.leash,talk:c.plan.talk}:G.defaultPlan(teams[0].members),
    tagPlan:c.plan?{layout:c.plan.layout,objectiveTarget:c.plan.objectiveTarget||null,objectives:c.plan.objectives||null,objectiveVersion:c.plan.objectiveVersion||null,tags:c.plan.tags,finisher:c.plan.finisher,finishOpponent:c.plan.finishOpponent||null,finishRoute:c.plan.finishRoute||null,overruled:c.plan.overruled||[],calledSpots:c.plan.calledSpots||[],sequences:copy(c.plan.sequences||[])}:null,
@@ -896,6 +896,17 @@
   if(second){second.fatigue=clamp((second.fatigue||0)+2);root.OfficeRingside?.supportSettle(c.aMembers.map(id=>G.W(id)).filter(Boolean),second,c.id,e.corner.lift||0,(text,tone=0)=>out.push({text,tone}));}
   if(root.OfficeRivalCorner)out.push(...root.OfficeRivalCorner.settle({...contract,participants:c.participants.slice()},e.M));
   const h=s.history.find(h=>h.cid===c.id),condition={};
+  // The singles stipulation result stage intentionally skips tags. Apply the
+  // rule to every participant exactly once through persistent personnel.
+  const rule=root.OfficeStips?.STIPS[c.stip];
+  if(rule){
+   for(const id of c.participants){
+    const w=C.worker(s,id);if(w)G.updatePersonnel(s,id,{fatigue:clamp((w.fatigue||0)+rule.tired)});
+   }
+   if(h)h.stip=c.stip;
+   out.push({text:rule.name+': all four wrestlers gain up to '+rule.tired+' fatigue.',tone:-1});
+   const fd=s.feuds?.[c.a+':'+c.b];if(fd&&!fd.closed&&r.outcome!=='nc'){fd.heat=clamp(fd.heat+5);}
+  }
   for(const id of c.participants)condition[id]={...r.condition[id],fatigue:C.worker(s,id)?.fatigue??null};
   // The tag ladder, tag belts and team records are this division's own.
   const result=C.record(s,{...c,winner:r.winner,finish:r.finish,minutes:r.minutes,player:true},
