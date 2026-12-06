@@ -826,7 +826,7 @@ function run(r,T){let n=0;while(!T.done&&n++<2500){r.OfficeTagMatch.next(T);if(T
     if(f.setup?.[metric]>=min)stats.prepared++;
     if(f.delivered){stats.delivered++;assert.ok(f.workerDelivered&&f.opponentDelivered);assert.ok(f.setup[metric]>=min);}
     if(live.final.outcome==='booked')assert.equal(live.final.winnerSide,finish==='win_clean'?'w':'f');
-    console.log('P5C finish case '+JSON.stringify({seed,route,actual:f.actual,pair:f.pair,own,opp,metric,value:f.setup?.[metric]??null,delivered:f.delivered,fallback:f.fallbackFrom}));
+    console.log('P5C finish case '+JSON.stringify({seed,route,actual:f.actual,pair:f.pair,own,opp,metric,value:f.setup?.[metric]??null,delivered:f.delivered,fallback:f.fallbackFrom,condition:live.final.condition,tags:live.events.filter(e=>['tag_contact','tag_refused','tag_cutoff','tag_escape_opening'].includes(e.id)).slice(-8).map(e=>({id:e.id,t:e.t,side:e.side,from:e.from,to:e.to} ))}));
    }
   }
   console.log('P5C finish delivery matrix '+JSON.stringify(totals));
@@ -838,5 +838,12 @@ function run(r,T){let n=0;while(!T.done&&n++<2500){r.OfficeTagMatch.next(T);if(T
   assert.ok(totals.finisher_reversed.delivered>=1,'improve losing reversal delivery from zero');
   assert.ok(totals.limb_finish.delivered>=2,'improve winning limb delivery from one');
   console.log('P5D baseline 6/16; current '+Object.values(totals).reduce((n,x)=>n+x.delivered,0)+'/16');
+  const count=Object.values(totals).reduce((n,x)=>n+x.delivered,0),pairs=Object.values(totals).reduce((n,x)=>n+x.pair,0);
+  console.log('P5E comparison '+JSON.stringify({previousDelivery:10,previousPairs:11,delivery:count,pairs}));
+  assert.ok(totals.finisher_reversed.delivered>=2,'retain losing reversal gains');
+  assert.ok(totals.limb_finish.delivered>=3,'retain winning limb gains');
+  assert.ok(count>=11,'improve on P5D 10/16 genuine finishes');
+  assert.ok(pairs>=12,'improve on P5D 11/16 named legal pairs');
+
 
  }
