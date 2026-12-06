@@ -144,7 +144,12 @@
   const sequenceOptions=(i,call)=>{
    const key=i+'|'+call;
    if(!sequenceCache.has(key))sequenceCache.set(key,call?E.sequenceCandidates(P.members,P.rivals,i,call):[]);
-   return sequenceCache.get(key);
+   const candidates=sequenceCache.get(key),saved=sequenceDraft[i];
+   if(saved&&saved.call===call&&!candidates.some(q=>sequenceKey(q)===sequenceKey(saved))){
+    const evidence=E.sequenceEvidence(P.members,P.rivals,i,call,saved);
+    if(evidence.eligible)return [...candidates,evidence];
+   }
+   return candidates;
   };
   let proposalContext=null,objectiveLayout=null,objectiveChoices=E.cleanObjectives(form.elements.layout.value,draftState.objectives);
   const objectiveControls=tactical.querySelector('[data-tag-objective-choices]');
