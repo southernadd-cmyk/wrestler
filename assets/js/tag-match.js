@@ -1121,7 +1121,7 @@
  function canBreakAway(T,side){
   const M=T.M,p=M.story,g=M.graph,req=T.requests[side];
   if(!req||req.from!==T.legal[side]||req.to!==partner(T,side).worker.id||
-     M.t<(req.retryAt||0)||M.t<(req.escapeAt||0)||M.t>=M.len-75||
+     M.t<(req.retryAt||0)||M.t<(req.escapeAt||0)||M.t>=M.len-(req.finishPrep&&T.finishRescue?45:75)||
      M.stage!=='live'||M.decision||T.done||pendingMove(M)||
      p.position!=='standing'||p.down||p.control!==other(side)||
      g.physical?.area!=='ring'||g.physical?.grip||
@@ -1155,15 +1155,27 @@
  function difficultFinish(T){
   return !!T.finisher&&!!T.finishOpponent&&['finisher_reversed','limb_finish'].includes(T.M.o.tagPlan?.finishRoute);
  }
+ // A winning reversal with no established pair is especially vulnerable to
+ // a late tag. Escalate only if the actual cast is still wrong at the
+ // preparation checkpoint; do not disturb an already working exchange.
+ function winningReversalRisk(T){
+  const M=T.M;
+  return M.o.tagPlan?.finishRoute==='reversal_finisher'&&T.finisher&&T.finishOpponent&&
+   M.stage==='live'&&M.t>=M.len-Math.min(300,M.len*.32)&&
+   (T.legal.w!==T.finisher||T.legal.f!==T.finishOpponent);
+ }
  function finishRendezvous(T){
   const M=T.M,route=M.o.tagPlan?.finishRoute;
-  if(!T.finisher||!T.finishOpponent||!['finisher_reversed','submission_defeat','injury_gives'].includes(route)||M.stage!=='live')return null;
-  const start=M.len-Math.min(240,M.len*.32);
+  if(!T.finisher||!T.finishOpponent||M.stage!=='live')return null;
+  const rescue=route==='reversal_finisher'&&(winningReversalRisk(T)||T.finishRescue===true);
+  if(!rescue&&!['finisher_reversed','submission_defeat','injury_gives'].includes(route))return null;
+  const start=M.len-Math.min(rescue?300:240,M.len*.32);
   if(M.t<start||M.t>=M.len-35)return null;
   return {w:T.finisher,f:T.finishOpponent};
  }
  function autoTags(T){
   const M=T.M,closing=M.t>=M.len-75,advice=objectiveAdvice(T);
+  if(winningReversalRisk(T))T.finishRescue=true;
   for(const side of ['w','f']){
    const p=legal(T,side),q=partner(T,side),base=RHYTHM[T.style?.[side]]||RHYTHM.normal,intent=layoutIntent(T);
    const rotates=intent?.rotate===side||intent?.rotate==='both',holds=intent?.hold===side&&M.story.control===other(side)&&!p.injury&&p.stamina>30;
@@ -1480,7 +1492,11 @@
    const side=route==='reversal_finisher'?'w':route==='finisher_reversed'?'f':null;
    const victim=route==='limb_finish'?'f':['submission_defeat','injury_gives'].includes(route)?'w':null;
    const needed=side?Math.max(0,3-evidence[side==='w'?'reversalsW':'reversalsF']):victim?Math.max(0,(route==='injury_gives'?3:4)-evidence[victim==='w'?'damageW':'damageF']):0;
-   M.tagFinishPrep={route,side,victim,needed,hard:difficultFinish(T)};
+   // Keep the usual winning-reversal behaviour while evidence is on
+   // schedule; use real counter opportunities if the closing runway is
+   // short and the agreed pair has not yet earned enough reversals.
+   const behind=route==='reversal_finisher'&&needed>0&&T.finisher&&T.finishOpponent&&M.len-M.t<=Math.min(180,needed*55);
+   M.tagFinishPrep={route,side,victim,needed,hard:difficultFinish(T)||!!behind};
   }
   const cast=finishRendezvous(T);
   if(cast&&!M.tagSequenceGuide){const waiting=['w','f'].filter(side=>T.requests[side]?.finishPrep&&T.requests[side].to===cast[side]&&!canApproach(T,side));if(waiting.length)M.tagFinishRendezvous={waiting};}
