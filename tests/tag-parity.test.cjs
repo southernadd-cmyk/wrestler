@@ -60,7 +60,10 @@ function playTag(seed){
  p.trust=100;s.rep=100;
  for(const id of o.aMembers){const w=G.W(id);w.heat=100;w.pro=100;}
  const original={slot:o.slot,minutes:o.minutes,fee:G.purse(o,G.W(o.a))},focus=s.focus;
- assert.ok(G.talkMove(o.id,o.a,'ask:stip:nodq').error,'unsupported tag stipulation rejected');
+ o.finish='lose_dq';
+ for(const rule of Object.keys(r.OfficeStips.STIPS))assert.ok(G.talkMove(o.id,o.a,'ask:stip:'+rule).error,'incompatible DQ contract rejected: '+rule);
+ o.finish='lose_clean';
+ assert.ok(G.talkMove(o.id,o.a,'ask:stip:unknown').error,'unknown rule rejected');
  assert.equal(s.focus,focus);
  assert.ok(!G.meeting(o.id,o.a).error);
  assert.ok(!G.talkMove(o.id,o.a,'ask:slot').error);
