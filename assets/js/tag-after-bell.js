@@ -37,6 +37,11 @@
    const own=side==='w'?c.aMembers:c.bMembers,other=side==='w'?c.bMembers:c.aMembers;
    return own.includes(by)&&other.includes(on)?[{id:e.id,seq:e.seq??null,side,by,on}]:[];
   });
+  if(['w','f'].includes(r.terminalDirty)){
+   const side=r.terminalDirty,by=r.legalAtBell?.[side],on=r.legalAtBell?.[side==='w'?'f':'w'];
+   if((side==='w'?c.aMembers:c.bMembers).includes(by)&&(side==='w'?c.bMembers:c.aMembers).includes(on))
+    fouls.push({id:'terminal_dirty',seq:null,side,by,on});
+  }
   const corner=k=>k?{second:k.second||null,secondName:k.secondName||null,job:k.job||null,fired:!!k.fired,ok:!!k.ok,ejected:!!k.ejected,dq:!!k.dq,hurtRef:!!k.hurtRef}:null;
   return {v:1,finish:r.finish||null,route:r.route||null,winner:r.winner||null,scorer:r.scorer||null,loser:r.loser||null,
    legal:{w:c.aMembers.includes(r.legalAtBell?.w)?r.legalAtBell.w:null,f:c.bMembers.includes(r.legalAtBell?.f)?r.legalAtBell.f:null},condition,
@@ -70,7 +75,7 @@
  const ACTIONS={
   handshake:{label:'Offer a handshake',hint:'A gesture of respect to the opposing team. They may not accept.'},
   celebrate:{label:'Celebrate together',hint:'Both partners go round the barrier. It works if the crowd is still with them.'},
-  credit:{label:'Credit your partner',hint:'The one who scored raises their partner’s arm.'},
+  credit:{label:'Credit your partner',hint:'The one who scored gives their partner the credit.'},
   staredown:{label:'A four-way stare-down',hint:'Nobody leaves. The crowd can see this is not finished.'},
   protect:{label:'Protect your partner',hint:'Check on the one who took the fall and help them to the back.'},
   blame:{label:'Blame your partner',hint:'In front of everyone. The one who took the fall may not stand there and take it.'},
@@ -89,8 +94,8 @@
   return Math.max(.08,Math.min(.94,.56+((f?.pro??50)-50)*.004-((f?.ego??50)-50)*.002+b*.003-(feud&&!feud.closed?(feud.heat||0)*.002:0)-(dirty?.22:0)));
  }
  function beatdownChance(s,x){
-  const fd=s.feuds[x.c.a+':'+x.c.b],ego=x.theirs.reduce((n,f)=>n+(f.ego||50),0)/x.theirs.length;
-  return Math.max(.15,Math.min(.8,.4+(fd&&!fd.closed&&fd.heat>=40?.15:0)+(x.stars>=3?.1:0)-(ego>=65?.1:0)));
+  const fd=s.feuds[x.c.a+':'+x.c.b],ego=x.theirs.reduce((n,f)=>n+(f.ego??50),0)/x.theirs.length,pro=Math.min(...x.theirs.map(f=>f.pro??50));
+  return Math.max(.15,Math.min(.8,.4+(fd&&!fd.closed&&fd.heat>=40?.15:0)+(x.stars>=3?.1:0)-(ego>=65?.1:0)+(pro-50)*.003));
  }
  function walkChance(x,blamer){
   const ego=Math.max(G.W(x.fallen).ego||0,G.W(blamer).ego||0);
@@ -252,7 +257,7 @@
   if(st.stage==='mic')return micOptions(s,x);
   if(st.stage==='postAngle')return talkOptions(x,'endAngle');
   if(st.stage==='refusal')return refusalOptions(x,st.refusal);
-  const ids=x.won?[...(!x.hurt(x.ours)?['celebrate',...(x.scorer?['credit']:[])]:[])]:x.lost?[...(x.fallen?['protect','blame']:[])]:['challenge'];
+  const ids=x.won?[...(!x.hurt(x.ours)?['celebrate']:[]),...(x.scorer?['credit']:[])]:x.lost?[...(x.fallen?['protect','blame']:[])]:['challenge'];
   if(!x.anyHurt)ids.push('staredown','beatdown','handshake');
   ids.push('none');
   const opts=ids.map(id=>({id,...ACTIONS[id],...(id==='handshake'?{label:x.short(handshakePair(x).from)+' offers '+x.short(handshakePair(x).to)+' a handshake'}:{}),tags:tags(s,x,id)}));
@@ -321,7 +326,7 @@
    else{for(const w of [wa,wb])w.morale=clamp(w.morale+1);cue(st,'lapReturn',x.ours,{cheered:false});line('About half the hall is already queuing at the bar.');add('A lap of honour to a half-empty hall. Morale +1 each.',0);}
   }else if(id==='credit'){
    const m=x.mate(x.scorer),wm=G.W(m),saved=x.saves(m)>0,d=saved?10:8;
-   cue(st,'credit',[x.scorer,m]);line(x.short(x.scorer)+' grabs '+x.short(m)+'’s wrist and raises it high.'+(saved?' Everyone saw who broke up that count.':''));
+   const hurt=x.hurt(x.ours);cue(st,hurt?'creditVerbal':'credit',[x.scorer,m]);line((hurt?x.short(x.scorer)+' gestures towards '+x.short(m)+' and asks the crowd to acknowledge their partner.':x.short(x.scorer)+' grabs '+x.short(m)+'’s wrist and raises it high.')+(saved?' Everyone saw who broke up that count.':''));
    bond(x.scorer,m,d,'respect',x.short(x.scorer)+' gave them the credit after a win.',src);wm.morale=clamp(wm.morale+4);
    remember(m,'respect',x.short(m)+' remembers '+x.short(x.scorer)+' giving them the credit.',x.scorer,2,src);
    add(x.short(x.scorer)+' shared the moment: bond +'+d+', '+x.short(m)+' morale +4.',1);
@@ -402,7 +407,7 @@
   }
   if(st.stage==='done'&&!st.turn&&(['celebrate','credit','staredown','handshake'].includes(id)||(id==='beatdown'&&st.worked))){
    st.angle=id;st.stage='postAngle';
-   if(id==='credit'){const m=x.mate(x.scorer);st.publicLine=x.short(x.scorer)+' raised '+x.short(m)+'’s hand'+(x.saves(m)>0?' after '+x.short(m)+' broke up a count': '')+'.';}
+   if(id==='credit'){const m=x.mate(x.scorer);st.publicLine=x.short(x.scorer)+(x.hurt(x.ours)?' acknowledged ':' raised ')+x.short(m)+(x.hurt(x.ours)?'':'’s hand')+(x.saves(m)>0?' after '+x.short(m)+' broke up a count': '')+'.';}
   }
   record(s,st,x);G.save();return true;
  }
