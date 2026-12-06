@@ -599,6 +599,7 @@
  const P4EB_DELIVERY=true;
  const P4EB_REACH=true;
  const P4EB2_ADAPT=true;
+ const P4EC_HANDOVER=true;
  function upcomingSequence(T){
   return sequenceState(T).find(q=>q.status!=='delivered'&&q.status!=='missed'&&T.M.t>=CALL_WINDOWS[q.slot].from*T.M.len-45&&T.M.t<CALL_WINDOWS[q.slot].to*T.M.len);
  }
@@ -623,7 +624,7 @@
   const state=[M.story.control,M.story.position,M.story.down||'-'].join('/');
   d.states??={};d.states[state]=(d.states[state]||0)+1;
   if(exact&&Graph.isValid(M,step.move))d.legalTicks++;
-  return {move:step.move,entry:step.entry,exact,neutral,weight,continuation:!!q.progress.length,bridge:!q.progress.length&&M.story.control==='w'&&step.entry.control==='w',delivery:true,diagnostics:d,soloRecovery:P4EB2_ADAPT&&soloPayoff(q)&&!(q.recovery?.length),adapt:P4EB2_ADAPT};
+  return {move:step.move,entry:step.entry,exact,neutral,weight,continuation:!!q.progress.length,bridge:!q.progress.length&&M.story.control==='w'&&step.entry.control==='w',delivery:true,diagnostics:d,soloRecovery:P4EB2_ADAPT&&soloPayoff(q)&&!(q.recovery?.length),soloFollow:P4EC_HANDOVER&&soloPayoff(q),adapt:P4EB2_ADAPT};
  }
  function sequencePreference(T){
   const M=T.M;if(M.stage!=='live'||M.t>=M.len-75||M.decision||pendingMove(M))return null;
@@ -1163,6 +1164,8 @@
    // A negotiated sequence involves the opposing team too. A healthy
    // named opponent can defer an automatic rotation for a short opening
    // opportunity. Never override a request, fatigue, isolation or injury.
+   if(P4EC_HANDOVER&&rehearsal&&soloPayoff(rehearsal)&&sequencePair(T,rehearsal)&&!p.injury&&p.stamina>45&&!isolationView(T)[side].active&&
+      M.t-(T.events.find(e=>e.seq===rehearsal.progress[1])?.t??-1000)<30)continue;
    if(side==='f'&&rehearsal&&p.worker.id===rehearsal.opponent&&!p.injury&&p.stamina>Math.max(45,r.tired)&&!isolationView(T).f.active&&
       M.t-p.enteredAt<r.max+35&&M.t<Math.max(CALL_WINDOWS[rehearsal.slot].from*M.len+85,p.enteredAt+40))continue;
    const sequence=P4EA_TUNING&&side==='w'&&!closing?(P4EB_REACH?upcomingSequence(T):activeSequence(T)):null;
@@ -1264,7 +1267,7 @@
    // gets their own target, chosen by the same rule as the opening one.
    if(side==='f'&&E.storyTarget)M.story.target=E.storyTarget(M);
    T.requests[side]=null;T.approach=null;
-   const e=receipt(T,'tag_contact',{side,from:p.worker.id,to:q.worker.id,before,after:{...T.legal},corner:side,refereeSaw:true,...(hot?{hot:true,hopes:pressure.hopes||0}:{}),...(pressure.active?{escapedIsolation:{seconds:pressure.seconds,cutoffs:pressure.cutoffs,pressure:Math.round(pressure.pressure)}}:{}),...(keepPressure?{maintainedIsolation:trapped.worker}:{}),...(handover?{coordinatedHandover:true}:{})});
+   const e=receipt(T,'tag_contact',{side,from:p.worker.id,to:q.worker.id,before,after:{...T.legal},corner:side,refereeSaw:true,...(P4EC_HANDOVER&&soloHandover?{sequenceHandover:{slot:transfer.slot,setupReceipt:transfer.progress[0],payoff:transfer.steps[2].move,opponent:transfer.opponent}}:{}),...(hot?{hot:true,hopes:pressure.hopes||0}:{}),...(pressure.active?{escapedIsolation:{seconds:pressure.seconds,cutoffs:pressure.cutoffs,pressure:Math.round(pressure.pressure)}}:{}),...(keepPressure?{maintainedIsolation:trapped.worker}:{}),...(handover?{coordinatedHandover:true}:{})});
    const names={A:p.worker.short,B:q.worker.short,D:opp.worker.short};
    const contact=tagCall(T,'ordinary',names);
    const tagLine=hot?{t:E.fmt(M.t),kind:'crowd',big:true,who:'pbp',text:tagCall(T,'hot',names)}:{t:E.fmt(M.t),kind:'story',who:'pbp',text:contact};
