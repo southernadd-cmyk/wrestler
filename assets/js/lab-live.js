@@ -115,7 +115,7 @@ const D=window.OfficeData,E=window.OfficeMatch,G=window.OfficeGame,A=window.Offi
 // wrestler's look, portrait and position travel with them, never with the slot.
 const TagE=window.OfficeTagMatch;let T=null;
 // Lab only (never in the career broadcast): read-only positions of every actor, for checks.
-if(!beta)window.OfficeRingLabInspect=()=>Object.fromEntries(Object.entries(world).filter(([,a])=>a.visible).map(([k,a])=>[k,{name:a.name||(k==='w'||k==='f'?M?.[k]?.short:k),x:Math.round(a.x),y:Math.round(a.y),to:[Math.round(a.tx),Math.round(a.ty)],pose:a.pose}]));
+if(!beta)window.OfficeRingLabInspect=()=>Object.fromEntries(Object.entries(world).filter(([,a])=>a.visible).map(([k,a])=>[k,{name:a.name||(k==='w'||k==='f'?M?.[k]?.short:k),workerId:a.workerId||null,x:Math.round(a.x),y:Math.round(a.y),to:[Math.round(a.tx),Math.round(a.ty)],pose:a.pose}]));
 if(!D||!E||!G||!A)throw Error('Production engine did not initialise');
 const canvas=$('arena'),ctx=canvas.getContext('2d');ctx.imageSmoothingEnabled=false;
 const col={w:'#f1ce76',f:'#d1e9f4',ref:'#e3e5e9'};
@@ -2102,6 +2102,7 @@ function restoreBetaPresentation(production){
 }
 function start(production=null){
  T=null;reviewing=reviewSelection();
+ const reviewFixture=reviewing?{id:$('tagReview').value,side:$('tagReviewSide').value}:null;
  audioPending=false;if(betaAudioGate)betaAudioGate.hidden=true;
  betaProduction=!!(beta&&production);betaFinalReport=null;betaCareerPlay=!!(betaProduction&&production.checkpoint&&production.token);betaJournal=[];
  if(beta){betaLines=[];betaLast='';}sfx.run(false);sfx.reset();if(sfxToggle.checked){sfxToggle.checked=sfx.enable(true);}rigAnim=null;rigHeld=null;rigPrevious=null;rigPausedAt=null;clearTimeout(timer);gen++;const current=gen;for(const p of crowdRequests.values()){clearTimeout(p.timeout);p.resolve(null);}crowdRequests.clear();active=false;clearDecision();$('error').hidden=true;$('log').replaceChildren();resetWorld();championship=null;M=null;after=null;buffer=[];totalEvents=0;seenEvent=null;entered=0;lastEvent=null;lastMove='';afterChoice=null;banks=[];paused=false;hiddenResume=false;skipEntrance=false;mode='entrance';persistSettings();
@@ -2167,7 +2168,7 @@ function start(production=null){
  // missing images or a blocked message from stalling the match.
  $('start').disabled=true;$('pause').disabled=true;$('step').disabled=true;$('skipEntrances').disabled=true;requestDraw();
  const beginReview=()=>{
-  const id=$('tagReview').value,side=$('tagReviewSide').value;
+  const {id,side}=reviewFixture;
   // Stage a fresh synthetic ring position; never run the match engine or
   // send a career journal/receipt. Four selected actors use normal looks.
   championship=null;skipEntrance=true;mode='live';M.stage='live';M.t=120;
