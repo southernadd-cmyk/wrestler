@@ -51,7 +51,7 @@
   const name=wid=>C.worker(s,wid)?.name||wid;
   const observations=matches.map(r=>{
    const side=r.a===id?'w':'f',own=side==='w'?r.aMembers:r.bMembers,other=side==='w'?r.bMembers:r.aMembers;
-   const p=r.performance?.sides?.[side],tape=Array.isArray(r.events)?r.events:null;
+   const p=r.performance?.sides?.[side],tape=Array.isArray(r.events)?r.events:Array.isArray(r.scoutTape)?r.scoutTape:null;
    const contacts=tape?.filter(e=>e.id==='tag_contact'&&e.side===side&&e.refereeSaw&&own.includes(e.from)&&own.includes(e.to))||[];
    const signature=tape?.filter(e=>e.id==='double_team'&&e.side===side&&e.signature&&e.by?.every(w=>own.includes(w))).map(e=>e.move)||[];
    return {id:r.id,week:r.week,pid:r.pid,opponent:side==='w'?r.bName:r.aName,opponentId:side==='w'?r.b:r.a,result:r.winner==null?'D':r.winner===id?'W':'L',finish:r.finish,stars:Number.isFinite(r.stars)?r.stars:null,detail:!!p,
@@ -60,7 +60,7 @@
     contacts:contacts.map(e=>({from:e.from,to:e.to})),signature:[...new Set(signature)],injuries:own.filter(w=>r.condition?.[w]?.injury>0).map(w=>({id:w,name:name(w)}))};
   });
   const detailed=observations.filter(o=>o.detail),total=k=>detailed.reduce((n,o)=>n+(o.stats[k]||0),0);
-  const rates=Object.fromEntries(['tags','hotTags','cutoffsMade','isolations','tandems','saves','refusals','interference','legalInterference'].map(k=>[k,detailed.length?Math.round(total(k)/detailed.length*10)/10:null]));
+  const rates=Object.fromEntries(['tags','hotTags','cutoffsMade','isolations','tandems','saves','refusals','interference','legalInterference'].map(k=>{const measured=detailed.filter(o=>Number.isFinite(o.stats[k]));return [k,measured.length?Math.round(total(k)/measured.length*10)/10:null];}));
   const marks=[],note=(kind,text)=>marks.push({kind,text});
   if(detailed.length){
    if(total('tandems'))note('strength',total('tandems')+' witnessed double-team moves across '+detailed.length+' detailed bouts. Keep the legal opponent away from their corner.');
@@ -75,7 +75,7 @@
   return {id,name:t.name,record:{matches:t.record.matches,wins:t.record.wins,losses:t.record.losses||0,draws:t.record.draws||0},sample:observations.length,detailed:detailed.length,confidence:detailed.length>=4?'Established tape':detailed.length>=2?'Developing tape':detailed.length?'Limited tape':observations.length?'Results only':'Unscouted',average:known.length?Math.round(known.reduce((n,o)=>n+o.stars,0)/known.length*100)/100:null,form:observations.map(o=>o.result).join(' '),rates,marks,signatures,scored,observations};
  }
  const played=s=>(s.tagTeams?.teams||[]).filter(t=>t.owner==='player').reduce((n,t)=>n+(t.record.matches||0),0);
- function compact(r){const {events,...rest}=copy(r);rest.log=(rest.log||[]).slice(-90);return rest;}
+ function compact(r){const {events,...rest}=copy(r);if(Array.isArray(events))rest.scoutTape=events.filter(e=>e.id==='tag_contact'||e.id==='double_team').map(({id,side,from,to,refereeSaw,by,signature,move})=>({id,side,from,to,refereeSaw,by,signature,move}));rest.log=(rest.log||[]).slice(-90);return rest;}
  function ledger(s,r){
   s.seasonResults??=[];
   if(!s.seasonResults.some(h=>h.cid===r.id))s.seasonResults.push({cid:r.id,format:'tag',teamId:r.a,participants:r.participants.slice(),
