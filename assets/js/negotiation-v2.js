@@ -354,6 +354,9 @@
   return r;
  };
  G.talkMove=function(oid,wid,move){
+  const candidate=G.S?.offers.find(o=>o.id===oid);
+  // Reject impossible tag rules before creating a negotiation snapshot.
+  if(candidate?.format==='tag'&&typeof move==='string'&&move.startsWith('ask:stip:')&&(!X.tagCompatible(candidate,move.slice(9))||candidate.tagProgramme?.beats))return {error:'This stipulation is not compatible with the tag booking.'};
   const found=G.meeting(oid,wid);if(found.error)return found;
   const {offer:o,talk:t}=found,w=G.W(wid),p=G.P(o.pid);
   const result=()=>({talk:t,offer:o});
