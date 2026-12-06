@@ -1002,6 +1002,27 @@ async function run(){
   assert.ok(shellReport?.fin,'BETA-VISION published a final rating report');
   const tag=shellReport.tag;
   assert.ok(tag?.performance?.sides,'full-time broadcast includes witnessed tag performance');
+  // Render a genuine isolated stipulation bout through the same result renderer.
+  // This cannot advance or settle the player's career.
+  const ruleReport=await page.evaluate(()=>{
+   const G=window.OfficeGame,E=window.OfficeTagMatch,s=G.S;
+   const c=s.tagBookings.fixtures.find(x=>x.status==='complete');
+   const teams=[['a','aMembers'],['b','bMembers']].map(([side,key])=>({id:c[side],name:c[side+'Name'],members:c[key].map(id=>({...window.OfficeTagCircuit.worker(s,id)}))}));
+   const T=E.create({cid:'p9g-review',seed:c.seed,p:{...G.P(c.pid)},teams,finish:'win_clean',stip:'falls',minutes:15,slot:'main',plan:{game:'story',leash:'script',talk:'none'}});
+   let n=0;while(!T.done&&n++<2500){E.next(T);if(T.M.decision)E.resolve(T,T.M.decision.options[0].id);}
+   if(!T.done)throw Error('Isolated stipulation bout did not finish');
+   return E.report(T);
+  });
+  const rulesRendered=await page.frames().find(f=>f.url().includes('beta-vision-preview.html')).evaluate(report=>{
+   const host=document.createElement('div');host.innerHTML=window.OfficeBetaResults.render(report);
+   const section=host.querySelector('[data-tag-stipulation-report]');
+   return {text:section?.textContent||'',falls:section?.querySelectorAll('li').length||0};
+  },ruleReport);
+  assert.match(rulesRendered.text,/Two out of three falls/);
+  assert.equal(rulesRendered.falls,ruleReport.tag.fallLedger.length);
+  for(const fall of ruleReport.tag.fallLedger){assert.ok(rulesRendered.text.includes(fall.scorerName));assert.ok(rulesRendered.text.includes(fall.loserName));}
+  assert.equal(await beta.locator('[data-tag-stipulation-report]').count(),tag.stip?1:0);
+  console.log('PASS P9G shared stipulation report retains real named fall receipts');
   const conditionRows=beta.locator('[data-tag-report-worker]');
   assert.equal(await conditionRows.count(),4,'full-time condition table shows all four workers');
   for(const side of ['w','f'])for(const p of tag.sides[side].members){
