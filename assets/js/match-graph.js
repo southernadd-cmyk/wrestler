@@ -2757,6 +2757,11 @@ const Graph=(function makeGraph(){
      if(['submission','ground','aerial','dive','springboard'].includes(q.family))n*=.65;
     }
     if(ti.prepareEscape&&p.control==='f'&&q.reverse)n*=1.6;
+    // When the intended wrestler already controls an exchange, favour
+    // sustainable actual offence rather than posing or long resets.
+    if(ti.comebackInitiative===p.control&&!q.reverse&&!q.counterOf&&!q.blockOf&&
+       ['strike','running','power','suplex','ground','neck','chain','corner','lucha'].includes(q.family)&&
+       (q.down==='d'||q.focus>0||q.crowd>0))n*=1.6;
    }
    if(M.tagComeback?.side===p.control&&M.t<M.tagComeback.until){
     const q=A[id];
@@ -3419,7 +3424,12 @@ const Graph=(function makeGraph(){
    const base=Math.max(.3,Math.min(.7,.5+advantage/250));
    const actor=structureActor(M);
    // A signed objective may favour initial initiative, not guarantee it.
-   const chance=actor==='w'?Math.min(.85,base+.22):actor==='f'?Math.max(.15,base-.22):base;
+   // A classic hot-tag story favours the starter's opening initiative
+   // and the opposition's middle initiative only at genuine neutral resets.
+   // The usual selection, counter, injury and physical gates still apply.
+   const tagActor=M.tagLayoutIntent?.comebackInitiative;
+   const chance=actor==='w'?Math.min(.85,base+.22):actor==='f'?Math.max(.15,base-.22):
+    tagActor==='w'?Math.min(.82,base+.18):tagActor==='f'?Math.max(.18,base-.18):base;
    p.control=M.r()<chance?'w':'f';p.changes++;
   }
   const candidates=validPool(M),id=pick(M,candidates);

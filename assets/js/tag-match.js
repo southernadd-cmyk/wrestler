@@ -638,13 +638,11 @@
    // never override manual tags, a refused tag or the closing finisher.
    const planned=side==='w'&&!closing?currentCall(T):null;
    if(planned&&(planned.actor===q.worker.id||!planned.actor&&M.story.control===side&&p.stamina>=15&&!p.injury)&&!q.injury&&q.stamina>=25&&M.t-p.enteredAt>=r.min){requestTag(T,side);continue;}
-   // Let the starter build the opening and middle isolation while safe.
-   if(side==='w'&&showcase(T,'comeback')&&!p.injury&&q.stamina>=35&&p.stamina>42){
-    const phase=layoutPhase(T),pressure=isolation(T,side);
-    if(phase===2&&pressure.active&&q.stamina>=p.stamina+5){requestTag(T,side);continue;}
-    if(phase===1&&M.t/M.len>=.48&&pressure.active&&q.stamina>=p.stamina+5&&M.t-p.enteredAt<r.max+70)continue;
-    if(phase===0&&advice?.phase===0&&p.worker.id===T.sides.w.members[0]&&M.t-p.enteredAt<r.max+20)continue;
-   }
+   // Do not prolong an isolated stint merely to meet the layout.
+   // A fresh partner can offer an escape as soon as the closing objective
+   // becomes due, regardless of the normal minimum stint length.
+   if(side==='w'&&showcase(T,'comeback')&&advice?.phase===2&&isolationView(T).w.active&&
+      !q.injury&&q.stamina>=35&&q.stamina>=p.stamina+5){requestTag(T,side);continue;}
    if(wantsObjectiveTag(T,side,advice)){requestTag(T,side);continue;}
    // Healthy partners can briefly wait for a real controlled exchange.
    if(side==='w'&&showcase(T,'tandem')&&advice?.tandem==='w'&&!p.injury&&!q.injury&&p.stamina>35&&q.stamina>=35&&q.stamina>=p.stamina-25&&
@@ -851,7 +849,7 @@
   const intent=layoutIntent(T),advice=objectiveAdvice(T),tune=objectiveTuning(T,advice);
   // Corner control already prefers focused/rest/corner moves. Generic
   // attack weighting competes with that preference and regressed in TP9.
-  if(intent||advice)M.tagLayoutIntent={...(intent||{}),...(advice?{objectiveAttack:tune?.pressure?[]:advice.attack,objectiveEscape:advice.escape,...(showcase(T,'tandem')&&advice.tandem==='w'?{prepareTandem:true}:{}),...(showcase(T,'comeback')&&advice.escape==='w'?{prepareEscape:true}: {})}: {})};
+  if(intent||advice)M.tagLayoutIntent={...(intent||{}),...(advice?{objectiveAttack:tune?.pressure?[]:advice.attack,objectiveEscape:advice.escape,...(showcase(T,'tandem')&&advice.tandem==='w'?{prepareTandem:true}:{}),...(showcase(T,'comeback')?{...(advice.escape==='w'?{prepareEscape:true}:{}),...(advice.phase===0&&T.legal.w===T.sides.w.members[0]?{comebackInitiative:'w'}:advice.phase===1?{comebackInitiative:'f'}:{})}: {})}: {})};
   const first=E.next(M);delete M.tagCalledSpot;delete M.tagComeback;delete M.tagLayoutIntent;
   const lines=[...beforeLines,...(first?[first]:[]),...M.queue.splice(0)];
   const dt=Math.max(0,M.t-at);rest(T,dt);remember(T,'w');remember(T,'f');
