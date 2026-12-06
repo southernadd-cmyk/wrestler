@@ -427,3 +427,69 @@ const bondOf=(r,a,b)=>r.OfficeBonds.score(a,b);
  }
  console.log('PASS P8D bounded rival and partner follow-up decisions, exact-once receipts and no extra booking');
 }
+
+
+// P8E: the same crowd odds displayed to the manager govern the actual
+// speech. Named speaker effects must not leak to the silent partner.
+{
+ const b=booked(43,{finish:'win_clean'}),{G,TA,c,r}=b;play(b);
+ const initial=json(G.S),[a,z]=c.aMembers;
+ const setup=(seed,skill=50,repeated=0)=>{
+  G.S=json(initial);const s=G.S,rr=s.tagCircuit.results.find(q=>q.id===c.id);
+  s.tagBookings.fixtures.find(q=>q.id===c.id).seed=seed;
+  rr.stars=3;rr.crowd=55;
+  for(const id of c.participants)rr.condition[id].injury=0;
+  G.W(a).mic=skill;G.W(a).heat=50;G.W(a).morale=50;G.W(z).heat=50;G.W(z).morale=50;
+  for(let i=0;i<repeated;i++){
+   const id='p8e-prior-'+i;s.tagCircuit.results.push({...rr,id,week:c.week-1});
+   TA.state(s)[id]={stage:'done',choice:'celebrate',mic:{id:'micGloat',talker:z}};
+  }
+  TA.begin(s,c.id);assert.ok(TA.choose(s,c.id,'talk:'+a));
+  return TA.view(s,c.id).options.find(q=>q.id==='micGloat');
+ };
+ const low=Number(setup(1,10).tags[0].match(/\d+/)[0]),high=Number(setup(1,90).tags[0].match(/\d+/)[0]);
+ assert.ok(high>low,'speaker mic ability changes odds');
+ const repeated=setup(1,90,2);assert.ok(Number(repeated.tags[0].match(/\d+/)[0])<high);assert.ok(repeated.tags.some(t=>t.includes('Seen recently')));
+ const seen=new Set();
+ for(let seed=1;seed<100&&seen.size<2;seed++){
+  const opt=setup(seed,50),prior=json(G.S.tagCircuit.results.find(q=>q.id===c.id));
+  assert.ok(TA.choose(G.S,c.id,'micGloat'));
+  const v=TA.view(G.S,c.id),o=v.mic.outcome;seen.add(o.ok);
+  assert.equal(o.chance,Number(opt.tags[0].match(/\d+/)[0]));assert.equal(o.speaker,a);
+  assert.equal(G.W(a).heat,o.ok?53:50);assert.equal(G.W(a).morale,o.ok?50:48);
+  assert.equal(G.W(z).heat,50);assert.equal(G.W(z).morale,50);
+  if(v.stage==='follow')assert.ok(TA.choose(G.S,c.id,'partner_private'));
+  G.save();G.load();assert.deepEqual(json(TA.view(G.S,c.id).mic.outcome),json(o));assert.equal(TA.choose(G.S,c.id,'micGloat'),false);
+  assert.deepEqual(json(G.S.tagCircuit.results.find(q=>q.id===c.id)),prior);
+ }
+ assert.deepEqual([...seen].sort(),[false,true],'both crowd outcomes exercised');
+ // The first celebration and two prior completed repetitions yield
+ // different earned rewards, with the preview and settlement in agreement.
+ const gains=[];
+ for(const n of [0,2]){
+  G.S=json(initial);const s=G.S,rr=s.tagCircuit.results.find(q=>q.id===c.id);rr.stars=4;rr.crowd=75;
+  for(const id of c.participants)rr.condition[id].injury=0;
+  for(const id of [a,z]){G.W(id).heat=50;G.W(id).morale=50;}
+  for(let i=0;i<n;i++){const id='p8e-celebrate-'+i;s.tagCircuit.results.push({...rr,id,week:c.week-1});TA.state(s)[id]={stage:'done',choice:'celebrate'};}
+  TA.begin(s,c.id);const opt=TA.view(s,c.id).options.find(q=>q.id==='celebrate');assert.ok(opt);
+  assert.ok(TA.choose(s,c.id,'celebrate'));const v=TA.view(s,c.id);assert.equal(v.freshness.repeats,n);
+  assert.equal(G.W(a).heat-50,v.freshness.heat);assert.equal(G.W(z).heat-50,v.freshness.heat);
+  assert.ok(opt.tags.includes('Heat +'+v.freshness.heat+' each'));
+  gains.push(v.freshness.heat);assert.ok(TA.choose(s,c.id,'endAngle'));
+ }
+ assert.ok(gains[1]<gains[0]);
+ console.log('PASS P8E actual named mic odds and crowd outcomes, repeat fatigue and reload');
+}
+{
+ const b=booked(43,{finish:'lose_clean'}),{G,TA,c}=b;const res=play(b),base=json(G.S),a=c.aMembers[0],f=c.bMembers[0];
+ const odds=dirty=>{
+  G.S=json(base);const rr=G.S.tagCircuit.results.find(q=>q.id===c.id);
+  rr.winner=c.b;rr.loser=a;rr.finish='pinfall';rr.terminalDirty=null;
+  rr.events=dirty?[{id:'cheap_shot',graph:true,preControl:'f',participants:{w:a,f},seq:1}]:[];
+  delete G.S.history.find(h=>h.cid===c.id).rivalCorner;
+  G.W(a).mic=50;G.W(a).heat=50;rr.stars=3;rr.crowd=55;
+  TA.begin(G.S,c.id);assert.ok(TA.choose(G.S,c.id,'talk:'+a));
+  return Number(TA.view(G.S,c.id).options.find(q=>q.id==='micDispute').tags[0].match(/\d+/)[0]);
+ };
+ assert.ok(odds(true)>odds(false),'actual witnessed opponent cheating supports a complaint');
+}
