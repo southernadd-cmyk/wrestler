@@ -452,6 +452,33 @@ async function run(){
   assert.equal(await page.locator('input[name="spot1"]').inputValue(),'','explicit open spot retained on Continue');
   assert.match(await page.locator('[data-tag-proposal="1"]').innerText(),/Manager/);
   console.log('PASS Continue restores the unsigned tag planning stage, selected finish and explicit open spot');
+  // Choose an actual graph-derived fragment through the existing spot picker.
+  const sequenceCall=await page.evaluate(id=>{
+   const G=window.OfficeGame,E=window.OfficeTagMatch,P=window.OfficeTagBookings.planFor(G.S,id);
+   for(const o of E.optionsForSlot(P.calledOptions,1).filter(o=>o.actor&&o.kind==='offence')){
+    if(E.sequenceCandidates(P.members,P.rivals,1,o.key).length)return {key:o.key,group:P.fixture.aMembers.indexOf(o.actor)};
+   }
+   throw Error('No legal sequence available in the middle phase');
+  },c.id);
+  await page.locator('[data-tag-spot-toggle="1"]').click();
+  await page.locator('[data-tag-spot-filter="1"][data-group="'+sequenceCall.group+'"]').click();
+  await page.locator('[data-tag-spot-group="1"]:visible [data-tag-spot][data-value="'+sequenceCall.key+'"]').click();
+  const seqSelect=page.locator('[data-tag-sequence="1"]');
+  assert.ok(await seqSelect.isVisible());
+  assert.ok(await seqSelect.locator('option').count()>1);
+  await seqSelect.selectOption({index:1});
+  const sequenceText=await seqSelect.locator('option:checked').innerText();
+  await page.reload({waitUntil:'domcontentloaded'});
+  await page.locator('[data-title="load"]').click();
+  await page.locator('#tt-plan').waitFor();
+  assert.equal(await seqSelect.locator('option:checked').innerText(),sequenceText);
+  assert.match(await page.locator('.sheet-body').innerText(),/Sequence \(planned\)/);
+  await page.locator('[data-tag-spot-toggle="1"]').click();
+  await page.locator('[data-tag-spot="1"][data-value=""]').click();
+  assert.equal(await seqSelect.isVisible(),false);
+  assert.equal(await page.locator('input[name="spot1"]').inputValue(),'');
+  console.log('PASS P4B select real linked fragment, restore draft and clear on changed call');
+
   // A controlled career fixture guarantees a genuine microphone objection,
   // without injecting match events or bypassing the normal signing flow.
   const meetingCast=await page.evaluate(id=>{
