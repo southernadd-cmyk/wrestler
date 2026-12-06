@@ -295,3 +295,42 @@ function run(r,T){let n=0;while(!T.done&&n++<2500){r.OfficeTagMatch.next(T);if(T
   assert.ok(catalogue.every(o=>!fit(save,o)),'a pin save requires a real cover');
   console.log('PASS P2C objective-specific move pools, multiple alternatives and truthful open advice');
  }
+
+ // P2D: after an actual incoming exchange, stop asking for more rotations
+ // until the incoming wrestler lands the required attack. Never fake credit.
+ {
+  const {r,G,B,c}=booked(43),E=r.OfficeTagMatch,own=c.aMembers,rivals=c.bMembers;
+  const choice=[null,null,'sprint:fresh_attack'];
+  B.plan(G.S,c.id,{layout:'sprint',game:'story',starter:own[0],tags:'normal',objectives:choice},{insist:true});
+  const T=B.start(G.S,c.id);
+  assert.equal(T.M.o.tagPlan.objectiveVersion,2);
+  T.M.stage='live';T.M.t=Math.round(T.M.len*.7);
+  assert.equal(E.layoutIntent(T).rotate,'w');
+  assert.equal(E.objectiveAdvice(T).tags[0],'w');
+  const [from,to]=T.sides.w.members;
+  T.legal.w=to;T.events=[{seq:1,id:'tag_contact',side:'w',t:T.M.t,from,to,refereeSaw:true,before:{w:from},after:{w:to}}];
+  assert.equal(E.layoutObjectives(T)[2].status,'due');
+  assert.equal(E.layoutObjectives(T)[2].explanation.code,'incoming-attack');
+  assert.equal(E.layoutIntent(T).rotate,undefined);
+  assert.equal(E.objectiveAdvice(T).tags.length,0);
+  assert.equal(E.objectiveAdvice(T).attack[0],'w');
+  T.events.push({seq:2,id:'st_forearm',graph:true,t:T.M.t+1,preControl:'w',control:'w',victim:'f',physical:{area:'ring'},participants:{w:to,f:T.legal.f},strikeResolution:'landed'});
+  assert.equal(E.layoutObjectives(T)[2].status,'witnessed');
+  assert.equal(E.layoutObjectives(T)[2].explanation.code,'delivered');
+  assert.equal(E.layoutObjectives(T,true)[0].status,'missed');
+  console.log('PASS P2D incoming exchange dependency and real landed payoff');
+ }
+ {
+  const {r,G,B,c}=booked(43),E=r.OfficeTagMatch,target=c.bMembers[1];
+  B.plan(G.S,c.id,{layout:'isolate',game:'story',starter:c.aMembers[0],tags:'normal',objectiveTarget:target},{insist:true});
+  const T=B.start(G.S,c.id);
+  T.M.stage='live';T.M.t=Math.round(T.M.len*.2);T.legal.f=c.bMembers.find(id=>id!==target);
+  assert.equal(E.layoutObjectives(T)[0].explanation.code,'target-unavailable');
+  T.objectiveOpportunities=[{samples:4}, {}, {}];
+  T.M.t=Math.round(T.M.len*.4);
+  assert.equal(E.layoutObjectives(T)[0].explanation.code,'target-unavailable');
+  assert.match(E.layoutObjectives(T)[0].explanation.text,/not observed legal/);
+  assert.equal(E.layoutObjectives(T,true)[2].explanation.code,'not-reached');
+  assert.match(E.layoutProgress(T).beats[0].title,/not observed legal/);
+  console.log('PASS P2D target availability and early finish explanations');
+ }
