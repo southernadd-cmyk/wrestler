@@ -408,6 +408,35 @@
   c.plan={...pick,overruled:against.filter(x=>!x.firm).map(x=>x.id),objections:against,agreedAt:abs(s)};
   G.save();return {plan:c.plan};
  }
+ // Reuse the singles voice catalogue, with attribute-derived voices for
+ // roster additions that do not have a hand-authored voice assignment.
+ // Dialogue is presentation only: eligibility, terms and penalties are
+ // decided by the negotiation, never by a decorative line or RNG.
+ const MEETING_VOICES={
+  grand:{fall:'I am not here to be the sacrificial act.',mic:'The audience deserves to hear me.',start:'The opening should make an impression.',turn:'I will not be reduced to a prop.',trade:'A bargain, then. Let us be clear about the terms.',rhythm:'We must make the best of what we have tonight.',objective:'The story needs a better arrangement.',move:'Let us choose something worthy of the occasion.',yes:'Very well.',no:'Under protest.',neutral:'So be it.'},
+  gruff:{fall:'Not keen on doing the job.',mic:'Give me the mic.',start:'I want to go first.',turn:'No. Not doing that.',trade:'Spell it out. Both jobs.',rhythm:'Wrong pace for tonight.',objective:'Change that part of the match.',move:'That call needs a rethink.',yes:'Fine.',no:'Don’t like it.',neutral:'Your call.'},
+  eager:{fall:'Could we talk about who takes the fall first?',mic:'I really want a go on the microphone!',start:'Can I get us started?',turn:'Hang on! I’m not agreeing to that!',trade:'That could work! Are we both clear on it?',rhythm:'Can we try a different pace?',objective:'I’ve got another idea for that bit!',move:'Could we try a different move?',yes:'Yeah, let’s do it!',no:'Okay, but I’m not happy.',neutral:'Okay, got it!'},
+  stoic:{fall:'I have a problem with that fall.',mic:'I should speak for us.',start:'I would rather open.',turn:'I am not agreeing to that turn.',trade:'Let us settle both responsibilities.',rhythm:'We should adjust the pace.',objective:'I would change that objective.',move:'That call is not the best fit.',yes:'Fair enough.',no:'I’ll work it, but I disagree.',neutral:'Understood.'},
+  precise:{fall:'We need to resolve the fall assignment.',mic:'The microphone assignment is not optimal.',start:'We should reconsider the opening responsibility.',turn:'Consent has not been established for that turn.',trade:'Both terms need to be explicit.',rhythm:'The pace needs to match our condition.',objective:'I have a more suitable tactical priority.',move:'I would revise that call.',yes:'Agreed.',no:'I note my objection.',neutral:'Instruction understood.'},
+  earnest:{fall:'I don’t want to make a fuss, but I’m uneasy about taking the fall.',mic:'Could I speak for us this time?',start:'Could I be the one to get us going?',turn:'I’m sorry, I can’t agree to that.',trade:'If we are both comfortable with it, let us agree.',rhythm:'Could we take another look at the pace?',objective:'I think another objective could help us.',move:'Could we find a better move for that part?',yes:'Thank you, that works.',no:'I’ll do it, but I’m uncomfortable.',neutral:'All right.'},
+  sermon:{fall:'Even a defeat should have its proper place.',mic:'Let me speak for the partnership.',start:'Let me lead us into the contest.',turn:'I cannot consent to that betrayal.',trade:'Let our bargain bind us both.',rhythm:'We must work within our strength.',objective:'Let us choose a wiser course.',move:'There is a better way to tell this story.',yes:'So agreed.',no:'I will bear it, but not gladly.',neutral:'As you wish.'},
+  slippery:{fall:'About that fall. Can we make a deal?',mic:'Come on, let me handle the talking.',start:'Let me get the crowd going first.',turn:'That turn? No deal.',trade:'Right, two concessions. No surprises.',rhythm:'Let’s not make this harder than it needs to be.',objective:'I’ve got a better angle on that bit.',move:'Let’s swap that call for something that works.',yes:'Deal.',no:'Fine. I’m not thrilled.',neutral:'Your sheet, your call.'}
+ };
+ function meetingVoice(s,teamId,workerId){
+  const w=G.W(workerId),known=root.OfficeRoom?.VOICE?.[workerId],rel=root.OfficeTagTeams?.portrait(s,teamId,workerId);
+  const style=known&&MEETING_VOICES[known]?known:(w?.ego??50)>=80?'grand':(w?.psych??50)>=78?'precise':(w?.pro??60)>=80?'earnest':(w?.ego??50)<=40?'eager':'stoic';
+  return {style,stance:rel?.mode==='strained'||rel?.mode==='uneasy'?'guarded':rel?.mode==='established'||rel?.mode==='reunited'?'cooperative':'professional'};
+ }
+ function meetingDialogue(s,teamId,row){
+  const profile=meetingVoice(s,teamId,row.id),voice=MEETING_VOICES[profile.style];
+  const line=voice[row.kind]||voice.trade;
+  const context=profile.stance==='guarded'?' I need the terms to be clear.':profile.stance==='cooperative'&&row.suggestion?' We know how to work together.':'';
+  return {...row,voice:profile.style,stance:profile.stance,line:line+context,options:row.options.map(o=>{
+   const tone=o.id==='insist'?'no':o.id==='decline'||o.id==='cancel'?'neutral':'yes';
+   // Do not announce agreement before the partner confirms a package.
+   return {...o,reply:(o.deal?'':voice[tone]+' ')+o.reply};
+  })};
+ }
  // Optional suggestions, separate from objections: a manager can keep
  // their instructions without being punished. Each topic is discussed once.
  // These are preferences grounded in the draft and actual career attributes.
@@ -457,10 +486,23 @@
     const cost=o=>o.actor?Gph.costOf(o.move):o.effect.cost;
     const pool=E.optionsForSlot(P.calledOptions,i).filter(o=>o.key!==current.key&&!calls.includes(o.key)&&
      o.actor===current.actor&&E.objectiveMoveFit(specs[i],o,members,P.rivals).fits&&(!fatigueRisk||!Gph.A[o.move]?.risk&&cost(o)<=cost(current)));
-    const next=pool.slice().sort((a,b)=>Number(!!Gph.A[a.move]?.risk)-Number(!!Gph.A[b.move]?.risk)||cost(a)-cost(b)||a.key.localeCompare(b.key))[0];
+    const ranked=pool.slice().sort((a,b)=>Number(!!Gph.A[a.move]?.risk)-Number(!!Gph.A[b.move]?.risk)||cost(a)-cost(b)||a.key.localeCompare(b.key));
+    // Distinct alternatives rather than three near-identical moves.
+    const next=ranked[0],alternatives=[];
+    const families=new Set(next?[next.family]:[]);
+    for(const candidate of ranked.slice(1))if(!families.has(candidate.family)&&alternatives.length<2){families.add(candidate.family);alternatives.push(candidate);}
+    for(const candidate of ranked.slice(1))if(!alternatives.includes(candidate)&&alternatives.length<2)alternatives.push(candidate);
     const changed=calls.slice();changed[i]=next?.key||null;
     offer('move',actor,actor.short+': '+(fatigueRisk?'With my fatigue, this risky call is a poor choice.':fit.reason+'.')+' '+(next?'I have an alternative in my repertoire.':'Better to call this phase live than force the wrong move.'),
-     next?'Replace '+E.CALL_WINDOWS[i].label.toLowerCase()+' call with '+next.label:'Leave '+E.CALL_WINDOWS[i].label.toLowerCase()+' call open',{calledSpots:changed},next?'I will try the alternative when the legal setup is there.':'We will call it live.',{phase:i});break;
+     next?'Replace '+E.CALL_WINDOWS[i].label.toLowerCase()+' call with '+next.label:'Leave '+E.CALL_WINDOWS[i].label.toLowerCase()+' call open',{calledSpots:changed},next?'I will try the alternative when the legal setup is there.':'We will call it live.',{phase:i});
+    const row=suggestions.at(-1);
+    if(next&&row?.kind==='move'){
+     const extra=alternatives.map((candidate,j)=>{const patch=calls.slice();patch[i]=candidate.key;return {id:'alternative-'+j,label:'Alternative: '+candidate.label,patch:{calledSpots:patch},reply:'I will look for the legal setup.',detail:candidate.detail};});
+     const open=calls.slice();open[i]=null;
+     row.options.splice(1,0,...extra,{id:'leave-open',label:'Leave this phase open',patch:{calledSpots:open},reply:'We will call it live.'});
+     row.options[0].detail=next.detail;
+    }
+    break;
    }
   }
   return suggestions;
@@ -531,13 +573,15 @@
    return {...o,key,speaker:name(o.id),options:[...deals(o,key),...options].filter(x=>respects(x.patch))};
   }).filter(o=>!overruled.has(o.key));
   // Keep existing consent first, then discuss the optional tactical topics.
-  const pending=()=>{
+  const rawPending=()=>{
    if(proposal)return [{key:'confirm:'+proposal.key,id:proposal.partner,kind:'trade',speaker:name(proposal.partner),trade:true,reason:proposal.partnerReply,options:[
     {id:'confirm',label:'Agree both concessions',patch:proposal.terms,reply:'Agreed. Both responsibilities go on the match sheet.'},
     {id:'cancel',label:'Withdraw the proposed compromise',patch:null,reply:'No agreement yet. Let us return to the original objection.'}
    ]}];
    const rows=objectionRows();return rows.length||base.tacticalTalk!==true?rows:tacticalSuggestions(s,P,pick,resolved);
   };
+  // Existing unsigned meetings keep their original response semantics.
+  const pending=()=>rawPending().map(row=>base.voiceTalk===true?meetingDialogue(s,c.a,row):row);
   for(const answer of answers){
    const o=pending()[0],option=o?.options.find(x=>x.id===answer?.option);
    if(!o||o.key!==answer.key||!option||resolved.has(o.key))return {error:'That response no longer fits the discussion. Revise the plan.'};
@@ -554,7 +598,7 @@
     resolved.add(o.key);
     if(option.patch)pick={...pick,...option.patch};else if(!o.suggestion)overruled.set(o.key,o);
    }
-   transcript.push({key:o.key,kind:o.kind,worker:o.id,speaker:o.speaker,objection:o.reason,response:option.label,reply:option.reply,option:option.id,firm:!!o.firm,suggestion:!!o.suggestion,...(option.deal||o.trade?{trade:true}:{}),...(confirmed?{agreement:{worker:confirmed.worker,partner:confirmed.partner,terms:confirmed.terms}}:{}),...(o.phase!=null?{phase:o.phase}:{})});
+   transcript.push({key:o.key,kind:o.kind,worker:o.id,speaker:o.speaker,objection:o.reason,...(o.line?{line:o.line,voice:o.voice,stance:o.stance}:{}),response:option.label,reply:option.reply,option:option.id,firm:!!o.firm,suggestion:!!o.suggestion,...(option.deal||o.trade?{trade:true}:{}),...(confirmed?{agreement:{worker:confirmed.worker,partner:confirmed.partner,terms:confirmed.terms}}:{}),...(o.phase!=null?{phase:o.phase}:{})});
   }
   return {plan:pick,pending:pending(),transcript,agreements,proposal,overruled:[...overruled.values()].filter(o=>objections(s,c,pick).some(x=>x.kind===o.kind&&x.id===o.id&&[x.kind,x.id,pick[field[x.kind]]||'open'].join(':')===o.key))};
  }
@@ -718,5 +762,5 @@
   if(G.S&&!G.S.over){makeOffers(G.S,G.rand);G.save?.();}
   return x;
  };
- root.OfficeTagBookings={state,pending,reserved,offers,makeOffers,candidates,teamFee,isTagOffer,profile,offerAvailability,teamAvailability,planFor,plan,tacticalSuggestions,meetingReview,signMeeting,rematchRequest,challengeTargets,challengeRequest,promoState,promoDone,book,cancel,reconcile,start,settle,mutationError,results,played,week,resultOf};
+ root.OfficeTagBookings={state,pending,reserved,offers,makeOffers,candidates,teamFee,isTagOffer,profile,offerAvailability,teamAvailability,planFor,plan,meetingVoice,tacticalSuggestions,meetingReview,signMeeting,rematchRequest,challengeTargets,challengeRequest,promoState,promoDone,book,cancel,reconcile,start,settle,mutationError,results,played,week,resultOf};
 })(typeof window!=='undefined'?window:globalThis);

@@ -460,3 +460,44 @@ function run(r,T){let n=0;while(!T.done&&n++<2500){r.OfficeTagMatch.next(T);if(T
   assert.equal(m.plan.finisher,null);
   console.log('PASS P3C incompatible partner trade filtered and no circular fall swap');
  }
+
+ // P3D: shared singles voices vary speech, never eligibility or costs.
+ {
+  const {r,G,B,c,t}=booked(17),[a,b]=c.aMembers;
+  c.finish='lose_clean';Object.assign(G.W(a),{ego:82,mic:80,morale:60,fatigue:10});Object.assign(G.W(b),{ego:30,mic:40,fatigue:10});
+  const base={layout:'balanced',game:'story',starter:b,tags:'normal',finisher:a,speaker:b,linkedTalk:true};
+  const old=B.meetingReview(G.S,c.id,base,[]).pending[0],voiced=B.meetingReview(G.S,c.id,{...base,voiceTalk:true},[]).pending[0];
+  assert.equal(voiced.voice,r.OfficeRoom.voice(G.W(a)));
+  assert.deepEqual(Array.from(voiced.options,x=>x.id),Array.from(old.options,x=>x.id));
+  assert.equal(voiced.reason,old.reason);assert.ok(voiced.line&&voiced.line!==voiced.reason);
+  const trust=r.OfficeTagTeams.rel(t).trust;trust[a]=28;
+  const guarded=B.meetingReview(G.S,c.id,{...base,voiceTalk:true},[]).pending[0];
+  assert.equal(guarded.stance,'guarded');assert.match(guarded.line,/terms to be clear/);
+  assert.notEqual(guarded.line,voiced.line);
+  assert.ok(guarded.options.every(x=>!x.deal));
+  const answer=[{key:guarded.key,option:'open'}],m=B.meetingReview(G.S,c.id,{...base,voiceTalk:true},answer);
+  assert.equal(m.transcript[0].line,guarded.line);assert.equal(m.transcript[0].voice,guarded.voice);
+  assert.equal(JSON.stringify(m),JSON.stringify(B.meetingReview(G.S,c.id,{...base,voiceTalk:true},json(answer))),'same transcript on reload');
+  console.log('PASS P3D shared character voice, partnership context and deterministic discussion');
+ }
+ {
+  const {r,G,B,c}=booked(43),[a,b]=c.aMembers;
+  Object.assign(G.W(a),{ego:30,fatigue:20});Object.assign(G.W(b),{ego:30,fatigue:20});
+  const P=B.planFor(G.S,c.id),E=r.OfficeTagMatch;
+  const spec=E.objectiveSpecs('comeback',c.aMembers,c.bMembers,a)[0];
+  const options=E.optionsForSlot(P.calledOptions,0),wrong=options.find(o=>o.actor===a&&!E.objectiveMoveFit(spec,o,P.members,P.rivals).fits);
+  const fits=options.filter(o=>o.actor===a&&E.objectiveMoveFit(spec,o,P.members,P.rivals).fits);
+  assert.ok(wrong&&fits.length>=3,'controlled repertoire has alternatives');
+  const base={layout:'comeback',game:'story',starter:a,tags:'normal',finisher:null,speaker:a,tacticalTalk:true,voiceTalk:true,calledSpots:[wrong.key,null,null]};
+  const row=B.meetingReview(G.S,c.id,base,[]).pending[0];
+  assert.equal(row.kind,'move');
+  const named=row.options.filter(o=>o.patch?.calledSpots?.[0]);
+  assert.ok(named.length>=3);
+  assert.equal(new Set(named.map(o=>o.patch.calledSpots[0])).size,named.length);
+  for(const o of named){const candidate=P.calledOptions.find(x=>x.key===o.patch.calledSpots[0]);assert.equal(candidate.actor,a);assert.ok(E.objectiveMoveFit(spec,candidate,P.members,P.rivals).fits);}
+  const alternate=named[1],answers=[{key:row.key,option:alternate.id}],m=B.meetingReview(G.S,c.id,base,answers);
+  assert.equal(m.pending.length,0);assert.equal(m.plan.calledSpots[0],alternate.patch.calledSpots[0]);
+  const signed=B.signMeeting(G.S,c.id,base,answers);assert.equal(signed.plan.calledSpots[0],alternate.patch.calledSpots[0]);
+  assert.equal(B.start(G.S,c.id).calledSpots[0].key,alternate.patch.calledSpots[0]);
+  console.log('PASS P3D multiple distinct legal counteroffers and selected move reaches the engine');
+ }

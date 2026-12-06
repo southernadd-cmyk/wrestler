@@ -181,11 +181,15 @@ async function run(){
   }finally{await review.close();}
   await page.goto(BASE_URL,{waitUntil:'domcontentloaded'});
   await page.locator('[data-title="new"]').click();
-  await page.locator('#modal [data-dlg="identity-save"]').click();
+  // Seed the career at creation, not just its mutable weekly RNG. The circuit
+  // uses careerSeed, which otherwise depends on wall-clock time.
+  await page.evaluate(()=>{window.__auditDateNow=Date.now;Date.now=()=>36;});
+  try{await page.locator('#modal [data-dlg="identity-save"]').click();}
+  finally{await page.evaluate(()=>{Date.now=window.__auditDateNow;delete window.__auditDateNow;});}
   await page.locator('#app').waitFor({state:'visible'});
   const initial=await page.evaluate(()=>{
    const G=window.OfficeGame,B=window.OfficeTagBookings,s=G.S;
-   s.cash=100000;s.seed=43;
+   s.cash=100000; if(s.careerSeed!==43)throw Error('Unexpected career seed '+s.careerSeed);s.seed=43;
    for(const id of ['kit','sol']){const err=G.sign(id);if(err)throw Error(err);}
    const t=window.OfficeTagTeams.create(s,'kit','sol','Browser Audit Pair').team;
    if(!t)throw Error('No team created');
@@ -465,6 +469,9 @@ async function run(){
   for(let i=0;i<4;i++)await page.locator('.tag-plan-actions button').filter({hasText:/^(Next:|Review the match)/}).click();
   await page.getByRole('button',{name:'Sign this layout',exact:true}).click();
   await page.locator('[data-tag-meeting-answer="trade-share"]').waitFor();
+  assert.ok(await page.locator('[data-tag-meeting-line]').innerText());
+  assert.match(await page.locator('.tag-meeting-evidence').innerText(),/microphone|talking/i);
+  await plannerGeometry(page,'tag','negotiation');
   await page.setViewportSize({width:390,height:844});
   await reachable(page.locator('[data-tag-meeting-answer="trade-share"]'),{width:390,height:844},'linked microphone choice');
   await page.locator('[data-tag-meeting-answer="trade-share"]').click();
@@ -487,6 +494,8 @@ async function run(){
   await page.locator('[data-title="load"]').click();
   await page.locator('[data-tag-meeting-sign]').waitFor();
   assert.match(await page.locator('.tag-meeting-transcript').innerText(),/microphone/i);
+  assert.ok(await page.locator('.tag-meeting-transcript li p').count()>2);
+  console.log('PASS P3D voiced discussion, Dennis evidence and transcript restore');
   await page.locator('[data-tag-meeting-sign]').click();
   await page.locator('[data-segment-tag]').first().waitFor();
   assert.equal(await page.evaluate(id=>window.OfficeGame.S.tagBookings.fixtures.find(c=>c.id===id).plan.speaker,c.id),meetingCast.a);
@@ -881,7 +890,12 @@ async function run(){
    if(signed)return {id:signed.id,week:signed.week};
    for(let i=0;i<10&&!B.offers(s,team).length;i++)B.makeOffers(s,G.rand,{only:team});
    const offers=B.offers(s,team),o=offers.find(o=>o.afterMatch===id&&o.afterChallenge==='micTitle');
-   if(!o)throw Error('No follow-up booking available');
+   if(!o){
+    const fixture=s.tagBookings.fixtures.find(c=>c.id===id);
+    const C=window.OfficeTagCircuit,champion=C.title(s,fixture.pid)?.holder;
+    const raw=s.offers.filter(o=>B.isTagOffer(o)&&o.a===team);
+    throw Error('No follow-up booking available: '+JSON.stringify({careerSeed:s.careerSeed,week:G.abs(),pid:fixture.pid,champion,target:h[0].after.mic.target,offers:raw.map(o=>({id:o.id,b:o.b,eventAbs:o.eventAbs,expiresAbs:o.expiresAbs,afterMatch:o.afterMatch,afterChallenge:o.afterChallenge,availability:B.offerAvailability(s,o)})),targetAvailability:[0,1,2,3].map(d=>({week:G.abs()+d,own:B.teamAvailability(s,team,G.abs()+d),target:B.teamAvailability(s,h[0].after.mic.target,G.abs()+d)}))}));
+   }
    const b=B.book(s,o.key);if(!b.booking)throw Error(b.error||'Follow-up booking failed');
    if(b.booking.afterChallenge!=='micTitle'||!b.booking.title||b.booking.afterSpeaker!==h[0].after.mic.talker||b.booking.b!==h[0].after.mic.target)throw Error('Signed title match did not retain public challenge');
    G.save();return {id:b.booking.id,week:b.booking.week};
@@ -920,6 +934,7 @@ async function run(){
    const step=await page.evaluate(()=>{const r=window.OfficeUI.night.plan.room,v=window.OfficeRoom.view(r);return {stage:r.stage,situation:v.situation,ids:v.options.map(o=>o.id)};});
    if(step.stage==='review')break;
    assert.equal(step.stage,'scene');
+   if(step.situation==='structure_huddle'&&!plannerComparison.some(x=>x.kind==='singles'&&x.stage==='negotiation'))await plannerGeometry(page,'singles','negotiation');
    const choice=step.situation==='structure_huddle'?'open':step.ids.includes('replace')?'replace':step.ids.includes('open')?'open':step.ids[0];
    await page.locator('#tv [data-room="'+choice+'"]').click();
   }
