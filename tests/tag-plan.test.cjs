@@ -844,6 +844,89 @@ function run(r,T){let n=0;while(!T.done&&n++<2500){r.OfficeTagMatch.next(T);if(T
   assert.ok(totals.limb_finish.delivered>=3,'retain winning limb gains');
   assert.ok(count>=11,'improve on P5D 10/16 genuine finishes');
   assert.ok(pairs>=12,'improve on P5D 11/16 named legal pairs');
+  assert.ok(totals.finisher_reversed.delivered>=4,'retain P5E 4/4 losing reversal delivery');
+  assert.ok(totals.submission_defeat.delivered>=3,'retain P5E 3/4 submission defeat delivery');
+  assert.ok(count>=13&&pairs>=14,'retain P5E measured delivery and named pairing floor');
 
 
+
+ }
+
+ // P5F: held-out seeded bouts. Actual career worker profiles from the
+ // booked circuit, swapped team roles in alternating fixtures to exercise
+ // different player-controlled styles. No rewriting wrestler attributes,
+ // injecting graph events, or selecting cases after seeing their results.
+ {
+  const cases=[
+   ['win_clean','reversal_finisher','reversalsW',3],
+   ['lose_clean','finisher_reversed','reversalsF',3],
+   ['win_clean','limb_finish','damageF',4],
+   ['lose_clean','submission_defeat','damageW',4],
+   ['lose_protected','injury_gives','damageW',3],
+   ['win_clean','finisher'],['win_dirty','tights'],['win_dirty','feet_on_ropes'],
+   ['lose_protected','rope_rollup'],['lose_protected','slow_count'],
+   ['win_dq','dq_chair_f'],['lose_dq','dq_chair_w']
+  ],stats={},lengths={},styles={},ownCasts=new Set(),rivalCasts=new Set();
+  let invalid=0,bookedResults=0,incidents=0,finished=0,delivered=0,paired=0;
+  const seeds=[29,61,113,401];
+  for(const [i,seed] of seeds.entries()){
+   const {r,G,B,c}=booked(seed),E=r.OfficeTagMatch,P=B.planFor(G.S,c.id),D=r.OfficeData,Graph=r.OfficeMatch.GRAPH;
+   const swap=i%2===1,ours=swap?P.rivals:P.members,theirs=swap?P.members:P.rivals;
+   ownCasts.add(ours.map(w=>w.id).sort().join('|'));rivalCasts.add(theirs.map(w=>w.id).sort().join('|'));
+   for(const [j,[finish,route,metric,min]] of cases.entries()){
+    const minutes=[8,12,16,20][(i+j)%4],rhythm=['normal','quick','long'][(i+j)%3],game=['story','technical','brawl','spots'][(i+j)%4];
+    const own=ours[(i+j)%2],opp=theirs[(i+j+1)%2],starter=ours[i%2],ordered=(workers,id)=>workers.slice().sort((a,b)=>Number(b.id===id)-Number(a.id===id));
+    const heat=0,option=E.finishOptions(finish,ours,theirs,{finisher:own.id,opponent:opp.id,heat}).find(x=>x.id===route);
+    assert.ok(option,'universal route must be available for this real cast: '+route);
+    const T=E.create({cid:'p5f-'+seed+'-'+route,seed:seed*100+j+1,p:json(G.S.promoters[0]),slot:'main',minutes,finish,
+     teams:[{id:swap?c.b:c.a,name:swap?c.bName:c.aName,chemistry:60,identity:true,members:json(ordered(ours,starter.id))},
+      {id:swap?c.a:c.b,name:swap?c.aName:c.bName,chemistry:60,identity:true,members:json(theirs)}],
+     plan:{game,leash:'script',talk:'none'},tagPlan:{layout:'balanced',tags:rhythm,finisher:own.id,finishOpponent:opp.id,finishRoute:route}});
+    const frames=[];let guard=0;
+    while(!T.done&&guard++<2500){const frame=E.next(T);if(frame?.kind==='finish')frames.push(frame);if(T.M.decision)E.resolve(T,T.M.decision.options[0].id);}
+    assert.ok(T.done,'every held-out match reaches the result');
+    const f=T.final,a=f.finishAgreement,row=stats[route]??={matches:0,pair:0,prepared:0,delivered:0,incidents:0},duration=lengths[minutes]??={matches:0,delivered:0},style=styles[own.style]??={matches:0,delivered:0};
+    row.matches++;duration.matches++;style.matches++;finished++;
+    const actualPair=f.legalAtBell.w===own.id&&f.legalAtBell.f===opp.id;
+    assert.equal(a.workerDelivered&&a.opponentDelivered,actualPair);
+    if(actualPair){row.pair++;paired++;}
+    const expectedSide=D.FINISHES[finish].win?'w':'f';
+    if(f.outcome==='booked'){
+     bookedResults++;assert.equal(f.winnerSide,expectedSide,'contracted result cannot be changed by finish preparation');
+     assert.equal(f.scorer,f.legalAtBell[expectedSide]);assert.equal(f.loser,f.legalAtBell[expectedSide==='w'?'f':'w']);
+     if(finish.endsWith('_dq'))assert.equal(f.finish,'dq','booked disqualification must not become a pinfall');
+    }else{row.incidents++;incidents++;}
+    if(a.setup){
+     const evidence=a.setup;assert.deepEqual(json(evidence.pair),json(f.legalAtBell));
+     for(const [key,side,kind] of [['wReversals','w','reverse'],['fReversals','f','reverse'],['wDamage','w','damage'],['fDamage','f','damage']]){
+      let sum=0;
+      for(const m of evidence.moves[key]){
+       const event=T.events.find(e=>e.graph&&e.id===m.id&&e.t===m.t&&e.participants?.w===f.legalAtBell.w&&e.participants?.f===f.legalAtBell.f);
+       assert.ok(event,'every credited prerequisite must have an actual matching graph event');
+       if(kind==='reverse'){assert.ok(event.reverse&&event.control===side&&event.preControl!==side);sum++;}
+       else{assert.equal(event.victim,side);assert.equal(event.part,evidence[side==='w'?'partW':'partF']);sum+=Graph.A[event.id].focus;}
+      }
+      const value=evidence[kind==='reverse'?(side==='w'?'reversalsW':'reversalsF'):(side==='w'?'damageW':'damageF')];
+      assert.equal(value,sum);
+     }
+    }
+    if(!metric||a.setup?.[metric]>=min)row.prepared++;
+    if(a.delivered){
+     assert.ok(actualPair&&a.actual===route&&!a.fallbackFrom&&f.outcome==='booked');
+     if(metric)assert.ok(a.setup?.[metric]>=min,'full delivery requires all genuine prerequisites');
+     row.delivered++;duration.delivered++;style.delivered++;delivered++;
+    }
+    for(const frame of frames)for(const line of frame.lines){
+     if(line.finishPair)assert.deepEqual(json(line.finishPair),json(f.legalAtBell));
+     if(line.namedMoveCue?.workerId){const cue=line.namedMoveCue;assert.equal(cue.workerId,f.legalAtBell[cue.side]);assert.equal(cue.opponentId,f.legalAtBell[cue.side==='w'?'f':'w']);}
+    }
+    console.log('P5F case '+JSON.stringify({seed,route,finish,minutes,rhythm,game,own:own.id,ownStyle:own.style,opp:opp.id,oppStyle:opp.style,actual:a.actual,pair:actualPair,delivered:a.delivered,outcome:f.outcome,metric:metric||null,value:metric?a.setup?.[metric]??null:null}));
+   }
+  }
+  console.log('P5F wider finish audit '+JSON.stringify({finished,bookedResults,incidents,delivered,paired,ownCasts:[...ownCasts],rivalCasts:[...rivalCasts],stats,lengths,styles,invalid}));
+  assert.equal(finished,48);
+  assert.ok(ownCasts.size>=2&&rivalCasts.size>=2&&Object.keys(styles).length>=2,'genuinely different roster casts and styles');
+  // No rate target picked from unseen held-out results. The fixed P5E
+  // matrix is the non-regression gate; the new audit establishes a broader
+  // baseline and independently verifies every claimed delivery.
  }
