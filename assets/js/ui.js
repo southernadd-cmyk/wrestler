@@ -1137,7 +1137,7 @@ function renderFixtures(){
  const cards=rows=>rows.map(x=>{const c=x.c;return `<article class="phone-card" data-fixture-id="${esc(c.id)}" data-format="${x.tag?'tag':'singles'}"><div class="phone-card-line"><b>${recordLink('p',c.pid,G.P(c.pid)?.name||'Promotion')}</b><small>${x.when===now?'This week':weekLabel(x.when)}</small></div><div>${fixtureNames(x)}</div><small>${desc(x)} · ${esc(D.FINISHES[c.finish]?.name||c.finish)}</small>${fixtureStakes(x)}<div class="phone-card-line"><b>${purse(x)}</b>${fixtureActions(x)}</div></article>`;}).join('');
  const notes='<p class="dim" style="margin-top:8px">Ordinary withdrawals cost 6 trust. Withdrawing from a programme cancels every remaining date and costs 15 trust. Tag purses cover the whole team.</p>';
  const after=(window.OfficeTagAfter?.waiting(s)||[]).map(c=>'<p class="row"><b>'+esc(c.aName)+' v '+esc(c.bName)+'</b><button class="btn go" data-go="tagmatch" data-id="'+esc(c.id)+'">After the bell</button></p>').join('');
- paint('s-split even s-fixtures-unified',win('This week’s card',(after?'<h3 class="section-h">Awaiting after the bell</h3>'+after:'')+phoneList(table(current,false),cards(current))+notes,{keep:'card',note:'Week '+s.week})+win('Future dates',phoneList(table(future,true),cards(future))+'<p class="dim">Purses are paid after the match. A booked wrestler cannot attend camp that week.</p>',{h:'h3',keep:'future'}));
+ paint('s-split even s-fixtures-unified',win('This week’s card',(after?'<h3 class="section-h">Awaiting after the bell</h3>'+after:'')+phoneList(table(current,false),cards(current))+notes,{keep:'card',note:'Week '+s.week})+win('Future dates',phoneList(table(future,true),cards(future))+(window.OfficeTagMatchUI?.programmePanel(s)||'')+'<p class="dim">Purses are paid after the match. A booked wrestler cannot attend camp that week.</p>',{h:'h3',keep:'future'}));
 }
 
 /* ======================= TERRITORY ======================= */
@@ -2583,7 +2583,7 @@ document.addEventListener('click',e=>{
   refreshList('offers');return toast(when>G.abs()?`Signed for ${weekLabel(when)}. Purse paid after the match.`:'Booked on this week’s card.');
  }
  if(d.approach){const res=window.OfficeApproaches.approach(d.approach);render();toast(res.error||res.text);return}
- if(d.fixtureTagCancel){const r=window.OfficeTagBookings.cancel(S(),d.fixtureTagCancel);render();toast(r.error||'Tag booking cancelled. Promoter trust −6.');return}
+ if(d.fixtureTagCancel){const c=S().tagBookings?.fixtures.find(c=>c.id===d.fixtureTagCancel);if(c?.tagProgramme&&!window.confirm('Withdraw all remaining programme dates? Promoter trust −15.'))return;const r=window.OfficeTagBookings.cancel(S(),d.fixtureTagCancel);render();toast(r.error||'Tag booking cancelled. Promoter trust −'+(r.trustCost||6)+'.');return}
  if(d.unbook){
   const c=[...S().card,...S().futureBookings].find(x=>x.id===d.unbook);
   if(c?.programme){
