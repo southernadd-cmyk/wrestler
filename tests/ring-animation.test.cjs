@@ -682,6 +682,14 @@ for(const kind of ['leveragePin','leverageHold','footBreak'])for(const face of [
  // never swaps the displayed wrestlers.
  {
   const V=context.window.OfficeTagSequenceVisual;
+  const pair={w:'legalW',f:'legalF'};
+  for(const side of ['w','f']){
+   const line={finishPair:pair,namedMoveCue:{side,workerId:pair[side],opponentId:pair[side==='w'?'f':'w']}};
+   assert.ok(V.finishCast(line,pair),'actual scorer and receiver can animate');
+   assert.ok(!V.finishCast(line,{...pair,[side]:'apron'}),'stale legal cast cannot animate');
+   assert.ok(!V.finishCast({...line,namedMoveCue:{...line.namedMoveCue,workerId:'apron'}},pair),'wrong named performer rejected');
+  }
+
   for(const side of ['w','f']){
    const other=side==='w'?'f':'w',contact={side,from:'out',to:'in',seq:7,refereeSaw:true,before:{[side]:'out',[other]:'rival'},after:{[side]:'in',[other]:'rival'},coordinatedHandover:true,sequenceHandover:{slot:0,setupReceipt:6,payoff:'ch_deep_arm_drag',opponent:'rival'}};
    const frames=V.contactFrames(contact,false,false);
