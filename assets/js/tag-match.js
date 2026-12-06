@@ -19,18 +19,38 @@
  // a hashed roll, so they never change the match. {A} is the tagger or saver, {B} the
  // partner coming in or saved, {D} the opponent.
  // A separate stateless commentary namespace never consumes match RNG.
- function words(T,key,choices){return choices[Math.floor(roll(T,'words:'+key)*choices.length)];}
+ function words(T,key,choices){
+  // No mutable narration counters: the saved log is sufficient to prefer
+  // unused wording, and the hashed roll never touches the engine RNG.
+  const recent=(T.log||[]).slice(-100).map(l=>l.text),unused=choices.filter(x=>!recent.includes(x));
+  const pool=unused.length?unused:choices;
+  return pool[Math.floor(roll(T,'words:'+key)*pool.length)];
+ }
+ function tagWords(T,key,choices,names){
+  return words(T,key,choices.map(line=>line.replace(/\{(\w)\}/g,(_,k)=>names[k]||'')));
+ }
+ const TAG_CALL={
+  ordinary:['{A} reaches the corner. Contact! {B} is legal; {A} steps onto the apron.','{A} gets the hand to {B}. The referee sees it; {B} is now legal.','A clean exchange from {A} to {B}. {A} leaves the ring.','There is the tag from {A}. {B} takes over as the legal wrestler.','{A} makes it to {B} and gets the tag. It is {B} in the ring now.','{A} and {B} make contact at the corner. The legal wrestler is {B}.'],
+  tandem:['{A} tags {B}. Both are in the ring for the exchange.','Legal tag from {A} to {B}; {A} stays in for the combination.','{B} is legal after the tag from {A}, and the two partners work together.'],
+  hot:['Hot tag! {A} finally reaches {B}. {B} is legal, and the crowd are on their feet.','Hot tag! After all that pressure, {A} gets the hand to {B}.','Hot tag! {A} makes it across to {B} at last; {B} is legal.','Hot tag! {B} gets the tag from {A}. That is the escape they have been waiting for.'],
+  approach:['{A} creates some space and heads for {B} in the tag corner.','{A} turns towards the corner where {B} is waiting.','There is room for {A} to try for {B} now.','{A} moves towards {B} and the tag corner.'],
+  hope:['{A} has found a sliver of space! {B} is reaching for the tag.','{A} has a chance to get out! {B} reaches from the apron.','The route to {B} has opened up for {A}!','{A} tries to make that distance to {B}. This could be the escape.'],
+  cutoff:['{D} steps across the escape route and cuts {A} off before the tag!','{D} shuts the door on {A}! No contact with {B}.','{A} gets close, but {D} intercepts the escape before the hand can reach {B}.','{D} gets between {A} and {B}. The tag is cut off!'],
+  refusal:['{A} reaches for the tag. {B} turns away from the hand!','{A} offers the hand, but {B} refuses the tag!','{B} will not take the tag from {A}. {A} is still legal!'],
+  save:['{A} storms in and breaks up the count!','{A} gets in to break the cover on {B}!','The count is broken by {A}! {B} survives the cover.','{A} is in there just in time to stop the pin on {B}!']
+ };
+ function tagCall(T,key,names){return tagWords(T,'call:'+key,TAG_CALL[key],names);}
  const VIC_TAG={
-  hot:['{B} has been waiting for that. Look at the face on them.','That is how long {A} was in there on their own. Now somebody pays for it.','You can work someone over for minutes. You cannot stop the tag forever.','Fresh legs against tired ones. I know which I would rather have.'],
+  hot:['That corner has looked a mile away for {A}. Not any more.','{B} has been waiting for that. Look at the face on them.','That is how long {A} was in there on their own. Now somebody pays for it.','You can work someone over for minutes. You cannot stop the tag forever.','Fresh legs against tired ones. I know which I would rather have.'],
   hotSpent:['At last, {A} gets a rest. But {B} has no fresh burst of energy to offer.','They made the tag, and that matters. It does not mean {B} can turn the whole match around.','The escape is earned. Now {B} still has work to do.'],
-  double:['Two on one, and the referee is still counting to five. Of course he is.','That is what you practise in an empty building on a Tuesday.','{D} never saw the second one coming.'],
-  save:['That is what a partner is for.','Without {A} on that apron, we are talking about a different result.','{A} broke that count up like it was their own shoulders down.'],
-  cheap:['I did not see a thing. Neither did the referee.','Through the ropes, behind the referee’s back. Textbook.','{A} has been doing that since before the referee was born.'],
+  double:['The timing has to be right or you get in each other’s way.','You need two people to agree on the landing, not just the move.','Two on one, and the referee is still counting to five. Of course he is.','That is what you practise in an empty building on a Tuesday.','{D} never saw the second one coming.'],
+  save:['You can be the best wrestler in the building and still need somebody on the apron.','{A} has just bought the team another chance.','That is what a partner is for.','Without {A} on that apron, we are talking about a different result.','{A} broke that count up like it was their own shoulders down.'],
+  cheap:['There is a reason you keep one eye on the apron.','{D} has got two people to worry about, and only one of them is legal.','I did not see a thing. Neither did the referee.','Through the ropes, behind the referee’s back. Textbook.','{A} has been doing that since before the referee was born.'],
   credit:['Give {A} some credit: they broke up a count earlier in the match.','{B} gets the decision, but {A} kept this team in the match with that save.']
  };
  function vic(T,kind,names){
-  const list=VIC_TAG[kind],line=list[Math.floor(roll(T,'vic:'+kind)*list.length)%list.length];
-  return {t:E.fmt(T.M.t),kind:'story',who:'colour',text:line.replace(/\{(\w)\}/g,(_,k)=>names[k]||'')};
+  const line=tagWords(T,'vic:'+kind,VIC_TAG[kind],names);
+  return {t:E.fmt(T.M.t),kind:'story',who:'colour',textureId:'tag-vic-'+kind,text:line};
  }
  // A pair who work well together find each other a little more often: at most ±0.1
  // (double-teams) or ±0.125 (saves) on the chance, never a different kind of match.
@@ -439,7 +459,7 @@
   M.graph.node=null;M.graph.consecutive=0;M.graph.lastTags=[];
   M.mom=attack==='w'?Math.max(18,M.mom):Math.min(-18,M.mom);
   const e=receipt(T,'tag_cutoff',{side,from:a.from,to:a.to,by:opp.worker.id,corner:attack,pressure:Math.round(p.pressure),attempt:p.attempts});
-  return frame(T,'tag_cutoff',[isolationLine(T,opp.worker.short+' steps across the escape route and cuts '+victim.worker.short+' off before the tag!','crowd'),
+  return frame(T,'tag_cutoff',[isolationLine(T,tagCall(T,'cutoff',{A:victim.worker.short,B:partner(T,side).worker.short,D:opp.worker.short}),'crowd'),
    isolationLine(T,partner(T,side).worker.short+' still has a hand out on the apron. There has been no legal tag.')],[e]);
  }
  function saveRng(T){T.M.rState=T.M.r.getState();}
@@ -538,13 +558,14 @@
   if(kind==='finish'){
    const r=T.final,side=r?.winnerSide,stats=r?.performance?.sides?.[side];if(!stats||!r.scorer)return [];
    const name=T.sides[side].name;
+   if(stats.saves&&r.scorer)return say('finish-save',[name+' survived an interrupted count earlier. '+short(r.scorer)+' gets the decision, but that save mattered.']);
    if(stats.payoffs)return say('finish-rally',[name+' made their escape count. That was a real burst of offence after the hot tag.','There was a genuine comeback from '+name+' after that isolation.']);
    if(stats.rotations)return say('finish-control',[name+' kept the pressure on through their rotations. That is proper tag wrestling.']);
    if(stats.trademarks)return say('finish-trademark',[name+' brought out their trademark combination tonight.']);
    if(!stats.bothWorked)return say('finish-stint',[short(r.scorer)+' gets the decision, but one member of that team spent very little time as the legal wrestler.']);
    return [];
   }
-  const e=['tag_refused','tag_cutoff','partner_save','double_team','tag_contact','tag_hope','tag_denied','tag_comeback_end'].map(id=>events.find(q=>q.id===id)).find(Boolean);
+  const e=['tag_refused','tag_cutoff','partner_save','illegal_interference','double_team','tag_contact','tag_hope','tag_escape_opening','tag_denied','tag_comeback_end','tag_isolation','tag_isolation_break'].map(id=>events.find(q=>q.id===id)).find(Boolean);
   if(!e||!['w','f'].includes(e.side))return [];
   const side=e.side,name=T.sides[side].name,from=short(e.from),to=short(e.to);
   if(e.id==='tag_refused'){
@@ -560,17 +581,29 @@
    const n=past(e,q=>q.id==='partner_save'&&q.side===side&&q.saver===e.saver).length;
    if(n)return say('repeat-save',[short(e.saver)+' has had to rescue the team again. '+(n+1)+' saves now.','Another count interrupted by '+short(e.saver)+'.']);
    if(T.people[e.defender]?.stamina<30)return say('save-tired',[short(e.defender)+' is running on very little energy. '+short(e.saver)+' has bought them another chance.']);
+   return say('save-cover',[short(e.attacker)+' had the cover, but '+short(e.saver)+' was in time to stop it.','That was '+short(e.saver)+' keeping '+name+' in the match, not a kick-out by '+short(e.defender)+'.']);
   }
+  if(e.id==='illegal_interference'){
+   const n=past(e,q=>q.id==='illegal_interference'&&q.by===e.by).length;
+   return e.refereeSaw?say('interference-seen',[short(e.by)+' has been caught by the referee. '+short(e.on)+' took the shot, but there is a warning now.','The referee saw '+short(e.by)+' reach in. That is a warning, not a disqualification.']):
+    n?say('interference-repeat',[short(e.by)+' has got involved from the apron again. '+short(e.on)+' is the one paying for it.']):
+    say('interference-unseen',[short(e.on)+' has to contend with '+short(e.by)+' on the apron as well as the legal opponent.','The referee missed '+short(e.by)+' getting involved there.']);
+  }
+  if(e.id==='double_team'&&e.signature)return say('trademark',[name+' have worked on that combination together. '+short(e.on)+' was on the receiving end tonight.','That is a team trademark from '+name+', not one wrestler’s individual finish.']);
   if(e.id==='double_team'&&!e.signature){
    if(past(e,q=>q.id==='double_team'&&q.side===side&&q.move===e.move).length)return say('repeat-tandem',[name+' have gone back to the same combination.','We have seen that combination from '+name+' earlier tonight.']);
    if(e.effect?.damage>=2)return say('tandem-control',['Both partners contributed to that takedown. '+short(e.on)+' took the impact.','That was coordination rather than a single wrestler doing all the work.']);
    if(e.effect?.crowd>=5)return say('tandem-spectacle',[name+' timed that high-impact exchange together.','The crowd just saw both partners working in sync.']);
+   return say('tandem-timing',[short(e.by?.[0])+' and '+short(e.by?.[1])+' found the timing for that combination. '+short(e.on)+' took the impact.','A coordinated exchange from '+name+'; now the legal wrestler must follow up.']);
   }
   if(e.id==='tag_contact'){
    if(e.hot&&e.escapedIsolation?.cutoffs)return say('hot-after-cutoff',[from+' has finally escaped after '+e.escapedIsolation.cutoffs+' intercepted tag attempt'+(e.escapedIsolation.cutoffs===1?'':'s')+'.','After those denied tags, '+to+' is finally legal.']);
+   if(e.coordinatedHandover)return say('coordinated-handover',[from+' has handed the initiative to '+to+' without giving the opposition time to reset.','That is a well-timed exchange from '+name+'. '+to+' takes over the pressure.']);
    if(e.maintainedIsolation)return say('rotation-pressure',[name+' have changed wrestlers without letting '+short(e.maintainedIsolation)+' escape.','The legal wrestler changes; the pressure on '+short(e.maintainedIsolation)+' stays.']);
    if(!e.hot&&T.people[e.from]?.stamina<35)return say('relief',[from+' needed that rest. '+to+' takes over legally.','That gives '+from+' a chance to recover on the apron.']);
-   if(!e.hot&&T.people[e.to]?.tagsIn===1)return say('first-tag',[to+' gets their first tag into the match.','Now we get to see '+to+' back in the ring as the legal wrestler.']);
+   if(!e.hot&&T.people[e.to]?.tagsIn===1)return say('first-tag',[to+' gets their first tag into the match.','Now we get to see '+to+' in the ring as the legal wrestler.']);
+   const denied=past(e,q=>q.id==='tag_refused'&&q.from===e.from&&q.to===e.to);
+   if(!e.hot&&denied.length&&!past(e,q=>q.id==='tag_contact'&&q.side===side&&q.seq>denied.at(-1).seq).length)return say('accepted-after-refusal',[to+' accepts the tag this time. '+from+' was left in there on the earlier attempt.']);
   }
   if(e.id==='tag_hope'&&e.attempt>1)return say('hope-again',[short(e.worker)+' is trying that escape again. The hand is still there.','Another chance for '+short(e.worker)+' to reach '+short(e.partner)+'.']);
   if(e.id==='tag_denied'){
@@ -578,7 +611,15 @@
    const n=past(e,q=>q.id==='tag_denied'&&q.from===e.from&&q.t>=(req?.at??Infinity)).length;
    if(wait>=90&&n===2)return say('long-wait',[from+' has been looking for that tag for well over a minute.','The longer '+from+' stays in there, the more important that next exchange becomes.']);
   }
-  if(e.id==='tag_comeback_end'&&e.hits===0&&e.reason==='counter')return say('rally-denied',[short(e.worker)+' never got that comeback going. '+short(e.against)+' found an answer immediately.']);
+  if(e.id==='tag_escape_opening'&&e.cutoffs>0)return say('escape-route',[from+' has finally found room to turn towards '+to+'. The tag itself still has to be made.','That is an opening after the earlier cutoffs, but '+from+' is still the legal wrestler.']);
+  if(e.id==='tag_comeback_end'){
+   if(e.hits===0&&e.reason==='counter')return say('rally-denied',[short(e.worker)+' never got that comeback going. '+short(e.against)+' found an answer immediately.']);
+   if(e.reason==='counter'&&e.hits>0)return say('rally-stopped',[short(e.worker)+' got some offence in after the hot tag, but '+short(e.against)+' has stopped the run.']);
+   if(e.reason==='payoff'&&e.hits>=3)return say('rally-paid-off',[short(e.worker)+' turned the escape into sustained offence. That is a hot tag doing its job.','The tag was only the start. '+short(e.worker)+' made the initiative count.']);
+   if(e.reason==='spent')return say('rally-spent',[short(e.worker)+' has used up that burst of energy. The team has to manage the next stint.']);
+  }
+  if(e.id==='tag_isolation_break')return say('isolation-break',[short(e.worker)+' has worked clear of that corner. It is a chance to escape, not a legal tag yet.']);
+  if(e.id==='tag_isolation')return say('isolation-start',[short(e.by)+' has made the distance to the corner the problem for '+short(e.worker)+'.','Keeping '+short(e.worker)+' away from the apron is the point of that pressure.']);
   return [];
  }
  // A team can return to the layout through a genuinely performed named
@@ -702,8 +743,8 @@
    if(T.refuse?.[side]===q.worker.id&&roll(T,'refuse:'+side)<.5){
     rest(T,3);M.t+=3;p.location='ring';T.requests[side]=null;T.approach=null;
     const e=receipt(T,'tag_refused',{side,from:p.worker.id,to:q.worker.id});
-    return frame(T,'tag_refused',[{t:E.fmt(M.t),kind:'bad',big:true,who:'pbp',text:p.worker.short+' reaches for the tag. '+q.worker.short+' turns away from the hand!'},
-     {t:E.fmt(M.t),kind:'story',who:'colour',text:'You do not see that very often. Something is wrong in that team.'}],[e]);
+    return frame(T,'tag_refused',[{t:E.fmt(M.t),kind:'bad',big:true,who:'pbp',text:tagCall(T,'refusal',{A:p.worker.short,B:q.worker.short})},
+     {t:E.fmt(M.t),kind:'story',who:'colour',text:words(T,'vic:refusal',['You cannot win a tag match by leaving your partner stranded.','That is a decision, not a missed hand.','Whatever their differences, the legal wrestler has to stay in there.'])}],[e]);
    }
    const cutoff=interceptTag(T,a);if(cutoff)return cutoff;
    rest(T,4);M.t+=4;remember(T,'w');remember(T,'f');
@@ -749,9 +790,9 @@
    if(side==='f'&&E.storyTarget)M.story.target=E.storyTarget(M);
    T.requests[side]=null;T.approach=null;
    const e=receipt(T,'tag_contact',{side,from:p.worker.id,to:q.worker.id,before,after:{...T.legal},corner:side,refereeSaw:true,...(hot?{hot:true,hopes:pressure.hopes||0}:{}),...(pressure.active?{escapedIsolation:{seconds:pressure.seconds,cutoffs:pressure.cutoffs,pressure:Math.round(pressure.pressure)}}:{}),...(keepPressure?{maintainedIsolation:trapped.worker}:{}),...(handover?{coordinatedHandover:true}:{})});
-   const contact=p.worker.short+' reaches the corner. Contact! '+q.worker.short+' is legal; '+p.worker.short+' steps onto the apron.';
    const names={A:p.worker.short,B:q.worker.short,D:opp.worker.short};
-   const tagLine=hot?{t:E.fmt(M.t),kind:'crowd',big:true,who:'pbp',text:'Hot tag! '+p.worker.short+' finally reaches '+q.worker.short+'. '+q.worker.short+' is legal, and the crowd are on their feet.'}:{t:E.fmt(M.t),kind:'story',who:'pbp',text:contact};
+   const contact=tagCall(T,'ordinary',names);
+   const tagLine=hot?{t:E.fmt(M.t),kind:'crowd',big:true,who:'pbp',text:tagCall(T,'hot',names)}:{t:E.fmt(M.t),kind:'story',who:'pbp',text:contact};
    const rallyEvents=[],rallyLines=[];
    if(hot){
     cheer(T,Math.min(8,3+Math.floor(pressure.seconds/35)+Math.min(2,pressure.cutoffs)));
@@ -771,7 +812,7 @@
    g.matchDamage=Object.values(T.people).reduce((n,x)=>n+(Number(x.graph?.damage)||0),0);
    const d=receipt(T,'double_team',{side,by:[p.worker.id,q.worker.id],on:opp.worker.id,move,moveKey:key,effect:clone(effect),signature:!!signature,refereeWarned:true});
    if(tandemCall?.key===key)deliverCall(T,tandemCall,d);
-   return frame(T,'double_team',[{...tagLine,text:hot?tagLine.text:contact.replace(p.worker.short+' steps onto the apron.',p.worker.short+' is not leaving just yet.')},
+   return frame(T,'double_team',[{...tagLine,text:hot?tagLine.text:tagCall(T,'tandem',names)},
     {t:E.fmt(M.t),kind:'crowd',big:true,text:p.worker.short+' and '+q.worker.short+' hit '+opp.worker.short+' with '+move+'!'},
     {t:E.fmt(M.t),kind:'story',who:'pbp',text:'The referee counts '+p.worker.short+' out of the ring. '+q.worker.short+' has the advantage.'},
     vic(T,'double',names),...(signature?[isolationLine(T,T.sides[side].name+' have made that combination their trademark. The crowd recognise it.','crowd')]:[]),...endLines,...rallyLines,...(pressureLine?[pressureLine]:[])],[...endEvents,e,...rallyEvents,d]);
@@ -789,8 +830,8 @@
    const e=receipt(T,'tag_approach',{...T.approach,corner:side}),events=[e],lines=[];
    if(pressure.active){pressure.hopes=(pressure.hopes||0)+1;cheer(T,1);
     events.push(receipt(T,'tag_hope',{side,worker:p.worker.id,partner:q.worker.id,against:legal(T,other(side)).worker.id,attempt:pressure.attempts}));
-    lines.push(isolationLine(T,p.worker.short+' has found a sliver of space! '+q.worker.short+' is reaching for the tag.','crowd'));
-   }else lines.push(isolationLine(T,p.worker.short+' creates some space and heads for '+q.worker.short+' in the tag corner.'));
+    lines.push(isolationLine(T,tagCall(T,'hope',{A:p.worker.short,B:q.worker.short}),'crowd'));
+   }else lines.push(isolationLine(T,tagCall(T,'approach',{A:p.worker.short,B:q.worker.short})));
    return frame(T,'tag_approach',lines,events);
   }
   return null;
@@ -806,7 +847,7 @@
   if(q.location!=='apron'||q.injury||q.stamina<20)return null;
   const chance=Math.min(.8,.3+(p.stamina<35?.25:0)+((p.graph.damage||0)>=3?.15:0)+(M.t>M.len*.6?.1:0));
   if(roll(T,'save:'+side)>=Math.min(.9,chance+chemEdge(T,side,400)+.25*teamworkEdge(T,side)+(layoutIntent(T)?.save===side?.12:0)))return null;
-  lines[at]={...lines[at],kind:'crowd',big:true,textureId:'tag-partner-save',text:q.worker.short+' storms in and breaks up the count!'};
+  lines[at]={...lines[at],kind:'crowd',big:true,textureId:'tag-partner-save',text:tagCall(T,'save',{A:q.worker.short,B:p.worker.short})};
   const ref={t:lines[at].t,kind:'story',who:'colour',text:'The referee sends '+q.worker.short+' back to the apron. '+p.worker.short+' survives because a partner was there.'};
   if(lines[at+1]?.who==='colour'&&lines[at+1]?.kind==='story')lines[at+1]=ref;else lines.splice(at+1,0,ref);
   if(roll(T,'vic-save:'+side)<.5)lines.splice(at+2,0,vic(T,'save',{A:q.worker.short,B:p.worker.short,D:cover.worker.short}));
