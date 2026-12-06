@@ -142,7 +142,7 @@
    const context=[form.elements.layout.value,form.elements.starter.value,form.elements.tags.value,form.elements.finishRoute.value,form.elements.finisher.value].join('|');
    if(proposalContext!==context){
     if(proposalContext!==null||!Array.isArray(draftState.calledSpots)){
-     const proposed=teamProposals(P,form.elements.layout.value,form.elements.starter.value,form.elements.tags.value,form.elements.finishRoute.value,form.elements.finisher.value,overrides.map((locked,i)=>locked?form.elements['spot'+i].value:null));
+     const proposed=teamProposals(P,form.elements.layout.value,form.elements.starter.value,form.elements.tags.value,form.elements.finishRoute.value,form.elements.finisher.value,overrides.map((locked,i)=>locked?form.elements['spot'+i].value:undefined));
      for(let i=0;i<3;i++)if(!overrides[i])form.elements['spot'+i].value=proposed[i]||'';
     }
     proposalContext=context;
@@ -262,7 +262,7 @@
   const own=root.OfficeTagTeams?.get(G.S,P.fixture.a),chemistry=own?root.OfficeTagTeams.rel(own).chemistry:50;
   const used=new Set(locked.filter(Boolean)),result=[];
   for(let i=0;i<3;i++){
-   if(locked[i]){result.push(locked[i]);continue;}
+   if(locked[i]!==undefined){result.push(locked[i]||null);continue;}
    const preferred=i===0?starter:i===2?(layout==='comeback'?partner:P.winning&&finisher?finisher:partner):layout==='comeback'||rhythm==='long'?starter:partner;
    const options=E.optionsForSlot(P.calledOptions,i).filter(o=>!used.has(o.key));
    const rank=o=>{
@@ -271,7 +271,7 @@
     const control=['chain','ground','submission','corner','neck'].includes(o.family),fast=['strike','running','lucha','chain'].includes(o.family);
     return (o.actor===preferred?13:0)+(known?9:0)+(n.focus||0)+(n.crowd||0)*(i===2?1.2:.4)-Math.max(0,Gph.costOf(o.move))*.55-(n.risk?9:0)-(o.after>E.CALL_WINDOWS[i].from?5:0)
      +(layout==='isolate'&&control?5:0)+(layout==='sprint'&&fast?5:0)+(layout==='comeback'&&i===2&&fast?6:0)
-     +(o.kind==='reversal'?(layout==='struggle'||layout==='comeback'&&i===1?8:-12):-0)
+     +(o.kind==='reversal'?(layout==='struggle'||layout==='comeback'&&i===1?8:-12):0)
      +(P.winning&&finishRoute==='limb_finish'&&n.focus?4:0)+(P.winning&&finishRoute==='reversal_finisher'&&o.kind==='reversal'?5:0);
    };
    const chosen=options.slice().sort((a,b)=>rank(b)-rank(a)||a.key.localeCompare(b.key))[0];
