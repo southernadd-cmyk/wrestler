@@ -267,6 +267,18 @@ async function run(){
   await page.setViewportSize({width:1440,height:900});
   await page.locator('.tag-planning-desk .desk-rail button').nth(2).click();
   await page.locator('[data-tag-spot-toggle="1"]').click();
+  assert.equal(await page.locator('#tt-plan input[name="leash"]').count(),0,'no redundant leash selector');
+  const dennis=page.locator('[data-tag-dennis="1"] [data-dennis-choice]');
+  assert.equal(await dennis.count(),3,'Dennis recommends both partners and a combination');
+  assert.ok(await page.locator('[data-tag-dennis-hint="1"]').isVisible());
+  const suggestion=await dennis.first().getAttribute('data-value');
+  assert.equal(await page.locator('input[name="spot1"]').inputValue(),'','advice does not automatically choose a move');
+  await dennis.first().click();
+  assert.equal(await page.locator('input[name="spot1"]').inputValue(),suggestion);
+  await page.locator('[data-tag-spot-toggle="1"]').click();
+  await page.locator('[data-tag-spot="1"][data-value=""]').click();
+  assert.equal(await page.locator('input[name="spot1"]').inputValue(),'','manager can leave it open');
+  await page.locator('[data-tag-spot-toggle="1"]').click();
   await page.locator('[data-tag-spot-kind="1"]').selectOption('reversal');
   const reversalRows=page.locator('[data-tag-spot-group="1"]:visible [data-tag-spot]:visible');
   assert.ok(await reversalRows.count()>1,'multiple legal named counter choices');
