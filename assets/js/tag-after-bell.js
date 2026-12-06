@@ -112,8 +112,9 @@
    const p=bad?responseChance(x,a,b,id):1;
    out.push({id,label,hint,from:a,to:b,good,bad,kind,chance:p,...extra,tags:[...(bad?['Positive response: '+Math.round(p*100)+'%']:[]),...((good.bond||bad?.bond)?['Bond may change']:[]),...((good.feud||bad?.feud)?['Team feud heat may change']:[]),...(good.trust?['Promoter trust ▲']:[]), 'No contact']});
   };
-  if(o?.id==='own_assistance'||o?.id==='official_space'){
-   const injured=o.actor||o.target,own=x.ours.includes(injured);
+  const ownInjured=x.ours.find(id=>x.injured(id));
+  if(o?.id==='own_assistance'||o?.id==='official_space'||ownInjured){
+   const injured=o?.id==='own_assistance'||o?.id==='official_space'?o.actor||o.target:ownInjured,own=x.ours.includes(injured);
    add('give_space','Give the officials room','Let the officials attend to '+x.short(injured)+'.',own?x.mate(injured):from,injured,{id:'officials_attend',trust:1},null,'care');
   }
   for(const injured of x.c.bMembers.filter(id=>x.injured(id)))
