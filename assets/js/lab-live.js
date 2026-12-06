@@ -1992,7 +1992,8 @@ function tagApronReturn(side){
 }
 function clearDecision(){betaChoice=null;waiting=false;$('decision').hidden=true;$('decision').replaceChildren();}
 function choice(title,options,choose,preferred,body='',id=null){
- const automatic=$('auto').checked&&options.length;
+ const explicitTagChoice=T&&['tag_apron_interference','tag_partner_rescue','tag_counter_interference'].includes(id);
+ const automatic=$('auto').checked&&options.length&&!explicitTagChoice;
  const resume=beta&&!automatic&&(!paused||betaSeeking);
  if(beta)betaChoice={token:++betaChoiceSerial,id,title,body,clock:$('clock').textContent,options:options.map(o=>({id:o.id,label:o.label||o.id,hint:o.hint||'',tags:o.tags||[]}))};
  const el=$('decision');el.hidden=false;el.replaceChildren();const h=document.createElement('strong');h.textContent=title;el.append(h);waiting=true;
@@ -2124,7 +2125,7 @@ function betaSeek(toAfter=false){
  let limit=5000;
  try{
   while(active&&!waiting&&mode!=='after'&&mode!=='complete'&&mode!=='debrief'&&limit--){process();settleEntranceActors();if(rigAnim)rigPausedAt=rigStart+rigDuration;}
-  if((waiting&&!toAfter)||mode==='debrief'){requestDraw();betaPublish();return;}
+  if(waiting||mode==='debrief'){requestDraw();betaPublish();return;}
   if(mode!=='after'&&mode!=='complete')throw Error('Preview could not reach the next decision or after-bell scene');
   rigPausedAt=performance.now();settleEntranceActors();setPaused(false);requestDraw();
  }finally{$('auto').checked=false;betaSeeking=false;}
