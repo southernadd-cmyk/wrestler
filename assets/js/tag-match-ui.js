@@ -138,6 +138,14 @@
   const tabs=stages.map((stage,i)=>{const b=button((i+1)+' '+stage.name,'');b.setAttribute('aria-controls',panels[i].id);b.onclick=()=>show(i);rail.append(b);return b;});
   const rows=[['layout','Tag layout'],['game','Approach'],['starter','Starts'],['tags','Tag rhythm'],['talk','Team talk'],['entranceIdea','Entrance'],['speaker','Microphone'],['corner','In the corner'],['turn','After the bell']];
   const overrides=E.CALL_WINDOWS.map((_,i)=>!!draftState.spotOverrides?.[i]);
+  const sequenceDraft=E.CALL_WINDOWS.map((_,i)=>draftState.sequences?.[i]||null),sequenceCache=new Map();
+  const sequenceKey=q=>JSON.stringify([q.opponent,q.actions,q.start.control,q.start.position,q.start.down]);
+  const sequenceLabel=q=>q.actions.map(id=>root.OfficeMatch.GRAPH.A[id]?.name||id).join(' → ')+' · against '+name(q.opponent);
+  const sequenceOptions=(i,call)=>{
+   const key=i+'|'+call;
+   if(!sequenceCache.has(key))sequenceCache.set(key,call?E.sequenceCandidates(P.members,P.rivals,i,call):[]);
+   return sequenceCache.get(key);
+  };
   let proposalContext=null,objectiveLayout=null,objectiveChoices=E.cleanObjectives(form.elements.layout.value,draftState.objectives);
   const objectiveControls=tactical.querySelector('[data-tag-objective-choices]');
   objectiveControls.addEventListener('change',e=>{if(!e.target.matches('[data-tag-objective]'))return;objectiveChoices[Number(e.target.dataset.tagObjective)]=e.target.value||null;});
@@ -178,6 +186,24 @@
    }
    const chosen=E.CALL_WINDOWS.map((x,i)=>({phase:x,beat:specs[i].label+(specs[i].target?' · '+name(specs[i].target):''),option:P.calledOptions.find(o=>o.key===form.elements['spot'+i].value)}));
    for(let i=0;i<3;i++){
+    const call=chosen[i].option?.key||null,seq=sequenceDraft[i];
+    if(seq&&seq.call!==call)sequenceDraft[i]=null;
+    const holder=board.querySelector('[data-tag-sequence-holder="'+i+'"]');
+    if(holder){
+     const candidates=sequenceOptions(i,call),current=sequenceDraft[i],key=current?sequenceKey(current):'';
+     if(current&&!candidates.some(q=>sequenceKey(q)===key))sequenceDraft[i]=null;
+     holder.hidden=!candidates.length;
+     const select=holder.querySelector('select');
+     const signature=JSON.stringify([call,candidates.map(sequenceKey)]);
+     if(select.dataset.signature!==signature){
+      select.replaceChildren(new Option('Single called move only',''));
+      candidates.forEach((q,index)=>select.add(new Option(sequenceLabel(q),String(index+1))));
+      select.dataset.signature=signature;
+     }
+     const index=sequenceDraft[i]?candidates.findIndex(q=>sequenceKey(q)===sequenceKey(sequenceDraft[i])):-1;
+     select.value=index<0?'':String(index+1);
+     holder.querySelector('small').textContent=index<0?'Optional setup and payoff; live execution is not implemented yet.':'Requires '+name(candidates[index].actor)+' and '+name(candidates[index].opponent)+' to remain legal. Planned only; no guaranteed delivery.';
+    }
     const spec=specs[i],recs=dennisSpots(P,layoutId,form.elements.starter.value,i,spec);
     for(const row of board.querySelectorAll('[data-tag-spot-group="'+i+'"] [data-tag-spot]')){
      const o=P.calledOptions.find(x=>x.key===row.dataset.value),fit=E.objectiveMoveFit(spec,o,P.members,P.rivals);
@@ -193,7 +219,7 @@
     if(hint)hint.textContent=recs.length?'Dennis: '+recs[0].o.label:'Dennis: leave open';
    }
    const named=chosen.filter(x=>x.option).length;
-   const running=full=>'<ol class="desk-objectives tag-running-order">'+chosen.map(({phase,beat,option},i)=>'<li><b>'+esc(phase.label)+'</b><span>'+esc(beat)+'</span><small>'+esc(actorNames(specs[i]))+'</small><small><b>Called move:</b> '+esc(option?.label||'Leave open')+'</small>'+(full?'<small>'+esc(specs[i].requires)+(specs[i].dependency?' · '+esc(specs[i].dependency):'')+'</small>':'')+'</li>').join('')+'</ol>';
+   const running=full=>'<ol class="desk-objectives tag-running-order">'+chosen.map(({phase,beat,option},i)=>'<li><b>'+esc(phase.label)+'</b><span>'+esc(beat)+'</span><small>'+esc(actorNames(specs[i]))+'</small><small><b>Called move:</b> '+esc(option?.label||'Leave open')+'</small>'+(sequenceDraft[i]?'<small><b>Sequence (planned):</b> '+esc(sequenceLabel(sequenceDraft[i]))+'</small>':'')+(full?'<small>'+esc(specs[i].requires)+(specs[i].dependency?' · '+esc(specs[i].dependency):'')+'</small>':'')+'</li>').join('')+'</ol>';
    const timing='<svg class="tag-timing-shape" viewBox="0 0 240 48" role="img" aria-label="Planned timing windows">'+chosen.map(({phase,option},i)=>'<rect x="'+(5+230*phase.from)+'" y="'+(3+i*15)+'" width="'+(230*(phase.to-phase.from))+'" height="10" fill="var(--gold)" opacity="'+(option?1:.35)+'"/>').join('')+'</svg>';
    const details='<dl class="tag-plan-summary">'+entries+'</dl>';
    const finish=finishField?.querySelector('input:checked')?.closest('label')?.querySelector('b')?.textContent||'No preference';
@@ -207,7 +233,7 @@
    board.querySelector('[data-tag-finish-lead]').textContent=finishField?.querySelector('input:checked')?.value?finish:'Either';
    board.querySelector('[data-tag-finish-move]').textContent=finishMove;
    const f=new FormData(form),draft={};for(const key of ['layout','objectiveTarget','game','talk','starter','tags','finisher','finishRoute','corner','speaker','turn'])draft[key]=f.get(key)||null;
-   draft.entranceIdea=f.get('entranceIdea')==='yes';draft.calledSpots=E.CALL_WINDOWS.map((_,i)=>f.get('spot'+i)||null);draft.spotOverrides=overrides.slice();form.spotOverrides=overrides.slice();draft.objectives=objectiveChoices.slice();form.objectives=objectiveChoices.slice();
+   draft.entranceIdea=f.get('entranceIdea')==='yes';draft.calledSpots=E.CALL_WINDOWS.map((_,i)=>f.get('spot'+i)||null);draft.spotOverrides=overrides.slice();form.spotOverrides=overrides.slice();draft.objectives=objectiveChoices.slice();form.objectives=objectiveChoices.slice();draft.sequences=sequenceDraft.slice();form.sequences=sequenceDraft.slice();
    remember(c.id,'plan',{draft,step,against});
   }
   function show(i,focus=true){
@@ -218,7 +244,14 @@
    if(focus){screen.scrollTop=0;panels[step].querySelector('h3').focus({preventScroll:true});}
   }
   previous.onclick=()=>show(step-1);next.onclick=()=>show(step+1);
-  form.addEventListener('change',summary);
+  form.addEventListener('change',e=>{
+   if(e.target.matches('[data-tag-sequence]')){
+    const i=Number(e.target.dataset.tagSequence),call=form.elements['spot'+i].value;
+    sequenceDraft[i]=sequenceOptions(i,call)[Number(e.target.value)-1]||null;
+    overrides[i]=true;
+   }
+   summary();
+  });
   const toggle=(i,open)=>{
    const btn=board.querySelector('[data-tag-spot-toggle="'+i+'"]'),row=board.querySelector('#tag-spot-options-'+i);
    btn.setAttribute('aria-expanded',String(open));row.hidden=!open;
@@ -248,7 +281,7 @@
    }else if(btn.hasAttribute('data-tag-spot-filter'))filter(btn.dataset.tagSpotFilter,btn.dataset.group);
    else if(btn.hasAttribute('data-tag-spot')){
     const i=btn.dataset.tagSpot,value=btn.dataset.value,o=P.calledOptions.find(x=>x.key===value);
-    overrides[Number(i)]=true;form.elements['spot'+i].value=value;
+    overrides[Number(i)]=true;if(form.elements['spot'+i].value!==value)sequenceDraft[Number(i)]=null;form.elements['spot'+i].value=value;
     const trigger=board.querySelector('[data-tag-spot-toggle="'+i+'"]');
     const name=o?.actor?(o.kind==='reversal'?'Counter: ':'')+(root.OfficeMatch.GRAPH.A[o.move]?.name||o.move):o?o.move.replace(/^a /,''):'Leave open';
     trigger.textContent=name+' ▾';
@@ -327,7 +360,7 @@
   };
   const spotFields='<section class="tag-spots-board runorder" aria-label="Called spots"><div class="rorder-heading"><b>2 Called spots</b><span>Review the proposed moves or change them</span></div><table class="grid spots-table"><thead><tr><th scope="col">Spot</th><th scope="col">Leads</th><th scope="col">Called move</th></tr></thead><tbody>'+E.CALL_WINDOWS.map((phase,i)=>{
    const chosen=selectedSpot(i),groups=[...c.aMembers.map(id=>({label:G.W(id)?.name||id,items:E.optionsForSlot(opts,i).filter(x=>x.actor===id)})),{label:'Double-team moves',items:opts.filter(x=>!x.actor)}];
-   return '<tr class="tag-spot-line"><td><b>'+(i+1)+' '+esc(phase.label)+'</b><small>'+Math.round(phase.from*c.minutes)+'–'+Math.round(phase.to*c.minutes)+' min</small></td><td data-spot-lead="'+i+'">'+esc(lead(chosen))+'</td><td><button type="button" class="spot-select" data-tag-spot-toggle="'+i+'" aria-expanded="false" aria-controls="tag-spot-options-'+i+'">'+esc(moveName(chosen))+' ▾</button><small data-tag-proposal="'+i+'"></small><small data-tag-dennis-hint="'+i+'" class="dim"></small><small data-tag-fit-note="'+i+'"></small><input type="hidden" name="spot'+i+'" value="'+esc(chosen?.key||'')+'"></td></tr><tr class="spot-expanded" id="tag-spot-options-'+i+'" hidden><td colspan="3"><div class="spot-choice-list"><div class="spot-choice-heading"><b>Choose a move</b><span>Base move attributes</span></div><div class="tag-dennis-advice" data-tag-dennis="'+i+'"></div><div class="tag-spot-filters" role="group" aria-label="Filter by performer">'+groups.map((g,j)=>'<button type="button" class="btn'+(j===0?' on':'')+'" data-tag-spot-filter="'+i+'" data-group="'+j+'" aria-pressed="'+(j===0)+'">'+esc(g.label)+'</button>').join('')+'</div><div class="tag-spot-tools"><label>Find a move <input type="search" data-tag-spot-search="'+i+'" placeholder="Move, target or counter"></label><label>Type <select data-tag-spot-kind="'+i+'"><option value="all">All moves</option><option value="offence">Offence</option><option value="reversal">Reversals / counters</option><option value="tandem">Double-team</option></select></label><label><input type="checkbox" data-tag-spot-fit="'+i+'"> Fits objective only</label><small data-tag-spot-count="'+i+'" role="status"></small></div>'+spotRow(null,i)+'<div class="spot-choice-columns" aria-hidden="true"><span>Move</span><span>Target / tactical detail</span><span>Stamina</span><span>Crowd</span><span>Risk</span></div>'+groups.map((g,j)=>'<div class="tag-spot-group" data-tag-spot-group="'+i+'" data-group="'+j+'"'+(j===0?'':' hidden')+'>'+g.items.map(o=>spotRow(o,i)).join('')+'</div>').join('')+'</div></td></tr>';
+   return '<tr class="tag-spot-line"><td><b>'+(i+1)+' '+esc(phase.label)+'</b><small>'+Math.round(phase.from*c.minutes)+'–'+Math.round(phase.to*c.minutes)+' min</small></td><td data-spot-lead="'+i+'">'+esc(lead(chosen))+'</td><td><button type="button" class="spot-select" data-tag-spot-toggle="'+i+'" aria-expanded="false" aria-controls="tag-spot-options-'+i+'">'+esc(moveName(chosen))+' ▾</button><small data-tag-proposal="'+i+'"></small><small data-tag-dennis-hint="'+i+'" class="dim"></small><small data-tag-fit-note="'+i+'"></small><div data-tag-sequence-holder="'+i+'" hidden><label>Linked sequence <select data-tag-sequence="'+i+'" aria-label="'+esc(phase.label)+' linked sequence"></select></label><small></small></div><input type="hidden" name="spot'+i+'" value="'+esc(chosen?.key||'')+'"></td></tr><tr class="spot-expanded" id="tag-spot-options-'+i+'" hidden><td colspan="3"><div class="spot-choice-list"><div class="spot-choice-heading"><b>Choose a move</b><span>Base move attributes</span></div><div class="tag-dennis-advice" data-tag-dennis="'+i+'"></div><div class="tag-spot-filters" role="group" aria-label="Filter by performer">'+groups.map((g,j)=>'<button type="button" class="btn'+(j===0?' on':'')+'" data-tag-spot-filter="'+i+'" data-group="'+j+'" aria-pressed="'+(j===0)+'">'+esc(g.label)+'</button>').join('')+'</div><div class="tag-spot-tools"><label>Find a move <input type="search" data-tag-spot-search="'+i+'" placeholder="Move, target or counter"></label><label>Type <select data-tag-spot-kind="'+i+'"><option value="all">All moves</option><option value="offence">Offence</option><option value="reversal">Reversals / counters</option><option value="tandem">Double-team</option></select></label><label><input type="checkbox" data-tag-spot-fit="'+i+'"> Fits objective only</label><small data-tag-spot-count="'+i+'" role="status"></small></div>'+spotRow(null,i)+'<div class="spot-choice-columns" aria-hidden="true"><span>Move</span><span>Target / tactical detail</span><span>Stamina</span><span>Crowd</span><span>Risk</span></div>'+groups.map((g,j)=>'<div class="tag-spot-group" data-tag-spot-group="'+i+'" data-group="'+j+'"'+(j===0?'':' hidden')+'>'+g.items.map(o=>spotRow(o,i)).join('')+'</div>').join('')+'</div></td></tr>';
   }).join('')+'<tr class="finish-fixed"><td>4 The finish</td><td data-tag-finish-lead>'+esc(d.finisher?G.W(d.finisher)?.short||d.finisher:'Either')+'</td><td data-tag-finish-move>Leave open</td></tr></tbody></table><p class="rorder-verdict">Called moves are intentions, not guaranteed landings. Solo moves require the named wrestler to be legal; tandem moves require a legal tag and sufficient stamina.</p></section>';
 
 
@@ -358,7 +391,7 @@
     '<button type="button" class="btn" data-tt-plan="insist">Insist</button> <button type="button" class="btn" data-tt-plan="change">Change the plan</button></div>':'')+
    '<div class="row" style="margin-top:10px"><button type="submit" class="btn go">Agree the plan</button> <button type="button" class="btn" data-go="tagteams">Back</button></div></form></section></div>','tag-night-planning');
   const canSign=arrangePlan(c,P,against,initialStep,d);
-  const read=()=>{const f=new FormData($('tt-plan'));return {layout:f.get('layout'),objectiveTarget:f.get('objectiveTarget')||null,objectives:$('tt-plan').objectives?.slice(),game:f.get('game'),talk:f.get('talk'),starter:f.get('starter'),tags:f.get('tags'),finisher:f.get('finisher')||null,finishRoute:f.get('finishRoute')||null,corner:f.get('corner')||null,speaker:f.get('speaker')||null,turn:f.get('turn')||null,entranceIdea:f.get('entranceIdea')==='yes',calledSpots:E.CALL_WINDOWS.map((_,i)=>f.get('spot'+i)||null),spotOverrides:$('tt-plan').spotOverrides?.slice()};};
+  const read=()=>{const f=new FormData($('tt-plan'));return {layout:f.get('layout'),objectiveTarget:f.get('objectiveTarget')||null,objectives:$('tt-plan').objectives?.slice(),game:f.get('game'),talk:f.get('talk'),starter:f.get('starter'),tags:f.get('tags'),finisher:f.get('finisher')||null,finishRoute:f.get('finishRoute')||null,corner:f.get('corner')||null,speaker:f.get('speaker')||null,turn:f.get('turn')||null,entranceIdea:f.get('entranceIdea')==='yes',calledSpots:E.CALL_WINDOWS.map((_,i)=>f.get('spot'+i)||null),spotOverrides:$('tt-plan').spotOverrides?.slice(),sequences:$('tt-plan').sequences?.slice()};};
   const agree=()=>{const choice={...read(),tacticalTalk:true,linkedTalk:true,voiceTalk:true},r=B.meetingReview(G.S,id,choice,[]);if(r.error){toast(r.error);return;}if(r.pending.length)return renderMeeting(id,{base:choice,answers:[]});const signed=B.signMeeting(G.S,id,choice,[]);if(signed.error){toast(signed.error);return;}mount(id);};
   $('tt-plan').onsubmit=e=>{e.preventDefault();if(canSign()&&!against.length)agree();};
   for(const b of document.querySelectorAll('[data-tt-plan]'))b.onclick=()=>b.dataset.ttPlan==='insist'?agree():renderPlan(id,read(),[]);
@@ -371,7 +404,7 @@
   const c=P.fixture,o=m.pending[0],name=id=>C.worker(G.S,id)?.name||id;
   const roles='<dl class="tag-plan-summary">'+[['Starts',name(m.plan.starter)],['Fall performer',m.plan.finisher?name(m.plan.finisher):'Leave open'],['Microphone',m.plan.speaker?name(m.plan.speaker):'Leave open'],['After the bell',m.plan.turn?name(m.plan.turn)+' turns':'Stay together'],['Tag rhythm',RHYTHM_TEXT[m.plan.tags]?.[0]||m.plan.tags]].map(([k,v])=>'<div><dt>'+esc(k)+'</dt><dd>'+esc(v)+'</dd></div>').join('')+'</dl>';
   const goals=E.objectiveSpecs(m.plan.layout,c.aMembers,c.bMembers,m.plan.starter,m.plan.objectiveTarget,m.plan.objectives);
-  const running='<ol class="desk-objectives">'+goals.map((g,i)=>'<li><b>'+esc(E.CALL_WINDOWS[i].label)+'</b><span>'+esc(g.label)+'</span><small>Called move: '+esc(P.calledOptions.find(o=>o.key===m.plan.calledSpots?.[i])?.label||'Leave open')+'</small></li>').join('')+'</ol>';
+  const running='<ol class="desk-objectives">'+goals.map((g,i)=>'<li><b>'+esc(E.CALL_WINDOWS[i].label)+'</b><span>'+esc(g.label)+'</span><small>Called move: '+esc(P.calledOptions.find(o=>o.key===m.plan.calledSpots?.[i])?.label||'Leave open')+'</small>'+(m.plan.sequences?.[i]?'<small>Sequence (planned): '+esc(m.plan.sequences[i].actions.map(id=>root.OfficeMatch.GRAPH.A[id]?.name||id).join(' → ')+' · against '+name(m.plan.sequences[i].opponent))+'</small>':'')+'</li>').join('')+'</ol>';
   const terms=deal=>Object.entries(deal.terms).map(([k,v])=>({starter:'Starts',speaker:'Microphone',finisher:'Takes the fall'}[k]||k)+': '+name(v)).join(' · ');
   const agreements=(m.agreements.length?'<h4>Agreed compromises</h4><ul>'+m.agreements.map(g=>'<li>'+esc(name(g.worker)+' / '+name(g.partner)+': '+terms(g))+'</li>').join('')+'</ul>':'')+(m.proposal?'<p class="well"><b>Proposed package (not agreed yet)</b> · '+esc(terms(m.proposal))+'</p>':'');
   const transcript=m.transcript.map(x=>'<li><b>'+esc(x.speaker)+'</b> · '+esc(x.objection)+(x.line?'<p>'+esc(x.line)+'</p>':'')+'<p><b>You:</b> '+esc(x.response)+'</p><p><b>'+esc(x.speaker)+':</b> '+esc(x.reply)+'</p></li>').join('');
@@ -383,7 +416,7 @@
   const sign=document.querySelector('[data-tag-meeting-sign]');if(sign)sign.onclick=()=>{const r=B.signMeeting(G.S,id,meeting.base,meeting.answers);if(r.error){toast(r.error);return;}mount(id);};
   document.querySelector('[data-tag-meeting-revise]').onclick=()=>{
    const calledSpots=E.CALL_WINDOWS.map((_,i)=>m.plan.calledSpots?.[i]||null),spotOverrides=E.CALL_WINDOWS.map((_,i)=>!!meeting.base.spotOverrides?.[i]||calledSpots[i]!==((meeting.base.calledSpots||[])[i]||null));
-   renderPlan(id,{...meeting.base,...m.plan,calledSpots,spotOverrides},[],4);
+   renderPlan(id,{...meeting.base,...m.plan,calledSpots,spotOverrides,sequences:m.plan.sequences||[]},[],4);
   };
  }
  // The same decision desk as singles, with four wrestlers rather than two.

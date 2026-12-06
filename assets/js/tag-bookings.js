@@ -380,6 +380,18 @@
    out.push({id:bench,kind:'start',reason:b.short+' expects to start: the crowd came to see them.'});
   return out;
  }
+ // Store only revalidated, named-pair fragments. A changed call cannot
+ // silently keep an unrelated sequence; old saves have no sequence field.
+ function cleanSequences(P,pick,source){
+  if(!Array.isArray(source))return;
+  const sequences=E.CALL_WINDOWS.map((_,i)=>{
+   const q=source[i],call=pick.calledSpots?.[i];
+   if(!q||!call||q.call!==call)return null;
+   const evidence=E.sequenceEvidence(P.members,P.rivals,i,call,q);
+   return evidence.eligible?evidence:null;
+  });
+  if(sequences.some(Boolean))pick.sequences=sequences;else delete pick.sequences;
+ }
  function plan(s,id,choice,{insist=false,preview=false}={}){
   const P=planFor(s,id);if(!P)return {error:'That tag match is no longer signed.'};
   const c=P.fixture;if(s.tagBookings.active?.cid===id)return {error:'The match has started; the plan is set.'};
@@ -399,6 +411,7 @@
   if(P.finishOptions.some(x=>x.id===choice.finishRoute))pick.finishRoute=choice.finishRoute;
   const calls=E.cleanCalls(P.members,choice.calledSpots,c.bMembers.map(id=>C.worker(s,id)).filter(Boolean));
   if(calls.some(Boolean))pick.calledSpots=calls;
+  cleanSequences(P,pick,choice.sequences);
   const against=objections(s,c,pick);
   if(preview)return {plan:pick,objections:against};
   if(against.length&&!insist)return {objections:against,plan:pick};
@@ -598,6 +611,7 @@
     resolved.add(o.key);
     if(option.patch)pick={...pick,...option.patch};else if(!o.suggestion)overruled.set(o.key,o);
    }
+   cleanSequences(P,pick,pick.sequences);
    transcript.push({key:o.key,kind:o.kind,worker:o.id,speaker:o.speaker,objection:o.reason,...(o.line?{line:o.line,voice:o.voice,stance:o.stance}:{}),response:option.label,reply:option.reply,option:option.id,firm:!!o.firm,suggestion:!!o.suggestion,...(option.deal||o.trade?{trade:true}:{}),...(confirmed?{agreement:{worker:confirmed.worker,partner:confirmed.partner,terms:confirmed.terms}}:{}),...(o.phase!=null?{phase:o.phase}:{})});
   }
   return {plan:pick,pending:pending(),transcript,agreements,proposal,overruled:[...overruled.values()].filter(o=>objections(s,c,pick).some(x=>x.kind===o.kind&&x.id===o.id&&[x.kind,x.id,pick[field[x.kind]]||'open'].join(':')===o.key))};
@@ -651,7 +665,7 @@
   const engine=E.create({cid:c.id,seed:c.seed,p:copy(s.promoters.find(p=>p.id===c.pid)),teams,finish:c.finish,minutes:c.minutes,slot:c.slot,...(sheet?{sheet}:{}),
    // The same unagreed plan as a singles match: the starter's style, a free leash only if both partners have earned it.
    identity:copy(s.identity),plan:c.plan?{game:c.plan.game,leash:c.plan.leash,talk:c.plan.talk}:G.defaultPlan(teams[0].members),
-   tagPlan:c.plan?{layout:c.plan.layout,objectiveTarget:c.plan.objectiveTarget||null,objectives:c.plan.objectives||null,objectiveVersion:c.plan.objectiveVersion||null,tags:c.plan.tags,finisher:c.plan.finisher,finishRoute:c.plan.finishRoute||null,overruled:c.plan.overruled||[],calledSpots:c.plan.calledSpots||[]}:null,
+   tagPlan:c.plan?{layout:c.plan.layout,objectiveTarget:c.plan.objectiveTarget||null,objectives:c.plan.objectives||null,objectiveVersion:c.plan.objectiveVersion||null,tags:c.plan.tags,finisher:c.plan.finisher,finishRoute:c.plan.finishRoute||null,overruled:c.plan.overruled||[],calledSpots:c.plan.calledSpots||[],sequences:copy(c.plan.sequences||[])}:null,
    rivalPlan:{tags:rival.tags,finisher:rival.finisher,dirty:rival.dirty},
    preparation:preparations[teams[0].members[0].id]||null,preparations,
    promo:c.promo&&!c.promo.skipped?copy(c.promo):null,
