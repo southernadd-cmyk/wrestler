@@ -1155,18 +1155,18 @@
  // The player may withdraw a queued exchange, but cannot rewind an approach
  // that has already started. Holding explicitly switches off automatic tags.
  function setInterferenceChoice(T,value){if(T.done||T.M.decision||T.intervention||![true,false,0,1].includes(value))return false;T.askInterference=!!value;return true;}
- function canHoldTag(T){return !T.done&&T.M.stage==='live'&&!T.M.decision&&!!T.requests.w&&T.approach?.side!=='w';}
+ function canHoldTag(T){return !T.done&&T.M.stage==='live'&&!T.M.decision&&!T.intervention&&!!T.requests.w&&T.approach?.side!=='w';}
  function holdTag(T){
   if(!canHoldTag(T))return false;
   T.requests.w=null;T.auto.w=false;saveRng(T);return true;
  }
  function tagControls(T){
   const req=T.requests.w,approaching=T.approach?.side==='w',from=legal(T,'w').worker.short,to=partner(T,'w').worker.short;
-  const requested=!!req||approaching,canTag=!T.done&&T.M.stage==='live'&&!T.M.decision&&!requested;
+  const requested=!!req||approaching,canTag=!T.done&&T.M.stage==='live'&&!T.M.decision&&!T.intervention&&!requested;
   return {askInterference:!!T.askInterference,auto:!!T.auto.w,requested,canTag,canHold:canHoldTag(T),from,to,tagStatus:approaching?from+' is approaching '+to+' — exchange committed':req?from+' → '+to+' requested — waiting for an opening':T.done?'Match finished':T.M.stage!=='live'?'Before the bell':T.M.decision?'Resolve the ringside decision first':T.auto.w?'Automatic tags enabled':'Holding '+from+' legal — automatic tags off'};
  }
  function requestTag(T,side='w',origin='manual'){
-  if(!['w','f'].includes(side)||T.done||T.M.stage!=='live'||T.M.decision)return false;
+  if(!['w','f'].includes(side)||T.done||T.M.stage!=='live'||T.M.decision||T.intervention)return false;
   if(T.requests[side]||T.approach?.side===side)return false;
   T.requests[side]={from:T.legal[side],to:partner(T,side).worker.id,at:T.M.t,lastDenied:T.M.t,...(T.finishOpponent&&T.finisher?{origin}: {})};
   saveRng(T);return true;
@@ -1628,7 +1628,7 @@
   E.resolve(T.M,id);remember(T,'w');remember(T,'f');saveRng(T);return true;
  }
  const CALL_IDS=['slow','pickup','big','crowd','home','sheet'];
- function canCall(T,id){return CALL_IDS.includes(id)&&!T.done&&E.canCall(T.M,id);}
+ function canCall(T,id){return CALL_IDS.includes(id)&&!T.done&&!T.intervention&&E.canCall(T.M,id);}
  function call(T,id){
   if(!canCall(T,id))return false;
   const spot=id==='sheet'?currentCall(T):null;
