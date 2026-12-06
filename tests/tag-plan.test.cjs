@@ -417,3 +417,46 @@ function run(r,T){let n=0;while(!T.done&&n++<2500){r.OfficeTagMatch.next(T);if(T
   assert.ok(signed.plan.negotiation.some(x=>x.kind==='move'&&x.suggestion));
   console.log('PASS P3B condition-based rhythm and objective-aware called-move negotiation');
  }
+
+ // P3C: linked terms need partner confirmation; cancelling is neutral.
+ {
+  const {r,G,B,c,t}=booked(17),[a,b]=c.aMembers;
+  c.finish='lose_clean';Object.assign(G.W(a),{ego:82,mic:80,morale:60,fatigue:10});Object.assign(G.W(b),{ego:30,mic:40,fatigue:10});
+  const base={layout:'balanced',game:'story',starter:b,tags:'normal',finisher:a,speaker:b,linkedTalk:true};
+  const initial=B.meetingReview(G.S,c.id,base,[]),o=initial.pending[0];
+  assert.equal(o.kind,'fall');assert.ok(o.options.some(x=>x.id==='trade-mic'));assert.ok(o.options.some(x=>x.id==='trade-start'));
+  const trust={...r.OfficeTagTeams.rel(t).trust},proposal=[{key:o.key,option:'trade-mic'}];
+  let m=B.meetingReview(G.S,c.id,base,proposal);
+  assert.equal(m.plan.speaker,b);assert.equal(m.pending[0].id,b);assert.ok(m.proposal);assert.ok(B.signMeeting(G.S,c.id,base,proposal).error);
+  const cancelled=B.meetingReview(G.S,c.id,base,[...proposal,{key:m.pending[0].key,option:'cancel'}]);
+  assert.equal(cancelled.plan.speaker,b);assert.equal(cancelled.pending[0].kind,'fall');assert.equal(cancelled.agreements.length,0);
+  assert.equal(t.trust[a],trust[a]);assert.equal(t.trust[b],trust[b]);
+  const accepted=[...proposal,{key:m.pending[0].key,option:'confirm'}];
+  m=B.meetingReview(G.S,c.id,base,accepted);
+  assert.equal(m.pending.length,0);assert.equal(m.plan.finisher,a);assert.equal(m.plan.speaker,a);assert.equal(m.agreements.length,1);
+  assert.equal(c.plan,undefined);assert.equal(G.W(a).morale,60);
+  const signed=B.signMeeting(G.S,c.id,base,accepted);
+  assert.equal(signed.plan.agreements.length,1);assert.equal(signed.plan.overruled.length,0);assert.equal(G.W(a).morale,60);
+  assert.equal(t.trust[a],trust[a]+2);assert.equal(t.trust[b],trust[b]+2);
+  assert.ok(B.signMeeting(G.S,c.id,base,accepted).already);assert.equal(t.trust[a],trust[a]+2);
+  const T=B.start(G.S,c.id);assert.equal(T.finisher,a);
+  assert.deepEqual(Array.from(T.M.o.tagPlan.overruled),[],'the agreed deal must not mark either wrestler as overruled');
+  // Scripted-leash resentment is an independent singles-engine personality
+  // rule, even after a fall agreement. Compare the actual legal-pair baseline,
+  // rather than expecting an agreed fall to erase that separate trait.
+  const probe=r.OfficeMatch.create({...T.M.o,w:json(T.people[a].worker),f:json(T.people[T.sides.f.members[0]].worker),preparation:T.prep?.[a]||T.M.o.preparation});
+  assert.equal(T.people[a].cooperation.resent,probe.resent,'no additional resentment from accepting the fall agreement');
+  console.log('PASS P3C conditional fall agreement, partner confirmation, cancel and once-only consequences');
+ }
+ {
+  const {r,G,B,c,t}=booked(17),[a,b]=c.aMembers;
+  c.finish='lose_clean';Object.assign(G.W(a),{ego:82,mic:80,heat:90,fatigue:10});Object.assign(G.W(b),{ego:85,mic:90,heat:10,fatigue:10});
+  const base={layout:'balanced',game:'story',starter:a,tags:'normal',finisher:a,speaker:b,linkedTalk:true};
+  let m=B.meetingReview(G.S,c.id,base,[]),o=m.pending[0];
+  assert.ok(o.options.every(x=>!x.deal),'no trade that creates a partner mic objection');
+  let answers=[{key:o.key,option:'swap'}];m=B.meetingReview(G.S,c.id,base,answers);
+  assert.equal(m.pending[0].id,b);assert.ok(m.pending[0].options.every(x=>x.id!=='swap'),'no circular fall swap');
+  answers.push({key:m.pending[0].key,option:'open'});m=B.meetingReview(G.S,c.id,base,answers);assert.equal(m.pending.length,0);
+  assert.equal(m.plan.finisher,null);
+  console.log('PASS P3C incompatible partner trade filtered and no circular fall swap');
+ }
