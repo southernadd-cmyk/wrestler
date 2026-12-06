@@ -276,6 +276,36 @@ for(const stip of ['nodq','anywhere','falls']){
  assert.equal(summary.observations.find(x=>x.id==='public-only').stats,null);
  assert.equal(summary.rates.tags,live.final.performance.sides.w.tags);
 }
+// P10B: genuine weekly training uses both Dennis slots, applies bounded
+// partnership development only on completion, and records actual fatigue.
+{
+ const r=boot(43),G=r.OfficeGame,T=r.OfficeTagTeams,s=G.S;
+ assert.equal(G.sign('kit'),null);assert.equal(G.sign('sol'),null);
+ const t=T.create(s,'kit','sol','Practice audit').team;
+ T.rel(t);const before=t.chemistry;
+ assert.equal(G.setSession('kit','rehearse'),null);
+ assert.ok(T.setPractice(s,t.id,'timing').error);
+ assert.equal(G.setSession('kit','none'),null);
+ assert.ok(T.setPractice(s,t.id,'timing').team);
+ assert.equal(t.chemistry,before);
+ assert.equal(G.W('kit').session,'tag:timing');assert.equal(G.W('sol').session,'tag:timing');
+ assert.ok(G.setSession('kit','rehearse'));
+ assert.equal(G.setSession('kit','none'),null);assert.equal(G.W('sol').session,null);
+ assert.ok(T.setPractice(s,t.id,'timing').team);
+ G.endWeek();
+ assert.equal(t.chemistry,before+2);
+ assert.equal(G.W('kit').session,null);assert.equal(G.W('sol').session,null);
+ const receipt=s.trainingReviews.at(-1).teamPractice[0];
+ assert.equal(receipt.status,'completed');assert.equal(receipt.chemistry,2);
+ assert.equal(receipt.fatigue.kit,3);assert.equal(receipt.fatigue.sol,3);
+ assert.equal(t.record.matches,0);
+ assert.ok(!t.tandems?.signature);
+ assert.ok(T.setPractice(s,t.id,'trust').team);
+ G.W('sol').injury=2;const prior=t.trust.sol;
+ G.endWeek();assert.equal(t.trust.sol,prior);
+ assert.equal(s.trainingReviews.at(-1).teamPractice[0].status,'skipped');
+ assert.equal(G.W('kit').session,null);
+}
 let moved=0;
 for(const seed of [43,17,91]){
  const {r,G,B,c,live}=playTag(seed),s=G.S,fin=live.final;
