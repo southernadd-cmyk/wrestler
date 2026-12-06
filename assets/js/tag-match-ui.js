@@ -143,6 +143,13 @@
    }).join('');
    const layout=E.LAYOUTS[E.cleanLayout(form.elements.layout.value)];
    const chosen=E.CALL_WINDOWS.map((x,i)=>({phase:x,beat:E.OBJECTIVE_LABELS[E.cleanLayout(form.elements.layout.value)][i],option:P.calledOptions.find(o=>o.key===form.elements['spot'+i].value)}));
+   for(let i=0;i<3;i++){
+    const recs=dennisSpots(P,E.cleanLayout(form.elements.layout.value),form.elements.starter.value,i);
+    const panel=board.querySelector('[data-tag-dennis="'+i+'"]');
+    if(panel)panel.innerHTML='<b>Dennis recommends</b>'+recs.map(({o,reason})=>'<div><button type="button" class="btn sm" data-tag-spot="'+i+'" data-value="'+esc(o.key)+'" data-dennis-choice aria-pressed="'+(form.elements['spot'+i].value===o.key)+'">'+esc(o.label)+'</button> <small>'+esc(reason)+'</small></div>').join('');
+    const hint=board.querySelector('[data-tag-dennis-hint="'+i+'"]');
+    if(hint)hint.textContent=recs.length?'Dennis: '+recs[0].o.label:'';
+   }
    const named=chosen.filter(x=>x.option).length;
    const running='<ol class="desk-objectives">'+chosen.map(({phase,beat,option})=>'<li><b>'+esc(phase.label)+'</b><span>'+esc(beat)+'</span><small>'+esc(option?.label||'Leave open')+'</small></li>').join('')+'</ol>';
    const timing='<svg class="tag-timing-shape" viewBox="0 0 240 48" role="img" aria-label="Planned timing windows">'+chosen.map(({phase,option},i)=>'<rect x="'+(5+230*phase.from)+'" y="'+(3+i*15)+'" width="'+(230*(phase.to-phase.from))+'" height="10" fill="var(--gold)" opacity="'+(option?1:.35)+'"/>').join('')+'</svg>';
@@ -210,6 +217,26 @@
   show(step,false);
   return ()=>step===4;
  }
+ // Recommendations use the existing phase-filtered repertoire, never
+ // change the draft, and remain intentions rather than guaranteed moves.
+ function dennisSpots(P,layout,starter,slot){
+  const Gph=root.OfficeMatch.GRAPH,options=E.optionsForSlot(P.calledOptions||[],slot),members=P.fixture.aMembers;
+  const preferred=layout==='comeback'&&slot===2?members.find(m=>m!==starter):starter;
+  const rank=o=>{
+   if(!o.actor)return (o.key===P.identity?.signature?.key?10:0)+(o.style===P.identity?.focus?5:0)+(o.effect?.crowd||0)-.5*(o.effect?.cost||0);
+   const n=Gph.A[o.move],cost=Gph.costOf(o.move),w=G.W(o.actor),signature=D.PROFILES?.[o.actor]?.signature?.includes(o.move)||w?.learned?.includes(o.move);
+   const control=['chain','ground','submission','corner','neck'].includes(o.family),fast=['strike','running','lucha','chain'].includes(o.family);
+   return (signature?4:0)+(n.focus||0)+(n.crowd||0)*(slot===2?1.5:.5)-Math.max(0,cost)*.55-(n.risk?5:0)-(o.after>E.CALL_WINDOWS[slot].from?2:0)
+    +(layout==='isolate'&&control?6:0)+(layout==='sprint'&&fast?5:0)+(layout==='comeback'&&slot===2&&fast?5:0)
+    +(o.kind==='reversal'?(layout==='struggle'||layout==='comeback'&&slot===1?5:-6):0);
+  };
+  const pick=group=>group.slice().sort((a,b)=>rank(b)-rank(a)||a.key.localeCompare(b.key))[0];
+  const order=[preferred,...members.filter(m=>m!==preferred)];
+  const recommendations=order.map(id=>pick(options.filter(o=>o.actor===id))).filter(Boolean);
+  const tandem=pick(options.filter(o=>!o.actor));
+  if(tandem)layout==='tandem'?recommendations.unshift(tandem):recommendations.push(tandem);
+  return recommendations.map(o=>({o,reason:!o.actor?(o.key===P.identity?.signature?.key?'Established team trademark.':'Fits the team’s style; needs a controlled legal tag.'):o.kind==='reversal'?'A defensive answer if the opponent offers the right setup.':layout==='isolate'?'Useful for working over the opponent.':layout==='sprint'?'Suited to quick exchanges.':layout==='comeback'&&slot===2&&o.actor===preferred?'A move for the returning partner’s comeback.':'Fits this wrestler’s repertoire and the phase.'}));
+ }
  function renderPlan(id,draft=null,against=[],initialStep=0){
   const P=B.planFor(G.S,id);if(!P){nightPage('<div class="stage screen s-full"><section class="win"><h2>Tag booking unavailable</h2><button class="btn" data-go="tagteams">Back to tag teams</button></section></div>');return;}
   const c=P.fixture,d=draft||P.current||{layout:'balanced',game:P.base.game,leash:P.base.leash,talk:'none',starter:c.aMembers[0],tags:P.identity?.rhythm||'normal',finisher:null};
@@ -231,7 +258,7 @@
   };
   const spotFields='<section class="tag-spots-board runorder" aria-label="Called spots"><div class="rorder-heading"><b>2 Called spots</b><span>Choose the move for each part of the match</span></div><table class="grid spots-table"><thead><tr><th scope="col">Spot</th><th scope="col">Leads</th><th scope="col">Called move</th></tr></thead><tbody>'+E.CALL_WINDOWS.map((phase,i)=>{
    const chosen=selectedSpot(i),groups=[...c.aMembers.map(id=>({label:G.W(id)?.name||id,items:E.optionsForSlot(opts,i).filter(x=>x.actor===id)})),{label:'Double-team moves',items:opts.filter(x=>!x.actor)}];
-   return '<tr class="tag-spot-line"><td><b>'+(i+1)+' '+esc(phase.label)+'</b><small>'+Math.round(phase.from*c.minutes)+'–'+Math.round(phase.to*c.minutes)+' min</small></td><td data-spot-lead="'+i+'">'+esc(lead(chosen))+'</td><td><button type="button" class="spot-select" data-tag-spot-toggle="'+i+'" aria-expanded="false" aria-controls="tag-spot-options-'+i+'">'+esc(moveName(chosen))+' ▾</button><input type="hidden" name="spot'+i+'" value="'+esc(chosen?.key||'')+'"></td></tr><tr class="spot-expanded" id="tag-spot-options-'+i+'" hidden><td colspan="3"><div class="spot-choice-list"><div class="spot-choice-heading"><b>Choose a move</b><span>Base move attributes</span></div><div class="tag-spot-filters" role="group" aria-label="Filter by performer">'+groups.map((g,j)=>'<button type="button" class="btn'+(j===0?' on':'')+'" data-tag-spot-filter="'+i+'" data-group="'+j+'" aria-pressed="'+(j===0)+'">'+esc(g.label)+'</button>').join('')+'</div><div class="tag-spot-tools"><label>Find a move <input type="search" data-tag-spot-search="'+i+'" placeholder="Move, target or counter"></label><label>Type <select data-tag-spot-kind="'+i+'"><option value="all">All moves</option><option value="offence">Offence</option><option value="reversal">Reversals / counters</option><option value="tandem">Double-team</option></select></label><small data-tag-spot-count="'+i+'" role="status"></small></div>'+spotRow(null,i)+'<div class="spot-choice-columns" aria-hidden="true"><span>Move</span><span>Target / tactical detail</span><span>Stamina</span><span>Crowd</span><span>Risk</span></div>'+groups.map((g,j)=>'<div class="tag-spot-group" data-tag-spot-group="'+i+'" data-group="'+j+'"'+(j===0?'':' hidden')+'>'+g.items.map(o=>spotRow(o,i)).join('')+'</div>').join('')+'</div></td></tr>';
+   return '<tr class="tag-spot-line"><td><b>'+(i+1)+' '+esc(phase.label)+'</b><small>'+Math.round(phase.from*c.minutes)+'–'+Math.round(phase.to*c.minutes)+' min</small></td><td data-spot-lead="'+i+'">'+esc(lead(chosen))+'</td><td><button type="button" class="spot-select" data-tag-spot-toggle="'+i+'" aria-expanded="false" aria-controls="tag-spot-options-'+i+'">'+esc(moveName(chosen))+' ▾</button><small data-tag-dennis-hint="'+i+'" class="dim"></small><input type="hidden" name="spot'+i+'" value="'+esc(chosen?.key||'')+'"></td></tr><tr class="spot-expanded" id="tag-spot-options-'+i+'" hidden><td colspan="3"><div class="spot-choice-list"><div class="spot-choice-heading"><b>Choose a move</b><span>Base move attributes</span></div><div class="tag-dennis-advice" data-tag-dennis="'+i+'"></div><div class="tag-spot-filters" role="group" aria-label="Filter by performer">'+groups.map((g,j)=>'<button type="button" class="btn'+(j===0?' on':'')+'" data-tag-spot-filter="'+i+'" data-group="'+j+'" aria-pressed="'+(j===0)+'">'+esc(g.label)+'</button>').join('')+'</div><div class="tag-spot-tools"><label>Find a move <input type="search" data-tag-spot-search="'+i+'" placeholder="Move, target or counter"></label><label>Type <select data-tag-spot-kind="'+i+'"><option value="all">All moves</option><option value="offence">Offence</option><option value="reversal">Reversals / counters</option><option value="tandem">Double-team</option></select></label><small data-tag-spot-count="'+i+'" role="status"></small></div>'+spotRow(null,i)+'<div class="spot-choice-columns" aria-hidden="true"><span>Move</span><span>Target / tactical detail</span><span>Stamina</span><span>Crowd</span><span>Risk</span></div>'+groups.map((g,j)=>'<div class="tag-spot-group" data-tag-spot-group="'+i+'" data-group="'+j+'"'+(j===0?'':' hidden')+'>'+g.items.map(o=>spotRow(o,i)).join('')+'</div>').join('')+'</div></td></tr>';
   }).join('')+'<tr class="finish-fixed"><td>4 The finish</td><td data-tag-finish-lead>'+esc(d.finisher?G.W(d.finisher)?.short||d.finisher:'Either')+'</td><td data-tag-finish-move>Leave open</td></tr></tbody></table><p class="rorder-verdict">Called moves are intentions, not guaranteed landings. Solo moves require the named wrestler to be legal; tandem moves require a legal tag and sufficient stamina.</p></section>';
 
 
