@@ -42,7 +42,7 @@ const reasons=(TT,G,t)=>TT.get(G.S,t.id).reasons.map(x=>x.text);
  console.log('PASS singles injury: the partner is left waiting');
 }
 
-// Every week: a broken promise, an unmet singles ambition, a feud between them, and their
+// Every week: a broken promise, an unmet championship ambition, a feud between them, and their
 // relationship changing off camera. Tag-match and after-bell bond changes are not counted twice.
 {
  const {r,G,TT,t,snap}=setup(46);
@@ -58,11 +58,11 @@ const reasons=(TT,G,t)=>TT.get(G.S,t.id).reasons.map(x=>x.text);
  assert.ok(!reasons(TT,G,t).some(x=>/already counted/.test(x)),'team bond changes are not counted twice');
  const leak=TT.get(G.S,t.id).reasons.find(x=>/Off camera: Sol said/.test(x.text));
  assert.deepEqual(json(leak.moved.trust),{kit:-4,sol:-4},'a third of the drop, both ways');
- // An ambition for singles gold, unmet.
+ // An unmet championship ambition.
  const A=r.OfficeAmbitions.state(G.S);A.w.kit={...A.w.kit,kind:'title',sat:20};
  before=snap();G.endWeek();after=snap();
  assert.ok(after.commitment.kit<=before.commitment.kit-1,'an unmet title ambition wears commitment down');
- assert.ok(reasons(TT,G,t).some(x=>/wants a singles title shot/.test(x)));
+ assert.ok(reasons(TT,G,t).some(x=>/wants a championship opportunity/.test(x)));
  // A feud between the partners.
  G.S.feuds['kit:sol']={wid:'kit',rid:'sol',heat:40,matches:1,closed:false,since:G.abs()};
  before=snap();G.endWeek();after=snap();
@@ -71,7 +71,7 @@ const reasons=(TT,G,t)=>TT.get(G.S,t.id).reasons.map(x=>x.text);
  const keep=snap();G.save();G.load();r.OfficeTagFeedback.weekly(G.S);
  assert.equal(TT.get(G.S,t.id).reasons.filter(x=>/You broke a promise/.test(x.text)).length,1,'a reload counts nothing twice');
  assert.deepEqual(check(r,G.S,'tag feedback'),[]);
- console.log('PASS weekly: broken promise, off-camera falling out (a third, both ways), unmet singles ambition and a feud between partners; team scenes not counted twice; reload-safe');
+ console.log('PASS weekly: broken promise, off-camera falling out (a third, both ways), unmet championship ambition and a feud between partners; team scenes not counted twice; reload-safe');
 }
 
 // A whole career: singles life keeps feeding the partnership without breaking anything.

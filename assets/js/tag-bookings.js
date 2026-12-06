@@ -247,7 +247,7 @@
     else if(ambition==='stage'&&(o.pid==='union'||(o.pid==='crown'&&['feature','main'].includes(o.slot))))add('ambition','good','Wants a bigger stage; this is a television opportunity.');
     else if(ambition==='respect'&&['feature','main'].includes(o.slot))add('ambition','','Wants respect for the work; this slot gives them a chance to deliver a strong match.');
     else if(ambition==='body')add('ambition',o.minutes>15?'bad':'good',o.minutes>15?'Wants a lighter schedule; a long match may not help.':'Wants a lighter schedule; the shorter match may suit.');
-    else if(ambition==='rivalry'||ambition==='mentor')add('ambition','','Has an individual '+(ambition==='rivalry'?'rivalry':'mentoring')+' ambition; a tag offer does not guarantee individual progress.');
+    else if(ambition==='rivalry'||ambition==='mentor'){const e=s.ambitions.w[id],opponents=o.bMembers||[],rival=opponents.find(x=>x===e.target||(!e.target&&(e.met?.[x]||0)>0)),pupil=opponents.find(x=>['Rookie','Prospect'].includes(C.worker(s,x)?.careerStage||C.worker(s,x)?.tier));if(ambition==='rivalry'&&rival)add('ambition','good','Facing '+(C.worker(s,rival)?.name||rival)+' advances the rivalry ambition by one encounter.');else if(ambition==='mentor'&&pupil)add('ambition','good','Facing '+(C.worker(s,pupil)?.name||pupil)+' can advance mentoring if the match earns three stars.');else add('ambition','','This booking does not currently meet their '+ambition+' ambition.');}
    }
    return {id,name:w.name,style:w.style,notes,...(own?{feeBasis:G.purse(feeTerms,w),localPremium:Math.min(25,(s.territory?.cards?.[o.pid]?.[id]?.matches||0)*5)}:{})};
   });
