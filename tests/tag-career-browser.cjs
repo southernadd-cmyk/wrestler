@@ -99,7 +99,7 @@ async function signLayout(page,layout=null){
  for(let i=0;i<12;i++){
   const answers=page.locator('[data-tag-meeting-answer]');
   if(!await answers.count())break;
-  const preferred=answers.filter({hasText:/Leave the fall performer open|Give .* microphone|Let .* start|Keep the team together/});
+  const preferred=answers.filter({hasText:/Leave the fall performer open|Give .* microphone|Let .* start|Keep the team together|Keep my original instruction/});
   await (await preferred.count()?preferred.first():answers.first()).click();
  }
  const signed=page.locator('[data-tag-meeting-sign]');if(await signed.isVisible())await signed.click();
@@ -452,10 +452,12 @@ async function run(){
   // without injecting match events or bypassing the normal signing flow.
   const meetingCast=await page.evaluate(id=>{
    const G=window.OfficeGame,c=G.S.tagBookings.fixtures.find(c=>c.id===id),[a,b]=c.aMembers;
-   G.W(a).ego=80;G.W(a).mic=90;G.W(b).ego=30;G.W(b).mic=30;G.save();return {a,b};
+   G.W(a).ego=80;G.W(a).mic=90;G.W(b).ego=30;G.W(b).mic=30;G.W(b).fatigue=48;G.save();return {a,b};
   },c.id);
   await page.locator('.tag-planning-desk .desk-rail button').nth(3).click();
   await page.locator('input[name="speaker"][value="'+meetingCast.b+'"]').check();
+  await page.locator('.tag-planning-desk .desk-rail button').nth(1).click();
+  await page.locator('input[name="tags"][value="long"]').check();
   await page.locator('.tag-planning-desk .desk-rail button').first().click();
   await page.locator('input[name="layout"][value="comeback"]').check();
   for(let i=0;i<4;i++)await page.locator('.tag-plan-actions button').filter({hasText:/^(Next:|Review the match)/}).click();
@@ -464,6 +466,12 @@ async function run(){
   await page.setViewportSize({width:390,height:844});
   await reachable(page.locator('[data-tag-meeting-answer="accept"]'),{width:390,height:844},'negotiated microphone choice');
   await page.locator('[data-tag-meeting-answer="accept"]').click();
+  await page.locator('[data-tag-meeting-answer="accept"]').filter({hasText:'Use normal tag rhythm'}).waitFor();
+  await page.locator('[data-tag-meeting-answer="accept"]').filter({hasText:'Use normal tag rhythm'}).click();
+  for(let i=0;i<6;i++){
+   const decline=page.locator('[data-tag-meeting-answer="decline"]');if(!await decline.count())break;
+   await decline.click();
+  }
   await page.locator('[data-tag-meeting-sign]').waitFor();
   assert.equal(await page.evaluate(id=>!!window.OfficeGame.S.tagBookings.fixtures.find(c=>c.id===id).plan,c.id),false,'no plan signed during negotiation');
   await page.reload({waitUntil:'domcontentloaded'});
@@ -473,6 +481,8 @@ async function run(){
   await page.locator('[data-tag-meeting-sign]').click();
   await page.locator('[data-segment-tag]').first().waitFor();
   assert.equal(await page.evaluate(id=>window.OfficeGame.S.tagBookings.fixtures.find(c=>c.id===id).plan.speaker,c.id),meetingCast.a);
+  assert.equal(await page.evaluate(id=>window.OfficeGame.S.tagBookings.fixtures.find(c=>c.id===id).plan.tags,c.id),'normal','accepted tactical rhythm persisted');
+  console.log('PASS P3B optional tactical bargaining, accepted condition-based rhythm and reload');
   await page.setViewportSize({width:1440,height:900});
   console.log('PASS P3A named counterproposal, mobile access, unsigned discussion reload and negotiated signing');
   assert.equal(await page.evaluate(id=>window.OfficeGame.S.tagBookings.fixtures.find(c=>c.id===id).plan.finishRoute,c.id),'finisher','actual finishing method signed');
