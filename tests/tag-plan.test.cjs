@@ -656,6 +656,7 @@ function run(r,T){let n=0;while(!T.done&&n++<2500){r.OfficeTagMatch.next(T);if(T
      v.tags+=T.events.filter(e=>e.id==='tag_contact'&&e.side==='w').length;
      v.injuries+=Object.values(T.final.condition).filter(w=>w.injury).length;v.stars+=T.final.stars;
      for(const [why,count] of Object.entries(q.interruptions))v.interruptions[why]=(v.interruptions[why]||0)+count;
+     if(id==='tuned')console.log('P4EB case '+JSON.stringify({scope,seed,actions:plan.actions,entry:plan.start,actor:plan.actor,opponent:plan.opponent,best:q.best,status:q.status,diagnostics:T.sequences[0].diagnostics||null}));
      if(q.status==='delivered'){
       const tape=q.delivered.receipts.map(seq=>T.events.find(e=>e.seq===seq));
       assert.equal(tape.length,q.total);assert.ok(tape.every(Boolean));
