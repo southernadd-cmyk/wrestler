@@ -80,6 +80,37 @@ function playTag(seed){
  const ledger=s.negotiationLedger.find(x=>x.cid===c.id);
  assert.equal(ledger.mode,'negotiated');assert.equal(ledger.agreed.fee,agreedFee);
 }
+// P9C: all programme dates are validated before any reservations are written.
+{
+ const r=boot(43),G=r.OfficeGame,B=r.OfficeTagBookings,s=G.S;
+ assert.equal(G.sign('kit'),null);assert.equal(G.sign('sol'),null);
+ const t=r.OfficeTagTeams.create(s,'kit','sol','Programme audit').team,o=firstOffer(r,s,t.id);
+ assert.ok(o);t.record.matches=3;
+ s.feuds[t.id+':'+o.b]={format:'tag',wid:t.id,rid:o.b,heat:75,matches:2,closed:false};
+ const prog=B.makeProgramme(s,t.id,o.pid,o.b,'grudge',G.rand);
+ assert.ok(prog,'eligible feud yields a programme');
+ s.offers.push(prog);
+ assert.equal(prog.tagProgramme.beats.length,3);
+ assert.ok(prog.tagProgramme.beats.at(-1).blowoff);
+ assert.equal(new Set(prog.tagProgramme.beats.map(x=>x.week)).size,3);
+ const total=B.teamFee(s,prog),last=prog.tagProgramme.beats.at(-1);
+ const clash={id:'programme-test-clash',wid:o.aMembers[0],rid:o.bMembers[0],eventAbs:last.week};
+ s.futureBookings.push(clash);
+ assert.equal(B.candidates(s,prog).length,0);
+ assert.ok(B.book(s,prog.id).error);
+ assert.equal(s.tagBookings.fixtures.filter(c=>c.tagProgramme).length,0);
+ s.futureBookings=s.futureBookings.filter(c=>c.id!==clash.id);
+ assert.equal(B.candidates(s,prog).length,2);
+ assert.ok(G.meeting(prog.id,t.id).error,'fixed terms cannot be negotiated by chapter');
+ const result=B.book(s,prog.id);
+ assert.equal(result.bookings.length,3);
+ assert.equal(result.bookings.reduce((sum,c)=>sum+c.purse,0),total);
+ for(const c of result.bookings)assert.deepEqual(json(B.reserved(s,c.week)).sort(),json(c.participants).sort());
+ assert.ok(!s.offers.some(o=>o.id===prog.id));
+ assert.ok(!B.cancel(s,result.bookings[1].id).error);
+ assert.ok(result.bookings.every(c=>c.status==='cancelled'));
+ for(const c of result.bookings)assert.ok(!B.reserved(s,c.week).some(id=>c.participants.includes(id)));
+}
 let moved=0;
 for(const seed of [43,17,91]){
  const {r,G,B,c,live}=playTag(seed),s=G.S,fin=live.final;
