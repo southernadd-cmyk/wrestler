@@ -2755,6 +2755,12 @@ const Graph=(function makeGraph(){
     const q=A[id];
     if(!q.reverse&&!q.blockOf&&!q.counterOf&&(['strike','running','power','suplex','ground','neck','chain','lucha','corner'].includes(q.family)||['clothesline','body_shot','stiff_forearm','snap_suplex','mat_takedown','dramatic_rally'].includes(id))&&(q.down==='d'||q.focus>0||q.crowd>0))n*=2.1;
     else if(['catch_breath','crowd_pose','taunt','circle'].includes(id))n*=.55;
+    // Prefer direct, legal offence during a signed classic hot-tag rally.
+    // A real counter or an exhausted wrestler still ends it immediately.
+    if(M.tagComeback.showcase&&!q.reverse&&!q.blockOf&&!q.counterOf&&
+       ['strike','running','power','suplex','ground','neck','lucha','corner','chain'].includes(q.family)&&
+       (q.down==='d'||q.focus>0||q.crowd>0))n*=1.5;
+
    }
    if(tagCall?.reverse&&p.control==='f'&&id===M.tagCalledSpot)n*=3;
    if(A[id].reverse){
