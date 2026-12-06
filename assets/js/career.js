@@ -931,6 +931,7 @@ function sessionOptions(w){
   const lv=micLevel(w,k);
   out.push({value:'mic:'+k,label:'Mic work: '+name.toLowerCase(),hint:lv>=2?'Fully practised. Keeps it sharp.':lv?'Practised once over. More work makes it suit '+w.short+' even better.':'Makes this kind of opening suit '+w.short+' better.',disabled:!!w.injury});
  }
+ if(typeof w.session==='string'&&w.session.startsWith('tag:'))out.push({value:w.session,label:root.OfficeTagTeams?.DRILLS?.[w.session.slice(4)]?.name||'Paired team practice',hint:'Both Dennis slots reserved. Manage the paired session under Team practice.'});
  const tip=sessionTip(w);if(tip){const o=out.find(x=>x.value===tip.value);if(o){o.suggested=true;o.why=tip.why;}}
  return out;
 }
@@ -1010,7 +1011,8 @@ function trainingReview(){return S.trainingReviews?.at(-1)||null;}
 
 function setSession(id,value){
  const w=W(id);if(!w)return 'Unknown wrestler.';
- if(!value||value==='none'){w.session=null;save();return null;}
+ if(!value||value==='none'){root.OfficeTagTeams?.cancelPracticeFor(S,id);w.session=null;save();return null;}
+ if(typeof w.session==='string'&&w.session.startsWith('tag:'))return value===w.session?null:'Cancel the paired team drill before changing this individual session.';
  const o=sessionOptions(w).find(x=>x.value===value);if(!o)return 'That session isn’t available.';
  if(o.disabled)return w.injury?'Injured wrestlers can only do mic work.':'Away at camp.';
  if(!w.session&&sessionsTaken(w.id)>=SESSION_CAP)return 'Dennis only has time for '+SESSION_CAP+' sessions a week. Free one up first.';
@@ -1694,6 +1696,7 @@ function snapshot(w){
 function endWeek(){
  root.OfficeTagBookings?.reconcile(S);
  if(root.OfficeTagBookings?.pending(S).length)throw Error('Complete or cancel the signed tag matches before advancing the week.');
+ const teamPractice=root.OfficeTagTeams?.practicePlans(S)||[];
  const trainingBefore=S.business.training;
  const lines=[];const pay=wages(),oh=overhead(),cw=coachWage();
  const mentorPlans=new Map(S.roster.map(w=>[w.id,root.OfficeBackstagePolitics?.mentorTraining(S,w,D.TRAINING[w.training]?.stat)||null]));
@@ -1731,6 +1734,7 @@ function endWeek(){
   review.entries.push({id:w.id,name:w.name,focus,intensity:intensityName,session,cost:weeklyCost,worked,delta,
    injuryBefore:before.injury,injuryAfter:w.injury||0,notes:lines.slice(lineStart)});
  }
+ root.OfficeTagTeams?.settlePractice(S,teamPractice,review,lines);
  resolvePromises();
  for(const fd of Object.values(S.feuds)){if(!fd.closed&&fd.last!==abs())fd.heat=clamp(fd.heat-7)}
  for(const p of S.promoters){if(p.blacklist>0)p.blacklist--;p.trust=clamp(p.trust+(p.trust<45?1:p.trust>65?-1:0))}

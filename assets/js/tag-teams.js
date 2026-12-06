@@ -38,9 +38,59 @@
   return v;
  }
  function note(s,t,kind,text){t.history.push({at:at(s),kind,text});}
+ // Team drills use BOTH existing Dennis session slots, not a second
+ // training economy. No practice can be completed by one partner alone.
+ const DRILLS={timing:{name:'Tag timing and handovers',hint:'Chemistry +2 (up to 70); fatigue +3 each.',chemistry:2,trust:0,fatigue:3},trust:{name:'Communication and safe saves',hint:'Trust +2 each (up to 75); fatigue +1 each.',chemistry:0,trust:2,fatigue:1}};
+ const drillSession=w=>typeof w?.session==='string'&&w.session.startsWith('tag:');
+ function practiceStatus(s,t){
+  const members=t.members.map(id=>s.roster.find(w=>w.id===id));
+  const chosen=members.every(w=>drillSession(w)&&w.session===members[0].session)?members[0].session.slice(4):null;
+  const reasons=[];
+  if(t.owner!=='player'||t.status!=='active'||members.some(w=>!w))reasons.push('Both partners must be active in your stable.');
+  for(const w of members.filter(Boolean)){
+   if(w.injury)reasons.push(w.name+' is injured.');
+   if(w.program?.type==='camp')reasons.push(w.name+' is away at camp.');
+   if(w.fatigue>=60)reasons.push(w.name+' needs recovery.');
+   if(w.session&&!drillSession(w))reasons.push(w.name+' already has a Dennis session.');
+  }
+  if(s.roster.some(w=>!t.members.includes(w.id)&&w.session))reasons.push('Both Dennis session slots must be free.');
+  if(s.tagBookings?.active&&s.tagBookings.fixtures.some(c=>c.id===s.tagBookings.active.cid&&c.a===t.id))reasons.push('Finish the current match first.');
+  return {chosen:DRILLS[chosen]?chosen:null,reasons,members:members.filter(Boolean).map(w=>({id:w.id,name:w.name,fatigue:w.fatigue,session:w.session||null})),last:t.practiceLog?.at(-1)||null};
+ }
+ function clearPractice(s,t){for(const w of s.roster.filter(w=>t.members.includes(w.id)&&drillSession(w)))w.session=null;}
+ function cancelPracticeFor(s,id){const t=s.tagTeams?.teams.find(t=>current(t)&&t.members.includes(id));if(t)clearPractice(s,t);}
+ function setPractice(s,id,key){
+  const t=s.tagTeams?.teams.find(t=>t.id===id&&t.owner==='player'&&current(t));if(!t)return {error:'Team not available.'};
+  if(key==='none'){clearPractice(s,t);return {team:t};}
+  if(!DRILLS[key])return {error:'Unknown team drill.'};
+  const p=practiceStatus(s,t);if(p.reasons.length)return {error:p.reasons.join(' ')};
+  for(const w of s.roster.filter(w=>t.members.includes(w.id)))w.session='tag:'+key;
+  return {team:t};
+ }
+ function practicePlans(s){return (s.tagTeams?.teams||[]).filter(t=>t.owner==='player'&&current(t)).flatMap(t=>{const p=practiceStatus(s,t);return p.chosen?[{id:t.id,key:p.chosen,reasons:p.reasons}]:[];});}
+ function settlePractice(s,plans,review,lines){
+  for(const p of plans){
+   const t=s.tagTeams?.teams.find(t=>t.id===p.id),d=DRILLS[p.key];if(!t||!d)continue;
+   if(t.practiceLog?.some(q=>q.week===review.a))continue;
+   const status=practiceStatus(s,t),reasons=[...new Set([...p.reasons,...status.reasons])];
+   if(status.chosen!==p.key)reasons.push('The paired session is no longer assigned.');
+   const receipt={week:review.a,team:t.name,key:p.key,name:d.name,status:reasons.length?'skipped':'completed',reason:reasons.join(' '),chemistry:0,trust:{},fatigue:{}};
+   if(!reasons.length){
+    rel(t);const trust=Object.fromEntries(t.members.map(id=>[id,Math.max(0,Math.min(d.trust,75-t.trust[id]))]));
+    const moved=relate(s,t,{chemistry:Math.max(0,Math.min(d.chemistry,70-t.chemistry)),trust},d.name+' with Dennis.','practice:'+review.a)||{};
+    receipt.chemistry=moved.chemistry||0;receipt.trust=moved.trust||{};
+    for(const w of s.roster.filter(w=>t.members.includes(w.id))){
+     const old=w.fatigue;w.fatigue=clamp(old+d.fatigue);receipt.fatigue[w.id]=w.fatigue-old;
+     const entry=review.entries.find(e=>e.id===w.id);if(entry){entry.delta.fatigue=(entry.delta.fatigue||0)+receipt.fatigue[w.id];entry.notes.push(d.name+' completed with partner.');}
+    }
+   }
+   clearPractice(s,t);t.practiceLog=[...(t.practiceLog||[]),receipt].slice(-12);(review.teamPractice??=[]).push(receipt);
+   lines.push(t.name+': '+d.name+' '+receipt.status+(receipt.reason?' — '+receipt.reason:'.'));
+  }
+ }
  function archive(s,t,reason){
   if(!current(t))return;
-  t.status='split';t.endedAt=at(s);t.reason=reason;
+  clearPractice(s,t);t.status='split';t.endedAt=at(s);t.reason=reason;
   const spell=t.spells.at(-1);if(spell)spell.endedAt=at(s);
   note(s,t,'split',reason);
  }
@@ -166,7 +216,7 @@
  function pause(s,id,owner='player'){
   const t=owned(s,id,owner);if(!t)return {error:'This team is no longer available.'};
   const error=root.OfficeTagBookings?.mutationError(s,id);if(error)return {error};
-  if(t.status!=='paused'){t.status='paused';note(s,t,'paused','The partnership was put on hold. Both members remain registered.');}
+  if(t.status!=='paused'){clearPractice(s,t);t.status='paused';note(s,t,'paused','The partnership was put on hold. Both members remain registered.');}
   return {team:t};
  }
  function resume(s,id,owner='player'){
@@ -179,5 +229,5 @@
   const error=root.OfficeTagBookings?.mutationError(s,id);if(error)return {error};
   archive(s,t,'The manager ended the partnership.');return {team:t};
  }
- root.OfficeTagTeams={version:1,state,reconcile,teamOf,list,get,create,rename,pause,resume,split,stableOf,rel,relate,portrait,learnTandems};
+ root.OfficeTagTeams={version:1,state,reconcile,teamOf,list,get,create,rename,pause,resume,split,stableOf,rel,relate,portrait,learnTandems,DRILLS,practiceStatus,setPractice,cancelPracticeFor,practicePlans,settlePractice};
 })(typeof window!=='undefined'?window:globalThis);

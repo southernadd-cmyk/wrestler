@@ -51,7 +51,7 @@ console.log('PASS training intelligence: advice, precise forecast, real weekly c
 /* Independently computed expectations: ceiling is a soft slowdown, not a hard cap. */
 function trainingCase({skill=70,ceiling=90,fatigue=10,bank=.5,intensity='standard',camp=false,coach=null,tier='Established',expectedGrowth,expectedRisk,seed=1932}){
  G.fresh();G.S.cash=100000;assert.equal(G.sign('mara'),null);
- const w=G.W('mara');Object.assign(w,{ring:skill,ceiling,fatigue,progress:{ring:bank},intensity,training:'ring',session:null,injury:0,tier,program:null});
+ const w=G.W('mara');Object.assign(w,{ring:skill,ceiling,fatigue,progress:{ring:bank},intensity,training:'ring',session:null,injury:0,tier,careerStage:tier,program:null});
  G.S.coach=coach;
  if(camp)w.program={type:'camp',left:3,total:3,focus:'ring',gains:0};
  G.S.seed=seed;

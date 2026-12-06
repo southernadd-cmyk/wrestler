@@ -77,6 +77,16 @@
   const recent=q.observations.length?'<details'+(compact?'':' open')+'><summary>Recent matches ('+q.sample+')</summary><ul class="notes">'+q.observations.map(o=>'<li>'+esc(period(o.week))+' · '+esc(o.result)+' v <button class="record-link" data-go="tagteams" data-id="'+esc(o.opponentId)+'">'+esc(o.opponent)+'</button> · '+esc(o.finish||'Unknown finish')+' · '+value(o.stars)+' stars'+(o.pair?'<small>Legal at bell: '+esc(name(o.pair.own))+' v '+esc(name(o.pair.opponent))+'</small>':'')+(o.contacts.length?'<small>Witnessed tags: '+esc(o.contacts.map(e=>name(e.from)+' → '+name(e.to)).join('; '))+'</small>':'')+(o.signature.length?'<small>Witnessed trademark: '+esc(o.signature.join(', '))+'</small>':'')+'<small>'+ (o.detail?'Detailed match evidence':'Public result only')+'</small></li>').join('')+'</ul></details>':'<p class="dim">No recent results available.</p>';
   return '<section class="tt-scout" data-tag-scout="'+esc(id)+'" aria-label="Tag scouting dossier"><h3 class="section-h">'+(v?'Opposition comparison':'Scouting dossier')+'</h3><p class="dim">Last eight available completed matches; tactical averages use detailed bouts only. AI circuit summaries do not establish individual moves or chemistry.</p>'+tables+findings+falls+(q.signatures.length?'<p><b>Witnessed trademarks:</b> '+esc(q.signatures.join(', '))+'</p>':'')+recent+'</section>';
  }
+ function practicePanel(s,only=null){
+  const teams=T.list(s).filter(t=>!only||t.id===only);
+  if(!teams.length)return '<p class="dim">Form a team before arranging paired training.</p>';
+  return '<section aria-label="Team practice"><h3 class="section-h">Team practice with Dennis</h3><p class="dim">One paired drill uses both weekly Dennis slots, alongside individual training. Benefits apply after completing the week, not immediately. No extra fee. Practice never counts as a witnessed match or establishes a trademark.</p>'+teams.map(t=>{
+   const p=T.practiceStatus(s,t),last=p.last;
+   return '<article class="well" data-team-practice="'+esc(t.id)+'">'+(only?'':'<h4>'+esc(t.name)+'</h4>')+'<p>'+p.members.map(w=>esc(w.name)+' · fatigue '+esc(w.fatigue)).join(' &amp; ')+'</p><p>'+esc(p.chosen?'Scheduled: '+T.DRILLS[p.chosen].name:'No paired drill scheduled')+'</p>'+(p.reasons.length?'<p class="bad">'+esc(p.reasons.join(' '))+'</p>':'')+
+   Object.entries(T.DRILLS).map(([key,d])=>'<div class="row"><div><b>'+esc(d.name)+'</b><small class="dim"> '+esc(d.hint)+'</small></div><button class="btn sm" data-team-drill="'+key+'" data-team="'+esc(t.id)+'" '+(p.reasons.length||p.chosen===key?'disabled':'')+'>'+ (p.chosen===key?'Scheduled':'Schedule')+'</button></div>').join('')+(p.chosen?'<button class="btn sm" data-team-drill="none" data-team="'+esc(t.id)+'">Cancel paired session</button>':'')+
+   (last?'<p class="dim">Last practice · '+period(last.week)+' · '+esc(last.name)+' · '+esc(last.status)+(last.reason?' — '+esc(last.reason):' · Chemistry +'+last.chemistry+' · Trust '+Object.values(last.trust||{}).map(n=>'+'+n).join(' / '))+'</p>':'')+'<p data-practice-message role="status"></p></article>';
+  }).join('')+'</section>';
+ }
  // Compact master/detail desk. Only the inspected team gets full management controls.
  function desk(s,face=()=> '',id=null){
   const teams=T.list(s),past=T.list(s,'player',true).filter(t=>t.status==='split'),rival=(s.tagTeams?.teams||[]).find(t=>t.id===id&&t.owner!=='player'),selected=rival||teams.find(t=>t.id===id)||teams[0]||null;
@@ -116,7 +126,7 @@
     '<div class="tt-partners well">'+members.map(w=>'<div>'+face('wrestler',w.id,w.name,'portrait')+'<span><button class="row-pick" data-openw="'+esc(w.id)+'"><b>'+esc(w.name)+'</b></button><small>'+esc(w.style||'')+(w.injury?' · Injured':'')+'</small></span></div>').join('')+'</div>'+
     '<dl class="kv"><dt>Formed</dt><dd>'+period(t.formedAt)+'</dd><dt>Record</dt><dd>'+esc(rec(t))+' · '+t.record.matches+' matches</dd>'+(identity?'<dt>Team identity</dt><dd>'+esc(identity.name)+'</dd><dt>Preferred rhythm</dt><dd>'+esc(({quick:'Quick tags',normal:'Normal',long:'Long stints'})[identity.rhythm]||identity.rhythm)+'</dd><dt>Trademark</dt><dd>'+esc(identity.signature?identity.signature.move.replace(/^a /,'')+' ('+identity.signature.bouts+' bouts)':'Not established')+'</dd>':'')+'</dl>'+
     (belts?'<h3 class="section-h">Championships</h3><div class="belt-list">'+belts+'</div>':'')+
-    '<h3 class="section-h">Partnership</h3>'+partnership(s,t,members)+
+    '<h3 class="section-h">Partnership</h3>'+partnership(s,t,members)+practicePanel(s,t.id)+
     scoutPanel(s,t.id)+(root.OfficeTagMatchUI?.bookingPanel(s,t.id)||'')+
     '<h3 class="section-h">Manage partnership</h3><form data-tt-form="rename" data-team="'+esc(t.id)+'" class="tt-rename"><label>Team name<input name="teamName" value="'+esc(t.name)+'" maxlength="42" required></label><button class="btn" type="submit">Rename</button></form>'+
     '<div class="tt-actions"><button type="button" class="btn" data-tt-action="'+(t.status==='paused'?'resume':'pause')+'" data-team="'+esc(t.id)+'">'+(t.status==='paused'?'Resume partnership':'Put on hold')+'</button><button type="button" class="btn red" data-tt-action="split" data-team="'+esc(t.id)+'">Split team</button></div>'+
@@ -150,8 +160,9 @@
    (belts.length?'<p>Tag championship history: '+belts.map(h=>esc(root.OfficeTagCircuit?.belt(h.pid)?.name||h.pid)+' ('+period(h.week)+')').join(', ')+'</p>':'')+
    (past.length?'<p class="dim">Past partnerships: '+past.map(t=>esc(t.name)+' with '+record(partner(t))+' ('+t.record.wins+' W / '+(t.record.losses||0)+' L'+(t.reason?'; '+esc(t.reason.replace(/\.$/,'')):'')+')').join(' · ')+'</p>':'');
  }
- root.OfficeTagTeamsUI={view,desk,profile,formationComparison,scoutPanel};
+ root.OfficeTagTeamsUI={view,desk,profile,formationComparison,scoutPanel,practicePanel};
  if(typeof document==='undefined')return;
+ document.addEventListener('click',e=>{const b=e.target.closest('button[data-team-drill]');if(!b||b.disabled)return;const s=root.OfficeGame.S;if(!s)return;const result=T.setPractice(s,b.dataset.team,b.dataset.teamDrill),host=b.closest('[data-team-practice]');if(result.error){host.querySelector('[data-practice-message]').textContent=result.error;return;}const saved=root.OfficeGame.save();root.OfficeUI?.refreshTraining?.();if(host.isConnected){const section=host.closest('section');const temp=document.createElement('div');temp.innerHTML=practicePanel(s,section.querySelectorAll('[data-team-practice]').length===1?b.dataset.team:null);section.replaceWith(temp.firstElementChild);}const out=document.querySelector('[data-team-practice="'+b.dataset.team+'"] [data-practice-message]');if(out)out.textContent=saved?'Training updated.':'Save failed — export the career.';});
  document.addEventListener('click',e=>{
   const b=e.target.closest('button[data-tt-pick],button[data-tt-clear]');if(!b||b.disabled)return;
   const form=b.closest('form[data-tt-form="create"]'),s=root.OfficeGame.S;if(!form||!s)return;
