@@ -1175,7 +1175,12 @@
  function dqCastRoute(T){
   // Short bouts already have a compact closing policy; extra early
   // rotations can consume the very runway they were meant to protect.
-  return T.M.len>600&&['win_dq','lose_dq'].includes(T.M.o.finish)&&!!T.M.o.tagPlan?.finishRoute;
+  return (T.M.len>600||chairWinCast(T))&&['win_dq','lose_dq'].includes(T.M.o.finish)&&!!T.M.o.tagPlan?.finishRoute;
+ }
+ // A named chair-DQ win needs the victim and perpetrator together. Give
+ // this route more runway even in a short bout; other DQ routes keep P5I.
+ function chairWinCast(T){
+  return T.M.o.finish==='win_dq'&&T.M.o.tagPlan?.finishRoute==='dq_chair_f'&&!!T.finisher&&!!T.finishOpponent;
  }
  function lateCastRisk(T){
   const M=T.M;
@@ -1192,7 +1197,7 @@
   if(!T.finisher||!T.finishOpponent||M.stage!=='live')return null;
   const rescue=route==='reversal_finisher'&&(winningReversalRisk(T)||T.finishRescue===true);
   if(!rescue&&!protectedCastRoute(T)&&!dqCastRoute(T)&&!T.lateCastRescue&&!['finisher_reversed','submission_defeat','injury_gives'].includes(route))return null;
-  const start=M.len-Math.min(rescue?300:240,M.len*.32);
+  const start=M.len-(chairWinCast(T)?Math.min(300,M.len*.40):Math.min(rescue?300:240,M.len*.32));
   if(M.t<start||M.t>=M.len-35)return null;
   return {w:T.finisher,f:T.finishOpponent};
  }
@@ -1217,7 +1222,7 @@
    if(cast&&p.worker.id!==cast[side]&&q.worker.id===cast[side]&&!q.injury&&q.stamina>=30&&M.t-p.enteredAt>=20){
     if(requestTag(T,side,'finish'))T.requests[side].finishPrep=true;continue;
    }
-   if(cast&&p.worker.id===cast[side]&&!p.injury&&p.stamina>=38&&!isolationView(T)[side].active&&(M.t-p.enteredAt<r.max+105||(protectedCastRoute(T)||dqCastRoute(T)||T.lateCastRescue)&&M.t>=M.len-180))continue;
+   if(cast&&p.worker.id===cast[side]&&!p.injury&&p.stamina>=38&&!isolationView(T)[side].active&&(M.t-p.enteredAt<r.max+105||(protectedCastRoute(T)||dqCastRoute(T)||T.lateCastRescue)&&M.t>=M.len-(chairWinCast(T)?220:180)))continue;
    // Near the end, work to have the agreed finisher legal, and keep them in.
    const finisher=side==='w'?T.finisher:T.finishOpponent||T.finisherF;
    if(closing&&finisher){
