@@ -360,6 +360,33 @@
   return [...solo,...tandemOptions(members)];
  }
  function optionsForSlot(options,slot){return options.filter(x=>(x.after||0)<CALL_WINDOWS[slot].to);}
+ // Advice is not a receipt: a move may help create an opening without
+ // fulfilling the tactical objective itself. Keep the manual catalogue open.
+ function objectiveMoveFit(spec,option,members=[],rivals=[]){
+  if(!spec||!option)return {fits:false,reason:'No named move'};
+  const [layout,id]=spec.id.split(':'),phase=spec.phase,n=Graph.A[option.move],parent=Graph.A[option.parent],team=!option.actor;
+  const actor=members.find(w=>w.id===option.actor),target=rivals.find(w=>w.id===spec.target);
+  if(target&&!team&&actor&&(!staticLegal(n,actor,target)||parent&&!staticLegal(parent,target,actor)))return {fits:false,reason:'Not physically suitable against the named opponent'};
+  if(team&&members.length===2&&rivals.length){
+   const pair=members.map(worker=>({worker,stamina:100})),opponents=target?[target]:rivals;
+   if(!opponents.some(worker=>tandemLegal(null,'w',option,pair[0],pair[1],{worker})||tandemLegal(null,'w',option,pair[1],pair[0],{worker})))return {fits:false,reason:'Combination is not physically suitable for this pairing'};
+  }
+  const yes=reason=>({fits:true,reason}),no=reason=>({fits:false,reason});
+  const mode=spec.mode||({balanced:['tag_w','trade','trade'],comeback:['starter_attack','sell','escape_w'],isolate:['pressure_w','pressure_rotate','pressure_rotate'],sprint:['tag_w','tag_w','tag_w'],tandem:['tag_w','combine','combine'],struggle:['sell','escape_w','attack_w']}[layout]||[])[phase];
+  const reverse=option.kind==='reversal',cost=team?option.effect.cost:Graph.costOf(option.move);
+  const landed=!team&&!reverse&&!n?.blockOf&&!n?.counterOf&&(n?.down==='d'||n?.focus>0||n?.crowd>0);
+  const control=landed&&(['chain','ground','submission','corner','neck','rest'].includes(option.family)||n?.focus>0);
+  if(mode==='sell'||mode==='attack_f'||mode==='save_w')return no('This objective needs opposing offence or a genuine cover; let the wrestlers call it live');
+  if(mode==='combine')return team?yes('A legal tag and compatible position can set up this combination'):no('A solo move cannot deliver a tandem objective');
+  if(mode==='pressure_w'||mode==='pressure_rotate')return team?no('Solo control is preferable while isolating the named legal opponent'):control?yes('Build sustained control before a cutoff or pressure-preserving exchange'):no('Does not build the requested sustained control');
+  if(mode==='escape_w')return !team&&reverse?yes('A possible counter to create space; isolation and an actual escape or hot tag are still required'):no('An offensive call may delay the required escape');
+  if(mode==='starter_attack'&&option.actor!==spec.actors[0])return no('The starting wrestler must land this offence');
+  if(mode==='tag_w')return !team&&!reverse&&landed&&!n?.risk&&cost<=4?yes('Low-cost offence can preserve energy for a legal exchange; the tag itself earns credit'):team?yes('Requires a controlled legal exchange; the tag itself earns credit'):no('Not a low-cost preparation for a legal tag');
+  if(mode==='rotate_attack')return landed?yes('Incoming partner must be legal and land this attack after a real exchange'):no('The objective needs landed individual offence, not a tandem or counter');
+  if(mode==='trade')return landed?yes('Landed ring offence contributes to the story; both teams must still deliver'):team?yes('A combination can help build the exchange; individual landed offence still earns objective credit'):no('A counter alone does not satisfy the offensive objective');
+  if(mode==='attack_w'||mode==='starter_attack')return landed?yes('Qualifying landed offence by the agreed legal wrestler'):no('This objective requires landed individual offence');
+  return no('Not a direct fit for this objective');
+ }
  function cleanCalls(members,calls,rivals=[]){
   const options=calledOptions(members,rivals);
   return CALL_WINDOWS.map((_,i)=>optionsForSlot(options,i).some(x=>x.key===calls?.[i])?calls[i]:null);
@@ -1233,5 +1260,5 @@
    layout:layoutProgress(T,true),
    phaseNames:E.PHASES.map(p=>p.name),callNames:Object.fromEntries(Object.entries(E.CALLS).map(([id,o])=>[id,{name:o.name}])),structureName:layout.name,objectives:[],sequences:[],sheet:null};
  }
- root.OfficeTagMatch={coordination,report,layoutProgress,layoutObjectives,objectiveSpecs,objectiveTarget,cleanObjectives,OBJECTIVE_LABELS,objectiveAdvice,wantsObjectiveTag,CALL_IDS,canCall,CALL_WINDOWS,LAYOUTS,cleanLayout,layoutIntent,performance,tagColour,tandemOptions,teamIdentity,calledOptions,optionsForSlot,cleanCalls,finishOptions,create,next,requestTag,canApproach,isolationView,resolve,call,restore,legal,partner,replay,receipt:resultReceipt,checkReceipt};
+ root.OfficeTagMatch={coordination,report,layoutProgress,layoutObjectives,objectiveSpecs,objectiveTarget,cleanObjectives,objectiveMoveFit,OBJECTIVE_LABELS,objectiveAdvice,wantsObjectiveTag,CALL_IDS,canCall,CALL_WINDOWS,LAYOUTS,cleanLayout,layoutIntent,performance,tagColour,tandemOptions,teamIdentity,calledOptions,optionsForSlot,cleanCalls,finishOptions,create,next,requestTag,canApproach,isolationView,resolve,call,restore,legal,partner,replay,receipt:resultReceipt,checkReceipt};
 })(typeof window!=='undefined'?window:globalThis);

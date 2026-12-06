@@ -142,10 +142,18 @@
   const objectiveControls=tactical.querySelector('[data-tag-objective-choices]');
   objectiveControls.addEventListener('change',e=>{if(!e.target.matches('[data-tag-objective]'))return;objectiveChoices[Number(e.target.dataset.tagObjective)]=e.target.value||null;});
   function summary(){
-   const context=[form.elements.layout.value,form.elements.starter.value,form.elements.tags.value,form.elements.finishRoute.value,form.elements.finisher.value].join('|');
+   const layoutId=E.cleanLayout(form.elements.layout.value),layout=E.LAYOUTS[layoutId],targetField=byName.get('objectiveTarget');
+   targetField.hidden=layoutId!=='isolate';targetField.disabled=targetField.hidden;
+   if(objectiveLayout!==layoutId){
+    objectiveChoices=E.cleanObjectives(layoutId,objectiveChoices);objectiveLayout=layoutId;
+    const choices=E.objectiveSpecs(layoutId,c.aMembers,c.bMembers,form.elements.starter.value,form.elements.objectiveTarget.value,objectiveChoices);
+    objectiveControls.innerHTML=choices.map((spec,i)=>'<label class="tt-read" style="display:block"><b>'+esc(E.CALL_WINDOWS[i].label)+'</b> <select aria-label="'+esc(E.CALL_WINDOWS[i].label)+' tactical objective" data-tag-objective="'+i+'">'+spec.options.map(o=>'<option value="'+esc(o.value)+'" '+((objectiveChoices[i]||'')===o.value?'selected':'')+'>'+esc(o.label)+'</option>').join('')+'</select></label>').join('');
+   }
+   const specs=E.objectiveSpecs(layoutId,c.aMembers,c.bMembers,form.elements.starter.value,form.elements.objectiveTarget.value,objectiveChoices);
+   const context=[layoutId,form.elements.starter.value,form.elements.tags.value,form.elements.finishRoute.value,form.elements.finisher.value,specs[0].target,...specs.map(x=>x.id)].join('|');
    if(proposalContext!==context){
     if(proposalContext!==null||!Array.isArray(draftState.calledSpots)){
-     const proposed=teamProposals(P,form.elements.layout.value,form.elements.starter.value,form.elements.tags.value,form.elements.finishRoute.value,form.elements.finisher.value,overrides.map((locked,i)=>locked?form.elements['spot'+i].value:undefined));
+     const proposed=teamProposals(P,form.elements.layout.value,form.elements.starter.value,form.elements.tags.value,form.elements.finishRoute.value,form.elements.finisher.value,overrides.map((locked,i)=>locked?form.elements['spot'+i].value:undefined),specs);
      for(let i=0;i<3;i++)if(!overrides[i])form.elements['spot'+i].value=proposed[i]||'';
     }
     proposalContext=context;
@@ -156,30 +164,31 @@
     trigger.textContent=(o?.actor?(o.kind==='reversal'?'Counter: ':'')+(root.OfficeMatch.GRAPH.A[o.move]?.name||o.move):o?o.move.replace(/^a /,''):'Leave open')+' ▾';
     board.querySelector('[data-spot-lead="'+i+'"]').textContent=o?.actor?G.W(o.actor)?.short||o.actor:o?'Both partners':'Open';
     for(const choice of board.querySelectorAll('[data-tag-spot="'+i+'"]')){const active=choice.dataset.value===value;choice.classList.toggle('selected',active);choice.setAttribute('aria-pressed',String(active));}
-    board.querySelector('[data-tag-proposal="'+i+'"]').textContent=overrides[i]?'Manager’s choice':o?(o.actor?(G.W(o.actor)?.short||o.actor)+' proposes':'Team proposes'):'No suitable proposal';
+    board.querySelector('[data-tag-proposal="'+i+'"]').textContent=overrides[i]?'Manager’s choice':o?(o.actor?(G.W(o.actor)?.short||o.actor)+' proposes':'Team proposes'):'Leave open · no suitable named move';
    }
    const entries=rows.filter(([key])=>byName.has(key)).map(([key,label])=>{
     const selected=byName.get(key).querySelector('input:checked');
     return '<div><dt>'+esc(label)+'</dt><dd>'+esc(selected?.closest('label')?.querySelector('b')?.textContent||'No preference')+'</dd></div>';
    }).join('');
-   const layoutId=E.cleanLayout(form.elements.layout.value),layout=E.LAYOUTS[layoutId],targetField=byName.get('objectiveTarget');
-   targetField.hidden=layoutId!=='isolate';targetField.disabled=targetField.hidden;
-   if(objectiveLayout!==layoutId){
-    objectiveChoices=E.cleanObjectives(layoutId,objectiveChoices);objectiveLayout=layoutId;
-    const choices=E.objectiveSpecs(layoutId,c.aMembers,c.bMembers,form.elements.starter.value,form.elements.objectiveTarget.value,objectiveChoices);
-    objectiveControls.innerHTML=choices.map((spec,i)=>'<label class="tt-read" style="display:block"><b>'+esc(E.CALL_WINDOWS[i].label)+'</b> <select aria-label="'+esc(E.CALL_WINDOWS[i].label)+' tactical objective" data-tag-objective="'+i+'">'+spec.options.map(o=>'<option value="'+esc(o.value)+'" '+((objectiveChoices[i]||'')===o.value?'selected':'')+'>'+esc(o.label)+'</option>').join('')+'</select></label>').join('');
-   }
-   const specs=E.objectiveSpecs(layoutId,c.aMembers,c.bMembers,form.elements.starter.value,form.elements.objectiveTarget.value,objectiveChoices);
+
    const actorNames=spec=>spec.role==='both teams'?'Both teams':spec.role==='our legal wrestler'?'Either legal partner':spec.actors.map(name).join(' / ');
    const objectives='<ol class="desk-objectives">'+specs.map(spec=>'<li><b>'+esc(spec.label)+'</b><span>'+esc(actorNames(spec))+(spec.target?' · Target: '+esc(name(spec.target)):'')+'</span><small>'+esc(spec.requires)+(spec.dependency?' · '+esc(spec.dependency):'')+'</small></li>').join('')+'</ol>';
    tactical.querySelector('[data-tag-objective-brief]').innerHTML=objectives;
    const chosen=E.CALL_WINDOWS.map((x,i)=>({phase:x,beat:specs[i].label+(specs[i].target?' · '+name(specs[i].target):''),option:P.calledOptions.find(o=>o.key===form.elements['spot'+i].value)}));
    for(let i=0;i<3;i++){
-    const recs=dennisSpots(P,E.cleanLayout(form.elements.layout.value),form.elements.starter.value,i);
+    const spec=specs[i],recs=dennisSpots(P,layoutId,form.elements.starter.value,i,spec);
+    for(const row of board.querySelectorAll('[data-tag-spot-group="'+i+'"] [data-tag-spot]')){
+     const o=P.calledOptions.find(x=>x.key===row.dataset.value),fit=E.objectiveMoveFit(spec,o,P.members,P.rivals);
+     row.dataset.objectiveFit=fit.fits?'yes':'no';
+     const note=row.querySelector('[data-objective-fit-note]');if(note)note.textContent=fit.reason;
+    }
+    const chosenFit=chosen[i].option&&E.objectiveMoveFit(spec,chosen[i].option,P.members,P.rivals);
+    const fitNote=board.querySelector('[data-tag-fit-note="'+i+'"]');if(fitNote)fitNote.textContent=chosenFit?chosenFit.reason:'Leave open — wrestlers call the action live';
+    filterMoves(i);
     const panel=board.querySelector('[data-tag-dennis="'+i+'"]');
-    if(panel)panel.innerHTML='<b>Dennis recommends</b>'+recs.map(({o,reason})=>'<div><button type="button" class="btn sm" data-tag-spot="'+i+'" data-value="'+esc(o.key)+'" data-dennis-choice aria-pressed="'+(form.elements['spot'+i].value===o.key)+'">'+esc(o.label)+'</button> <small>'+esc(reason)+'</small></div>').join('');
+    if(panel)panel.innerHTML='<b>Dennis recommends</b><p class="dim">'+esc(spec.label)+'</p>'+(recs.length?'':'<p>Leave this phase open: '+esc(spec.requires)+'. No suitable named move can guarantee it.</p>')+recs.map(({o,reason})=>'<div><button type="button" class="btn sm" data-tag-spot="'+i+'" data-value="'+esc(o.key)+'" data-dennis-choice aria-pressed="'+(form.elements['spot'+i].value===o.key)+'">'+esc(o.label)+'</button> <small>'+esc(reason)+'</small></div>').join('');
     const hint=board.querySelector('[data-tag-dennis-hint="'+i+'"]');
-    if(hint)hint.textContent=recs.length?'Dennis: '+recs[0].o.label:'';
+    if(hint)hint.textContent=recs.length?'Dennis: '+recs[0].o.label:'Dennis: leave open';
    }
    const named=chosen.filter(x=>x.option).length;
    const running='<ol class="desk-objectives">'+chosen.map(({phase,beat,option})=>'<li><b>'+esc(phase.label)+'</b><span>'+esc(beat)+'</span><small>'+esc(option?.label||'Leave open')+'</small></li>').join('')+'</ol>';
@@ -212,10 +221,10 @@
    btn.setAttribute('aria-expanded',String(open));row.hidden=!open;
   };
   const filterMoves=i=>{
-   const query=board.querySelector('[data-tag-spot-search="'+i+'"]').value.trim().toLowerCase(),kind=board.querySelector('[data-tag-spot-kind="'+i+'"]').value;
+   const query=board.querySelector('[data-tag-spot-search="'+i+'"]').value.trim().toLowerCase(),kind=board.querySelector('[data-tag-spot-kind="'+i+'"]').value,fitOnly=board.querySelector('[data-tag-spot-fit="'+i+'"]').checked;
    let count=0;
    for(const group of board.querySelectorAll('[data-tag-spot-group="'+i+'"]'))for(const row of group.querySelectorAll('[data-tag-spot]')){
-    row.hidden=(kind!=='all'&&kind!==row.dataset.kind)||!row.textContent.toLowerCase().includes(query);
+    row.hidden=(fitOnly&&row.dataset.objectiveFit!=='yes')||(kind!=='all'&&kind!==row.dataset.kind)||!row.textContent.toLowerCase().includes(query);
     if(!row.hidden&&!group.hidden)count++;
    }
    board.querySelector('[data-tag-spot-count="'+i+'"]').textContent=count+' available';
@@ -226,7 +235,7 @@
    board.querySelector('[data-tag-spot-kind="'+i+'"]').value='all';filterMoves(i);
   };
   board.addEventListener('input',e=>{if(e.target.hasAttribute('data-tag-spot-search'))filterMoves(e.target.dataset.tagSpotSearch);});
-  board.addEventListener('change',e=>{if(e.target.hasAttribute('data-tag-spot-kind'))filterMoves(e.target.dataset.tagSpotKind);});
+  board.addEventListener('change',e=>{if(e.target.hasAttribute('data-tag-spot-kind'))filterMoves(e.target.dataset.tagSpotKind);if(e.target.hasAttribute('data-tag-spot-fit'))filterMoves(e.target.dataset.tagSpotFit);});
   board.onclick=e=>{
    const btn=e.target.closest('button');if(!btn)return;
    if(btn.hasAttribute('data-tag-spot-toggle')){
@@ -250,8 +259,8 @@
  }
  // Recommendations use the existing phase-filtered repertoire, never
  // change the draft, and remain intentions rather than guaranteed moves.
- function dennisSpots(P,layout,starter,slot){
-  const Gph=root.OfficeMatch.GRAPH,options=E.optionsForSlot(P.calledOptions||[],slot),members=P.fixture.aMembers;
+ function dennisSpots(P,layout,starter,slot,spec){
+  const Gph=root.OfficeMatch.GRAPH,options=E.optionsForSlot(P.calledOptions||[],slot).filter(o=>E.objectiveMoveFit(spec,o,P.members,P.rivals).fits),members=P.fixture.aMembers;
   const preferred=layout==='comeback'&&slot===2?members.find(m=>m!==starter):starter;
   const rank=o=>{
    if(!o.actor)return (o.key===P.identity?.signature?.key?10:0)+(o.style===P.identity?.focus?5:0)+(o.effect?.crowd||0)-.5*(o.effect?.cost||0);
@@ -266,18 +275,18 @@
   const recommendations=order.map(id=>pick(options.filter(o=>o.actor===id))).filter(Boolean);
   const tandem=pick(options.filter(o=>!o.actor));
   if(tandem)layout==='tandem'?recommendations.unshift(tandem):recommendations.push(tandem);
-  return recommendations.map(o=>({o,reason:!o.actor?(o.key===P.identity?.signature?.key?'Established team trademark.':'Fits the team’s style; needs a controlled legal tag.'):o.kind==='reversal'?'A defensive answer if the opponent offers the right setup.':layout==='isolate'?'Useful for working over the opponent.':layout==='sprint'?'Suited to quick exchanges.':layout==='comeback'&&slot===2&&o.actor===preferred?'A move for the returning partner’s comeback.':'Fits this wrestler’s repertoire and the phase.'}));
+  return recommendations.map(o=>({o,reason:E.objectiveMoveFit(spec,o,P.members,P.rivals).reason+' '+(!o.actor?(o.key===P.identity?.signature?.key?'Established team trademark.':'Fits the team’s style; needs a controlled legal tag.'):o.kind==='reversal'?'A defensive answer if the opponent offers the right setup.':layout==='isolate'?'Useful for working over the opponent.':layout==='sprint'?'Suited to quick exchanges.':layout==='comeback'&&slot===2&&o.actor===preferred?'A move for the returning partner’s comeback.':'Fits this wrestler’s repertoire and the phase.')}));
  }
  // The partners' proposals favour their own repertoire, familiar combinations
  // and plausible phases. Dennis's independent advice remains available.
- function teamProposals(P,layout,starter,rhythm,finishRoute,finisher,locked=[]){
+ function teamProposals(P,layout,starter,rhythm,finishRoute,finisher,locked=[],specs=[]){
   const Gph=root.OfficeMatch.GRAPH,members=P.fixture.aMembers,partner=members.find(id=>id!==starter)||members[1];
   const own=root.OfficeTagTeams?.get(G.S,P.fixture.a),chemistry=own?root.OfficeTagTeams.rel(own).chemistry:50;
   const used=new Set(locked.filter(Boolean)),result=[];
   for(let i=0;i<3;i++){
    if(locked[i]!==undefined){result.push(locked[i]||null);continue;}
    const preferred=i===0?starter:i===2?(layout==='comeback'?partner:P.winning&&finisher?finisher:partner):layout==='comeback'||rhythm==='long'?starter:partner;
-   const options=E.optionsForSlot(P.calledOptions,i).filter(o=>!used.has(o.key));
+   const options=E.optionsForSlot(P.calledOptions,i).filter(o=>!used.has(o.key)&&E.objectiveMoveFit(specs[i],o,P.members,P.rivals).fits);
    const rank=o=>{
     if(!o.actor)return (layout==='tandem'&&i>0?32:0)+(layout==='comeback'||layout==='struggle'?-16:0)+(i===0?-18:0)+(chemistry-50)*.18+(o.key===P.identity?.signature?.key?9:0)+(o.style===P.identity?.focus?4:0)+(o.effect?.crowd||0)-(o.effect?.cost||0)*.5;
     const n=Gph.A[o.move],w=G.W(o.actor),known=D.PROFILES?.[o.actor]?.signature?.includes(o.move)||w?.learned?.includes(o.move);
@@ -311,11 +320,11 @@
    const stamina=n?(cost>0?'−'+cost:cost<0?'+'+Math.abs(cost):'0'):team?'−'+o.effect.cost+' each':'';
    const crowd=n?(n.crowd<0?'Negative':!n.crowd?'Neutral':n.crowd>=4?'High':n.crowd>=2?'Medium':'Low'):team?(o.effect.crowd>=4?'High':'Medium'):'';
    const active=(o?.key||'')===(selectedSpot(i)?.key||'');
-   return '<button type="button" class="spot-choice-row'+(active?' selected':'')+(!o?' open-choice':'')+'" data-tag-spot="'+i+'" data-value="'+esc(o?.key||'')+'" data-kind="'+esc(o?.kind||'tandem')+'" data-family="'+esc(o?.family||'team')+'" aria-pressed="'+active+'"><span class="spot-choice-name">'+esc(moveName(o))+'</span>'+(o?'<span class="spot-choice-detail">'+esc(detail||'Standard offence')+'</span><span class="spot-choice-stamina"><small>Stamina </small>'+esc(stamina)+'</span><span class="spot-choice-crowd"><small>Crowd </small>'+esc(crowd)+'</span><span class="spot-choice-meta">'+esc(risk)+'</span>':'')+'</button>';
+   return '<button type="button" class="spot-choice-row'+(active?' selected':'')+(!o?' open-choice':'')+'" data-tag-spot="'+i+'" data-value="'+esc(o?.key||'')+'" data-kind="'+esc(o?.kind||'tandem')+'" data-family="'+esc(o?.family||'team')+'" aria-pressed="'+active+'"><span class="spot-choice-name">'+esc(moveName(o))+'</span>'+(o?'<span class="spot-choice-detail">'+esc(detail||'Standard offence')+'<small data-objective-fit-note></small></span><span class="spot-choice-stamina"><small>Stamina </small>'+esc(stamina)+'</span><span class="spot-choice-crowd"><small>Crowd </small>'+esc(crowd)+'</span><span class="spot-choice-meta">'+esc(risk)+'</span>':'')+'</button>';
   };
   const spotFields='<section class="tag-spots-board runorder" aria-label="Called spots"><div class="rorder-heading"><b>2 Called spots</b><span>Review the proposed moves or change them</span></div><table class="grid spots-table"><thead><tr><th scope="col">Spot</th><th scope="col">Leads</th><th scope="col">Called move</th></tr></thead><tbody>'+E.CALL_WINDOWS.map((phase,i)=>{
    const chosen=selectedSpot(i),groups=[...c.aMembers.map(id=>({label:G.W(id)?.name||id,items:E.optionsForSlot(opts,i).filter(x=>x.actor===id)})),{label:'Double-team moves',items:opts.filter(x=>!x.actor)}];
-   return '<tr class="tag-spot-line"><td><b>'+(i+1)+' '+esc(phase.label)+'</b><small>'+Math.round(phase.from*c.minutes)+'–'+Math.round(phase.to*c.minutes)+' min</small></td><td data-spot-lead="'+i+'">'+esc(lead(chosen))+'</td><td><button type="button" class="spot-select" data-tag-spot-toggle="'+i+'" aria-expanded="false" aria-controls="tag-spot-options-'+i+'">'+esc(moveName(chosen))+' ▾</button><small data-tag-proposal="'+i+'"></small><small data-tag-dennis-hint="'+i+'" class="dim"></small><input type="hidden" name="spot'+i+'" value="'+esc(chosen?.key||'')+'"></td></tr><tr class="spot-expanded" id="tag-spot-options-'+i+'" hidden><td colspan="3"><div class="spot-choice-list"><div class="spot-choice-heading"><b>Choose a move</b><span>Base move attributes</span></div><div class="tag-dennis-advice" data-tag-dennis="'+i+'"></div><div class="tag-spot-filters" role="group" aria-label="Filter by performer">'+groups.map((g,j)=>'<button type="button" class="btn'+(j===0?' on':'')+'" data-tag-spot-filter="'+i+'" data-group="'+j+'" aria-pressed="'+(j===0)+'">'+esc(g.label)+'</button>').join('')+'</div><div class="tag-spot-tools"><label>Find a move <input type="search" data-tag-spot-search="'+i+'" placeholder="Move, target or counter"></label><label>Type <select data-tag-spot-kind="'+i+'"><option value="all">All moves</option><option value="offence">Offence</option><option value="reversal">Reversals / counters</option><option value="tandem">Double-team</option></select></label><small data-tag-spot-count="'+i+'" role="status"></small></div>'+spotRow(null,i)+'<div class="spot-choice-columns" aria-hidden="true"><span>Move</span><span>Target / tactical detail</span><span>Stamina</span><span>Crowd</span><span>Risk</span></div>'+groups.map((g,j)=>'<div class="tag-spot-group" data-tag-spot-group="'+i+'" data-group="'+j+'"'+(j===0?'':' hidden')+'>'+g.items.map(o=>spotRow(o,i)).join('')+'</div>').join('')+'</div></td></tr>';
+   return '<tr class="tag-spot-line"><td><b>'+(i+1)+' '+esc(phase.label)+'</b><small>'+Math.round(phase.from*c.minutes)+'–'+Math.round(phase.to*c.minutes)+' min</small></td><td data-spot-lead="'+i+'">'+esc(lead(chosen))+'</td><td><button type="button" class="spot-select" data-tag-spot-toggle="'+i+'" aria-expanded="false" aria-controls="tag-spot-options-'+i+'">'+esc(moveName(chosen))+' ▾</button><small data-tag-proposal="'+i+'"></small><small data-tag-dennis-hint="'+i+'" class="dim"></small><small data-tag-fit-note="'+i+'"></small><input type="hidden" name="spot'+i+'" value="'+esc(chosen?.key||'')+'"></td></tr><tr class="spot-expanded" id="tag-spot-options-'+i+'" hidden><td colspan="3"><div class="spot-choice-list"><div class="spot-choice-heading"><b>Choose a move</b><span>Base move attributes</span></div><div class="tag-dennis-advice" data-tag-dennis="'+i+'"></div><div class="tag-spot-filters" role="group" aria-label="Filter by performer">'+groups.map((g,j)=>'<button type="button" class="btn'+(j===0?' on':'')+'" data-tag-spot-filter="'+i+'" data-group="'+j+'" aria-pressed="'+(j===0)+'">'+esc(g.label)+'</button>').join('')+'</div><div class="tag-spot-tools"><label>Find a move <input type="search" data-tag-spot-search="'+i+'" placeholder="Move, target or counter"></label><label>Type <select data-tag-spot-kind="'+i+'"><option value="all">All moves</option><option value="offence">Offence</option><option value="reversal">Reversals / counters</option><option value="tandem">Double-team</option></select></label><label><input type="checkbox" data-tag-spot-fit="'+i+'"> Fits objective only</label><small data-tag-spot-count="'+i+'" role="status"></small></div>'+spotRow(null,i)+'<div class="spot-choice-columns" aria-hidden="true"><span>Move</span><span>Target / tactical detail</span><span>Stamina</span><span>Crowd</span><span>Risk</span></div>'+groups.map((g,j)=>'<div class="tag-spot-group" data-tag-spot-group="'+i+'" data-group="'+j+'"'+(j===0?'':' hidden')+'>'+g.items.map(o=>spotRow(o,i)).join('')+'</div>').join('')+'</div></td></tr>';
   }).join('')+'<tr class="finish-fixed"><td>4 The finish</td><td data-tag-finish-lead>'+esc(d.finisher?G.W(d.finisher)?.short||d.finisher:'Either')+'</td><td data-tag-finish-move>Leave open</td></tr></tbody></table><p class="rorder-verdict">Called moves are intentions, not guaranteed landings. Solo moves require the named wrestler to be legal; tandem moves require a legal tag and sufficient stamina.</p></section>';
 
 

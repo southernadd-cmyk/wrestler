@@ -90,3 +90,5 @@ Start with P1-09, P1-10 and P1-18: a team-specific objective schema with named l
 - P2A proposed: role-specific objective briefs, selectable isolation target with legal-pair pressure preference and identity-specific receipts, objective progress separate from elapsed phases. P1-09/10/18 remain open: finer objective choice, route-specific alternatives and comparative visual evidence still required.
 
 - P2B proposed: two choices per phase in all six layouts (18 alternate objectives), independently signed and identity/phase-validated with alternate receipt predicates and soft tactical intent. P1-09/10/18 remain open for objective-specific move choices, dependency/adaptation review and comparative visuals. Default objectives and legacy plans retained.
+
+- P2C proposed: objective-fit predicate shared by Dennis, team proposals and optional move filter. Named target physical checks, performer and phase restrictions, truthful open advice for selling/saves; explicit manager calls remain available. P1-10 remains open pending wider roster audit and visual comparison; P2D addresses dependencies and delivery explanations.
