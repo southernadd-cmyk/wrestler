@@ -534,6 +534,7 @@
    const w=CALL_WINDOWS[q.slot];
    for(const e of events){
     if(e.id==='tag_contact'){sequenceInterrupt(q,'legal_pair_changed');continue;}
+    if(['partner_save','illegal_interference','double_team'].includes(e.id)){sequenceInterrupt(q,'ringside_interruption');continue;}
     if(!e.graph)continue;
     const frac=e.t/T.M.len;
     if(frac<w.from||frac>=w.to){sequenceInterrupt(q,'window_closed');continue;}
@@ -558,7 +559,7 @@
   }
  }
  function sequenceReport(T){
-  const labels={legal_pair_changed:'Legal pairing changed',different_action:'Sequence interrupted by another action',window_closed:'Timing window ended'};
+  const labels={legal_pair_changed:'Legal pairing changed',different_action:'Sequence interrupted by another action',window_closed:'Timing window ended',ringside_interruption:'Ringside interruption'};
   return sequenceState(T).map(q=>({slot:q.slot,label:CALL_WINDOWS[q.slot].label,actor:q.actor,opponent:q.opponent,
    moves:q.actions.map(id=>Graph.A[id]?.name||id),status:q.status,best:q.best,total:q.steps.length,
    delivered:clone(q.delivered||null),reason:q.status==='delivered'?'Delivered in order by the agreed pairing':!q.opportunities?'Agreed pairing had no witnessed graph opportunity':q.best?Object.keys(q.interruptions).filter(k=>q.interruptions[k]).map(k=>labels[k]||k).join(' · ')||'Incomplete sequence':'Required setup did not occur',interruptions:clone(q.interruptions)}));
@@ -1245,7 +1246,7 @@
   const dt=Math.max(0,M.t-at);rest(T,dt);remember(T,'w');remember(T,'f');
   const events=M.graph.events.filter(e=>!seen.has(e)).map(e=>{e.participants={...T.legal};return receipt(T,e.id,{...clone(e),graph:true});});
   events.unshift(...beforeEvents);
-  if(!entrance){updateIsolation(T,dt,lines,events);observeSequences(T,events,!!M.final);}
+  if(!entrance)updateIsolation(T,dt,lines,events);
   if(!entrance&&planned?.actor===T.legal.w){
    const reversal=!!Graph.A[planned.move]?.reverse;
    const actual=events.find(e=>e.graph&&e.id===planned.move&&e.participants?.w===planned.actor&&
@@ -1261,7 +1262,7 @@
    lines.unshift({t:E.fmt(M.t),kind:'story',who:'pbp',text:T.corner.short+' is in '+T.sides.w.name+'’s corner.'+pop});
    events.push(receipt(T,'corner_support',{side:'w',second:T.corner.id,lift:T.corner.lift}));
   }
-  if(!entrance){partnerSave(T,lines,events);if(!M.final&&!M.decision)interfere(T,lines,events);observeComeback(T,lines,events);}
+  if(!entrance){partnerSave(T,lines,events);if(!M.final&&!M.decision)interfere(T,lines,events);observeComeback(T,lines,events);observeSequences(T,events,!!M.final);}
   // Preserve the real engine's entrance, lighting, equipment and bell cues in order.
   // Only the introductory wording changes; the legal starter owns the authored stunt.
   if(entrance)return frame(T,'entrance',lines.map(l=>{
