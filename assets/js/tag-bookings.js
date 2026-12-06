@@ -395,6 +395,7 @@
    turn:root.OfficeTagAfter&&c.aMembers.includes(choice.turn)?choice.turn:null};
   const target=E.objectiveTarget(pick.layout,choice.objectiveTarget,c.bMembers);if(target)pick.objectiveTarget=target;
   const objectives=E.cleanObjectives(pick.layout,choice.objectives);if(objectives.some(Boolean))pick.objectives=objectives;
+  pick.objectiveVersion=2;
   if(P.finishOptions.some(x=>x.id===choice.finishRoute))pick.finishRoute=choice.finishRoute;
   const calls=E.cleanCalls(P.members,choice.calledSpots,c.bMembers.map(id=>C.worker(s,id)).filter(Boolean));
   if(calls.some(Boolean))pick.calledSpots=calls;
@@ -438,7 +439,7 @@
   const engine=E.create({cid:c.id,seed:c.seed,p:copy(s.promoters.find(p=>p.id===c.pid)),teams,finish:c.finish,minutes:c.minutes,slot:c.slot,...(sheet?{sheet}:{}),
    // The same unagreed plan as a singles match: the starter's style, a free leash only if both partners have earned it.
    identity:copy(s.identity),plan:c.plan?{game:c.plan.game,leash:c.plan.leash,talk:c.plan.talk}:G.defaultPlan(teams[0].members),
-   tagPlan:c.plan?{layout:c.plan.layout,objectiveTarget:c.plan.objectiveTarget||null,objectives:c.plan.objectives||null,tags:c.plan.tags,finisher:c.plan.finisher,finishRoute:c.plan.finishRoute||null,overruled:c.plan.overruled||[],calledSpots:c.plan.calledSpots||[]}:null,
+   tagPlan:c.plan?{layout:c.plan.layout,objectiveTarget:c.plan.objectiveTarget||null,objectives:c.plan.objectives||null,objectiveVersion:c.plan.objectiveVersion||null,tags:c.plan.tags,finisher:c.plan.finisher,finishRoute:c.plan.finishRoute||null,overruled:c.plan.overruled||[],calledSpots:c.plan.calledSpots||[]}:null,
    rivalPlan:{tags:rival.tags,finisher:rival.finisher,dirty:rival.dirty},
    preparation:preparations[teams[0].members[0].id]||null,preparations,
    promo:c.promo&&!c.promo.skipped?copy(c.promo):null,
@@ -485,7 +486,7 @@
   for(const id of c.participants)condition[id]={...r.condition[id],fatigue:C.worker(s,id)?.fatigue??null};
   // The tag ladder, tag belts and team records are this division's own.
   const result=C.record(s,{...c,winner:r.winner,finish:r.finish,minutes:r.minutes,player:true},
-   {status:'complete',stars:r.stars,crowd:r.crowd,condition,purse:h?.purse??0,route:r.route,scorer:r.scorer,loser:r.loser,legalAtBell:r.legalAtBell,log:copy(e.log),events:copy(e.events),...(r.tagLayout?{tagLayout:r.tagLayout}:{}),...(r.performance?{performance:copy(r.performance),starParts:copy(r.starParts)}:{}),...(r.calledSpots?{calledSpots:copy(r.calledSpots)}:{}),...(r.finishAgreement?{finishAgreement:copy(r.finishAgreement)}:{})});
+   {status:'complete',stars:r.stars,crowd:r.crowd,condition,purse:h?.purse??0,route:r.route,scorer:r.scorer,loser:r.loser,legalAtBell:r.legalAtBell,log:copy(e.log),events:copy(e.events),...(r.tagLayout?{tagLayout:r.tagLayout}:{}),...(e.M.o.tagPlan?{layoutObjectives:copy(E.layoutObjectives(e,true))}:{}),...(r.performance?{performance:copy(r.performance),starParts:copy(r.starParts)}:{}),...(r.calledSpots?{calledSpots:copy(r.calledSpots)}:{}),...(r.finishAgreement?{finishAgreement:copy(r.finishAgreement)}:{})});
   b.results.unshift(compact(result));b.results=b.results.slice(0,40);
   for(const tid of [c.a,c.b]){const t=team(s,tid);t.history.push({at:abs(s),kind:'match',text:c.aName+' v '+c.bName+': '+(r.winner?(r.winner===tid?'won':'lost')+' by '+r.finish:'no contest')+'.'});}
   const hist=s.history.find(x=>x.cid===c.id);

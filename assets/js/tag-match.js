@@ -105,8 +105,17 @@
   return true;
  }
  function selectTandem(T,side,p,q,opp,call){
-  const all=tandemOptions([p.worker,q.worker]).filter(x=>tandemLegal(T,side,x,p,q,opp));
+  let all=tandemOptions([p.worker,q.worker]).filter(x=>tandemLegal(T,side,x,p,q,opp));
   const requested=call&&all.find(x=>x.key===call.key);if(requested)return requested;
+  // New closing combination: use a different legal move when the tape
+  // contains an earlier tandem, but never replace an explicit called spot.
+  if(side==='w'&&T.M.o.tagPlan?.objectiveVersion===2&&layoutPhase(T)===2&&T.layout==='tandem'&&T.M.o.tagPlan.objectives?.[2]==='tandem:new_combo'){
+   const earlier=(T.events||[]).filter(e=>e.id==='double_team'&&e.side==='w'&&e.moveKey);
+   if(earlier.length&&!earlier.some(e=>e.t/T.M.len>=.66&&earlier.some(q=>q.seq<e.seq&&q.moveKey!==e.moveKey))){
+    const first=earlier[0],different=all.filter(x=>x.key!==first.moveKey);
+    if(different.length)all=different;
+   }
+  }
   // A called but impossible combination remains undelivered, not a
   // substituted move credited to the original call.
   const identity=T.tactics?.[side],signature=identity?.signature?.key;
@@ -199,6 +208,49 @@
   });
  }
  function selectedMode(T){const phase=layoutPhase(T),layout=cleanLayout(T.layout);return cleanObjectives(layout,T.M.o.tagPlan?.objectives)[phase]?OBJECTIVE_ALT[layout][phase][4]:null;}
+ // Shared identity checks for live adaptation and final receipts.
+ function legalContact(T,e){
+  const ids=T.sides[e.side]?.members||[];
+  return e.id==='tag_contact'&&['w','f'].includes(e.side)&&e.refereeSaw&&e.from!==e.to&&ids.includes(e.from)&&ids.includes(e.to)&&e.before?.[e.side]===e.from&&e.after?.[e.side]===e.to;
+ }
+ function qualifyingHit(T,e,s){
+  const ids=side=>T.sides[side].members;
+  return e.graph&&e.preControl===s&&e.control===s&&e.victim===other(s)&&e.physical?.area==='ring'&&ids(s).includes(e.participants?.[s])&&ids(other(s)).includes(e.participants?.[other(s)])&&
+   !Graph.A[e.id]?.reverse&&!Graph.A[e.id]?.counterOf&&!Graph.A[e.id]?.blockOf&&
+   (Graph.A[e.id]?.down==='d'||Graph.A[e.id]?.focus>0||Graph.A[e.id]?.crowd>0)&&
+   ['aerialResolution','grappleResolution','strikeResolution','contactResolution'].every(k=>!e[k]||e[k]==='landed');
+ }
+ function phaseTape(T,phase=layoutPhase(T)){
+  const bounds=[0,.33,.66,1];return (T.events||[]).filter(e=>e.t/T.M.len>=bounds[phase]&&(phase===2?e.t/T.M.len<=1:e.t/T.M.len<bounds[phase+1]));
+ }
+ function attackAfterExchange(T){
+  const es=phaseTape(T),last=es.filter(e=>legalContact(T,e)&&e.side==='w').at(-1);
+  return !!last&&last.to===T.legal.w&&!es.some(e=>e.seq>last.seq&&qualifyingHit(T,e,'w')&&e.participants.w===last.to);
+ }
+ function rotationNeeded(T){
+  if(T.M.o.tagPlan?.objectiveVersion!==2)return true;
+  const phase=layoutPhase(T),choice=T.M.o.tagPlan.objectives?.[phase];
+  if(choice==='balanced:both_workers'){
+   const hits=new Set(phaseTape(T).filter(e=>qualifyingHit(T,e,'w')).map(e=>e.participants.w));
+   return hits.has(T.legal.w)&&!hits.has(partner(T,'w').worker.id);
+  }
+  return !attackAfterExchange(T);
+ }
+ // Sample actual live opportunities, not hypothetical failures. Counters
+ // are bounded by phase and unique engine clock; no new RNG or scoring.
+ function observeObjectiveOpportunity(T){
+  if(T.M.o.tagPlan?.objectiveVersion!==2||T.done||T.M.stage!=='live'||T.M.decision)return;
+  const i=layoutPhase(T),p=legal(T,'w'),q=partner(T,'w'),M=T.M;
+  const data=T.objectiveOpportunities??=[{},{},{}],row=data[i]??={};
+  if(row.last===M.t)return;row.last=M.t;row.samples=(row.samples||0)+1;
+  const count=(k,on)=>{if(on)row[k]=(row[k]||0)+1;};
+  count('targetLegal',targetReady(T));count('starterLegal',T.legal.w===T.sides.w.members[0]);
+  count('partnerReady',!q.injury&&q.stamina>=35);count('tagWindow',canApproach(T,'w')&&!q.injury&&q.stamina>=35);
+  count('manual',!T.auto.w);count('injuredPartner',!!q.injury);count('tiredPartner',q.stamina<35);
+  count('controlled',M.story.control==='w');count('ownIsolation',isolationView(T).w.active);
+  count('rivalIsolation',isolationView(T).f.active&&targetReady(T));
+  count('comboWindow',M.story.control==='w'&&canApproach(T,'w')&&!p.injury&&!q.injury&&tandemOptions([p.worker,q.worker]).some(o=>tandemLegal(T,'w',o,p,q,legal(T,'f'))));
+ }
  function targetReady(T){const target=objectiveTarget(T.layout,T.M.o.tagPlan?.objectiveTarget,T.sides.f.members);return !target||T.legal.f===target;}
 
  function layoutPhase(T){
@@ -214,7 +266,8 @@
    // These are soft priorities, not permission to override injury, manual
    // calls, the booked finish or the real contact/position checks.
    const base={id,phase};
-   if(mode==='tag_w'||mode==='rotate_attack')return {...base,rotate:'w'};
+   if(mode==='tag_w')return {...base,rotate:'w'};
+   if(mode==='rotate_attack')return rotationNeeded(T)?{...base,rotate:'w'}:{...base,pressure:'w'};
    if(mode==='attack_f')return {...base,pressure:'f',hold:'w'};
    if(mode==='escape_w')return {...base,escape:'w'};
    if(mode==='pressure_w')return {...base,pressure:'w',hold:'f'};
@@ -248,7 +301,7 @@
    const mode=goal.mode;
    if(id==='isolate'&&!targetReady(T))return null;
    if(mode==='tag_w')advice.tags=['w'];
-   if(mode==='rotate_attack'){advice.tags=['w'];advice.attack=['w'];}
+   if(mode==='rotate_attack'){if(rotationNeeded(T))advice.tags=['w'];advice.attack=['w'];}
    if(mode==='attack_w')advice.attack=['w'];
    if(mode==='attack_f'){advice.attack=['f'];advice.hold='w';}
    if(mode==='escape_w'){advice.escape='w';advice.tags=['w'];}
@@ -1038,6 +1091,7 @@
   for(const side of ['w','f']){const p=legal(T,side);p.stint??={damage:p.graph.damage||0,stamina:p.stamina};}
   if(T.M.decision)return frame(T,'decision',[]);
   if(T.M.queue.length)return frame(T,'ringside',T.M.queue.splice(0));
+  observeObjectiveOpportunity(T);
   autoTags(T);
   const tagged=tagStep(T);if(tagged)return tagged;
   const M=T.M,entrance=M.stage==='entrance',at=M.t,seen=new Set(M.graph.events);
@@ -1148,17 +1202,14 @@
   if(!T.M.o.tagPlan)return [];
   const len=Math.max(1,T.M.len),progress=clamp(T.M.t/len,0,1),finished=final||T.done;
   const tape=T.events||[],bounds=[0,.33,.66,1],ids=s=>T.sides[s].members;
-  const contact=e=>e.id==='tag_contact'&&['w','f'].includes(e.side)&&e.refereeSaw&&e.from!==e.to&&ids(e.side).includes(e.from)&&ids(e.side).includes(e.to)&&e.before?.[e.side]===e.from&&e.after?.[e.side]===e.to;
+  const contact=e=>legalContact(T,e);
   const isolation=e=>e.id==='tag_isolation'&&['w','f'].includes(e.side)&&e.participants?.[e.side]===e.worker&&ids(e.side).includes(e.worker);
   const cutoff=e=>e.id==='tag_cutoff'&&['w','f'].includes(e.side)&&e.participants?.[e.side]===e.from&&e.participants?.[other(e.side)]===e.by&&ids(e.side).includes(e.from)&&ids(other(e.side)).includes(e.by);
   const hot=e=>contact(e)&&e.hot&&e.escapedIsolation?.seconds>=30&&tape.some(q=>isolation(q)&&q.seq<e.seq&&q.worker===e.from)&&tape.some(q=>q.id==='tag_hope'&&q.seq<e.seq&&q.worker===e.from&&q.partner===e.to);
   const rotation=e=>contact(e)&&ids(other(e.side)).includes(e.maintainedIsolation)&&tape.some(q=>isolation(q)&&q.seq<e.seq&&q.worker===e.maintainedIsolation);
   const tandem=e=>e.id==='double_team'&&['w','f'].includes(e.side)&&e.by?.length===2&&new Set(e.by).size===2&&e.by.every(id=>ids(e.side).includes(id))&&ids(other(e.side)).includes(e.on)&&tape.some(q=>contact(q)&&q.side===e.side&&q.seq<e.seq&&q.t===e.t&&q.from===e.by[0]&&q.to===e.by[1]);
   const save=e=>e.id==='partner_save'&&['w','f'].includes(e.side)&&e.saver!==e.defender&&ids(e.side).includes(e.saver)&&e.participants?.[e.side]===e.defender&&e.participants?.[other(e.side)]===e.attacker;
-  const hit=(e,s)=>e.graph&&e.preControl===s&&e.control===s&&e.victim===other(s)&&e.physical?.area==='ring'&&ids(s).includes(e.participants?.[s])&&ids(other(s)).includes(e.participants?.[other(s)])&&
-   !Graph.A[e.id]?.reverse&&!Graph.A[e.id]?.counterOf&&!Graph.A[e.id]?.blockOf&&
-   (Graph.A[e.id]?.down==='d'||Graph.A[e.id]?.focus>0||Graph.A[e.id]?.crowd>0)&&
-   ['aerialResolution','grappleResolution','strikeResolution','contactResolution'].every(k=>!e[k]||e[k]==='landed');
+  const hit=(e,s)=>qualifyingHit(T,e,s);
   const one=(es,p)=>{const e=es.find(p);return e?[e]:[];};
   const both=(es,p)=>{const w=es.find(e=>p(e,'w')),f=es.find(e=>p(e,'f'));return w&&f?[w,f]:[];};
   const tags=(es,s)=>es.filter(e=>contact(e)&&(!s||e.side===s));
@@ -1229,9 +1280,58 @@
    tandem:[es=>one(es,ownCombo),incomingAttack,differentCombo],
    struggle:[es=>one(es,escape),es=>one(es,e=>e.side==='w'&&save(e)),es=>one(es,ownHit)]
   };
+  // Reasons describe observed prerequisites and omissions, not inferred
+  // intent or blame. A missed opportunity is never awarded as a success.
+  function explanation(spec,es,status){
+   if(status==='witnessed')return {code:'delivered',text:'Qualifying match action witnessed.'};
+   if(status==='not-reached')return {code:'not-reached',text:'The match ended before this phase.'};
+   if(status==='pending')return {code:'pending',text:'Waiting for the agreed phase.'};
+   const live=status==='due',row=T.objectiveOpportunities?.[spec.phase],mode=spec.mode||({balanced:['tag_w','trade','trade'],comeback:['starter_attack','sell','escape_w'],isolate:['pressure_w','pressure_rotate','pressure_rotate'],sprint:['tag_w','tag_w','tag_w'],tandem:['tag_w','combine','combine'],struggle:['sell','escape_w','attack_w']}[T.layout]||[])[spec.phase];
+   const out=(code,text)=>({code,text});
+   const noSample=k=>row?.samples>0&&!row[k];
+   if(spec.target&&(live?!targetReady(T):noSample('targetLegal')&&!es.some(e=>e.participants?.f===spec.target)))return out('target-unavailable',live?'Waiting for the named opponent to become legal.':'Named opponent was not observed legal in this phase.');
+   if(mode==='combine'){
+    if(spec.id==='tandem:new_combo'&&!tape.some(e=>ownCombo(e)&&e.t/T.M.len<.66)&&!es.some(ownCombo))return out('first-combination',live?'A first landed combination is needed before a different one can count.':'No earlier landed combination was available to vary.');
+    if(spec.id==='tandem:new_combo'&&es.some(ownCombo))return out('repeat-combination',live?'A different legal combination is still needed.':'Only repeated combinations were witnessed in the closing phase.');
+    if(live&&(partner(T,'w').injury||partner(T,'w').stamina<35)||!live&&noSample('partnerReady'))return out('partner-unavailable',live?'Incoming partner is injured or too depleted for the planned rotation.':'No healthy, sufficiently rested incoming partner was observed.');
+    if(!live&&noSample('comboWindow'))return out('no-controlled-exchange','No compatible controlled tandem setup was observed.');
+    if(!es.some(ownTag))return out('no-exchange',live?'Waiting for a legal exchange with control.':'No legal team exchange was witnessed.');
+    return out('combination-not-landed',live?'Exchange made; a landed legal tandem is still needed.':'Legal exchange occurred, but the combination did not land.');
+   }
+   if(mode==='rotate_attack'){
+    if(spec.id==='balanced:both_workers'){
+     const done=new Set(es.filter(ownHit).map(e=>e.participants.w)),missing=ids('w').filter(id=>!done.has(id)).map(id=>T.people[id].worker.short);
+     return out('missing-performer',(live?'Still needs landed offence from ':'No qualifying offence from ')+missing.join(' and ')+'.');
+    }
+    if(es.some(ownTag))return out('incoming-attack',live?'Incoming wrestler must land offence before another planned rotation.':'Legal exchange occurred, but no qualifying incoming attack followed in this phase.');
+   }
+   if(mode==='pressure_w'||mode==='pressure_rotate'){
+    if(!es.some(e=>e.side==='f'&&isolation(e)&&targetMatches(e.worker))&&!(live?isolationView(T).f.active:row?.rivalIsolation))return out('isolation-not-established',live?'Build sustained pressure on the legal opponent first.':'Required sustained isolation was not witnessed in this phase.');
+    return out('pressure-not-delivered',live?'Pressure established; the requested cutoff or rotation is still needed.':'Pressure was established, but the required cutoff or rotation was not witnessed.');
+   }
+   if(mode==='escape_w'){
+    const pressure=es.some(e=>e.side==='w'&&isolation(e))||row?.ownIsolation||(live&&isolationView(T).w.active);
+    if(!pressure&&!tape.some(e=>e.side==='w'&&isolation(e)&&e.t/T.M.len<spec.from))return out('no-isolation',live?'No isolation yet; the escape must arise from real pressure.':'No qualifying isolation was witnessed before or during this phase.');
+    if(es.some(e=>e.id==='tag_refused'&&e.side==='w'))return out('refused-tag','A partner refused a tag during this phase; the escape objective remains unfulfilled.');
+    if(es.some(e=>e.id==='tag_cutoff'&&e.side==='w'))return out('cut-off','The opponent cut off an escape; no qualifying payoff was witnessed.');
+    if(!es.some(hope)&&spec.id!=='struggle:early_escape'&&spec.id!=='struggle:escape')return out('no-hope',live?'Still needs a witnessed hope spot and legal escape.':'No qualifying hope spot or escape payoff was witnessed in this phase.');
+    return out('escape-not-delivered',live?'Pressure witnessed; wait for the genuine escape opportunity.':'Pressure was witnessed but the required escape or comeback did not occur.');
+   }
+   if(mode==='save_w')return out('save-not-witnessed',live?'Wait for an earned opposing cover and a legal opportunity for the partner to intervene.':'No qualifying partner save was witnessed; a save cannot be credited without the actual cover interruption.');
+   if(mode==='tag_w'||mode==='rotate_attack'){
+    if(es.some(e=>e.id==='tag_refused'&&e.side==='w'))return out('refused-tag','A requested tag was refused in this phase.');
+    if(es.some(e=>e.id==='tag_cutoff'&&e.side==='w'))return out('cut-off','An opponent cut off a requested exchange in this phase.');
+    if(!live&&noSample('tagWindow'))return out('no-tag-window','No safe standing tag window with a ready partner was observed.');
+    if(es.some(ownTag))return out('partial-exchange',live?'Some exchanges witnessed; more are required.':'Some exchanges occurred, but the agreed number or team coverage was not met.');
+    return out('no-exchange',live?'Waiting for the required legal exchange.':'The required legal exchange was not witnessed.');
+   }
+   if((mode==='starter_attack'||mode==='attack_f')&&(live?T.legal.w!==ids('w')[0]:noSample('starterLegal')))return out('starter-unavailable',live?'The agreed starter is not currently legal.':'The agreed starter was not observed legal in this phase.');
+   return out('offence-not-witnessed',live?'Waiting for the required qualifying ring offence.':'Required landed offence was not witnessed in this phase.');
+  }
   return layouts[cleanLayout(T.layout)].map(([label,find],i)=>{
    const from=bounds[i],to=bounds[i+1],window=tape.filter(e=>e.t/len>=from&&(i===2?e.t/len<=to:e.t/len<to)),evidence=(specs[i].alternate?alternates[cleanLayout(T.layout)][i]:find)(window);
-   return {...specs[i],label:specs[i].label+(target?' · '+T.people[target].worker.short:''),from,to,status:evidence.length?'witnessed':finished||progress>=to?(progress<from?'not-reached':'missed'):progress>=from&&T.M.stage==='live'?'due':'pending',
+   const status=evidence.length?'witnessed':finished||progress>=to?(progress<from?'not-reached':'missed'):progress>=from&&T.M.stage==='live'?'due':'pending';
+   return {...specs[i],label:specs[i].label+(target?' · '+T.people[target].worker.short:''),from,to,status,explanation:explanation({...specs[i],from,to},window,status),
     evidence:evidence.map(e=>({seq:e.seq,id:e.id,t:e.t,participants:{...e.participants}}))};
   });
  }
@@ -1239,11 +1339,11 @@
  function layoutProgress(T,final=false){
   const M=T.M,layout=LAYOUTS[cleanLayout(T.layout)],frac=clamp(M.t/Math.max(1,M.len),0,1),finished=final||T.done,phase=frac<.33?0:frac<.66?1:2;
   const boundaries=[0,.33,.66,1],spots=T.calledSpots||[],done=spots.filter(x=>x.delivered).length,objectives=layoutObjectives(T,final),objectiveDone=objectives.filter(x=>x.status==='witnessed').length;
-  const beats=layout.beats.map((label,i)=>({lane:0,start:boundaries[i]*100,width:(boundaries[i+1]-boundaries[i])*100,owner:'either',slot:label,short:['Open','Middle','Close'][i],title:label+' · scheduled phase'+(objectives[i]?' · '+objectives[i].label+' — '+objectives[i].status:' (not a scored objective)'),move:objectives[i]?objectives[i].status.replace('-',' '):'',state:frac>=boundaries[i+1]?'elapsed':finished?'not-reached':i===phase&&M.stage==='live'?'due':'pending'}));
+  const beats=layout.beats.map((label,i)=>({lane:0,start:boundaries[i]*100,width:(boundaries[i+1]-boundaries[i])*100,owner:'either',slot:label,short:['Open','Middle','Close'][i],title:label+' · scheduled phase'+(objectives[i]?' · '+objectives[i].label+' — '+objectives[i].status+' · '+objectives[i].explanation.text:' (not a scored objective)'),move:objectives[i]?objectives[i].status.replace('-',' '):'',state:frac>=boundaries[i+1]?'elapsed':finished?'not-reached':i===phase&&M.stage==='live'?'due':'pending'}));
   for(const call of spots){const w=CALL_WINDOWS[call.slot],landed=call.delivered;if(!w)continue;
    beats.push({lane:1,start:w.from*100,width:(w.to-w.from)*100,owner:'w',slot:w.label,short:['Open spot','Mid spot','Close spot'][call.slot],title:w.label+' · '+call.label,move:call.label,state:landed?'achieved':finished||frac>=w.to?'missed':frac>=w.from&&M.stage==='live'?'due':'pending',mark:landed?clamp(((landed.progress??landed.t/Math.max(1,M.len))-w.from)/(w.to-w.from)*100):null});
   }
-  return {head:finished?null:Math.round(frac*100),beats,done,total:spots.length,unit:'called spots',label:layout.name+(finished?' · Full time':' · Phase '+(phase+1)+'/3')+(objectives.length?' · '+objectiveDone+'/'+objectives.length+' objectives witnessed':'')+(spots.length?' · '+done+'/'+spots.length+' spots delivered':' · No named spots')};
+  return {head:finished?null:Math.round(frac*100),beats,done,total:spots.length,unit:'called spots',objectiveDetail:finished?null:objectives[phase]?.explanation?.text||null,label:layout.name+(finished?' · Full time':' · Phase '+(phase+1)+'/3')+(objectives.length?' · '+objectiveDone+'/'+objectives.length+' objectives witnessed':'')+(spots.length?' · '+done+'/'+spots.length+' spots delivered':' · No named spots')};
  }
  // One read-only report contract for the television and commentary desk.
  function report(T){

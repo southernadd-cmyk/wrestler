@@ -626,6 +626,9 @@ async function run(){
   assert.ok(await beta.locator('[data-tag-plan-report]').isVisible());
   assert.match(await beta.locator('[data-tag-plan-report]').innerText(),/Agreed layout: Classic hot tag/);
   assert.equal(await beta.locator('[data-tag-objectives] li').count(),3,'three actual psychology objectives');
+  assert.ok((await beta.locator('[data-tag-objectives] li').allInnerTexts()).every(x=>x.trim().length>20),'objective reports retain useful detail');
+  assert.ok(!(await beta.locator('[data-tag-objectives]').innerText()).includes('No qualifying action in this phase'),'specific objective explanation rather than generic placeholder');
+  console.log('PASS P2D objective explanation in shared result report');
   assert.match(await beta.locator('[data-tag-objectives]').innerText(),/hot tag or a witnessed comeback hit/i);
   assert.match(await beta.locator('[data-tag-finish-planned]').innerText(),/finisher/i);
   assert.equal(await beta.locator('[data-tag-finish-actual]').innerText(),shellReport.tag.plan.finish.actual);
