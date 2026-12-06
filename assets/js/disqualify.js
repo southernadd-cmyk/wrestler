@@ -28,7 +28,7 @@
  // Promoters book a disqualification now and then: most often to keep a champion's belt or to set up a rematch.
  const DQ_RATE={'Title defence':.3,'Title match':.22,'Rematch':.25,'Callout':.15};
  function dqFinish(o){
-  if(!o||o.programme||o.stip==='nodq'||o.dqChecked)return;
+  if(!o||o.programme||o.tagProgramme||o.stip==='nodq'||o.stip==='anywhere'||o.format==='tag'&&o.stip==='submission'||o.dqChecked)return;
   o.dqChecked=true;
   const rate=DQ_RATE[o.tag]??(o.tag?0:.05);
   if(hash(o.id+'|dq')>=rate)return;
