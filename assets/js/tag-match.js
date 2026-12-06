@@ -1152,6 +1152,18 @@
   const e=receipt(T,'tag_escape_opening',{side,from:p.worker.id,to:q.worker.id,by:opp.worker.id,cutoffs:req.cutoffs||0,wait:M.t-req.at});
   return frame(T,'tag_escape_opening',[isolationLine(T,p.worker.short+' backs away from '+opp.worker.short+' and finds room to turn towards '+q.worker.short+'.')],[e]);
  }
+ // The player may withdraw a queued exchange, but cannot rewind an approach
+ // that has already started. Holding explicitly switches off automatic tags.
+ function canHoldTag(T){return !T.done&&T.M.stage==='live'&&!T.M.decision&&!!T.requests.w&&T.approach?.side!=='w';}
+ function holdTag(T){
+  if(!canHoldTag(T))return false;
+  T.requests.w=null;T.auto.w=false;saveRng(T);return true;
+ }
+ function tagControls(T){
+  const req=T.requests.w,approaching=T.approach?.side==='w',from=legal(T,'w').worker.short,to=partner(T,'w').worker.short;
+  const requested=!!req||approaching,canTag=!T.done&&T.M.stage==='live'&&!T.M.decision&&!requested;
+  return {auto:!!T.auto.w,requested,canTag,canHold:canHoldTag(T),from,to,tagStatus:approaching?from+' is approaching '+to+' — exchange committed':req?from+' → '+to+' requested — waiting for an opening':T.done?'Match finished':T.M.stage!=='live'?'Before the bell':T.M.decision?'Resolve the ringside decision first':T.auto.w?'Automatic tags enabled':'Holding '+from+' legal — automatic tags off'};
+ }
  function requestTag(T,side='w',origin='manual'){
   if(!['w','f'].includes(side)||T.done||T.M.stage!=='live'||T.M.decision)return false;
   if(T.requests[side]||T.approach?.side===side)return false;
@@ -1613,6 +1625,7 @@
   if(kind==='c'){if(!call(T,value))throw Error('A ringside call in the match record was not accepted.');return;}
   if(kind==='d'){if(!resolve(T,value))throw Error('A decision in the match record was not accepted.');return;}
   if(kind==='t'){if(!requestTag(T,'w'))throw Error('A tag call in the match record was not accepted.');return;}
+  if(kind==='h'){if(!holdTag(T))throw Error('A hold in the match record was not accepted.');return;}
   if(kind==='a'){T.auto.w=!!value;return;}
   throw Error('The match record has an unknown step.');
  }
@@ -1806,5 +1819,5 @@
    layout:layoutProgress(T,true),
    phaseNames:E.PHASES.map(p=>p.name),callNames:Object.fromEntries(Object.entries(E.CALLS).map(([id,o])=>[id,{name:o.name}])),structureName:layout.name,objectives:[],sequences:[],sheet:null};
  }
- root.OfficeTagMatch={liveCondition,coordination,report,layoutProgress,layoutObjectives,objectiveSpecs,objectiveTarget,cleanObjectives,objectiveMoveFit,sequenceEvidence,sequenceCandidates,sequenceLabel,OBJECTIVE_LABELS,objectiveAdvice,wantsObjectiveTag,CALL_IDS,canCall,CALL_WINDOWS,LAYOUTS,cleanLayout,layoutIntent,performance,tagColour,tandemOptions,teamIdentity,calledOptions,optionsForSlot,cleanCalls,finishOptions,create,next,requestTag,canApproach,isolationView,resolve,call,restore,legal,partner,replay,receipt:resultReceipt,checkReceipt};
+ root.OfficeTagMatch={tagControls,holdTag,liveCondition,coordination,report,layoutProgress,layoutObjectives,objectiveSpecs,objectiveTarget,cleanObjectives,objectiveMoveFit,sequenceEvidence,sequenceCandidates,sequenceLabel,OBJECTIVE_LABELS,objectiveAdvice,wantsObjectiveTag,CALL_IDS,canCall,CALL_WINDOWS,LAYOUTS,cleanLayout,layoutIntent,performance,tagColour,tandemOptions,teamIdentity,calledOptions,optionsForSlot,cleanCalls,finishOptions,create,next,requestTag,canApproach,isolationView,resolve,call,restore,legal,partner,replay,receipt:resultReceipt,checkReceipt};
 })(typeof window!=='undefined'?window:globalThis);
