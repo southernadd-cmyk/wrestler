@@ -506,6 +506,64 @@
   const options=calledOptions(members,rivals);
   return CALL_WINDOWS.map((_,i)=>optionsForSlot(options,i).some(x=>x.key===calls?.[i])?calls[i]:null);
  }
+ // A signed fragment is tied to its exact legal pair, entry state and
+ // consecutive witnessed graph actions. A tag or a different move interrupts
+ // the attempt; the remaining window may allow a fresh attempt.
+ function sequenceState(T){
+  return T.sequences||[];
+ }
+ function sequencePair(T,q){return T.legal.w===q.actor&&T.legal.f===q.opponent;}
+ function sequenceEntry(a,b){return !!a&&!!b&&a.control===b.control&&a.position===b.position&&(a.down||null)===(b.down||null);}
+ function sequenceWindow(T,q){const p=T.M.t/T.M.len,w=CALL_WINDOWS[q.slot];return p>=w.from&&p<w.to;}
+ function sequenceInterrupt(q,reason){
+  if(q.status==='delivered')return;
+  if(q.progress.length){q.best=Math.max(q.best,q.progress.length);q.interruptions[reason]=(q.interruptions[reason]||0)+1;q.progress=[];}
+ }
+ function sequencePreference(T){
+  const M=T.M;if(M.stage!=='live'||M.t>=M.len-75||M.decision||pendingMove(M))return null;
+  const q=sequenceState(T).find(x=>x.status!=='delivered'&&sequenceWindow(T,x));
+  if(!q||!sequencePair(T,q)||legal(T,'w').injury||legal(T,'f').injury)return null;
+  const step=q.steps[q.progress.length];
+  if(!step||!sequenceEntry(M.story,step.entry))return null;
+  if(q.progress.length&&M.graph.node!==q.steps[q.progress.length-1].move)return null;
+  return step.move;
+ }
+ function observeSequences(T,events,final=false){
+  for(const q of sequenceState(T)){
+   if(q.status==='delivered'||q.status==='missed')continue;
+   const w=CALL_WINDOWS[q.slot];
+   for(const e of events){
+    if(e.id==='tag_contact'){sequenceInterrupt(q,'legal_pair_changed');continue;}
+    if(['partner_save','illegal_interference','double_team'].includes(e.id)){sequenceInterrupt(q,'ringside_interruption');continue;}
+    if(!e.graph)continue;
+    const frac=e.t/T.M.len;
+    if(frac<w.from||frac>=w.to){sequenceInterrupt(q,'window_closed');continue;}
+    const pair=e.participants?.w===q.actor&&e.participants?.f===q.opponent;
+    if(!pair){sequenceInterrupt(q,'legal_pair_changed');continue;}
+    q.opportunities++;
+    const matches=step=>!!step&&e.id===step.move&&e.preControl===step.entry.control&&
+     sequenceEntry(e.tagEntry,step.entry)&&sequenceEntry(e,step.exit)&&
+     e.participants[e.control]===step.actor&&e.participants[other(e.control)]===step.opponent&&
+     ['aerialResolution','grappleResolution','strikeResolution','contactResolution'].every(k=>!e[k]||e[k]===(Graph.A[e.id]?.reverse?'counter':'landed'));
+    if(q.progress.length&&!matches(q.steps[q.progress.length]))sequenceInterrupt(q,'different_action');
+    if(matches(q.steps[q.progress.length])){
+     q.progress.push(e.seq);q.best=Math.max(q.best,q.progress.length);
+     if(q.progress.length===q.steps.length){q.status='delivered';q.delivered={at:e.t,receipts:q.progress.slice()};break;}
+    }
+   }
+   if(q.status==='delivered')continue;
+   if(!sequencePair(T,q))sequenceInterrupt(q,'legal_pair_changed');
+   if(final||T.M.t/T.M.len>=w.to){
+    sequenceInterrupt(q,'window_closed');q.status='missed';
+   }else q.status=q.progress.length?'in_progress':sequenceWindow(T,q)?'due':'pending';
+  }
+ }
+ function sequenceReport(T){
+  const labels={legal_pair_changed:'Legal pairing changed',different_action:'Sequence interrupted by another action',window_closed:'Timing window ended',ringside_interruption:'Ringside interruption'};
+  return sequenceState(T).map(q=>({slot:q.slot,label:CALL_WINDOWS[q.slot].label,actor:q.actor,opponent:q.opponent,
+   moves:q.actions.map(id=>Graph.A[id]?.name||id),status:q.status,best:q.best,total:q.steps.length,
+   delivered:clone(q.delivered||null),reason:q.status==='delivered'?'Delivered in order by the agreed pairing':!q.opportunities?'Agreed pairing had no witnessed graph opportunity':q.best?Object.keys(q.interruptions).filter(k=>q.interruptions[k]).map(k=>labels[k]||k).join(' · ')||'Incomplete sequence':'Required setup did not occur',interruptions:clone(q.interruptions)}));
+ }
  function currentCall(T){
   const t=T.M.t/T.M.len;
   return T.calledSpots?.find(x=>!x.delivered&&t>=CALL_WINDOWS[x.slot].from&&t<CALL_WINDOWS[x.slot].to)||null;
@@ -564,6 +622,14 @@
   if(o.tagPlan?.calledSpots?.some(Boolean)){
    const options=calledOptions(a.members,b.members),calls=cleanCalls(a.members,o.tagPlan.calledSpots,b.members);
    if(calls.some(Boolean))T.calledSpots=calls.flatMap((key,slot)=>key?[{slot,...options.find(x=>x.key===key),delivered:null}]:[]);
+  }
+  if(Array.isArray(o.tagPlan?.sequences)){
+   const sequences=o.tagPlan.sequences.flatMap((q,slot)=>{
+    if(!q||q.call!==o.tagPlan.calledSpots?.[slot])return [];
+    const valid=sequenceEvidence(a.members,b.members,slot,q.call,q);
+    return valid.eligible?[{...valid,status:'pending',progress:[],best:0,opportunities:0,interruptions:{},delivered:null}]:[];
+   });
+   if(sequences.length)T.sequences=sequences;
   }
   // The rival manager's plan, when there is one: their rhythm, who goes for the finish, and
   // whether their partner will cheat from the apron.
@@ -878,6 +944,7 @@
   }
  }
  function frame(T,kind,lines,events=[]){
+  if(kind==='tag'||events.some(e=>e.id==='tag_contact'))observeSequences(T,events);
   observeLayoutReturn(T,lines,events);
   if(!T.done)T.M.tagConstruction=performance(T);
   const f={kind,at:T.M.t,legal:{...T.legal},lines:[...lines,...tagColour(T,kind,lines,events)].map(l=>typeof l==='string'?{t:E.fmt(T.M.t),text:l,kind:'story'}:l),events};
@@ -1134,6 +1201,7 @@
    finisherPlanned:T.finisher||null,finisherDelivered:T.finisher&&side?(side==='w'?T.legal.w===T.finisher:T.legal.w===T.finisher):null};
   if(M.o.tagPlan?.finishRoute)T.final.finishAgreement={planned:M.o.tagPlan.finishRoute,actual:M.finishRoute||null,delivered:M.finishRoute===M.o.tagPlan.finishRoute&&M.outcome!=='nc'&&M.outcome!=='dq'&&M.outcome!=='double'};
   if(T.calledSpots?.length)T.final.calledSpots=clone(T.calledSpots);
+  if(T.sequences?.length)T.final.sequences=sequenceReport(T);
   T.done=true;M.done=true;T.requests={w:null,f:null};T.comeback=null;
  }
  // The result call: who scored on whom, how, and who on the winning team made it possible.
@@ -1159,7 +1227,9 @@
   const M=T.M,entrance=M.stage==='entrance',at=M.t,seen=new Set(M.graph.events);
   const planned=currentCall(T);
   // A soft preference in the existing graph pool, not a forced action.
-  if(M.stage==='live'&&planned?.actor===T.legal.w)M.tagCalledSpot=planned.move;
+  const linked=T.sequences?.find(q=>q.slot===planned?.slot&&q.call===planned?.key&&q.status!=='delivered');
+  if(M.stage==='live'&&planned?.actor===T.legal.w&&!linked)M.tagCalledSpot=planned.move;
+  if(T.sequences?.length){M.tagSequenceTrace=true;const wanted=sequencePreference(T);if(wanted)M.tagSequenceStep=wanted;}
   // Only live graph selection sees the temporary preference. It cannot
   // survive a tag, expiry, a counter or an injury, or leak to singles.
   const beforeLines=[],beforeEvents=[];
@@ -1171,7 +1241,7 @@
   // A tag archives the previous legal pairing. Use its witnessed attacks
   // for variety only, never as evidence of a setup in the new pairing.
   if(TP13D_TUNING&&M.stage==='live'&&M.t<M.len-75)M.tagVariety=true;
-  const first=E.next(M);delete M.tagCalledSpot;delete M.tagComeback;delete M.tagLayoutIntent;delete M.tagVariety;
+  const first=E.next(M);delete M.tagCalledSpot;delete M.tagComeback;delete M.tagLayoutIntent;delete M.tagVariety;delete M.tagSequenceTrace;delete M.tagSequenceStep;
   const lines=[...beforeLines,...(first?[first]:[]),...M.queue.splice(0)];
   const dt=Math.max(0,M.t-at);rest(T,dt);remember(T,'w');remember(T,'f');
   const events=M.graph.events.filter(e=>!seen.has(e)).map(e=>{e.participants={...T.legal};return receipt(T,e.id,{...clone(e),graph:true});});
@@ -1192,7 +1262,7 @@
    lines.unshift({t:E.fmt(M.t),kind:'story',who:'pbp',text:T.corner.short+' is in '+T.sides.w.name+'’s corner.'+pop});
    events.push(receipt(T,'corner_support',{side:'w',second:T.corner.id,lift:T.corner.lift}));
   }
-  if(!entrance){partnerSave(T,lines,events);if(!M.final&&!M.decision)interfere(T,lines,events);observeComeback(T,lines,events);}
+  if(!entrance){partnerSave(T,lines,events);if(!M.final&&!M.decision)interfere(T,lines,events);observeComeback(T,lines,events);observeSequences(T,events,!!M.final);}
   // Preserve the real engine's entrance, lighting, equipment and bell cues in order.
   // Only the introductory wording changes; the legal starter owns the authored stunt.
   if(entrance)return frame(T,'entrance',lines.map(l=>{
@@ -1214,6 +1284,7 @@
    if(M.ringsideEvidence?.length)M.final.ringsideEvidence=clone(M.ringsideEvidence);
    finalise(T);
    if(T.calledSpots?.length)for(const x of T.calledSpots)lines.push({t:E.fmt(M.t),kind:'story',text:'Called spot · '+CALL_WINDOWS[x.slot].label+': '+x.label+' — '+(x.delivered?'landed as called.':'not delivered in its planned window.')});
+   for(const q of T.final.sequences||[])lines.push({t:E.fmt(M.t),kind:'story',text:'Linked sequence · '+q.label+': '+q.moves.join(' → ')+' — '+(q.status==='delivered'?'delivered.':q.best+'/'+q.total+' steps witnessed; '+q.reason+'.')});
    lines.push(...resultLines(T,lines.at(-1)?.t||E.fmt(M.t)));
   }
   return frame(T,T.done?'finish':M.decision?'decision':'wrestling',lines,events);
@@ -1405,6 +1476,10 @@
   for(const call of spots){const w=CALL_WINDOWS[call.slot],landed=call.delivered;if(!w)continue;
    beats.push({lane:1,start:w.from*100,width:(w.to-w.from)*100,owner:'w',slot:w.label,short:['Open spot','Mid spot','Close spot'][call.slot],title:w.label+' · '+call.label,move:call.label,state:landed?'achieved':finished||frac>=w.to?'missed':frac>=w.from&&M.stage==='live'?'due':'pending',mark:landed?clamp(((landed.progress??landed.t/Math.max(1,M.len))-w.from)/(w.to-w.from)*100):null});
   }
+  for(const q of sequenceReport(T)){
+   const w=CALL_WINDOWS[q.slot];
+   beats.push({lane:2,start:w.from*100,width:(w.to-w.from)*100,owner:'w',slot:q.label,short:'Sequence',title:q.moves.join(' → ')+' · '+q.reason,move:q.best+'/'+q.total+' steps',state:q.status==='delivered'?'achieved':q.status==='missed'?'missed':q.status==='pending'?'pending':'due',mark:q.delivered?clamp((q.delivered.at/M.len-w.from)/(w.to-w.from)*100):null});
+  }
   return {head:finished?null:Math.round(frac*100),beats,done,total:spots.length,unit:'called spots',objectiveDetail:finished?null:objectives[phase]?.explanation?.text||null,label:layout.name+(finished?' · Full time':' · Phase '+(phase+1)+'/3')+(objectives.length?' · '+objectiveDone+'/'+objectives.length+' objectives witnessed':'')+(spots.length?' · '+done+'/'+spots.length+' spots delivered':' · No named spots')};
  }
  // One read-only report contract for the television and commentary desk.
@@ -1415,7 +1490,7 @@
   const signed=!!M.o.tagPlan;
   return {fin:{...M.final,log:(r.log||T.log).map(({t,text,kind,big,who,actionId})=>({t,text,kind,big,who,actionId}))},
    tag:{sides:Object.fromEntries(['w','f'].map(side=>[side,{name:T.sides[side].name,members:T.sides[side].members.map(id=>({id,name:T.people[id].worker.name,short:T.people[id].worker.short,...r.condition[id]}))}])),performance:r.performance,scorer:r.scorer,loser:r.loser,finish:r.finish,
-    plan:{signed,layout:layout.name,objectives:layoutObjectives(T,true),spots:spots.map(x=>({slot:CALL_WINDOWS[x.slot]?.label||'Called spot',label:x.label,delivered:!!x.delivered,at:x.delivered?E.fmt(x.delivered.t):null})),
+    plan:{signed,layout:layout.name,sequences:r.sequences||[],objectives:layoutObjectives(T,true),spots:spots.map(x=>({slot:CALL_WINDOWS[x.slot]?.label||'Called spot',label:x.label,delivered:!!x.delivered,at:x.delivered?E.fmt(x.delivered.t):null})),
      finish:{planned:agreement?route(agreement.planned):null,actual:route(r.route),delivered:agreement?.delivered??null},fall:{planned:planned?T.people[planned]?.worker.name||planned:null,delivered:r.finisherDelivered,scorer:r.scorer?T.people[r.scorer]?.worker.name:null,loser:r.loser?T.people[r.loser]?.worker.name:null}}},
    w:{name:T.sides.w.name,short:T.sides.w.name},f:{name:T.sides.f.name,short:T.sides.f.name},
    booked:D.FINISHES[M.o.finish]?.name||M.o.finish,actual:String(r.finish).replace(/_/g,' ')+(r.route?' · '+route(r.route):''),winner:r.winnerSide?T.sides[r.winnerSide].name:null,duration:E.fmt(M.t),

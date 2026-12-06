@@ -202,7 +202,7 @@
      }
      const index=sequenceDraft[i]?candidates.findIndex(q=>sequenceKey(q)===sequenceKey(sequenceDraft[i])):-1;
      select.value=index<0?'':String(index+1);
-     holder.querySelector('small').textContent=index<0?'Optional setup and payoff; live execution is not implemented yet.':'Requires '+name(candidates[index].actor)+' and '+name(candidates[index].opponent)+' to remain legal. Planned only; no guaranteed delivery.';
+     holder.querySelector('small').textContent=index<0?'Optional setup and payoff; attempted only in the legal move pool.':'Requires '+name(candidates[index].actor)+' and '+name(candidates[index].opponent)+' to remain legal. The engine attempts the sequence when legal; delivery is not guaranteed.';
     }
     const spec=specs[i],recs=dennisSpots(P,layoutId,form.elements.starter.value,i,spec);
     for(const row of board.querySelectorAll('[data-tag-spot-group="'+i+'"] [data-tag-spot]')){
@@ -724,6 +724,10 @@
   if(!calls?.length)return '';
   return '<section class="tag-called-report"><h4>Called spots · '+calls.filter(x=>x.delivered).length+' of '+calls.length+' delivered</h4><ul>'+calls.map(x=>'<li><b>'+esc(E.CALL_WINDOWS[x.slot].label)+'</b> · '+esc(x.label)+' — '+(x.delivered?'Landed at '+esc(root.OfficeMatch.fmt(x.delivered.t)):'Not delivered')+'</li>').join('')+'</ul></section>';
  }
+ function sequenceResults(rows){
+  if(!rows?.length)return '';
+  return '<section class="tag-called-report"><h4>Linked sequences</h4><ul>'+rows.map(q=>'<li><b>'+esc(q.label)+'</b> · '+esc(q.moves.join(' → '))+' — '+esc(q.status==='delivered'?'Delivered':q.best+'/'+q.total+' steps witnessed · '+q.reason)+'</li>').join('')+'</ul></section>';
+ }
  function finishAgreementReport(a){
   if(!a)return '';
   const label=id=>root.OfficeRoom?.ROUTE_NAME?.[id]||id||'No finish';
@@ -731,7 +735,7 @@
  }
  function planNote(){
   const f=session?.T?.final;if(!f)return '';
-  const calls=(f.tagLayout?'<p class="tt-read">Planned tag layout: <b>'+esc(E.LAYOUTS[E.cleanLayout(f.tagLayout)].name)+'</b></p>':'')+finishAgreementReport(f.finishAgreement)+calledSpotReport(f.calledSpots);
+  const calls=(f.tagLayout?'<p class="tt-read">Planned tag layout: <b>'+esc(E.LAYOUTS[E.cleanLayout(f.tagLayout)].name)+'</b></p>':'')+finishAgreementReport(f.finishAgreement)+calledSpotReport(f.calledSpots)+sequenceResults(f.sequences);
   if(!f.finisherPlanned)return calls;
   const name=G.W(f.finisherPlanned)?.short||f.finisherPlanned,won=f.winnerSide==='w';
   return '<p class="tt-read">'+(f.finisherDelivered?'As agreed, '+esc(name)+(won?' scored the winning fall.':' took the fall.'):'The plan was for '+esc(name)+(won?' to score the fall':' to take the fall')+', but the finish came another way.')+'</p>'+calls;
@@ -775,7 +779,7 @@
    (r?.tagLayout?'<p><b>Planned layout:</b> '+esc(E.LAYOUTS[E.cleanLayout(r.tagLayout)].name)+'</p>':'')+
    (r?.winner?'<p><b>Winner:</b> '+esc(r.winner===r.a?r.aName:r.bName)+' · '+esc(r.finish)+(r.titleChanged?' · New champions':'')+'</p>':'')+
    (r?.layoutObjectives?.length?'<h3 class="section-h">Match psychology</h3><ul data-tag-history-objectives>'+r.layoutObjectives.map(x=>'<li><b>'+esc(x.label)+'</b> · '+esc(x.status)+'<br><small>'+esc(x.explanation?.text||'')+'</small></li>').join('')+'</ul>':'')+
-   (r?finishAgreementReport(r.finishAgreement)+calledSpotReport(r.calledSpots)+tagPerformanceReport(r.performance,r.starParts):'<p class="dim">The detailed team-performance record is no longer retained.</p>')+
+   (r?finishAgreementReport(r.finishAgreement)+calledSpotReport(r.calledSpots)+sequenceResults(r.sequences)+tagPerformanceReport(r.performance,r.starParts):'<p class="dim">The detailed team-performance record is no longer retained.</p>')+
    (story?'<h3 class="section-h">After the bell</h3><p>'+esc(story.text)+'</p>':'')+'</section>';
  }
  // A tag offer in the shared Offers screen: the same row, phone card and detail
