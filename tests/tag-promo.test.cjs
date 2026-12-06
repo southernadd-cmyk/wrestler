@@ -282,3 +282,27 @@ function talk(TP,st,pick=0){let n=0;while(st.stage!=='done'&&n++<12){const ch=TP
  assert.equal(TP.begin(G.S,c.id,{format:'faceoff'}).team.speaker.id,a);
  console.log('PASS P7B actual segment advice, history and individual speaker selection');
 }
+
+// P7C: team public record uses only completed meetings, never the individual's
+// unrelated singles history or private backstage memories. The signed match
+// plan is a snapshot and a promise cannot change it.
+{
+ const {G,TP,c}=booked(43),[a,b]=c.aMembers;
+ c.plan={speaker:a,finisher:b,finishRoute:'finisher'};c.finish='win_clean';
+ G.S.tagCircuit.results.unshift({id:'unrelated',a:c.a,b:'another-team',week:c.week,winner:c.a},{id:'future',a:c.a,b:c.b,week:c.week+1,winner:c.a},{id:'last',a:c.b,b:c.a,week:c.week-1,winner:c.a,scorer:b},{id:'older',a:c.a,b:c.b,week:c.week-2,winner:c.b});
+ const st=TP.begin(G.S,c.id,{format:'faceoff'}),facts=st.team.publicContext;
+ assert.equal(facts.meetings,2);assert.equal(facts.match,'last');assert.match(facts.record,/1 wins, 1 defeats/);assert.ok(facts.latest.includes(G.W(b).short));assert.ok(st.log[0].line.includes(c.aName));
+ assert.equal(TP.view(st).publicContext.match,'last');
+ const before=json(c.plan),vow=type=>({promise:{type}});
+ assert.equal(TP.reconciliation(st,vow('finisher')).status,'conflict');
+ assert.equal(TP.reconciliation(st,vow('win')).status,'conditional');
+ assert.equal(TP.reconciliation(st,vow('counter')).status,'conditional');
+ assert.equal(TP.reconciliation(st,vow('none')),null);
+ const restored=json(st);G.S.tagCircuit.results=[];assert.deepEqual(json(TP.view(restored).publicContext),json(facts));
+ assert.deepEqual(json(c.plan),before);
+ c.finish='lose_clean';const losing=TP.begin(G.S,c.id);assert.equal(TP.reconciliation(losing,vow('win')).status,'conflict');
+ c.finish='win_dirty';const dirty=TP.begin(G.S,c.id);assert.equal(TP.reconciliation(dirty,vow('clean')).status,'conflict');assert.equal(TP.reconciliation(dirty,vow('nocheat')).status,'conflict');
+ c.finish='win_clean';c.plan.finisher=a;const aligned=TP.begin(G.S,c.id);assert.equal(TP.reconciliation(aligned,vow('finisher')).status,'aligned');
+ const outcome=talk(TP,restored);assert.deepEqual(json(outcome.team.publicContext),json(facts));assert.deepEqual(json(outcome.reconciliation),json(TP.reconciliation(restored,outcome)));
+ console.log('PASS P7C team public record, immutable context, named promise and signed finish reconciliation');
+}
