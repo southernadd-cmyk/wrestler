@@ -125,7 +125,7 @@ async function run(){
     let sawWarning=false;
     for(let i=0;i<beats;i++){
      await lab.locator('#step').click();
-     const phase=await lab.locator('#phase').innerText(),state=await inspect();
+     const phase=(await lab.locator('#phase').textContent()).trim(),state=await inspect();
      assert.notEqual(phase,'Review complete',label+' did not finish early');
      if(phase==='Referee warns the partner')sawWarning=true;
      assert.ok(keys.every(k=>state[k]?.workerId&&[state[k].x,state[k].y,...state[k].to].every(Number.isFinite)),label+' finite actor positions at beat '+i);
@@ -134,7 +134,7 @@ async function run(){
      steps++;
     }
     await lab.locator('#step').click();
-    assert.equal(await lab.locator('#phase').innerText(),'Review complete',label+' expected beat count');
+    assert.equal((await lab.locator('#phase').textContent()).trim(),'Review complete',label+' expected beat count');
     const after=await inspect();
     assert.equal(after[side].workerId,swap?before[side+'Apron'].workerId:before[side].workerId,label+' legal worker');
     assert.equal(after[side+'Apron'].workerId,swap?before[side].workerId:before[side+'Apron'].workerId,label+' apron worker');
