@@ -938,7 +938,7 @@ function entrances(M){
  if(M.o.promo?.hook)say(M,M.o.promo.hook,'story',{at:0});
  const pc=M.promoContract||{};
  for(const side of ['w','f'])if(pc[side]&&(!M.o.teams||M[side].id===(side==='w'?M.o.promo?.team?.speaker:M.o.promo?.team?.theirSpeaker)||!M.o.promo?.team))say(M,M[side].short+' is still holding their '+pc[side]+' after the backstage confrontation.','story',{at:0,promoCue:{kind:'ambush_sell',side,part:pc[side]}});
- if(pc.mind)say(M,M.f.short+' keeps a wary eye on '+M.w.short+' after that warning backstage. No blow was struck.','story',{at:0,promoCue:{kind:'wary',side:'f'}});
+ if(pc.mind&&(!M.o.teams||!M.o.promo?.team||M.w.id===M.o.promo.team.speaker&&M.f.id===M.o.promo.team.theirSpeaker))say(M,M.f.short+' keeps a wary eye on '+M.w.short+' after that warning backstage. No blow was struck.','story',{at:0,promoCue:{kind:'wary',side:'f'}});
  if(pc.style==='rally')say(M,M.w.short+' acknowledges the supporters who backed the earlier promo.','crowd',{at:0,promoCue:{kind:'rally',side:'w'}});
  if(pc.style==='challenge'||pc.style==='mindgames')say(M,M.w.short+' fixes their attention on the opponent after the exchange on the microphone.','story',{at:0,promoCue:{kind:'wary',side:'w'}});
  if(pc.style==='respect')say(M,M.w.short+' gives the opponent a brief nod before they start.','story',{at:0,promoCue:{kind:'respect',side:'w'}});
