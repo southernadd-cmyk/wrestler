@@ -86,3 +86,5 @@ Start with P1-09, P1-10 and P1-18: a team-specific objective schema with named l
 ## Change log
 
 - P1 baseline register created. No rows closed on the basis of existing green tests. P1 source work is complete for the documented paths; comparative visual work remains open.
+
+- P2A proposed: role-specific objective briefs, selectable isolation target with legal-pair pressure preference and identity-specific receipts, objective progress separate from elapsed phases. P1-09/10/18 remain open: finer objective choice, route-specific alternatives and comparative visual evidence still required.

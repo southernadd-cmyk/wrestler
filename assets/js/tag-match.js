@@ -139,6 +139,28 @@
  };
  const OBJECTIVE_LABELS={"balanced":["Both teams exchange legal tags","Both teams land offensive moves","Both teams land offence in the closing stretch"],"comeback":["Our starter lands offence","Our team endures isolation or a cutoff","Earn a hot tag or a witnessed comeback hit"],"isolate":["Isolate an opponent","Rotate while maintaining opponent isolation, or cut off their tag","Maintain pressure with a legal rotation or cutoff"],"sprint":["Both teams make an early legal tag","At least two legal exchanges","At least one legal closing exchange"],"tandem":["Our team completes an early legal exchange","Our team lands a double-team move","Our team lands a closing double-team move"],"struggle":["Our starter withstands opposing offence","Our team earns a cutoff escape, hot tag or partner save","Our team fights back with a landed move or a save"]};
  const cleanLayout=id=>Object.hasOwn(LAYOUTS,id)?id:'balanced';
+ // Stable objective identities and responsibilities. Target preference never
+ // forces an opponent to tag or awards credit for the wrong legal wrestler.
+ const OBJECTIVE_SPEC={
+  balanced:[['exchange','both teams','Both legal exchanges witnessed'],['trade','both teams','Landed ring offence by each team'],['trade_finish','both teams','Landed closing offence by each team']],
+  comeback:[['shine','starter','Starter must be legal and land offence'],['sell','both partners','Isolation or a witnessed cutoff against our team'],['rescue','both partners','Earn isolation, hope and legal contact; or a verified comeback hit']],
+  isolate:[['trap','our legal wrestler','Legal opponent; sustained ring control, two landed beats and 30 seconds of pressure'],['retain','both partners','Legal rotation retains isolation, or a witnessed cutoff'],['retain_finish','both partners','Legal rotation retains isolation, or a witnessed cutoff']],
+  sprint:[['exchange','both teams','Both teams make a legal exchange'],['rotate','both teams','Two distinct witnessed legal exchanges'],['rotate_finish','both teams','One witnessed legal closing exchange']],
+  tandem:[['exchange','both partners','A legal exchange by our team'],['combine','both partners','Legal tag, compatible pairing and sufficient stamina'],['combine_finish','both partners','Legal tag and landed tandem in the closing window']],
+  struggle:[['survive','starter','Starter is legal and receives landed offence'],['escape','both partners','Witnessed escape opening, earned hot tag or partner save'],['rally','our legal wrestler','Landed offence or witnessed partner save']]
+ };
+ function objectiveTarget(layout,target,rivals){return layout==='isolate'&&rivals.includes(target)?target:null;}
+ function objectiveSpecs(layout,own,rivals,starter,target=null){
+  layout=cleanLayout(layout);starter=own.includes(starter)?starter:own[0];
+  const ordered=[starter,...own.filter(id=>id!==starter)],victim=objectiveTarget(layout,target,rivals);
+  return OBJECTIVE_SPEC[layout].map(([id,role,requires],phase)=>{
+   const actors=role==='both teams'?[...ordered,...rivals]:role==='starter'?[starter]:ordered.slice();
+   return {id:layout+':'+id,phase,label:OBJECTIVE_LABELS[layout][phase],role,actors,target:victim,requires,
+    dependency:layout==='isolate'&&phase>0?'Maintain real isolation or deny a tag; earlier phase credit is not required.':layout==='comeback'&&phase===2?'A hot tag needs actual isolation and hope, even if the previous phase was missed.':layout==='tandem'&&phase>0?'A legal exchange must immediately precede the combination.':null};
+  });
+ }
+ function targetReady(T){const target=objectiveTarget(T.layout,T.M.o.tagPlan?.objectiveTarget,T.sides.f.members);return !target||T.legal.f===target;}
+
  function layoutPhase(T){
   const progress=T.M.t/Math.max(1,T.M.len);
   return progress<.33?0:progress<.66?1:2;
@@ -147,7 +169,7 @@
   const id=cleanLayout(T.layout),phase=layoutPhase(T);
   if(T.M.stage!=='live'||T.M.t>=T.M.len-75||id==='balanced')return null;
   if(id==='comeback')return phase===1?{id,phase,pressure:'f',hold:'w'}:phase===2?{id,phase,escape:'w'}:null;
-  if(id==='isolate')return {id,phase,pressure:'w',rotate:'w',hold:'f'};
+  if(id==='isolate')return targetReady(T)?{id,phase,pressure:'w',rotate:'w',hold:'f'}:null;
   if(id==='sprint')return {id,phase,rotate:'both',pace:true,...(quickFire(T)?{quickFire:true,tagWaiting:!!(T.requests.w||T.requests.f)}:{})};
   if(id==='tandem')return {id,phase,rotate:'w',tandem:'w'};
   if(id==='struggle')return phase===0?null:{id,phase,escape:'w',save:'w',pressure:phase===1?'f':null};
@@ -174,6 +196,7 @@
    else if(phase===1){advice.attack=['f'];advice.hold='w';}
    else {advice.escape='w';if(isolationView(T).w.active)advice.tags=['w'];}
   }else if(id==='isolate'){
+   if(!targetReady(T))return null;
    advice.attack=['w'];
    if(phase>0&&isolationView(T).f.active)advice.tags=['w'];
   }else if(id==='sprint'){
@@ -1052,6 +1075,8 @@
    }
    return [];
   };
+  const specs=objectiveSpecs(T.layout,ids('w'),ids('f'),ids('w')[0],T.M.o.tagPlan?.objectiveTarget),target=specs[0].target;
+  const targetMatches=id=>!target||id===target;
   const layouts={
    balanced:[
     ['Both teams exchange legal tags',es=>both(es,(e,s)=>contact(e)&&e.side===s)],
@@ -1062,9 +1087,9 @@
     ['Our team endures isolation or a cutoff',es=>one(es,e=>e.side==='w'&&(isolation(e)||cutoff(e)))],
     ['Earn a hot tag or a witnessed comeback hit',es=>{const h=one(es,e=>e.side==='w'&&hot(e));return h.length?h:rally(es);}]],
    isolate:[
-    ['Isolate an opponent',es=>one(es,e=>e.side==='f'&&isolation(e))],
-    ['Rotate while maintaining opponent isolation, or cut off their tag',es=>one(es,e=>e.side==='w'&&rotation(e)||e.side==='f'&&cutoff(e))],
-    ['Maintain pressure with a legal rotation or cutoff',es=>one(es,e=>e.side==='w'&&rotation(e)||e.side==='f'&&cutoff(e))]],
+    ['Isolate an opponent',es=>one(es,e=>e.side==='f'&&isolation(e)&&targetMatches(e.worker))],
+    ['Rotate while maintaining opponent isolation, or cut off their tag',es=>one(es,e=>e.side==='w'&&rotation(e)&&targetMatches(e.maintainedIsolation)||e.side==='f'&&cutoff(e)&&targetMatches(e.from))],
+    ['Maintain pressure with a legal rotation or cutoff',es=>one(es,e=>e.side==='w'&&rotation(e)&&targetMatches(e.maintainedIsolation)||e.side==='f'&&cutoff(e)&&targetMatches(e.from))]],
    sprint:[
     ['Both teams make an early legal tag',es=>both(es,(e,s)=>contact(e)&&e.side===s)],
     ['At least two legal exchanges',es=>twoTags(es)],
@@ -1080,19 +1105,19 @@
   };
   return layouts[cleanLayout(T.layout)].map(([label,find],i)=>{
    const from=bounds[i],to=bounds[i+1],window=tape.filter(e=>e.t/len>=from&&(i===2?e.t/len<=to:e.t/len<to)),evidence=find(window);
-   return {phase:i,label:OBJECTIVE_LABELS[cleanLayout(T.layout)][i],from,to,status:evidence.length?'witnessed':finished||progress>=to?(progress<from?'not-reached':'missed'):progress>=from&&T.M.stage==='live'?'due':'pending',
+   return {...specs[i],label:specs[i].label+(target?' · '+T.people[target].worker.short:''),from,to,status:evidence.length?'witnessed':finished||progress>=to?(progress<from?'not-reached':'missed'):progress>=from&&T.M.stage==='live'?'due':'pending',
     evidence:evidence.map(e=>({seq:e.seq,id:e.id,t:e.t,participants:{...e.participants}}))};
   });
  }
  // Same read-only live timeline for both presentations and the final report.
  function layoutProgress(T,final=false){
   const M=T.M,layout=LAYOUTS[cleanLayout(T.layout)],frac=clamp(M.t/Math.max(1,M.len),0,1),finished=final||T.done,phase=frac<.33?0:frac<.66?1:2;
-  const boundaries=[0,.33,.66,1],spots=T.calledSpots||[],done=spots.filter(x=>x.delivered).length;
-  const beats=layout.beats.map((label,i)=>({lane:0,start:boundaries[i]*100,width:(boundaries[i+1]-boundaries[i])*100,owner:'either',slot:label,short:['Open','Middle','Close'][i],title:label+' · scheduled phase (not a scored objective)',move:'',state:frac>=boundaries[i+1]?'elapsed':finished?'not-reached':i===phase&&M.stage==='live'?'due':'pending'}));
+  const boundaries=[0,.33,.66,1],spots=T.calledSpots||[],done=spots.filter(x=>x.delivered).length,objectives=layoutObjectives(T,final),objectiveDone=objectives.filter(x=>x.status==='witnessed').length;
+  const beats=layout.beats.map((label,i)=>({lane:0,start:boundaries[i]*100,width:(boundaries[i+1]-boundaries[i])*100,owner:'either',slot:label,short:['Open','Middle','Close'][i],title:label+' · scheduled phase'+(objectives[i]?' · '+objectives[i].label+' — '+objectives[i].status:' (not a scored objective)'),move:objectives[i]?objectives[i].status.replace('-',' '):'',state:frac>=boundaries[i+1]?'elapsed':finished?'not-reached':i===phase&&M.stage==='live'?'due':'pending'}));
   for(const call of spots){const w=CALL_WINDOWS[call.slot],landed=call.delivered;if(!w)continue;
    beats.push({lane:1,start:w.from*100,width:(w.to-w.from)*100,owner:'w',slot:w.label,short:['Open spot','Mid spot','Close spot'][call.slot],title:w.label+' · '+call.label,move:call.label,state:landed?'achieved':finished||frac>=w.to?'missed':frac>=w.from&&M.stage==='live'?'due':'pending',mark:landed?clamp(((landed.progress??landed.t/Math.max(1,M.len))-w.from)/(w.to-w.from)*100):null});
   }
-  return {head:finished?null:Math.round(frac*100),beats,done,total:spots.length,unit:'called spots',label:layout.name+(finished?' · Full time':' · Phase '+(phase+1)+'/3')+(spots.length?' · '+done+'/'+spots.length+' spots delivered':' · No named spots')};
+  return {head:finished?null:Math.round(frac*100),beats,done,total:spots.length,unit:'called spots',label:layout.name+(finished?' · Full time':' · Phase '+(phase+1)+'/3')+(objectives.length?' · '+objectiveDone+'/'+objectives.length+' objectives witnessed':'')+(spots.length?' · '+done+'/'+spots.length+' spots delivered':' · No named spots')};
  }
  // One read-only report contract for the television and commentary desk.
  function report(T){
@@ -1109,5 +1134,5 @@
    layout:layoutProgress(T,true),
    phaseNames:E.PHASES.map(p=>p.name),callNames:Object.fromEntries(Object.entries(E.CALLS).map(([id,o])=>[id,{name:o.name}])),structureName:layout.name,objectives:[],sequences:[],sheet:null};
  }
- root.OfficeTagMatch={coordination,report,layoutProgress,layoutObjectives,OBJECTIVE_LABELS,objectiveAdvice,wantsObjectiveTag,CALL_IDS,canCall,CALL_WINDOWS,LAYOUTS,cleanLayout,layoutIntent,performance,tagColour,tandemOptions,teamIdentity,calledOptions,optionsForSlot,cleanCalls,finishOptions,create,next,requestTag,canApproach,isolationView,resolve,call,restore,legal,partner,replay,receipt:resultReceipt,checkReceipt};
+ root.OfficeTagMatch={coordination,report,layoutProgress,layoutObjectives,objectiveSpecs,objectiveTarget,OBJECTIVE_LABELS,objectiveAdvice,wantsObjectiveTag,CALL_IDS,canCall,CALL_WINDOWS,LAYOUTS,cleanLayout,layoutIntent,performance,tagColour,tandemOptions,teamIdentity,calledOptions,optionsForSlot,cleanCalls,finishOptions,create,next,requestTag,canApproach,isolationView,resolve,call,restore,legal,partner,replay,receipt:resultReceipt,checkReceipt};
 })(typeof window!=='undefined'?window:globalThis);

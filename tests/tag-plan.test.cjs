@@ -212,3 +212,29 @@ function run(r,T){let n=0;while(!T.done&&n++<2500){r.OfficeTagMatch.next(T);if(T
   assert.ok(!(T.M.final.ringsideEvidence||[]).some(e=>e.id==='sheet'&&e.status==='pending'));
   console.log('PASS tag ringside call eligibility, replay, return evidence and full-time layout timeline');
  }
+
+ // P2A: named isolation target and evidence identity.
+ {
+  const {r,G,B,c}=booked(43),E=r.OfficeTagMatch,starter=c.aMembers[1],target=c.bMembers[1];
+  const specs=E.objectiveSpecs('comeback',c.aMembers,c.bMembers,starter);
+  assert.equal(specs[0].actors[0],starter);assert.equal(specs[2].actors[1],c.aMembers[0]);
+  assert.equal(new Set(specs.map(x=>x.id)).size,3);
+  assert.equal(E.objectiveTarget('balanced',target,c.bMembers),null);
+  assert.equal(E.objectiveTarget('isolate',starter,c.bMembers),null);
+  const pick={layout:'isolate',game:'story',starter,tags:'normal',objectiveTarget:target};
+  const signed=B.plan(G.S,c.id,pick,{insist:true});
+  assert.equal(signed.plan.objectiveTarget,target);
+  const T=B.start(G.S,c.id);assert.equal(T.M.o.tagPlan.objectiveTarget,target);
+  const other=c.bMembers.find(id=>id!==target);
+  T.M.stage='live';T.M.t=Math.round(T.M.len*.2);
+  T.legal.f=other;assert.equal(E.layoutIntent(T),null);assert.equal(E.objectiveAdvice(T),null);
+  T.legal.f=target;assert.equal(E.layoutIntent(T).pressure,'w');assert.ok(E.objectiveAdvice(T).attack.includes('w'));
+  T.events=[{id:'tag_isolation',seq:1,t:T.M.t,side:'f',worker:other,participants:{w:starter,f:other}}];
+  assert.equal(E.layoutObjectives(T)[0].status,'due','wrong opponent earns no named objective credit');
+  T.events.push({id:'tag_isolation',seq:2,t:T.M.t,side:'f',worker:target,participants:{w:starter,f:target}});
+  assert.equal(E.layoutObjectives(T)[0].status,'witnessed');
+  assert.equal(E.layoutObjectives(T)[0].evidence[0].seq,2);
+  assert.match(E.layoutProgress(T).label,/1\/3 objectives witnessed/);
+  assert.match(E.layoutProgress(T).beats[0].title,/witnessed/);
+  console.log('PASS P2A named isolation target, role assignment, pressure preference and identity-specific receipt');
+ }
