@@ -1338,6 +1338,7 @@ const Graph=(function makeGraph(){
  function apply(M,id,options={}){
   const n=A[id],p=$d.Psy.get(M),g=get(M);
   const {A:attacker,Df:defender,side}=context(M),opp=side==='w'?'f':'w';
+  const tagEntry=M.tagSequenceTrace?{control:p.control,position:p.position,down:p.down}:null;
   const sequencePre=M.structureDirector?.sequences?{control:p.control,position:p.position,down:p.down,
    ...(M.structureDirector.sequencePolicy===2?{node:g.node}:{})}:null;
   const sequenceChoice=M.structureDirector?.sequencePolicy===2?root.OfficeSheets.DIRECTOR.sequenceOffer(M,p):null;
@@ -1526,6 +1527,7 @@ const Graph=(function makeGraph(){
   if(id==='near_kickout')g.pendingCover=false;
   g.node=id;g.steps++;
   g.events.push({id,t:M.t,preControl:side,control:p.control,position:p.position,down:p.down,arc:g.arc,reverse:n.reverse,victim,part,exertion:effective,
+   ...(tagEntry?{tagEntry}:{}),
    physical:{locations:{...g.physical.locations},area:g.physical.area,grip:g.physical.grip?.type||null,topSide:g.physical.topSide},
    ...(pacedUntil!==null?{pacedRecoveryUntil:pacedUntil}:{}),
    ...(sellingExtra>0?{sellingStrain:{part:g.selling[activeSide].part,extraCost:sellingExtra}}:{}),
@@ -2778,6 +2780,8 @@ const Graph=(function makeGraph(){
     if(M.tagComeback.showcase&&!q.reverse&&!q.blockOf&&!q.counterOf&&['strike','running','power','suplex','ground','neck','lucha','corner','chain'].includes(q.family)&&(q.down==='d'||q.focus>0||q.crowd>0))n*=2;
    }
    if(tagCall?.reverse&&p.control==='f'&&id===M.tagCalledSpot)n*=3;
+   // Conditional tag sequence: only weight an already-valid candidate.
+   if(M.tagSequenceStep===id)n*=4;
    if(A[id].reverse){
     const defender=p.control==='f'?M.w:M.f;
     const difference=(defender.ring*.65+defender.psych*.35)-(liveSide.ring*.65+liveSide.psych*.35);
