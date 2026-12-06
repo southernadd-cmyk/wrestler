@@ -202,13 +202,13 @@
   }
   // An unsigned ordinary offer can be replaced by a better-slot offer
   // on the same available date. Keep title/negotiated/special offers intact.
-  if(id==='micSlot'&&existing.length){
+  if(['micSlot','micTitle'].includes(id)&&existing.length){
    const old=existing.find(o=>!o.title&&!o.haggled&&!o.tournament&&!o.blowoff&&!o.afterChallenge);
    if(old){
     const offer=s.offers.find(o=>o.id===old.id);
-    if(offer){Object.assign(offer,{slot:q.slot,minutes:D.SLOTS[q.slot].mins,afterMatch:c.id,afterChallenge:id});
+    if(offer){Object.assign(offer,{slot:q.slot,minutes:D.SLOTS[q.slot].mins,afterMatch:c.id,afterChallenge:id,...(q.title?{title:{pid:c.pid,div:'tags'},tag:q.tag,boost:1.5}:{})});
      if(c.aMembers.includes(speaker))offer.afterSpeaker=speaker;
-     return reply('upgraded','The promoter improved the unsigned offer to '+D.SLOTS[q.slot].name+'.',offer);}
+     return reply('upgraded',q.title?'The promoter put the belts on the unsigned offer.':'The promoter improved the unsigned offer to '+D.SLOTS[q.slot].name+'.',offer);}
    }
    return reply('unavailable','The existing offer cannot be upgraded without reopening its terms.');
   }
