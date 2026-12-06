@@ -215,6 +215,7 @@ const bondOf=(r,a,b)=>r.OfficeBonds.score(a,b);
  assert.match(TA.view(G.S,c.id).log.join(' '),/I broke up the count|I kept us in it/);
  assert.equal(bondOf(b.r,res.scorer,saver),bond);
  assert.equal(TA.choose(G.S,c.id,'micRematch'),false);
+ if(TA.view(G.S,c.id).stage==='follow')assert.ok(TA.choose(G.S,c.id,'partner_private'));
  assert.equal(TA.begin(G.S,c.id).stage,'done');
 }
 
@@ -411,7 +412,7 @@ const bondOf=(r,a,b)=>r.OfficeBonds.score(a,b);
  }
  // A deliberately strained team produces a named dissent after a speech.
  G.S=json(initial);
- const team=r.OfficeTagTeams.get(G.S,c.a);team.trust[z]=20;
+ const team=r.OfficeTagTeams.get(G.S,c.a);r.OfficeTagTeams.rel(team);team.record.matches=12;team.chemistry=80;team.trust[a]=80;team.trust[z]=20;team.commitment[a]=team.commitment[z]=80;
  const rr=G.S.tagCircuit.results.find(q=>q.id===c.id);for(const id of c.participants)rr.condition[id].injury=0;
  TA.begin(G.S,c.id);assert.ok(TA.choose(G.S,c.id,'talk:'+a));assert.ok(TA.choose(G.S,c.id,'micRematch'));
  const v=TA.view(G.S,c.id);assert.equal(v.stage,'follow');assert.equal(v.follow.type,'partner');assert.equal(v.follow.to,z);
