@@ -384,7 +384,9 @@
   const P=planFor(s,id);if(!P)return {error:'That tag match is no longer signed.'};
   const c=P.fixture;if(s.tagBookings.active?.cid===id)return {error:'The match has started; the plan is set.'};
   const pick={game:P.games.includes(choice.game)?choice.game:P.base.game,layout:E.cleanLayout(choice.layout),
-   leash:choice.leash==='free'&&P.freeLeash?'free':'script',talk:['none','calm','fire'].includes(choice.talk)?choice.talk:'none',
+   // No manager-facing leash setting: use the established team trust rule.
+   // Explicit values remain supported for old callers and saved plans.
+   leash:(choice.leash===undefined?P.base.leash:choice.leash)==='free'&&P.freeLeash?'free':'script',talk:['none','calm','fire'].includes(choice.talk)?choice.talk:'none',
    starter:c.aMembers.includes(choice.starter)?choice.starter:c.aMembers[0],tags:TAG_STYLES.includes(choice.tags)?choice.tags:'normal',
    finisher:c.aMembers.includes(choice.finisher)?choice.finisher:null,
    corner:P.corners.some(x=>x.id===choice.corner&&!x.refuse)?choice.corner:null,
