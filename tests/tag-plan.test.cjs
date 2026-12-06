@@ -626,7 +626,7 @@ function run(r,T){let n=0;while(!T.done&&n++<2500){r.OfficeTagMatch.next(T);if(T
   const {r,G,B,c}=booked(43),P=B.planFor(G.S,c.id),E=r.OfficeTagMatch;
   const baseEngine=engine(43,source=>{
    assert.ok(source.includes('const P4EA_TUNING=true;'));
-   return source.replace('const P4EA_TUNING=true;','const P4EA_TUNING=false;').replace('const P4EB_DELIVERY=true;','const P4EB_DELIVERY=false;').replace('const P4EB_REACH=true;','const P4EB_REACH=false;');
+   return source.replace('const P4EA_TUNING=true;','const P4EA_TUNING=false;').replace('const P4EB_DELIVERY=true;','const P4EB_DELIVERY=false;').replace('const P4EB_REACH=true;','const P4EB_REACH=false;').replace('const P4EB2_ADAPT=true;','const P4EB2_ADAPT=false;');
   },{features:{tagTeams:true}}).root;
   baseEngine.OfficeGame.fresh();
   const policies=[['baseline',baseEngine],['tuned',r]];
@@ -698,17 +698,23 @@ function run(r,T){let n=0;while(!T.done&&n++<2500){r.OfficeTagMatch.next(T);if(T
    for(const [i,seed] of [3,36,91,777].entries()){
     const q=plans[i%plans.length],starter=q.from||q.actor;
     const ordered=(workers,id)=>workers.slice().sort((a,b)=>Number(b.id===id)-Number(a.id===id));
-    const T=run(r,E.create({cid:'p4eb-opening-'+scope+'-'+seed,seed,p:json(G.S.promoters[0]),slot:'main',minutes:14,finish:'win_clean',
+    const T=E.create({cid:'p4eb-opening-'+scope+'-'+seed,seed,p:json(G.S.promoters[0]),slot:'main',minutes:14,finish:'win_clean',
      teams:[{id:c.a,name:c.aName,chemistry:75,broadcastContext:{matches:12},members:json(ordered(P.members,starter))},
       {id:c.b,name:c.bName,members:json(ordered(P.rivals,q.opponent))}],
-     tagPlan:{layout:'balanced',tags:'normal',calledSpots:[q.call,null,null],sequences:[q,null,null]}}));
+     tagPlan:{layout:'balanced',tags:'normal',calledSpots:[q.call,null,null],sequences:[q,null,null]}});
+    const transcript=[];let guard=0;
+    while(!T.done&&guard++<2500){const frame=E.next(T);transcript.push(...(frame?.lines||[]));if(T.M.decision)E.resolve(T,T.M.decision.options[0].id);}
     assert.ok(T.done&&T.final.sequences?.length===1);
     const f=T.final.sequences[0];v[f.status==='delivered'?'delivered':f.best?'partial':'missed']++;v.steps+=f.best;
+    const deliveredLines=transcript.filter(l=>l.textureId==='tag-sequence-agent'&&l.text.includes('sequence delivered'));
+    assert.equal(deliveredLines.length,f.status==='delivered'?1:0,'commentary must never claim unwitnessed or duplicate delivery');
+    assert.equal(f.retries,Math.max(0,f.attempts-1));
     if(f.status==='delivered'){
      const tape=f.delivered.receipts.map(seq=>T.events.find(e=>e.seq===seq));
      assert.equal(tape.length,f.total);assert.ok(tape.every(Boolean));
      assert.ok(tape.every((e,j)=>!j||e.seq>tape[j-1].seq));
      if(scope!=='same pair')assert.ok(tape[1].id==='tag_contact'&&tape[1].refereeSaw&&tape[1].from===q.from&&tape[1].to===q.to);
+     for(const seq of f.delivered.recoveryReceipts||[]){const e=T.events.find(x=>x.seq===seq);assert.ok(scope==='solo transfer'&&seq>tape[1].seq&&seq<tape[2].seq&&e.participants.w===q.to&&e.participants.f===q.opponent&&e.physical.grip===r.OfficeMatch.GRAPH.PHYSICAL_GRIP_MOVES[q.actions[2]]);}
     }
     console.log('P4EB opening '+JSON.stringify({scope,seed,actions:q.actions,status:f.status,best:f.best,diagnostics:T.sequences[0].diagnostics||null}));
    }

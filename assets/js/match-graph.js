@@ -629,7 +629,7 @@ const Graph=(function makeGraph(){
   return !!guide?.delivery&&guide.entry.control===p.control&&guide.entry.position===p.position&&(guide.entry.down||null)===(p.down||null)&&isValid(M,guide.move);
  }
  function tagGuideBridge(M,guide){
-  if(!guide?.delivery||guide.continuation||tagGuideExact(M,guide))return [];
+  if(!guide?.delivery||guide.continuation&&!guide.soloRecovery||tagGuideExact(M,guide))return [];
   const p=$d.Psy.get(M),goal=guide.entry;
   if(!['w','f'].includes(p.control))return [];
   const other=p.control==='w'?'f':'w';
@@ -643,6 +643,7 @@ const Graph=(function makeGraph(){
   if(grip&&p.control===goal.control&&p.position===goal.position){
    for(const [id,type] of Object.entries(GRIP_ENTRY))if(type===grip&&isValid(M,id))out.push([id,8]);
   }
+  if(guide.soloRecovery)return out;
   for(const id of candidates){
    const n=A[id];
    if(!n||n.counterOf||n.blockOf||n.nearfall||n.family==='pin'||!isValid(M,id))continue;
@@ -654,7 +655,8 @@ const Graph=(function makeGraph(){
  }
  function readyNegotiatedSequence(M,allowBridge=false){
   const guide=M.tagSequenceGuide;
-  if(tagGuideExact(M,guide)||allowBridge&&tagGuideBridge(M,guide).length)return true;
+  const p=$d.Psy.get(M),neutral=guide?.adapt&&guide.soloRecovery&&p.control==='neutral'&&p.position===guide.entry.position&&(p.down||null)===(guide.entry.down||null);
+  if(tagGuideExact(M,guide)||allowBridge&&(neutral||tagGuideBridge(M,guide).length))return true;
   if(M.structureDirector?.sequencePolicy!==2)return false;
   const offer=root.OfficeSheets?.DIRECTOR?.sequenceOffer(M,$d.Psy.get(M));
   return !!offer?.continuation&&offer.willingness>=35&&isValid(M,offer.id);
