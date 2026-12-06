@@ -468,10 +468,22 @@ async function run(){
   assert.ok(await seqSelect.locator('option').count()>1);
   await seqSelect.selectOption({index:1});
   const sequenceText=await seqSelect.locator('option:checked').innerText();
+  const detail=page.locator('#tag-sequence-detail-1');
+  assert.ok(await seqSelect.locator('optgroup').count()>0,'sequence alternatives have named types');
+  assert.ok(await detail.locator('ol li').count()>=2,'selected sequence shows ordered individual steps');
+  assert.match(await detail.innerText(),/Against .*Base move stamina cost/);
+  assert.match(await detail.innerText(),/Legal pairing and position/);
+  const sequenceDetail=await detail.innerText();
+  await plannerGeometry(page,'tag','linked sequence');
+  await page.setViewportSize({width:390,height:844});
+  await plannerGeometry(page,'tag','linked sequence mobile');
+  await page.setViewportSize({width:1280,height:800});
+
   await page.reload({waitUntil:'domcontentloaded'});
   await page.locator('[data-title="load"]').click();
   await page.locator('#tt-plan').waitFor();
   assert.equal(await seqSelect.locator('option:checked').innerText(),sequenceText);
+  assert.equal(await detail.innerText(),sequenceDetail,'selected entry and performer detail restored');
   assert.match(await page.locator('.sheet-body').innerText(),/Sequence \(planned\)/);
   await page.locator('[data-tag-spot-toggle="1"]').click();
   await page.locator('[data-tag-spot="1"][data-value=""]').click();
