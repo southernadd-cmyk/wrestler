@@ -306,6 +306,29 @@ for(const stip of ['nodq','anywhere','falls']){
  assert.equal(s.trainingReviews.at(-1).teamPractice[0].status,'skipped');
  assert.equal(G.W('kit').session,null);
 }
+// P10C: the archive is the completed report, not reconstructed from the
+// current roster. Real settlement deltas and complete commentary survive.
+{
+ const {r,G,B,c,live}=playTag(43),s=G.S,expected=json(r.OfficeTagMatch.report(live));
+ const fatigue=Object.fromEntries(c.participants.map(id=>[id,r.OfficeTagCircuit.worker(s,id).fatigue]));
+ const paid=G.atomicSettlement(()=>B.settle(s,c.id));
+ const saved=B.results(s).find(q=>q.id===c.id).analysis;
+ assert.equal(saved.fin.stars,expected.fin.stars);
+ assert.deepEqual(json(saved.fin.log),expected.fin.log);
+ assert.deepEqual(json(saved.fin.flow),expected.fin.flow);
+ assert.deepEqual(json(saved.tag.plan),expected.tag.plan);
+ assert.equal(saved.career.purse,paid.result.purse);
+ assert.deepEqual(json(saved.career.consequences.map(x=>x.text)),json(paid.consequences.map(x=>x.text)));
+ for(const side of ['w','f'])for(const member of saved.tag.sides[side].members){
+  assert.equal(member.fatigueGain,r.OfficeTagCircuit.worker(s,member.id).fatigue-fatigue[member.id]);
+  assert.equal(member.damage,live.final.condition[member.id].damage);
+ }
+ const snapshot=json(saved);
+ s.tagCircuit.results=s.tagCircuit.results.filter(x=>x.id!==c.id);
+ G.save();G.S=json(s);
+ assert.deepEqual(json(B.results(G.S).find(q=>q.id===c.id).analysis),snapshot);
+ assert.ok(B.settle(G.S,c.id).already);
+}
 let moved=0;
 for(const seed of [43,17,91]){
  const {r,G,B,c,live}=playTag(seed),s=G.S,fin=live.final;

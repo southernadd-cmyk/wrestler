@@ -1291,6 +1291,7 @@ function showHistoryReport(x){
  const h=x.h,tag=x.tag;
  const promo=h.promo?`<p><b>Microphone time — ${esc(h.promo.style)}</b></p>${h.promo.dialogue?.length?h.promo.dialogue.map(z=>`<p><b>${esc(z.speaker)}:</b> ${esc(z.line)}</p>`).join(''):`<p>${(h.promo.speech||[]).map(z=>'“'+esc(z)+'”').join(' ')}</p><p><b>${esc(h.promo.opponent)}:</b> “${esc(h.promo.reply)}”</p>`}${h.promo.promise?.kept===true?'<p><b>Promise kept in the match.</b></p>':h.promo.promise?.kept===false?'<p><b>Promise broken in the match.</b></p>':''}`:'';
  const detail=tag?window.OfficeTagMatchUI?.historyReport(S(),x.r,h,face)||'':'';
+ if(tag&&x.r?.analysis){const d=dialog(h.name+' v '+h.foe,`<p class="dim">${esc(h.promoter)}, season ${h.season} week ${h.week}.</p>${detail}${promo?`<details><summary>Pre-match promo</summary>${promo}</details>`:''}`);window.OfficeBetaResults?.wire(d.querySelector('[data-archived-tag-analysis]'));return; }
  dialog(h.name+' v '+h.foe,`<p class="dim">${esc(h.promoter)}, season ${h.season} week ${h.week}. <span class="stars">${starsText(h.stars)||'DUD'}</span></p>${x.i!==null?historyDetails(h):'<p class="dim">Older retained tag result; booking history unavailable.</p>'}${promo}${detail}${(h.notes||[]).map(n=>`<p>${esc(n)}</p>`).join('')}<h3 class="section-h">Match commentary</h3><div class="well">${logList(h.log?.length?h.log:x.r?.log||[])}</div>`);
 }
 function renderGame(){
