@@ -364,3 +364,7 @@
 .tag-meeting-transcript li{margin:8px 0;border-bottom:1px solid var(--stone-lo)}
 .tag-meeting-transcript p{margin:4px 0}
 @media(max-width:899px){.tag-meeting-negotiation .match-desk{grid-template-columns:minmax(0,1fr)}}
+
+/* P3D: the wrestler speaks; Dennis explains the actual reason. */
+.tag-meeting-evidence{padding:6px 8px;border-left:3px solid var(--blood);line-height:1.3;overflow-wrap:anywhere}
+.tag-meeting-move-detail{opacity:.9;overflow-wrap:anywhere}

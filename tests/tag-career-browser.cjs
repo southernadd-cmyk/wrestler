@@ -465,6 +465,9 @@ async function run(){
   for(let i=0;i<4;i++)await page.locator('.tag-plan-actions button').filter({hasText:/^(Next:|Review the match)/}).click();
   await page.getByRole('button',{name:'Sign this layout',exact:true}).click();
   await page.locator('[data-tag-meeting-answer="trade-share"]').waitFor();
+  assert.ok(await page.locator('[data-tag-meeting-line]').innerText());
+  assert.match(await page.locator('.tag-meeting-evidence').innerText(),/microphone|talking/i);
+  await plannerGeometry(page,'tag','negotiation');
   await page.setViewportSize({width:390,height:844});
   await reachable(page.locator('[data-tag-meeting-answer="trade-share"]'),{width:390,height:844},'linked microphone choice');
   await page.locator('[data-tag-meeting-answer="trade-share"]').click();
@@ -487,6 +490,8 @@ async function run(){
   await page.locator('[data-title="load"]').click();
   await page.locator('[data-tag-meeting-sign]').waitFor();
   assert.match(await page.locator('.tag-meeting-transcript').innerText(),/microphone/i);
+  assert.ok(await page.locator('.tag-meeting-transcript li p').count()>2);
+  console.log('PASS P3D voiced discussion, Dennis evidence and transcript restore');
   await page.locator('[data-tag-meeting-sign]').click();
   await page.locator('[data-segment-tag]').first().waitFor();
   assert.equal(await page.evaluate(id=>window.OfficeGame.S.tagBookings.fixtures.find(c=>c.id===id).plan.speaker,c.id),meetingCast.a);
@@ -920,6 +925,7 @@ async function run(){
    const step=await page.evaluate(()=>{const r=window.OfficeUI.night.plan.room,v=window.OfficeRoom.view(r);return {stage:r.stage,situation:v.situation,ids:v.options.map(o=>o.id)};});
    if(step.stage==='review')break;
    assert.equal(step.stage,'scene');
+   if(step.situation==='structure_huddle'&&!plannerComparison.some(x=>x.kind==='singles'&&x.stage==='negotiation'))await plannerGeometry(page,'singles','negotiation');
    const choice=step.situation==='structure_huddle'?'open':step.ids.includes('replace')?'replace':step.ids.includes('open')?'open':step.ids[0];
    await page.locator('#tv [data-room="'+choice+'"]').click();
   }
