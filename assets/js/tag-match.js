@@ -593,7 +593,7 @@
   const M=T.M,q=activeSequence(T);
   if(!P4EA_TUNING||!q||M.stage!=='live'||M.t>=M.len-75||M.decision||pendingMove(M)||!sequencePair(T,q))return null;
   const p=legal(T,'w'),opp=legal(T,'f'),step=q.steps[q.progress.length];
-  if(p.injury||opp.injury||p.stamina<35||!step?.entry||M.graph.physical?.area!=='ring')return null;
+  if(p.injury||opp.injury||p.stamina<(P4EB_REACH?25:35)||!step?.entry||M.graph.physical?.area!=='ring')return null;
   if(q.progress.length&&q.steps[q.progress.length-1].kind!=='tag'&&M.graph.node!==q.steps[q.progress.length-1].move)return null;
   // Only the actual legal worker's offence is offered to the graph. A
   // bounded positional nudge uses existing legal edges, never changes control.
@@ -607,7 +607,7 @@
   const state=[M.story.control,M.story.position,M.story.down||'-'].join('/');
   d.states??={};d.states[state]=(d.states[state]||0)+1;
   if(exact&&Graph.isValid(M,step.move))d.legalTicks++;
-  return {move:step.move,entry:step.entry,exact,neutral,weight,continuation:!!q.progress.length,bridge:!q.progress.length&&M.story.control==='w'&&step.entry.control==='w',delivery:true};
+  return {move:step.move,entry:step.entry,exact,neutral,weight,continuation:!!q.progress.length,bridge:!q.progress.length&&M.story.control==='w'&&step.entry.control==='w',delivery:true,diagnostics:d};
  }
  function sequencePreference(T){
   const M=T.M;if(M.stage!=='live'||M.t>=M.len-75||M.decision||pendingMove(M))return null;
@@ -653,6 +653,10 @@
      sequenceEntry(e.tagEntry,step.entry)&&sequenceEntry(e,step.exit)&&
      e.participants[e.control]===step.actor&&e.participants[other(e.control)]===step.opponent&&
      ['aerialResolution','grappleResolution','strikeResolution','contactResolution'].every(k=>!e[k]||e[k]===(Graph.A[e.id]?.reverse?'counter':'landed'));
+    if(P4EB_REACH&&e.id===current?.move&&q.diagnostics){
+     const d=q.diagnostics;d.namedEvents=(d.namedEvents||0)+1;
+     if(!matches(current)){d.rejected??={};const reason=!e.tagEntry?'missing_entry':!sequenceEntry(e.tagEntry,current.entry)?'entry':!sequenceEntry(e,current.exit)?'exit':e.botched||e.blocked?'defended':'actor_or_resolution';d.rejected[reason]=(d.rejected[reason]||0)+1;}
+    }
     if(q.progress.length&&!matches(q.steps[q.progress.length]))sequenceInterrupt(q,'different_action');
     if(matches(q.steps[q.progress.length])&&(q.scope!=='conditional_team_transfer'||e.participants.w===(q.progress.length<2?q.from:q.to))){
      q.progress.push(e.seq);q.best=Math.max(q.best,q.progress.length);
@@ -1120,6 +1124,12 @@
    }
    // A called solo spot can bring the intended partner into the ring, but
    // never override manual tags, a refused tag or the closing finisher.
+   const rehearsal=P4EA_TUNING&&P4EB_REACH&&!closing?upcomingSequence(T):null;
+   // A negotiated sequence involves the opposing team too. A healthy
+   // named opponent can defer an automatic rotation for a short opening
+   // opportunity. Never override a request, fatigue, isolation or injury.
+   if(side==='f'&&rehearsal&&p.worker.id===rehearsal.opponent&&!p.injury&&p.stamina>Math.max(45,r.tired)&&!isolationView(T).f.active&&
+      M.t-p.enteredAt<r.max+35&&M.t<Math.max(CALL_WINDOWS[rehearsal.slot].from*M.len+85,p.enteredAt+40))continue;
    const sequence=P4EA_TUNING&&side==='w'&&!closing?(P4EB_REACH?upcomingSequence(T):activeSequence(T)):null;
    if(sequence&&!p.injury&&!q.injury&&q.stamina>=35&&!isolationView(T).w.active){
     const target=sequence.scope==='conditional_team_transfer'&&sequence.progress.length<2?sequence.from:sequence.actor;
@@ -1129,8 +1139,8 @@
     // Briefly retain a healthy legal pair after a real setup, not for an
     // entire phase. Manual requests, injuries and fatigue still win.
     const last=sequence.progress.length?T.events.find(e=>e.seq===sequence.progress.at(-1)):null;
-    if((sequencePair(T,sequence)||P4EB_REACH&&target===p.worker.id&&!sequence.progress.length)&&p.stamina>Math.max(45,r.tired)&&M.t-p.enteredAt<r.max+20&&
-       (last&&M.t-last.t<18||!last&&M.t<Math.max(CALL_WINDOWS[sequence.slot].from*M.len+(P4EB_DELIVERY?60:30),P4EB_REACH?(p.enteredAt||0)+45:0))&&
+    if((sequencePair(T,sequence)||P4EB_REACH&&target===p.worker.id&&!sequence.progress.length)&&p.stamina>Math.max(45,r.tired)&&M.t-p.enteredAt<r.max+(P4EB_REACH?35:20)&&
+       (last&&M.t-last.t<(P4EB_REACH?30:18)||!last&&M.t<Math.max(CALL_WINDOWS[sequence.slot].from*M.len+(P4EB_REACH?85:P4EB_DELIVERY?60:30),P4EB_REACH?(p.enteredAt||0)+45:0))&&
        sequence.steps[sequence.progress.length]?.kind!=='tag')continue;
    }
    const transfer=side==='w'&&!closing?activeTransfer(T):null;
