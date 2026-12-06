@@ -261,6 +261,10 @@ async function run(){
   const tagOfferPanel=page.locator('.s-offers .phone-inspector');
   assert.ok(await tagOfferPanel.getByText('Availability on the show date',{exact:true}).isVisible());
   assert.equal(await tagOfferPanel.locator('.tt-offer-availability .record-link').count(),4);
+  assert.ok(await tagOfferPanel.getByRole('heading',{name:'Booking suitability'}).isVisible());
+  assert.equal(await tagOfferPanel.locator('.tt-offer-fit [data-fit-worker]').count(),4);
+  assert.ok(await tagOfferPanel.locator('.tt-offer-fit [data-fit-kind="style"]').count()>0);
+
   assert.ok(await tagOfferPanel.getByText('Your team style',{exact:true}).isVisible());
   const rivalId=await page.evaluate(key=>window.OfficeGame.S.offers.find(o=>o.id===key).b,initial.key);
   assert.equal(await tagOfferPanel.locator('[data-team-availability]').count(),2);
