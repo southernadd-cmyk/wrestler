@@ -481,7 +481,7 @@
    const cast=promoCast(c);
    if(!selection){
     const options=TP.menu(c);
-    promoShell(c,'The segment',promoMatchup(c,cast,'<b class="fin">Microphone time</b><span>Choose the format</span>')+'<div class="decide2"><h3 class="section-h">Before the match</h3><p class="lede">Choose who speaks and how both teams meet before the bell.</p>'+P.deskTable(options,'segment-tag',cast.w,cast.f,p,false,'segment')+'</div>','<span class="dim">Not every segment needs both teams talking.</span><button class="btn" id="tt-skip">Skip the promo</button>');
+    promoShell(c,'The segment',promoMatchup(c,cast,'<b class="fin">Microphone time</b><span>Choose the format</span>')+'<div class="decide2"><h3 class="section-h">Before the match</h3><p class="lede">Choose who speaks and how both teams meet before the bell.</p><p class="dim" id="tag-promo-advice"><b>Dennis:</b> '+esc(TP.advice(c))+'</p>'+P.deskTable(options,'segment-tag',cast.w,cast.f,p,false,'segment')+'</div>','<span class="dim">Not every segment needs both teams talking.</span><button class="btn" id="tt-skip">Skip the promo</button>');
     for(const button of $('tv').querySelectorAll('[data-segment-tag]'))button.onclick=()=>renderPromo(id,undefined,button.dataset.segmentTag);
     $('tt-skip').onclick=()=>{B.promoDone(G.S,id,null);mount(id);};return;
    }
@@ -506,10 +506,11 @@
   const scoreboard=duel&&meter!==null?P.crowdBroadcast({...v,meter,meterWord:v.meterWord||'',log:v.log},cast.w,cast.f):'';
   const choices=done?'<h3 class="section-h">The final word</h3><p class="lede"><b>'+esc(v.result?.reaction||'')+'</b> '+esc(v.result?.hook||'')+'</p>':
    '<h3 class="section-h">'+esc(v.name||title)+(Number.isFinite(v.round)&&Number.isFinite(v.total)?' <small>'+(v.round+1)+' of '+v.total+'</small>':'')+'</h3><p class="lede">'+esc(v.help||'')+'</p>'+
-   (duel?P.deskTable(v.options,'tt-say',cast.w,cast.f,p,false,'mic'):P.pickCards(v.options,'tt-say'));
+   (duel?P.deskTable(v.options,'tt-say',cast.w,cast.f,p,false,'mic'):st.type?P.segmentChoiceCards(v,st.team.viewPrefs,'tt-say','tt-segcat','tt-segsort'):P.pickCards(v.options,'tt-say'));
   promoShell(c,title,promoMatchup(c,cast,'<b class="fin">'+esc(title)+'</b><span>'+esc(v.meterLabel||'The room')+': '+esc(v.meterWord||'')+'</span>')+scoreboard+
    '<div class="promo-conversation">'+P.deskTranscript(entries,'tagPromoTalk',cast.w,cast.f)+'<section class="promo-context paper" aria-label="Promo context" tabindex="0"><h3 class="desk-context-title">Promo context</h3>'+context+'</section></div><div class="decide2">'+choices+'</div>',
    '<span class="dim">'+(done?'It is said.':'Once it is out of your mouth, it stays said.')+'</span>'+(done?'<button class="btn go" id="tt-promo-done">To the ring</button>':'<button class="btn" id="tt-promo-skip">Skip the promo</button>'),true);
+  for(const b of document.querySelectorAll('[data-tt-segcat],[data-tt-segsort]'))b.onclick=()=>{const cat=b.getAttribute('data-tt-segcat'),sort=b.getAttribute('data-tt-segsort');st.team.viewPrefs={...st.team.viewPrefs,...(cat?{cat}:{sort})};B.promoState(G.S,id,st);renderPromo(id);const attr=cat?'data-tt-segcat':'data-tt-segsort';document.querySelector('['+attr+'="'+(cat||sort)+'"]')?.focus({preventScroll:true});};
   for(const b of document.querySelectorAll('[data-tt-say]'))b.onclick=()=>{TP.choose(st,b.dataset.ttSay);B.promoState(G.S,id,st);renderPromo(id);};
   if($('tt-promo-done'))$('tt-promo-done').onclick=()=>{B.promoDone(G.S,id,TP.result(st));mount(id);};
   if($('tt-promo-skip'))$('tt-promo-skip').onclick=()=>{B.promoDone(G.S,id,null);mount(id);};

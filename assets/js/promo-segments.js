@@ -79,15 +79,17 @@
  // Freshness: the crowd tires of the same trick. Of the wrestler's last few segments, how many were this kind?
  // Read from match history (no new save data). Each repeat costs quality, crowd and feud heat in the result.
  const FRESH_WINDOW=3;
- function staleness(type,w){
+ function staleness(type,w,c){
   const name=ENGINES[type]?.name;if(!name||!w)return 0;
-  return (G?.S?.history||[]).filter(x=>x.wid===w.id&&x.promo).slice(0,FRESH_WINDOW).filter(x=>x.promo.style===name).length;
+  const history=G?.S?.history||[];
+  if(c?.tagTeamPromo)return history.filter(x=>x.promo?.team?.speaker===w.id).slice(0,FRESH_WINDOW).filter(x=>x.promo.format===type).length;
+  return history.filter(x=>x.wid===w.id&&x.promo).slice(0,FRESH_WINDOW).filter(x=>x.promo.style===name).length;
  }
  const staleTag=n=>n>=2?'Seen it lately ▼▼':n===1?'Seen it lately ▼':null;
  function menu(c,w,f,p){
   const st={w,f,p:{voice:p?.voice||'The promoter',venue:p?.venue||'the hall'}};
   return Object.entries(TYPES).map(([id,t])=>{
-   const stale=staleness(id,w),tags=id==='vignette'?[...t.tags,p?.tv?'TV production':'House production',...((w?.mic||50)<50?['Hides a weak mic ▲']:[])]:t.tags.slice();
+   const stale=staleness(id,w,c),tags=id==='vignette'?[...t.tags,p?.tv?'TV production':'House production',...((w?.mic||50)<50?['Hides a weak mic ▲']:[])]:t.tags.slice();
    if(staleTag(stale))tags.push(staleTag(stale));
    const hint=fill(t.hint,st)+(stale?` The crowd has seen ${w.short} do this ${stale===1?'once':stale+' times'} in their last ${FRESH_WINDOW} segments, so it will land softer.`:'');
    return {id,label:t.name,hint,tags};
@@ -615,7 +617,7 @@
    w:{id:w.id,short:w.short,name:w.name,style:w.style||null,mic:w.mic||50,ego:w.ego||50,heat:w.heat||40,morale:w.morale??60,fatigue:w.fatigue||0,injury:w.injury||null},
    f:{id:f.id,short:f.short,name:f.name,mic:f.mic||55,ego:f.ego||60},
    p:{id:p.id,voice:p.voice,name:p.name,venue:p.venue||'the hall',tv:!!p.tv,personality:p.personality||null,likes:p.likes||null},
-   finish:c.finish||null,stale:staleness(type,w),heat0,quality:type==='vignette'?48+(p.tv?5:0)+((w.mic||50)<50?4:0):clamp(36+(w.mic||50)*.3)+(type==='grilling'?GRILL_BASE:0),room:0,heat:0,hurt:0,back:0,trust:0,morale:0,log:[],picks:[],flags:{},questions:null,promise:null};
+   finish:c.finish||null,stale:staleness(type,w,c),heat0,quality:type==='vignette'?48+(p.tv?5:0)+((w.mic||50)<50?4:0):clamp(36+(w.mic||50)*.3)+(type==='grilling'?GRILL_BASE:0),room:0,heat:0,hurt:0,back:0,trust:0,morale:0,log:[],picks:[],flags:{},questions:null,promise:null};
   // The wrestler's own bank goes into the save with the scene, so choices never need the network.
   const D=Dialogue();
   if(BANKED.has(type)&&D&&Array.isArray(opts.banks)){

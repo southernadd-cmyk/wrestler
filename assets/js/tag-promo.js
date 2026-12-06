@@ -34,7 +34,10 @@
  function begin(s,id,{banks=[],format="faceoff",answerer=null}={}){
   const c=fixture(s,id);if(!c)throw Error('That tag match is no longer signed.');
   const sp=speakers(c);
-  if(format==='interview'&&answerer===sp.partner)[sp.ours,sp.partner]=[sp.partner,sp.ours];
+  if(['interview','solo','vignette','grilling'].includes(format)&&answerer!=null){
+   if(!c.aMembers.includes(answerer))throw Error('That wrestler is not in this booked team.');
+   if(answerer===sp.partner)[sp.ours,sp.partner]=[sp.partner,sp.ours];
+  }
   if(format==='ambush'){
    sp.ours=c.plan?.starter||c.aMembers[0];sp.partner=c.aMembers.find(id=>id!==sp.ours);
    sp.theirs=root.OfficeTagBookings.planFor(s,c.id).rival.starter;sp.theirPartner=c.bMembers.find(id=>id!==sp.theirs);
@@ -42,14 +45,14 @@
   const w=person(sp.ours),f=person(sp.theirs),p=G.P(c.pid);
   // A singles-shaped contract for the duel, named for its staging.
   const contract={id:c.id+':promo',pid:c.pid,wid:w.id,rid:f.id,finish:c.finish,slot:c.slot,eventAbs:c.week,
-   blowoff:c.tag==='Blow-off',title:c.title?{pid:c.pid,div:'tags'}:null,feudHeat:G.feud(c.a,c.b)?.heat||0,promoFormat:format};
+   blowoff:c.tag==='Blow-off',title:c.title?{pid:c.pid,div:'tags'}:null,feudHeat:G.feud(c.a,c.b)?.heat||0,promoFormat:format,tagTeamPromo:true};
   const mouth=format==='mouthpiece'?mouths(c).find(m=>m.id===answerer):null;
   if(format==='mouthpiece'&&!mouth)throw Error('That mouthpiece is unavailable for this booking.');
   const standalone=['solo','vignette','ambush','grilling'].includes(format);
   const st=format==='signing'?root.OfficeSigning.begin(contract,w,f,p):standalone?root.OfficeSegments.begin(format,contract,w,f,p,{banks}):Mic().begin(contract,w,f,G.feud(w.id,f.id)||null,null,p,{mouth,mouthProfile:mouth?person(mouth.id):null,directed:true,formats:true,dialogue:true,authored:true,banks,
    composition:true,semantic:true,fuzzy:true,fuzzyEmotion:true,fuzzyPacing:true,fuzzyAudience:true,fuzzyBalance:true});
   st.team={format,teamId:c.a,rivalId:c.b,fixture:c.id,teams:{w:c.aName,f:c.bName},speaker:brief(w),wp:brief(person(sp.partner)),fp:brief(person(sp.theirPartner)),
-   theirSpeaker:brief(f),relations:{wp:relationship(s,c.a,w.id,sp.partner),fp:relationship(s,c.b,f.id,sp.theirPartner)},chosen:format==='interview'?null:c.plan?.speaker||null,interjections:[],swing:0,used:[]};
+   theirSpeaker:brief(f),relations:{wp:relationship(s,c.a,w.id,sp.partner),fp:relationship(s,c.b,f.id,sp.theirPartner)},chosen:['interview','solo','vignette','grilling'].includes(format)?null:c.plan?.speaker||null,interjections:[],swing:0,used:[]};
   if(format==='interview'){
    const q=interviewTopic(s,c,w.id,st.team.wp.short);
    st.team.question={...q,answered:false,follow:null,opening:st.log.splice(0)};
@@ -278,19 +281,31 @@
   return {...r,hook,team:{speaker:st.team.speaker.id,partner:st.team.wp?.id||null,theirSpeaker:st.team.theirSpeaker.id,
    theirPartner:st.team.fp?.id||null,...(q?.answered?{interview:{topic:q.topic,answer:q.answered,match:q.match||null,...(q.follow?{follow:{...q.follow}}:{})}}:{}),interjections:st.team.interjections.map(x=>({...x})),swing:st.team.swing}};
  }
+ function advice(c){
+  const sp=speakers(c),w=person(sp.ours),mate=person(sp.partner),f=person(sp.theirs);
+  const read=root.OfficeSegments.advice({feudHeat:G.feud(c.a,c.b)?.heat||0},w,f);
+  return read+' '+(mic(mate)>mic(w)+10?mate.short+' is the stronger microphone option ('+mic(mate)+' vs '+mic(w)+'). Consider an individual segment.':w.short+' is the agreed or preferred team voice. '+mate.short+' can take an individual segment without changing the team agreement.');
+ }
  function menu(c){
-  const sp=speakers(c);
+  const sp=speakers(c),f=person(sp.theirs),p=G.P(c.pid),contract={tagTeamPromo:true,feudHeat:G.feud(c.a,c.b)?.heat||0};
+  const shared=(type,id,opponent=f)=>root.OfficeSegments.menu(contract,person(id),opponent,p).find(o=>o.id===type);
+  const soloRows=type=>[sp.ours,sp.partner].map((id,i)=>{
+   const o=shared(type,id);
+   return {...o,id:i?type+':'+id:type,label:o.label+' · '+person(id).name,hint:o.hint+(i?' Individual segment only; the agreed team spokesperson is unchanged.':'')};
+  });
+  const starter=c.plan?.starter||c.aMembers[0],rival=root.OfficeTagBookings.planFor(G.S,c.id).rival.starter;
+  const ambush=shared('ambush',starter,person(rival));
   return [
-   {id:'faceoff',label:'Face-off in the ring',hint:'Both teams trade words in front of the crowd.'},
-   ...[sp.ours,sp.partner].map(id=>({id:'interview:'+id,label:'Team interview · '+person(id).name,hint:id===sp.ours?'Your spokesperson takes the interviewer’s questions.':'Hand the questions to your partner. Their microphone skill counts.'})),
-   {id:'grilling',label:'Interview grilling',hint:'Face the interviewer alone. Answer the hard questions or walk out.'},
-   {id:'callout',label:'In-ring call-out',hint:'Call the booked opponents down from the entrance and give them the chance to answer.'},
-   {id:'address',label:'Address the crowd',hint:'Speak directly to the hall while the opponents listen at ringside.'},
-   ...mouths(c).map(m=>({id:'mouthpiece:'+m.id,label:'Mouthpiece · '+m.name,hint:'Speak on behalf of '+person(sp.ours).short+'. '+(m.ego||'Their promises still belong to the team.')})),
-   ...(c.title||c.tag==='Blow-off'?[{id:'signing',label:'Contract signing',hint:'Send the two spokespeople to the table. A provocation could start a fight.'}]:[]),
-   {id:'ambush',label:'Backstage ambush',hint:'Your starting wrestler confronts the other team’s starter before the bell.'},
-   {id:'solo',label:'Solo promo',hint:person(sp.ours).short+' gets the microphone alone.'},
-   {id:'vignette',label:'Pre-taped vignette',hint:'Choose how to film your spokesperson’s piece for the hall.'}
+   {id:'faceoff',label:'Face-off in the ring',hint:'Both teams trade words in front of the crowd.',tags:['Two teams','Mic ▲▲']},
+   ...[sp.ours,sp.partner].map(id=>({id:'interview:'+id,label:'Team interview · '+person(id).name,hint:id===sp.ours?'Your spokesperson takes the interviewer’s questions.':'Hand the questions to your partner. Their microphone skill counts.',tags:['Mic '+mic(person(id)),'Partner response']})),
+   ...soloRows('grilling'),
+   {id:'callout',label:'In-ring call-out',hint:'Call the booked opponents down from the entrance and give them the chance to answer.',tags:['Opponent can answer','Live mic']},
+   {id:'address',label:'Address the crowd',hint:'Speak directly to the hall while the opponents listen at ringside.',tags:['Live mic','Crowd response']},
+   ...mouths(c).map(m=>({id:'mouthpiece:'+m.id,label:'Mouthpiece · '+m.name,hint:'Speak on behalf of '+person(sp.ours).short+'. '+(m.ego||'Their promises still belong to the team.'),tags:['Delegated mic','Team promise']})),
+   ...(c.title||c.tag==='Blow-off'?[{id:'signing',label:'Contract signing',hint:'Send the two spokespeople to the table. A provocation could start a fight.',tags:['Tension','Fight risk']}]:[]),
+   {...ambush,label:'Backstage ambush',hint:ambush.hint+' '+person(starter).short+' confronts '+person(rival).short+'.'},
+   ...soloRows('solo'),
+   ...soloRows('vignette')
   ];
  }
  function view(st){
@@ -301,5 +316,5 @@
   const v=signing?root.OfficeSigning.view(st):root.OfficeSegments.view(st);
   return {...v,name:v.heading||v.name,meterLabel:signing?'Tension':v.meter.label,meterWord:signing?v.tensionWord:v.meter.word,log:v.log.map(e=>({speaker:e.who,side:e.side,line:e.text}))};
  }
- root.OfficeTagPromo={speakers,bankIds,menu,begin,choose,result,interject,view,choices:st=>view(st).options};
+ root.OfficeTagPromo={speakers,bankIds,menu,advice,begin,choose,result,interject,view,choices:st=>view(st).options};
 })(typeof window!=='undefined'?window:globalThis);

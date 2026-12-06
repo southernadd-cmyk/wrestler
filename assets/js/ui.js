@@ -1675,17 +1675,19 @@ function showSegment(loadedBanks,previousPosition){
 
 // A segment step with many options (the vignette's setting, the solo promo's hook) can be narrowed by
 // category and sorted by fit. The view choice lives on the night only; it never changes what an option does.
-function segmentChoices(v){
+function segmentChoices(v){return segmentChoiceCards(v,night.segView,'seg','segcat','segsort');}
+// Shared presentation: filters never alter the engine's available choices.
+function segmentChoiceCards(v,preference,action,catAttr,sortAttr){
  const cats=[];for(const o of v.options)if(o.category&&!cats.some(([k])=>k===o.category))cats.push([o.category,o.categoryName||o.category]);
- if(cats.length<2||v.options.length<8)return pickCards(v.options,'seg');
- const pref={cat:'all',sort:'category',...(night.segView||{})};
+ if(cats.length<2||v.options.length<8)return pickCards(v.options,action);
+ const pref={cat:'all',sort:'category',...(preference||{})};
  const count=k=>v.options.filter(o=>k==='all'||o.category===k).length;
  if(pref.cat!=='all'&&!count(pref.cat))pref.cat='all';
  let list=v.options.filter(o=>pref.cat==='all'||o.category===pref.cat);
  if(pref.sort==='fit')list=list.map((o,i)=>({o,i})).sort((a,b)=>(b.o.score-a.o.score)||(a.i-b.i)).map(x=>x.o);
  const btn=(attr,val,label,on,n)=>`<button type="button" class="btn sm ${on?'go':''}" data-${attr}="${esc(val)}" aria-pressed="${on}">${esc(label)}${n===undefined?'':` <span class="filter-count">${n}</span>`}</button>`;
- const bar=`<div class="seg-filters" role="toolbar" aria-label="Narrow the settings"><div class="seg-filter-group" role="group" aria-label="Category">${btn('segcat','all','All',pref.cat==='all',count('all'))}${cats.map(([k,name])=>btn('segcat',k,name,pref.cat===k,count(k))).join('')}</div><div class="seg-filter-group" role="group" aria-label="Sort">${btn('segsort','category','By category',pref.sort==='category')}${btn('segsort','fit','Best fit first',pref.sort==='fit')}</div></div>`;
- return bar+pickCards(list,'seg');
+ const bar=`<div class="seg-filters" role="toolbar" aria-label="Narrow the settings"><div class="seg-filter-group" role="group" aria-label="Category">${btn(catAttr,'all','All',pref.cat==='all',count('all'))}${cats.map(([k,name])=>btn(catAttr,k,name,pref.cat===k,count(k))).join('')}</div><div class="seg-filter-group" role="group" aria-label="Sort">${btn(sortAttr,'category','By category',pref.sort==='category')}${btn(sortAttr,'fit','Best fit first',pref.sort==='fit')}</div></div>`;
+ return bar+pickCards(list,action);
 }
 
 /* ---------- the mouthpiece (v0.3.25) ---------- */
@@ -2842,7 +2844,7 @@ function closeTagNight(){
  const tv=$('#tv');if(!tv.classList.contains('tag-night'))return;
  tv.hidden=true;tv.replaceChildren();tv.className='tv';document.body.style.overflow='';closeTVFocus();
 }
-window.OfficeUI={get night(){return night},go,openTagNight,closeTagNight,tagNightInfo,advanceTagNight,refreshChrome:renderChrome,promoPresentation:{win,deskTable,pickCards,deskTranscript,crowdBroadcast,face,sceneLog,recordLink,bar,finishTag}};
+window.OfficeUI={get night(){return night},go,openTagNight,closeTagNight,tagNightInfo,advanceTagNight,refreshChrome:renderChrome,promoPresentation:{win,deskTable,pickCards,segmentChoiceCards,deskTranscript,crowdBroadcast,face,sceneLog,recordLink,bar,finishTag}};
 window.addEventListener('office-save-status',showSaveStatus);
 window.addEventListener('DOMContentLoaded',()=>{
  posterBill();showSaveStatus();
