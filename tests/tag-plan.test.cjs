@@ -1201,3 +1201,51 @@ function run(r,T){let n=0;while(!T.done&&n++<2500){r.OfficeTagMatch.next(T);if(T
  assert.deepEqual(json(save),json(replay));assert.equal(save.intervention,undefined);
  console.log('PASS P6E earned near-fall choice, save receipt and replay');
 }
+
+// P6F: a real rival apron opportunity can be allowed or challenged.
+// A successful warning prevents contact; a missed warning uses the normal shot.
+{
+ let found=0,blocked=0,missed=0;
+ for(const seed of [43,17,91,11,36,101,52,63,72,83,94,105,19,29,39,49,59,69,79,89,99,109,119,129]){
+  const {r,G,B,c}=booked(seed),E=r.OfficeTagMatch;
+  assert.ok(B.plan(G.S,c.id,{game:'story',leash:'script',talk:'none',tags:'normal',finisher:null}).plan);
+  const T=B.start(G.S,c.id);T.rivalDirty=true;
+  E.replay(T,['x',1]);
+  let n=0;
+  while(!T.done&&n++<2500){
+   if(T.M.decision?.id!=='tag_counter_interference'){
+    if(T.M.decision)E.resolve(T,T.M.decision.options[0].id);else E.next(T);
+    continue;
+   }
+   found++;
+   const q=T.intervention,checkpoint=json(T);
+   assert.equal(q.actor,T.sides.f.members.find(id=>id!==T.legal.f));
+   assert.equal(q.defender,T.sides.w.members.find(id=>id!==T.legal.w));
+   assert.equal(q.victim,T.legal.w);assert.equal(E.requestTag(T),false);
+   const allow=E.restore(json(checkpoint)),alert=E.restore(json(checkpoint)),replay=E.restore(json(checkpoint));
+   const energy=alert.people[q.victim].stamina,warnings=alert.people[q.actor].warnings||0;
+   E.replay(allow,['d','tag_allow_interference']);const a=E.next(allow);
+   assert.ok(a.events.some(e=>e.id==='illegal_interference'));
+   assert.equal(allow.M.story.control,'f');assert.equal(allow.people[q.victim].stamina,Math.max(0,energy-4));
+   E.replay(alert,['d','tag_alert_referee']);const b=E.next(alert);
+   E.replay(replay,['d','tag_alert_referee']);E.replay(replay,['n']);
+   const prevented=b.events.find(e=>e.id==='tag_interference_prevented');
+   if(prevented){
+    blocked++;assert.equal(prevented.by,q.actor);assert.equal(prevented.counterBy,q.defender);assert.equal(prevented.on,q.victim);
+    assert.equal(alert.people[q.actor].warnings,warnings+1);
+    assert.equal(alert.people[q.victim].stamina,energy);assert.equal(alert.M.story.control,'w');
+    assert.equal(b.events.some(e=>e.id==='illegal_interference'),false);
+   }else{
+    missed++;assert.ok(b.events.some(e=>e.id==='illegal_interference'));assert.equal(alert.M.story.control,'f');
+    assert.equal(alert.people[q.victim].stamina,Math.max(0,energy-4));
+   }
+   assert.equal(alert.M.t,checkpoint.M.t);assert.deepEqual(json(alert),json(replay));
+   assert.equal(alert.intervention,undefined);
+   E.resolve(T,'tag_alert_referee');E.next(T);
+   if(blocked&&missed)break;
+  }
+  if(blocked&&missed)break;
+ }
+ assert.ok(found>0&&blocked>0&&missed>0,'P6F both successful and missed counter opportunities');
+ console.log('PASS P6F genuine rival interference, prevention, missed warning and replay');
+}
