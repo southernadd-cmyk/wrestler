@@ -493,3 +493,55 @@ const bondOf=(r,a,b)=>r.OfficeBonds.score(a,b);
  };
  assert.ok(odds(true)>odds(false),'actual witnessed opponent cheating supports a complaint');
 }
+
+
+// P8F: crowd response and promoter availability are independent. Use
+// a settled career fixture, isolate public-demand RNG and exercise both
+// success and failure without changing any of the actual match results.
+{
+ const b=booked(43,{finish:'win_clean'}),{G,TA,B,c}=b;play(b);
+ const initial=json(G.S),[a,z]=c.aMembers,seen=new Set();let successful=null;
+ for(let seed=1;seed<100&&seen.size<2;seed++){
+  G.S=json(initial);const s=G.S,fixture=s.tagBookings.fixtures.find(q=>q.id===c.id);
+  fixture.seed=seed;s.offers=s.offers.filter(o=>!B.isTagOffer(o)||o.a!==c.a);
+  G.W(a).mic=50;G.W(a).heat=50;G.W(a).morale=50;G.W(z).heat=50;G.W(z).morale=50;
+  TA.begin(s,c.id);assert.ok(TA.choose(s,c.id,'talk:'+a));
+  const opt=TA.view(s,c.id).options.find(q=>q.id==='micRematch'),before=json(s.offers);
+  assert.ok(TA.choose(s,c.id,'micRematch'));const v=TA.view(s,c.id),d=v.demand;
+  assert.equal(d.speaker,a);assert.equal(d.target,c.b);assert.equal(d.chance,Number(opt.tags[0].match(/\d+/)[0]));seen.add(d.ok);
+  if(!d.ok){assert.equal(d.booking,null);assert.deepEqual(json(s.offers),before);assert.equal(G.W(a).heat,48);assert.equal(G.W(a).morale,48);}
+  else{assert.ok(d.booking);successful=seed;}
+  assert.equal(G.W(z).heat,50);assert.equal(G.W(z).morale,50);
+  if(v.stage==='follow')assert.ok(TA.choose(s,c.id,'partner_private'));
+  const offers=json(s.offers);G.save();G.load();assert.deepEqual(json(TA.view(G.S,c.id).demand),json(d));
+  assert.equal(TA.choose(G.S,c.id,'micRematch'),false);assert.deepEqual(json(G.S.offers),offers);
+ }
+ assert.deepEqual([...seen].sort(),[false,true]);
+ // Preserve the successful crowd roll but make the next three dates
+ // impossible. A public challenge is not a promise of a booking.
+ G.S=json(initial);let s=G.S,fixture=s.tagBookings.fixtures.find(q=>q.id===c.id);fixture.seed=successful;
+ s.offers=s.offers.filter(o=>!B.isTagOffer(o)||o.a!==c.a);
+ G.W(a).mic=50;G.W(a).heat=50;G.W(a).morale=50;G.W(a).injury=10;
+ TA.begin(s,c.id);assert.ok(TA.choose(s,c.id,'talk:'+a));assert.ok(TA.choose(s,c.id,'micRematch'));
+ const d=TA.view(s,c.id).demand;assert.equal(d.ok,true);assert.equal(d.booking.status,'unavailable');assert.equal(s.offers.some(o=>o.afterMatch===c.id),false);
+}
+{
+ const b=booked(43,{finish:'win_clean'}),{G,B,c}=b;play(b);
+ const s=G.S,fixture=s.tagBookings.fixtures.find(q=>q.id===c.id),r=s.tagCircuit.results.find(q=>q.id===c.id);
+ fixture.slot='opener';r.stars=4;s.tagCircuit.promotions[c.pid].standings[c.a].score=0;
+ s.offers=s.offers.filter(o=>!B.isTagOffer(o)||o.a!==c.a);
+ const q=B.challengeTargets(s,fixture).find(q=>q.id==='micSlot');assert.ok(q);
+ const offer=B.publicRequest(s,fixture,'micRematch',c.aMembers[0]);
+ assert.equal(offer.status,'offered');const old=s.offers.find(o=>o.id===offer.offerId);assert.ok(old);
+ // Emulate an ordinary unsigned offer on this otherwise real available
+ // date, without public provenance or negotiated special terms.
+ old.slot='opener';old.minutes=b.r.OfficeData.SLOTS.opener.mins;delete old.afterMatch;delete old.afterChallenge;delete old.afterSpeaker;
+ const count=s.offers.length,upgrade=B.publicRequest(s,fixture,'micSlot',c.aMembers[1]);
+ assert.equal(upgrade.status,'upgraded');assert.equal(upgrade.offerId,old.id);assert.equal(upgrade.offeredSlot,q.slot);
+ assert.equal(s.offers.length,count);assert.equal(old.afterSpeaker,c.aMembers[1]);assert.equal(old.minutes,b.r.OfficeData.SLOTS[q.slot].mins);
+ const repeat=B.publicRequest(s,fixture,'micSlot',c.aMembers[0]);assert.equal(repeat.status,'existing');assert.equal(repeat.offerId,old.id);assert.equal(old.afterSpeaker,c.aMembers[1]);
+ const signed=B.book(s,old.id).booking;assert.ok(signed);assert.equal(signed.slot,q.slot);
+ const already=B.publicRequest(s,fixture,'micSlot',c.aMembers[0]);assert.equal(already.status,'signed');
+ assert.equal(signed.afterSpeaker,c.aMembers[1]);
+ console.log('PASS P8F crowd outcomes, unavailable dates, higher unsigned slot and no duplicate offers');
+}
