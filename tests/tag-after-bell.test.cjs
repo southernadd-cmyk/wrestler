@@ -289,3 +289,53 @@ const bondOf=(r,a,b)=>r.OfficeBonds.score(a,b);
  assert.ok(TA.choose(G.S,c.id,'endAngle'));
  assert.equal(TA.view(G.S,c.id).cues.at(-1).id,'endAngle');
 }
+
+
+// P8B: use actual legal identities, not the originally planned starters.
+// A complete tape proves named fouls even across multiple legal pairings.
+{
+ const b=booked(43,{finish:'win_clean'}),{G,TA,c}=b,r=play(b);
+ const [a,z]=c.aMembers,[f,g]=c.bMembers;
+ const facts=TA.capture(c,{...r,events:[
+  {id:'cheap_shot',graph:true,preControl:'w',participants:{w:a,f:g},seq:3},
+  {id:'illegal_interference',side:'f',by:f,on:z,seq:8},
+  {id:'cheap_shot',graph:true,preControl:'w',participants:{w:'unrelated',f:g},seq:9}
+ ],terminalDirty:null},null);
+ assert.deepEqual(json(facts.fouls.map(e=>[e.by,e.on,e.seq])),[[a,g,3],[f,z,8]]);
+ assert.deepEqual(json(facts.dirty),{w:true,f:true});
+ const unknown=TA.capture(c,{finish:r.finish},null);
+ assert.equal(unknown.dirty.w,null);assert.equal(unknown.condition[a].injured,null);
+ // Fixture with an actual named rival injury: unsafe group contact is
+ // unavailable and cannot be invoked by a stale selection ID.
+ r.condition[g].injury=1;r.condition[g].injuryPart='knee';
+ const st=TA.begin(G.S,c.id);
+ assert.equal(st.facts.condition[g].injured,true);
+ const options=TA.options(G.S,st).map(o=>o.id);
+ for(const id of ['handshake','beatdown','staredown']){assert.ok(!options.includes(id));assert.equal(TA.choose(G.S,c.id,id),false);}
+ assert.ok(options.includes('none'));assert.ok(options.includes('talk:'+a));
+ const factsBefore=json(st.facts);G.save();G.load();assert.deepEqual(json(TA.view(G.S,c.id).facts),factsBefore);
+}
+{
+ const seen=new Set();
+ for(let seed=40;seed<64&&seen.size<2;seed++){
+  const b=booked(seed,{finish:seed%2?'win_clean':'lose_clean'});if(!b)continue;
+  const {r,G,TA,c}=b,res=play(b),st=TA.begin(G.S,c.id);
+  const opt=TA.options(G.S,st).find(o=>o.id==='handshake');if(!opt)continue;
+  const from=res.legalAtBell.w,to=res.legalAtBell.f;
+  assert.ok(opt.label.includes(G.W(from).short));assert.ok(opt.tags[0].includes('%'));
+  assert.ok(TA.options(G.S,st).some(o=>o.id==='beatdown'),'attack offered on either side of the result if healthy');
+  const bond0=bondOf(r,from,to),before=json(res);
+  assert.ok(TA.choose(G.S,c.id,'handshake'));const v=TA.view(G.S,c.id),h=v.handshake;
+  assert.equal(h.from,from);assert.equal(h.to,to);assert.equal(h.chance,Number(opt.tags[0].match(/\d+/)[0]));seen.add(h.accepted);
+  assert.equal(bondOf(r,from,to),Math.max(-100,Math.min(100,bond0+(h.accepted?12:-6))));
+  assert.equal(v.stage,'postAngle');assert.equal(TA.choose(G.S,c.id,'handshake'),false);
+  assert.ok(v.cues.some(q=>q.id===(h.accepted?'handshakeAccepted':'handshakeRefused')));
+  assert.deepEqual(json(G.S.tagCircuit.results.find(q=>q.id===c.id)),before,'angle never rewrites the settled match');
+  G.save();G.load();assert.deepEqual(json(TA.view(G.S,c.id).handshake),json(h));
+  assert.ok(TA.choose(G.S,c.id,'endAngle'));assert.equal(TA.choose(G.S,c.id,'endAngle'),false);
+  assert.equal(G.S.history.find(row=>row.cid===c.id).after.story.kind,h.accepted?'respect':'dispute');
+  assert.equal(bondOf(r,from,to),Math.max(-100,Math.min(100,bond0+(h.accepted?12:-6))));
+ }
+ assert.deepEqual([...seen].sort(),[false,true],'both acceptance and refusal exercised');
+ console.log('PASS P8B named handshake acceptance/refusal, actual odds, injury guard and reload');
+}
