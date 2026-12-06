@@ -446,7 +446,8 @@
  const sequenceNode=n=>n&&!n.counterOf&&!n.blockOf&&!n.nearfall&&n.family!=='pin'&&
   !['early_cover','cover','near_kickout','counter_rollup','finish_tease','finish_counter'].includes(n.id);
  function sequenceEvidence(members,rivals,slot,call,fragment){
-  return validateSequence(members,rivals,slot,call,fragment,calledOptions(members,rivals));
+  const options=calledOptions(members,rivals);
+  return fragment?.scope==='conditional_team_transfer'?validateTransfer(members,rivals,slot,call,fragment,options):validateSequence(members,rivals,slot,call,fragment,options);
  }
  function validateSequence(members,rivals,slot,call,fragment,options){
   const deny=(reason,index=null)=>({eligible:false,reason,index});
@@ -480,9 +481,56 @@
   if(steps.at(-1).actor!==actor.id)return deny('wrong_payoff_actor');
   return {version:1,eligible:true,scope:'conditional_legal_pair',slot,call,actor:actor.id,opponent:target.id,start:{...start},actions:ids.slice(),steps,execution:'unverified_live_state'};
  }
+ // Explicit handover is a new pairing, not an edge inherited from the
+ // outgoing worker. The setup must leave a legal standing exchange.
+ function validateTransfer(members,rivals,slot,call,fragment,options){
+  const deny=reason=>({eligible:false,reason}),phase=CALL_WINDOWS[slot],option=options.find(o=>o.key===call);
+  const from=members.find(w=>w.id===fragment.from),to=members.find(w=>w.id===fragment.to),target=rivals.find(w=>w.id===fragment.opponent);
+  if(!phase||!option||!from||!to||from.id===to.id||!target||option.actor&&option.actor!==to.id)return deny('invalid_transfer_cast');
+  const [setup,tag,payoff]=fragment.actions||[],expected=option.actor?option.move:option.key;
+  if(fragment.actions?.length!==3||tag!=='tag_contact'||payoff!==expected)return deny('invalid_transfer_actions');
+  const first=Graph.A[setup],last=Graph.A[payoff],standing={control:'w',position:'standing',down:null};
+  if(!sequenceNode(first)||first.reverse||!['standing','any'].includes(first.requires)||first.zone!=='standing'||first.down||
+     (first.after||0)>=phase.to||!options.some(o=>o.actor===from.id&&o.move===setup)||!staticLegal(first,from,target))return deny('invalid_transfer_setup');
+  if(!sequenceEntry(fragment.start,standing))return deny('invalid_transfer_entry');
+  const steps=[{kind:'graph',move:setup,actor:from.id,opponent:target.id,entry:standing,exit:standing,cost:Graph.costOf(setup),risk:!!first.risk},
+   {kind:'tag',move:'tag_contact',from:from.id,to:to.id,opponent:target.id,cost:0}];
+  if(option.actor){
+   if(!sequenceNode(last)||last.reverse||!['standing','any'].includes(last.requires)||(last.after||0)>=phase.to||!staticLegal(last,to,target))return deny('invalid_transfer_payoff');
+   if(payoff==='snap_suplex'&&Graph.fighter(target).kg>Graph.fighter(to).kg+Math.max(-5,((to.ring||60)-60)*.23)+42)return deny('physical_mismatch');
+   steps.push({kind:'graph',move:payoff,actor:to.id,opponent:target.id,entry:standing,exit:{control:'w',position:last.zone,down:last.down==='d'?'f':last.down==='a'?'w':null},cost:Graph.costOf(payoff),risk:!!last.risk});
+  }else{
+   if(!tandemLegal(null,'w',option,{worker:from,stamina:100},{worker:to,stamina:100},{worker:target}))return deny('physical_mismatch');
+   steps.push({kind:'tandem',move:option.key,from:from.id,to:to.id,opponent:target.id,cost:option.effect.cost});
+  }
+  return {version:1,eligible:true,scope:'conditional_team_transfer',slot,call,actor:to.id,from:from.id,to:to.id,opponent:target.id,start:standing,actions:[setup,tag,payoff],steps,execution:'unverified_live_state'};
+ }
+ function transferCandidates(members,rivals,slot,call,options){
+  const option=options.find(o=>o.key===call);if(!option||!CALL_WINDOWS[slot])return [];
+  const out=[];
+  for(const to of members.filter(w=>!option.actor||w.id===option.actor)){
+   const from=members.find(w=>w.id!==to.id);if(!from)continue;
+   const setups=options.filter(o=>o.actor===from.id&&sequenceNode(Graph.A[o.move])&&!Graph.A[o.move].reverse&&
+    ['standing','any'].includes(Graph.A[o.move].requires)&&Graph.A[o.move].zone==='standing'&&!Graph.A[o.move].down)
+    .sort((a,b)=>Number(!!Graph.A[a.move].risk)-Number(!!Graph.A[b.move].risk)||Graph.costOf(a.move)-Graph.costOf(b.move)||a.key.localeCompare(b.key));
+   for(const target of rivals){
+    const rows=[];
+    for(const o of setups){
+     const q=validateTransfer(members,rivals,slot,call,{scope:'conditional_team_transfer',from:from.id,to:to.id,opponent:target.id,
+      start:{control:'w',position:'standing',down:null},actions:[o.move,'tag_contact',option.actor?option.move:option.key]},options);
+     if(q.eligible)rows.push(q);
+     if(rows.length===2)break;
+    }
+    out.push(...rows);
+   }
+  }
+  return out.slice(0,8);
+ }
  function sequenceCandidates(members,rivals,slot,call){
-  const options=calledOptions(members,rivals),option=options.find(o=>o.key===call&&o.actor);
-  if(!option||!CALL_WINDOWS[slot]||!sequenceNode(Graph.A[option.move]))return [];
+  const options=calledOptions(members,rivals),option=options.find(o=>o.key===call);
+  if(!option||!CALL_WINDOWS[slot])return [];
+  const transfers=transferCandidates(members,rivals,slot,call,options);
+  if(!option.actor||!sequenceNode(Graph.A[option.move]))return transfers;
   // Bounded reverse search, sorted for repeatability. Every path is then
   // validated against named identities and the actual graph transitions.
   const incoming=id=>Object.keys(Graph.A).filter(from=>sequenceNode(Graph.A[from])&&Graph.A[from].next?.some(([to,w])=>to===id&&w>0)).sort();
@@ -500,7 +548,7 @@
   const rank=x=>x.steps.reduce((sum,y)=>sum+Math.max(0,y.cost||0)+(y.risk?4:0),0);
   const best=out.sort((a,b)=>rank(a)-rank(b)||a.actions.length-b.actions.length||a.actions.join('|').localeCompare(b.actions.join('|'))||a.opponent.localeCompare(b.opponent));
   const seen=new Set();
-  return best.filter(x=>{const k=x.opponent+'|'+x.actions.join('|');if(seen.has(k))return false;seen.add(k);return true;}).slice(0,12);
+  return [...best.filter(x=>{const k=x.opponent+'|'+x.actions.join('|');if(seen.has(k))return false;seen.add(k);return true;}).slice(0,12-transfers.length),...transfers];
  }
  function cleanCalls(members,calls,rivals=[]){
   const options=calledOptions(members,rivals);
@@ -512,7 +560,18 @@
  function sequenceState(T){
   return T.sequences||[];
  }
- function sequencePair(T,q){return T.legal.w===q.actor&&T.legal.f===q.opponent;}
+ function sequencePair(T,q){
+  const w=q.scope==='conditional_team_transfer'&&q.progress.length<2?q.from:q.actor;
+  return T.legal.w===w&&T.legal.f===q.opponent;
+ }
+ function sequenceLabel(q,id){
+  if(id==='tag_contact')return 'Legal tag';
+  if(id.startsWith('team:'))return TANDEM[id.split(':')[1]]?.[Number(id.split(':')[2])]||id;
+  return Graph.A[id]?.name||id;
+ }
+ function activeTransfer(T){
+  return sequenceState(T).find(q=>q.scope==='conditional_team_transfer'&&q.status!=='delivered'&&q.status!=='missed'&&sequenceWindow(T,q));
+ }
  function sequenceEntry(a,b){return !!a&&!!b&&a.control===b.control&&a.position===b.position&&(a.down||null)===(b.down||null);}
  function sequenceWindow(T,q){const p=T.M.t/T.M.len,w=CALL_WINDOWS[q.slot];return p>=w.from&&p<w.to;}
  function sequenceInterrupt(q,reason){
@@ -524,8 +583,8 @@
   const q=sequenceState(T).find(x=>x.status!=='delivered'&&sequenceWindow(T,x));
   if(!q||!sequencePair(T,q)||legal(T,'w').injury||legal(T,'f').injury)return null;
   const step=q.steps[q.progress.length];
-  if(!step||!sequenceEntry(M.story,step.entry))return null;
-  if(q.progress.length&&M.graph.node!==q.steps[q.progress.length-1].move)return null;
+  if(!step||step.kind==='tag'||step.kind==='tandem'||!sequenceEntry(M.story,step.entry))return null;
+  if(q.progress.length&&q.steps[q.progress.length-1].kind!=='tag'&&M.graph.node!==q.steps[q.progress.length-1].move)return null;
   return step.move;
  }
  function observeSequences(T,events,final=false){
@@ -533,35 +592,54 @@
    if(q.status==='delivered'||q.status==='missed')continue;
    const w=CALL_WINDOWS[q.slot];
    for(const e of events){
-    if(e.id==='tag_contact'){sequenceInterrupt(q,'legal_pair_changed');continue;}
+    if(q.scope==='conditional_team_transfer'){
+     const step=q.steps[q.progress.length],frac=e.t/T.M.len;
+     if(frac<w.from||frac>=w.to){sequenceInterrupt(q,'window_closed');continue;}
+     if(e.id==='tag_contact'){
+      if(step?.kind==='tag'&&e.side==='w'&&e.refereeSaw&&e.from===q.from&&e.to===q.to&&e.before?.w===q.from&&e.after?.w===q.to&&e.before?.f===q.opponent&&e.after?.f===q.opponent){
+       q.progress.push(e.seq);q.best=Math.max(q.best,q.progress.length);
+      }else sequenceInterrupt(q,'legal_pair_changed');
+      continue;
+     }
+     if(e.id==='double_team'){
+      if(step?.kind==='tandem'&&e.side==='w'&&e.moveKey===step.move&&e.by?.[0]===q.from&&e.by?.[1]===q.to&&e.on===q.opponent&&e.participants?.w===q.to&&e.participants?.f===q.opponent){
+       q.progress.push(e.seq);q.best=q.steps.length;q.status='delivered';q.delivered={at:e.t,receipts:q.progress.slice()};break;
+      }
+      sequenceInterrupt(q,'ringside_interruption');continue;
+     }
+     if(['tag_refused','tag_cutoff'].includes(e.id)){sequenceInterrupt(q,'transfer_refused_or_cutoff');continue;}
+     if(e.graph&&step?.kind==='tag'){sequenceInterrupt(q,'different_action');}
+    }else if(e.id==='tag_contact'){sequenceInterrupt(q,'legal_pair_changed');continue;}
     if(['partner_save','illegal_interference','double_team'].includes(e.id)){sequenceInterrupt(q,'ringside_interruption');continue;}
     if(!e.graph)continue;
     const frac=e.t/T.M.len;
     if(frac<w.from||frac>=w.to){sequenceInterrupt(q,'window_closed');continue;}
-    const pair=e.participants?.w===q.actor&&e.participants?.f===q.opponent;
+    const current=q.steps[q.progress.length],worker=q.scope==='conditional_team_transfer'?(q.progress.length<2?q.from:q.to):q.actor;
+    const pair=e.participants?.w===worker&&e.participants?.f===q.opponent;
     if(!pair){sequenceInterrupt(q,'legal_pair_changed');continue;}
     q.opportunities++;
-    const matches=step=>!!step&&e.id===step.move&&e.preControl===step.entry.control&&
+    const matches=step=>!!step&&(!step.kind||step.kind==='graph')&&e.id===step.move&&e.preControl===step.entry.control&&
      sequenceEntry(e.tagEntry,step.entry)&&sequenceEntry(e,step.exit)&&
      e.participants[e.control]===step.actor&&e.participants[other(e.control)]===step.opponent&&
      ['aerialResolution','grappleResolution','strikeResolution','contactResolution'].every(k=>!e[k]||e[k]===(Graph.A[e.id]?.reverse?'counter':'landed'));
     if(q.progress.length&&!matches(q.steps[q.progress.length]))sequenceInterrupt(q,'different_action');
-    if(matches(q.steps[q.progress.length])){
+    if(matches(q.steps[q.progress.length])&&(q.scope!=='conditional_team_transfer'||e.participants.w===(q.progress.length<2?q.from:q.to))){
      q.progress.push(e.seq);q.best=Math.max(q.best,q.progress.length);
      if(q.progress.length===q.steps.length){q.status='delivered';q.delivered={at:e.t,receipts:q.progress.slice()};break;}
     }
    }
    if(q.status==='delivered')continue;
-   if(!sequencePair(T,q))sequenceInterrupt(q,'legal_pair_changed');
+   if(q.progress.length&&!sequencePair(T,q))sequenceInterrupt(q,'legal_pair_changed');
+   if(q.scope==='conditional_team_transfer'&&q.progress.length===2&&q.steps[2].kind==='tandem')sequenceInterrupt(q,'combination_not_delivered');
    if(final||T.M.t/T.M.len>=w.to){
     sequenceInterrupt(q,'window_closed');q.status='missed';
    }else q.status=q.progress.length?'in_progress':sequenceWindow(T,q)?'due':'pending';
   }
  }
  function sequenceReport(T){
-  const labels={legal_pair_changed:'Legal pairing changed',different_action:'Sequence interrupted by another action',window_closed:'Timing window ended',ringside_interruption:'Ringside interruption'};
+  const labels={legal_pair_changed:'Legal pairing changed',different_action:'Sequence interrupted by another action',window_closed:'Timing window ended',ringside_interruption:'Ringside interruption',transfer_refused_or_cutoff:'Tag refused or cut off',combination_not_delivered:'Agreed combination did not land on the tag'};
   return sequenceState(T).map(q=>({slot:q.slot,label:CALL_WINDOWS[q.slot].label,actor:q.actor,opponent:q.opponent,
-   moves:q.actions.map(id=>Graph.A[id]?.name||id),status:q.status,best:q.best,total:q.steps.length,
+   moves:q.actions.map(id=>sequenceLabel(q,id)),status:q.status,best:q.best,total:q.steps.length,
    delivered:clone(q.delivered||null),reason:q.status==='delivered'?'Delivered in order by the agreed pairing':!q.opportunities?'Agreed pairing had no witnessed graph opportunity':q.best?Object.keys(q.interruptions).filter(k=>q.interruptions[k]).map(k=>labels[k]||k).join(' · ')||'Incomplete sequence':'Required setup did not occur',interruptions:clone(q.interruptions)}));
  }
  function currentCall(T){
@@ -944,7 +1022,7 @@
   }
  }
  function frame(T,kind,lines,events=[]){
-  if(kind==='tag'||events.some(e=>e.id==='tag_contact'))observeSequences(T,events);
+  if(events.some(e=>['tag_contact','tag_refused','tag_cutoff'].includes(e.id)))observeSequences(T,events);
   observeLayoutReturn(T,lines,events);
   if(!T.done)T.M.tagConstruction=performance(T);
   const f={kind,at:T.M.t,legal:{...T.legal},lines:[...lines,...tagColour(T,kind,lines,events)].map(l=>typeof l==='string'?{t:E.fmt(T.M.t),text:l,kind:'story'}:l),events};
@@ -1011,7 +1089,11 @@
    }
    // A called solo spot can bring the intended partner into the ring, but
    // never override manual tags, a refused tag or the closing finisher.
-   const planned=side==='w'&&!closing?currentCall(T):null;
+   const transfer=side==='w'&&!closing?activeTransfer(T):null;
+   if(transfer&&sequencePair(T,transfer)&&transfer.progress.length===1&&!q.injury&&q.stamina>=25&&canApproach(T,side)){
+    requestTag(T,side);continue;
+   }
+   const planned=side==='w'&&!closing&&!transfer?currentCall(T):null;
    if(planned&&(planned.actor===q.worker.id||!planned.actor&&M.story.control===side&&p.stamina>=15&&!p.injury)&&!q.injury&&q.stamina>=25&&M.t-p.enteredAt>=r.min){requestTag(T,side);continue;}
    // Do not prolong an isolated stint merely to meet the layout.
    // A fresh partner can offer an escape as soon as the closing objective
@@ -1062,7 +1144,8 @@
    const endLines=[],endEvents=[];
    if(T.comeback)comebackEnd(T,'rotation',endLines,endEvents);
    const planned=side==='w'?currentCall(T):null;
-   const tandemCall=planned&&!planned.actor?planned:null;
+   const transfer=side==='w'?activeTransfer(T):null;
+   const tandemCall=planned&&!planned.actor&&(!transfer||transfer.progress.length===1&&sequencePair(T,transfer))?planned:null;
    const combination=!canRally&&hadControl&&!q.injury&&!p.injury?selectTandem(T,side,p,q,opp,tandemCall):null;
    const objectiveTandem=objectiveAdvice(T)?.tandem===side;
    const chance=.25+.38*teamworkEdge(T,side)+(p.worker.style===q.worker.style?.15:0)+chemEdge(T,side,500)+(T.tactics?.[side]?.tandem||0)+(tandemCall ? .35 : 0)+(layoutIntent(T)?.tandem===side?.15:0)+(objectiveTandem?.12:0)+(objectiveTandem?(objectiveTuning(T)?.tandem||0):0);
@@ -1497,5 +1580,5 @@
    layout:layoutProgress(T,true),
    phaseNames:E.PHASES.map(p=>p.name),callNames:Object.fromEntries(Object.entries(E.CALLS).map(([id,o])=>[id,{name:o.name}])),structureName:layout.name,objectives:[],sequences:[],sheet:null};
  }
- root.OfficeTagMatch={coordination,report,layoutProgress,layoutObjectives,objectiveSpecs,objectiveTarget,cleanObjectives,objectiveMoveFit,sequenceEvidence,sequenceCandidates,OBJECTIVE_LABELS,objectiveAdvice,wantsObjectiveTag,CALL_IDS,canCall,CALL_WINDOWS,LAYOUTS,cleanLayout,layoutIntent,performance,tagColour,tandemOptions,teamIdentity,calledOptions,optionsForSlot,cleanCalls,finishOptions,create,next,requestTag,canApproach,isolationView,resolve,call,restore,legal,partner,replay,receipt:resultReceipt,checkReceipt};
+ root.OfficeTagMatch={coordination,report,layoutProgress,layoutObjectives,objectiveSpecs,objectiveTarget,cleanObjectives,objectiveMoveFit,sequenceEvidence,sequenceCandidates,sequenceLabel,OBJECTIVE_LABELS,objectiveAdvice,wantsObjectiveTag,CALL_IDS,canCall,CALL_WINDOWS,LAYOUTS,cleanLayout,layoutIntent,performance,tagColour,tandemOptions,teamIdentity,calledOptions,optionsForSlot,cleanCalls,finishOptions,create,next,requestTag,canApproach,isolationView,resolve,call,restore,legal,partner,replay,receipt:resultReceipt,checkReceipt};
 })(typeof window!=='undefined'?window:globalThis);

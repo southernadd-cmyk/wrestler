@@ -508,13 +508,13 @@ function run(r,T){let n=0;while(!T.done&&n++<2500){r.OfficeTagMatch.next(T);if(T
   const options=E.optionsForSlot(P.calledOptions,2).filter(o=>o.actor&&!A[o.move].counterOf&&!A[o.move].reverse);
   let found=null;
   for(const o of options.slice(0,40)){
-   const rows=E.sequenceCandidates(P.members,P.rivals,2,o.key);
+   const rows=E.sequenceCandidates(P.members,P.rivals,2,o.key).filter(q=>q.scope==='conditional_legal_pair');
    if(rows.length){found={o,rows};break;}
   }
   assert.ok(found,'real roster and graph produce a legal conditional fragment');
   const {o,rows}=found;
   assert.ok(rows.length<=12);
-  assert.equal(JSON.stringify(rows),JSON.stringify(E.sequenceCandidates(P.members,P.rivals,2,o.key)));
+  assert.equal(JSON.stringify(rows),JSON.stringify(E.sequenceCandidates(P.members,P.rivals,2,o.key).filter(q=>q.scope==='conditional_legal_pair')));
   for(const q of rows){
    assert.equal(q.actor,o.actor);assert.ok(c.bMembers.includes(q.opponent));
    assert.equal(q.steps.at(-1).actor,o.actor);assert.equal(q.actions.at(-1),o.move);
@@ -530,7 +530,7 @@ function run(r,T){let n=0;while(!T.done&&n++<2500){r.OfficeTagMatch.next(T);if(T
    assert.equal(E.sequenceEvidence(P.members,P.rivals,2,o.key,{...q,actions:['cover',o.move]}).eligible,false);
   }
   const tandem=P.calledOptions.find(o=>!o.actor);
-  if(tandem)assert.equal(E.sequenceCandidates(P.members,P.rivals,2,tandem.key).length,0);
+  if(tandem)assert.ok(E.sequenceCandidates(P.members,P.rivals,2,tandem.key).every(q=>q.scope==='conditional_team_transfer'));
   console.log('PASS P4A real graph sequence discovery, named pairing, deterministic validation and invalid fragment rejection');
  }
 
@@ -539,7 +539,7 @@ function run(r,T){let n=0;while(!T.done&&n++<2500){r.OfficeTagMatch.next(T);if(T
   const {r,G,B,c}=booked(43),P=B.planFor(G.S,c.id),E=r.OfficeTagMatch,A=r.OfficeMatch.GRAPH.A;
   let q=null;
   for(const o of E.optionsForSlot(P.calledOptions,2).filter(o=>o.actor&&!A[o.move].counterOf&&!A[o.move].reverse).slice(0,40)){
-   q=E.sequenceCandidates(P.members,P.rivals,2,o.key)[0];if(q)break;
+   q=E.sequenceCandidates(P.members,P.rivals,2,o.key).find(q=>q.scope==='conditional_legal_pair');if(q)break;
   }
   assert.ok(q,'available conditional sequence');
   const base={layout:'balanced',starter:c.aMembers[0],game:'story',tags:'normal',calledSpots:[null,null,q.call],sequences:[null,null,q]};
@@ -581,4 +581,39 @@ function run(r,T){let n=0;while(!T.done&&n++<2500){r.OfficeTagMatch.next(T);if(T
   assert.ok(T.events.some(e=>e.graph&&e.tagEntry),'real graph trace is retained');
   console.log('PASS P4C real graph sequence progress, result evidence and deterministic checkpoint replay');
 
+ }
+
+ // P4D: real legal tag and tandem plans, not fictitious cross-pair graph edges.
+ {
+  const {r,G,B,c}=booked(43),P=B.planFor(G.S,c.id),E=r.OfficeTagMatch;
+  const all=E.optionsForSlot(P.calledOptions,1),collect=opts=>{
+   for(const o of opts){const q=E.sequenceCandidates(P.members,P.rivals,1,o.key).find(q=>q.scope==='conditional_team_transfer');if(q)return q;}
+   return null;
+  };
+  const solo=collect(all.filter(o=>o.actor)),tandem=collect(all.filter(o=>!o.actor));
+  assert.ok(solo&&tandem,'both transfer payoff types are offered');
+  for(const q of [solo,tandem]){
+   assert.ok(c.aMembers.includes(q.from)&&c.aMembers.includes(q.to)&&q.from!==q.to);
+   assert.ok(c.bMembers.includes(q.opponent));
+   assert.equal(q.steps[0].actor,q.from);
+   assert.equal(q.steps[1].kind,'tag');
+   assert.equal(q.steps[1].from,q.from);assert.equal(q.steps[1].to,q.to);
+   assert.equal(JSON.stringify(E.sequenceEvidence(P.members,P.rivals,1,q.call,json(q))),JSON.stringify(q));
+   assert.equal(E.sequenceEvidence(P.members,P.rivals,1,q.call,{...q,to:q.from}).eligible,false);
+   assert.equal(E.sequenceEvidence(P.members,P.rivals,1,q.call,{...q,actions:[q.actions[0],'tag_refused',q.actions[2]]}).eligible,false);
+   const T=E.create({cid:'transfer-'+q.call,seed:43,p:json(G.S.promoters[0]),slot:'main',minutes:15,finish:'win_clean',
+    teams:[{id:c.a,name:c.aName,members:[P.members.find(w=>w.id===q.from),P.members.find(w=>w.id===q.to)]},
+     {id:c.b,name:c.bName,members:[P.rivals.find(w=>w.id===q.opponent),P.rivals.find(w=>w.id!==q.opponent)]}],
+    tagPlan:{tags:'long',calledSpots:[null,q.call,null],sequences:[null,q,null]}});
+   run(r,T);assert.ok(T.done);
+   const row=T.final.sequences[0];assert.ok(['delivered','missed'].includes(row.status));
+   if(row.delivered){
+    const [setup,tag,payoff]=row.delivered.receipts.map(id=>T.events.find(e=>e.seq===id));
+    assert.equal(setup.participants.w,q.from);assert.equal(tag.id,'tag_contact');
+    assert.ok(tag.refereeSaw);assert.equal(tag.from,q.from);assert.equal(tag.to,q.to);
+    assert.equal(payoff.participants.w,q.to);assert.equal(payoff.participants.f,q.opponent);
+    assert.equal(payoff.id,q.steps[2].kind==='tandem'?'double_team':q.actions[2]);
+   }else assert.ok(row.best<3);
+  }
+  console.log('PASS P4D legal transfer and tandem sequence validation and actual match receipts');
  }
