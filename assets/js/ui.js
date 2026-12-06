@@ -1323,7 +1323,10 @@ function renderMeeting(oid,wid){
  const promoterRead=window.OfficeNegotiationsV2?.read?.(o,w)||null;
  const promoterPriorities=promoterRead?`<section class="neg-profile" aria-label="Promoter priorities"><b>${esc(p.voice)} · ${esc(promoterRead.name)}</b><p>${esc(promoterRead.priority)}</p><small>${esc(promoterRead.evidence)}</small></section>`:'';
  const promoterAdvice=promoterRead?`<p class="neg-advice"><b>Reading the room:</b> ${esc(promoterRead.signal)}</p>`:'';
- const orig=t.original,proposed=t.proposal||null,shown=proposed||o;
+ const orig=t.original,proposed=t.proposal||null,shown=proposed||o,tag=G.isTagOffer(o);
+ const tagDuration=slot=>D.SLOTS[slot].mins+(o.tag==='Blow-off'?5:0);
+ const teamNames=ids=>(ids||[]).map(id=>esc(window.OfficeTagCircuit?.worker(S(),id)?.name||id)).join(' &amp; ');
+ const teamImpact=tag?'<section class="neg-profile" aria-label="Team commitments"><b>All four performers</b><p>'+teamNames(o.aMembers)+' v '+teamNames(o.bMembers)+'</p><small>The fee covers both partners, not each wrestler. Both must be free and work the agreed finish. Match length follows billing; stipulations are not available for tags yet.</small></section>':'';
  const cur={slot:shown.slot,finish:shown.finish,fee:G.purse({...o,...shown},w),stip:shown.stip||null},done=t.step==='done';
  const originalStip=Object.prototype.hasOwnProperty.call(orig,'stip')?orig.stip:(t.topic==='stip'?null:cur.stip);
  const pending=!!proposed&&!done;
@@ -1331,7 +1334,7 @@ function renderMeeting(oid,wid){
  const slotN=k=>esc(D.SLOTS[k].name),finN=k=>esc(D.FINISHES[k].name);
  const term=(label,a,b)=>`<tr${a===b?'':' class="changed"'}><th scope="row">${label}</th><td>${a}</td><td>${a===b?b:`<b>${b}</b>`}</td></tr>`;
  const chip=pending?['warn','Proposed · unsigned']:!done?['','Original offer']:t.verdict==='agreed'?['good','Accepted terms']:t.verdict==='counter'?['warn','Accepted compromise']:t.verdict==='refused'?['bad','Refused']:['','Original'];
- const deal=`<section class="deal neg-contract${changed?' is-new':''}"><header><small>${pending?'Proposed terms · not yet accepted':'Terms you would sign'}</small><span class="deal-chip ${chip[0]}">${chip[1]}</span></header><table class="grid neg-terms-grid"><thead><tr><th>Term</th><th>Original</th><th>Current</th></tr></thead><tbody>${term('Card position',slotN(orig.slot),slotN(cur.slot))}${term('Booked finish',finN(orig.finish),finN(cur.finish))}${originalStip||cur.stip?term('Stipulation',esc(stipName(originalStip)||'None'),esc(stipName(cur.stip)||'None')):''}${term('Appearance fee',money(orig.fee),money(cur.fee))}</tbody></table><p class="neg-contract-note">${pending?'Proposed terms are not accepted yet.':changed?'Accepted changes are highlighted.':'Original invitation.'} Nothing is booked until you sign.</p></section>`;
+ const deal=`<section class="deal neg-contract${changed?' is-new':''}"><header><small>${pending?'Proposed terms · not yet accepted':'Terms you would sign'}</small><span class="deal-chip ${chip[0]}">${chip[1]}</span></header><table class="grid neg-terms-grid"><thead><tr><th>Term</th><th>Original</th><th>Current</th></tr></thead><tbody>${term('Card position',slotN(orig.slot),slotN(cur.slot))}${term('Booked finish',finN(orig.finish),finN(cur.finish))}${originalStip||cur.stip?term('Stipulation',esc(stipName(originalStip)||'None'),esc(stipName(cur.stip)||'None')):''}${tag?term('Match length',tagDuration(orig.slot)+' min',tagDuration(cur.slot)+' min'):''}${term(tag?'Team appearance fee':'Appearance fee',money(orig.fee),money(cur.fee))}</tbody></table><p class="neg-contract-note">${pending?'Proposed terms are not accepted yet.':changed?'Accepted changes are highlighted.':'Original invitation.'} Nothing is booked until you sign.</p></section>`;
  const transcript=t.log.map(x=>`<div class="neg-message ${x.who==='You'?'is-you':'is-booker'}">${x.who==='You'?'<span class="neg-avatar-you" aria-hidden="true">YOU</span>':face('booker',p.id,p.voice,'portrait')}<div class="neg-speech"><b>${esc(x.who==='You'?'You':p.voice)}</b><p>${esc(x.text)}</p></div></div>`).join('');
  const ids=`data-oid="${oid}" data-wid="${wid}"`;
  const ask=(id,label,hint)=>`<button class="choice neg-choice" data-talkaction="${id}" ${ids}><b>${label}</b><span>${hint}</span></button>`;
@@ -1341,12 +1344,12 @@ function renderMeeting(oid,wid){
  if(t.step==='start'){
   prompt='What would you like to change?';
   options=ask('ask:fee','I need a better appearance fee','Request up to 20% more. Accepting a pay increase costs '+(promoterRead?.feeRaiseCost||2)+' promoter trust as well as a management meeting.');
-  if(o.finish==='lose_clean')options+=ask('ask:protect',"I'll take the loss, but protect my wrestler",'Ask for a competitive loss, usually for a lower fee.');
-  if(o.slot!=='main')options+=ask('ask:slot','Give my wrestler better billing','Move one place higher on the card in exchange for a lower guaranteed appearance fee.');
+  if(o.finish==='lose_clean')options+=ask('ask:protect',tag?"We'll take the loss, but protect my team":"I'll take the loss, but protect my wrestler",'Ask for a competitive loss, usually for a lower fee.');
+  if(o.slot!=='main')options+=ask('ask:slot',tag?'Give my team better billing':'Give my wrestler better billing',tag?'Both partners work a longer match; move higher for a lower guaranteed team fee.':'Move one place higher on the card in exchange for a lower guaranteed appearance fee.');
   const stip=stipAsks(o,w,oid,wid);
   if(stip)options+=`<details class="neg-more"><summary>Ask about a match stipulation</summary>${stip}</details>`;
  }else if(t.step==='reason'){
-  prompt=t.topic==='fee'?'Why should the fee go up?':t.topic==='protect'?'Why should the loss be protected?':t.topic==='slot'?'Why does your wrestler deserve better billing?':'Why does this stipulation work?';
+  prompt=t.topic==='fee'?'Why should the fee go up?':t.topic==='protect'?'Why should the loss be protected?':t.topic==='slot'?(tag?'Why does your team deserve better billing?':'Why does your wrestler deserve better billing?'):'Why does this stipulation work?';
   options=[['crowd','The crowd will pay for this','Use drawing power and audience interest.'],['reliability','You know we can deliver','Emphasise professionalism and executing the agreed finish.'],['trade',"Let's find a commercial compromise",'Make a pragmatic business argument instead of asking for a favour.']]
    .filter(([k])=>!t.retry||k!==t.lastArg).map(([k,label,hint])=>ask('arg:'+k,label,hint)).join('');
   if(t.retry)options+='<p class="neg-tip">Final attempt. Your previous argument cannot be repeated.</p>';
@@ -1389,7 +1392,7 @@ function renderMeeting(oid,wid){
   </section>
   <aside class="neg-aside" aria-label="Booking terms">
    <details class="neg-terms"${phoneLayout()?'':' open'}><summary>${pending?'Proposed terms (not agreed)':changed?'Accepted contract terms':'Original contract terms'}</summary>${deal}</details>
-   ${promoterPriorities}<div class="neg-trust"><b>Promoter trust ${p.trust} / 100</b>${bar(p.trust,p.trust<30?'danger':p.trust>=65?'':'warn')}</div>
+   ${teamImpact}${promoterPriorities}<div class="neg-trust"><b>Promoter trust ${p.trust} / 100</b>${bar(p.trust,p.trust<30?'danger':p.trust>=65?'':'warn')}</div>
    ${tradeSummary}
    <p class="neg-meeting-note">${t.step==='start'?'No meeting used yet':`Meeting used · ${S().focus} left this week`}. ${t.cost?`Promoter trust lost here: −${t.cost}. `:''}The promoter decides the winner; this cannot be reversed by negotiation.</p>
   </aside>
