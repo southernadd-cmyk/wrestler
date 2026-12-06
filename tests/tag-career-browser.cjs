@@ -147,7 +147,9 @@ async function run(){
    for(const [id,swap,beats,warn] of cases)for(const side of ['w','f']){
     const label=id+' '+side,foe=side==='w'?'f':'w';
     await lab.locator('#tagReview').selectOption(id);await lab.locator('#tagReviewSide').selectOption(side);
-    await lab.locator('#start').click();await lab.locator('#phase').filter({hasText:'Tag animation review'}).waitFor();
+    await lab.locator('#start').click();
+    try{await lab.locator('#phase').filter({hasText:'Tag animation review'}).waitFor();}
+    catch(err){throw Error(label+' failed to start: '+JSON.stringify({phase:await lab.locator('#phase').textContent(),error:await lab.locator('#error').textContent(),pageErrors:errors.slice(initialErrors)})+'; '+err.message);}
     const actorFrame=review.frames().find(f=>f.url().includes('frame=1'));
     assert.ok(actorFrame,label+' has the actual animation frame');
     const inspect=()=>actorFrame.evaluate(()=>window.OfficeRingLabInspect());
