@@ -263,8 +263,8 @@
   }else{
    st.publicLine=fallen+' took the microphone and challenged '+x.c.bName+' to wrestle them again.';
   }
-  if(id==='handmic'){st.talker=x.fallen;performDemand(s,st,x,'micRematch');}
-  cue(st,id,[x.fallen,x.mate(x.fallen)]);st.log.push(st.publicLine);st.reply=id;st.stage='done';record(s,st,x);G.save();return true;
+  cue(st,id,[x.fallen,x.mate(x.fallen)],id==='handmic'?{speaker:x.fallen}:{});st.log.push(st.publicLine);
+  if(id==='handmic'){st.talker=x.fallen;performDemand(s,st,x,'micRematch');}st.reply=id;st.stage='done';record(s,st,x);G.save();return true;
  }
  function refusalOptions(x,event){
   const from=x.short(event.from),to=x.short(event.to);
@@ -395,6 +395,11 @@
    const booking=root.OfficeTagBookings.publicRequest(s,x.c,id,st.talker);receipt.booking=booking;
    add(booking.line,booking.status==='unavailable'?0:1);st.log.push(booking.line);
    receipt.line=line+' '+booking.line;
+   if(id==='micSlot'&&booking.status!=='unavailable'){
+    const row=s.tagCircuit?.promotions?.[x.c.pid]?.standings?.[x.c.a];
+    if(row){const before=row.score;row.score=clamp(before+8);receipt.cardScoreGain=row.score-before;
+     if(receipt.cardScoreGain){const note=x.c.aName+' card standing +'+receipt.cardScoreGain+'.';add(note,1);receipt.line+=' '+note;}}
+   }
   }else{
    const line='The crowd does not take up the demand. The promoter leaves the card as it is.';
    cue(st,'micCrowd',[st.talker],{landed:false,topic:id});st.log.push(line);
