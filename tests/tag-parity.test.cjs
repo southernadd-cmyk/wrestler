@@ -49,6 +49,37 @@ function playTag(seed){
  const other=B.offerFit(s,{...terms,slot:'opener'});
  assert.ok(!other.own[0].notes.some(n=>n.kind==='ambition'),'reassess actual negotiated terms');
 }
+// The shared promoter negotiation must respect a four-person tag contract.
+{
+ const r=boot(43),G=r.OfficeGame,B=r.OfficeTagBookings,s=G.S,D=r.OfficeData;
+ assert.equal(G.sign('kit'),null);assert.equal(G.sign('sol'),null);
+ const team=r.OfficeTagTeams.create(s,'kit','sol','Negotiation audit').team,offer=firstOffer(r,s,team.id);
+ assert.ok(offer);
+ const o=s.offers.find(x=>x.id===offer.id),p=G.P(o.pid);
+ o.slot='opener';o.minutes=D.SLOTS.opener.mins+(o.tag==='Blow-off'?5:0);o.finish='lose_clean';
+ p.trust=100;s.rep=100;
+ for(const id of o.aMembers){const w=G.W(id);w.heat=100;w.pro=100;}
+ const original={slot:o.slot,minutes:o.minutes,fee:G.purse(o,G.W(o.a))},focus=s.focus;
+ assert.ok(G.talkMove(o.id,o.a,'ask:stip:nodq').error,'unsupported tag stipulation rejected');
+ assert.equal(s.focus,focus);
+ assert.ok(!G.meeting(o.id,o.a).error);
+ assert.ok(!G.talkMove(o.id,o.a,'ask:slot').error);
+ assert.equal(s.focus,focus-1);
+ assert.ok(!G.talkMove(o.id,o.a,'arg:reliability').error);
+ assert.ok(['offer','counter'].includes(o.talk.step),'strong case yields a proposal');
+ assert.equal(o.slot,original.slot);assert.equal(o.minutes,original.minutes);
+ const tradeView={...o.talk,step:'challenge',pushes:0,tradeMade:null};
+ assert.ok(r.OfficeNegotiationsV2.tradeOptions(o,G.W(o.a),tradeView).every(x=>x.id!=='stip'));
+ assert.ok(!G.talkMove(o.id,o.a,'reply:accept').error);
+ assert.equal(o.slot,'mid');assert.equal(o.minutes,D.SLOTS.mid.mins+(o.tag==='Blow-off'?5:0));
+ assert.equal(s.focus,focus-1);assert.equal(o.finish,'lose_clean');
+ const agreedFee=G.purse(o,G.W(o.a)),c=B.book(s,o.id).booking;
+ assert.ok(c);assert.equal(c.slot,'mid');assert.equal(c.minutes,o.minutes);assert.equal(c.purse,agreedFee);
+ assert.deepEqual(json(c.participants),json(o.participants));
+ assert.equal(c.winner,o.b);
+ const ledger=s.negotiationLedger.find(x=>x.cid===c.id);
+ assert.equal(ledger.mode,'negotiated');assert.equal(ledger.agreed.fee,agreedFee);
+}
 let moved=0;
 for(const seed of [43,17,91]){
  const {r,G,B,c,live}=playTag(seed),s=G.S,fin=live.final;
