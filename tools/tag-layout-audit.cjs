@@ -14,7 +14,9 @@ const scenarios=[
  {minutes:10,game:'spots',fatigue:[35,5,25,10],chemistry:55,finish:'lose_clean'}
 ];
 function boot(seed,mode){
- const transform=mode==='current'?null:src=>{
+ const transform=mode==='teamwork'?null:src=>{
+  const team='const TP13C_TUNING=true;';assert.equal(src.split(team).length,2);src=src.replace(team,'const TP13C_TUNING=false;');
+  if(mode==='current'||mode==='tp13c-off')return src;
   const sprint='const TP13B_TUNING=true;';assert.equal(src.split(sprint).length,2);src=src.replace(sprint,'const TP13B_TUNING=false;');
   if(mode==='adaptive'||mode==='tp13b-off')return src;
   if(mode==='tp13a-off'){const flag='const TP13A_TUNING=true;';assert.equal(src.split(flag).length,2);return src.replace(flag,'const TP13A_TUNING=false;');}
@@ -72,6 +74,13 @@ function bout(r,o,layout,calls=[]){
   if(call.actor)assert.ok(e.graph&&e.id===call.move&&e.participants.w===call.actor,label+' named legal performer');
   else assert.ok(e.id==='double_team'&&e.moveKey===call.key&&e.side==='w',label+' exact combination');
  }
+ const handovers=T.events.filter(e=>e.id==='tag_contact'&&e.side==='w'&&e.coordinatedHandover);
+ const handoverHits=handovers.filter(e=>{
+  const stop=T.events.find(x=>x.seq>e.seq&&x.id==='tag_contact');
+  return T.events.some(x=>x.seq>e.seq&&(!stop||x.seq<stop.seq)&&x.t<=e.t+40&&x.graph&&x.participants?.w===e.to&&x.preControl==='w'&&x.control==='w'&&x.victim==='f'&&
+   (r.OfficeMatch.GRAPH.A[x.id]?.down==='d'||r.OfficeMatch.GRAPH.A[x.id]?.focus>0||r.OfficeMatch.GRAPH.A[x.id]?.crowd>0)&&
+   ['aerialResolution','grappleResolution','strikeResolution','contactResolution'].every(k=>!x[k]||x[k]==='landed'));
+ }).length;
  const n=k=>(p.w[k]||0)+(p.f[k]||0);
  return {seed:o.seed,layout,minutes:o.minutes,finish:o.finish,objectives:Array.from(objectives,x=>x.status),
   witnessed:objectives.filter(x=>x.status==='witnessed').length,
@@ -81,6 +90,7 @@ function bout(r,o,layout,calls=[]){
   ourComebacks:p.w.payoffs,ourTandems:p.w.tandems,ourSaves:p.w.saves,
   ourRallyStarts:T.events.filter(e=>e.id==='tag_comeback_start'&&e.side==='w').length,
   ourRallyHits:T.events.filter(e=>e.id==='tag_comeback_hit'&&e.side==='w').length,
+  handovers:handovers.length,handoverHits,cutoffsSuffered:p.w.cutoffsSuffered,
   called:(f.calledSpots||[]).length,calledLanded:(f.calledSpots||[]).filter(x=>x.delivered).length,
   allWorked:p.w.bothWorked&&p.f.bothWorked?1:0,stars:f.stars,botches:f.botches,
   booked:f.outcome==='booked'?1:0,outcome:f.outcome};
@@ -167,4 +177,29 @@ function runSprint({count=12}={}){
  };
  return {matches:Object.values(rows).reduce((n,x)=>n+x.length,0),...Object.fromEntries(Object.entries(rows).map(([k,v])=>[k,summary(v)]))};
 }
-module.exports={run,runNamed,runSprint};
+// Factorial comparison: same four wrestlers, fatigue, seed and opponent.
+ // Vary chemistry independently of shared experience and compare old/new.
+function runTeamwork({count=6}={}){
+ assert.ok(count>0&&count<=seeds.length);
+ const rows={};
+ for(const chemistry of [35,80])for(const matches of [0,16])rows[chemistry+'-'+matches]={previous:[],current:[]};
+ for(let i=0;i<count;i++){
+  const seed=seeds[i],r=boot(seed,'teamwork'),b=boot(seed,'tp13c-off'),o=fixture(r,seed,i);
+  for(const chemistry of [35,80])for(const matches of [0,16]){
+   const f=json(o);f.teams[0].chemistry=chemistry;f.teams[0].broadcastContext={matches,wins:0};
+   f.teams[1].chemistry=50;f.teams[1].broadcastContext={matches:4,wins:0};
+   for(const layout of ['balanced','tandem']){
+    const pair=rows[chemistry+'-'+matches];
+    pair.previous.push(bout(b,f,layout));pair.current.push(bout(r,f,layout));
+   }
+  }
+ }
+ const summary=group=>{
+  const sum=k=>group.reduce((n,x)=>n+x[k],0),avg=k=>round(sum(k)/group.length);
+  return {matches:group.length,tags:avg('ourTags'),tandems:avg('ourTandems'),saves:avg('ourSaves'),cutoffsSuffered:avg('cutoffsSuffered'),rotations:avg('ourRotations'),
+   handovers:sum('handovers'),handoverHits:sum('handoverHits'),objectiveDelivery:round(sum('witnessed')/sum('reached')),
+   stars:avg('stars'),booked:sum('booked'),botches:sum('botches'),allWorked:sum('allWorked')};
+ };
+ return {matches:count*16,groups:Object.fromEntries(Object.entries(rows).map(([k,v])=>[k,{previous:summary(v.previous),current:summary(v.current)}]))};
+}
+module.exports={run,runNamed,runSprint,runTeamwork};

@@ -169,6 +169,16 @@
  const TP11_TUNING=true;
  const TP13A_TUNING=true;
  const TP13B_TUNING=true;
+ const TP13C_TUNING=true;
+ // Career experience is shared practice, not individual ability or loyalty.
+ // Old fixtures/checkpoints without a partnership history retain old odds.
+ function coordination(T,side){
+  const matches=T.broadcastContext?.[side]?.matches;
+  if(!TP13C_TUNING||!Number.isFinite(matches))return null;
+  const familiarity=clamp(matches/16,0,1),chemistry=clamp(T.chem?.[side]??50,0,100)/100;
+  return {familiarity,chemistry,skill:chemistry*(.35+.65*familiarity)};
+ }
+ function teamworkEdge(T,side){const c=coordination(T,side);return c?c.skill-.35:0;}
  function quickFire(T){return TP13B_TUNING&&T.layout==='sprint'&&T.M.o.tagPlan?.layout==='sprint'&&T.M.stage==='live'&&!T.M.decision&&T.M.t<T.M.len-75;}
  // Only signed layouts, no changes to the manual request or contact gates.
  function showcase(T,id){return TP11_TUNING&&T.M.o.tagPlan?.layout===id&&T.layout===id&&(TP13A_TUNING||!currentCall(T))&&T.M.stage==='live'&&!T.M.decision&&T.M.t<T.M.len-75;}
@@ -407,7 +417,7 @@
   if(!p.active||p.pressure<35||!req||a.from!==victim.worker.id||M.t>=M.len-75||
      (req.cutoffs||0)>=2||opp.injury||opp.stamina<18)return null;
   const extra=attack==='w'?(objectiveTuning(T)?.cutoff||0):0;
-  const chance=clamp(.18+p.pressure/180+(opp.worker.psych-victim.worker.psych)/300+chemEdge(T,attack,500)+(T.tactics?.[attack]?.cutoff||0)+extra,.18,.70+extra);
+  const chance=clamp(.18+p.pressure/180+(opp.worker.psych-victim.worker.psych)/300+chemEdge(T,attack,500)+(T.tactics?.[attack]?.cutoff||0)+extra+.13*teamworkEdge(T,attack)-.20*teamworkEdge(T,side),.18,.70+extra);
   if(roll(T,'intercept:'+side+':'+p.attempts)>=chance)return null;
   rest(T,5);M.t+=5;victim.location='ring';victim.stamina=clamp(victim.stamina-2);opp.stamina=clamp(opp.stamina-1);
   M[side+'St']=victim.stamina;M[attack+'St']=opp.stamina;
@@ -609,7 +619,8 @@
      g.physical?.area!=='ring'||g.physical?.grip||
      ['w','f'].some(s=>g.physical?.locations?.[s]!=='ring'))return false;
   if(T.comeback?.side===other(side)&&!comebackStatus(T))return false;
-  return (req.cutoffs||0)>=2||M.t-req.at>=(quickFire(T)?35:side==='w'&&showcase(T,'comeback')&&layoutPhase(T)===2?35:layoutIntent(T)?.escape===side?65:100);
+  const wait=quickFire(T)?35:side==='w'&&showcase(T,'comeback')&&layoutPhase(T)===2?35:layoutIntent(T)?.escape===side?65:100;
+  return (req.cutoffs||0)>=2||M.t-req.at>=Math.max(25,wait-Math.round(30*teamworkEdge(T,side)));
  }
  function breakAway(T,side){
   const M=T.M,req=T.requests[side],p=legal(T,side),q=partner(T,side),opp=legal(T,other(side));
@@ -703,8 +714,12 @@
    const tandemCall=planned&&!planned.actor?planned:null;
    const combination=!canRally&&hadControl&&!q.injury&&!p.injury?selectTandem(T,side,p,q,opp,tandemCall):null;
    const objectiveTandem=objectiveAdvice(T)?.tandem===side;
-   const chance=.25+(p.worker.style===q.worker.style?.15:0)+chemEdge(T,side,500)+(T.tactics?.[side]?.tandem||0)+(tandemCall ? .35 : 0)+(layoutIntent(T)?.tandem===side?.15:0)+(objectiveTandem?.12:0)+(objectiveTandem?(objectiveTuning(T)?.tandem||0):0);
-   const teamwork=!!combination&&roll(T,'double:'+side)<(objectiveTandem&&side==='w'&&showcase(T,'tandem')?Math.min(.94,chance+.18):chance);
+   const chance=.25+.38*teamworkEdge(T,side)+(p.worker.style===q.worker.style?.15:0)+chemEdge(T,side,500)+(T.tactics?.[side]?.tandem||0)+(tandemCall ? .35 : 0)+(layoutIntent(T)?.tandem===side?.15:0)+(objectiveTandem?.12:0)+(objectiveTandem?(objectiveTuning(T)?.tandem||0):0);
+   const teamwork=!!combination&&roll(T,'double:'+side)<(objectiveTandem&&side==='w'&&showcase(T,'tandem')?Math.min(.94,chance+.18):Math.min(.94,chance));
+   // A well-drilled pair may hand over existing initiative on a normal
+   // controlled tag. This never creates a strike, damage, grip or hot tag.
+   const coord=coordination(T,side),handover=!!coord&&!canRally&&!keepPressure&&!teamwork&&hadControl&&
+    M.t<M.len-75&&!p.injury&&!q.injury&&q.stamina>=35&&coord.skill>.35&&roll(T,'handover:'+side)<.65*coord.skill;
    const before={...T.legal};T.legal[side]=q.worker.id;bind(T,side);
    isolation(T,side); // a legal tag releases the isolated wrestler, not their damage
 
@@ -718,13 +733,13 @@
    M.graph.archive=[...(M.graph.archive||[]),...M.graph.events.map(e=>({...clone(e),seg}))].slice(-400);
    M.graph.events=[];M.story.focusHits=0;
    // A hold, run-up or signature chain cannot cross two different people.
-   M.story.position='standing';M.story.down=null;M.story.control=canRally||keepPressure?side:'neutral';
+   M.story.position='standing';M.story.down=null;M.story.control=canRally||keepPressure||handover?side:'neutral';
    if(canRally)M.mom=side==='w'?Math.max(35,M.mom):Math.min(-35,M.mom);
    // Your side works over the opponent in front of them: a new legal opponent
    // gets their own target, chosen by the same rule as the opening one.
    if(side==='f'&&E.storyTarget)M.story.target=E.storyTarget(M);
    T.requests[side]=null;T.approach=null;
-   const e=receipt(T,'tag_contact',{side,from:p.worker.id,to:q.worker.id,before,after:{...T.legal},corner:side,refereeSaw:true,...(hot?{hot:true,hopes:pressure.hopes||0}:{}),...(pressure.active?{escapedIsolation:{seconds:pressure.seconds,cutoffs:pressure.cutoffs,pressure:Math.round(pressure.pressure)}}:{}),...(keepPressure?{maintainedIsolation:trapped.worker}:{})});
+   const e=receipt(T,'tag_contact',{side,from:p.worker.id,to:q.worker.id,before,after:{...T.legal},corner:side,refereeSaw:true,...(hot?{hot:true,hopes:pressure.hopes||0}:{}),...(pressure.active?{escapedIsolation:{seconds:pressure.seconds,cutoffs:pressure.cutoffs,pressure:Math.round(pressure.pressure)}}:{}),...(keepPressure?{maintainedIsolation:trapped.worker}:{}),...(handover?{coordinatedHandover:true}:{})});
    const contact=p.worker.short+' reaches the corner. Contact! '+q.worker.short+' is legal; '+p.worker.short+' steps onto the apron.';
    const names={A:p.worker.short,B:q.worker.short,D:opp.worker.short};
    const tagLine=hot?{t:E.fmt(M.t),kind:'crowd',big:true,who:'pbp',text:'Hot tag! '+p.worker.short+' finally reaches '+q.worker.short+'. '+q.worker.short+' is legal, and the crowd are on their feet.'}:{t:E.fmt(M.t),kind:'story',who:'pbp',text:contact};
@@ -737,7 +752,7 @@
      rallyLines.push(isolationLine(T,q.worker.short+' bursts in with the initiative after '+p.worker.short+' was kept in there for so long.','crowd'));
     }else rallyLines.push(isolationLine(T,q.worker.short+' is legal, but there is no fresh burst of energy to build on.'));
    }
-   const pressureLine=keepPressure?isolationLine(T,q.worker.short+' takes over the pressure on '+opp.worker.short+' before they can reach their own corner.'):null;
+   const pressureLine=keepPressure?isolationLine(T,q.worker.short+' takes over the pressure on '+opp.worker.short+' before they can reach their own corner.'):handover?isolationLine(T,p.worker.short+' times the exchange well; '+q.worker.short+' takes over before '+opp.worker.short+' can regroup.'):null;
    if(!teamwork)return frame(T,'tag_contact',[...endLines,tagLine,...(hot?[vic(T,canRally?'hot':'hotSpent',names)]:[]),...rallyLines,...(pressureLine?[pressureLine]:[])],[...endEvents,e,...rallyEvents]);
    const {move,key,effect}=combination,signature=T.tactics?.[side]?.signature?.key===key;
    opp.stamina=Math.max(0,opp.stamina-effect.stamina);M[o+'St']=opp.stamina;
@@ -781,7 +796,7 @@
   const side=other(attacker),p=legal(T,side),q=partner(T,side),cover=legal(T,attacker);
   if(q.location!=='apron'||q.injury||q.stamina<20)return null;
   const chance=Math.min(.8,.3+(p.stamina<35?.25:0)+((p.graph.damage||0)>=3?.15:0)+(M.t>M.len*.6?.1:0));
-  if(roll(T,'save:'+side)>=Math.min(.9,chance+chemEdge(T,side,400)+(layoutIntent(T)?.save===side?.12:0)))return null;
+  if(roll(T,'save:'+side)>=Math.min(.9,chance+chemEdge(T,side,400)+.25*teamworkEdge(T,side)+(layoutIntent(T)?.save===side?.12:0)))return null;
   lines[at]={...lines[at],kind:'crowd',big:true,textureId:'tag-partner-save',text:q.worker.short+' storms in and breaks up the count!'};
   const ref={t:lines[at].t,kind:'story',who:'colour',text:'The referee sends '+q.worker.short+' back to the apron. '+p.worker.short+' survives because a partner was there.'};
   if(lines[at+1]?.who==='colour'&&lines[at+1]?.kind==='story')lines[at+1]=ref;else lines.splice(at+1,0,ref);
@@ -1041,5 +1056,5 @@
    layout:layoutProgress(T,true),
    phaseNames:E.PHASES.map(p=>p.name),callNames:Object.fromEntries(Object.entries(E.CALLS).map(([id,o])=>[id,{name:o.name}])),structureName:layout.name,objectives:[],sequences:[],sheet:null};
  }
- root.OfficeTagMatch={report,layoutProgress,layoutObjectives,OBJECTIVE_LABELS,objectiveAdvice,wantsObjectiveTag,CALL_IDS,canCall,CALL_WINDOWS,LAYOUTS,cleanLayout,layoutIntent,performance,tagColour,tandemOptions,teamIdentity,calledOptions,optionsForSlot,cleanCalls,finishOptions,create,next,requestTag,canApproach,isolationView,resolve,call,restore,legal,partner,replay,receipt:resultReceipt,checkReceipt};
+ root.OfficeTagMatch={coordination,report,layoutProgress,layoutObjectives,OBJECTIVE_LABELS,objectiveAdvice,wantsObjectiveTag,CALL_IDS,canCall,CALL_WINDOWS,LAYOUTS,cleanLayout,layoutIntent,performance,tagColour,tandemOptions,teamIdentity,calledOptions,optionsForSlot,cleanCalls,finishOptions,create,next,requestTag,canApproach,isolationView,resolve,call,restore,legal,partner,replay,receipt:resultReceipt,checkReceipt};
 })(typeof window!=='undefined'?window:globalThis);
