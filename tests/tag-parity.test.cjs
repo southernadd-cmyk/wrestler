@@ -22,6 +22,33 @@ function playTag(seed){
  return {r,G,B,c,live};
 }
 
+// Booking suitability must name individual concerns rather than averaging the team.
+{
+ const r=boot(43),G=r.OfficeGame,B=r.OfficeTagBookings,s=G.S;
+ assert.equal(G.sign('kit'),null);assert.equal(G.sign('sol'),null);
+ const team=r.OfficeTagTeams.create(s,'kit','sol','Fit audit').team,o=firstOffer(r,s,team.id);
+ assert.ok(o);
+ const w=r.OfficeTagCircuit.worker(s,o.aMembers[0]),mate=r.OfficeTagCircuit.worker(s,o.aMembers[1]),opp=r.OfficeTagCircuit.worker(s,o.bMembers[0]);
+ w.fatigue=70;mate.fatigue=10;w.heat=85;
+ // Rival lookups return a detached merged snapshot; update the persistent record.
+ assert.ok(G.updatePersonnel(s,opp.id,{safe:35}));
+ assert.equal(r.OfficeTagCircuit.worker(s,opp.id).safe,35);
+ s.ambitions.w[w.id].kind='push';
+ const terms={...o,slot:'main',finish:'lose_clean'};
+ const before=JSON.stringify(s),fit=B.offerFit(s,terms);
+ assert.equal(JSON.stringify(s),before,'review must not change career state');
+ assert.deepEqual(json(fit.own.map(q=>q.id)),json(o.aMembers));
+ assert.deepEqual(json(fit.rival.map(q=>q.id)),json(o.bMembers));
+ assert.ok(fit.own[0].notes.some(n=>n.kind==='fatigue'));
+ assert.ok(!fit.own[1].notes.some(n=>n.kind==='fatigue'));
+ assert.ok(fit.own[0].notes.some(n=>n.kind==='ambition'));
+ assert.ok(fit.rival[0].notes.some(n=>n.kind==='safety'));
+ assert.equal(fit.fee,B.teamFee(s,terms));
+ assert.equal(fit.fee,Math.round(fit.own.reduce((n,q)=>n+q.feeBasis*.85,0)/10)*10);
+ assert.equal(fit.ladder.position,r.OfficeTagCircuit.rank(s,o.pid).find(q=>q.id===o.a).position);
+ const other=B.offerFit(s,{...terms,slot:'opener'});
+ assert.ok(!other.own[0].notes.some(n=>n.kind==='ambition'),'reassess actual negotiated terms');
+}
 let moved=0;
 for(const seed of [43,17,91]){
  const {r,G,B,c,live}=playTag(seed),s=G.S,fin=live.final;

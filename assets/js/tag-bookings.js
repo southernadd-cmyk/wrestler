@@ -112,6 +112,40 @@
   });
  }
 
+ // Booking advice mirrors the singles offer desk without using a team average
+ // to conceal individual risk. Local pay follows the existing purse formula;
+ // tag ladder standing is separate and does not imply a fee premium.
+ function offerFit(s,o){
+  const p=s.promoters.find(p=>p.id===o.pid);if(!p)return null;
+  const fin=D.FINISHES[o.finish],rows=C.rank(s,o.pid),ladder=rows.find(r=>r.id===o.a),rival=rows.find(r=>r.id===o.b);
+  const feeTerms={pid:o.pid,slot:o.slot,finish:o.finish,boost:o.boost,bump:o.bump};
+  const days=(o.eventAbs??o.week)-abs(s);
+  const members=(ids,own)=>ids.map(id=>{
+   const w=C.worker(s,id),notes=[],add=(kind,tone,text)=>notes.push({kind,tone,text});
+   if(!w){add('unknown','bad','Current worker details unavailable.');return {id,name:id,notes};}
+   const best=D.STYLE_PLAN[w.style],fit=!!best&&best===p.likes;
+   if(best&&D.PLANS[best])add('style',fit?'good':'',fit?p.name+' favours this wrestling style.':'Best suited to '+D.PLANS[best].name+'; promoter prefers '+(D.PLANS[p.likes]?.name||p.likes||'another style')+'.');
+   if(Number.isFinite(w.fatigue)&&w.fatigue>=45)add('fatigue','bad','Currently tired (fatigue '+w.fatigue+').'+(days>0?' Condition may change before the show.':''));
+   if(w.injury>0)add('injury',w.injury>days?'bad':'','Currently injured; '+(w.injury>days?'not expected to be cleared by the show.':'scheduled recovery is before or on the show date.'));
+   if(!own&&Number.isFinite(w.safe)&&w.safe<55)add('safety','bad','Booker assessment: unsafe worker; increased risk to both partners.');
+   if(own){
+    const appearances=s.territory?.cards?.[o.pid]?.[id]?.matches||0;
+    if(appearances)add('local','good','Individual local draw adds '+Math.min(25,appearances*5)+'% to the underlying fee calculation.');
+    if(fin?.heat< -3&&w.heat>=60)add('heat','bad','A clean loss risks costing this wrestler heat.');
+    const ambition=s.ambitions?.w?.[id]?.kind;
+    if(ambition==='title'&&o.title)add('ambition','good','Wants a championship opportunity; this is a tag title match.');
+    else if(ambition==='push'&&o.slot==='main')add('ambition','good','Wants a push; this is a main event.');
+    else if(ambition==='stage'&&(o.pid==='union'||(o.pid==='crown'&&['feature','main'].includes(o.slot))))add('ambition','good','Wants a bigger stage; this is a television opportunity.');
+    else if(ambition==='respect'&&['feature','main'].includes(o.slot))add('ambition','','Wants respect for the work; this slot gives them a chance to deliver a strong match.');
+    else if(ambition==='body')add('ambition',o.minutes>15?'bad':'good',o.minutes>15?'Wants a lighter schedule; a long match may not help.':'Wants a lighter schedule; the shorter match may suit.');
+    else if(ambition==='rivalry'||ambition==='mentor')add('ambition','','Has an individual '+(ambition==='rivalry'?'rivalry':'mentoring')+' ambition; a tag offer does not guarantee individual progress.');
+   }
+   return {id,name:w.name,style:w.style,notes,...(own?{feeBasis:G.purse(feeTerms,w),localPremium:Math.min(25,(s.territory?.cards?.[o.pid]?.[id]?.matches||0)*5)}:{})};
+  });
+  const feud=s.feuds?.[o.a+':'+o.b],heat=feud&&!feud.closed?Math.max(0,Number(feud.heat)||0):0;
+  return {preference:D.PLANS[p.likes]?.name||p.likes||'Not specified',own:members(o.aMembers||[],true),rival:members(o.bMembers||[],false),ladder:ladder?{position:ladder.position,slot:ladder.slot,matches:ladder.matches}:null,rivalLadder:rival?{position:rival.position,slot:rival.slot}:null,feudHeat:heat,fee:teamFee(s,o),finish:o.finish,slot:o.slot};
+ }
+
  // Read-only current-week availability uses the same calendar and conflict checks.
  function teamAvailability(s,id,when=abs(s)){
   const t=team(s,id);if(!t)return null;
@@ -791,5 +825,5 @@
   if(G.S&&!G.S.over){makeOffers(G.S,G.rand);G.save?.();}
   return x;
  };
- root.OfficeTagBookings={state,pending,reserved,offers,makeOffers,candidates,teamFee,isTagOffer,profile,offerAvailability,teamAvailability,planFor,plan,meetingVoice,tacticalSuggestions,meetingReview,signMeeting,rematchRequest,challengeTargets,challengeRequest,publicRequest,promoState,promoDone,book,cancel,reconcile,start,settle,mutationError,results,played,week,resultOf};
+ root.OfficeTagBookings={state,pending,reserved,offers,makeOffers,candidates,teamFee,isTagOffer,profile,offerAvailability,offerFit,teamAvailability,planFor,plan,meetingVoice,tacticalSuggestions,meetingReview,signMeeting,rematchRequest,challengeTargets,challengeRequest,publicRequest,promoState,promoDone,book,cancel,reconcile,start,settle,mutationError,results,played,week,resultOf};
 })(typeof window!=='undefined'?window:globalThis);
