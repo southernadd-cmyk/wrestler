@@ -408,6 +408,63 @@
   c.plan={...pick,overruled:against.filter(x=>!x.firm).map(x=>x.id),objections:against,agreedAt:abs(s)};
   G.save();return {plan:c.plan};
  }
+ // Optional suggestions, separate from objections: a manager can keep
+ // their instructions without being punished. Each topic is discussed once.
+ // These are preferences grounded in the draft and actual career attributes.
+ function tacticalSuggestions(s,P,pick,resolved=new Set()){
+  const c=P.fixture,members=P.members,starter=members.find(w=>w.id===pick.starter)||members[0],mate=members.find(w=>w.id!==starter.id);
+  if(!starter||!mate)return [];
+  const TT=root.OfficeTagTeams,partnership=TT?.portrait(s,c.a,starter.id),chem=partnership?.chemistry??35;
+  const fresh=members.every(w=>(w.fatigue||0)<35&&!w.injury),tired=members.slice().sort((a,b)=>(b.fatigue||0)-(a.fatigue||0))[0];
+  const suggestions=[],Gph=root.OfficeMatch.GRAPH;
+  function offer(kind,worker,reason,label,patch,reply,extra={}){
+   const key='tactical:'+kind;
+   if(resolved.has(key))return;
+   suggestions.push({key,id:worker.id,kind,speaker:worker.short,suggestion:true,reason,...extra,options:[
+    {id:'accept',label,patch,reply},
+    {id:'decline',label:'Keep my original instruction',patch:null,reply:'Fair enough. We will work the agreed plan.'}
+   ]});
+  }
+  if((tired.fatigue||0)>=45&&pick.tags!=='normal'){
+   offer('rhythm',tired,tired.short+': I am carrying '+Math.round(tired.fatigue)+' fatigue. Let us use normal tag rhythm rather than forcing the pace or long stints.','Use normal tag rhythm',{tags:'normal'},'We will judge each exchange as it comes.');
+  }else if(fresh&&pick.tags==='normal'&&P.identity?.rhythm==='quick'&&chem>=45){
+   offer('rhythm',mate,mate.short+': We are both fresh, and quick exchanges suit our established style.','Use quick tag rhythm',{tags:'quick'},'We will look for shorter legal stints.');
+  }
+  const specs=E.objectiveSpecs(pick.layout,c.aMembers,c.bMembers,pick.starter,pick.objectiveTarget,pick.objectives);
+  let objective=null;
+  // Each suggestion stays within the signed layout, and changes one phase.
+  if(pick.layout==='tandem'&&(chem<45||partnership?.trust<45||partnership?.otherTrust<45))objective={phase:1,worker:mate,reason:'Our partnership is not yet reliable enough to build the middle around a combination. Let me take over with individual offence.'};
+  else if(pick.layout==='balanced'&&fresh&&chem>=45&&mate.ego>=55)objective={phase:1,worker:mate,reason:'Both of us are fresh. I want us each to land meaningful offence in the middle.'};
+  else if(pick.layout==='sprint'&&fresh&&P.identity?.rhythm==='quick')objective={phase:1,worker:mate,reason:'Our own quick exchanges are the part we can control. Let us concentrate on two tags by our team.'};
+  else if(pick.layout==='isolate'&&chem>=55)objective={phase:1,worker:mate,reason:'We have the chemistry to rotate while keeping the opponent trapped. Let us agree that specific payoff.'};
+  else if(pick.layout==='comeback'&&(starter.fatigue||0)>=45&&starter.ego<70)objective={phase:0,worker:starter,reason:'I am carrying fatigue. Let me sell early pressure instead of promising an opening offensive display.'};
+  else if(pick.layout==='struggle'&&(mate.fatigue||0)>=45)objective={phase:2,worker:mate,reason:'I may not be fresh enough for a last-minute save. Let us focus on landed individual offence in the closing stretch.'};
+  if(objective&&!specs[objective.phase].alternate){
+   const spec=specs[objective.phase],alt=spec.options[1],choices=E.cleanObjectives(pick.layout,pick.objectives);
+   choices[objective.phase]=alt.value;
+   offer('objective',objective.worker,objective.worker.short+': '+objective.reason,'Change '+E.CALL_WINDOWS[objective.phase].label.toLowerCase()+' objective to: '+alt.label,{objectives:choices},'That is the new tactical priority; it still needs real in-ring evidence.',{phase:objective.phase});
+  }
+  // Suggest at most one called-move change. Never fill an open slot
+  // automatically, silently change the performer, or promise a landing.
+  if(!resolved.has('tactical:move')){
+   const calls=E.CALL_WINDOWS.map((_,i)=>pick.calledSpots?.[i]||null);
+   for(let i=0;i<3;i++){
+    const current=P.calledOptions.find(o=>o.key===calls[i]);if(!current)continue;
+    const actor=members.find(w=>w.id===current.actor)||mate;
+    const fit=E.objectiveMoveFit(specs[i],current,members,P.rivals),risk=!!Gph.A[current.move]?.risk;
+    const fatigueRisk=risk&&(actor.fatigue||0)>=40;
+    if(fit.fits&&!fatigueRisk)continue;
+    const cost=o=>o.actor?Gph.costOf(o.move):o.effect.cost;
+    const pool=E.optionsForSlot(P.calledOptions,i).filter(o=>o.key!==current.key&&!calls.includes(o.key)&&
+     o.actor===current.actor&&E.objectiveMoveFit(specs[i],o,members,P.rivals).fits&&(!fatigueRisk||!Gph.A[o.move]?.risk&&cost(o)<=cost(current)));
+    const next=pool.slice().sort((a,b)=>Number(!!Gph.A[a.move]?.risk)-Number(!!Gph.A[b.move]?.risk)||cost(a)-cost(b)||a.key.localeCompare(b.key))[0];
+    const changed=calls.slice();changed[i]=next?.key||null;
+    offer('move',actor,actor.short+': '+(fatigueRisk?'With my fatigue, this risky call is a poor choice.':fit.reason+'.')+' '+(next?'I have an alternative in my repertoire.':'Better to call this phase live than force the wrong move.'),
+     next?'Replace '+E.CALL_WINDOWS[i].label.toLowerCase()+' call with '+next.label:'Leave '+E.CALL_WINDOWS[i].label.toLowerCase()+' call open',{calledSpots:changed},next?'I will try the alternative when the legal setup is there.':'We will call it live.',{phase:i});break;
+   }
+  }
+  return suggestions;
+ }
  // Replay a bounded discussion against the actual unsigned plan. Only
  // validated responses to a current objection can change its instructions.
  // Preview and revision are free; apply career effects on signing only.
@@ -417,7 +474,7 @@
   const c=P.fixture,initial=plan(s,id,base,{preview:true});if(initial.error)return initial;
   let pick=initial.plan;const transcript=[],overruled=new Map(),resolved=new Set();
   const name=id=>G.W(id)?.short||id,field={fall:'finisher',mic:'speaker',start:'starter',turn:'turn'};
-  const pending=()=>objections(s,c,pick).map(o=>{
+  const objectionRows=()=>objections(s,c,pick).map(o=>{
    const key=[o.kind,o.id,pick[field[o.kind]]||'open'].join(':');
    const options=[];
    if(o.kind==='fall'){
@@ -430,12 +487,14 @@
    if(!o.firm)options.push({id:'insist',label:'Keep your instruction',patch:null,reply:'I will work it, but I am not happy.'});
    return {...o,key,speaker:name(o.id),options};
   }).filter(o=>!overruled.has(o.key));
+  // Keep existing consent first, then discuss the optional tactical topics.
+  const pending=()=>{const rows=objectionRows();return rows.length||base.tacticalTalk!==true?rows:tacticalSuggestions(s,P,pick,resolved);};
   for(const answer of answers){
    const o=pending()[0],option=o?.options.find(x=>x.id===answer?.option);
    if(!o||o.key!==answer.key||!option||resolved.has(o.key))return {error:'That response no longer fits the discussion. Revise the plan.'};
    resolved.add(o.key);
-   if(option.patch)pick={...pick,...option.patch};else overruled.set(o.key,o);
-   transcript.push({key:o.key,kind:o.kind,worker:o.id,speaker:o.speaker,objection:o.reason,response:option.label,reply:option.reply,option:option.id,firm:!!o.firm});
+   if(option.patch)pick={...pick,...option.patch};else if(!o.suggestion)overruled.set(o.key,o);
+   transcript.push({key:o.key,kind:o.kind,worker:o.id,speaker:o.speaker,objection:o.reason,response:option.label,reply:option.reply,option:option.id,firm:!!o.firm,suggestion:!!o.suggestion,...(o.phase!=null?{phase:o.phase}:{})});
   }
   return {plan:pick,pending:pending(),transcript,overruled:[...overruled.values()].filter(o=>objections(s,c,pick).some(x=>x.kind===o.kind&&x.id===o.id&&[x.kind,x.id,pick[field[x.kind]]||'open'].join(':')===o.key))};
  }
@@ -448,7 +507,7 @@
   const trust={},overruled=[...new Set(m.overruled.map(o=>o.id))];
   // A conceded preference raises that worker's trust in the partnership;
   // a still-active overrule costs morale and trust, once per wrestler.
-  for(const line of m.transcript)if(!line.firm&&line.option!=='insist'&&!overruled.includes(line.worker))trust[line.worker]=2;
+  for(const line of m.transcript)if(!line.firm&&line.option!=='insist'&&line.option!=='decline'&&!overruled.includes(line.worker))trust[line.worker]=2;
   for(const worker of overruled){const w=G.W(worker);if(w)w.morale=clamp((w.morale??50)-4);trust[worker]=-3;}
   const teamRecord=team(s,c.a);
   root.OfficeTagTeams?.relate(s,teamRecord,{trust},'Team meeting: negotiated responsibilities and instructions.',c.id+':meeting');
@@ -598,5 +657,5 @@
   if(G.S&&!G.S.over){makeOffers(G.S,G.rand);G.save?.();}
   return x;
  };
- root.OfficeTagBookings={state,pending,reserved,offers,makeOffers,candidates,teamFee,isTagOffer,profile,offerAvailability,teamAvailability,planFor,plan,meetingReview,signMeeting,rematchRequest,challengeTargets,challengeRequest,promoState,promoDone,book,cancel,reconcile,start,settle,mutationError,results,played,week,resultOf};
+ root.OfficeTagBookings={state,pending,reserved,offers,makeOffers,candidates,teamFee,isTagOffer,profile,offerAvailability,teamAvailability,planFor,plan,tacticalSuggestions,meetingReview,signMeeting,rematchRequest,challengeTargets,challengeRequest,promoState,promoDone,book,cancel,reconcile,start,settle,mutationError,results,played,week,resultOf};
 })(typeof window!=='undefined'?window:globalThis);

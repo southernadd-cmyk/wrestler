@@ -377,3 +377,43 @@ function run(r,T){let n=0;while(!T.done&&n++<2500){r.OfficeTagMatch.next(T);if(T
   assert.equal(B.meetingReview(G.S,c.id,base,[{key:o.key,option:'drop'}]).plan.turn,null);
   console.log('PASS P3A firm turn refusal cannot be overruled');
  }
+
+ // P3B: optional tactical bargaining does not turn preferences into resentment.
+ {
+  const {r,G,B,c,t}=booked(43),[a,b]=c.aMembers;
+  G.W(a).ego=30;G.W(b).ego=30;G.W(a).fatigue=55;G.W(b).fatigue=20;
+  const base={layout:'tandem',game:'story',starter:a,tags:'long',finisher:null,speaker:a,tacticalTalk:true};
+  r.OfficeTagTeams.rel(t).chemistry=30;
+  let m=B.meetingReview(G.S,c.id,base,[]),answers=[];
+  assert.equal(m.pending[0].kind,'rhythm');assert.ok(m.pending[0].suggestion);
+  const morale=G.W(a).morale,trust=t.trust[a];
+  answers.push({key:m.pending[0].key,option:'decline'});
+  m=B.meetingReview(G.S,c.id,base,answers);assert.equal(m.plan.tags,'long');assert.equal(m.pending[0].kind,'objective');
+  answers.push({key:m.pending[0].key,option:'accept'});
+  m=B.meetingReview(G.S,c.id,base,answers);assert.equal(m.pending.length,0);assert.equal(m.plan.objectives[1],'tandem:rotate_attack');
+  assert.equal(c.plan,undefined);assert.equal(t.trust[a],trust);
+  const signed=B.signMeeting(G.S,c.id,base,answers);assert.ok(signed.plan);
+  assert.equal(signed.plan.tags,'long');assert.equal(signed.plan.objectives[1],'tandem:rotate_attack');
+  assert.equal(G.W(a).morale,morale);assert.equal(t.trust[a],trust);
+  assert.equal(signed.plan.overruled.length,0);
+  const T=B.start(G.S,c.id);assert.equal(T.M.o.tagPlan.objectives[1],'tandem:rotate_attack');assert.equal(T.style.w,'long');
+  console.log('PASS P3B optional rhythm and objective counterproposals, no decline penalty, signed engine instructions');
+ }
+ {
+  const {r,G,B,c,t}=booked(43),[a,b]=c.aMembers;
+  G.W(a).ego=30;G.W(b).ego=30;G.W(a).fatigue=55;G.W(b).fatigue=20;
+  const P=B.planFor(G.S,c.id),E=r.OfficeTagMatch;
+  const spec=E.objectiveSpecs('comeback',c.aMembers,c.bMembers,a)[1];
+  const wrong=E.optionsForSlot(P.calledOptions,1).find(o=>o.actor===a&&o.kind==='offence'&&!E.objectiveMoveFit(spec,o,P.members,P.rivals).fits);
+  assert.ok(wrong);
+  const base={layout:'comeback',game:'story',starter:a,tags:'long',finisher:null,speaker:a,tacticalTalk:true,calledSpots:[null,wrong.key,null]};
+  let m=B.meetingReview(G.S,c.id,base,[]),answers=[];
+  while(m.pending.length){
+   const o=m.pending[0];answers.push({key:o.key,option:o.kind==='objective'?'decline':'accept'});m=B.meetingReview(G.S,c.id,base,answers);assert.ok(!m.error);
+  }
+  assert.equal(m.plan.tags,'normal');assert.equal(m.plan.calledSpots[1],null,'leave unsuitable call open instead of inventing an action');
+  const signed=B.signMeeting(G.S,c.id,base,answers);assert.equal(signed.plan.tags,'normal');
+  assert.equal(B.start(G.S,c.id).style.w,'normal');
+  assert.ok(signed.plan.negotiation.some(x=>x.kind==='move'&&x.suggestion));
+  console.log('PASS P3B condition-based rhythm and objective-aware called-move negotiation');
+ }
