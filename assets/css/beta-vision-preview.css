@@ -282,3 +282,16 @@
 
 .beta-layout .ps-beat.s-not-reached{opacity:.65;border-style:dashed}
 @media(max-width:899px){#tv.beta-preview .beta-dock.is-tag-dock .calls{grid-template-columns:repeat(4,minmax(0,1fr))}}
+
+/* P8H: compact named cast; decisions retain the existing shared desk layout. */
+.beta-after-cast[hidden]{display:none!important}
+.beta-after-cast{margin-bottom:10px;min-width:0}
+.beta-after-teams{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.beta-after-team{min-width:0;border:1px solid currentColor;padding:6px;overflow-wrap:anywhere}
+.beta-after-team>b{display:block;margin-bottom:4px;font-size:.85em}
+.beta-after-worker{display:flex;align-items:center;gap:5px;min-width:0;margin:5px 0;font-size:.85em;line-height:1.25}
+.beta-after-worker .portrait{width:32px;height:38px;object-fit:contain;flex:none}
+.beta-after-worker strong,.beta-after-worker small{display:block;overflow-wrap:anywhere}
+.beta-after-worker small{font-size:.85em}
+#afterOptions button:focus-visible{outline:2px solid currentColor;outline-offset:-3px}
+@media(max-width:360px){.beta-after-worker .portrait{width:24px;height:30px}.beta-after-team{padding:4px}.beta-after-teams{gap:4px}}
