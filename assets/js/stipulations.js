@@ -33,7 +33,7 @@
  // Tag capability gate. Only enable a rule after its four-person contract,
  // legal finish and settlement path are wired. Other rules remain explicit
  // exclusions rather than quietly falling back to a standard match.
- const TAG_RULES={submission:{enabled:true,reason:'Submission routes use the actual legal pair.'},nodq:{enabled:false,reason:'Tag-specific referee and weapons behaviour pending.'},anywhere:{enabled:false,reason:'Four-person outside-ring positioning and falls pending.'},falls:{enabled:false,reason:'Team fall ledger and reset between falls pending.'}};
+ const TAG_RULES={submission:{enabled:true,reason:'Submission routes use the actual legal pair.'},nodq:{enabled:true,reason:'Weapons and apron interference cannot trigger disqualification.'},anywhere:{enabled:true,reason:'Legal pair can score outside the ring; tags still require corner contact.'},falls:{enabled:true,reason:'Team fall score and named legal-pair ledger.'}};
  const tagCompatible=(o,k)=>!k||!!TAG_RULES[k]?.enabled&&!isDQ(o.finish);
  const available=(o)=>Object.keys(STIPS).filter(k=>o?.format==='tag'?tagCompatible(o,k):!(['nodq','anywhere'].includes(k)&&isDQ(o?.finish)));
  const preferred=(p,o)=>available(o).sort((a,b)=>tasteOf(p,b)-tasteOf(p,a))[0]||null;
@@ -161,8 +161,9 @@
    if(submission)line(M,at,`${B.short} taps!`,'count',{big:true,pause:1,stipCue:{kind:'submission_end',side:s.to}});
    else line(M,at,'ONE! TWO! THREE!','count',{big:true,pause:1,stipCue:{kind:'fall_count',side:s.to}});
    M.stipScore[s.to]++;
-   (M.fallLedger??=[]).push({side:s.to,method,at,score:{...M.stipScore}});
+   (M.fallLedger??=[]).push({side:s.to,method,at,score:{...M.stipScore},...(M.o.teams?{pair:{w:w.id,f:f.id},scorer:A.id,loser:B.id}: {})});
    line(M,at+2,`That’s a fall to ${A.short}. ${M.stipScore.w}–${M.stipScore.f}${M.stipScore.w===M.stipScore.f?'. All square, and one fall left.':'.'}`,'crowd',{big:true,pause:2,stipCue:{kind:'fall_score',side:s.to,score:{...M.stipScore}}});
+   if(M.o.teams){root.OfficeMatchGraph?.resetPhysical?.(M);if(M.story){M.story.position='standing';M.story.down=null;M.story.control='neutral';}line(M,at+3,'The official resets the legal pair in the ring. Both partners return to their corners.','story');}
    Mx.lift(M,5);M.bonus=(M.bonus||0)+3; // Successful falls are not near falls.
   }else{
    // The wrestler in control does the damage; whoever is ahead on momentum.
@@ -257,7 +258,7 @@
  function recordFinalFall(M,side,method,step){
   M.stipScore[side]++;
   const at=step().at;
-  (M.fallLedger??=[]).push({side,method,at,score:{...M.stipScore}});
+  (M.fallLedger??=[]).push({side,method,at,score:{...M.stipScore},...(M.o.teams?{pair:{w:M.w.id,f:M.f.id},scorer:M[side].id,loser:M[side==='w'?'f':'w'].id}: {})});
   line(M,at,`Final falls: ${M.stipScore.w}–${M.stipScore.f}.`,'story',{who:'colour',stipCue:{kind:'final_score',score:{...M.stipScore}}});
  }
  for(const [key,list] of Object.entries(Mx.FINISH_ROUTES||{}))for(const route of list){
