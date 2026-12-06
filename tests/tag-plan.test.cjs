@@ -501,3 +501,35 @@ function run(r,T){let n=0;while(!T.done&&n++<2500){r.OfficeTagMatch.next(T);if(T
   assert.equal(B.start(G.S,c.id).calledSpots[0].key,alternate.patch.calledSpots[0]);
   console.log('PASS P3D multiple distinct legal counteroffers and selected move reaches the engine');
  }
+
+ // P4A: a sequence is a conditional fragment for an explicitly named legal pair.
+ {
+  const {r,G,B,c}=booked(43),P=B.planFor(G.S,c.id),E=r.OfficeTagMatch,A=r.OfficeMatch.GRAPH.A;
+  const options=E.optionsForSlot(P.calledOptions,2).filter(o=>o.actor&&!A[o.move].counterOf&&!A[o.move].reverse);
+  let found=null;
+  for(const o of options.slice(0,40)){
+   const rows=E.sequenceCandidates(P.members,P.rivals,2,o.key);
+   if(rows.length){found={o,rows};break;}
+  }
+  assert.ok(found,'real roster and graph produce a legal conditional fragment');
+  const {o,rows}=found;
+  assert.ok(rows.length<=12);
+  assert.equal(JSON.stringify(rows),JSON.stringify(E.sequenceCandidates(P.members,P.rivals,2,o.key)));
+  for(const q of rows){
+   assert.equal(q.actor,o.actor);assert.ok(c.bMembers.includes(q.opponent));
+   assert.equal(q.steps.at(-1).actor,o.actor);assert.equal(q.actions.at(-1),o.move);
+   assert.equal(q.execution,'unverified_live_state');
+   assert.ok(q.steps.every(x=>[q.actor,q.opponent].includes(x.actor)&&[q.actor,q.opponent].includes(x.opponent)&&x.actor!==x.opponent));
+   for(let i=1;i<q.steps.length;i++){
+    assert.deepEqual(q.steps[i].entry,q.steps[i-1].exit);
+    assert.ok(A[q.steps[i-1].move].next.some(([to,w])=>to===q.steps[i].move&&w>0));
+   }
+   assert.equal(E.sequenceEvidence(P.members,P.rivals,2,o.key,json(q)).eligible,true);
+   assert.equal(E.sequenceEvidence(P.members,P.rivals,2,o.key,{...q,opponent:c.aMembers.find(id=>id!==q.actor)}).eligible,false);
+   assert.equal(E.sequenceEvidence(P.members,P.rivals,2,o.key,{...q,actions:['not-a-move',o.move]}).eligible,false);
+   assert.equal(E.sequenceEvidence(P.members,P.rivals,2,o.key,{...q,actions:['cover',o.move]}).eligible,false);
+  }
+  const tandem=P.calledOptions.find(o=>!o.actor);
+  if(tandem)assert.equal(E.sequenceCandidates(P.members,P.rivals,2,tandem.key).length,0);
+  console.log('PASS P4A real graph sequence discovery, named pairing, deterministic validation and invalid fragment rejection');
+ }
