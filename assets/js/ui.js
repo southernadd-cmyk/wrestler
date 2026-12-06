@@ -780,7 +780,7 @@ function trainingReportsPanel(){
    <div><small>Skill points gained</small><b>${points}</b></div>
    <div><small>Training and promo spend</small><b>${money(report.trainingCost||0)}</b></div>
    <div><small>Coach wages</small><b>${money(report.coachCost||0)}</b></div>
-  </div><div class="train-report-list">${entries||'<p>No wrestlers were on the roster that week.</p>'}</div>
+  </div><div class="train-report-list">${entries||'<p>No wrestlers were on the roster that week.</p>'}</div>${report.teamPractice?.length?`<h4>Team practice</h4><ul class="notes">${report.teamPractice.map(p=>`<li>${esc(p.team)} · ${esc(p.name)} · ${esc(p.status)}${p.reason?' — '+esc(p.reason):' · Chemistry +'+p.chemistry+' · Trust '+Object.values(p.trust).map(n=>'+'+n).join(' / ')}</li>`).join('')}</ul>`:''}
   <p class="train-footnote">Real completed-week changes, not forecasts. Training spend excludes the separate coach wage.</p></div>`;
 }
 function trainingAdvicePanel(w){
@@ -820,10 +820,13 @@ function renderTraining(){
  const tabs=`<div class="train-tabs" role="group" aria-label="Training view">
   <button type="button" class="btn sm ${trainingPane==='development'?'go':''}" data-trainpane="development" aria-pressed="${trainingPane==='development'}">Wrestler development</button>
   <button type="button" class="btn sm ${trainingPane==='coaches'?'go':''}" data-trainpane="coaches" aria-pressed="${trainingPane==='coaches'}">Coaching staff</button>
+  ${root.OfficeTagTeamsUI?`<button type="button" class="btn sm ${trainingPane==='teams'?'go':''}" data-trainpane="teams" aria-pressed="${trainingPane==='teams'}">Team practice</button>`:''}
   <button type="button" class="btn sm ${trainingPane==='reports'?'go':''}" data-trainpane="reports" aria-pressed="${trainingPane==='reports'}">Weekly reports</button>
  </div>`;
  let details='';
- if(trainingPane==='reports'){
+ if(trainingPane==='teams'&&root.OfficeTagTeamsUI){
+  details=`${tabs}${root.OfficeTagTeamsUI.practicePanel(s)}`;
+ }else if(trainingPane==='reports'){
   details=`${tabs}${trainingReportsPanel()}`;
  }else if(trainingPane==='coaches'){
   const c=s.coach?G.COACHES[s.coach]:null;
