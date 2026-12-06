@@ -489,12 +489,14 @@ for(const kind of ['leveragePin','leverageHold','footBreak'])for(const face of [
  // on either team, with exactly the authored tandem move and no career frames.
 {
  const review=context.window.OfficeTagReview,tandem=context.window.OfficeTagTandem;
- assert.equal(review.options.length,17);
- const allowed=new Set(['tagApproach','tagHands','tagContact','tagHandover','tagRecover','tagCutoff','tagCutoffReturn','tagEscapeOpening','tagRunIn','tagHit','tagApronReturn','tagCheap','tagWarning','tagTandemSetup','tagTandem']);
+ assert.equal(review.options.length,19);
+ const allowed=new Set(['tagApproach','tagHands','tagContact','tagHandover','tagRecover','tagCutoff','tagCutoffReturn','tagEscapeOpening','tagRunIn','tagHit','tagApronReturn','tagCheap','tagWarning','tagTandemSetup','tagTandem','tagAlert','tagAlertReset']);
  for(const [id] of review.options)for(const side of ['w','f']){
   const frames=review.frames(id,side);
-  assert.ok(frames.length&&frames.every(f=>allowed.has(f.kind)&&f.side===side));
-  assert.equal(frames.filter(f=>f.kind==='tagContact').length,['refused','cutoff','save','cheap-unseen','cheap-seen'].includes(id)?0:1);
+  assert.ok(frames.length&&frames.every(f=>allowed.has(f.kind)&&f.side===(['tagAlert','tagAlertReset'].includes(f.kind)?(side==='w'?'f':'w'):side)));
+  assert.equal(frames.filter(f=>f.kind==='tagContact').length,['refused','cutoff','save','cheap-unseen','cheap-seen','counter-prevented','counter-missed'].includes(id)?0:1);
+  if(id==='counter-prevented')assert.deepEqual(Array.from(frames,f=>f.kind),['tagAlert','tagWarning','tagAlertReset']);
+  if(id==='counter-missed')assert.deepEqual(Array.from(frames,f=>f.kind),['tagAlert','tagAlertReset','tagCheap','tagHit']);
   if(id.startsWith('tandem-')){
    const move=Object.keys(tandem.tracks)[Number(id.slice(7))];
    assert.equal(frames.find(f=>f.kind==='tagTandem').move,move);
@@ -502,7 +504,7 @@ for(const kind of ['leveragePin','leverageHold','footBreak'])for(const face of [
   }
  }
  assert.throws(()=>review.frames('unknown','w'));assert.throws(()=>review.frames('tag','x'));
- console.log('PASS all 17 tag review scenarios route to production presentation beats on either side');
+ console.log('PASS all 19 tag review scenarios route to production presentation beats on either side');
 }
 
 // TP14A: sample the actual articulated hand tracks at both corners and
