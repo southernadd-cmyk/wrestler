@@ -576,13 +576,29 @@
  function sequenceWindow(T,q){const p=T.M.t/T.M.len,w=CALL_WINDOWS[q.slot];return p>=w.from&&p<w.to;}
  function sequenceInterrupt(q,reason){
   if(q.status==='delivered')return;
-  if(q.progress.length){q.best=Math.max(q.best,q.progress.length);q.interruptions[reason]=(q.interruptions[reason]||0)+1;q.progress=[];}
+  if(q.progress.length){
+   q.best=Math.max(q.best,q.progress.length);q.interruptions[reason]=(q.interruptions[reason]||0)+1;
+   if(P4EB2_ADAPT){q.lastBreak={reason,receipts:q.progress.slice()};q.recovery=[];}
+   q.progress=[];
+  }
+ }
+ // A solo handover clears the outgoing wrestler's grip. The incoming
+ // wrestler may establish their OWN grip before the payoff, with at most
+ // one witnessed, legal, same-pair bridge. No other action is forgiven.
+ function soloPayoff(q){return q.scope==='conditional_team_transfer'&&q.progress.length===2&&q.steps[2]?.kind==='graph';}
+ function handoverBridge(T,q,e){
+  if(!P4EB2_ADAPT||!soloPayoff(q)||(q.recovery?.length||0)>=1||!e.graph)return false;
+  const step=q.steps[2],grip=Graph.PHYSICAL_GRIP_MOVES[step.move],tag=T.events.find(x=>x.seq===q.progress[1]);
+  return !!grip&&Graph.GRIP_ENTRY[e.id]===grip&&e.t-tag?.t<=30&&e.t>=tag?.t&&e.participants?.w===q.to&&e.participants?.f===q.opponent&&
+   e.preControl==='w'&&e.control==='w'&&sequenceEntry(e,step.entry)&&e.physical?.grip===grip&&!e.botched&&!e.blocked&&
+   ['aerialResolution','grappleResolution','strikeResolution','contactResolution'].every(k=>!e[k]||e[k]==='landed');
  }
  // Audit harness can replay the pre-P4E policy by changing this constant in
  // the isolated test VM. No runtime toggle or player-facing assist is added.
  const P4EA_TUNING=true;
  const P4EB_DELIVERY=true;
  const P4EB_REACH=true;
+ const P4EB2_ADAPT=true;
  function upcomingSequence(T){
   return sequenceState(T).find(q=>q.status!=='delivered'&&q.status!=='missed'&&T.M.t>=CALL_WINDOWS[q.slot].from*T.M.len-45&&T.M.t<CALL_WINDOWS[q.slot].to*T.M.len);
  }
@@ -607,7 +623,7 @@
   const state=[M.story.control,M.story.position,M.story.down||'-'].join('/');
   d.states??={};d.states[state]=(d.states[state]||0)+1;
   if(exact&&Graph.isValid(M,step.move))d.legalTicks++;
-  return {move:step.move,entry:step.entry,exact,neutral,weight,continuation:!!q.progress.length,bridge:!q.progress.length&&M.story.control==='w'&&step.entry.control==='w',delivery:true,diagnostics:d};
+  return {move:step.move,entry:step.entry,exact,neutral,weight,continuation:!!q.progress.length,bridge:!q.progress.length&&M.story.control==='w'&&step.entry.control==='w',delivery:true,diagnostics:d,soloRecovery:P4EB2_ADAPT&&soloPayoff(q)&&!(q.recovery?.length),adapt:P4EB2_ADAPT};
  }
  function sequencePreference(T){
   const M=T.M;if(M.stage!=='live'||M.t>=M.len-75||M.decision||pendingMove(M))return null;
@@ -618,10 +634,10 @@
   if(q.progress.length&&q.steps[q.progress.length-1].kind!=='tag'&&M.graph.node!==q.steps[q.progress.length-1].move)return null;
   return step.move;
  }
- function observeSequences(T,events,final=false){
+ function observeSequences(T,events,final=false,lines=[]){
   for(const q of sequenceState(T)){
    if(q.status==='delivered'||q.status==='missed')continue;
-   const w=CALL_WINDOWS[q.slot];
+   const w=CALL_WINDOWS[q.slot],before=q.progress.slice(),breakBefore=Object.values(q.interruptions).reduce((a,b)=>a+b,0),attempts=q.attempts||0,recoveryBefore=q.recovery?.length||0;
    for(const e of events){
     if(q.scope==='conditional_team_transfer'){
      const step=q.steps[q.progress.length],frac=e.t/T.M.len;
@@ -657,24 +673,43 @@
      const d=q.diagnostics;d.namedEvents=(d.namedEvents||0)+1;
      if(!matches(current)){d.rejected??={};const reason=!e.tagEntry?'missing_entry':!sequenceEntry(e.tagEntry,current.entry)?'entry':!sequenceEntry(e,current.exit)?'exit':e.botched||e.blocked?'defended':'actor_or_resolution';d.rejected[reason]=(d.rejected[reason]||0)+1;}
     }
+    if(handoverBridge(T,q,e)){(q.recovery??=[]).push(e.seq);continue;}
     if(q.progress.length&&!matches(q.steps[q.progress.length]))sequenceInterrupt(q,'different_action');
     if(matches(q.steps[q.progress.length])&&(q.scope!=='conditional_team_transfer'||e.participants.w===(q.progress.length<2?q.from:q.to))){
+     if(P4EB2_ADAPT&&!q.progress.length)q.attempts=(q.attempts||0)+1;
      q.progress.push(e.seq);q.best=Math.max(q.best,q.progress.length);
-     if(q.progress.length===q.steps.length){q.status='delivered';q.delivered={at:e.t,receipts:q.progress.slice()};break;}
+     if(q.progress.length===q.steps.length){q.status='delivered';q.delivered={at:e.t,receipts:q.progress.slice(),...(q.recovery?.length?{recoveryReceipts:q.recovery.slice()}: {})};break;}
     }
    }
-   if(q.status==='delivered')continue;
+   if(q.status==='delivered'){if(P4EB2_ADAPT)sequenceCommentary(T,q,before,breakBefore,attempts,recoveryBefore,lines);continue;}
    if(q.progress.length&&!sequencePair(T,q))sequenceInterrupt(q,'legal_pair_changed');
    if(q.scope==='conditional_team_transfer'&&q.progress.length===2&&q.steps[2].kind==='tandem')sequenceInterrupt(q,'combination_not_delivered');
    if(final||T.M.t/T.M.len>=w.to){
     sequenceInterrupt(q,'window_closed');q.status='missed';
    }else q.status=q.progress.length?'in_progress':sequenceWindow(T,q)?'due':'pending';
+   if(P4EB2_ADAPT)sequenceCommentary(T,q,before,breakBefore,attempts,recoveryBefore,lines);
   }
+ }
+ function sequenceCommentary(T,q,before,breakBefore,attempts,recoveryBefore,lines){
+  const name=id=>T.people[id]?.worker.short||id,transfer=q.scope==='conditional_team_transfer';
+  const emit=(kind,text)=>lines.push({t:E.fmt(T.M.t),kind,who:kind==='agent'?'runner':'colour',text,textureId:'tag-sequence-'+kind,sequenceSlot:q.slot});
+  const broken=Object.values(q.interruptions).reduce((a,b)=>a+b,0)>breakBefore;
+  if(broken&&q.lastBreak?.reason!=='window_closed'&&(!q.lastBreak?.receipts.length||q.lastBreak.receipts.length>0)){
+   const reason=q.lastBreak?.reason;
+   emit('story',reason==='transfer_refused_or_cutoff'?'That exchange has been cut off. They will need another opening.':reason==='legal_pair_changed'?'The legal pairing has changed; that combination has broken down.':reason==='combination_not_delivered'?'They made the tag, but the double-team opportunity has gone.':'The follow-through has been interrupted. They have to build the opening again.');
+  }
+  if((q.attempts||0)>attempts&&attempts)emit('agent','Road agent: '+name(transfer?q.from:q.actor)+' has found another opening for the agreed sequence.');
+  if((q.recovery?.length||0)>recoveryBefore)emit('story',name(q.to)+' has established a fresh grip after the tag.');
+  if(q.status==='delivered'){
+   emit('story',transfer?name(q.from)+' and '+name(q.to)+' have linked that exchange together against '+name(q.opponent)+'.':name(q.actor)+' has put that combination together against '+name(q.opponent)+'.');
+   emit('agent','Road agent: Agreed '+CALL_WINDOWS[q.slot].label.toLowerCase()+' sequence delivered'+((q.attempts||0)>1?' on a later attempt':'')+'.');
+  }else if(transfer&&before.length<2&&q.progress.length===2)emit('story',name(q.from)+' has made the exchange to '+name(q.to)+'; now the incoming wrestler has to follow it up.');
+  else if(!before.length&&q.progress.length===1)emit('story',name(transfer?q.from:q.actor)+' has created an opening for the follow-through.');
  }
  function sequenceReport(T){
   const labels={legal_pair_changed:'Legal pairing changed',different_action:'Sequence interrupted by another action',window_closed:'Timing window ended',ringside_interruption:'Ringside interruption',transfer_refused_or_cutoff:'Tag refused or cut off',combination_not_delivered:'Agreed combination did not land on the tag'};
   return sequenceState(T).map(q=>({slot:q.slot,label:CALL_WINDOWS[q.slot].label,actor:q.actor,opponent:q.opponent,
-   moves:q.actions.map(id=>sequenceLabel(q,id)),status:q.status,best:q.best,total:q.steps.length,
+   moves:q.actions.map(id=>sequenceLabel(q,id)),status:q.status,best:q.best,total:q.steps.length,...(P4EB2_ADAPT?{from:q.from||null,to:q.to||null,attempts:q.attempts||0,retries:Math.max(0,(q.attempts||0)-1)}:{}),
    delivered:clone(q.delivered||null),reason:q.status==='delivered'?'Delivered in order by the agreed pairing':!q.opportunities?'Agreed pairing had no witnessed graph opportunity':q.best?Object.keys(q.interruptions).filter(k=>q.interruptions[k]).map(k=>labels[k]||k).join(' · ')||'Incomplete sequence':'Required setup did not occur',interruptions:clone(q.interruptions)}));
  }
  function currentCall(T){
@@ -1057,7 +1092,7 @@
   }
  }
  function frame(T,kind,lines,events=[]){
-  if(events.some(e=>['tag_contact','tag_refused','tag_cutoff'].includes(e.id)))observeSequences(T,events);
+  if(events.some(e=>['tag_contact','tag_refused','tag_cutoff'].includes(e.id)))observeSequences(T,events,false,lines);
   observeLayoutReturn(T,lines,events);
   if(!T.done)T.M.tagConstruction=performance(T);
   const f={kind,at:T.M.t,legal:{...T.legal},lines:[...lines,...tagColour(T,kind,lines,events)].map(l=>typeof l==='string'?{t:E.fmt(T.M.t),text:l,kind:'story'}:l),events};
@@ -1205,11 +1240,11 @@
    const objectiveTandem=objectiveAdvice(T)?.tandem===side;
    const chance=.25+.38*teamworkEdge(T,side)+(p.worker.style===q.worker.style?.15:0)+chemEdge(T,side,500)+(T.tactics?.[side]?.tandem||0)+(tandemCall ? .35 : 0)+(layoutIntent(T)?.tandem===side?.15:0)+(objectiveTandem?.12:0)+(objectiveTandem?(objectiveTuning(T)?.tandem||0):0);
    const soloHandover=P4EA_TUNING&&transfer?.progress.length===1&&sequencePair(T,transfer)&&transfer.steps[2].kind==='graph';
-   const teamwork=!!combination&&roll(T,'double:'+side)<(soloHandover?Math.min(.18,chance):objectiveTandem&&side==='w'&&showcase(T,'tandem')?Math.min(.94,chance+.18):coordination(T,side)?Math.min(.94,chance):chance);
+   const teamwork=!!combination&&roll(T,'double:'+side)<(soloHandover?Math.min(P4EB2_ADAPT?.04:.18,chance):objectiveTandem&&side==='w'&&showcase(T,'tandem')?Math.min(.94,chance+.18):coordination(T,side)?Math.min(.94,chance):chance);
    // A well-drilled pair may hand over existing initiative on a normal
    // controlled tag. This never creates a strike, damage, grip or hot tag.
    const coord=coordination(T,side)||(P4EB_REACH&&soloHandover?{skill:.35+.35*(T.chem.w||50)/100}:null),handover=!!coord&&!canRally&&!keepPressure&&!teamwork&&hadControl&&
-    M.t<M.len-75&&!p.injury&&!q.injury&&q.stamina>=35&&coord.skill>.35&&roll(T,'handover:'+side)<Math.min(.85,.65*coord.skill+(soloHandover?(P4EB_DELIVERY?.35:.12):0));
+    M.t<M.len-75&&!p.injury&&!q.injury&&q.stamina>=35&&coord.skill>.35&&roll(T,'handover:'+side)<Math.min(P4EB2_ADAPT&&soloHandover?.93:.85,.65*coord.skill+(soloHandover?(P4EB2_ADAPT?.48:P4EB_DELIVERY?.35:.12):0));
    const before={...T.legal};T.legal[side]=q.worker.id;bind(T,side);
    isolation(T,side); // a legal tag releases the isolated wrestler, not their damage
 
@@ -1401,7 +1436,7 @@
    lines.unshift({t:E.fmt(M.t),kind:'story',who:'pbp',text:T.corner.short+' is in '+T.sides.w.name+'’s corner.'+pop});
    events.push(receipt(T,'corner_support',{side:'w',second:T.corner.id,lift:T.corner.lift}));
   }
-  if(!entrance){partnerSave(T,lines,events);if(!M.final&&!M.decision)interfere(T,lines,events);observeComeback(T,lines,events);observeSequences(T,events,!!M.final);}
+  if(!entrance){partnerSave(T,lines,events);if(!M.final&&!M.decision)interfere(T,lines,events);observeComeback(T,lines,events);observeSequences(T,events,!!M.final,lines);}
   // Preserve the real engine's entrance, lighting, equipment and bell cues in order.
   // Only the introductory wording changes; the legal starter owns the authored stunt.
   if(entrance)return frame(T,'entrance',lines.map(l=>{
