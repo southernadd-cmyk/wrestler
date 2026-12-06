@@ -1156,6 +1156,7 @@
  // that has already started. Holding explicitly switches off automatic tags.
  function setInterferenceChoice(T,value){if(T.done||T.M.decision||T.intervention||![true,false,0,1].includes(value))return false;T.askInterference=!!value;return true;}
  function setRescueChoice(T,value){if(T.done||T.M.decision||T.intervention||![true,false,0,1].includes(value))return false;T.askRescue=!!value;return true;}
+ function setCounterChoice(T,value){if(T.done||T.M.decision||T.intervention||![true,false,0,1].includes(value))return false;T.askCounter=!!value;return true;}
  function canHoldTag(T){return !T.done&&T.M.stage==='live'&&!T.M.decision&&!T.intervention&&!!T.requests.w&&T.approach?.side!=='w';}
  function holdTag(T){
   if(!canHoldTag(T))return false;
@@ -1164,7 +1165,7 @@
  function tagControls(T){
   const req=T.requests.w,approaching=T.approach?.side==='w',from=legal(T,'w').worker.short,to=partner(T,'w').worker.short;
   const requested=!!req||approaching,canTag=!T.done&&T.M.stage==='live'&&!T.M.decision&&!T.intervention&&!requested;
-  return {askRescue:!!T.askRescue,askInterference:!!T.askInterference,auto:!!T.auto.w,requested,canTag,canHold:canHoldTag(T),from,to,tagStatus:approaching?from+' is approaching '+to+' — exchange committed':req?from+' → '+to+' requested — waiting for an opening':T.done?'Match finished':T.M.stage!=='live'?'Before the bell':T.M.decision?'Resolve the ringside decision first':T.auto.w?'Automatic tags enabled':'Holding '+from+' legal — automatic tags off'};
+  return {askCounter:!!T.askCounter,askRescue:!!T.askRescue,askInterference:!!T.askInterference,auto:!!T.auto.w,requested,canTag,canHold:canHoldTag(T),from,to,tagStatus:approaching?from+' is approaching '+to+' — exchange committed':req?from+' → '+to+' requested — waiting for an opening':T.done?'Match finished':T.M.stage!=='live'?'Before the bell':T.M.decision?'Resolve the ringside decision first':T.auto.w?'Automatic tags enabled':'Holding '+from+' legal — automatic tags off'};
  }
  function requestTag(T,side='w',origin='manual'){
   if(!['w','f'].includes(side)||T.done||T.M.stage!=='live'||T.M.decision||T.intervention)return false;
@@ -1479,7 +1480,7 @@
  function interfere(T,lines,events){
   const M=T.M,control=M.story?.control;if(!['w','f'].includes(control)||M.stage!=='live'||M.t<M.len*.4||M.t>M.len-20)return null;
   const side=other(control),q=partner(T,side),victim=legal(T,control);
-  if(q.location!=='apron'||q.injury||q.stamina<15||(q.cheapShots||0)>=2||M.t-(q.lastCheap??-999)<120)return null;
+  if(q.location!=='apron'||q.injury||q.stamina<15||(q.cheapShots||0)+(q.blockedCheap||0)>=2||M.t-(q.lastCheap??-999)<120)return null;
   if(!willingToCheat(T,side,q)||roll(T,'cheap:'+side)>=.05)return null;
   if(side==='w'&&T.askInterference){
    const title=q.worker.short+' has an opening from the apron';
@@ -1489,7 +1490,31 @@
     {id:'tag_cheap_shot',label:'Signal the cheap shot',hint:'Risk a referee warning to disrupt '+victim.worker.short+'.'}]};
    return null;
   }
+  if(side==='f'&&T.askCounter){
+   const defender=partner(T,'w');
+   if(defender.location==='apron'&&!defender.injury&&defender.stamina>=15){
+    const title=q.worker.short+' is lining up an apron cheap shot';
+    T.intervention={kind:'counter',side,actor:q.worker.id,victim:victim.worker.id,defender:defender.worker.id,at:M.t};
+    M.decision={id:'tag_counter_interference',title,prompt:title,body:defender.worker.short+' can alert the referee before '+q.worker.short+' reaches '+victim.worker.short+'. The referee may miss the attempt; staying quiet lets the original exchange unfold.',options:[
+     {id:'tag_allow_interference',label:'Leave it to the referee',hint:'Let the existing interference and referee rules play out.'},
+     {id:'tag_alert_referee',label:'Alert the referee',hint:'Ask '+defender.worker.short+' to draw attention to the attempted shot; it may be prevented.'}]};
+    return null;
+   }
+  }
   return executeInterference(T,side,lines,events);
+ }
+ function executeCounter(T,q,lines,events){
+  const M=T.M,attacker=partner(T,'f'),defender=partner(T,'w'),victim=legal(T,'w');
+  if(M.stage!=='live'||M.t!==q.at||M.story.control!=='w'||attacker.worker.id!==q.actor||victim.worker.id!==q.victim||defender.worker.id!==q.defender||attacker.location!=='apron'||attacker.injury||attacker.stamina<15)return;
+  if(q.choice==='tag_alert_referee'&&defender.location==='apron'&&!defender.injury&&defender.stamina>=15){
+   if(roll(T,'counter-referee:f')<.65){
+    attacker.blockedCheap=(attacker.blockedCheap||0)+1;attacker.lastCheap=M.t;warn(attacker);
+    lines.push({t:E.fmt(M.t),kind:'story',big:false,textureId:'tag-interference-prevented',text:defender.worker.short+' alerts the referee, who catches '+attacker.worker.short+' reaching through the ropes and warns them before contact. '+victim.worker.short+' keeps control.'});
+    events.push(receipt(T,'tag_interference_prevented',{side:'f',by:attacker.worker.id,on:victim.worker.id,counterBy:defender.worker.id,refereeSaw:true}));return;
+   }
+   lines.push({t:E.fmt(M.t),kind:'story',text:defender.worker.short+' tries to get the referee’s attention, but the official misses the warning.'});
+  }
+  executeInterference(T,'f',lines,events);
  }
  function executeInterference(T,side,lines,events){
   const M=T.M,control=other(side),q=partner(T,side),victim=legal(T,control);
@@ -1545,6 +1570,11 @@
   if(T.M.decision)return frame(T,'decision',[]);
   if(T.intervention?.choice){
    const q=T.intervention,M=T.M,lines=q.lines||[],events=q.events||[];delete T.intervention;
+   if(q.kind==='counter'){
+    executeCounter(T,q,lines,events);
+    observeComeback(T,lines,events);observeSequences(T,events,false,lines);
+    return frame(T,'ringside',lines,events);
+   }
    if(q.kind==='rescue'){
     const saver=partner(T,'w'),valid=M.stage==='live'&&M.t===q.at&&M.story.control==='f'&&saver.worker.id===q.actor&&legal(T,'w').worker.id===q.defender&&legal(T,'f').worker.id===q.victim&&saver.location==='apron'&&!saver.injury&&saver.stamina>=20;
     if(q.choice==='tag_partner_save'&&valid)executePartnerSave(T,'w',lines,events);
@@ -1646,6 +1676,10 @@
  }
  function resolve(T,id){
   const d=T.M.decision;if(!d?.options.some(o=>o.id===id))return false;
+  if(d.id==='tag_counter_interference'){
+   if(T.intervention?.kind!=='counter'||!['tag_allow_interference','tag_alert_referee'].includes(id))return false;
+   T.intervention.choice=id;T.M.decision=null;saveRng(T);return true;
+  }
   if(d.id==='tag_partner_rescue'){
    if(T.intervention?.kind!=='rescue'||!['tag_trust_kickout','tag_partner_save'].includes(id))return false;
    T.intervention.choice=id;T.M.decision=null;saveRng(T);return true;
@@ -1682,6 +1716,7 @@
   if(kind==='h'){if(!holdTag(T))throw Error('A hold in the match record was not accepted.');return;}
   if(kind==='i'){if(!setInterferenceChoice(T,value))throw Error('An interference setting in the match record was not accepted.');return;}
   if(kind==='r'){if(!setRescueChoice(T,value))throw Error('A rescue setting in the match record was not accepted.');return;}
+  if(kind==='x'){if(!setCounterChoice(T,value))throw Error('A counter setting in the match record was not accepted.');return;}
   if(kind==='a'){T.auto.w=!!value;return;}
   throw Error('The match record has an unknown step.');
  }
@@ -1875,5 +1910,5 @@
    layout:layoutProgress(T,true),
    phaseNames:E.PHASES.map(p=>p.name),callNames:Object.fromEntries(Object.entries(E.CALLS).map(([id,o])=>[id,{name:o.name}])),structureName:layout.name,objectives:[],sequences:[],sheet:null};
  }
- root.OfficeTagMatch={setRescueChoice,setInterferenceChoice,tagControls,holdTag,liveCondition,coordination,report,layoutProgress,layoutObjectives,objectiveSpecs,objectiveTarget,cleanObjectives,objectiveMoveFit,sequenceEvidence,sequenceCandidates,sequenceLabel,OBJECTIVE_LABELS,objectiveAdvice,wantsObjectiveTag,CALL_IDS,canCall,CALL_WINDOWS,LAYOUTS,cleanLayout,layoutIntent,performance,tagColour,tandemOptions,teamIdentity,calledOptions,optionsForSlot,cleanCalls,finishOptions,create,next,requestTag,canApproach,isolationView,resolve,call,restore,legal,partner,replay,receipt:resultReceipt,checkReceipt};
+ root.OfficeTagMatch={setCounterChoice,setRescueChoice,setInterferenceChoice,tagControls,holdTag,liveCondition,coordination,report,layoutProgress,layoutObjectives,objectiveSpecs,objectiveTarget,cleanObjectives,objectiveMoveFit,sequenceEvidence,sequenceCandidates,sequenceLabel,OBJECTIVE_LABELS,objectiveAdvice,wantsObjectiveTag,CALL_IDS,canCall,CALL_WINDOWS,LAYOUTS,cleanLayout,layoutIntent,performance,tagColour,tandemOptions,teamIdentity,calledOptions,optionsForSlot,cleanCalls,finishOptions,create,next,requestTag,canApproach,isolationView,resolve,call,restore,legal,partner,replay,receipt:resultReceipt,checkReceipt};
 })(typeof window!=='undefined'?window:globalThis);
