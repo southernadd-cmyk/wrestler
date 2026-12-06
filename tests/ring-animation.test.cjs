@@ -537,3 +537,31 @@ for(const kind of ['leveragePin','leverageHold','footBreak'])for(const face of [
  }
  console.log('TP14A TAG CONTACT AUDIT '+JSON.stringify({samples,maxResidual:max,minimumRefusalGap:minRefused}));
 }
+
+// TP14B: real shoulder barrier contact and mirrored legal escape tracks.
+{
+ const C=context.window.OfficeTagContact,Q=context.window.OfficeTagContest;
+ const pose=(keys,p,size)=>{const {u,v,t,x,y,z}=C.sample(keys,p),[px,py]=C.project(x,y);return rig.bridgePose(rig.presentationFrame(px,py,u.pose,u.face,0,z,null,size).r,rig.presentationFrame(px,py,v.pose,v.face,0,z,null,size).r,t);};
+ const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y),lengths=s=>s.arms[1].slice(1).map((p,i)=>dist(p,s.arms[1][i]));
+ let samples=0,max=0;
+ for(const side of ['w','f'])for(const a of [.8,1,1.2])for(const b of [.8,1,1.2]){
+  const i=side==='w'?1:-1,reach=C.reach(rig,side,'offer',a,1),start=[485-i*50,290],opp=[485+i*50,290];
+  const cutoff=Q.tracks(rig,side,'cutoff',start,opp,reach,a,b);
+  for(const t of [.50,.55,.60,.67]){
+   const v=pose(cutoff.victim,t,a),q=pose(cutoff.blocker,t,b),before=lengths(q);
+   const residual=rig.presentationArmTarget(q,v.shoulder,Q.weight(t));assert.ok(residual<.15,'reachable shoulder '+JSON.stringify({side,a,b,t,residual}));
+   max=Math.max(max,dist(q.arms[1][2],v.shoulder));samples++;
+   lengths(q).forEach((n,j)=>assert.ok(Math.abs(n-before[j])<1e-6,'no arm stretching'));
+  }
+  assert.equal(Q.weight(0),0);assert.equal(Q.weight(1),0);
+  assert.ok((cutoff.victim.at(-1).x-cutoff.victim[2].x)*i>0,'victim retreats from own corner');
+  for(const kind of ['escape','return']){
+   const tracks=Q.tracks(rig,side,kind,start,opp,reach,a,b);
+   for(const keys of [tracks.victim,tracks.blocker]){
+    assert.equal(keys[0].t,0);assert.equal(keys.at(-1).t,1);
+    for(const k of keys.slice(1))assert.ok(k.x>=280&&k.x<=690&&k.y>=151&&k.y<=413,'legal wrestler remains in ring');
+   }
+  }
+ }
+ assert.ok(max<.15);console.log('TP14B CUTOFF AUDIT '+JSON.stringify({samples,maxResidual:max}));
+}
