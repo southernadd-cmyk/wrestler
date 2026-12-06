@@ -1115,3 +1115,45 @@ function run(r,T){let n=0;while(!T.done&&n++<2500){r.OfficeTagMatch.next(T);if(T
  assert.ok(E.requestTag(T),'manual calls still possible after holding');
  console.log('PASS P6C queued tag withdrawal, committed approach guard and replay');
 }
+
+// P6D: actual eligible apron interference is a choice, not an invented
+// opportunity or a forced finish. Both decisions replay from the same checkpoint.
+{
+ let found=null;
+ for(const seed of [43,17,91,11,36,101,52,63,72,83,94,105]){
+  const {r,G,B,c}=booked(seed),E=r.OfficeTagMatch;
+  assert.ok(B.plan(G.S,c.id,{game:'story',leash:'free',talk:'fire',tags:'normal',finisher:null}).plan);
+  const T=B.start(G.S,c.id);
+  T.M.leash='free';
+  assert.ok(E.setInterferenceChoice(T,true));
+  let n=0;
+  while(!T.done&&n++<2500){
+   if(T.M.decision?.id==='tag_apron_interference'){found={E,T};break;}
+   if(T.M.decision)E.resolve(T,T.M.decision.options[0].id);else E.next(T);
+  }
+  if(found)break;
+ }
+ assert.ok(found,'P6D actual eligible apron opportunity');
+ const {E,T}=found,checkpoint=json(T),q=T.intervention;
+ assert.equal(q.actor,T.sides.w.members.find(id=>id!==T.legal.w));
+ assert.equal(q.victim,T.legal.f);
+ assert.equal(T.M.story.control,'f');
+ assert.equal(E.requestTag(T),false);
+ assert.equal(E.resolve(T,'invalid'),false);
+ const stay=E.restore(json(checkpoint)),hit=E.restore(json(checkpoint)),replay=E.restore(json(checkpoint));
+ const shots=hit.people[q.actor].cheapShots||0,warning=hit.people[q.actor].warnings||0;
+ E.replay(stay,['d','tag_stay_legal']);const a=E.next(stay);
+ E.replay(hit,['d','tag_cheap_shot']);const b=E.next(hit);
+ E.replay(replay,['d','tag_cheap_shot']);E.replay(replay,['n']);
+ assert.equal(a.events.some(e=>e.id==='illegal_interference'),false);
+ assert.equal(stay.people[q.actor].cheapShots||0,shots);
+ assert.equal(stay.M.story.control,'f');
+ const event=b.events.find(e=>e.id==='illegal_interference');
+ assert.ok(event);assert.equal(event.by,q.actor);assert.equal(event.on,q.victim);
+ assert.equal(hit.people[q.actor].cheapShots,shots+1);
+ assert.equal(hit.people[q.actor].warnings||0,warning+(event.refereeSaw?1:0));
+ assert.equal(hit.M.story.control,'w');assert.equal(hit.M.t,checkpoint.M.t);
+ assert.deepEqual(json(hit),json(replay));
+ assert.equal(hit.intervention,undefined);
+ console.log('PASS P6D witnessed apron choice and checkpoint replay');
+}

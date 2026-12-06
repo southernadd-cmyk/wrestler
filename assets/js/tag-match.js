@@ -1154,18 +1154,19 @@
  }
  // The player may withdraw a queued exchange, but cannot rewind an approach
  // that has already started. Holding explicitly switches off automatic tags.
- function canHoldTag(T){return !T.done&&T.M.stage==='live'&&!T.M.decision&&!!T.requests.w&&T.approach?.side!=='w';}
+ function setInterferenceChoice(T,value){if(T.done||T.M.decision||T.intervention||![true,false,0,1].includes(value))return false;T.askInterference=!!value;return true;}
+ function canHoldTag(T){return !T.done&&T.M.stage==='live'&&!T.M.decision&&!T.intervention&&!!T.requests.w&&T.approach?.side!=='w';}
  function holdTag(T){
   if(!canHoldTag(T))return false;
   T.requests.w=null;T.auto.w=false;saveRng(T);return true;
  }
  function tagControls(T){
   const req=T.requests.w,approaching=T.approach?.side==='w',from=legal(T,'w').worker.short,to=partner(T,'w').worker.short;
-  const requested=!!req||approaching,canTag=!T.done&&T.M.stage==='live'&&!T.M.decision&&!requested;
-  return {auto:!!T.auto.w,requested,canTag,canHold:canHoldTag(T),from,to,tagStatus:approaching?from+' is approaching '+to+' — exchange committed':req?from+' → '+to+' requested — waiting for an opening':T.done?'Match finished':T.M.stage!=='live'?'Before the bell':T.M.decision?'Resolve the ringside decision first':T.auto.w?'Automatic tags enabled':'Holding '+from+' legal — automatic tags off'};
+  const requested=!!req||approaching,canTag=!T.done&&T.M.stage==='live'&&!T.M.decision&&!T.intervention&&!requested;
+  return {askInterference:!!T.askInterference,auto:!!T.auto.w,requested,canTag,canHold:canHoldTag(T),from,to,tagStatus:approaching?from+' is approaching '+to+' — exchange committed':req?from+' → '+to+' requested — waiting for an opening':T.done?'Match finished':T.M.stage!=='live'?'Before the bell':T.M.decision?'Resolve the ringside decision first':T.auto.w?'Automatic tags enabled':'Holding '+from+' legal — automatic tags off'};
  }
  function requestTag(T,side='w',origin='manual'){
-  if(!['w','f'].includes(side)||T.done||T.M.stage!=='live'||T.M.decision)return false;
+  if(!['w','f'].includes(side)||T.done||T.M.stage!=='live'||T.M.decision||T.intervention)return false;
   if(T.requests[side]||T.approach?.side===side)return false;
   T.requests[side]={from:T.legal[side],to:partner(T,side).worker.id,at:T.M.t,lastDenied:T.M.t,...(T.finishOpponent&&T.finisher?{origin}: {})};
   saveRng(T);return true;
@@ -1466,6 +1467,18 @@
   const side=other(control),q=partner(T,side),victim=legal(T,control);
   if(q.location!=='apron'||q.injury||q.stamina<15||(q.cheapShots||0)>=2||M.t-(q.lastCheap??-999)<120)return null;
   if(!willingToCheat(T,side,q)||roll(T,'cheap:'+side)>=.05)return null;
+  if(side==='w'&&T.askInterference){
+   const title=q.worker.short+' has an opening from the apron';
+   T.intervention={kind:'cheap',side,actor:q.worker.id,victim:victim.worker.id,at:M.t};
+   M.decision={id:'tag_apron_interference',title,prompt:title,body:victim.worker.short+' is within reach. A cheap shot can turn control, but costs energy and risks a referee warning. Staying on the apron leaves the exchange alone.',options:[
+    {id:'tag_stay_legal',label:'Stay on the apron',hint:'Keep it legal; no cheap shot or warning.'},
+    {id:'tag_cheap_shot',label:'Signal the cheap shot',hint:'Risk a referee warning to disrupt '+victim.worker.short+'.'}]};
+   return null;
+  }
+  return executeInterference(T,side,lines,events);
+ }
+ function executeInterference(T,side,lines,events){
+  const M=T.M,control=other(side),q=partner(T,side),victim=legal(T,control);
   const seen=roll(T,'ref:'+side)<.35;
   victim.stamina=Math.max(0,victim.stamina-4);M[control+'St']=victim.stamina;
   q.cheapShots=(q.cheapShots||0)+1;q.lastCheap=M.t;q.stamina=Math.max(0,q.stamina-1);
@@ -1516,6 +1529,14 @@
   // Where each legal wrestler's current stint began, for the hot-tag call.
   for(const side of ['w','f']){const p=legal(T,side);p.stint??={damage:p.graph.damage||0,stamina:p.stamina};}
   if(T.M.decision)return frame(T,'decision',[]);
+  if(T.intervention?.choice){
+   const q=T.intervention,M=T.M,lines=[],events=[];delete T.intervention;
+   const valid=q.kind==='cheap'&&M.stage==='live'&&M.t===q.at&&M.story.control==='f'&&partner(T,'w').worker.id===q.actor&&legal(T,'f').worker.id===q.victim&&partner(T,'w').location==='apron'&&!partner(T,'w').injury&&partner(T,'w').stamina>=15;
+   if(q.choice==='tag_cheap_shot'&&valid)executeInterference(T,'w',lines,events);
+   else lines.push({t:E.fmt(M.t),kind:'story',text:T.people[q.actor].worker.short+' stays on the apron and leaves the legal wrestlers to it.'});
+   observeComeback(T,lines,events);observeSequences(T,events,false,lines);
+   return frame(T,'ringside',lines,events);
+  }
   if(T.M.queue.length)return frame(T,'ringside',T.M.queue.splice(0));
   observeObjectiveOpportunity(T);
   autoTags(T);
@@ -1600,10 +1621,14 @@
  }
  function resolve(T,id){
   const d=T.M.decision;if(!d?.options.some(o=>o.id===id))return false;
+  if(d.id==='tag_apron_interference'){
+   if(!T.intervention||!['tag_stay_legal','tag_cheap_shot'].includes(id))return false;
+   T.intervention.choice=id;T.M.decision=null;saveRng(T);return true;
+  }
   E.resolve(T.M,id);remember(T,'w');remember(T,'f');saveRng(T);return true;
  }
  const CALL_IDS=['slow','pickup','big','crowd','home','sheet'];
- function canCall(T,id){return CALL_IDS.includes(id)&&!T.done&&E.canCall(T.M,id);}
+ function canCall(T,id){return CALL_IDS.includes(id)&&!T.done&&!T.intervention&&E.canCall(T.M,id);}
  function call(T,id){
   if(!canCall(T,id))return false;
   const spot=id==='sheet'?currentCall(T):null;
@@ -1626,6 +1651,7 @@
   if(kind==='d'){if(!resolve(T,value))throw Error('A decision in the match record was not accepted.');return;}
   if(kind==='t'){if(!requestTag(T,'w'))throw Error('A tag call in the match record was not accepted.');return;}
   if(kind==='h'){if(!holdTag(T))throw Error('A hold in the match record was not accepted.');return;}
+  if(kind==='i'){if(!setInterferenceChoice(T,value))throw Error('An interference setting in the match record was not accepted.');return;}
   if(kind==='a'){T.auto.w=!!value;return;}
   throw Error('The match record has an unknown step.');
  }
@@ -1819,5 +1845,5 @@
    layout:layoutProgress(T,true),
    phaseNames:E.PHASES.map(p=>p.name),callNames:Object.fromEntries(Object.entries(E.CALLS).map(([id,o])=>[id,{name:o.name}])),structureName:layout.name,objectives:[],sequences:[],sheet:null};
  }
- root.OfficeTagMatch={tagControls,holdTag,liveCondition,coordination,report,layoutProgress,layoutObjectives,objectiveSpecs,objectiveTarget,cleanObjectives,objectiveMoveFit,sequenceEvidence,sequenceCandidates,sequenceLabel,OBJECTIVE_LABELS,objectiveAdvice,wantsObjectiveTag,CALL_IDS,canCall,CALL_WINDOWS,LAYOUTS,cleanLayout,layoutIntent,performance,tagColour,tandemOptions,teamIdentity,calledOptions,optionsForSlot,cleanCalls,finishOptions,create,next,requestTag,canApproach,isolationView,resolve,call,restore,legal,partner,replay,receipt:resultReceipt,checkReceipt};
+ root.OfficeTagMatch={setInterferenceChoice,tagControls,holdTag,liveCondition,coordination,report,layoutProgress,layoutObjectives,objectiveSpecs,objectiveTarget,cleanObjectives,objectiveMoveFit,sequenceEvidence,sequenceCandidates,sequenceLabel,OBJECTIVE_LABELS,objectiveAdvice,wantsObjectiveTag,CALL_IDS,canCall,CALL_WINDOWS,LAYOUTS,cleanLayout,layoutIntent,performance,tagColour,tandemOptions,teamIdentity,calledOptions,optionsForSlot,cleanCalls,finishOptions,create,next,requestTag,canApproach,isolationView,resolve,call,restore,legal,partner,replay,receipt:resultReceipt,checkReceipt};
 })(typeof window!=='undefined'?window:globalThis);
