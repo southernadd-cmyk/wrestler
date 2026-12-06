@@ -380,7 +380,7 @@
    out.push({id:bench,kind:'start',reason:b.short+' expects to start: the crowd came to see them.'});
   return out;
  }
- function plan(s,id,choice,{insist=false}={}){
+ function plan(s,id,choice,{insist=false,preview=false}={}){
   const P=planFor(s,id);if(!P)return {error:'That tag match is no longer signed.'};
   const c=P.fixture;if(s.tagBookings.active?.cid===id)return {error:'The match has started; the plan is set.'};
   const pick={game:P.games.includes(choice.game)?choice.game:P.base.game,layout:E.cleanLayout(choice.layout),
@@ -400,11 +400,59 @@
   const calls=E.cleanCalls(P.members,choice.calledSpots,c.bMembers.map(id=>C.worker(s,id)).filter(Boolean));
   if(calls.some(Boolean))pick.calledSpots=calls;
   const against=objections(s,c,pick);
+  if(preview)return {plan:pick,objections:against};
   if(against.length&&!insist)return {objections:against,plan:pick};
   // Insisting overrules a preference, never a refused turn: the turn is dropped instead.
   if(against.some(x=>x.firm))pick.turn=null;
   for(const x of against.filter(x=>!x.firm)){const w=G.W(x.id);if(w)w.morale=clamp((w.morale||50)-4);}
   c.plan={...pick,overruled:against.filter(x=>!x.firm).map(x=>x.id),objections:against,agreedAt:abs(s)};
+  G.save();return {plan:c.plan};
+ }
+ // Replay a bounded discussion against the actual unsigned plan. Only
+ // validated responses to a current objection can change its instructions.
+ // Preview and revision are free; apply career effects on signing only.
+ function meetingReview(s,id,base,answers=[]){
+  const P=planFor(s,id);if(!P)return {error:'That tag match is no longer signed.'};
+  if(!Array.isArray(answers)||answers.length>12)return {error:'Too many negotiation responses. Revise the plan.'};
+  const c=P.fixture,initial=plan(s,id,base,{preview:true});if(initial.error)return initial;
+  let pick=initial.plan;const transcript=[],overruled=new Map(),resolved=new Set();
+  const name=id=>G.W(id)?.short||id,field={fall:'finisher',mic:'speaker',start:'starter',turn:'turn'};
+  const pending=()=>objections(s,c,pick).map(o=>{
+   const key=[o.kind,o.id,pick[field[o.kind]]||'open'].join(':');
+   const options=[];
+   if(o.kind==='fall'){
+    const mate=c.aMembers.find(id=>id!==o.id);
+    options.push({id:'swap',label:'Ask '+name(mate)+' to take the fall',patch:{finisher:mate},reply:'Ask the other partner; their consent is still needed.'});
+    options.push({id:'open',label:'Leave the fall performer open',patch:{finisher:null},reply:'We will work towards the booked result without naming who takes it.'});
+   }else if(o.kind==='mic')options.push({id:'accept',label:'Give '+name(o.id)+' the microphone',patch:{speaker:o.id},reply:'I will speak for the team.'});
+   else if(o.kind==='start')options.push({id:'accept',label:'Let '+name(o.id)+' start',patch:{starter:o.id},reply:'I will open the match.'});
+   else if(o.kind==='turn')options.push({id:'drop',label:'Keep the team together',patch:{turn:null},reply:'The break-up is off the sheet.'});
+   if(!o.firm)options.push({id:'insist',label:'Keep your instruction',patch:null,reply:'I will work it, but I am not happy.'});
+   return {...o,key,speaker:name(o.id),options};
+  }).filter(o=>!overruled.has(o.key));
+  for(const answer of answers){
+   const o=pending()[0],option=o?.options.find(x=>x.id===answer?.option);
+   if(!o||o.key!==answer.key||!option||resolved.has(o.key))return {error:'That response no longer fits the discussion. Revise the plan.'};
+   resolved.add(o.key);
+   if(option.patch)pick={...pick,...option.patch};else overruled.set(o.key,o);
+   transcript.push({key:o.key,kind:o.kind,worker:o.id,speaker:o.speaker,objection:o.reason,response:option.label,reply:option.reply,option:option.id,firm:!!o.firm});
+  }
+  return {plan:pick,pending:pending(),transcript,overruled:[...overruled.values()].filter(o=>objections(s,c,pick).some(x=>x.kind===o.kind&&x.id===o.id&&[x.kind,x.id,pick[field[x.kind]]||'open'].join(':')===o.key))};
+ }
+ function signMeeting(s,id,base,answers){
+  const P=planFor(s,id);if(!P)return {error:'That tag match is no longer signed.'};
+  const c=P.fixture;if(s.tagBookings.active?.cid===id)return {error:'The match has started; the plan is set.'};
+  if(c.plan)return {plan:c.plan,already:true};
+  const m=meetingReview(s,id,base,answers);if(m.error)return m;
+  if(m.pending.length)return {error:'Resolve each outstanding objection before signing.'};
+  const trust={},overruled=[...new Set(m.overruled.map(o=>o.id))];
+  // A conceded preference raises that worker's trust in the partnership;
+  // a still-active overrule costs morale and trust, once per wrestler.
+  for(const line of m.transcript)if(!line.firm&&line.option!=='insist'&&!overruled.includes(line.worker))trust[line.worker]=2;
+  for(const worker of overruled){const w=G.W(worker);if(w)w.morale=clamp((w.morale??50)-4);trust[worker]=-3;}
+  const teamRecord=team(s,c.a);
+  root.OfficeTagTeams?.relate(s,teamRecord,{trust},'Team meeting: negotiated responsibilities and instructions.',c.id+':meeting');
+  c.plan={...m.plan,overruled,objections:m.overruled.map(({id,kind,reason,firm})=>({id,kind,reason,firm})),negotiation:copy(m.transcript),agreedAt:abs(s)};
   G.save();return {plan:c.plan};
  }
  // The team promo before the bell: its progress and its result live on the fixture,
@@ -550,5 +598,5 @@
   if(G.S&&!G.S.over){makeOffers(G.S,G.rand);G.save?.();}
   return x;
  };
- root.OfficeTagBookings={state,pending,reserved,offers,makeOffers,candidates,teamFee,isTagOffer,profile,offerAvailability,teamAvailability,planFor,plan,rematchRequest,challengeTargets,challengeRequest,promoState,promoDone,book,cancel,reconcile,start,settle,mutationError,results,played,week,resultOf};
+ root.OfficeTagBookings={state,pending,reserved,offers,makeOffers,candidates,teamFee,isTagOffer,profile,offerAvailability,teamAvailability,planFor,plan,meetingReview,signMeeting,rematchRequest,challengeTargets,challengeRequest,promoState,promoDone,book,cancel,reconcile,start,settle,mutationError,results,played,week,resultOf};
 })(typeof window!=='undefined'?window:globalThis);

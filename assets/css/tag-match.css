@@ -349,3 +349,18 @@
  .tag-planning-desk .tag-objective-row label{grid-template-columns:minmax(0,1fr);gap:3px}
  .tag-planning-desk .tag-objective-row select{min-height:40px}
 }
+
+/* P3A discussion keeps the booked result in view and uses the ordinary
+   backstage decision vocabulary. Scroll the whole meeting on a phone. */
+.tag-meeting-negotiation{overflow:auto;min-height:0}
+.tag-meeting-negotiation .match-desk{display:grid;grid-template-columns:minmax(200px,30%) minmax(0,1fr);gap:8px;align-items:start}
+.tag-meeting-negotiation .match-desk-sheet,.tag-meeting-negotiation .match-desk-room{padding:8px;min-width:0;overflow-wrap:anywhere}
+.tag-meeting-voice{display:flex;gap:10px;align-items:center;padding:8px;background:var(--well);color:var(--white)}
+.tag-meeting-voice .portrait{width:52px;height:66px;flex:none}
+.tag-meeting-choices{display:grid;gap:5px;margin:8px 0}
+.tag-meeting-choices button{white-space:normal;text-align:left;padding:8px}
+.tag-meeting-choices small{display:block;margin-top:3px}
+.tag-meeting-transcript{padding-left:22px}
+.tag-meeting-transcript li{margin:8px 0;border-bottom:1px solid var(--stone-lo)}
+.tag-meeting-transcript p{margin:4px 0}
+@media(max-width:899px){.tag-meeting-negotiation .match-desk{grid-template-columns:minmax(0,1fr)}}

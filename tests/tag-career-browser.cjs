@@ -94,8 +94,15 @@ async function signLayout(page,layout=null){
  if(layout)await page.locator('input[name="layout"][value="'+layout+'"]').check();
  for(let i=0;i<4;i++)await page.locator('.tag-plan-actions button').filter({hasText:/^(Next:|Review the match)/}).click();
  await page.getByRole('button',{name:'Sign this layout',exact:true}).click();
- const insist=page.locator('[data-tt-plan="insist"]');
- if(await insist.isVisible())await insist.click();
+ // Resolve the actual named objections individually. Do not force firm
+ // consent; the signed result is still locked to the fixture.
+ for(let i=0;i<12;i++){
+  const answers=page.locator('[data-tag-meeting-answer]');
+  if(!await answers.count())break;
+  const preferred=answers.filter({hasText:/Leave the fall performer open|Give .* microphone|Let .* start|Keep the team together/});
+  await (await preferred.count()?preferred.first():answers.first()).click();
+ }
+ const signed=page.locator('[data-tag-meeting-sign]');if(await signed.isVisible())await signed.click();
  await page.locator('[data-segment-tag]').first().waitFor();
 }
 async function finishPromo(page){
@@ -441,8 +448,33 @@ async function run(){
   assert.equal(await page.locator('input[name="spot1"]').inputValue(),'','explicit open spot retained on Continue');
   assert.match(await page.locator('[data-tag-proposal="1"]').innerText(),/Manager/);
   console.log('PASS Continue restores the unsigned tag planning stage, selected finish and explicit open spot');
+  // A controlled career fixture guarantees a genuine microphone objection,
+  // without injecting match events or bypassing the normal signing flow.
+  const meetingCast=await page.evaluate(id=>{
+   const G=window.OfficeGame,c=G.S.tagBookings.fixtures.find(c=>c.id===id),[a,b]=c.aMembers;
+   G.W(a).ego=80;G.W(a).mic=90;G.W(b).ego=30;G.W(b).mic=30;G.save();return {a,b};
+  },c.id);
+  await page.locator('.tag-planning-desk .desk-rail button').nth(3).click();
+  await page.locator('input[name="speaker"][value="'+meetingCast.b+'"]').check();
   await page.locator('.tag-planning-desk .desk-rail button').first().click();
-  await signLayout(page,'comeback');
+  await page.locator('input[name="layout"][value="comeback"]').check();
+  for(let i=0;i<4;i++)await page.locator('.tag-plan-actions button').filter({hasText:/^(Next:|Review the match)/}).click();
+  await page.getByRole('button',{name:'Sign this layout',exact:true}).click();
+  await page.locator('[data-tag-meeting-answer="accept"]').waitFor();
+  await page.setViewportSize({width:390,height:844});
+  await reachable(page.locator('[data-tag-meeting-answer="accept"]'),{width:390,height:844},'negotiated microphone choice');
+  await page.locator('[data-tag-meeting-answer="accept"]').click();
+  await page.locator('[data-tag-meeting-sign]').waitFor();
+  assert.equal(await page.evaluate(id=>!!window.OfficeGame.S.tagBookings.fixtures.find(c=>c.id===id).plan,c.id),false,'no plan signed during negotiation');
+  await page.reload({waitUntil:'domcontentloaded'});
+  await page.locator('[data-title="load"]').click();
+  await page.locator('[data-tag-meeting-sign]').waitFor();
+  assert.match(await page.locator('.tag-meeting-transcript').innerText(),/microphone/i);
+  await page.locator('[data-tag-meeting-sign]').click();
+  await page.locator('[data-segment-tag]').first().waitFor();
+  assert.equal(await page.evaluate(id=>window.OfficeGame.S.tagBookings.fixtures.find(c=>c.id===id).plan.speaker,c.id),meetingCast.a);
+  await page.setViewportSize({width:1440,height:900});
+  console.log('PASS P3A named counterproposal, mobile access, unsigned discussion reload and negotiated signing');
   assert.equal(await page.evaluate(id=>window.OfficeGame.S.tagBookings.fixtures.find(c=>c.id===id).plan.finishRoute,c.id),'finisher','actual finishing method signed');
   assert.equal(await page.evaluate(id=>window.OfficeGame.S.tagBookings.fixtures.find(c=>c.id===id).plan.layout,c.id),'comeback','signed tag-specific layout');
   const menu=page.locator('#tv.tag-promo-tv .desk-table');
