@@ -920,7 +920,7 @@ function run(r,T){let n=0;while(!T.done&&n++<2500){r.OfficeTagMatch.next(T);if(T
      if(line.finishPair)assert.deepEqual(json(line.finishPair),json(f.legalAtBell));
      if(line.namedMoveCue?.workerId){const cue=line.namedMoveCue;assert.equal(cue.workerId,f.legalAtBell[cue.side]);assert.equal(cue.opponentId,f.legalAtBell[cue.side==='w'?'f':'w']);}
     }
-    console.log('P5F case '+JSON.stringify({seed,route,finish,minutes,rhythm,game,own:own.id,ownStyle:own.style,opp:opp.id,oppStyle:opp.style,actual:a.actual,pair:actualPair,delivered:a.delivered,outcome:f.outcome,metric:metric||null,value:metric?a.setup?.[metric]??null:null}));
+    console.log('P5F case '+JSON.stringify({seed,route,finish,minutes,rhythm,game,own:own.id,ownStyle:own.style,opp:opp.id,oppStyle:opp.style,actual:a.actual,pair:actualPair,actualCast:f.legalAtBell,delivered:a.delivered,outcome:f.outcome,metric:metric||null,value:metric?a.setup?.[metric]??null:null,closingTags:T.events.filter(e=>['tag_contact','tag_refused','tag_cutoff','tag_escape_opening'].includes(e.id)).slice(-5).map(e=>({id:e.id,t:e.t,side:e.side,from:e.from,to:e.to}))}));
    }
   }
   console.log('P5F wider finish audit '+JSON.stringify({finished,bookedResults,incidents,delivered,paired,ownCasts:[...ownCasts],rivalCasts:[...rivalCasts],stats,lengths,styles,invalid}));
@@ -941,5 +941,12 @@ function run(r,T){let n=0;while(!T.done&&n++<2500){r.OfficeTagMatch.next(T);if(T
   assert.ok(stats.feet_on_ropes.delivered>=2,'improve rope-assisted dirty finish from 1/4');
   assert.ok(stats.rope_rollup.delivered>=3,'improve protected rope roll-up from 2/4');
   assert.ok(delivered>=35&&paired>=37,'improve P5G wider delivery and cast floors');
+  // Preserve all measured P5H route results, improve DQ participation,
+  // and require more correct legal pairs rather than crediting fallback.
+  assert.ok(stats.rope_rollup.delivered>=4,'retain P5H protected roll-up delivery');
+  assert.ok(stats.dq_chair_w.delivered+stats.dq_chair_f.delivered>=6,'improve named DQ finishes from 5/8');
+  assert.ok(delivered>=38&&paired>=40,'improve P5H delivery and legal cast counts');
+  assert.ok(lengths[12].delivered+lengths[20].delivered>=16,'improve combined longer-match baseline of 14/24');
+
 
  }
