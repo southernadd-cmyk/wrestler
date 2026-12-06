@@ -10,7 +10,7 @@
  const clamp=n=>Math.max(0,Math.min(100,Math.round(n)));
  const snap=o=>({slot:o.slot,finish:o.finish,stip:o.stip||null,bump:o.bump||1});
  const apply=(o,x)=>{o.slot=x.slot;o.finish=x.finish;o.bump=x.bump;o.stip=x.stip||null;if(o.format==='tag')o.minutes=tagMinutes(o,x.slot);};
- const tagMinutes=(o,slot)=>D.SLOTS[slot].mins+(o.tag==='Blow-off'?5:0);
+ const tagMinutes=(o,slot,stip=o.stip)=>D.SLOTS[slot].mins+(o.tag==='Blow-off'?5:0)+(stip==='falls'?5:0);
  const tagWorkers=(s,o)=>o.format==='tag'?(o.aMembers||[]).map(id=>root.OfficeTagCircuit?.worker(s,id)).filter(Boolean):[];
  const tagPast=(s,o)=>o.format==='tag'?(s.history||[]).filter(h=>h.format==='tag'&&h.pid===o.pid&&h.teamIds?.[0]===o.a):[];
  const lastBooking=(s,o,w)=>o.format==='tag'?tagPast(s,o)[0]:(s.history||[]).find(h=>h.pid===o.pid&&h.wid===w.id);
@@ -166,7 +166,7 @@
   if(x.slot!==before.slot)parts.push(D.SLOTS[x.slot].name);
   if(x.finish!==before.finish)parts.push(D.FINISHES[x.finish].name.toLowerCase());
   if((x.stip||null)!==(before.stip||null))parts.push(X.STIPS[x.stip]?.name||'no stipulation');
-  parts.push(G.money(G.purse({...o,...x},w))+(o.format==='tag'?' team appearance fee':' appearance fee'));if(o.format==='tag'&&x.slot!==before.slot)parts.push(tagMinutes(o,x.slot)+' minutes');
+  parts.push(G.money(G.purse({...o,...x},w))+(o.format==='tag'?' team appearance fee':' appearance fee'));if(o.format==='tag'&&(x.slot!==before.slot||x.stip!==before.stip))parts.push(tagMinutes(o,x.slot,x.stip)+' minutes');
   return parts.join(' · ')+'.';
  };
  const adjusted=(o,t,degree)=>{
