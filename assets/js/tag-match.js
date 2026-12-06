@@ -818,6 +818,15 @@
   if(T.isolation[side]?.worker!==T.legal[side])T.isolation[side]=freshIsolation(T.legal[side]);
   return T.isolation[side];
  }
+ // Read-only shared ringside state for both commentary and BETA-VISION.
+ function liveCondition(T){
+  const M=T.M,control=M.story?.control;
+  const team=side=>({name:T.sides[side].name,members:T.sides[side].members.map(id=>{
+   const p=T.people[id],active=T.legal[side]===id;
+   return {id,name:p.worker.name,short:p.worker.short,legal:active,stamina:Math.round(p.stamina),injured:!!p.injury,injuryPart:p.injury?p.injuryPart||null:null,damage:Math.round(Number(p.graph?.damage)||0)};
+  })});
+  return {w:team('w'),f:team('f'),momentum:Math.round(Number(M.mom)||0),control:M.stage==='live'&&['w','f'].includes(control)?T.people[T.legal[control]].worker.short:null,offScript:M.stage==='live'?M.offScript||null:null,live:M.stage==='live',isolation:isolationView(T)};
+ }
  function isolationView(T){
   return Object.fromEntries(['w','f'].map(side=>{const p=T.isolation?.[side];return [side,p?.worker===T.legal[side]?{...p,corner:p.active?other(side):null}:{...freshIsolation(T.legal[side]),corner:null}];}));
  }
@@ -1785,5 +1794,5 @@
    layout:layoutProgress(T,true),
    phaseNames:E.PHASES.map(p=>p.name),callNames:Object.fromEntries(Object.entries(E.CALLS).map(([id,o])=>[id,{name:o.name}])),structureName:layout.name,objectives:[],sequences:[],sheet:null};
  }
- root.OfficeTagMatch={coordination,report,layoutProgress,layoutObjectives,objectiveSpecs,objectiveTarget,cleanObjectives,objectiveMoveFit,sequenceEvidence,sequenceCandidates,sequenceLabel,OBJECTIVE_LABELS,objectiveAdvice,wantsObjectiveTag,CALL_IDS,canCall,CALL_WINDOWS,LAYOUTS,cleanLayout,layoutIntent,performance,tagColour,tandemOptions,teamIdentity,calledOptions,optionsForSlot,cleanCalls,finishOptions,create,next,requestTag,canApproach,isolationView,resolve,call,restore,legal,partner,replay,receipt:resultReceipt,checkReceipt};
+ root.OfficeTagMatch={liveCondition,coordination,report,layoutProgress,layoutObjectives,objectiveSpecs,objectiveTarget,cleanObjectives,objectiveMoveFit,sequenceEvidence,sequenceCandidates,sequenceLabel,OBJECTIVE_LABELS,objectiveAdvice,wantsObjectiveTag,CALL_IDS,canCall,CALL_WINDOWS,LAYOUTS,cleanLayout,layoutIntent,performance,tagColour,tandemOptions,teamIdentity,calledOptions,optionsForSlot,cleanCalls,finishOptions,create,next,requestTag,canApproach,isolationView,resolve,call,restore,legal,partner,replay,receipt:resultReceipt,checkReceipt};
 })(typeof window!=='undefined'?window:globalThis);
