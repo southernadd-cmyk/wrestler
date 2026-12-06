@@ -354,7 +354,7 @@
  function planFor(s,id){
   const c=(s.tagBookings?.fixtures||[]).find(c=>c.id===id&&c.status==='signed');if(!c)return null;
   const members=c.aMembers.map(m=>G.W(m)).filter(Boolean),base=G.defaultPlan(members);
-  return {fixture:c,members,base,freeLeash:base.leash==='free',winning:!!D.FINISHES[c.finish]?.win,
+  return {fixture:c,members,rivals:c.bMembers.map(id=>C.worker(s,id)).filter(Boolean),base,freeLeash:base.leash==='free',winning:!!D.FINISHES[c.finish]?.win,
    finishOptions:E.finishOptions(c.finish,members,c.bMembers.map(id=>C.worker(s,id)).filter(Boolean)),games:Object.keys(D.PLANS),layouts:Object.keys(E.LAYOUTS),styles:TAG_STYLES.slice(),identity:E.teamIdentity(members,team(s,c.a)?.tandems),calledOptions:E.calledOptions(members,c.bMembers.map(id=>C.worker(s,id)).filter(Boolean)),current:c.plan||null,corners:cornerOptions(s,c),rival:rivalPlan(s,c),
    entrances:root.OfficeRoom?.daftFor?members.map(w=>({id:w.id,pitch:root.OfficeRoom.daftFor({seed:c.seed},w).pitch})):[]};
  }

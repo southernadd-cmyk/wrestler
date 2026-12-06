@@ -268,3 +268,30 @@ function run(r,T){let n=0;while(!T.done&&n++<2500){r.OfficeTagMatch.next(T);if(T
   assert.equal(E.objectiveAdvice(T),null);
   console.log('PASS P2B 18 scoped alternate objectives, signed choice, tactical intent and own-team evidence');
  }
+
+ // P2C: objective advice is independent of receipt credit and preserves
+ // the legal catalogue. Explicitly cover the major categories.
+ {
+  const {r,G,B,c}=booked(43),E=r.OfficeTagMatch,P=B.planFor(G.S,c.id),own=c.aMembers,rivals=c.bMembers;
+  const catalogue=P.calledOptions,fit=(spec,o)=>E.objectiveMoveFit(spec,o,P.members,P.rivals).fits;
+  const specs=layout=>E.objectiveSpecs(layout,own,rivals,own[0]);
+  const team=catalogue.filter(o=>!o.actor),solo=catalogue.filter(o=>o.actor);
+  const combine=specs('tandem')[1];
+  assert.ok(team.filter(o=>fit(combine,o)).length>1);
+  assert.ok(solo.every(o=>!fit(combine,o)));
+  const sell=specs('comeback')[1];
+  assert.ok(catalogue.every(o=>!fit(sell,o)),'selling needs opposition, not a forced own-team attack');
+  const hot=specs('comeback')[2];
+  assert.ok(solo.some(o=>o.kind==='reversal'&&fit(hot,o)));
+  assert.ok(catalogue.filter(o=>o.kind!=='reversal').every(o=>!fit(hot,o)));
+  const trap=specs('isolate')[0];
+  assert.ok(solo.filter(o=>fit(trap,o)).length>1);
+  assert.ok(team.every(o=>!fit(trap,o)));
+  const starter=specs('comeback')[0];
+  assert.ok(solo.some(o=>fit(starter,o)));
+  assert.ok(solo.filter(o=>o.actor!==own[0]).every(o=>!fit(starter,o)));
+  const alt=specs('struggle')[1].options[1].value;
+  const save=E.objectiveSpecs('struggle',own,rivals,own[0],null,[null,alt])[1];
+  assert.ok(catalogue.every(o=>!fit(save,o)),'a pin save requires a real cover');
+  console.log('PASS P2C objective-specific move pools, multiple alternatives and truthful open advice');
+ }

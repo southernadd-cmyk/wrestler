@@ -356,6 +356,20 @@ async function run(){
    await page.locator('input[name="layout"][value="tandem"]').check();
    assert.equal(await page.locator('input[name="objectiveTarget"]').first().isVisible(),false,'target choice only belongs to isolation');
    assert.equal(await page.locator('[data-tag-objective]').nth(1).inputValue(),'','different layout resets incompatible objective');
+   // The selected alternate must change an untouched proposed move and Dennis's advice.
+   await page.locator('[data-tag-objective]').nth(2).selectOption({index:1});
+   await page.locator('.tag-planning-desk .desk-rail button').nth(2).click();
+   await page.locator('[data-tag-spot-toggle="2"]').click();
+   const teamAdvice=page.locator('[data-tag-dennis="2"] [data-dennis-choice]');
+   assert.ok(await teamAdvice.count()>0,'Dennis recommends a feasible tandem');
+   assert.ok((await teamAdvice.evaluateAll(es=>es.map(e=>e.dataset.value))).every(k=>k.startsWith('team:')));
+   await page.locator('[data-tag-spot-filter="2"][data-group="2"]').click();
+   await page.locator('[data-tag-spot-fit="2"]').check();
+   const fitRows=page.locator('[data-tag-spot-group="2"]:visible [data-tag-spot]:visible');
+   assert.ok(await fitRows.count()>1,'multiple fitting tandem alternatives');
+   assert.ok((await fitRows.evaluateAll(es=>es.map(e=>e.dataset.objectiveFit))).every(x=>x==='yes'));
+   await page.locator('[data-tag-spot-toggle="2"]').click();
+   console.log('PASS P2C objective-aware advice and multiple filtered alternatives');
    console.log('PASS P2B alternate phase objective and draft restore');
    console.log('PASS P2A tactical objectives, named target and draft restore');
   await page.locator('.tag-planning-desk .desk-rail button').nth(2).click();
