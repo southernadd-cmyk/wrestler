@@ -29,7 +29,10 @@ function playTag(seed){
  const team=r.OfficeTagTeams.create(s,'kit','sol','Fit audit').team,o=firstOffer(r,s,team.id);
  assert.ok(o);
  const w=r.OfficeTagCircuit.worker(s,o.aMembers[0]),mate=r.OfficeTagCircuit.worker(s,o.aMembers[1]),opp=r.OfficeTagCircuit.worker(s,o.bMembers[0]);
- w.fatigue=70;mate.fatigue=10;w.heat=85;opp.safe=35;
+ w.fatigue=70;mate.fatigue=10;w.heat=85;
+ // Rival lookups return a detached merged snapshot; update the persistent record.
+ assert.ok(G.updatePersonnel(s,opp.id,{safe:35}));
+ assert.equal(r.OfficeTagCircuit.worker(s,opp.id).safe,35);
  s.ambitions.w[w.id].kind='push';
  const terms={...o,slot:'main',finish:'lose_clean'};
  const before=JSON.stringify(s),fit=B.offerFit(s,terms);
