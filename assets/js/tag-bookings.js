@@ -83,6 +83,67 @@
  // The fee for a tag offer as it stands, including any negotiated change.
  const teamFee=(s,o)=>Array.isArray(o.tagProgramme?.beats)?o.tagProgramme.beats.reduce((n,b)=>n+teamFee(s,{...o,...b,tagProgramme:null}),0):tagPurse(s,{pid:o.pid,slot:o.slot,finish:o.finish,boost:o.boost,bump:o.bump},o.aMembers);
  const programmeBeats=o=>Array.isArray(o.tagProgramme?.beats)?o.tagProgramme.beats:null;
+ const programmeName=type=>({grudge:'Grudge programme',title:'Championship programme',rematch:'Rematch programme'}[type]||'Tag programme');
+ // Durable receipts outlive the rolling fixture/result lists. Legacy P9C
+ // fixtures are recovered only from surviving evidence, never fabricated.
+ function programmeLedger(s){
+  const b=s.tagBookings;if(!b)return [];
+  b.programmes??=[];
+  for(const c of b.fixtures.filter(c=>c.tagProgramme)){
+   const q=c.tagProgramme;let p=b.programmes.find(p=>p.id===q.id);
+   if(!p){p={id:q.id,type:q.type,pid:c.pid,a:c.a,b:c.b,aName:c.aName,bName:c.bName,total:q.total,chapters:[],status:'active',legacy:true};b.programmes.push(p);}
+   if(!p.chapters.some(x=>x.cid===c.id)){
+    const h=s.history?.find(h=>h.cid===c.id);
+    p.chapters.push({cid:c.id,step:q.step,week:c.week,slot:c.slot,finish:c.finish,purse:c.purse,title:!!c.title,status:c.status,reason:c.reason||null,...(h?{stars:h.stars,honoured:typeof h.contractHonoured==='boolean'?h.contractHonoured:null,outcome:h.outcome||null}: {})});
+    p.chapters.sort((a,b)=>a.step-b.step);
+   }
+  }
+  return b.programmes;
+ }
+ const programmeView=s=>(s.tagBookings?.programmes||[]).map(p=>({...copy(p),name:programmeName(p.type)}));
+ const programmeFor=(s,c)=>s.tagBookings?.programmes?.find(p=>p.id===c.tagProgramme?.id);
+ const titleProtection=(s,pid,week)=> (s.tagBookings?.fixtures||[]).some(c=>c.pid===pid&&c.status==='signed'&&c.tagProgramme&&c.title&&c.week>=week);
+ function programmeClose(s,p,status,reason,{notify=true}={}){
+  if(p.status!=='active')return;
+  p.status=status;p.reason=reason;p.ended=abs(s);
+  if(notify){const promoter=s.promoters.find(x=>x.id===p.pid);G.msg({from:(promoter?.voice||'The promoter')+', '+(promoter?.name||'The Office'),subject:programmeName(p.type)+' · '+status,kind:'info',body:[p.aName+' v '+p.bName,reason]});}
+ }
+ // This runs during G.save reconciliation: update persisted receipts without
+ // calling helpers that themselves save. Inbox notices are deferred to week end.
+ function cancelChapter(s,c,reason,manager=false){
+  c.status='cancelled';c.reason=reason;
+  const row=s.negotiationLedger?.find(x=>x.cid===c.id&&x.kind==='signed'&&x.status==='scheduled');
+  if(row){row.status=manager?'cancelled':'promoter_cancelled';row.settledAt=abs(s);row.reason=reason;}
+  const predictions=s.ringfaxFans?.predictions||[];
+  for(const x of predictions)if(x.cid===c.id&&x.status==='open'){x.status='void';x.reason=reason;}
+ }
+ function advanceProgramme(s,c,h,result,out){
+  if(!c.tagProgramme)return;
+  programmeLedger(s);const p=programmeFor(s,c),q=p?.chapters.find(q=>q.cid===c.id);
+  if(!p||!q||q.status==='complete')return;
+  Object.assign(q,{status:'complete',stars:result.stars,honoured:typeof h?.contractHonoured==='boolean'?h.contractHonoured:null,outcome:h?.outcome||null,winner:result.winner||null,titleChanged:!!result.titleChanged});
+  const complete=p.chapters.filter(x=>x.status==='complete').length;
+  if(h)h.tagProgramme={...c.tagProgramme,chapter:copy(q),completed:complete};
+  if(p.status!=='active')return;
+  const promoter=s.promoters.find(x=>x.id===p.pid);
+  if(q.honoured===false){
+   const reason='The agreed finish was not delivered in chapter '+(q.step+1)+'. Remaining dates cancelled; no programme bonus.';
+   for(const x of s.tagBookings.fixtures.filter(x=>x.status==='signed'&&x.id!==c.id&&x.tagProgramme?.id===p.id))cancelChapter(s,x,reason);
+   programmeClose(s,p,'broken',reason);out.push({text:reason,tone:-1});
+  }else if(complete===p.total&&p.chapters.every(x=>x.honoured===true)){
+   const trust=promoter?.trust??0,rep=s.rep;
+   if(promoter)promoter.trust=clamp(trust+6);s.rep=clamp(rep+3);
+   const reason='All '+p.total+' dates and finishes delivered. Promoter trust +'+((promoter?.trust??trust)-trust)+'; reputation +'+(s.rep-rep)+'.';
+   programmeClose(s,p,'kept',reason);out.push({text:reason,tone:1});
+  }else if(complete===p.total){
+   programmeClose(s,p,'incomplete','All retained dates worked, but contract evidence is incomplete. No completion bonus.');
+  }else{
+   const line='Programme chapter '+(q.step+1)+'/'+p.total+' complete. '+(p.total-complete)+' dates remain.';
+   out.push({text:line,tone:0});
+   G.msg({from:(promoter?.voice||'The promoter')+', '+(promoter?.name||'The Office'),subject:'Next programme chapter',kind:'info',body:[line,p.aName+' v '+p.bName]});
+  }
+  if(h){h.tagProgramme.status=p.status;h.tagProgramme.note=p.reason||out.at(-1)?.text||'';}
+ }
  const titleClaim=(s,pid)=> (s.tagBookings?.fixtures||[]).some(c=>c.pid===pid&&c.status==='signed'&&c.title);
  const titleValid=(s,o)=>!o.title||[o.a,o.b].includes(C.title(s,o.pid)?.holder);
  function stillValid(s,o){
@@ -387,9 +448,11 @@
      const c={...copy(offer),...copy(beat),id:'player-tag-'+b.nextId++,status:'signed',format:'tag',tagProgramme:{id:prog.id,type:prog.type,step,total:prog.beats.length},winner:D.FINISHES[beat.finish]?.win?offer.a:offer.b,purse:teamFee(s,{...offer,...beat,tagProgramme:null})};
      delete c.talk;delete c.key;b.fixtures.push(c);return c;
     });
+    programmeLedger(s);const receipt=programmeFor(s,bookings[0]);receipt.legacy=false;receipt.signed=abs(s);
     s.offers=s.offers.filter(o=>o.id!==offer.id);
     if(offer.pid==='union')s.goals.union=true;
     for(const c of bookings){root.OfficeNegotiationCareer?.tagSigned({...offer,talk:null},c);root.OfficeRingfax?.publishTagPrediction?.(s,c);}
+    G.msg({from:'The Office',subject:'Tag programme signed',kind:'info',body:[offer.aName+' v '+offer.bName,bookings.length+' dates signed. All four wrestlers reserved.',...bookings.map(c=>'Week '+c.week+': '+D.SLOTS[c.slot].name+' · '+D.FINISHES[c.finish].name+' · '+G.money(c.purse))]});
     return {booking:bookings[0],bookings};
    };
    return s===G.S?G.atomicSettlement(commit):commit();
@@ -413,12 +476,13 @@
   if(group.some(x=>b.active?.cid===x.id))return {error:'Finish the active programme match before withdrawing.'};
   for(const x of group){x.status='cancelled';x.reason='Withdrawn by the manager';}
   for(const x of group){root.OfficeNegotiationCareer?.cancelled(x.id);root.OfficeRingfax?.voidPrediction?.(s,x.id);}
-  const p=s.promoters.find(p=>p.id===c.pid);p.trust=clamp(p.trust-6);
-  G.save();return {booking:c};
+  const p=s.promoters.find(p=>p.id===c.pid),cost=c.tagProgramme?15:6;const before=p.trust;p.trust=clamp(p.trust-cost);
+  if(c.tagProgramme){programmeLedger(s);const receipt=programmeFor(s,c);if(receipt)programmeClose(s,receipt,'walked','Manager withdrew from the remaining dates. Promoter trust −'+(before-p.trust)+'.');}
+  G.save();return {booking:c,trustCost:cost,cancelled:group.length};
  }
  function reconcile(s){
   if(!s?.tagBookings)return;
-  const b=state(s);
+  const b=state(s);programmeLedger(s);
   for(const c of b.fixtures.filter(c=>c.status==='signed')){
    const a=team(s,c.a),z=team(s,c.b);
    const partnership=a&&z&&a.owner==='player'&&z.owner!=='player'&&a.status==='active'&&z.status==='active'&&c.aMembers.every(id=>T.stableOf(s,id)==='player')&&c.bMembers.every(id=>T.stableOf(s,id)===z.owner);
@@ -426,14 +490,24 @@
    if(c.week<abs(s)||(c.tagProgramme&&!titleValid(s,c))||!a||!z||a.owner!=='player'||z.owner==='player'||
       a.members.join('|')!==c.aMembers.join('|')||z.members.join('|')!==c.bMembers.join('|')||
       !ready(s,a,c.week,busy(s,c.week,c.id))||!ready(s,z,c.week,busy(s,c.week,c.id))){
-    c.status='cancelled';c.reason='A participant or partnership became unavailable';
+    if(c.tagProgramme)cancelChapter(s,c,!titleValid(s,c)?'Championship holder changed before the payoff':'A participant or partnership became unavailable');else {c.status='cancelled';c.reason='A participant or partnership became unavailable';}
     if(b.active?.cid===c.id)b.active=null;
    }
   }
   const broken=new Set(b.fixtures.filter(c=>c.status==='cancelled'&&c.tagProgramme).map(c=>c.tagProgramme.id));
   for(const c of b.fixtures.filter(c=>c.status==='signed'&&c.tagProgramme&&broken.has(c.tagProgramme.id)&&b.active?.cid!==c.id)){
-   c.status='cancelled';c.reason='Another programme chapter became unavailable';
+   cancelChapter(s,c,'Another programme chapter became unavailable');
   }
+  for(const p of b.programmes||[]){
+   for(const q of p.chapters){const c=b.fixtures.find(c=>c.id===q.cid);if(c?.status==='cancelled'&&q.status!=='complete'){q.status='cancelled';q.reason=c.reason||null;}}
+   if(p.status==='active'&&p.chapters.some(q=>q.status==='cancelled')){
+    const manager=p.chapters.some(q=>q.reason==='Withdrawn by the manager');
+    programmeClose(s,p,manager?'walked':'collapsed',manager?'Manager withdrew from the programme.':(p.chapters.find(q=>q.reason&&q.reason!=='Another programme chapter became unavailable')?.reason||'A programme date was lost.')+'. Remaining dates released; no completion bonus.',{notify:false});p.noticePending=!manager;
+   }else if(p.status==='active'&&p.legacy&&p.chapters.length===p.total&&p.chapters.every(q=>q.status==='complete')){
+    programmeClose(s,p,'recorded','Recovered completed dates from an earlier save; no retrospective rewards.',{notify:false});
+   }
+  }
+  b.programmes=(b.programmes||[]).filter((p,i,a)=>p.status==='active'||a.slice(i+1).filter(q=>q.status!=='active').length<30);
   b.fixtures=b.fixtures.filter(c=>c.status==='signed'||c.week>=abs(s)-16);
   if(b.resume&&(b.resume.week!==abs(s)||!b.fixtures.some(c=>c.id===b.resume.cid&&c.status!=='cancelled')))delete b.resume;
  }
@@ -839,6 +913,7 @@
    if(result.titleChanged)G.msg({from:'The Office',subject:'New '+belt.short+' holders',kind:'info',body:[ours+' beat '+theirs+' for the '+belt.name+'.',
     won?'The belts come home with your team. Expect promoters to want them defended.':'Your team leaves without the belts.']});
   }
+  advanceProgramme(s,c,hist,result,out);
   weekOf(s,b).results.push({name:c.aName,foe:c.bName,stars:r.stars,cid:c.id,wid:hist?.wid||null,rid:hist?.rid||null,pid:c.pid,
    season:s.season,week:s.week,actualOutcome:r.outcome,bookedFinish:c.finish,format:'tag',consequences:(out||[]).map(o=>o.text)});
   c.status='complete';b.active=null;
@@ -887,8 +962,8 @@
  const endWeek=G.endWeek;
  G.endWeek=function(...args){
   let x;openingWeek=true;try{x=endWeek.apply(this,args);}finally{openingWeek=false;}
-  if(G.S&&!G.S.over){makeOffers(G.S,G.rand);G.save?.();}
+  if(G.S&&!G.S.over){for(const p of G.S.tagBookings?.programmes||[])if(p.noticePending){delete p.noticePending;G.msg({from:'The Office',subject:programmeName(p.type)+' cancelled',kind:'info',body:[p.aName+' v '+p.bName,p.reason]});}makeOffers(G.S,G.rand);G.save?.();}
   return x;
  };
- root.OfficeTagBookings={state,pending,reserved,offers,makeOffers,candidates,teamFee,isTagOffer,profile,offerAvailability,programmeAvailability,makeProgramme,offerFit,teamAvailability,planFor,plan,meetingVoice,tacticalSuggestions,meetingReview,signMeeting,rematchRequest,challengeTargets,challengeRequest,publicRequest,promoState,promoDone,book,cancel,reconcile,start,settle,mutationError,results,played,week,resultOf};
+ root.OfficeTagBookings={state,pending,reserved,offers,makeOffers,candidates,teamFee,isTagOffer,profile,offerAvailability,programmeAvailability,makeProgramme,programmeView,titleProtection,offerFit,teamAvailability,planFor,plan,meetingVoice,tacticalSuggestions,meetingReview,signMeeting,rematchRequest,challengeTargets,challengeRequest,publicRequest,promoState,promoDone,book,cancel,reconcile,start,settle,mutationError,results,played,week,resultOf};
 })(typeof window!=='undefined'?window:globalThis);
