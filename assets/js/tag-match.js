@@ -446,8 +446,11 @@
  const sequenceNode=n=>n&&!n.counterOf&&!n.blockOf&&!n.nearfall&&n.family!=='pin'&&
   !['early_cover','cover','near_kickout','counter_rollup','finish_tease','finish_counter'].includes(n.id);
  function sequenceEvidence(members,rivals,slot,call,fragment){
+  return validateSequence(members,rivals,slot,call,fragment,calledOptions(members,rivals));
+ }
+ function validateSequence(members,rivals,slot,call,fragment,options){
   const deny=(reason,index=null)=>({eligible:false,reason,index});
-  const phase=CALL_WINDOWS[slot],options=calledOptions(members,rivals),option=options.find(o=>o.key===call&&o.actor);
+  const phase=CALL_WINDOWS[slot],option=options.find(o=>o.key===call&&o.actor);
   if(!phase||!option||!optionsForSlot([option],slot).length)return deny('invalid_call');
   const actor=members.find(w=>w.id===option.actor),target=rivals.find(w=>w.id===fragment?.opponent);
   const ids=fragment?.actions,start=fragment?.start;
@@ -478,7 +481,7 @@
   return {version:1,eligible:true,scope:'conditional_legal_pair',slot,call,actor:actor.id,opponent:target.id,start:{...start},actions:ids.slice(),steps,execution:'unverified_live_state'};
  }
  function sequenceCandidates(members,rivals,slot,call){
-  const option=calledOptions(members,rivals).find(o=>o.key===call&&o.actor);
+  const options=calledOptions(members,rivals),option=options.find(o=>o.key===call&&o.actor);
   if(!option||!CALL_WINDOWS[slot]||!sequenceNode(Graph.A[option.move]))return [];
   // Bounded reverse search, sorted for repeatability. Every path is then
   // validated against named identities and the actual graph transitions.
@@ -490,7 +493,7 @@
    const control=actions.reduce((side,id)=>Graph.A[id].reverse?other(side):side,'w');
    const n=Graph.A[actions[0]],positions=n.requires==='any'?SEQUENCE_ZONES:[n.requires];
    for(const position of positions)for(const down of position==='mat'?['w','f']:[null]){
-    const evidence=sequenceEvidence(members,rivals,slot,call,{opponent:opponent.id,actions,start:{control,position,down}});
+    const evidence=validateSequence(members,rivals,slot,call,{opponent:opponent.id,actions,start:{control,position,down}},options);
     if(evidence.eligible){out.push(evidence);break;}
    }
   }
