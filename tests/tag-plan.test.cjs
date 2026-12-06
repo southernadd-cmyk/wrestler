@@ -628,6 +628,7 @@ function run(r,T){let n=0;while(!T.done&&n++<2500){r.OfficeTagMatch.next(T);if(T
    assert.ok(source.includes('const P4EA_TUNING=true;'));
    return source.replace('const P4EA_TUNING=true;','const P4EA_TUNING=false;');
   },{features:{tagTeams:true}}).root;
+  baseEngine.OfficeGame.fresh();
   const policies=[['baseline',baseEngine],['tuned',r]];
   const scopes=['same pair','solo transfer','tandem transfer'];
   const totals=Object.fromEntries(policies.map(([id])=>[id,Object.fromEntries(scopes.map(scope=>[scope,{matches:0,delivered:0,partial:0,missed:0,steps:0,possible:0,opportunities:0,tags:0,injuries:0,stars:0,interruptions:{}}]))]));
