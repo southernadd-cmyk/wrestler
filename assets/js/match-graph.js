@@ -2785,6 +2785,15 @@ const Graph=(function makeGraph(){
    // removes counters or bypasses availability, cost, risk or move setup.
    // Tag layouts bias the legal move pool; they cannot confer control,
    // bypass a hold, award a signature, or alter the outcome contract.
+   // A named finish only weights real legal actions by the required side.
+   // Never manufacture focus damage, control, counters or a finishing receipt.
+   const finish=M.tagFinishPrep?.route,move=A[id],control=p.control,defender=control==='w'?'f':'w';
+   if(finish&&M.t/M.len>=.28&&M.graph.physical?.area==='ring'){
+    const victim=['limb_finish'].includes(finish)?'f':['submission_defeat','injury_gives'].includes(finish)?'w':null;
+    if(victim===defender&&!move.reverse&&!move.counterOf&&!move.blockOf&&move.focus>0&&(!move.part||!PART_OF[g.targets?.[victim]]||move.part===PART_OF[g.targets?.[victim]])&&(g.damage?.[victim]||0)<(finish==='injury_gives'?3:4))n*=2.5;
+    const reversing=['reversal_finisher'].includes(finish)?'w':finish==='finisher_reversed'?'f':null;
+    if(reversing===defender&&move.reverse&&!move.blockOf)n*=2.3;
+   }
    const ti=M.tagLayoutIntent;
    if(ti&&M.graph.physical?.area==='ring'){
     const q=A[id];
