@@ -1311,9 +1311,10 @@ function renderPrivateMeeting(id){
 /* v0.3.22 stipulations */
 function stipName(k){return window.OfficeStips?.STIPS[k]?.name||''}
 function stipAsks(o,w,oid,wid){
- const X=window.OfficeStips;if(!X||o.stip||o.programme||G.isTagOffer(o))return '';
+ const X=window.OfficeStips;if(!X||o.stip||o.programme||o.tagProgramme)return '';
+ const choices=G.isTagOffer(o)?X.available(o):Object.keys(X.STIPS);if(!choices.length)return '';
  const p=G.P(o.pid);
- return `<p class="stip-ask">Or ask for a stipulation. ${esc(p.voice)} has opinions.</p><div class="stip-grid">${Object.entries(X.STIPS).map(([k,x])=>{const t=X.tasteOf(p,k),fit=x.fit[w.style]||0;
+ return `<p class="stip-ask">Or ask for a stipulation. ${esc(p.voice)} has opinions.</p><div class="stip-grid">${choices.map(k=>{const x=X.STIPS[k],t=X.tasteOf(p,k),fit=x.fit[w.style]||0;
   return `<button class="choice" data-talkaction="ask:stip:${k}" data-oid="${oid}" data-wid="${wid}"><b>${esc(x.name)}</b><span>${esc(x.hint)}${t>=8?' '+esc(p.voice)+' likes these.':t<=-8?' '+esc(p.voice)+' does not.':''}${fit>=4?' Suits '+esc(w.short)+'.':fit<0?' Not '+esc(w.short)+'’s kind of match.':''}</span></button>`}).join('')}</div>`;
 }
 function renderMeeting(oid,wid){
@@ -1326,7 +1327,7 @@ function renderMeeting(oid,wid){
  const orig=t.original,proposed=t.proposal||null,shown=proposed||o,tag=G.isTagOffer(o);
  const tagDuration=slot=>D.SLOTS[slot].mins+(o.tag==='Blow-off'?5:0);
  const teamNames=ids=>(ids||[]).map(id=>esc(window.OfficeTagCircuit?.worker(S(),id)?.name||id)).join(' &amp; ');
- const teamImpact=tag?'<section class="neg-profile" aria-label="Team commitments"><b>All four performers</b><p>'+teamNames(o.aMembers)+' v '+teamNames(o.bMembers)+'</p><small>The fee covers both partners, not each wrestler. Both must be free and work the agreed finish. Match length follows billing; stipulations are not available for tags yet.</small></section>':'';
+ const teamImpact=tag?'<section class="neg-profile" aria-label="Team commitments"><b>All four performers</b><p>'+teamNames(o.aMembers)+' v '+teamNames(o.bMembers)+'</p><small>The fee covers both partners, not each wrestler. Both must be free and work the agreed finish. Match length follows billing; only compatible tag stipulations are offered; other rules remain unavailable.</small></section>':'';
  const cur={slot:shown.slot,finish:shown.finish,fee:G.purse({...o,...shown},w),stip:shown.stip||null},done=t.step==='done';
  const originalStip=Object.prototype.hasOwnProperty.call(orig,'stip')?orig.stip:(t.topic==='stip'?null:cur.stip);
  const pending=!!proposed&&!done;
