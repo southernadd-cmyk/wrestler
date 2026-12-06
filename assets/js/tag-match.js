@@ -715,7 +715,7 @@
    const combination=!canRally&&hadControl&&!q.injury&&!p.injury?selectTandem(T,side,p,q,opp,tandemCall):null;
    const objectiveTandem=objectiveAdvice(T)?.tandem===side;
    const chance=.25+.38*teamworkEdge(T,side)+(p.worker.style===q.worker.style?.15:0)+chemEdge(T,side,500)+(T.tactics?.[side]?.tandem||0)+(tandemCall ? .35 : 0)+(layoutIntent(T)?.tandem===side?.15:0)+(objectiveTandem?.12:0)+(objectiveTandem?(objectiveTuning(T)?.tandem||0):0);
-   const teamwork=!!combination&&roll(T,'double:'+side)<(objectiveTandem&&side==='w'&&showcase(T,'tandem')?Math.min(.94,chance+.18):Math.min(.94,chance));
+   const teamwork=!!combination&&roll(T,'double:'+side)<(objectiveTandem&&side==='w'&&showcase(T,'tandem')?Math.min(.94,chance+.18):coordination(T,side)?Math.min(.94,chance):chance);
    // A well-drilled pair may hand over existing initiative on a normal
    // controlled tag. This never creates a strike, damage, grip or hot tag.
    const coord=coordination(T,side),handover=!!coord&&!canRally&&!keepPressure&&!teamwork&&hadControl&&
