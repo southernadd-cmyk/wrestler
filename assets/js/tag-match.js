@@ -149,16 +149,56 @@
   tandem:[['exchange','both partners','A legal exchange by our team'],['combine','both partners','Legal tag, compatible pairing and sufficient stamina'],['combine_finish','both partners','Legal tag and landed tandem in the closing window']],
   struggle:[['survive','starter','Starter is legal and receives landed offence'],['escape','both partners','Witnessed escape opening, earned hot tag or partner save'],['rally','our legal wrestler','Landed offence or witnessed partner save']]
  };
+ // Two distinct objectives per phase, with the established objective as
+ // the default. Alternate IDs are scoped by layout AND phase.
+ const OBJECTIVE_ALT={
+  balanced:[
+   ['own_exchange','Our team makes the opening exchange','both partners','A witnessed legal tag by our team','tag_w'],
+   ['both_workers','Both our wrestlers land offence','both partners','Each partner lands a qualifying attack while legal','rotate_attack'],
+   ['closing_attack','Our team takes the offensive initiative','our legal wrestler','Our legal wrestler lands offence in the closing window','attack_w']],
+  comeback:[
+   ['starter_sell','Our starter sells the opening pressure','starter','The opposing legal wrestler lands offence on our starter','attack_f'],
+   ['hope','Our team shows a genuine hope spot','both partners','An isolated wrestler reaches towards their partner; no tag credit yet','escape_w'],
+   ['hot_only','Deliver the hot tag itself','both partners','Legal hot tag after witnessed isolation and hope','escape_w']],
+  isolate:[
+   ['early_cutoff','Deny an opponent’s first escape','our legal wrestler','Witnessed cutoff against the selected opponent if named','pressure_w'],
+   ['rotation_only','Rotate without releasing the trapped opponent','both partners','Legal exchange with maintained isolation of the selected opponent if named','pressure_rotate'],
+   ['cutoff_only','Deny the opponent a closing tag','our legal wrestler','Witnessed cutoff against the selected opponent if named','pressure_w']],
+  sprint:[
+   ['own_exchange','Get our first exchange in early','both partners','A witnessed legal tag by our team','tag_w'],
+   ['own_twice','Keep our own tags coming','both partners','Two distinct legal exchanges by our team','tag_w'],
+   ['fresh_attack','Our incoming partner lands offence','both partners','An incoming legal partner lands offence after a tag in this phase','rotate_attack']],
+  tandem:[
+   ['early_combo','Open with a double-team combination','both partners','Landed tandem immediately after legal tag','combine'],
+   ['rotate_attack','Pass control and land offence with the incoming partner','both partners','Incoming legal partner lands offence after a tag in this phase','rotate_attack'],
+   ['new_combo','Finish the showcase with a different combination','both partners','Closing tandem with a different move from an earlier landed tandem','combine']],
+  struggle:[
+   ['early_escape','Find a way out of opening pressure','both partners','Witnessed escape opening or earned hot tag','escape_w'],
+   ['save_only','Have the partner break up a cover','both partners','Witnessed partner save on an earned near fall','save_w'],
+   ['closing_attack','Fight back with legal offence','our legal wrestler','Our legal wrestler lands offence in the closing window','attack_w']]
+ };
+ function cleanObjectives(layout,choices){
+  layout=cleanLayout(layout);
+  return OBJECTIVE_ALT[layout].map(([id],i)=>choices?.[i]===layout+':'+id?choices[i]:null);
+ }
  function objectiveTarget(layout,target,rivals){return layout==='isolate'&&rivals.includes(target)?target:null;}
- function objectiveSpecs(layout,own,rivals,starter,target=null){
+ function objectiveSpecs(layout,own,rivals,starter,target=null,choices=null){
   layout=cleanLayout(layout);starter=own.includes(starter)?starter:own[0];
   const ordered=[starter,...own.filter(id=>id!==starter)],victim=objectiveTarget(layout,target,rivals);
+  const selected=cleanObjectives(layout,choices);
   return OBJECTIVE_SPEC[layout].map(([id,role,requires],phase)=>{
+   const [aid,alabel,arole,arequires,mode]=OBJECTIVE_ALT[layout][phase];
+   const alternate=selected[phase]!==null,baseId=layout+':'+id,altId=layout+':'+aid;
+   const label=alternate?alabel:OBJECTIVE_LABELS[layout][phase];
+   if(alternate){role=arole;requires=arequires;}
    const actors=role==='both teams'?[...ordered,...rivals]:role==='starter'?[starter]:ordered.slice();
-   return {id:layout+':'+id,phase,label:OBJECTIVE_LABELS[layout][phase],role,actors,target:victim,requires,
-    dependency:layout==='isolate'&&phase>0?'Maintain real isolation or deny a tag; earlier phase credit is not required.':layout==='comeback'&&phase===2?'A hot tag needs actual isolation and hope, even if the previous phase was missed.':layout==='tandem'&&phase>0?'A legal exchange must immediately precede the combination.':null};
+   const dependency=alternate?(mode==='combine'?'A legal exchange immediately precedes each combination.':mode==='rotate_attack'?'The named incoming wrestler must still be legal when offence lands.':mode==='escape_w'?'Actual pressure and legal opportunities determine whether the escape is possible.':null):
+    layout==='isolate'&&phase>0?'Maintain real isolation or deny a tag; earlier phase credit is not required.':layout==='comeback'&&phase===2?'A hot tag needs actual isolation and hope, even if the previous phase was missed.':layout==='tandem'&&phase>0?'A legal exchange must immediately precede the combination.':null;
+   return {id:alternate?altId:baseId,phase,label,role,actors,target:victim,requires,dependency,alternate,mode:alternate?mode:null,
+    options:[{id:baseId,label:OBJECTIVE_LABELS[layout][phase],value:''},{id:altId,label:alabel,value:altId}]};
   });
  }
+ function selectedMode(T){const phase=layoutPhase(T),layout=cleanLayout(T.layout);return cleanObjectives(layout,T.M.o.tagPlan?.objectives)[phase]?OBJECTIVE_ALT[layout][phase][4]:null;}
  function targetReady(T){const target=objectiveTarget(T.layout,T.M.o.tagPlan?.objectiveTarget,T.sides.f.members);return !target||T.legal.f===target;}
 
  function layoutPhase(T){
@@ -167,7 +207,23 @@
  }
  function layoutIntent(T){
   const id=cleanLayout(T.layout),phase=layoutPhase(T);
-  if(T.M.stage!=='live'||T.M.t>=T.M.len-75||id==='balanced')return null;
+  if(T.M.stage!=='live'||T.M.t>=T.M.len-75)return null;
+  const mode=selectedMode(T);
+  if(mode){
+   if(id==='isolate'&&!targetReady(T))return null;
+   // These are soft priorities, not permission to override injury, manual
+   // calls, the booked finish or the real contact/position checks.
+   const base={id,phase};
+   if(mode==='tag_w'||mode==='rotate_attack')return {...base,rotate:'w'};
+   if(mode==='attack_f')return {...base,pressure:'f',hold:'w'};
+   if(mode==='escape_w')return {...base,escape:'w'};
+   if(mode==='pressure_w')return {...base,pressure:'w',hold:'f'};
+   if(mode==='pressure_rotate')return {...base,pressure:'w',hold:'f',rotate:'w'};
+   if(mode==='combine')return {...base,rotate:'w',tandem:'w'};
+   if(mode==='save_w')return {...base,save:'w',pressure:'f'};
+   if(mode==='attack_w')return {...base,pressure:'w'};
+  }
+  if(id==='balanced')return null;
   if(id==='comeback')return phase===1?{id,phase,pressure:'f',hold:'w'}:phase===2?{id,phase,escape:'w'}:null;
   if(id==='isolate')return targetReady(T)?{id,phase,pressure:'w',rotate:'w',hold:'f'}:null;
   if(id==='sprint')return {id,phase,rotate:'both',pace:true,...(quickFire(T)?{quickFire:true,tagWaiting:!!(T.requests.w||T.requests.f)}:{})};
@@ -188,6 +244,19 @@
   if(goal?.status!=='due')return null;
   const advice={id,phase,tags:[],attack:[],escape:null,hold:null,tandem:null};
   const sides=['w','f'],hasTag=side=>T.events.some(e=>e.id==='tag_contact'&&e.side===side&&e.refereeSaw&&e.from!==e.to&&T.sides[side].members.includes(e.from)&&T.sides[side].members.includes(e.to)&&e.before?.[side]===e.from&&e.after?.[side]===e.to&&e.t/M.len>=goal.from&&e.t/M.len<goal.to);
+  if(goal.alternate){
+   const mode=goal.mode;
+   if(id==='isolate'&&!targetReady(T))return null;
+   if(mode==='tag_w')advice.tags=['w'];
+   if(mode==='rotate_attack'){advice.tags=['w'];advice.attack=['w'];}
+   if(mode==='attack_w')advice.attack=['w'];
+   if(mode==='attack_f'){advice.attack=['f'];advice.hold='w';}
+   if(mode==='escape_w'){advice.escape='w';advice.tags=['w'];}
+   if(mode==='pressure_w'||mode==='pressure_rotate'){advice.attack=['w'];if(mode==='pressure_rotate'&&isolationView(T).f.active)advice.tags=['w'];}
+   if(mode==='combine'){advice.tags=['w'];advice.tandem='w';advice.attack=['w'];}
+   if(mode==='save_w')advice.attack=['f'];
+   return advice;
+  }
   if(id==='balanced'){
    if(phase===0)advice.tags=sides.filter(s=>!hasTag(s));
    else advice.attack=sides;
@@ -239,7 +308,7 @@
   if(advice===undefined)advice=objectiveAdvice(T);
   if(!advice)return null;
   if(advice.id==='isolate')return {pressure:4,cutoff:.12,rotation:true};
-  if(advice.id==='tandem'&&advice.phase>0)return {tandem:.18,rotation:true};
+  if(advice.id==='tandem'&&advice.tandem==='w')return {tandem:.18,rotation:true};
   return null;
  }
  function wantsObjectiveTag(T,side,advice=objectiveAdvice(T)){
@@ -249,7 +318,7 @@
      T.comeback?.side===side&&!comebackStatus(T)||q.injury||q.stamina<35||q.stamina<p.stamina-(fast?20:show?25:rotation?15:8)||M.t-p.enteredAt<Math.max(fast?20:show?16:30,base.min-(fast?45:show?55:rotation?40:25)))return false;
   const planned=side==='w'?currentCall(T):null;
   if(planned?.actor===p.worker.id&&(!TP13A_TUNING||protectCalledPerformer(T,planned)))return false;
-  if(advice.id==='tandem'&&advice.phase>0){
+  if(advice.id==='tandem'&&advice.tandem==='w'){
    return M.story.control===side&&canApproach(T,side)&&!p.injury&&tandemOptions([p.worker,q.worker]).some(o=>tandemLegal(T,side,o,p,q,legal(T,other(side))));
   }
   if(advice.id==='isolate')return M.story.control===side&&isolationView(T)[other(side)].active&&(!rotation||canApproach(T,side));
@@ -1075,7 +1144,7 @@
    }
    return [];
   };
-  const specs=objectiveSpecs(T.layout,ids('w'),ids('f'),ids('w')[0],T.M.o.tagPlan?.objectiveTarget),target=specs[0].target;
+  const specs=objectiveSpecs(T.layout,ids('w'),ids('f'),ids('w')[0],T.M.o.tagPlan?.objectiveTarget,T.M.o.tagPlan?.objectives),target=specs[0].target;
   const targetMatches=id=>!target||id===target;
   const layouts={
    balanced:[
@@ -1103,8 +1172,38 @@
     ['Our team earns a cutoff escape, hot tag or partner save',es=>one(es,e=>e.side==='w'&&(hot(e)||save(e)||e.id==='tag_escape_opening'&&e.from===e.participants?.w&&ids('w').includes(e.from)&&ids('w').includes(e.to)&&e.from!==e.to))],
     ['Our team fights back with a landed move or a save',es=>one(es,e=>hit(e,'w')||e.side==='w'&&save(e))]]
   };
+  const ownTag=e=>contact(e)&&e.side==='w',ownHit=e=>hit(e,'w');
+  const ownCombo=e=>e.side==='w'&&tandem(e);
+  const ownCutoff=e=>e.side==='f'&&cutoff(e)&&targetMatches(e.from);
+  const ownRotation=e=>e.side==='w'&&rotation(e)&&targetMatches(e.maintainedIsolation);
+  const escape=e=>e.side==='w'&&(hot(e)||e.id==='tag_escape_opening'&&e.from===e.participants?.w&&ids('w').includes(e.from)&&ids('w').includes(e.to)&&e.from!==e.to);
+  const incomingAttack=es=>{
+   for(const e of es.filter(ownHit)){
+    const last=tape.filter(q=>ownTag(q)&&q.seq<e.seq).at(-1);
+    if(last&&es.includes(last)&&last.to===e.participants.w)return [last,e];
+   }return [];
+  };
+  const twoWorkers=es=>{
+   const hits=ids('w').map(id=>es.find(e=>ownHit(e)&&e.participants.w===id));
+   return hits.every(Boolean)?hits:[];
+  };
+  const hope=e=>e.id==='tag_hope'&&e.side==='w'&&e.worker===e.participants?.w&&ids('w').includes(e.worker)&&ids('w').includes(e.partner)&&e.worker!==e.partner&&tape.some(q=>q.seq<e.seq&&isolation(q)&&q.side==='w'&&q.worker===e.worker);
+  const differentCombo=es=>{
+   for(const e of es.filter(ownCombo)){
+    const previous=tape.find(q=>q.seq<e.seq&&ownCombo(q)&&q.move&&e.move&&q.move!==e.move);
+    if(previous)return [previous,e];
+   }return [];
+  };
+  const alternates={
+   balanced:[es=>one(es,ownTag),twoWorkers,es=>one(es,ownHit)],
+   comeback:[es=>one(es,e=>hit(e,'f')&&e.participants.w===ids('w')[0]),es=>one(es,hope),es=>one(es,e=>e.side==='w'&&hot(e))],
+   isolate:[es=>one(es,ownCutoff),es=>one(es,ownRotation),es=>one(es,ownCutoff)],
+   sprint:[es=>one(es,ownTag),es=>twoTags(es,'w'),incomingAttack],
+   tandem:[es=>one(es,ownCombo),incomingAttack,differentCombo],
+   struggle:[es=>one(es,escape),es=>one(es,e=>e.side==='w'&&save(e)),es=>one(es,ownHit)]
+  };
   return layouts[cleanLayout(T.layout)].map(([label,find],i)=>{
-   const from=bounds[i],to=bounds[i+1],window=tape.filter(e=>e.t/len>=from&&(i===2?e.t/len<=to:e.t/len<to)),evidence=find(window);
+   const from=bounds[i],to=bounds[i+1],window=tape.filter(e=>e.t/len>=from&&(i===2?e.t/len<=to:e.t/len<to)),evidence=(specs[i].alternate?alternates[cleanLayout(T.layout)][i]:find)(window);
    return {...specs[i],label:specs[i].label+(target?' · '+T.people[target].worker.short:''),from,to,status:evidence.length?'witnessed':finished||progress>=to?(progress<from?'not-reached':'missed'):progress>=from&&T.M.stage==='live'?'due':'pending',
     evidence:evidence.map(e=>({seq:e.seq,id:e.id,t:e.t,participants:{...e.participants}}))};
   });
@@ -1134,5 +1233,5 @@
    layout:layoutProgress(T,true),
    phaseNames:E.PHASES.map(p=>p.name),callNames:Object.fromEntries(Object.entries(E.CALLS).map(([id,o])=>[id,{name:o.name}])),structureName:layout.name,objectives:[],sequences:[],sheet:null};
  }
- root.OfficeTagMatch={coordination,report,layoutProgress,layoutObjectives,objectiveSpecs,objectiveTarget,OBJECTIVE_LABELS,objectiveAdvice,wantsObjectiveTag,CALL_IDS,canCall,CALL_WINDOWS,LAYOUTS,cleanLayout,layoutIntent,performance,tagColour,tandemOptions,teamIdentity,calledOptions,optionsForSlot,cleanCalls,finishOptions,create,next,requestTag,canApproach,isolationView,resolve,call,restore,legal,partner,replay,receipt:resultReceipt,checkReceipt};
+ root.OfficeTagMatch={coordination,report,layoutProgress,layoutObjectives,objectiveSpecs,objectiveTarget,cleanObjectives,OBJECTIVE_LABELS,objectiveAdvice,wantsObjectiveTag,CALL_IDS,canCall,CALL_WINDOWS,LAYOUTS,cleanLayout,layoutIntent,performance,tagColour,tandemOptions,teamIdentity,calledOptions,optionsForSlot,cleanCalls,finishOptions,create,next,requestTag,canApproach,isolationView,resolve,call,restore,legal,partner,replay,receipt:resultReceipt,checkReceipt};
 })(typeof window!=='undefined'?window:globalThis);
