@@ -202,7 +202,20 @@ for(const stip of ['nodq','anywhere','falls']){
  const c=B.book(s,o.id).booking;assert.ok(c);
  assert.equal(c.stip,stip);
  if(stip==='falls')assert.equal(c.minutes,r.OfficeData.SLOTS[c.slot].mins+(c.tag==='Blow-off'?5:0)+5);
- reach(G,c.week);const live=run(r,B.start(s,c.id));assert.ok(live.done);
+ reach(G,c.week);
+ const fallPlan={pattern:'sweep',methods:['backslide','armbar']};
+ if(stip==='falls'){
+  const preview=B.plan(s,c.id,{fallPlan},{preview:true});assert.deepEqual(json(preview.plan.fallPlan),fallPlan);
+  const signed=B.plan(s,c.id,{fallPlan},{insist:true});assert.deepEqual(json(signed.plan.fallPlan),fallPlan);
+ }
+ const started=B.start(s,c.id);
+ if(stip==='falls'){
+  assert.deepEqual(json(started.M.fallPlan),fallPlan);
+  assert.equal(started.M.stipSpots.length,1);
+  assert.equal(started.M.stipSpots[0].to,'w');
+  assert.equal(started.M.stipSpots[0].method,'backslide');
+ }
+ const live=run(r,started);assert.ok(live.done);
  const result=live.final;assert.equal(result.stip,stip);
  const report=r.OfficeTagMatch.report(live);
  assert.equal(report.tag.stip,stip);
@@ -212,6 +225,7 @@ for(const stip of ['nodq','anywhere','falls']){
   assert.ok(c.aMembers.includes(l.finishPair.w)&&c.bMembers.includes(l.finishPair.f));
  }
  if(stip==='falls'){
+  assert.deepEqual(json(report.tag.plan.fallPlan),fallPlan);
   assert.deepEqual(json(report.tag.fallScore),json(result.fallScore));
   assert.equal(report.tag.fallLedger.length,result.fallLedger.length);
   for(const fall of report.tag.fallLedger){assert.ok(fall.scorerName&&fall.loserName);}

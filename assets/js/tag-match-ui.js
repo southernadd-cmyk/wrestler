@@ -83,7 +83,7 @@
   const stages=[
    {name:'Approach',heading:'How should they work?',help:'Choose a tag-specific story and wrestling approach. The agreed layout and called spots guide the wrestlers.',keys:['layout','objectiveTarget','game']},
    {name:'Teamwork',heading:'How do they work together?',help:'Choose the legal starter and how often the partners change over.',keys:['starter','tags']},
-   {name:'Finish & spots',heading:'Agree the finish and called spots',help:'The booked result is locked. Call individual moves or a tandem move for each phase. These are intentions, not guaranteed landings.',keys:['finisher','finishOpponent','finishRoute']},
+   {name:'Finish & spots',heading:'Agree the finish and called spots',help:'The booked result is locked. Call individual moves or a tandem move for each phase. These are intentions, not guaranteed landings.',keys:['finisher','finishOpponent','finishRoute','fallPattern']},
    {name:'Backstage',heading:'Before and after the bell',help:'Agree the entrance, microphone, ringside support and what happens after the match.',keys:['talk','entranceIdea','speaker','corner','turn']},
    {name:'Sign',heading:'Review the match',help:'Check the team instructions before signing the layout.',keys:[]}
   ];
@@ -265,7 +265,10 @@
    const named=chosen.filter(x=>x.option).length;
    const running=full=>'<ol class="desk-objectives tag-running-order">'+chosen.map(({phase,beat,option},i)=>'<li><b>'+esc(phase.label)+'</b><span>'+esc(beat)+'</span><small>'+esc(actorNames(specs[i]))+'</small><small><b>Called move:</b> '+esc(option?.label||'Leave open')+'</small>'+(sequenceDraft[i]?'<small><b>Sequence (planned):</b> '+esc(sequenceLabel(sequenceDraft[i]))+'</small>':'')+(full?'<small>'+esc(specs[i].requires)+(specs[i].dependency?' · '+esc(specs[i].dependency):'')+'</small>':'')+'</li>').join('')+'</ol>';
    const timing='<svg class="tag-timing-shape" viewBox="0 0 240 48" role="img" aria-label="Planned timing windows">'+chosen.map(({phase,option},i)=>'<rect x="'+(5+230*phase.from)+'" y="'+(3+i*15)+'" width="'+(230*(phase.to-phase.from))+'" height="10" fill="var(--gold)" opacity="'+(option?1:.35)+'"/>').join('')+'</svg>';
-   const details='<dl class="tag-plan-summary">'+entries+'</dl>';
+   const falls=c.stip==='falls'?root.OfficeStips.normalizeFallPlan({pattern:form.elements.fallPattern.value,methods:[form.elements.fallMethod0.value,form.elements.fallMethod1.value]}):null;
+   if(falls)form.querySelector('[data-second-fall]').hidden=falls.pattern==='sweep';
+   const fallSummary=falls?'<p data-tag-fall-summary><b>Fall order:</b> '+esc(root.OfficeStips.FALL_PATTERNS[falls.pattern])+' · '+esc(falls.methods.slice(0,falls.pattern==='sweep'?1:2).map(m=>root.OfficeStips.FALL_METHODS[m]).join(' / '))+'</p>':'';
+   const details=fallSummary+'<dl class="tag-plan-summary">'+entries+'</dl>';
    const finish=finishField?.querySelector('input:checked')?.closest('label')?.querySelector('b')?.textContent||'No preference';
    const selectedFinish=availableFinishes.find(x=>x.id===form.elements.finishRoute.value),finishMove=selectedFinish?.label||'Leave open',finishOpponent=form.elements.finishOpponent.value?name(form.elements.finishOpponent.value):'Either opponent',finishDetail=finishOpponent+(selectedFinish?' · '+selectedFinish.condition:'');
    sheet.querySelector('.sheet-mobile summary').textContent=named+' of 3 named · '+stages[step].name;
@@ -277,6 +280,7 @@
    board.querySelector('[data-tag-finish-lead]').textContent=finishField?.querySelector('input:checked')?.value?finish:'Either';
    board.querySelector('[data-tag-finish-move]').textContent=finishMove;
    const f=new FormData(form),draft={};for(const key of ['layout','objectiveTarget','game','talk','starter','tags','finisher','finishOpponent','finishRoute','corner','speaker','turn'])draft[key]=f.get(key)||null;
+   if(falls)draft.fallPlan=falls;
    draft.entranceIdea=f.get('entranceIdea')==='yes';draft.calledSpots=E.CALL_WINDOWS.map((_,i)=>f.get('spot'+i)||null);draft.spotOverrides=overrides.slice();form.spotOverrides=overrides.slice();draft.objectives=objectiveChoices.slice();form.objectives=objectiveChoices.slice();draft.sequences=sequenceDraft.slice();form.sequences=sequenceDraft.slice();
    remember(c.id,'plan',{draft,step,against});
   }
@@ -388,6 +392,9 @@
   if(!d.spotOverrides&&Array.isArray(d.calledSpots))d.spotOverrides=d.calledSpots.map(()=>true);
   const radio=(name,value,label,hint,on,disabled=false)=>'<label class="tt-choice"><input type="radio" name="'+name+'" value="'+esc(value)+'"'+(on?' checked':'')+(disabled?' disabled':'')+'><b>'+esc(label)+'</b><span>'+esc(hint)+'</span></label>';
   const who=m=>esc(G.W(m)?.name||m);
+  const X=root.OfficeStips,falls=c.stip==='falls'?X.normalizeFallPlan(d.fallPlan):null;
+  const selectFall=(name,choices,value)=>'<select name="'+name+'">'+Object.entries(choices).map(([id,label])=>'<option value="'+esc(id)+'"'+(value===id?' selected':'')+'>'+esc(label)+'</option>').join('')+'</select>';
+  const fallFields=falls?'<fieldset><legend>Two out of three falls</legend><p class="dim">'+esc(P.winning?c.aName:c.bName)+' is booked to win. Choose the order and preliminary methods; the deciding fall uses the agreed finish above. Preliminary falls are taken by the legal wrestlers.</p><label>Fall order '+selectFall('fallPattern',X.FALL_PATTERNS,falls.pattern)+'</label><label>First fall method '+selectFall('fallMethod0',X.FALL_METHODS,falls.methods[0])+'</label><label data-second-fall'+(falls.pattern==='sweep'?' hidden':'')+'>Second fall method '+selectFall('fallMethod1',X.FALL_METHODS,falls.methods[1])+'</label></fieldset>':'';
   const opts=P.calledOptions||[],graph=root.OfficeMatch.GRAPH;
   const selectedSpot=i=>opts.find(x=>x.key===d.calledSpots?.[i]);
   const lead=o=>o?.actor?G.W(o.actor)?.short||o.actor:o?'Both partners':'Open';
@@ -426,7 +433,7 @@
     c.aMembers.map(m=>radio('finisher',m,G.W(m)?.name||m,'',d.finisher===m)).join('')+'</fieldset>'+
    '<fieldset><legend>'+(P.winning?'Who takes the fall for them':'Who scores for them')+'</legend>'+radio('finishOpponent','','No preference','Either opponent may be legal at the finish.',!d.finishOpponent)+c.bMembers.map(m=>radio('finishOpponent',m,C.worker(G.S,m)?.name||m,'Aim for this legal pairing; their tag decisions remain their own.',d.finishOpponent===m)).join('')+'</fieldset>'+
    '<fieldset class="tag-finish-method"><legend>Agreed finishing move / method</legend>'+radio('finishRoute','','Leave open','Let the wrestlers choose a suitable ending.',!P.finishOptions.some(x=>x.id===d.finishRoute))+P.finishOptions.map(x=>radio('finishRoute',x.id,x.label,x.condition,d.finishRoute===x.id)).join('')+'<p class="dim" data-tag-finish-availability role="status"></p></fieldset>'+
-   spotFields+
+   fallFields+spotFields+
    '<fieldset><legend>Who talks</legend>'+c.aMembers.map(m=>radio('speaker',m,G.W(m)?.name||m,'Microphone '+(G.W(m)?.mic??'–'),(d.speaker||root.OfficeTagPromo?.speakers(c).ours)===m)).join('')+'</fieldset>'+
    (root.OfficeTagAfter?'<fieldset><legend>After the bell</legend>'+radio('turn','','Stay a team','No turn is booked.',!d.turn)+
     c.aMembers.map(m=>{const v=c.aMembers.find(x=>x!==m);return radio('turn',m,(G.W(m)?.short||m)+' turns on '+(G.W(v)?.short||v),'A booked break-up: the team splits after the match. Both must agree.',d.turn===m);}).join('')+'</fieldset>':'')+
@@ -436,7 +443,7 @@
     '<button type="button" class="btn" data-tt-plan="insist">Insist</button> <button type="button" class="btn" data-tt-plan="change">Change the plan</button></div>':'')+
    '<div class="row" style="margin-top:10px"><button type="submit" class="btn go">Agree the plan</button> <button type="button" class="btn" data-go="tagteams">Back</button></div></form></section></div>','tag-night-planning');
   const canSign=arrangePlan(c,P,against,initialStep,d);
-  const read=()=>{const f=new FormData($('tt-plan'));return {layout:f.get('layout'),objectiveTarget:f.get('objectiveTarget')||null,objectives:$('tt-plan').objectives?.slice(),game:f.get('game'),talk:f.get('talk'),starter:f.get('starter'),tags:f.get('tags'),finisher:f.get('finisher')||null,finishOpponent:f.get('finishOpponent')||null,finishRoute:f.get('finishRoute')||null,corner:f.get('corner')||null,speaker:f.get('speaker')||null,turn:f.get('turn')||null,entranceIdea:f.get('entranceIdea')==='yes',calledSpots:E.CALL_WINDOWS.map((_,i)=>f.get('spot'+i)||null),spotOverrides:$('tt-plan').spotOverrides?.slice(),sequences:$('tt-plan').sequences?.slice()};};
+  const read=()=>{const f=new FormData($('tt-plan'));return {...(falls?{fallPlan:X.normalizeFallPlan({pattern:f.get('fallPattern'),methods:[f.get('fallMethod0'),f.get('fallMethod1')]})}:{}),layout:f.get('layout'),objectiveTarget:f.get('objectiveTarget')||null,objectives:$('tt-plan').objectives?.slice(),game:f.get('game'),talk:f.get('talk'),starter:f.get('starter'),tags:f.get('tags'),finisher:f.get('finisher')||null,finishOpponent:f.get('finishOpponent')||null,finishRoute:f.get('finishRoute')||null,corner:f.get('corner')||null,speaker:f.get('speaker')||null,turn:f.get('turn')||null,entranceIdea:f.get('entranceIdea')==='yes',calledSpots:E.CALL_WINDOWS.map((_,i)=>f.get('spot'+i)||null),spotOverrides:$('tt-plan').spotOverrides?.slice(),sequences:$('tt-plan').sequences?.slice()};};
   const agree=()=>{const choice={...read(),tacticalTalk:true,linkedTalk:true,voiceTalk:true},r=B.meetingReview(G.S,id,choice,[]);if(r.error){toast(r.error);return;}if(r.pending.length)return renderMeeting(id,{base:choice,answers:[]});const signed=B.signMeeting(G.S,id,choice,[]);if(signed.error){toast(signed.error);return;}mount(id);};
   $('tt-plan').onsubmit=e=>{e.preventDefault();if(canSign()&&!against.length)agree();};
   for(const b of document.querySelectorAll('[data-tt-plan]'))b.onclick=()=>b.dataset.ttPlan==='insist'?agree():renderPlan(id,read(),[]);
