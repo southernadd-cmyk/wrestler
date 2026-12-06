@@ -472,7 +472,7 @@
   const P=root.OfficeUI.promoPresentation,side=(key,name,speaker)=>'<section class="tag-promo-team mu '+(key==='w'?'you':'them')+'"><b>'+esc(name)+'</b><div class="tag-promo-people">'+cast.members[key].map(w=>'<div class="tag-promo-person">'+P.face('wrestler',w.id,w.name,'portrait')+'<div><strong>'+esc(w.short)+'</strong><small>Mic '+esc(w.mic??'—')+(w.id===speaker.id?' · Spokesperson':'')+'</small></div></div>').join('')+'</div></section>';
   return '<div class="match-night-matchup tag-promo-matchup">'+side('w',c.aName,cast.w)+'<div class="mid">'+middle+'</div>'+side('f',c.bName,cast.f)+'</div>';
  }
- function renderPromo(id,banks,selection){
+ function renderPromo(id,banks,selection,position=null,focusChoice=false){
   const TP=root.OfficeTagPromo,c=G.S.tagBookings?.fixtures.find(c=>c.id===id);if(!TP||!c)return mount(id);
   const P=root.OfficeUI.promoPresentation,p=G.P(c.pid);
   let st=B.promoState(G.S,id);
@@ -500,10 +500,13 @@
   const publicFacts=v.publicContext||st.team.publicContext;
   const reconciliation=v.reconciliation;
   const partnerDecision=v.partnerDecision;
-  const context='<p class="dim mouth-note">'+esc(cast.w.name)+' represents '+esc(c.aName)+'.</p>'+
+  const actual=st.team.speaker,delegated=st.speaker&&st.speaker.id!==actual.id;
+  const context='<p class="dim mouth-note">'+esc(delegated?st.speaker.short+' speaks for '+actual.short+' of '+c.aName:actual.name+' represents '+c.aName)+'.</p>'+
    (publicFacts?.record?'<p class="dim claim" id="tag-promo-public-record"><b>Team record:</b> '+esc(publicFacts.record)+'<span>'+esc(publicFacts.latest||'')+'</span></p>':'')+
    (v.claim&&v.stage!=='done'?'<p class="dim claim" id="tag-promo-argument"><b>Your argument:</b> '+esc(v.claim.thesis||'')+(v.claim.evidence?'<span>On record: '+esc(v.claim.evidence)+'</span>':'')+'</p>':'')+
    (partnerDecision?'<p class="dim claim" id="tag-promo-partner-decision"><b>Partner response:</b> '+esc(cast.wp.short)+' '+esc(partnerDecision.backed?'backed the point':'did not back the point')+'<span>'+esc(partnerDecision.pending?'Response needed before the argument continues.':partnerDecision.resolution==='unresolved'?'The disagreement remains unresolved.':partnerDecision.resolution==='acknowledged'?'The team acknowledged the response.':'The team returned to its argument.')+'</span></p>':'')+
+   (st.team.question?.follow?'<p class="dim claim" id="tag-promo-interview-response"><b>Interview response:</b> '+esc(st.team.question.follow.stance)+'<span>'+esc(st.team.question.follow.pending?'Choose how to respond.':st.team.question.follow.resolution||'Answered')+'</span></p>':'')+
+   (st.team.signingReaction?'<p class="dim claim" id="tag-promo-signing-response"><b>Partner at the table:</b> '+esc(st.team.wp.short)+'<span>'+esc(st.team.signingReaction.pending?'Choose how to respond.':st.team.signingReaction.answer==='signing-calm'?'Kept back':st.team.signingReaction.answer==='signing-speak'?'Responded':'Left to the contract')+'</span></p>':'')+
    (v.read?.length?'<div class="mic-read"><b>Dennis’s read</b>'+v.read.map(t=>'<p>'+esc(t)+'</p>').join('')+'</div>':'')+
    (v.record?.length?'<p class="dim claim"><b>On the record</b>'+v.record.map(t=>'<span>'+esc(t)+'</span>').join('')+'</p>':'')+
    (v.unresolved?'<p class="mic-open"><b>Unsettled</b> '+esc(v.unresolved)+'</p>':'')+
@@ -516,8 +519,10 @@
   promoShell(c,title,promoMatchup(c,cast,'<b class="fin">'+esc(title)+'</b><span>'+esc(v.meterLabel||'The room')+': '+esc(v.meterWord||'')+'</span>')+scoreboard+
    '<div class="promo-conversation">'+P.deskTranscript(entries,'tagPromoTalk',cast.w,cast.f)+'<section class="promo-context paper" aria-label="Promo context" tabindex="0"><h3 class="desk-context-title">Promo context</h3>'+context+'</section></div><div class="decide2">'+choices+'</div>',
    '<span class="dim">'+(done?'It is said.':'Once it is out of your mouth, it stays said.')+'</span>'+(done?'<button class="btn go" id="tt-promo-done">To the ring</button>':'<button class="btn" id="tt-promo-skip">Skip the promo</button>'),true);
-  for(const b of document.querySelectorAll('[data-tt-segcat],[data-tt-segsort]'))b.onclick=()=>{const cat=b.getAttribute('data-tt-segcat'),sort=b.getAttribute('data-tt-segsort');st.team.viewPrefs={...st.team.viewPrefs,...(cat?{cat}:{sort})};B.promoState(G.S,id,st);renderPromo(id);const attr=cat?'data-tt-segcat':'data-tt-segsort';document.querySelector('['+attr+'="'+(cat||sort)+'"]')?.focus({preventScroll:true});};
-  for(const b of document.querySelectorAll('[data-tt-say]'))b.onclick=()=>{if(TP.choose(st,b.dataset.ttSay)===false)return;B.promoState(G.S,id,st);renderPromo(id);};
+  P.scrollTalk('tagPromoTalk',!position);P.restoreDecisionScroll('s-promo',position);
+  if(focusChoice)(document.querySelector('[data-tt-say]')||$('tt-promo-done'))?.focus({preventScroll:true});
+  for(const b of document.querySelectorAll('[data-tt-segcat],[data-tt-segsort]'))b.onclick=()=>{const cat=b.getAttribute('data-tt-segcat'),sort=b.getAttribute('data-tt-segsort');st.team.viewPrefs={...st.team.viewPrefs,...(cat?{cat}:{sort})};B.promoState(G.S,id,st);renderPromo(id,undefined,undefined,P.decisionScroll('s-promo'));const attr=cat?'data-tt-segcat':'data-tt-segsort';document.querySelector('['+attr+'="'+(cat||sort)+'"]')?.focus({preventScroll:true});};
+  for(const b of document.querySelectorAll('[data-tt-say]'))b.onclick=e=>{const pos=P.decisionScroll('s-promo'),keyboard=e.detail===0;if(TP.choose(st,b.dataset.ttSay)===false)return;B.promoState(G.S,id,st);renderPromo(id,undefined,undefined,pos,keyboard);};
   if($('tt-promo-done'))$('tt-promo-done').onclick=()=>{B.promoDone(G.S,id,TP.result(st));mount(id);};
   if($('tt-promo-skip'))$('tt-promo-skip').onclick=()=>{B.promoDone(G.S,id,null);mount(id);};
  }
