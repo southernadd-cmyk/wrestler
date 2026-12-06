@@ -504,3 +504,36 @@ for(const kind of ['leveragePin','leverageHold','footBreak'])for(const face of [
  assert.throws(()=>review.frames('unknown','w'));assert.throws(()=>review.frames('tag','x'));
  console.log('PASS all 17 tag review scenarios route to production presentation beats on either side');
 }
+
+// TP14A: sample the actual articulated hand tracks at both corners and
+// across wrestler heights. The solver retains each arm's original length.
+{
+ const C=context.window.OfficeTagContact;
+ const gap=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y),lengths=s=>s.arms[1].slice(1).map((p,i)=>gap(p,s.arms[1][i]));
+ const pose=(keys,p,size)=>{const {u,v,t,x,y,z}=C.sample(keys,p),[px,py]=C.project(x,y);return rig.bridgePose(rig.presentationFrame(px,py,u.pose,u.face,0,z,null,size).r,rig.presentationFrame(px,py,v.pose,v.face,0,z,null,size).r,t);};
+ let max=0,minRefused=Infinity,samples=0;
+ for(const side of ['w','f'])for(const a of [.8,1,1.2])for(const b of [.8,1,1.2])for(const hot of [false,true]){
+  const k=C.corners[side],inward=side==='w'?1:-1,contact=C.reach(rig,side,hot?'tagLunge':'offer',a,b),start=[contact[0]+inward*35,contact[1]-inward*16];
+  const yes=C.tracks(side,start,k.apron,contact,hot,false),no=C.tracks(side,start,k.apron,contact,hot,true);
+  for(const p of [.60,.63,.66,.70]){
+   const x=pose(yes.outgoing,p,a),y=pose(yes.incoming,p,b),before=[...lengths(x),...lengths(y)];
+   const hit=rig.presentationHandContact(x,y,C.weight(p,false));assert.ok(hit,'engaged tag is reachable: '+JSON.stringify({side,a,b,hot,p,contact}));max=Math.max(max,hit.residual);samples++;
+   assert.ok(hit.residual<.15,'slap contact residual');
+   [...lengths(x),...lengths(y)].forEach((v,i)=>assert.ok(Math.abs(v-before[i])<1e-6,'no stretched arms'));
+  }
+  for(const p of [.52,.65,.76,.9,1]){
+   assert.equal(C.weight(p,true),0);const x=pose(no.outgoing,p,a),y=pose(no.incoming,p,b);minRefused=Math.min(minRefused,gap(x.arms[1][2],y.arms[1][2]));
+  }
+  assert.equal(C.weight(1,false),0);
+ }
+ assert.ok(minRefused>3,'refusal remains visibly separated');
+ for(const side of ['w','f']){
+  const q=C.paths(side,false,false,false);assert.deepEqual(Array.from(q.out),Array.from(C.corners[side].apron));
+  assert.ok(q.entry[0][0]<280||q.entry[0][0]>690,'entry starts outside side ropes');
+  assert.ok(q.entry[1][0]>280&&q.entry[1][0]<690,'entry crosses side ropes');
+  assert.ok(q.exit[1][1]<151||q.exit[1][1]>413,'exit crosses different rope side');
+  assert.ok(q.in[0]>280&&q.in[0]<690&&q.in[1]>151&&q.in[1]<413,'incoming finishes inside ring');
+  assert.equal(C.paths(side,true,false,false).exit.length,0,'tandem retains outgoing partner');
+ }
+ console.log('TP14A TAG CONTACT AUDIT '+JSON.stringify({samples,maxResidual:max,minimumRefusalGap:minRefused}));
+}

@@ -101,6 +101,56 @@ function tagReviewFrames(id,side){
  return [approach(id==='hot'),f('tagHands',{hot:id==='hot'}),contact(id==='hot')];
 }
 window.OfficeTagReview={options:tagReviewOptions,frames:tagReviewFrames};
+// Shared geometry for live tags and the numerical contact audit.
+function ringProject(x,y){const dx=x-485,abs=Math.abs(dx),sx=Math.sign(dx)*(Math.min(abs,205)*.63+Math.max(0,abs-205)*.33);return [240+sx*(.85+y*.00055),11+y*.45];}
+function ringUnproject(x,y){const wy=(y-11)/.45,dx=(x-240)/(.85+wy*.00055),ab=Math.abs(dx),inner=205*.63;return [485+Math.sign(dx)*(ab<=inner?ab/.63:205+(ab-inner)/.33),wy];}
+const TAG_CORNER={w:{apron:[268,418],corner:[294,398],inside:[322,372]},f:{apron:[702,146],corner:[676,164],inside:[648,188]}};
+function tagReach(rig,side,pose,outSize,inSize){
+ const inward=side==='w'?1:-1,apron=ringProject(...TAG_CORNER[side].apron);
+ const arm=(p,f,size)=>rig.presentationFrame(0,0,p,f,0,0,null,size).arms[1];
+ const partner=arm('offer',inward,inSize),legal=arm(pose,-inward,outSize);
+ // Hand-tip alignment alone can put both elbows at full extension,
+ // outside the solver's safe reach margin. Position from shoulder
+ // roots and measured limb lengths instead, keeping the authored
+ // direction of reach with a modest bend available in both arms.
+ const length=a=>Math.hypot(a[1].x-a[0].x,a[1].y-a[0].y)+Math.hypot(a[2].x-a[1].x,a[2].y-a[1].y);
+ const dx=(partner[2].x-partner[0].x)-(legal[2].x-legal[0].x);
+ const dy=(partner[2].y-partner[0].y)-(legal[2].y-legal[0].y);
+ const d=Math.hypot(dx,dy),scale=d>0?Math.min(1,.84*(length(partner)+length(legal))/d):0;
+ return ringUnproject(apron[0]+partner[0].x-legal[0].x+dx*scale,apron[1]+partner[0].y-legal[0].y+dy*scale);
+}
+function tagSlapTracks(side,start,offered,contact,hot,refused){
+ const k=TAG_CORNER[side],inward=side==='w'?1:-1,reach=hot?'tagLunge':'offer';
+ const key=(t,location,pose,face)=>({t,x:location[0],y:location[1],z:0,pose,face});
+ const out=(t,loc,pose)=>key(t,loc,pose,-inward),inn=(t,loc,pose,face=inward)=>key(t,loc,pose,face);
+ const withdraw=[contact[0]+inward*18,contact[1]-inward*12];
+ if(refused){
+  const back=[k.apron[0]-inward*16,k.apron[1]-inward*42],short=[contact[0]+inward*14,contact[1]-inward*8];
+  return {outgoing:[out(0,start,'guard'),out(.52,short,'offer'),out(.76,short,'offer'),out(1,withdraw,'openhands')],
+   incoming:[inn(0,offered,'offer'),inn(.18,k.apron,'guard'),inn(.42,back,'turn',-inward),inn(1,back,'turn',-inward)],duration:1800};
+ }
+ return {outgoing:[out(0,start,hot?'hurt':'guard'),out(.24,start,hot?'kneel':'guard'),out(.60,contact,reach),out(.71,contact,reach),out(1,withdraw,'guard')],
+  incoming:[inn(0,offered,'offer'),inn(.60,k.apron,'offer'),inn(.71,k.apron,'offer'),inn(1,k.apron,'guard')],duration:hot?1050:900};
+}
+// Full hand contact at the actual slap, with an eased release rather than
+// locking both hands together as the next animation starts.
+function tagSlapWeight(p,refused){return refused?0:Math.max(0,Math.min(1,(p-.52)/.08,(.84-p)/.13));}
+function sampleTagTrack(keys,p){
+ p=Math.max(0,Math.min(1,p));let i=0;while(i<keys.length-2&&p>=keys[i+1].t)i++;
+ const u=keys[i],v=keys[i+1],t=Math.max(0,Math.min(1,(p-u.t)/(v.t-u.t))),e=t*t*(3-2*t);
+ return {u,v,t,e,x:u.x+(v.x-u.x)*e,y:u.y+(v.y-u.y)*e,z:u.z+(v.z-u.z)*e};
+}
+function tagExchangePaths(side,double,hot,rally){
+ const k=TAG_CORNER[side],inward=side==='w'?1:-1;
+ // Enter through the side ropes, exit through the near/back ropes.
+ // Distinct crossing lanes keep partners from walking through each other
+ // at the turnbuckle. A tandem keeps the outgoing wrestler inside.
+ const entry=[[k.apron[0],k.apron[1]-inward*56],[k.inside[0],k.apron[1]-inward*56]];
+ const exit=[[k.corner[0]+inward*48,k.corner[1]],[k.corner[0]+inward*48,k.apron[1]+inward*15]];
+ return {entry,exit:double?[]:exit,out:double?[k.corner[0]+inward*40,k.corner[1]]:k.apron,
+  in:[k.inside[0]+inward*(rally?75:hot?46:28),k.inside[1]-inward*(rally?32:hot?24:18)]};
+}
+window.OfficeTagContact={reach:tagReach,tracks:tagSlapTracks,weight:tagSlapWeight,sample:sampleTagTrack,paths:tagExchangePaths,project:ringProject,corners:TAG_CORNER};
 window.OfficeRingLabLive=function bootLive(rig,fail){
 const $=id=>document.getElementById(id),{wrestlerLook,managerLook,presentationStature,ringAge,applyPortraitCloth,cameraEnvelope,pinCameraStrength,namedFinishCue,broadcastBounds,broadcastFocus,broadcastPrediction,broadcastCamera,crowdFlashPoint,drawCrowdFlash,softenEnvironment,venueProfile,venueSeats,spectatorRandom,seating,crowdMood,crowdPose,crowdMix,crowdCue,venueArchitecture,shadeVenue,paintSpectator,environmentShape,environmentPaint}=window.OfficeRingLabShared;
 const motionQuery=window.matchMedia?.('(prefers-reduced-motion: reduce)'),reducedMotion=()=>!!motionQuery?.matches;
@@ -122,6 +172,7 @@ const col={w:'#f1ce76',f:'#d1e9f4',ref:'#e3e5e9'};
 const ring={l:280,r:690,t:151,b:413};
 const curtain={x:484,y:21};
 let officialPin=null,refSignal=null,refTrack=null,visualCondition={w:null,f:null},crowdPulse=null,crowdLevel=0,cornerActors={},cornerAction=null;
+let tagSlap=null;
 let rigAnim=null,rigStart=0,rigPrevious=null,rigLead='w',rigDuration=1,rigHeld=null,rigPausedAt=null;let M=null,c=null,after=null,afterSeen=0,seq=0,buffer=[],timer=0,paused=false,active=false,waiting=false,mode='idle',entered=0,seenEvent=null,totalEvents=0,gen=0,banks=[],speech=null,impact=null,refPose='stand',lastMove='',lastEvent=null,afterChoice=null;
 let world={w:makeActor('w'),f:makeActor('f'),ref:makeActor('ref')};
 let afterCues=new Map(),afterShown=0,afterVisual='';
@@ -285,7 +336,7 @@ if(beta){
 if(typeof window.addEventListener==='function')window.addEventListener('pagehide',()=>sfx.run(false));
 function makeActor(side){return {side,x:curtain.x,y:curtain.y,tx:curtain.x,ty:curtain.y,angle:0,pose:'stand',visible:side==='ref',walk:false,fromX:curtain.x,fromY:curtain.y,start:0,duration:1,face:1,travel:0,path:null,lastPose:null,handoff:null};}
 let arenaLighting='normal',ringVisual={},bellSignal=null,stipVisual={score:null,scene:null,debris:[]},litEntrant=null;
-function resetWorld(){litEntrant=null;arenaLighting='normal';ringVisual={};stipVisual={score:null,scene:null,debris:[]};bellSignal=null;broadcastView=null;broadcastAt=null;broadcastFuture.anim=null;broadcastFuture.future=null;cameraPulses=[];nearFlash=null;lastNearFlash=-Infinity;seenNearFlash=new WeakSet();nearFlashIndex=0;world={w:makeActor('w'),f:makeActor('f'),ref:makeActor('ref')};Object.assign(world.ref,{x:475,y:214,tx:475,ty:214,fromX:475,fromY:214});speech=null;impact=null;refPose='stand';officialPin=null;refSignal=null;refTrack=null;visualCondition={w:null,f:null};crowdPulse=null;crowdLevel=0;cornerActors={};cornerAction=null;}
+function resetWorld(){tagSlap=null;litEntrant=null;arenaLighting='normal';ringVisual={};stipVisual={score:null,scene:null,debris:[]};bellSignal=null;broadcastView=null;broadcastAt=null;broadcastFuture.anim=null;broadcastFuture.future=null;cameraPulses=[];nearFlash=null;lastNearFlash=-Infinity;seenNearFlash=new WeakSet();nearFlashIndex=0;world={w:makeActor('w'),f:makeActor('f'),ref:makeActor('ref')};Object.assign(world.ref,{x:475,y:214,tx:475,ty:214,fromX:475,fromY:214});speech=null;impact=null;refPose='stand';officialPin=null;refSignal=null;refTrack=null;visualCondition={w:null,f:null};crowdPulse=null;crowdLevel=0;cornerActors={};cornerAction=null;}
 resetWorld();
 function move(side,x,y,pose='stand',duration=450,waypoints=[]){
  const a=world[side],now=paused?(rigPausedAt??performance.now()):performance.now();
@@ -705,10 +756,7 @@ function impactShake(now){
 function capturePresentation(side,now){
  const a=world[side];updateActor(a,now);return presentationPose(a,now).r;
 }
-function unproject(x,y){
- const wy=(y-11)/.45,dx=(x-240)/(.85+wy*.00055),ab=Math.abs(dx),inner=205*.63;
- return [485+Math.sign(dx)*(ab<=inner?ab/.63:205+(ab-inner)/.33),wy];
-}
+function unproject(x,y){return ringUnproject(x,y);}
 function releaseRig(now=performance.now()){
  if(!rigAnim)return;
  const f=rigFrameAt(now),resolved=rig.resolveFrame(f,rigAnim.desc.clip);
@@ -1356,7 +1404,6 @@ function enqueueEngine(){
 const tagLab=()=>!!TagE&&new URL(location.href).searchParams.get('tag')==='1';
 // Each team's corner: the partner's spot on the apron, where the legal wrestler reaches
 // to tag, and where the incoming wrestler steps in. w works the near-left post, f the far-right.
-const TAG_CORNER={w:{apron:[268,418],corner:[294,398],inside:[322,372]},f:{apron:[702,146],corner:[676,164],inside:[648,188]}};
 function startTagLab(w,f,p,seed,c,sheet){
  const div=D.divisionOf(w.id),valid=x=>x&&D.divisionOf(x.id)===div&&!x.injury;
  const wp=D.TALENT.find(x=>x.id===$('workerPartner').value),fp=D.FOES.find(x=>x.id===$('opponentPartner').value);
@@ -1635,32 +1682,14 @@ function tagApproach(side,hope=false){
 }
 // Stage the exchange before swapping the two actor slots. Solve the reach
 // in screen space so the slap lands at either corner and at either stature.
-function tagReachPosition(side,pose){
- const inward=side==='w'?1:-1,apron=point(...TAG_CORNER[side].apron);
- const hand=(actor,p,f)=>rig.presentationFrame(0,0,p,f,0,0,null,presentationStature(actor)).arms[1][2];
- const partner=hand(world[side+'Apron'],'offer',inward),legal=hand(world[side],pose,-inward);
- return unproject(apron[0]+partner.x-legal.x,apron[1]+partner.y-legal.y);
-}
+function tagReachPosition(side,pose){return tagReach(rig,side,pose,presentationStature(world[side]),presentationStature(world[side+'Apron']));}
 function tagHands(side,hot,refused){
- const key=side+'Apron',out=world[side],inn=world[key],k=TAG_CORNER[side];
- if(!inn)return 100;
- const inward=side==='w'?1:-1,reach=hot?'tagLunge':'offer';
- const contact=tagReachPosition(side,reach);
- const keyframe=(t,location,pose,face,z=0)=>({t,x:location[0],y:location[1],z,pose,face});
- const start=[out.x,out.y],offered=[inn.x,inn.y];
- const outKey=(t,loc,pose,z=0)=>keyframe(t,loc,pose,-inward,z);
- const inKey=(t,loc,pose,face=inward)=>keyframe(t,loc,pose,face);
- const duration=refused?1800:hot?1050:900;
- let outgoing,incoming;
- if(refused){
-  const back=[k.apron[0],k.apron[1]-inward*42];
-  outgoing=[outKey(0,start,'guard'),outKey(.5,contact,'offer'),outKey(.76,contact,'offer'),outKey(1,contact,'openhands')];
-  incoming=[inKey(0,offered,'offer'),inKey(.20,k.apron,'guard'),inKey(.5,back,'turn',-inward),inKey(1,back,'turn',-inward)];
- }else{
-  outgoing=[outKey(0,start,hot?'hurt':'guard'),outKey(.24,start,hot?'kneel':'guard'),outKey(.60,contact,reach),outKey(1,contact,reach)];
-  incoming=[inKey(0,offered,'offer'),inKey(.60,k.apron,'offer'),inKey(1,k.apron,'offer')];
- }
+ const out=world[side],inn=world[side+'Apron'];if(!inn)return 100;
+ const now=tagClock();updateActor(out,now);updateActor(inn,now);
+ const contact=tagReachPosition(side,hot?'tagLunge':'offer');
+ const {outgoing,incoming,duration}=tagSlapTracks(side,[out.x,out.y],[inn.x,inn.y],contact,hot,refused);
  playTagTrack(out,outgoing,duration);playTagTrack(inn,incoming,duration);
+ tagSlap={out,inn,refused:!!refused};
  phase(refused?'Tag refused':hot?'Hot tag':'Tag at the corner');return duration;
 }
 // A legal opponent physically blocks the escape lane. The apron partner
@@ -1691,7 +1720,7 @@ function tagCutoffReturn(side){
  phase('Keeping them isolated');return 1100;
 }
 function tagRecover(side){
- const k=TAG_CORNER[side];
+ tagSlap=null;const k=TAG_CORNER[side];
  move(side,...k.inside,'guard',800);move(side+'Apron',...k.apron,'stand',850);return 900;
 }
 // Contact: the two change places. The actors themselves swap slots, so the legal pair are
@@ -1699,14 +1728,16 @@ function tagRecover(side){
 function tagContact(side,double=false,hot=false,rally=false){
  releaseRig(tagClock());const key=side+'Apron',out=world[side],inn=world[key],k=TAG_CORNER[side];
  if(!inn)return 300;
- updateActor(out,tagClock());updateActor(inn,tagClock());
+ const now=tagClock();updateActor(out,now);updateActor(inn,now);
+ // Capture the real end of the slap even when drawing is throttled.
+ out.lastPose=presentationPose(out,now).r;inn.lastPose=presentationPose(inn,now).r;tagSlap=null;rigPrevious=null;
  world[side]=inn;world[key]=out;
  inn.side=side;delete inn.teamSide;inn.apron=false;inn.name=T.people[T.legal[side]]?.worker.name||inn.name;
  out.side=key;out.teamSide=side;out.apron=true;out.name=T.people[T.sides[side].members.find(x=>x!==T.legal[side])]?.worker.short||out.name;
- if(!double)move(key,...k.apron,'stand',1200,[k.corner]);else move(key,...k.corner,'guard',500);
- const inward=side==='w'?1:-1;
- move(side,k.inside[0]+(rally?75*inward:hot?30*inward:0),k.inside[1]-(rally?32*inward:hot?12*inward:0),rally?'run':'stand',rally?580:1050,[k.corner]);
- phase(rally?'Hot tag — comeback':hot?'Hot tag':'A legal tag');return double?1200:rally?1200:1600;
+ const route=tagExchangePaths(side,double,hot,rally);
+ move(key,...route.out,double?'guard':'stand',double?550:1450,route.exit);
+ move(side,...route.in,rally?'run':'stand',rally?1000:1250,route.entry);
+ phase(rally?'Hot tag — comeback':hot?'Hot tag':'A legal tag');return double?1400:1600;
 }
 // Who a team moment hits: the opposing legal wrestler. Beats work from where each actor
 // is heading, not where the last drawn frame left them, so a fast or throttled
@@ -1777,10 +1808,7 @@ function playTagTrack(a,keys,ms){
  Object.assign(a,{tandemTrack:keys,start:tagClock(),duration:ms/Number($('speed').value),x:first.x,y:first.y,fromX:last.x,fromY:last.y,tx:last.x,ty:last.y,pose:'guard',path:null,walk:false,handoff:null,entranceTrack:null,entranceZ:0});
 }
 function tandemFrame(a,now){
- const keys=a.tandemTrack,p=Math.max(0,Math.min(1,(now-a.start)/a.duration));
- let i=0;while(i<keys.length-2&&p>=keys[i+1].t)i++;
- const u=keys[i],v=keys[i+1],t=Math.max(0,Math.min(1,(p-u.t)/(v.t-u.t))),e=t*t*(3-2*t);
- return {u,v,t,e,x:u.x+(v.x-u.x)*e,y:u.y+(v.y-u.y)*e,z:u.z+(v.z-u.z)*e};
+ return sampleTagTrack(a.tandemTrack,(now-a.start)/a.duration);
 }
 function tagApronReturn(side){
  const a=world[side+'Apron'],k=TAG_CORNER[side];if(!a)return 200;
@@ -2217,7 +2245,7 @@ function poly(points,c){ctx.fillStyle=c;ctx.beginPath();points.forEach(([x,y],i)
 function line(x1,y1,x2,y2,c,width=1){ctx.strokeStyle=c;ctx.lineWidth=width;ctx.beginPath();ctx.moveTo(Math.round(x1)+.5,Math.round(y1)+.5);ctx.lineTo(Math.round(x2)+.5,Math.round(y2)+.5);ctx.stroke();}
 function ellipse(x,y,rx,ry,c){ctx.fillStyle=c;ctx.beginPath();ctx.ellipse(Math.round(x),Math.round(y),rx,ry,0,0,Math.PI*2);ctx.fill();}
 function label(s,x,y,c='#e4e9f1',size=9,align='center'){ctx.font='bold '+size+'px monospace';ctx.textAlign=align;ctx.fillStyle=c;ctx.fillText(s,Math.round(x),Math.round(y));}
-function proj(x,y){const dx=x-485,abs=Math.abs(dx),sx=Math.sign(dx)*(Math.min(abs,205)*.63+Math.max(0,abs-205)*.33);return [240+sx*(.85+y*.00055),11+y*.45];}
+function proj(x,y){return ringProject(x,y);}
 function point(x,y,z=0){const p=proj(x,y);return [p[0],p[1]-z];}
 function worldLine(x1,y1,x2,y2,c,width=1,z=0){const a=point(x1,y1,z),b=point(x2,y2,z);line(...a,...b,c,width);}
 function faceRect(x1,y1,x2,y2,c,z=0){poly([point(x1,y1,z),point(x2,y1,z),point(x2,y2,z),point(x1,y2,z)],c);}
@@ -3427,6 +3455,10 @@ function draw(now){
  const graphActive=mode==='live'&&rigAnim;
  const poses=new Map();
  for(const a of arr){if(!a.visible||(graphActive&&!a.teamSide&&!a.spectator))continue;const s=presentationPose(a,clock);poses.set(a,s);rig.paintContactShadow(s,a.look);}
+ if(tagSlap&&tagSlap.out.tandemTrack&&tagSlap.inn.tandemTrack){
+  const {out,inn,refused}=tagSlap,p=(clock-out.start)/out.duration,w=tagSlapWeight(p,refused);
+  if(w>0)rig.presentationHandContact(poses.get(out),poses.get(inn),w);
+ }
  const handheldTransfers=prepareHandheldTransfers(poses,clock);
  if(championship&&['take','give'].includes(championship.stage)){
   const side=championship.stage==='take'?championship.holder:championship.recipient,ref=world.ref,p=Math.max(0,Math.min(1,(clock-ref.start)/Math.max(1,ref.duration)));
