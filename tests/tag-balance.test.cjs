@@ -91,3 +91,10 @@ const answer=G=>{for(const m of G.S.inbox.filter(m=>m.kind==='decision'&&!m.answ
  assert.equal(a.matches,96);
  console.log('TP13C TEAMWORK AUDIT '+JSON.stringify(a));
 }
+
+// TP13D: whole-bout offensive variety, with identical seeds and named plans.
+{
+ const a=require('../tools/tag-layout-audit.cjs').runVariety();
+ assert.equal(a.matches,72);
+ console.log('TP13D VARIETY AUDIT '+JSON.stringify(a));
+}
