@@ -557,6 +557,33 @@ async function run(){
   await assertMatchNight(page,'Promo remains in the shared match-night surface');
   assert.ok(await menu.locator('button[data-segment-tag]').count()>=9,'all available tag formats use the shared singles decision table');
   assert.equal(await page.locator('.tag-promo-matchup .tag-promo-person').count(),4,'all four wrestlers shown');
+  assert.match(await page.locator('#tag-promo-advice').innerText(),/Dennis:/);
+  assert.match(await menu.innerText(),/Trust risk/);
+  const alternate=await page.evaluate(id=>{const c=OfficeGame.S.tagBookings.fixtures.find(x=>x.id===id);return c.aMembers.find(x=>x!==c.plan.speaker);},c.id);
+  for(const format of ['solo','vignette','grilling'])assert.equal(await menu.locator('[data-segment-tag="'+format+':'+alternate+'"]').count(),1);
+  // Use an isolated real career save to exercise the shared vignette category controls.
+  const filterContext=await browser.newContext({viewport:{width:390,height:844},storageState:await page.context().storageState()});
+  try{
+   const filterPage=await filterContext.newPage();await filterPage.goto(BASE_URL);await filterPage.locator('[data-title="load"]').click();
+   await filterPage.locator('[data-segment-tag="vignette:'+alternate+'"]').click();
+   const filters=filterPage.locator('[data-tt-segcat]');
+   for(let step=0;step<4&&!(await filters.count());step++){
+    const choice=filterPage.locator('[data-tt-say]').first();await choice.waitFor();if(await filters.count())break;await choice.click();
+   }
+   assert.ok(await filters.count()>2,'vignette offers actual shared category filters');
+   const all=filterPage.locator('[data-tt-say]'),total=await all.count();
+   const category=await filters.nth(1).getAttribute('data-tt-segcat');await filters.nth(1).click();
+   assert.ok(await all.count()>0&&await all.count()<total,'category filters real choices');
+   await filterPage.locator('[data-tt-segsort="fit"]').click();
+   assert.equal(await filterPage.locator('[data-tt-segsort="fit"]').getAttribute('aria-pressed'),'true');
+   await filterPage.reload({waitUntil:'domcontentloaded'});await filterPage.locator('[data-title="load"]').click();
+   await filterPage.locator('[data-tt-segsort="fit"]').waitFor();
+   assert.equal(await filterPage.locator('[data-tt-segsort="fit"]').getAttribute('aria-pressed'),'true');
+   assert.equal(await filterPage.locator('[data-tt-segcat="'+category+'"]').getAttribute('aria-pressed'),'true');
+   assert.equal(await filterPage.evaluate(id=>OfficeGame.S.tagBookings.fixtures.find(x=>x.id===id).promoState.team.speaker.id,c.id),alternate);
+   console.log('PASS P7B alternate vignette speaker and shared category/fit filters across mobile reload');
+  }finally{await filterContext.close();}
+
   for(const size of [...responsiveSizes,{width:1440,height:900}]){
    const {width}=size;await page.setViewportSize(size);
    const last=menu.locator('button[data-segment-tag]').last();
