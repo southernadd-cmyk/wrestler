@@ -378,3 +378,17 @@ function talk(TP,st,pick=0){let n=0;while(st.stage!=='done'&&n++<12){const ch=TP
  const before=JSON.stringify(G.S.history);assert.equal(B.settle(G.S,c.id).already,true);assert.equal(JSON.stringify(G.S.history),before);
  console.log('PASS P7F named finisher and counter receipts, match verdict and idempotent career promise settlement');
 }
+
+{
+ const {r,G,B,c,TP}=booked(43);
+ const st=TP.begin(G.S,c.id,{format:'ambush'}),promo=talk(TP,st);
+ const victim=c.bMembers.find(id=>id!==promo.team.theirSpeaker),other=promo.team.theirSpeaker;
+ // A named target on the apron must not transfer the damage to the starter.
+ promo.team.theirSpeaker=victim;promo.opponentHurt=12;
+ B.promoDone(G.S,c.id,promo);const T=B.start(G.S,c.id);
+ assert.equal(T.people[victim].stamina,Math.max(0,100-(T.people[victim].worker.fatigue||0)*.7-12));
+ assert.equal(T.people[other].stamina,Math.max(0,100-(T.people[other].worker.fatigue||0)*.7));
+ assert.equal(T.people[victim].ceiling,T.people[victim].stamina);
+ const restored=r.OfficeTagMatch.restore(json(T));assert.equal(restored.people[victim].stamina,T.people[victim].stamina);
+ console.log('PASS P7F named ambush damage and restore');
+}
