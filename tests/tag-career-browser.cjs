@@ -613,6 +613,107 @@ async function run(){
    s.tagBookings.active=null;c.seed=base;G.save();throw Error('No earned pin-save followed by the saved wrestler’s winning pin in 180 genuine engine runs');
   },c.id);
   console.log('TITLE SCENARIO '+JSON.stringify(expected));
+  // P6I: save genuine pending interventions in isolated career copies. The
+  // live career used for the title test below is never advanced or altered.
+  const decisionStorage=await page.context().storageState();
+  for(const [kind,decisionId,choiceId] of [
+   ['cheap','tag_apron_interference','tag_cheap_shot'],
+   ['rescue','tag_partner_rescue','tag_partner_save'],
+   ['counter','tag_counter_interference','tag_alert_referee']
+  ]){
+   const context=await browser.newContext({storageState:decisionStorage,viewport:{width:1440,height:900},reducedMotion:'reduce'});
+   try{
+    const trial=await context.newPage();
+    // Prevent the initial renderer from sending stale progress while preparing the isolated checkpoint.
+    const betaRoute='**/beta-vision-preview.html?**';await trial.route(betaRoute,route=>route.abort());
+    await trial.goto(BASE_URL,{waitUntil:'domcontentloaded'});
+    await trial.locator('[data-title="load"]').click();
+    await trial.locator('.tag-beta-frame').waitFor({state:'visible'});
+    // Discard this presentation before preparing the next actual engine checkpoint.
+    // Only the isolated test save is modified.
+    const expected=await trial.evaluate(({id,kind,decisionId,choiceId})=>{
+     const G=window.OfficeGame,E=window.OfficeTagMatch,B=window.OfficeTagBookings,s=G.S;
+     const c=s.tagBookings.fixtures.find(x=>x.id===id),base=c.seed>>>0;
+     const snapshot=T=>{T.M.rState=T.M.r.getState();return JSON.parse(JSON.stringify(T));};
+     const summarize=T=>({id:T.M.decision?.id||null,t:T.M.t,legal:{...T.legal},auto:{...T.auto},rng:T.M.r.getState()>>>0,log:T.log.length,events:T.events.length,intervention:JSON.parse(JSON.stringify(T.intervention||null))});
+     for(let i=0;i<40;i++){
+      c.seed=(base+Math.imul(i,2654435761))>>>0;s.tagBookings.active=null;
+      if(kind==='cheap')c.plan.leash='free';
+      const T=B.start(s,id);
+      if(kind==='cheap')E.setInterferenceChoice(T,true);
+      if(kind==='rescue')E.setRescueChoice(T,true);
+      if(kind==='counter'){T.rivalDirty=true;E.setCounterChoice(T,true);}
+      let n=0;
+      while(!T.done&&n++<2500){
+       if(T.M.decision?.id===decisionId){
+        const before=summarize(T),options=T.M.decision.options.map(o=>({id:o.id,label:o.label}));
+        const probe=E.restore(snapshot(T));E.replay(probe,['d',choiceId]);const chosen=summarize(probe);
+        E.replay(probe,['n']);const after=summarize(probe);
+        s.tagBookings.resume={cid:id,week:G.abs(),stage:'live',display:'beta'};
+        G.save();return {before,chosen,after,options,cash:s.cash,history:s.history.length};
+       }
+       if(T.M.decision)E.resolve(T,T.M.decision.options[0].id);else E.next(T);
+      }
+     }
+     throw Error('No genuine '+decisionId+' opportunity found in isolated engine runs');
+    },{id:c.id,kind,decisionId,choiceId});
+    await trial.unroute(betaRoute);
+    const state=()=>trial.evaluate(()=>{
+     const s=window.OfficeGame.S,T=s.tagBookings.active.engine;
+     return {match:{id:T.M.decision?.id||null,t:T.M.t,legal:{...T.legal},auto:{...T.auto},rng:T.M.r.getState()>>>0,log:T.log.length,events:T.events.length,intervention:JSON.parse(JSON.stringify(T.intervention||null))},cash:s.cash,history:s.history.length};
+    });
+    const openPending=async()=>{
+     await trial.reload({waitUntil:'domcontentloaded'});
+     await trial.locator('[data-title="load"]').click();
+     const shell=trial.frameLocator('.tag-beta-frame'),ring=shell.frameLocator('#feed').frameLocator('#frame');
+     await shell.locator('#feed').waitFor();
+     const silent=ring.locator('#betaAudioSilent');
+     // A pending match may still need the normal sound consent.
+     await ring.locator('#betaAudioSilent:visible, #decision:not([hidden])').first().waitFor({state:'attached'});
+     if(await silent.isVisible())await silent.click();
+     await shell.locator('#liveOptions button').first().waitFor();
+     return shell;
+    };
+    const shell=await openPending();
+    assert.deepEqual(await state(),{match:expected.before,cash:expected.cash,history:expected.history},kind+' reload retains pending checkpoint without engine advancement');
+    assert.deepEqual(await shell.locator('#liveOptions button b').allTextContents(),expected.options.map(o=>o.label));
+    assert.ok(await shell.locator('#callDock .tag-auto input').isDisabled());
+    if(kind==='rescue'){
+     // Independently exercise the actual BETA-VISION option and journal
+     // from the same saved pending decision; keep the original for fallback.
+     const alternate=await browser.newContext({storageState:await context.storageState(),viewport:{width:1440,height:900},reducedMotion:'reduce'});
+     try{
+      const p=await alternate.newPage();await p.goto(BASE_URL,{waitUntil:'domcontentloaded'});await p.locator('[data-title="load"]').click();
+      const v=p.frameLocator('.tag-beta-frame'),r=v.frameLocator('#feed').frameLocator('#frame');
+      await r.locator('#betaAudioSilent:visible, #decision:not([hidden])').first().waitFor({state:'attached'});
+      if(await r.locator('#betaAudioSilent').isVisible())await r.locator('#betaAudioSilent').click();
+      await v.locator('#liveOptions button').nth(expected.options.findIndex(o=>o.id===choiceId)).click();
+      await p.waitForFunction(id=>window.OfficeGame.S.tagBookings.active.engine.intervention?.choice===id,choiceId);
+      assert.deepEqual(await p.evaluate(()=>{const s=window.OfficeGame.S,T=s.tagBookings.active.engine;return {match:{id:T.M.decision?.id||null,t:T.M.t,legal:{...T.legal},auto:{...T.auto},rng:T.M.r.getState()>>>0,log:T.log.length,events:T.events.length,intervention:JSON.parse(JSON.stringify(T.intervention||null))},cash:s.cash,history:s.history.length};}),{match:expected.chosen,cash:expected.cash,history:expected.history},'BETA-VISION journals exactly the accepted rescue choice');
+     }finally{await alternate.close();}
+    }
+    // Transfer the authenticated pending choice to the original commentary.
+    await trial.frames().find(f=>f.url().includes('beta-vision-preview.html')).evaluate(()=>document.getElementById('betaFallback').click());
+    await trial.locator('#tag-decision [data-tag-choice]').first().waitFor();
+    assert.deepEqual(await trial.locator('#tag-decision [data-tag-choice]').evaluateAll(bs=>bs.map(b=>b.dataset.tagChoice)),expected.options.map(o=>o.id));
+    assert.deepEqual(await state(),{match:expected.before,cash:expected.cash,history:expected.history},kind+' fallback preserves checkpoint');
+    assert.ok(await trial.locator('#tag-auto').isDisabled());
+    assert.ok(await trial.locator('#tag-now').isDisabled());
+    await trial.locator('#tag-decision [data-tag-choice="'+choiceId+'"]').click();
+    assert.deepEqual(await state(),{match:expected.chosen,cash:expected.cash,history:expected.history},kind+' resolves exactly the chosen intervention once');
+    await trial.reload({waitUntil:'domcontentloaded'});
+    await trial.locator('[data-title="load"]').click();
+    await trial.locator('#tag-fallback').waitFor({state:'visible'});
+    assert.deepEqual(await state(),{match:expected.chosen,cash:expected.cash,history:expected.history},kind+' reload after the choice retains deferred consequences');
+    // The exact next engine frame is independently compared with the same
+    // checkpoint through the ordinary commentary stepping path.
+    await trial.locator('#tag-pause').click();
+    await trial.waitForFunction(()=>!window.OfficeGame.S.tagBookings.active.engine.intervention);
+    await trial.locator('#tag-pause').click();
+    assert.deepEqual(await state(),{match:expected.after,cash:expected.cash,history:expected.history},kind+' consequence is applied once at the saved match clock');
+    console.log('PASS P6I '+kind+' pending reload, BETA-VISION fallback and post-choice reload');
+   }finally{await context.close();}
+  }
   // Exercise the actual authenticated fallback transition in a separate save.
   const fallbackContext=await browser.newContext({storageState:await page.context().storageState(),viewport:{width:1440,height:900}});
   try{

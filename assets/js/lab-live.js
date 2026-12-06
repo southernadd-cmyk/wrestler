@@ -2215,7 +2215,7 @@ if(beta)window.addEventListener('message',e=>{
  else if(d.action==='tag-interference'&&T&&!T.done&&typeof d.on==='boolean'){if(TagE.setInterferenceChoice(T,d.on)&&betaCareerPlay)betaJournal.push(['i',d.on?1:0]);}
  else if(d.action==='tag-rescue'&&T&&!T.done&&typeof d.on==='boolean'){if(TagE.setRescueChoice(T,d.on)&&betaCareerPlay)betaJournal.push(['r',d.on?1:0]);}
  else if(d.action==='tag-counter'&&T&&!T.done&&typeof d.on==='boolean'){if(TagE.setCounterChoice(T,d.on)&&betaCareerPlay)betaJournal.push(['x',d.on?1:0]);}
-  else if(d.action==='tag-auto'&&T&&!T.done&&typeof d.on==='boolean'&&T.auto.w!==d.on){T.auto.w=d.on;if(betaCareerPlay)betaJournal.push(['a',d.on?1:0]);}
+  else if(d.action==='tag-auto'&&T&&!T.done&&typeof d.on==='boolean'&&T.auto.w!==d.on&&TagE.tagControls(T).canSetInterventions){T.auto.w=d.on;if(betaCareerPlay)betaJournal.push(['a',d.on?1:0]);}
   else if(d.action==='choose'&&waiting&&betaChoice&&d.token===betaChoice.token){const i=betaChoice.options.findIndex(o=>o.id===d.id);if(i>=0)$('decision').querySelectorAll('button')[i]?.click();}
   requestDraw();betaPublish();
  }catch(err){fail(err);}
@@ -2259,7 +2259,7 @@ function process(){
    else{buffer.unshift(...['take','show','carryOut','store'].map(beat=>({kind:'beltBeat',beat})),frame);return championshipBeat('collect');}
   }
   if(Number.isFinite(frame.crowd))crowdLevel=frame.crowd;if(frame.condition)visualCondition=frame.condition;const entrance=entranceSide(frame.l),officialDelay=lineFrame(frame.l);return entrance?entranceMs(entrance):mode==='entrance'?Math.max(650,officialDelay):frame.l.kind==='bell'?1000:Math.max(officialDelay,550+Math.min(1000,(frame.l.pause||0)*250));}
- case 'decision':choice(M.decision.prompt||M.decision.title||'Ringside decision',M.decision.options,id=>{if(betaCareerPlay)betaJournal.push(['d',id]);if(T)TagE.resolve(T,id);else E.resolve(M,id);},['home','protect','cut','job','stop'],M.decision.body,M.decision.id);return 700;
+ case 'decision':choice(M.decision.prompt||M.decision.title||'Ringside decision',M.decision.options,id=>{if(T){if(!TagE.resolve(T,id))throw Error('The tag decision is no longer available.');}else E.resolve(M,id);if(betaCareerPlay)betaJournal.push(['d',id]);},['home','protect','cut','job','stop'],M.decision.body,M.decision.id);return 700;
  case 'debrief':case 'afterStart':{
   if(championship&&!championship.post){
    championship.post=true;championship.recipient=beltRecipient();
