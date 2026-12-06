@@ -590,6 +590,17 @@ async function run(){
    const ctx=await browser.newContext({viewport:{width:390,height:844},storageState:await page.context().storageState()});
    try{
     const probe=await ctx.newPage();await probe.goto(BASE_URL);await probe.locator('[data-title="load"]').click();
+    await probe.locator('[data-segment-tag]').first().waitFor();
+    if(format==='signing'){
+     // This fixture is not necessarily a title match or blow-off. Keep the
+     // real career untouched; explicitly configure an eligible isolated
+     // signing scenario and reopen the saved promo menu.
+     const eligible=await probe.evaluate(id=>{const G=OfficeGame,c=G.S.tagBookings.fixtures.find(x=>x.id===id);const eligible=!!c.title||c.tag==='Blow-off';if(!eligible){c.tag='Blow-off';G.save();}return eligible;},c.id);
+     if(!eligible){
+      assert.equal(await probe.locator('[data-segment-tag="signing"]').count(),0,'ordinary fixture does not offer a signing');
+      await probe.reload({waitUntil:'domcontentloaded'});await probe.locator('[data-title="load"]').click();
+     }
+    }
     await probe.locator('[data-segment-tag="'+format+'"]').click();
     const choices=probe.locator('[data-tt-say]');
     await choices.first().waitFor();
