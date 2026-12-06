@@ -68,5 +68,5 @@ const answer=G=>{for(const m of G.S.inbox.filter(m=>m.kind==='decision'&&!m.answ
 {
  const a=require('../tools/tag-layout-audit.cjs').run();
  assert.equal(a.matches,216);
- console.log('TP9 PAIRED LAYOUT AUDIT '+JSON.stringify({matches:a.matches,baseline:a.baseline,tp8:a.tp8,adaptive:a.adaptive,comparison:a.comparison,tuning:a.tuning}));
+ console.log('TP9 PAIRED LAYOUT AUDIT '+JSON.stringify({matches:a.matches,baseline:a.baseline,tp10:a.tp10,adaptive:a.adaptive,comparison:a.comparison,tuning:a.tuning}));
 }
