@@ -408,7 +408,7 @@
   const target=E.objectiveTarget(pick.layout,choice.objectiveTarget,c.bMembers);if(target)pick.objectiveTarget=target;
   const objectives=E.cleanObjectives(pick.layout,choice.objectives);if(objectives.some(Boolean))pick.objectives=objectives;
   pick.objectiveVersion=2;
-  if(P.finishOptions.some(x=>x.id===choice.finishRoute))pick.finishRoute=choice.finishRoute;
+  if(E.finishOptions(c.finish,P.members,P.rivals,{finisher:pick.finisher}).some(x=>x.id===choice.finishRoute))pick.finishRoute=choice.finishRoute;
   const calls=E.cleanCalls(P.members,choice.calledSpots,c.bMembers.map(id=>C.worker(s,id)).filter(Boolean));
   if(calls.some(Boolean))pick.calledSpots=calls;
   cleanSequences(P,pick,choice.sequences);
@@ -611,6 +611,7 @@
     resolved.add(o.key);
     if(option.patch)pick={...pick,...option.patch};else if(!o.suggestion)overruled.set(o.key,o);
    }
+   if(pick.finishRoute&&!E.finishOptions(c.finish,P.members,P.rivals,{finisher:pick.finisher}).some(x=>x.id===pick.finishRoute))delete pick.finishRoute;
    cleanSequences(P,pick,pick.sequences);
    transcript.push({key:o.key,kind:o.kind,worker:o.id,speaker:o.speaker,objection:o.reason,...(o.line?{line:o.line,voice:o.voice,stance:o.stance}:{}),response:option.label,reply:option.reply,option:option.id,firm:!!o.firm,suggestion:!!o.suggestion,...(option.deal||o.trade?{trade:true}:{}),...(confirmed?{agreement:{worker:confirmed.worker,partner:confirmed.partner,terms:confirmed.terms}}:{}),...(o.phase!=null?{phase:o.phase}:{})});
   }
