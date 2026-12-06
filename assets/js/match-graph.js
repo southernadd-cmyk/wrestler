@@ -641,7 +641,7 @@ const Graph=(function makeGraph(){
   const before=distance(p.control,p.position,p.down),out=[];
   const grip=PHYSICAL_GRIP_MOVES[guide.move];
   if(grip&&p.control===goal.control&&p.position===goal.position){
-   for(const [id,type] of Object.entries(GRIP_ENTRY))if(type===grip&&isValid(M,id))out.push([id,8]);
+   for(const [id,type] of Object.entries(GRIP_ENTRY))if(type===grip&&isValid(M,id)&&(!guide.soloRendezvous||A[id]?.zone===goal.position&&!A[id]?.down&&!A[id]?.reverse))out.push([id,8]);
   }
   if(guide.soloRecovery)return out;
   for(const id of candidates){
@@ -650,6 +650,13 @@ const Graph=(function makeGraph(){
    const control=n.reverse?other:p.control,receiver=control==='w'?'f':'w';
    const after=distance(control,n.zone,n.down==='d'?receiver:n.down==='a'?control:null);
    if(after<before)out.push([id,after===0?5:2.5]);
+  }
+  if(guide.soloSetup&&out.length){
+   // Prefer direct legal entry to merely reducing distance. A controlled
+   // reset or counter still consumes a real graph beat; a counter can
+   // fail, and opponent offence remains in the original pool.
+   const direct=out.filter(([id])=>{const n=A[id],control=n.reverse?other:p.control;return control===goal.control&&n.zone===goal.position&&!n.down;});
+   if(direct.length)return direct.map(([id,w])=>[id,w*2]);
   }
   return out;
  }
@@ -664,7 +671,7 @@ const Graph=(function makeGraph(){
  function advance(M,frac){
   const g=get(M);if(!g.started){g.started=true;enter(M,'opening',null);}g.age++;
   const a=ARCS[g.arc],schedule=$d.phaseFor(frac,M),order={open:0,shine:1,heat:2,comeback:3,stretch:4};
-  if(readyNegotiatedSequence(M))return {id:schedule.id,name:a.label};
+  if(readyNegotiatedSequence(M)||M.tagSequenceGuide?.soloRendezvous&&readyNegotiatedSequence(M,true))return {id:schedule.id,name:a.label};
   // A genuine top-rope setup must get its ONE legal follow-through choice.
   // Previously the arc clock could immediately change to finish_setup,
   // resetting both physical locations before the prepared wrestler could
@@ -3479,7 +3486,7 @@ const Graph=(function makeGraph(){
    if(offered.length){
     const other=pool.reduce((sum,[id,w])=>sum+(ids.has(id)?0:w),0);
     const own=offered.reduce((sum,[,w])=>sum+w,0);
-    const share=tagExact?(guide.soloFollow?9:guide.continuation?4.5:3.2)*guide.weight/2:(guide.soloFollow?3:1.8)*guide.weight/2;
+    const share=tagExact?(guide.soloRendezvous?11:guide.soloFollow?9:guide.soloSetup?5:guide.continuation?4.5:3.2)*guide.weight/2:(guide.soloRendezvous?5:guide.soloSetup?3:guide.soloFollow?3:1.8)*guide.weight/2;
     if(own>0&&own<other*share)for(const item of offered)item[1]*=other*share/own;
    }
    const d=guide.diagnostics;if(d){d.poolTicks=(d.poolTicks||0)+1;if(tagExact&&offered.length)d.exactPool=(d.exactPool||0)+1;else if(offered.length)d.bridgePool=(d.bridgePool||0)+1;}

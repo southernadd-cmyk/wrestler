@@ -626,7 +626,7 @@ function run(r,T){let n=0;while(!T.done&&n++<2500){r.OfficeTagMatch.next(T);if(T
   const {r,G,B,c}=booked(43),P=B.planFor(G.S,c.id),E=r.OfficeTagMatch;
   const baseEngine=engine(43,source=>{
    assert.ok(source.includes('const P4EA_TUNING=true;'));
-   return source.replace('const P4EA_TUNING=true;','const P4EA_TUNING=false;').replace('const P4EB_DELIVERY=true;','const P4EB_DELIVERY=false;').replace('const P4EB_REACH=true;','const P4EB_REACH=false;').replace('const P4EB2_ADAPT=true;','const P4EB2_ADAPT=false;').replace('const P4EC_HANDOVER=true;','const P4EC_HANDOVER=false;');
+   return source.replace('const P4EA_TUNING=true;','const P4EA_TUNING=false;').replace('const P4EB_DELIVERY=true;','const P4EB_DELIVERY=false;').replace('const P4EB_REACH=true;','const P4EB_REACH=false;').replace('const P4EB2_ADAPT=true;','const P4EB2_ADAPT=false;').replace('const P4EC_HANDOVER=true;','const P4EC_HANDOVER=false;').replace('const P4ED2_SOLO=true;','const P4ED2_SOLO=false;');
   },{features:{tagTeams:true}}).root;
   baseEngine.OfficeGame.fresh();
   const policies=[['baseline',baseEngine],['tuned',r]];
@@ -676,6 +676,8 @@ function run(r,T){let n=0;while(!T.done&&n++<2500){r.OfficeTagMatch.next(T);if(T
   }
   console.log('P4EB paired delivery audit '+JSON.stringify(totals));
   assert.ok(Object.values(totals.tuned).some(v=>v.steps>0),'sequence system must witness at least one real step in the paired audit');
+  assert.ok(totals.tuned['solo transfer'].delivered>=2,'difficult solo delivery must improve from the P4EC baseline of 1/4');
+  assert.ok(totals.tuned['same pair'].delivered>=2&&totals.tuned['tandem transfer'].delivered>=1,'preserve existing difficult same-pair and tandem delivery');
  }
 
  // Additional realistic signed opening plans, with the actual intended
@@ -723,6 +725,7 @@ function run(r,T){let n=0;while(!T.done&&n++<2500){r.OfficeTagMatch.next(T);if(T
   }
   console.log('P4EB realistic opening audit '+JSON.stringify(result));
   assert.ok(Object.values(result).every(v=>v.delivered>0),'each sequence type needs a witnessed complete delivery in a realistic signed opening');
+  assert.ok(result['same pair'].delivered>=4&&result['solo transfer'].delivered>=3&&result['tandem transfer'].delivered>=3,'preserve measured 10/12 realistic delivery floor');
  }
 
  // P4ED broader opponent sweep: use actual circuit bookings rather than
@@ -747,9 +750,10 @@ function run(r,T){let n=0;while(!T.done&&n++<2500){r.OfficeTagMatch.next(T);if(T
      tagPlan:{layout:'balanced',tags:'normal',calledSpots:[q.call,null,null],sequences:[q,null,null]}}));
     assert.ok(T.done&&T.final.sequences?.length===1);
     const f=T.final.sequences[0];
-    results.push({seed,scope,available:true,alternatives,opponents:P.rivals.map(w=>w.id),status:f.status,best:f.best,total:f.total,stars:T.final.stars});
+    results.push({seed,scope,available:true,alternatives,actions:q.actions,from:q.from,to:q.to,opponent:q.opponent,diagnostics:T.sequences[0].diagnostics||null,opponents:P.rivals.map(w=>w.id),status:f.status,best:f.best,total:f.total,stars:T.final.stars});
    }
   }
   console.log('P4ED broader booked opponent audit '+JSON.stringify({casts:[...casts],results}));
   assert.ok(results.length>=6,'multiple actual booked fixtures audited');
+  assert.ok(results.filter(x=>x.scope==='solo'&&x.status==='delivered').length>=2,'wider solo transfer delivery must improve from 1/4');
  }
