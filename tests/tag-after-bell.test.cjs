@@ -285,7 +285,8 @@ const bondOf=(r,a,b)=>r.OfficeBonds.score(a,b);
  const b=booked(43,{finish:'win_clean'}),{G,TA,c}=b;play(b);TA.begin(G.S,c.id);
  assert.ok(TA.choose(G.S,c.id,'celebrate'));
  const v=TA.view(G.S,c.id);
- assert.deepEqual(json(v.cues.map(q=>q.id)),['opening','celebrate','lapReturn']);
+ assert.deepEqual(json(v.cues.filter(q=>q.id!=='contextOpening').map(q=>q.id)),['opening','celebrate','lapReturn']);
+ if(v.intervention)assert.equal(v.cues.filter(q=>q.id==='contextOpening').length,1);
  assert.ok(TA.choose(G.S,c.id,'endAngle'));
  assert.equal(TA.view(G.S,c.id).cues.at(-1).id,'endAngle');
 }
@@ -338,4 +339,43 @@ const bondOf=(r,a,b)=>r.OfficeBonds.score(a,b);
  }
  assert.deepEqual([...seen].sort(),[false,true],'both acceptance and refusal exercised');
  console.log('PASS P8B named handshake acceptance/refusal, actual odds, injury guard and reload');
+}
+
+
+// P8C: isolated evidence fixtures use a genuine settled career match,
+// then vary only the recorded facts before the post-match scene begins.
+{
+ const b=booked(43,{finish:'win_clean'}),{G,TA,c,r}=b,res=play(b);
+ const before=json(G.S),[a,z]=c.aMembers,[f,g]=c.bMembers;
+ const fixture=()=>{G.S=json(before);const rr=G.S.tagCircuit.results.find(q=>q.id===c.id),h=G.S.history.find(q=>q.cid===c.id);rr.events=[];rr.terminalDirty=null;rr.stars=4;for(const id of c.participants){rr.condition[id].injury=0;rr.condition[id].injuryPart=null;}delete h.ringside;delete h.rivalCorner;return {rr,h};};
+ let {rr,h}=fixture();const clean=TA.openingCandidates(G.S,c.id);
+ assert.ok(clean.some(q=>q.id==='respect_offer'));
+ assert.ok(!clean.some(q=>q.id==='rival_protest'));
+ rr.events.push({id:'cheap_shot',graph:true,preControl:'w',participants:{w:z,f:g},seq:1});
+ const candidates=TA.openingCandidates(G.S,c.id);
+ assert.ok(!candidates.some(q=>q.id==='respect_offer'));
+ const grievance=candidates.find(q=>q.id==='rival_protest');assert.equal(grievance.actor,g);assert.equal(grievance.target,z);
+ let st=TA.begin(G.S,c.id);assert.ok(TA.options(G.S,st).some(q=>q.id==='apologise'));
+ const settled=json(rr);assert.ok(TA.choose(G.S,c.id,'apologise'));let v=TA.view(G.S,c.id);
+ assert.equal(v.contextAngle.from,z);assert.equal(v.contextAngle.to,g);assert.ok(['accept_apology','reject_apology'].includes(v.contextAngle.reaction));
+ assert.equal(TA.choose(G.S,c.id,'apologise'),false);
+ G.save();G.load();assert.deepEqual(json(TA.view(G.S,c.id).contextAngle),json(v.contextAngle));
+ assert.ok(TA.choose(G.S,c.id,'endAngle'));assert.deepEqual(json(G.S.tagCircuit.results.find(q=>q.id===c.id)),settled);
+ ({rr,h}=fixture());rr.condition[g].injury=1;
+ assert.ok(TA.openingCandidates(G.S,c.id).some(q=>q.id==='official_space'&&q.target===g));
+ st=TA.begin(G.S,c.id);assert.ok(!TA.options(G.S,st).some(q=>['handshake','beatdown','staredown','acknowledge','apologise'].includes(q.id)));
+ assert.ok(TA.choose(G.S,c.id,'check_injury:'+g));v=TA.view(G.S,c.id);
+ assert.equal(v.contextAngle.to,g);assert.equal(v.stage,'done');assert.equal(v.contextAngle.kind,'care');
+ ({rr,h}=fixture());h.rivalCorner={second:'test-second',secondName:'The Second',job:'runin',fired:true,ok:true,ejected:false};
+ assert.ok(TA.openingCandidates(G.S,c.id).some(q=>q.id==='corner_protest'&&q.actor==='test-second'));
+ h.rivalCorner.ejected=true;assert.ok(!TA.openingCandidates(G.S,c.id).some(q=>q.id==='corner_protest'));
+ st=TA.begin(G.S,c.id);assert.ok(TA.options(G.S,st).some(q=>q.id==='confront_corner'));
+ assert.ok(TA.choose(G.S,c.id,'confront_corner'));assert.equal(TA.view(G.S,c.id).contextAngle.corner,'test-second');
+ // Audit deterministic opening budget across seeds, without starting
+ // additional scenes or awarding any career consequences.
+ ({rr,h}=fixture());rr.condition[z].injury=1;rr.condition[g].injury=1;
+ let count=0,events=new Set();
+ for(let i=0;i<200;i++){const c0=G.S.tagBookings.fixtures.find(q=>q.id===c.id);c0.seed=i;const event=TA.selectOpening(G.S,c.id);if(event){count++;events.add(event.id);assert.deepEqual(json(TA.selectOpening(G.S,c.id)),json(event));}}
+ assert.ok(count>0&&count<100);assert.ok(events.has('own_assistance')&&events.has('official_space'));
+ console.log('PASS P8C named protest, apology, medical care, corner eligibility, deterministic opening and reload');
 }
