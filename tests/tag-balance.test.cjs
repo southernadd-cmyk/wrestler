@@ -77,3 +77,10 @@ const answer=G=>{for(const m of G.S.inbox.filter(m=>m.kind==='decision'&&!m.answ
  assert.equal(a.matches,72);
  console.log('TP13A NAMED SPOT AUDIT '+JSON.stringify(a));
 }
+
+// TP13B: compare quick-fire pace and actual objective delivery, with and without calls.
+{
+ const a=require('../tools/tag-layout-audit.cjs').runSprint();
+ assert.equal(a.matches,60);
+ console.log('TP13B QUICK FIRE AUDIT '+JSON.stringify(a));
+}

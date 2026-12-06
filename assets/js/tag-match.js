@@ -120,7 +120,7 @@
   if(T.M.stage!=='live'||T.M.t>=T.M.len-75||id==='balanced')return null;
   if(id==='comeback')return phase===1?{id,phase,pressure:'f',hold:'w'}:phase===2?{id,phase,escape:'w'}:null;
   if(id==='isolate')return {id,phase,pressure:'w',rotate:'w',hold:'f'};
-  if(id==='sprint')return {id,phase,rotate:'both',pace:true};
+  if(id==='sprint')return {id,phase,rotate:'both',pace:true,...(quickFire(T)?{quickFire:true,tagWaiting:!!(T.requests.w||T.requests.f)}:{})};
   if(id==='tandem')return {id,phase,rotate:'w',tandem:'w'};
   if(id==='struggle')return phase===0?null:{id,phase,escape:'w',save:'w',pressure:phase===1?'f':null};
   return null;
@@ -168,6 +168,8 @@
  const TP10_TUNING=true;
  const TP11_TUNING=true;
  const TP13A_TUNING=true;
+ const TP13B_TUNING=true;
+ function quickFire(T){return TP13B_TUNING&&T.layout==='sprint'&&T.M.o.tagPlan?.layout==='sprint'&&T.M.stage==='live'&&!T.M.decision&&T.M.t<T.M.len-75;}
  // Only signed layouts, no changes to the manual request or contact gates.
  function showcase(T,id){return TP11_TUNING&&T.M.o.tagPlan?.layout===id&&T.layout===id&&(TP13A_TUNING||!currentCall(T))&&T.M.stage==='live'&&!T.M.decision&&T.M.t<T.M.len-75;}
  function objectiveTuning(T,advice){
@@ -180,9 +182,9 @@
  }
  function wantsObjectiveTag(T,side,advice=objectiveAdvice(T)){
   const M=T.M,p=legal(T,side),q=partner(T,side),base=RHYTHM[T.style?.[side]]||RHYTHM.normal,tune=objectiveTuning(T,advice);
-  const rotation=tune?.rotation&&side==='w',show=rotation&&showcase(T,'tandem')&&advice?.phase>0;
+  const rotation=tune?.rotation&&side==='w',show=rotation&&showcase(T,'tandem')&&advice?.phase>0,fast=quickFire(T);
   if(!advice?.tags.includes(side)||!T.auto[side]||T.requests[side]||T.approach||T.done||M.stage!=='live'||M.decision||M.t>=M.len-75||
-     T.comeback?.side===side&&!comebackStatus(T)||q.injury||q.stamina<35||q.stamina<p.stamina-(show?25:rotation?15:8)||M.t-p.enteredAt<Math.max(show?16:30,base.min-(show?55:rotation?40:25)))return false;
+     T.comeback?.side===side&&!comebackStatus(T)||q.injury||q.stamina<35||q.stamina<p.stamina-(fast?20:show?25:rotation?15:8)||M.t-p.enteredAt<Math.max(fast?20:show?16:30,base.min-(fast?45:show?55:rotation?40:25)))return false;
   const planned=side==='w'?currentCall(T):null;
   if(planned?.actor===p.worker.id&&(!TP13A_TUNING||protectCalledPerformer(T,planned)))return false;
   if(advice.id==='tandem'&&advice.phase>0){
@@ -607,7 +609,7 @@
      g.physical?.area!=='ring'||g.physical?.grip||
      ['w','f'].some(s=>g.physical?.locations?.[s]!=='ring'))return false;
   if(T.comeback?.side===other(side)&&!comebackStatus(T))return false;
-  return (req.cutoffs||0)>=2||M.t-req.at>=(side==='w'&&showcase(T,'comeback')&&layoutPhase(T)===2?35:layoutIntent(T)?.escape===side?65:100);
+  return (req.cutoffs||0)>=2||M.t-req.at>=(quickFire(T)?35:side==='w'&&showcase(T,'comeback')&&layoutPhase(T)===2?35:layoutIntent(T)?.escape===side?65:100);
  }
  function breakAway(T,side){
   const M=T.M,req=T.requests[side],p=legal(T,side),q=partner(T,side),opp=legal(T,other(side));
@@ -636,7 +638,7 @@
   for(const side of ['w','f']){
    const p=legal(T,side),q=partner(T,side),base=RHYTHM[T.style?.[side]]||RHYTHM.normal,intent=layoutIntent(T);
    const rotates=intent?.rotate===side||intent?.rotate==='both',holds=intent?.hold===side&&M.story.control===other(side)&&!p.injury&&p.stamina>30;
-   const r={min:Math.max(30,base.min+(rotates?-15:holds?15:0)),tired:base.tired,max:Math.max(50,base.max+(rotates?-25:holds?20:0))};
+   const fast=quickFire(T),r=fast?{min:Math.max(20,base.min-40),tired:Math.max(65,base.tired),max:Math.max(42,base.max-55)}:{min:Math.max(30,base.min+(rotates?-15:holds?15:0)),tired:base.tired,max:Math.max(50,base.max+(rotates?-25:holds?20:0))};
    if(!T.auto[side]||T.requests[side])continue;
    if(T.comeback?.side===side&&!comebackStatus(T))continue;
    // Near the end, work to have the agreed finisher legal, and keep them in.
@@ -656,6 +658,10 @@
       !q.injury&&q.stamina>=35&&q.stamina>=p.stamina+5){requestTag(T,side);continue;}
    if(wantsObjectiveTag(T,side,advice)){requestTag(T,side);continue;}
    if(TP13A_TUNING&&side==='w'&&protectCalledPerformer(T,planned))continue;
+   // Quick-fire teams rotate on a safe opportunity even after the phase
+   // objective has been met. Never bring in an injured or depleted partner.
+   if(fast&&!q.injury&&q.stamina>=35&&q.stamina>=p.stamina-20&&M.t-p.enteredAt>=r.min&&
+      (canApproach(T,side)||M.t-p.enteredAt>=r.max||p.injury)){requestTag(T,side);continue;}
    // Healthy partners can briefly wait for a real controlled exchange.
    if(side==='w'&&showcase(T,'tandem')&&advice?.tandem==='w'&&!p.injury&&!q.injury&&p.stamina>35&&q.stamina>=35&&q.stamina>=p.stamina-25&&
       !isolationView(T).w.active&&M.t-p.enteredAt<r.max+45&&
@@ -665,7 +671,7 @@
    // Keep building the middle isolation while the wrestler can safely
    // continue; emergency fatigue/injury and all manual/named calls win.
    if(advice?.hold===side&&M.story.control===other(side)&&!p.injury&&p.stamina>45&&M.t-p.enteredAt<r.max+20)continue;
-   if(M.t-p.enteredAt>=r.min&&(p.stamina<r.tired||M.t-p.enteredAt>=r.max||p.injury)&&q.stamina>p.stamina-8)requestTag(T,side);
+   if(M.t-p.enteredAt>=r.min&&(p.stamina<r.tired||M.t-p.enteredAt>=r.max||p.injury)&&q.stamina>p.stamina-8&&(!fast||!q.injury&&q.stamina>=35))requestTag(T,side);
   }
  }
  function tagStep(T){
