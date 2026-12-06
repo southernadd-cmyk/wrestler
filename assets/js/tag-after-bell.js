@@ -71,6 +71,93 @@
   fd.heat=clamp(fd.heat+d);return fd.heat;
  }
 
+ // Optional observed openings: one shared deterministic budget, never
+ // change the match result or create a physical attack. Candidate actors
+ // are the named participants in the tape, not today's team roster.
+ const interfered=k=>!!(k?.fired&&k.ok&&['runin','argue','distract','refbump'].includes(k.job));
+ const bounded=n=>Math.max(.12,Math.min(.88,n));
+ function responseChance(x,from,to,kind){
+  const f=x.theirs.find(w=>w.id===to),w=x.w.find(w=>w.id===from);
+  if(!f||!w)return .5;
+  const b=bondOf(from,to),hostility=kind==='apologise'||kind==='answer_protest';
+  return bounded(.52+((f.pro??50)-50)*.004-((f.ego??50)-50)*.002+b*.003-(hostility?.12:0));
+ }
+ function openingCandidates(s,x){
+  const e=x.facts,{from,to}=handshakePair(x),out=[];
+  const add=(id,actor,target,weight,line,extra={})=>out.push({id,actor,target,weight,line,...extra});
+  const ownHurt=x.ours.find(id=>x.injured(id)),rivalHurt=x.c.bMembers.find(id=>x.injured(id));
+  if(ownHurt)add('own_assistance',ownHurt,null,.22,x.short(ownHurt)+' signals to the referee for assistance.');
+  if(rivalHurt)add('official_space',null,rivalHurt,.26,'The referee asks both teams to give the officials room to attend to '+x.short(rivalHurt)+'.');
+  if(x.anyHurt)return out;
+  const foul=e.fouls.findLast(q=>q.side==='w');
+  if(foul)add('rival_protest',foul.on,foul.by,.16+.12*(1-responseChance(x,foul.by,foul.on,'answer_protest')),x.short(foul.on)+' demands an explanation from '+x.short(foul.by)+' for the cheap shot.');
+  const corner=e.rivalCorner;
+  if(interfered(corner)&&!corner.ejected&&corner.second&&corner.secondName&&![...x.ours,...x.c.bMembers].includes(corner.second))
+   add('corner_protest',corner.second,from,.22,corner.secondName+' calls towards the ring, defending their involvement.',{actorName:corner.secondName,role:'corner'});
+  if(e.dirty.w===false&&e.dirty.f===false&&!interfered(e.ringside)&&!interfered(corner)&&e.winner&&x.stars>=3.5&&Object.values(e.condition).every(q=>q.injured===false))
+   add('respect_offer',to,from,.20*responseChance(x,from,to,'acknowledge'),x.short(to)+' gestures for '+x.short(from)+' to join them in acknowledging the crowd.');
+  return out;
+ }
+ function selectOpening(s,x){
+  const cs=openingCandidates(s,x),sum=cs.reduce((n,q)=>n+q.weight,0),total=Math.min(.35,sum);
+  let roll=hash(x.key+'|p8c|opening');if(!sum||roll>=total)return null;
+  roll=roll/total*sum;const chosen=cs.find(q=>(roll-=q.weight)<0)||cs.at(-1);
+  const {weight,...event}=chosen;return {v:1,...event};
+ }
+ // Choices are generated from the very same evidence used to perform them.
+ // No extra physical contact; the named wrestler in a grievance is retained.
+ function contextOptions(s,x,st){
+  const e=x.facts,{from,to}=handshakePair(x),o=st.intervention,out=[];
+  const add=(id,label,hint,a,b,good,bad,kind,extra={})=>{
+   const p=bad?responseChance(x,a,b,id):1;
+   out.push({id,label,hint,from:a,to:b,good,bad,kind,chance:p,...extra,tags:[...(bad?['Positive response: '+Math.round(p*100)+'%']:[]),...((good.bond||bad?.bond)?['Bond may change']:[]),...((good.feud||bad?.feud)?['Team feud heat may change']:[]),...(good.trust?['Promoter trust ▲']:[]), 'No contact']});
+  };
+  if(o?.id==='own_assistance'||o?.id==='official_space'){
+   const injured=o.actor||o.target,own=x.ours.includes(injured);
+   add('give_space','Give the officials room','Let the officials attend to '+x.short(injured)+'.',own?x.mate(injured):from,injured,{id:'officials_attend',trust:1},null,'care');
+  }
+  for(const injured of x.c.bMembers.filter(id=>x.injured(id)))
+   add('check_injury:'+injured,'Check on '+x.short(injured),'Ask the referee to attend to the injured opponent.',from,injured,{id:'appreciate',bond:8,trust:1},{id:'space',bond:2},'care');
+  if(x.anyHurt)return out;
+  if(o?.id==='respect_offer')add('join_respect','Join the opponent in acknowledging the crowd','Answer the gesture without contact.',o.target,o.actor,{id:'shared_respect',bond:8,morale:2},{id:'brief_respect',bond:3},'respect');
+  if(o?.id==='rival_protest')add('answer_protest','Answer '+x.short(o.actor)+'’s protest','Respond to the witnessed grievance.',o.target,o.actor,{id:'hear_explanation',bond:2},{id:'reject_explanation',bond:-3,feud:6},'dispute');
+  if(o?.id==='corner_protest')add('address_corner','Respond to '+o.actorName,'Answer the protest from inside the ring.',from,to,{id:'corner_ignored',bond:1},{id:'corner_backed',bond:-3,feud:6},'dispute',{corner:o.actor,cornerName:o.actorName});
+  if(x.stars>=3&&e.winner&&e.dirty.w===false&&!interfered(e.ringside))
+   add('acknowledge','Applaud the other team','Recognise the match without insisting on a handshake.',from,to,{id:'reciprocate',bond:7,morale:2},{id:'dismiss',bond:-2,feud:3},'respect');
+  const foul=e.fouls.findLast(q=>q.side==='w');
+  if(foul)add('apologise','Apologise for '+x.short(foul.by)+'’s cheap shot','The wrestler who actually committed it offers an apology.',foul.by,foul.on,{id:'accept_apology',bond:8,feud:-5},{id:'reject_apology',bond:-3,feud:5},'respect');
+  const opposing=e.fouls.findLast(q=>q.side==='f');
+  if(['dq','countout','nc'].includes(e.finish)||opposing||interfered(e.rivalCorner))
+   add('protest','Ask the referee to explain the finish','The decision stands, regardless of the response.',opposing?.on||from,opposing?.by||to,{id:'disengage',morale:1},{id:'argue_back',bond:-3,feud:7},'dispute');
+  if(interfered(e.rivalCorner))
+   add('confront_corner','Call out the ringside interference','Raise the witnessed interference without entering the aisle.',from,to,{id:'distance_corner',bond:3,feud:2},{id:'defend_corner',bond:-4,feud:8},'dispute',{corner:e.rivalCorner.second,cornerName:e.rivalCorner.secondName});
+  return out;
+ }
+ function performContext(s,st,x,n){
+  const a=x.short(n.from),b=x.short(n.to),good=!n.bad||hash(x.key+'|p8c|'+n.id)<n.chance,r=good?n.good:n.bad;
+  const lines={
+   give_space:[a+' signals for the officials to take over.', 'The officials attend to '+b+'. Both teams give them room.'],
+   check_injury:[a+' asks the referee to check on '+b+' and steps back.',good?b+' acknowledges the gesture.':b+' signals for space. The officials take over.'],
+   join_respect:[a+' joins '+b+' in acknowledging the crowd.',good?b+' applauds as they turn to the audience.':b+' gives a brief nod and steps away.'],
+   answer_protest:[a+' stops and answers '+b+' from a distance.',good?b+' hears the explanation and backs away.':b+' shakes their head and continues the argument.'],
+   address_corner:[a+' answers '+n.cornerName+' from inside the ring.',good?b+' gestures for their corner to leave it there.':b+' backs their corner and keeps arguing.'],
+   acknowledge:[a+' applauds '+x.c.bName+'.',good?b+' applauds in return.':b+' turns away without applauding.'],
+   apologise:[a+' gestures an apology to '+b+' for the cheap shot.',good?b+' accepts the apology and backs away.':b+' shakes their head. An apology is not enough tonight.'],
+   protest:[a+' asks the referee to explain the decision.',good?b+' leaves the discussion to the referee. The decision stands.':b+' argues their side. The referee refuses to reopen the match.'],
+   confront_corner:[a+' points towards ringside, protesting the interference.',good?b+' refuses to defend the interference.':b+' defends their corner’s actions.']
+  }[n.id.split(':')[0]];
+  st.choice=n.id;st.angle=n.id;st.stage='postAngle';
+  st.contextAngle={id:n.id,from:n.from,to:n.to,reaction:r.id,chance:Math.round(n.chance*100),kind:!good&&r.feud>0?'dispute':n.kind,opening:st.intervention?.id||null,...(n.corner?{corner:n.corner}:{})};
+  cue(st,'contextAction',[n.from,n.to],{action:n.id});st.log.push(lines[0]);
+  cue(st,'contextReaction',[n.to,n.from],{reaction:r.id});st.log.push(lines[1]);st.publicLine=lines.join(' ');
+  const add=(text,tone)=>st.cons.push({text,tone}),src=st.cid+':after:context';
+  if(r.bond){bond(n.from,n.to,r.bond,r.bond>0?'respect':'grudge',st.publicLine,src);add(a+' / '+b+' bond '+(r.bond>0?'+':'')+r.bond+'.',Math.sign(r.bond));}
+  if(r.feud){const fd=s.feuds[x.c.a+':'+x.c.b];if(r.feud>0||fd&&!fd.closed)add('Team feud heat '+teamFeud(s,x,r.feud)+'.',Math.sign(r.feud));}
+  if(r.morale){const w=G.W(n.from);w.morale=clamp(w.morale+r.morale);add(a+' morale +'+r.morale+'.',1);}
+  if(r.trust){x.p.trust=clamp(x.p.trust+r.trust);add(x.p.name+' trust +'+r.trust+'.',1);}
+  record(s,st,x);G.save();return true;
+ }
+
  // The call your team can make, from what actually happened.
  const ACTIONS={
   handshake:{label:'Offer a handshake',hint:'A gesture of respect to the opposing team. They may not accept.'},
@@ -109,13 +196,13 @@
  function record(s,st,x){
   const h=s.history.find(row=>row.cid===st.cid);
   if(!h||!st.choice||st.choice==='none')return;
-  const angleKind=st.turn?'attack':({handshake:st.handshake?.accepted?'respect':'dispute',beatdown:st.worked?'attack':'scuffle',staredown:'dispute',blame:'dispute',confront:'dispute',micRespect:'respect',micGloat:'dispute',micConcede:'respect',micRematch:'challenge',protect:'care',credit:'respect',celebrate:'respect',challenge:'challenge'})[st.choice];
+  const angleKind=st.turn?'attack':st.contextAngle?.kind||({handshake:st.handshake?.accepted?'respect':'dispute',beatdown:st.worked?'attack':'scuffle',staredown:'dispute',blame:'dispute',confront:'dispute',micRespect:'respect',micGloat:'dispute',micConcede:'respect',micRematch:'challenge',protect:'care',credit:'respect',celebrate:'respect',challenge:'challenge'})[st.choice];
   const micKind=st.mic?.kind;
   const kind=st.reply==='handmic'||micKind==='challenge'?'challenge':angleKind||micKind;
   const angleText=st.turn?x.short(st.turn.by)+' turned on '+x.short(st.turn.on)+'. '+x.c.aName+' split up.':st.publicLine||(!st.mic||st.angle?st.log[1]:null);
   const text=[angleText,st.mic?.text,st.mic?.partnerReaction?.report].filter(Boolean).join(' ');
   const story={v:1,cid:st.cid,wid:h.wid,rid:h.rid,pid:x.c.pid,kind,text};
-  h.after={plan:st.choice,story,...(st.angle?{angle:st.angle}:{}),...(st.handshake?{handshake:{...st.handshake}}:{}),...(st.mic?{mic:{...st.mic}}:{}),...(st.talker?{talker:st.talker}:{}),...(st.refusal?{refusal:{...st.refusal},response:st.reply||null}:{}),effects:st.cons.map(c=>c.text)};
+  h.after={plan:st.choice,story,...(st.angle?{angle:st.angle}:{}),...(st.handshake?{handshake:{...st.handshake}}:{}),...(st.intervention?{intervention:{...st.intervention}}:{}),...(st.contextAngle?{contextAngle:{...st.contextAngle}}:{}),...(st.mic?{mic:{...st.mic}}:{}),...(st.talker?{talker:st.talker}:{}),...(st.refusal?{refusal:{...st.refusal},response:st.reply||null}:{}),effects:st.cons.map(c=>c.text)};
   if(st.stage==='done'&&['attack','scuffle','dispute','challenge'].includes(story.kind)&&!s.inbox.some(m=>m.afterStory===st.cid))
    G.msg({from:x.p.name,subject:'After the bell · '+x.c.aName,kind:'info',body:[text],afterStory:st.cid});
  }
@@ -262,6 +349,7 @@
   ids.push('none');
   const opts=ids.map(id=>({id,...ACTIONS[id],...(id==='handshake'?{label:x.short(handshakePair(x).from)+' offers '+x.short(handshakePair(x).to)+' a handshake'}:{}),tags:tags(s,x,id)}));
   opts.splice(opts.length-1,0,...x.ours.map(id=>({id:'talk:'+id,label:'Give '+x.short(id)+' the microphone',hint:'Let this partner address the result or ask for another match.',tags:['Post-match promo']})));
+  opts.splice(opts.length-1,0,...contextOptions(s,x,st).map(({id,label,hint,tags})=>({id,label,hint,tags})));
   if(x.refusal)opts.unshift({id:'confront',label:'Ask '+x.short(x.refusal.to)+' about the refused tag',hint:x.short(x.refusal.from)+' reached out. Their partner turned away.',tags:['Partners face each other']});
   return opts;
  }
@@ -293,6 +381,7 @@
   if(turn&&x.ours.includes(turn)){agreedTurn(s,st,x,turn);record(s,st,x);G.save();return st;}
   // A partnership gone sour can end on its own after a loss.
   if(x.fallen){const t=x.mate(x.fallen);if(soured(x,t)&&hash(x.key+'|betray')<.35){line(x.short(t)+' looks down at '+x.short(x.fallen)+' for a long second.');genuineTurn(s,st,x,t,x.fallen);record(s,st,x);G.save();return st;}}
+  const event=selectOpening(s,x);if(event){st.intervention=event;cue(st,'contextOpening',[event.actor,event.target].filter(id=>[...x.ours,...x.c.bMembers].includes(id)),{opening:event.id});line(event.line);}
   G.save();return st;
  }
  const soured=(x,turner)=>bondOf(turner,x.mate(turner))<=-40&&(G.W(turner).ego||0)>=70||
@@ -309,6 +398,7 @@
   }
   if(st.stage==='refusal')return resolveRefusal(s,st,x,id);
   if(st.stage==='reply')return reply(s,st,x,id);
+  const contextual=contextOptions(s,x,st).find(n=>n.id===id);if(contextual)return performContext(s,st,x,contextual);
   st.choice=id;st.stage='done';
   const line=text=>st.log.push(text),add=(text,tone=0)=>st.cons.push({text,tone}),src=cid+':after';
   const [a,b]=x.ours,wa=G.W(a),wb=G.W(b),both=x.short(a)+' and '+x.short(b);
@@ -459,9 +549,9 @@
  const waiting=(s=G.S)=>(s?.tagBookings?.fixtures||[]).filter(c=>c.status==='complete'&&c.week===G.abs()&&state(s)&&(!state(s)[c.id]||state(s)[c.id].stage!=='done')&&ctx(s,c.id));
  function view(s,cid){
   const st=state(s)?.[cid],x=ctx(s,cid);if(!st||!x)return null;
-  return {stage:st.stage,title:st.stage==='choose'?'The bell has gone':'After the bell',ask:st.stage==='mic'?'What does '+x.short(st.talker)+' say for the team?':st.stage==='postAngle'?'The crowd has seen the angle. Does either partner want the microphone?':st.stage==='refusal'?'Both partners are looking to you. Who gets the next word?':st.stage==='reply'?'Your partner has answered. What do you do?':st.stage==='choose'?'The crowd is watching '+x.c.aName+'. What do they do now?':'',
+  return {stage:st.stage,title:st.stage==='choose'?'The bell has gone':'After the bell',ask:st.stage==='mic'?'What does '+x.short(st.talker)+' say for the team?':st.stage==='postAngle'?'The crowd has seen the angle. Does either partner want the microphone?':st.stage==='refusal'?'Both partners are looking to you. Who gets the next word?':st.stage==='reply'?'Your partner has answered. What do you do?':st.stage==='choose'?(st.intervention?'What does '+x.c.aName+' do in response?':'The crowd is watching '+x.c.aName+'. What do they do now?'):'',
    log:st.log.slice(),cues:(st.cues||[]).map(q=>({...q,actors:q.actors.slice()})),cons:st.cons.slice(),options:options(s,st),turn:st.turn?{...st.turn}:null,split:!!st.split,choice:st.choice,
-   facts:st.facts||x.facts,handshake:st.handshake?{...st.handshake}:null,worked:st.worked,angle:st.angle||null,mic:st.mic?{...st.mic}:null,cast:{talker:st.talker||null,...(st.refusal?{refusal:{...st.refusal}}:{}),ours:x.ours.slice(),theirs:x.c.bMembers.slice(),scorer:x.scorer,fallen:x.fallen}};
+   facts:st.facts||x.facts,intervention:st.intervention?{...st.intervention}:null,contextAngle:st.contextAngle?{...st.contextAngle}:null,handshake:st.handshake?{...st.handshake}:null,worked:st.worked,angle:st.angle||null,mic:st.mic?{...st.mic}:null,cast:{talker:st.talker||null,...(st.refusal?{refusal:{...st.refusal}}:{}),ours:x.ours.slice(),theirs:x.c.bMembers.slice(),scorer:x.scorer,fallen:x.fallen}};
  }
- root.OfficeTagAfter={state,begin,options,choose,view,waiting,ACTIONS,capture,handshakeChance,beatdownChance,walkChance,soured:(s,cid,id)=>{const x=ctx(s,cid);return !!x&&soured(x,id);}};
+ root.OfficeTagAfter={state,begin,options,choose,view,waiting,ACTIONS,capture,openingCandidates:(s,cid)=>{const x=ctx(s,cid);return x?openingCandidates(s,x):[];},selectOpening:(s,cid)=>{const x=ctx(s,cid);return x?selectOpening(s,x):null;},handshakeChance,beatdownChance,walkChance,soured:(s,cid,id)=>{const x=ctx(s,cid);return !!x&&soured(x,id);}};
 })(typeof window!=='undefined'?window:globalThis);
