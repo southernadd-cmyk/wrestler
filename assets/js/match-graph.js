@@ -1612,13 +1612,13 @@ const Graph=(function makeGraph(){
   root.OfficeSheets?.DIRECTOR?.observe(M,g.events[g.events.length-1]);
   $d.structureCommentary(M);
   if(id==='cheap_shot')$d.referee(M,side);
-  if(M.o.promo?.tactic?.kind==='counter'&&n.reverse&&side==='f'&&p.control==='w'&&
+  if((!M.o.teams||M.o.promo?.team?.speaker===M.w.id)&&M.o.promo?.tactic?.kind==='counter'&&n.reverse&&side==='f'&&p.control==='w'&&
      M.t/M.len>=.58&&(M.o.promo.tactic.nodes.includes(id)||(!!n.counterOf&&(!M.o.promo.tactic.families||M.o.promo.tactic.families.includes(n.family))))&&!g.promoCounterPaid){
    g.promoCounterPaid=true;
    $d.say(M,M.w.short+' reads '+M.f.short+' and turns the attack around! That is the counter promised at the microphone'+(M.o.promo.tactic.label?', '+M.o.promo.tactic.label:'')+'.','story');
    root.OfficeSheets?.settleVow?.(M,'counter',id);
   }
-  if(M.o.promo?.tactic?.kind==='finisher'&&id==='finish_tease'&&!g.promoFinisherScouted){
+  if((!M.o.teams||M.o.promo?.team?.speaker===M.w.id)&&M.o.promo?.tactic?.kind==='finisher'&&id==='finish_tease'&&!g.promoFinisherScouted){
    g.promoFinisherScouted=true;
    $d.say(M,M.f.short+' recognises the advertised finishing setup! '+M.w.short+' has revealed the intention in advance.','story');
   }
