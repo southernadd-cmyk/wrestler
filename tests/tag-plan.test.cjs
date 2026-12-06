@@ -556,4 +556,29 @@ function run(r,T){let n=0;while(!T.done&&n++<2500){r.OfficeTagMatch.next(T);if(T
   assert.equal(JSON.stringify(T.M.o.tagPlan.sequences[2]),JSON.stringify(q));
   assert.equal(q.execution,'unverified_live_state');
   console.log('PASS P4B signed sequence contract, stale and invalid fragments removed, conditional plan reaches the engine');
+  // A real match must finish with explicit sequence evidence and deterministic
+  // replay from a checkpoint. A delivered payoff alone is not delivery.
+  assert.equal(T.sequences.length,1);
+  assert.equal(T.sequences[0].status,'pending');
+  let steps=0;
+  while(!T.done&&T.M.t<T.M.len*.70&&steps++<2500){E.next(T);if(T.M.decision)E.resolve(T,T.M.decision.options[0].id);}
+  const resumed=E.restore(json(T));
+  run(r,T);run(r,resumed);
+  assert.ok(T.done&&resumed.done);
+  assert.equal(JSON.stringify(E.receipt(T)),JSON.stringify(E.receipt(resumed)),'sequence checkpoint replays the same tape and receipt');
+  const result=T.final.sequences[0];
+  assert.ok(['delivered','missed'].includes(result.status));
+  assert.equal(result.total,q.steps.length);
+  assert.ok(result.best>=0&&result.best<=result.total);
+  if(result.status==='delivered'){
+   const witnessed=result.delivered.receipts.map(id=>T.events.find(e=>e.seq===id));
+   assert.equal(witnessed.length,q.steps.length);
+   assert.deepEqual(witnessed.map(e=>e.id),q.actions);
+   assert.ok(witnessed.every(e=>e.graph&&e.participants.w===q.actor&&e.participants.f===q.opponent&&e.tagEntry));
+   assert.ok(witnessed.every((e,i)=>!i||e.seq>witnessed[i-1].seq));
+  }else assert.equal(result.delivered,null);
+  assert.equal(JSON.stringify(E.report(T).tag.plan.sequences),JSON.stringify(T.final.sequences));
+  assert.ok(T.events.some(e=>e.graph&&e.tagEntry),'real graph trace is retained');
+  console.log('PASS P4C real graph sequence progress, result evidence and deterministic checkpoint replay');
+
  }
