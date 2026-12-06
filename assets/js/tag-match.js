@@ -162,16 +162,28 @@
  // A tag request is only a request. The regular approach/contact/refusal,
  // cutoff and escape gates remain authoritative. Do not trade a healthy
  // wrestler for a depleted or injured partner merely to tick a box.
+ // TP10 tuning is isolated so the paired audit can compare exactly
+ // against TP8. It is not a player option or a new source of randomness.
+ const TP10_TUNING=true;
+ function objectiveTuning(T,advice){
+  if(!TP10_TUNING||!['isolate','tandem'].includes(T.layout))return null;
+  if(advice===undefined)advice=objectiveAdvice(T);
+  if(!advice)return null;
+  if(advice.id==='isolate')return {pressure:4,cutoff:.12,rotation:true};
+  if(advice.id==='tandem'&&advice.phase>0)return {tandem:.18,rotation:true};
+  return null;
+ }
  function wantsObjectiveTag(T,side,advice=objectiveAdvice(T)){
-  const M=T.M,p=legal(T,side),q=partner(T,side),base=RHYTHM[T.style?.[side]]||RHYTHM.normal;
+  const M=T.M,p=legal(T,side),q=partner(T,side),base=RHYTHM[T.style?.[side]]||RHYTHM.normal,tune=objectiveTuning(T,advice);
+  const rotation=tune?.rotation&&side==='w';
   if(!advice?.tags.includes(side)||!T.auto[side]||T.requests[side]||T.approach||T.done||M.stage!=='live'||M.decision||M.t>=M.len-75||
-     T.comeback?.side===side&&!comebackStatus(T)||q.injury||q.stamina<35||q.stamina<p.stamina-8||M.t-p.enteredAt<Math.max(30,base.min-25))return false;
+     T.comeback?.side===side&&!comebackStatus(T)||q.injury||q.stamina<35||q.stamina<p.stamina-(rotation?15:8)||M.t-p.enteredAt<Math.max(30,base.min-(rotation?40:25)))return false;
   const planned=side==='w'?currentCall(T):null;
   if(planned?.actor===p.worker.id)return false;
   if(advice.id==='tandem'&&advice.phase>0){
    return M.story.control===side&&canApproach(T,side)&&!p.injury&&tandemOptions([p.worker,q.worker]).some(o=>tandemLegal(T,side,o,p,q,legal(T,other(side))));
   }
-  if(advice.id==='isolate')return M.story.control===side&&isolationView(T)[other(side)].active;
+  if(advice.id==='isolate')return M.story.control===side&&isolationView(T)[other(side)].active&&(!rotation||canApproach(T,side));
   if(advice.id==='struggle')return isolationView(T)[side].active||p.stamina<=55||!!p.injury;
   return true;
  }
@@ -343,6 +355,7 @@
  function updateIsolation(T,dt,lines,events){
   const M=T.M;
   if(M.stage!=='live'||M.final||!(dt>0)||M.t>=M.len-35)return;
+  const tune=objectiveTuning(T);
   for(const side of ['w','f']){
    const p=isolation(T,side),attack=other(side),w=legal(T,side),opp=legal(T,attack);
    const ring=M.graph.physical?.area==='ring';
@@ -354,7 +367,7 @@
     // Sustained physical control matters. A landed offensive beat adds weight,
     // but an isolated wrestler must spend real time under pressure first.
     p.pressure=clamp(p.pressure+Math.min(dt,20)*.65+(layoutIntent(T)?.pressure===attack?3:0)+Math.min(2,offence.length)*9+
-     (T.style?.[attack]==='quick'?2:0)+(T.tactics?.[attack]?.pressure||0));
+     (T.style?.[attack]==='quick'?2:0)+(T.tactics?.[attack]?.pressure||0)+(attack==='w'&&offence.length?(tune?.pressure||0):0));
    }else{
     p.pressure=clamp(p.pressure-Math.min(dt,20)*(M.story.control===side?1.25:.6));
     if(!p.active&&p.pressure===0){p.seconds=0;p.beats=0;}
@@ -377,7 +390,8 @@
   const M=T.M,side=a.side,p=isolation(T,side),victim=legal(T,side),attack=other(side),opp=legal(T,attack),req=T.requests[side];
   if(!p.active||p.pressure<35||!req||a.from!==victim.worker.id||M.t>=M.len-75||
      (req.cutoffs||0)>=2||opp.injury||opp.stamina<18)return null;
-  const chance=clamp(.18+p.pressure/180+(opp.worker.psych-victim.worker.psych)/300+chemEdge(T,attack,500)+(T.tactics?.[attack]?.cutoff||0),.18,.70);
+  const extra=attack==='w'?(objectiveTuning(T)?.cutoff||0):0;
+  const chance=clamp(.18+p.pressure/180+(opp.worker.psych-victim.worker.psych)/300+chemEdge(T,attack,500)+(T.tactics?.[attack]?.cutoff||0)+extra,.18,.70+extra);
   if(roll(T,'intercept:'+side+':'+p.attempts)>=chance)return null;
   rest(T,5);M.t+=5;victim.location='ring';victim.stamina=clamp(victim.stamina-2);opp.stamina=clamp(opp.stamina-1);
   M[side+'St']=victim.stamina;M[attack+'St']=opp.stamina;
@@ -657,7 +671,7 @@
    const tandemCall=planned&&!planned.actor?planned:null;
    const combination=!canRally&&hadControl&&!q.injury&&!p.injury?selectTandem(T,side,p,q,opp,tandemCall):null;
    const objectiveTandem=objectiveAdvice(T)?.tandem===side;
-   const teamwork=!!combination&&roll(T,'double:'+side)<.25+(p.worker.style===q.worker.style?.15:0)+chemEdge(T,side,500)+(T.tactics?.[side]?.tandem||0)+(tandemCall ? .35 : 0)+(layoutIntent(T)?.tandem===side?.15:0)+(objectiveTandem?.12:0);
+   const teamwork=!!combination&&roll(T,'double:'+side)<.25+(p.worker.style===q.worker.style?.15:0)+chemEdge(T,side,500)+(T.tactics?.[side]?.tandem||0)+(tandemCall ? .35 : 0)+(layoutIntent(T)?.tandem===side?.15:0)+(objectiveTandem?.12:0)+(objectiveTandem?(objectiveTuning(T)?.tandem||0):0);
    const before={...T.legal};T.legal[side]=q.worker.id;bind(T,side);
    isolation(T,side); // a legal tag releases the isolated wrestler, not their damage
 
@@ -817,7 +831,10 @@
   // survive a tag, expiry, a counter or an injury, or leak to singles.
   const beforeLines=[],beforeEvents=[];
   if(T.comeback){const reason=comebackStatus(T);if(reason)comebackEnd(T,reason,beforeLines,beforeEvents);else M.tagComeback={...T.comeback};}
-  const intent=layoutIntent(T),advice=objectiveAdvice(T);if(intent||advice)M.tagLayoutIntent={...(intent||{}),...(advice?{objectiveAttack:advice.attack,objectiveEscape:advice.escape}: {})};
+  const intent=layoutIntent(T),advice=objectiveAdvice(T),tune=objectiveTuning(T,advice);
+  // Corner control already prefers focused/rest/corner moves. Generic
+  // attack weighting competes with that preference and regressed in TP9.
+  if(intent||advice)M.tagLayoutIntent={...(intent||{}),...(advice?{objectiveAttack:tune?.pressure?[]:advice.attack,objectiveEscape:advice.escape}: {})};
   const first=E.next(M);delete M.tagCalledSpot;delete M.tagComeback;delete M.tagLayoutIntent;
   const lines=[...beforeLines,...(first?[first]:[]),...M.queue.splice(0)];
   const dt=Math.max(0,M.t-at);rest(T,dt);remember(T,'w');remember(T,'f');

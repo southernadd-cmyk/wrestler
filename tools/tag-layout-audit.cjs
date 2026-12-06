@@ -13,12 +13,16 @@ const scenarios=[
  {minutes:14,game:'brawl',fatigue:[15,20,40,5],chemistry:35,finish:'win_clean'},
  {minutes:10,game:'spots',fatigue:[35,5,25,10],chemistry:55,finish:'lose_clean'}
 ];
-function boot(seed,baseline){
- const transform=baseline?src=>{
+function boot(seed,mode){
+ const transform=mode==='adaptive'?null:src=>{
+  const tuning='const TP10_TUNING=true;';
+  assert.equal(src.split(tuning).length,2,'exactly one TP10 tuning flag');
+  src=src.replace(tuning,'const TP10_TUNING=false;');
+  if(mode==='tp8')return src;
   const marker='function objectiveAdvice(T){';
   assert.equal(src.split(marker).length,2,'exactly one adaptive advice entry');
   return src.replace(marker,marker+'return null;');
- }:null;
+ };
  const {root:r}=engine(seed,transform,{features:{tagTeams:true}});
  r.OfficeGame.fresh();return r;
 }
@@ -56,7 +60,7 @@ function bout(r,o,layout){
   assert.ok(e.t/T.M.len>=obj.from&&(obj.phase===2?e.t/T.M.len<=obj.to:e.t/T.M.len<obj.to),label+' objective timing');
  }
  const n=k=>(p.w[k]||0)+(p.f[k]||0);
- return {seed:o.seed,layout,minutes:o.minutes,finish:o.finish,objectives:objectives.map(x=>x.status),
+ return {seed:o.seed,layout,minutes:o.minutes,finish:o.finish,objectives:Array.from(objectives,x=>x.status),
   witnessed:objectives.filter(x=>x.status==='witnessed').length,
   reached:objectives.filter(x=>x.status!=='not-reached').length,
   tags:n('tags'),ourTags:p.w.tags,isolated:p.w.isolations,opponentIsolated:p.f.isolations,
@@ -79,20 +83,22 @@ function summarize(rows){
 }
 function run({count=12}={}){
  assert.ok(Number.isInteger(count)&&count>0&&count<=seeds.length);
- const rows={baseline:[],adaptive:[]};
+ const rows={baseline:[],tp8:[],adaptive:[]};
  for(let i=0;i<count;i++){
-  const seed=seeds[i],r=boot(seed,false),b=boot(seed,true),o=fixture(r,seed,i);
+  const seed=seeds[i],r=boot(seed,'adaptive'),b=boot(seed,'baseline'),previous=boot(seed,'tp8'),o=fixture(r,seed,i);
   for(const layout of layouts){
-   rows.baseline.push(bout(b,o,layout));rows.adaptive.push(bout(r,o,layout));
+   rows.baseline.push(bout(b,o,layout));rows.tp8.push(bout(previous,o,layout));rows.adaptive.push(bout(r,o,layout));
+   if(!['isolate','tandem'].includes(layout))assert.deepEqual(rows.adaptive.at(-1),rows.tp8.at(-1),'TP10 leaves '+layout+' unchanged at seed '+seed);
   }
  }
- const baseline=summarize(rows.baseline),adaptive=summarize(rows.adaptive);
+ const baseline=summarize(rows.baseline),tp8=summarize(rows.tp8),adaptive=summarize(rows.adaptive);
  const comparison=Object.fromEntries(layouts.map(l=>[l,{deliveryDelta:round(adaptive[l].delivery-baseline[l].delivery),
   ...Object.fromEntries(keys.map(k=>[k,round(adaptive[l][k]-baseline[l][k])]))}]));
- return {matches:rows.adaptive.length+rows.baseline.length,baseline,adaptive,comparison,rows};
+ const tuning=Object.fromEntries(layouts.map(l=>[l,{deliveryDelta:round(adaptive[l].delivery-tp8[l].delivery),...Object.fromEntries(keys.map(k=>[k,round(adaptive[l][k]-tp8[l][k])]))}]));
+ return {matches:rows.adaptive.length+rows.baseline.length+rows.tp8.length,baseline,tp8,adaptive,comparison,tuning,rows};
 }
 if(require.main===module){
  const audit=run();
- console.log(JSON.stringify(process.argv.includes('--rows')?audit:{matches:audit.matches,baseline:audit.baseline,adaptive:audit.adaptive,comparison:audit.comparison},null,2));
+ console.log(JSON.stringify(process.argv.includes('--rows')?audit:{matches:audit.matches,baseline:audit.baseline,tp8:audit.tp8,adaptive:audit.adaptive,comparison:audit.comparison,tuning:audit.tuning},null,2));
 }
 module.exports={run};
