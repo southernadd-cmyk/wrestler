@@ -164,7 +164,23 @@
   let proposalContext=null,objectiveLayout=null,objectiveChoices=E.cleanObjectives(form.elements.layout.value,draftState.objectives);
   const objectiveControls=tactical.querySelector('[data-tag-objective-choices]');
   objectiveControls.addEventListener('change',e=>{if(!e.target.matches('[data-tag-objective]'))return;objectiveChoices[Number(e.target.dataset.tagObjective)]=e.target.value||null;});
+  const routeField=byName.get('finishRoute');
+  let availableFinishes=P.finishOptions;
+  function refreshFinishes(){
+   const performer=form.elements.finisher.value,previous=form.elements.finishRoute.value;
+   availableFinishes=E.finishOptions(c.finish,P.members,P.rivals,{finisher:performer||null});
+   const options=new Map(availableFinishes.map(q=>[q.id,q]));
+   for(const label of routeField.querySelectorAll('label.tt-choice')){
+    const input=label.querySelector('input');if(!input.value)continue;
+    const route=options.get(input.value);
+    label.hidden=!route;input.disabled=!route;
+    if(route){label.querySelector('b').textContent=route.label;label.querySelector('span').textContent=route.condition+' Legal pairs: '+route.pairs.map(pair=>name(pair.w)+' / '+name(pair.f)).join('; ')+'.';}
+   }
+   if(previous&&!options.has(previous))form.elements.finishRoute.value='';
+   routeField.querySelector('[data-tag-finish-availability]').textContent=availableFinishes.length+' available methods for '+(performer?name(performer):'either partner')+'.'+(previous&&!options.has(previous)?' Previous method cleared: it does not fit this performer.':'');
+  }
   function summary(){
+   refreshFinishes();
    const layoutId=E.cleanLayout(form.elements.layout.value),layout=E.LAYOUTS[layoutId],targetField=byName.get('objectiveTarget');
    targetField.hidden=layoutId!=='isolate';targetField.disabled=targetField.hidden;
    if(objectiveLayout!==layoutId){
@@ -246,7 +262,7 @@
    const timing='<svg class="tag-timing-shape" viewBox="0 0 240 48" role="img" aria-label="Planned timing windows">'+chosen.map(({phase,option},i)=>'<rect x="'+(5+230*phase.from)+'" y="'+(3+i*15)+'" width="'+(230*(phase.to-phase.from))+'" height="10" fill="var(--gold)" opacity="'+(option?1:.35)+'"/>').join('')+'</svg>';
    const details='<dl class="tag-plan-summary">'+entries+'</dl>';
    const finish=finishField?.querySelector('input:checked')?.closest('label')?.querySelector('b')?.textContent||'No preference';
-   const finishMove=P.finishOptions.find(x=>x.id===form.elements.finishRoute.value)?.label||'Leave open';
+   const finishMove=availableFinishes.find(x=>x.id===form.elements.finishRoute.value)?.label||'Leave open';
    sheet.querySelector('.sheet-mobile summary').textContent=named+' of 3 named · '+stages[step].name;
    sheet.querySelector('.sheet-body').innerHTML='<small>Booked by '+esc(D.PROMOS.find(p=>p.id===c.pid)?.name||'Promoter')+' (locked)</small><h3>'+esc(result)+'</h3><p>'+esc(D.SLOTS[c.slot]?.name||c.slot)+' · '+esc(c.minutes)+' minutes · '+period(c.week)+'</p><b>Match objectives and called spots · '+named+' of 3 named</b>'+timing+running(false)+'<p class="desk-finish"><b>Fall:</b> '+esc(finish)+'</p><p><b>Agreed finish:</b> '+esc(finishMove)+'</p>'+details;
    review.innerHTML='<h4>Agreed instructions (draft)</h4>'+running(true)+'<p><b>Fall:</b> '+esc(finish)+'</p><p><b>Agreed finish:</b> '+esc(finishMove)+'</p>'+details+'<div class="row"><button type="button" class="btn" data-tag-revise-objectives>Revise objectives</button><button type="button" class="btn" data-tag-revise>Revise finish &amp; spots</button></div>';
@@ -403,7 +419,7 @@
    '<fieldset><legend>Tag rhythm</legend>'+Object.entries(RHYTHM_TEXT).map(([k,[l,h]])=>radio('tags',k,l,h,d.tags===k)).join('')+'</fieldset>'+
    '<fieldset><legend>'+(P.winning?'Who scores the winning fall':'Who takes the fall')+'</legend>'+radio('finisher','','No preference','Whoever is legal at the end.',!d.finisher)+
     c.aMembers.map(m=>radio('finisher',m,G.W(m)?.name||m,'',d.finisher===m)).join('')+'</fieldset>'+
-   '<fieldset class="tag-finish-method"><legend>Agreed finishing move / method</legend>'+radio('finishRoute','','Leave open','Let the wrestlers choose a suitable ending.',!P.finishOptions.some(x=>x.id===d.finishRoute))+P.finishOptions.map(x=>radio('finishRoute',x.id,x.label,'Must fit the booked result and be physically available at the bell.',d.finishRoute===x.id)).join('')+'</fieldset>'+
+   '<fieldset class="tag-finish-method"><legend>Agreed finishing move / method</legend>'+radio('finishRoute','','Leave open','Let the wrestlers choose a suitable ending.',!P.finishOptions.some(x=>x.id===d.finishRoute))+P.finishOptions.map(x=>radio('finishRoute',x.id,x.label,x.condition,d.finishRoute===x.id)).join('')+'<p class="dim" data-tag-finish-availability role="status"></p></fieldset>'+
    spotFields+
    '<fieldset><legend>Who talks</legend>'+c.aMembers.map(m=>radio('speaker',m,G.W(m)?.name||m,'Microphone '+(G.W(m)?.mic??'–'),(d.speaker||root.OfficeTagPromo?.speakers(c).ours)===m)).join('')+'</fieldset>'+
    (root.OfficeTagAfter?'<fieldset><legend>After the bell</legend>'+radio('turn','','Stay a team','No turn is booked.',!d.turn)+
@@ -754,7 +770,7 @@
  function finishAgreementReport(a){
   if(!a)return '';
   const label=id=>root.OfficeRoom?.ROUTE_NAME?.[id]||id||'No finish';
-  return '<p class="tt-read"><b>Agreed finish:</b> '+esc(label(a.planned))+' — '+(a.delivered?'Delivered':'Not delivered · Actual: '+esc(label(a.actual)))+'</p>';
+  return '<p class="tt-read"><b>Agreed finish:</b> '+esc(label(a.planned))+' — '+(a.delivered?'Delivered':a.routeDelivered&&a.workerDelivered===false?'Method delivered · different legal wrestler':'Not delivered · Actual: '+esc(label(a.actual)))+'</p>';
  }
  function planNote(){
   const f=session?.T?.final;if(!f)return '';
