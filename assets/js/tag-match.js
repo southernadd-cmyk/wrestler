@@ -165,6 +165,9 @@
  // TP10 tuning is isolated so the paired audit can compare exactly
  // against TP8. It is not a player option or a new source of randomness.
  const TP10_TUNING=true;
+ const TP11_TUNING=true;
+ // Only signed layouts, no changes to the manual request or contact gates.
+ function showcase(T,id){return TP11_TUNING&&T.M.o.tagPlan?.layout===id&&T.layout===id&&!currentCall(T)&&T.M.stage==='live'&&!T.M.decision&&T.M.t<T.M.len-75;}
  function objectiveTuning(T,advice){
   if(!TP10_TUNING||!['isolate','tandem'].includes(T.layout))return null;
   if(advice===undefined)advice=objectiveAdvice(T);
@@ -175,9 +178,9 @@
  }
  function wantsObjectiveTag(T,side,advice=objectiveAdvice(T)){
   const M=T.M,p=legal(T,side),q=partner(T,side),base=RHYTHM[T.style?.[side]]||RHYTHM.normal,tune=objectiveTuning(T,advice);
-  const rotation=tune?.rotation&&side==='w';
+  const rotation=tune?.rotation&&side==='w',show=rotation&&showcase(T,'tandem')&&advice?.phase>0;
   if(!advice?.tags.includes(side)||!T.auto[side]||T.requests[side]||T.approach||T.done||M.stage!=='live'||M.decision||M.t>=M.len-75||
-     T.comeback?.side===side&&!comebackStatus(T)||q.injury||q.stamina<35||q.stamina<p.stamina-(rotation?15:8)||M.t-p.enteredAt<Math.max(30,base.min-(rotation?40:25)))return false;
+     T.comeback?.side===side&&!comebackStatus(T)||q.injury||q.stamina<35||q.stamina<p.stamina-(show?25:rotation?15:8)||M.t-p.enteredAt<Math.max(show?16:30,base.min-(show?55:rotation?40:25)))return false;
   const planned=side==='w'?currentCall(T):null;
   if(planned?.actor===p.worker.id)return false;
   if(advice.id==='tandem'&&advice.phase>0){
@@ -593,7 +596,7 @@
      g.physical?.area!=='ring'||g.physical?.grip||
      ['w','f'].some(s=>g.physical?.locations?.[s]!=='ring'))return false;
   if(T.comeback?.side===other(side)&&!comebackStatus(T))return false;
-  return (req.cutoffs||0)>=2||M.t-req.at>=(layoutIntent(T)?.escape===side?65:100);
+  return (req.cutoffs||0)>=2||M.t-req.at>=(side==='w'&&showcase(T,'comeback')&&layoutPhase(T)===2?35:layoutIntent(T)?.escape===side?65:100);
  }
  function breakAway(T,side){
   const M=T.M,req=T.requests[side],p=legal(T,side),q=partner(T,side),opp=legal(T,other(side));
@@ -635,7 +638,18 @@
    // never override manual tags, a refused tag or the closing finisher.
    const planned=side==='w'&&!closing?currentCall(T):null;
    if(planned&&(planned.actor===q.worker.id||!planned.actor&&M.story.control===side&&p.stamina>=15&&!p.injury)&&!q.injury&&q.stamina>=25&&M.t-p.enteredAt>=r.min){requestTag(T,side);continue;}
+   // Do not prolong an isolated stint merely to meet the layout.
+   // A fresh partner can offer an escape as soon as the closing objective
+   // becomes due, regardless of the normal minimum stint length.
+   if(side==='w'&&showcase(T,'comeback')&&advice?.phase===2&&isolationView(T).w.active&&
+      !q.injury&&q.stamina>=35&&q.stamina>=p.stamina+5){requestTag(T,side);continue;}
    if(wantsObjectiveTag(T,side,advice)){requestTag(T,side);continue;}
+   // Healthy partners can briefly wait for a real controlled exchange.
+   if(side==='w'&&showcase(T,'tandem')&&advice?.tandem==='w'&&!p.injury&&!q.injury&&p.stamina>35&&q.stamina>=35&&q.stamina>=p.stamina-25&&
+      !isolationView(T).w.active&&M.t-p.enteredAt<r.max+45&&
+      tandemOptions([p.worker,q.worker]).some(o=>tandemLegal(T,side,o,p,q,legal(T,'f'))))continue;
+   // Avoid a gratuitous healthy rotation during a fresh partner's rally.
+   if(side==='f'&&showcase(T,'comeback')&&T.comeback?.side==='w'&&!comebackStatus(T)&&M.t-T.comeback.started<30&&!p.injury&&p.stamina>50&&M.t-p.enteredAt<r.max+25)continue;
    // Keep building the middle isolation while the wrestler can safely
    // continue; emergency fatigue/injury and all manual/named calls win.
    if(advice?.hold===side&&M.story.control===other(side)&&!p.injury&&p.stamina>45&&M.t-p.enteredAt<r.max+20)continue;
@@ -671,7 +685,8 @@
    const tandemCall=planned&&!planned.actor?planned:null;
    const combination=!canRally&&hadControl&&!q.injury&&!p.injury?selectTandem(T,side,p,q,opp,tandemCall):null;
    const objectiveTandem=objectiveAdvice(T)?.tandem===side;
-   const teamwork=!!combination&&roll(T,'double:'+side)<.25+(p.worker.style===q.worker.style?.15:0)+chemEdge(T,side,500)+(T.tactics?.[side]?.tandem||0)+(tandemCall ? .35 : 0)+(layoutIntent(T)?.tandem===side?.15:0)+(objectiveTandem?.12:0)+(objectiveTandem?(objectiveTuning(T)?.tandem||0):0);
+   const chance=.25+(p.worker.style===q.worker.style?.15:0)+chemEdge(T,side,500)+(T.tactics?.[side]?.tandem||0)+(tandemCall ? .35 : 0)+(layoutIntent(T)?.tandem===side?.15:0)+(objectiveTandem?.12:0)+(objectiveTandem?(objectiveTuning(T)?.tandem||0):0);
+   const teamwork=!!combination&&roll(T,'double:'+side)<(objectiveTandem&&side==='w'&&showcase(T,'tandem')?Math.min(.94,chance+.18):chance);
    const before={...T.legal};T.legal[side]=q.worker.id;bind(T,side);
    isolation(T,side); // a legal tag releases the isolated wrestler, not their damage
 
@@ -699,7 +714,7 @@
    if(hot){
     cheer(T,Math.min(8,3+Math.floor(pressure.seconds/35)+Math.min(2,pressure.cutoffs)));
     if(canRally){
-     T.comeback={side,worker:q.worker.id,against:opp.worker.id,started:M.t,until:Math.min(M.t+45,M.len-35),hits:0};
+     T.comeback={side,worker:q.worker.id,against:opp.worker.id,started:M.t,until:Math.min(M.t+(side==='w'&&showcase(T,'comeback')?70:45),M.len-35),hits:0};
      rallyEvents.push(receipt(T,'tag_comeback_start',{...T.comeback,from:p.worker.id,cutoffs:pressure.cutoffs,seconds:pressure.seconds}));
      rallyLines.push(isolationLine(T,q.worker.short+' bursts in with the initiative after '+p.worker.short+' was kept in there for so long.','crowd'));
     }else rallyLines.push(isolationLine(T,q.worker.short+' is legal, but there is no fresh burst of energy to build on.'));
@@ -830,11 +845,11 @@
   // Only live graph selection sees the temporary preference. It cannot
   // survive a tag, expiry, a counter or an injury, or leak to singles.
   const beforeLines=[],beforeEvents=[];
-  if(T.comeback){const reason=comebackStatus(T);if(reason)comebackEnd(T,reason,beforeLines,beforeEvents);else M.tagComeback={...T.comeback};}
+  if(T.comeback){const reason=comebackStatus(T);if(reason)comebackEnd(T,reason,beforeLines,beforeEvents);else M.tagComeback={...T.comeback,...(T.comeback.side==='w'&&showcase(T,'comeback')?{showcase:true}:{})};}
   const intent=layoutIntent(T),advice=objectiveAdvice(T),tune=objectiveTuning(T,advice);
   // Corner control already prefers focused/rest/corner moves. Generic
   // attack weighting competes with that preference and regressed in TP9.
-  if(intent||advice)M.tagLayoutIntent={...(intent||{}),...(advice?{objectiveAttack:tune?.pressure?[]:advice.attack,objectiveEscape:advice.escape}: {})};
+  if(intent||advice)M.tagLayoutIntent={...(intent||{}),...(advice?{objectiveAttack:tune?.pressure?[]:advice.attack,objectiveEscape:advice.escape,...(showcase(T,'tandem')&&advice.tandem==='w'?{prepareTandem:true}:{}),...(showcase(T,'comeback')?{...(advice.escape==='w'?{prepareEscape:true}:{}),...(advice.phase===0&&T.legal.w===T.sides.w.members[0]?{comebackInitiative:'w'}:advice.phase===1?{comebackInitiative:'f'}:{})}: {})}: {})};
   const first=E.next(M);delete M.tagCalledSpot;delete M.tagComeback;delete M.tagLayoutIntent;
   const lines=[...beforeLines,...(first?[first]:[]),...M.queue.splice(0)];
   const dt=Math.max(0,M.t-at);rest(T,dt);remember(T,'w');remember(T,'f');

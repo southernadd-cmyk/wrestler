@@ -15,10 +15,13 @@ const scenarios=[
 ];
 function boot(seed,mode){
  const transform=mode==='adaptive'?null:src=>{
+  const showcase='const TP11_TUNING=true;';
+  assert.equal(src.split(showcase).length,2,'exactly one TP11 tuning flag');
+  src=src.replace(showcase,'const TP11_TUNING=false;');
+  if(mode==='tp10')return src;
   const tuning='const TP10_TUNING=true;';
   assert.equal(src.split(tuning).length,2,'exactly one TP10 tuning flag');
   src=src.replace(tuning,'const TP10_TUNING=false;');
-  if(mode==='tp8')return src;
   const marker='function objectiveAdvice(T){';
   assert.equal(src.split(marker).length,2,'exactly one adaptive advice entry');
   return src.replace(marker,marker+'return null;');
@@ -66,10 +69,12 @@ function bout(r,o,layout){
   tags:n('tags'),ourTags:p.w.tags,isolated:p.w.isolations,opponentIsolated:p.f.isolations,
   ourCutoffs:p.w.cutoffsMade,ourRotations:p.w.rotations,ourHotTags:p.w.hotTags,
   ourComebacks:p.w.payoffs,ourTandems:p.w.tandems,ourSaves:p.w.saves,
+  ourRallyStarts:T.events.filter(e=>e.id==='tag_comeback_start'&&e.side==='w').length,
+  ourRallyHits:T.events.filter(e=>e.id==='tag_comeback_hit'&&e.side==='w').length,
   allWorked:p.w.bothWorked&&p.f.bothWorked?1:0,stars:f.stars,botches:f.botches,
   booked:f.outcome==='booked'?1:0,outcome:f.outcome};
 }
-const keys=['witnessed','reached','tags','ourTags','isolated','opponentIsolated','ourCutoffs','ourRotations','ourHotTags','ourComebacks','ourTandems','ourSaves','allWorked','stars','botches','booked'];
+const keys=['witnessed','reached','tags','ourTags','isolated','opponentIsolated','ourCutoffs','ourRotations','ourHotTags','ourComebacks','ourRallyStarts','ourRallyHits','ourTandems','ourSaves','allWorked','stars','botches','booked'];
 const round=x=>Math.round(x*1000)/1000;
 function summarize(rows){
  const result={};
@@ -83,22 +88,22 @@ function summarize(rows){
 }
 function run({count=12}={}){
  assert.ok(Number.isInteger(count)&&count>0&&count<=seeds.length);
- const rows={baseline:[],tp8:[],adaptive:[]};
+ const rows={baseline:[],tp10:[],adaptive:[]};
  for(let i=0;i<count;i++){
-  const seed=seeds[i],r=boot(seed,'adaptive'),b=boot(seed,'baseline'),previous=boot(seed,'tp8'),o=fixture(r,seed,i);
+  const seed=seeds[i],r=boot(seed,'adaptive'),b=boot(seed,'baseline'),previous=boot(seed,'tp10'),o=fixture(r,seed,i);
   for(const layout of layouts){
-   rows.baseline.push(bout(b,o,layout));rows.tp8.push(bout(previous,o,layout));rows.adaptive.push(bout(r,o,layout));
-   if(!['isolate','tandem'].includes(layout))assert.deepEqual(rows.adaptive.at(-1),rows.tp8.at(-1),'TP10 leaves '+layout+' unchanged at seed '+seed);
+   rows.baseline.push(bout(b,o,layout));rows.tp10.push(bout(previous,o,layout));rows.adaptive.push(bout(r,o,layout));
+   if(!['comeback','tandem'].includes(layout))assert.deepEqual(rows.adaptive.at(-1),rows.tp10.at(-1),'TP11 leaves '+layout+' unchanged at seed '+seed);
   }
  }
- const baseline=summarize(rows.baseline),tp8=summarize(rows.tp8),adaptive=summarize(rows.adaptive);
+ const baseline=summarize(rows.baseline),tp10=summarize(rows.tp10),adaptive=summarize(rows.adaptive);
  const comparison=Object.fromEntries(layouts.map(l=>[l,{deliveryDelta:round(adaptive[l].delivery-baseline[l].delivery),
   ...Object.fromEntries(keys.map(k=>[k,round(adaptive[l][k]-baseline[l][k])]))}]));
- const tuning=Object.fromEntries(layouts.map(l=>[l,{deliveryDelta:round(adaptive[l].delivery-tp8[l].delivery),...Object.fromEntries(keys.map(k=>[k,round(adaptive[l][k]-tp8[l][k])]))}]));
- return {matches:rows.adaptive.length+rows.baseline.length+rows.tp8.length,baseline,tp8,adaptive,comparison,tuning,rows};
+ const tuning=Object.fromEntries(layouts.map(l=>[l,{deliveryDelta:round(adaptive[l].delivery-tp10[l].delivery),...Object.fromEntries(keys.map(k=>[k,round(adaptive[l][k]-tp10[l][k])]))}]));
+ return {matches:rows.adaptive.length+rows.baseline.length+rows.tp10.length,baseline,tp10,adaptive,comparison,tuning,rows};
 }
 if(require.main===module){
  const audit=run();
- console.log(JSON.stringify(process.argv.includes('--rows')?audit:{matches:audit.matches,baseline:audit.baseline,tp8:audit.tp8,adaptive:audit.adaptive,comparison:audit.comparison,tuning:audit.tuning},null,2));
+ console.log(JSON.stringify(process.argv.includes('--rows')?audit:{matches:audit.matches,baseline:audit.baseline,tp10:audit.tp10,adaptive:audit.adaptive,comparison:audit.comparison,tuning:audit.tuning},null,2));
 }
 module.exports={run};

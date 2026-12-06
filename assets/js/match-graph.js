@@ -1549,6 +1549,7 @@ const Graph=(function makeGraph(){
   root.OfficeSheets?.observe(M,id,side,'action');
   if(n.name&&!n.counterOf&&!n.blockOf&&fighter(attacker).signature?.includes(id)){
    g.signatures??={w:0,f:0};
+   g.signatures[side]=Number.isFinite(g.signatures[side])?g.signatures[side]:0;
    if(!g.signatures[side]++)$d.say(M,$d.fill(M,'Colour: That is the {name} — nobody on this circuit does it quite like {A}.',{A:attacker.short,name:n.name}),'story');
   }
   if(M.t-(g.lastColourAt??-1000)>=100&&M.r()<.33){
@@ -2750,11 +2751,23 @@ const Graph=(function makeGraph(){
        (q.down==='d'||q.focus>0||q.crowd>0)&&
        ['strike','running','power','suplex','ground','neck','aerial','springboard','lucha','corner','rope','chain','submission'].includes(q.family))n*=1.35;
     if(ti.objectiveEscape&&p.control!==ti.objectiveEscape&&q.reverse)n*=1.25;
+    // Prefer legal standing exchanges when preparing a combination.
+    if(ti.prepareTandem&&p.control==='w'&&!q.reverse&&!q.counterOf&&!q.blockOf){
+     if(['strike','chain','running'].includes(q.family)&&q.down!=='d'&&q.requires==='standing')n*=2.2;
+     if(['submission','ground','aerial','dive','springboard'].includes(q.family))n*=.65;
+    }
+    if(ti.prepareEscape&&p.control==='f'&&q.reverse)n*=1.6;
+    // When the intended wrestler already controls an exchange, favour
+    // sustainable actual offence rather than posing or long resets.
+    if(ti.comebackInitiative===p.control&&!q.reverse&&!q.counterOf&&!q.blockOf&&
+       ['strike','running','power','suplex','ground','neck','chain','corner','lucha'].includes(q.family)&&
+       (q.down==='d'||q.focus>0||q.crowd>0))n*=1.6;
    }
    if(M.tagComeback?.side===p.control&&M.t<M.tagComeback.until){
     const q=A[id];
     if(!q.reverse&&!q.blockOf&&!q.counterOf&&(['strike','running','power','suplex','ground','neck','chain','lucha','corner'].includes(q.family)||['clothesline','body_shot','stiff_forearm','snap_suplex','mat_takedown','dramatic_rally'].includes(id))&&(q.down==='d'||q.focus>0||q.crowd>0))n*=2.1;
     else if(['catch_breath','crowd_pose','taunt','circle'].includes(id))n*=.55;
+    if(M.tagComeback.showcase&&!q.reverse&&!q.blockOf&&!q.counterOf&&['strike','running','power','suplex','ground','neck','lucha','corner','chain'].includes(q.family)&&(q.down==='d'||q.focus>0||q.crowd>0))n*=2;
    }
    if(tagCall?.reverse&&p.control==='f'&&id===M.tagCalledSpot)n*=3;
    if(A[id].reverse){
@@ -3411,7 +3424,12 @@ const Graph=(function makeGraph(){
    const base=Math.max(.3,Math.min(.7,.5+advantage/250));
    const actor=structureActor(M);
    // A signed objective may favour initial initiative, not guarantee it.
-   const chance=actor==='w'?Math.min(.85,base+.22):actor==='f'?Math.max(.15,base-.22):base;
+   // A classic hot-tag story favours the starter's opening initiative
+   // and the opposition's middle initiative only at genuine neutral resets.
+   // The usual selection, counter, injury and physical gates still apply.
+   const tagActor=M.tagLayoutIntent?.comebackInitiative;
+   const chance=actor==='w'?Math.min(.85,base+.22):actor==='f'?Math.max(.15,base-.22):
+    tagActor==='w'?Math.min(.82,base+.18):tagActor==='f'?Math.max(.18,base-.18):base;
    p.control=M.r()<chance?'w':'f';p.changes++;
   }
   const candidates=validPool(M),id=pick(M,candidates);
