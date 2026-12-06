@@ -490,7 +490,7 @@ for(const kind of ['leveragePin','leverageHold','footBreak'])for(const face of [
 {
  const review=context.window.OfficeTagReview,tandem=context.window.OfficeTagTandem;
  assert.equal(review.options.length,17);
- const allowed=new Set(['tagApproach','tagHands','tagContact','tagRecover','tagCutoff','tagCutoffReturn','tagEscapeOpening','tagRunIn','tagHit','tagApronReturn','tagCheap','tagTandemSetup','tagTandem']);
+ const allowed=new Set(['tagApproach','tagHands','tagContact','tagRecover','tagCutoff','tagCutoffReturn','tagEscapeOpening','tagRunIn','tagHit','tagApronReturn','tagCheap','tagWarning','tagTandemSetup','tagTandem']);
  for(const [id] of review.options)for(const side of ['w','f']){
   const frames=review.frames(id,side);
   assert.ok(frames.length&&frames.every(f=>allowed.has(f.kind)&&f.side===side));
@@ -564,4 +564,32 @@ for(const kind of ['leveragePin','leverageHold','footBreak'])for(const face of [
   }
  }
  assert.ok(max<.15);console.log('TP14B CUTOFF AUDIT '+JSON.stringify({samples,maxResidual:max}));
+}
+
+// TP14C: both interruptions share exact reach geometry with the live scene.
+{
+ const C=context.window.OfficeTagContact,I=context.window.OfficeTagInterruption;
+ const pose=(keys,p,size)=>{const {u,v,t,x,y,z}=C.sample(keys,p),[px,py]=C.project(x,y);return rig.bridgePose(rig.presentationFrame(px,py,u.pose,u.face,0,z,null,size).r,rig.presentationFrame(px,py,v.pose,v.face,0,z,null,size).r,t);};
+ const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y),lengths=s=>s.arms[1].slice(1).map((p,i)=>dist(p,s.arms[1][i]));
+ let samples=0,max=0;
+ for(const side of ['w','f'])for(const a of [.8,1,1.2])for(const b of [.8,1,1.2])for(const kind of ['save','cheap']){
+  const q=I.stage(rig,side,kind,[485,290],a,b),tracks=I.tracks(q);
+  for(const t of [.45,.48,.52,.56]){
+   const x=pose(tracks.attacker,t,a),y=pose(tracks.target,t,b),before=lengths(x);
+   const residual=rig.presentationArmTarget(x,y.shoulder,I.weight(t));
+   assert.ok(residual<.15,'reachable interruption '+JSON.stringify({side,a,b,kind,t,residual}));max=Math.max(max,dist(x.arms[1][2],y.shoulder));samples++;
+   lengths(x).forEach((n,j)=>assert.ok(Math.abs(n-before[j])<1e-6,'unchanged limb lengths'));
+  }
+  assert.ok((q.end[0]-q.to[0])*q.i>0,'victim moves away after interruption');
+  if(kind==='cheap')assert.deepEqual(Array.from(q.from),Array.from(C.corners[side].apron),'partner stays on apron');
+  else assert.equal(tracks.target[0].pose,'tag:pin','cover held until contact');
+ }
+ assert.equal(I.weight(0),0);assert.equal(I.weight(1),0);assert.ok(max<.15);
+ const R=context.window.OfficeTagReview;
+ for(const side of ['w','f']){
+  assert.ok(R.frames('save',side).some(f=>f.kind==='tagWarning'));
+  assert.ok(R.frames('cheap-seen',side).some(f=>f.kind==='tagWarning'));
+  assert.ok(!R.frames('cheap-unseen',side).some(f=>f.kind==='tagWarning'));
+ }
+ console.log('TP14C INTERRUPTION AUDIT '+JSON.stringify({samples,maxResidual:max}));
 }

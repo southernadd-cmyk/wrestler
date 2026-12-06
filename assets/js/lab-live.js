@@ -89,8 +89,8 @@ const tagReviewOptions=[['tag','Ordinary legal tag'],['hot','Hot tag and comebac
 function tagReviewFrames(id,side){
  if(!['w','f'].includes(side)||!tagReviewOptions.some(x=>x[0]===id))throw Error('Unknown tag review scenario');
  const f=(kind,extra={})=>({kind,side,...extra}),approach=hope=>f('tagApproach',{hope}),contact=(hot=false,double=false)=>f('tagContact',{hot,double,rally:hot,review:true});
- if(id==='save')return [f('tagRunIn'),f('tagHit'),f('tagApronReturn')];
- if(id.startsWith('cheap-'))return [f('tagCheap',{seen:id==='cheap-seen'}),f('tagHit',{reach:true})];
+ if(id==='save')return [f('tagRunIn'),f('tagHit'),f('tagWarning'),f('tagApronReturn')];
+ if(id.startsWith('cheap-'))return [f('tagCheap',{seen:id==='cheap-seen'}),f('tagHit',{reach:true}),...(id==='cheap-seen'?[f('tagWarning')]:[])];
  if(id==='refused')return [approach(false),f('tagHands',{refused:true}),f('tagRecover')];
  if(id==='cutoff')return [approach(true),f('tagCutoff'),f('tagCutoffReturn')];
  if(id==='escape')return [f('tagEscapeOpening'),approach(true),f('tagHands',{hot:true}),contact(true)];
@@ -184,6 +184,30 @@ function tagContestTracks(rig,side,kind,vStart,bStart,reach,vSize,bSize){
 }
 function tagBarrierWeight(p){return Math.max(0,Math.min(1,(p-.34)/.16,(.78-p)/.10));}
 window.OfficeTagContest={tracks:tagContestTracks,weight:tagBarrierWeight};
+// Two distinct interruptions: a save interrupts a grounded cover, while
+// a cheap shot comes from the apron. Only the real receipt selects them.
+function tagInterruptionStage(rig,side,kind,anchor,attackerSize,targetSize){
+ const i=side==='w'?1:-1,k=TAG_CORNER[side],save=kind==='save';
+ const attackerPose=save?'tagSaveReach':'tagCheapReach',targetPose=save?'tag:pin':'guard';
+ const p=save?[Math.max(370,Math.min(600,anchor[0])),Math.max(235,Math.min(335,anchor[1]))]:k.apron;
+ const source=rig.presentationFrame(0,0,attackerPose,i,0,0,null,attackerSize);
+ const target=rig.presentationFrame(0,0,targetPose,-i,0,0,null,targetSize);
+ const arm=source.arms[1],len=Math.hypot(arm[1].x-arm[0].x,arm[1].y-arm[0].y)+Math.hypot(arm[2].x-arm[1].x,arm[2].y-arm[1].y);
+ // Solve root positions from a reachable shoulder target, never scale limbs.
+ let from,to;
+ if(save){to=p;const [x,y]=ringProject(...to);from=ringUnproject(x+target.shoulder.x-arm[0].x-i*len*.76,y+target.shoulder.y-arm[0].y);}
+ else{from=p;const [x,y]=ringProject(...from);to=ringUnproject(x+arm[0].x+i*len*.76-target.shoulder.x,y+arm[0].y-target.shoulder.y);}
+ const end=[to[0]+i*(save?64:40),to[1]-i*16];
+ return {from,to,end,attackerPose,targetPose,save,i};
+}
+function tagInterruptionTracks(stage){
+ const {from,to,end,attackerPose,targetPose,save,i}=stage;
+ const a=(t,p,pose)=>tagKey(t,p,pose,i),b=(t,p,pose)=>tagKey(t,p,pose,-i);
+ return {attacker:[a(0,from,'guard'),a(.35,from,attackerPose),a(.58,from,attackerPose),a(1,from,'guard')],
+  target:[b(0,to,targetPose),b(.58,to,targetPose),b(.78,end,save?'tag:sideDown':'sell'),b(1,end,save?'tag:sideDown':'hurt')],duration:save?1100:850};
+}
+function tagInterruptionWeight(p){return Math.max(0,Math.min(1,(p-.35)/.10,(.68-p)/.10));}
+window.OfficeTagInterruption={stage:tagInterruptionStage,tracks:tagInterruptionTracks,weight:tagInterruptionWeight};
 window.OfficeRingLabLive=function bootLive(rig,fail){
 const $=id=>document.getElementById(id),{wrestlerLook,managerLook,presentationStature,ringAge,applyPortraitCloth,cameraEnvelope,pinCameraStrength,namedFinishCue,broadcastBounds,broadcastFocus,broadcastPrediction,broadcastCamera,crowdFlashPoint,drawCrowdFlash,softenEnvironment,venueProfile,venueSeats,spectatorRandom,seating,crowdMood,crowdPose,crowdMix,crowdCue,venueArchitecture,shadeVenue,paintSpectator,environmentShape,environmentPaint}=window.OfficeRingLabShared;
 const motionQuery=window.matchMedia?.('(prefers-reduced-motion: reduce)'),reducedMotion=()=>!!motionQuery?.matches;
@@ -205,7 +229,7 @@ const col={w:'#f1ce76',f:'#d1e9f4',ref:'#e3e5e9'};
 const ring={l:280,r:690,t:151,b:413};
 const curtain={x:484,y:21};
 let officialPin=null,refSignal=null,refTrack=null,visualCondition={w:null,f:null},crowdPulse=null,crowdLevel=0,cornerActors={},cornerAction=null;
-let tagSlap=null,tagBarrier=null;
+let tagSlap=null,tagBarrier=null,tagInterruption=null,tagPendingInterruption=null;
 let rigAnim=null,rigStart=0,rigPrevious=null,rigLead='w',rigDuration=1,rigHeld=null,rigPausedAt=null;let M=null,c=null,after=null,afterSeen=0,seq=0,buffer=[],timer=0,paused=false,active=false,waiting=false,mode='idle',entered=0,seenEvent=null,totalEvents=0,gen=0,banks=[],speech=null,impact=null,refPose='stand',lastMove='',lastEvent=null,afterChoice=null;
 let world={w:makeActor('w'),f:makeActor('f'),ref:makeActor('ref')};
 let afterCues=new Map(),afterShown=0,afterVisual='';
@@ -369,7 +393,7 @@ if(beta){
 if(typeof window.addEventListener==='function')window.addEventListener('pagehide',()=>sfx.run(false));
 function makeActor(side){return {side,x:curtain.x,y:curtain.y,tx:curtain.x,ty:curtain.y,angle:0,pose:'stand',visible:side==='ref',walk:false,fromX:curtain.x,fromY:curtain.y,start:0,duration:1,face:1,travel:0,path:null,lastPose:null,handoff:null};}
 let arenaLighting='normal',ringVisual={},bellSignal=null,stipVisual={score:null,scene:null,debris:[]},litEntrant=null;
-function resetWorld(){tagSlap=null;tagBarrier=null;litEntrant=null;arenaLighting='normal';ringVisual={};stipVisual={score:null,scene:null,debris:[]};bellSignal=null;broadcastView=null;broadcastAt=null;broadcastFuture.anim=null;broadcastFuture.future=null;cameraPulses=[];nearFlash=null;lastNearFlash=-Infinity;seenNearFlash=new WeakSet();nearFlashIndex=0;world={w:makeActor('w'),f:makeActor('f'),ref:makeActor('ref')};Object.assign(world.ref,{x:475,y:214,tx:475,ty:214,fromX:475,fromY:214});speech=null;impact=null;refPose='stand';officialPin=null;refSignal=null;refTrack=null;visualCondition={w:null,f:null};crowdPulse=null;crowdLevel=0;cornerActors={};cornerAction=null;}
+function resetWorld(){tagSlap=null;tagBarrier=null;tagInterruption=null;tagPendingInterruption=null;litEntrant=null;arenaLighting='normal';ringVisual={};stipVisual={score:null,scene:null,debris:[]};bellSignal=null;broadcastView=null;broadcastAt=null;broadcastFuture.anim=null;broadcastFuture.future=null;cameraPulses=[];nearFlash=null;lastNearFlash=-Infinity;seenNearFlash=new WeakSet();nearFlashIndex=0;world={w:makeActor('w'),f:makeActor('f'),ref:makeActor('ref')};Object.assign(world.ref,{x:475,y:214,tx:475,ty:214,fromX:475,fromY:214});speech=null;impact=null;refPose='stand';officialPin=null;refSignal=null;refTrack=null;visualCondition={w:null,f:null};crowdPulse=null;crowdLevel=0;cornerActors={};cornerAction=null;}
 resetWorld();
 function move(side,x,y,pose='stand',duration=450,waypoints=[]){
  const a=world[side],now=paused?(rigPausedAt??performance.now()):performance.now();
@@ -1486,8 +1510,8 @@ function enqueueTag(){
  for(const l of f.lines){
   // The partner breaks up the count as the call is made, and the cheap shot lands
   // as it is called, so the picture never runs ahead of the commentary.
-  if(save&&l.textureId==='tag-partner-save'){buffer.push({kind:'tagRunIn',side:save.side},{kind:'tagHit',side:save.side});returns.add(save.side);}
-  if(cheap&&l.kind==='bad'&&/cheap shot/.test(l.text))buffer.push({kind:'tagCheap',side:cheap.side,seen:!!cheap.refereeSaw},{kind:'tagHit',side:cheap.side,reach:true});
+  if(save&&l.textureId==='tag-partner-save'){buffer.push({kind:'tagRunIn',side:save.side},{kind:'tagHit',side:save.side},{kind:'tagWarning',side:save.side});returns.add(save.side);}
+  if(cheap&&l.kind==='bad'&&/cheap shot/.test(l.text))buffer.push({kind:'tagCheap',side:cheap.side,seen:!!cheap.refereeSaw},{kind:'tagHit',side:cheap.side,reach:true},...(cheap.refereeSaw?[{kind:'tagWarning',side:cheap.side}]:[]));
   buffer.push({kind:'line',l,condition,crowd:M.crowd});
  }
  for(const side of returns)buffer.push({kind:'tagApronReturn',side});
@@ -1775,28 +1799,54 @@ const tagAt=a=>({x:a.tx,y:a.ty});
 const tagBeside=(side,foe,gap)=>{const p=tagAt(foe),left=TAG_CORNER[side].corner[0]<p.x;return [p.x+(left?-gap:gap),p.y+6];};
 // The partner (and, for a double-team, the legal wrestler too) runs to the opponent.
 function tagRunIn(side,both=false){
- releaseRig(tagClock());const foe=tagFoe(side),k=TAG_CORNER[side],a=world[side+'Apron'];if(!a)return 200;
- // A save breaks up a cover: the partner is still down, the opponent kneels over them.
- if(!both){const own=tagAt(world[side]),f=tagAt(foe);move(side,own.x,own.y,'down',200);move(otherSide(side),own.x+(f.x<=own.x?-18:18),own.y,'kneel',200);}
- move(a.side,...tagBeside(side,foe,46),'run',800,[k.corner]);
- if(both)move(side,...tagBeside(side,foe,-46),'run',700);
- phase(both?'Double-team':'Partner save');return 850;
+ const now=tagClock();releaseRig(now);const foe=tagFoe(side),k=TAG_CORNER[side],a=world[side+'Apron'];if(!a)return 200;
+ if(both){move(a.side,...tagBeside(side,foe,46),'run',800,[k.corner]);move(side,...tagBeside(side,foe,-46),'run',700);phase('Double-team');return 850;}
+ // Keep the legal defender down, and the covering wrestler over them
+ // until the incoming partner has actually broken the cover.
+ const q=tagInterruptionStage(rig,side,'save',[world[side].x,world[side].y],presentationStature(a),presentationStature(foe));
+ tagPendingInterruption={side,q,seen:true};tagInterruption=null;rigPrevious=null;
+ officialPin=null;refSignal=null;
+ move(side,q.to[0]+q.i*13,q.to[1]+5,'down',400);
+ move(otherSide(side),...q.to,'tag:pin',400);
+ move(a.side,...q.from,'run',1000,[[k.apron[0],k.apron[1]-q.i*56],[k.inside[0],k.apron[1]-q.i*56]]);
+ move('ref',q.to[0]-q.i*10,q.to[1]+45,'kneel',500);
+ phase('Partner rushes to break the cover');return 1100;
 }
-// The blow lands: the opponent sells it, or goes down for a double-team.
 function tagHit(side,{both=false,drop=false,reach=false}={}){
  const foe=tagFoe(side),a=world[side+'Apron'];if(!a)return 200;
+ const pending=tagPendingInterruption;
+ if(pending?.side===side&&!both){
+  const {q,seen}=pending;tagPendingInterruption=null;
+  const tracks=tagInterruptionTracks(q);
+  playTagTrack(a,tracks.attacker,tracks.duration);playTagTrack(foe,tracks.target,tracks.duration);
+  tagInterruption={attacker:a,target:foe};
+  if(q.save){move('ref',world.ref.tx,world.ref.ty,'separate',450);phase('Cover broken by partner');}
+  else phase(seen?'Apron interference witnessed':'Unseen apron interference');
+  return tracks.duration;
+ }
  const hold=(key,pose,ms)=>{const p=tagAt(world[key]);move(key,p.x,p.y,pose,ms);};
  hold(a.side,'strike',420);if(both)hold(side,'strike',420);
  hold(otherSide(side),drop?'down':'sell',reach?380:460);
  return drop?900:reach?620:560;
 }
-// A cheap shot: the opponent is near the ropes at the partner's corner when it lands.
-// Unseen, the referee is busy with the cheater's own legal partner across the ring.
 function tagCheap(side,seen=false){
- releaseRig(tagClock());const k=TAG_CORNER[side],a=world[side+'Apron'];if(!a)return 200;
- move(otherSide(side),...k.corner,'guard',500);move(a.side,...k.apron,'stand',300);
- if(!seen){const own=tagAt(world[side]);move(side,Math.max(ring.l+60,Math.min(ring.r-60,own.x)),Math.max(ring.t+60,Math.min(ring.b-60,own.y)),'stand',400);move('ref',own.x+(own.x<485?40:-40),own.y+8,'point',450);}
- phase('Behind the referee');return 520;
+ const now=tagClock();releaseRig(now);const k=TAG_CORNER[side],a=world[side+'Apron'],foe=tagFoe(side);if(!a)return 200;
+ const q=tagInterruptionStage(rig,side,'cheap',k.apron,presentationStature(a),presentationStature(foe));
+ tagPendingInterruption={side,q,seen};tagInterruption=null;rigPrevious=null;officialPin=null;refSignal=null;
+ move(otherSide(side),...q.to,'guard',650);move(a.side,...q.from,'stand',400);
+ if(!seen){const own=[485+q.i*105,290-q.i*45];move(side,...own,'guard',600);move('ref',own[0]+q.i*40,own[1]+12,'point',600);}
+ else move('ref',k.inside[0]+q.i*90,k.inside[1]-q.i*55,'guard',650);
+ phase(seen?'Referee watching the corner':'Referee distracted');return 750;
+}
+function tagWarning(side){
+ const k=TAG_CORNER[side],i=side==='w'?1:-1,a=world[side+'Apron'];
+ if(!a)return 200;
+ const now=tagClock();updateActor(a,now);tagInterruption=null;
+ a.lastPose=presentationPose(a,now).r;
+ move(a.side,a.x,a.y,'openhands',600);
+ const rx=Math.max(315,Math.min(655,a.x+i*66)),ry=Math.max(180,Math.min(385,a.y-i*30));
+ move('ref',rx,ry,'point',650);
+ phase('Referee warns the partner');return 1050;
 }
 // The referee sends the partner back to the apron.
 // Position all three performers before the authored impact track. Keeping
@@ -1838,7 +1888,8 @@ function tandemFrame(a,now){
 }
 function tagApronReturn(side){
  const a=world[side+'Apron'],k=TAG_CORNER[side];if(!a)return 200;
- move(a.side,...k.apron,'stand',1000,[k.corner]);return 1000;
+ const now=tagClock(),i=side==='w'?1:-1;updateActor(a,now);a.lastPose=presentationPose(a,now).r;tagInterruption=null;
+ move(a.side,...k.apron,'stand',1250,[[k.inside[0]+i*40,k.apron[1]+i*15],[k.apron[0],k.apron[1]+i*15]]);return 1350;
 }
 function clearDecision(){betaChoice=null;waiting=false;$('decision').hidden=true;$('decision').replaceChildren();}
 function choice(title,options,choose,preferred,body='',id=null){
@@ -2071,6 +2122,7 @@ function process(){
  case 'tagTandem':return tagTandem(frame.side,frame.move);
  case 'tagHit':return tagHit(frame.side,frame);
  case 'tagCheap':return tagCheap(frame.side,frame.seen);
+ case 'tagWarning':return tagWarning(frame.side);
  case 'tagApronReturn':return tagApronReturn(frame.side);
  case 'tagAfterLine':return tagAfterLine(frame.index);
  case 'tagAfterCue':return tagAfterCue(frame.cue);
@@ -3486,6 +3538,7 @@ function draw(now){
   if(w>0)rig.presentationHandContact(poses.get(out),poses.get(inn),w);
  }
  if(tagBarrier&&tagBarrier.victim.tandemTrack&&tagBarrier.blocker.tandemTrack){const {victim,blocker}=tagBarrier,p=(clock-blocker.start)/blocker.duration,w=tagBarrierWeight(p),a=poses.get(blocker),b=poses.get(victim);if(w>0&&a&&b)rig.presentationArmTarget(a,b.shoulder,w);}
+ if(tagInterruption&&tagInterruption.attacker.tandemTrack&&tagInterruption.target.tandemTrack){const {attacker,target}=tagInterruption,p=(clock-attacker.start)/attacker.duration,w=tagInterruptionWeight(p),a=poses.get(attacker),b=poses.get(target);if(w>0&&a&&b)rig.presentationArmTarget(a,b.shoulder,w);}
  const handheldTransfers=prepareHandheldTransfers(poses,clock);
  if(championship&&['take','give'].includes(championship.stage)){
   const side=championship.stage==='take'?championship.holder:championship.recipient,ref=world.ref,p=Math.max(0,Math.min(1,(clock-ref.start)/Math.max(1,ref.duration)));

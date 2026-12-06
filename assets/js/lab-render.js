@@ -5411,6 +5411,8 @@ function presentationFrame(x,y,pose,face,step=0,z=0,gait=null,stature){
   case 'chairBound':r.angles[0]=-12;arm(1,-22,35);arm(3,22,-35);r.angles[5]=-65;r.angles[6]=80;r.angles[7]=65;r.angles[8]=-80;break;
   case 'skipBounce':{const t=Math.sin(gesture*Math.PI*22);arm(1,-55,20);arm(3,55,-20);r.angles[5]=-12;r.angles[7]=12;r.angles[6]=16+Math.abs(t)*25;r.angles[8]=-16-Math.abs(t)*25;r.z+=Math.abs(t)*7;break;}
   case 'scoreBridge':r.rot=90*face;r.angles[0]=-35;arm(1,-150,-20);arm(3,150,20);r.angles[5]=-70;r.angles[6]=115;r.angles[7]=-70;r.angles[8]=115;break;
+  case 'tagSaveReach':r.angles[0]=42;arm(3,52,-15);arm(1,-25,-25);r.angles[5]=-30;r.angles[6]=35;r.angles[7]=24;r.angles[8]=-20;break;
+  case 'tagCheapReach':r.angles[0]=22;arm(3,94,-8);arm(1,-20,-20);r.angles[5]=-20;r.angles[6]=25;r.angles[7]=12;r.angles[8]=-12;break;
   case 'tagBarrier':r.angles[0]=12;arm(3,93,-22);arm(1,-32,-20);r.angles[5]=-22;r.angles[6]=18;r.angles[7]=28;r.angles[8]=-16;break;
   case 'tagChecked':r.angles[0]=-15;arm(3,70,35);arm(1,-74,-35);r.angles[5]=-25;r.angles[6]=25;r.angles[7]=18;r.angles[8]=-12;break;
   case 'tagDismiss':r.angles[0]=-8;arm(3,145,-35);arm(1,-14,-10);break;
