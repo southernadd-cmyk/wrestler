@@ -698,6 +698,15 @@
   if(s.T.done)return complete();
   stepSoon(s,Math.max(150,(f?.lines?.length||1)*650/s.speed));
  }
+function renderTagEvidence(anchor,rows,id){
+ let panel=document.getElementById(id);
+ if(!rows?.length){if(panel)panel.hidden=true;return;}
+ if(!panel){panel=document.createElement('details');panel.id=id;panel.className='ringside-plan';const summary=document.createElement('summary');summary.className='section-h';summary.textContent='Objective and sequence progress';const body=document.createElement('div');panel.append(summary,body);anchor.insertAdjacentElement('afterend',panel);}
+ panel.hidden=false;const key=JSON.stringify(rows);if(panel.dataset.key===key)return;panel.dataset.key=key;
+ const body=panel.lastElementChild;
+ body.replaceChildren(...rows.map(q=>{const row=document.createElement('p');const title=document.createElement('b');title.textContent=q.label+' — '+q.status;const detail=document.createElement('small');detail.textContent=' · '+q.detail;row.append(title,detail);return row;}));
+}
+
  function controls(){
   const s=session;if(!s||!s.commentary||!$('tag-roster'))return;const T=s.T;
   const M=root.OfficeMatch,crowd=Math.round(T.M.crowd);
@@ -717,8 +726,9 @@
   }
   const progress=E.layoutProgress(T),layout=$('tag-live-layout');
   if(layout){
+   renderTagEvidence(layout,progress.evidenceRows,'tag-live-evidence');
    const key=JSON.stringify(progress);if(layout.dataset.key!==key){layout.dataset.key=key;
-    layout.innerHTML='<header><b>Match layout</b><span>'+esc(progress.label)+'</span></header><div class="plan-strip"><div class="ps-track">'+[0,1].filter(l=>progress.beats.some(b=>b.lane===l)).map(l=>'<div class="ps-lane">'+progress.beats.filter(b=>b.lane===l).map(b=>'<div class="ps-beat s-'+b.state+' own-'+b.owner+'" style="left:'+b.start+'%;width:'+b.width+'%" title="'+esc(b.title+' · '+b.state)+'" aria-label="'+esc(b.title+' · '+b.state)+'"><b>'+esc(b.short)+'</b><span>'+esc(b.move)+'</span>'+(b.mark!=null?'<em class="ps-mark" style="left:'+b.mark+'%"></em>':'')+'</div>').join('')+'</div>').join('')+(progress.head!=null?'<i class="ps-head" style="left:'+progress.head+'%"></i>':'')+'</div></div><small>✓ Delivered · elapsed phases do not count as moves</small>'+(progress.objectiveDetail?'<p class="dim" data-tag-live-objective>'+esc(progress.objectiveDetail)+'</p>':'');
+    layout.innerHTML='<header><b>Match layout</b><span>'+esc(progress.label)+'</span></header><div class="plan-strip"><div class="ps-track">'+[0,1,2].filter(l=>progress.beats.some(b=>b.lane===l)).map(l=>'<div class="ps-lane">'+progress.beats.filter(b=>b.lane===l).map(b=>'<div class="ps-beat s-'+b.state+' own-'+b.owner+'" style="left:'+b.start+'%;width:'+b.width+'%" title="'+esc(b.title+' · '+b.state)+'" aria-label="'+esc(b.title+' · '+b.state)+'"><b>'+esc(b.short)+'</b><span>'+esc(b.move)+'</span>'+(b.mark!=null?'<em class="ps-mark" style="left:'+b.mark+'%"></em>':'')+'</div>').join('')+'</div>').join('')+(progress.head!=null?'<i class="ps-head" style="left:'+progress.head+'%"></i>':'')+'</div></div><small>✓ Delivered · elapsed phases do not count as moves</small>'+(progress.objectiveDetail?'<p class="dim" data-tag-live-objective>'+esc(progress.objectiveDetail)+'</p>':'');
    }
   }
   const condition=E.liveCondition(T);
