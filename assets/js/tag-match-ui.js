@@ -725,9 +725,9 @@ function renderTagEvidence(anchor,rows,id){
   $('tag-now').textContent=tagControl.canHold?'Hold in ring':tagControl.requested?'Tag committed':'Call for a tag';
   $('tag-now').title=tagControl.canHold?'Withdraw the queued tag and switch off automatic tags':tagControl.tagStatus;
   $('tag-auto').checked=tagControl.auto;
-  $('tag-ask-interference').checked=tagControl.askInterference;$('tag-ask-interference').disabled=s.settled||!!T.M.decision||!!T.intervention;
-  $('tag-ask-rescue').checked=tagControl.askRescue;$('tag-ask-rescue').disabled=s.settled||!!T.M.decision||!!T.intervention;
-  $('tag-ask-counter').checked=tagControl.askCounter;$('tag-ask-counter').disabled=s.settled||!!T.M.decision||!!T.intervention;
+  $('tag-ask-interference').checked=tagControl.askInterference;$('tag-ask-interference').disabled=s.settled||!tagControl.canSetInterventions;
+  $('tag-ask-rescue').checked=tagControl.askRescue;$('tag-ask-rescue').disabled=s.settled||!tagControl.canSetInterventions;
+  $('tag-ask-counter').checked=tagControl.askCounter;$('tag-ask-counter').disabled=s.settled||!tagControl.canSetInterventions;
   $('tag-request').textContent=tagControl.tagStatus;
   for(const b of document.querySelectorAll('[data-tag-call]')){
    const id=b.dataset.tagCall,pending=id==='big'&&!!T.M.bigSpotRequest||id==='sheet'&&!!T.M.tagLayoutReturn;
@@ -769,7 +769,7 @@ function renderTagEvidence(anchor,rows,id){
   const s=session,d=s?.T.M.decision;if(!d)return;
   controls();
   $('tag-decision').hidden=false;$('tag-decision').innerHTML='<h3>'+esc(d.title)+'</h3><p>'+esc(d.body)+'</p>'+d.options.map(o=>'<button class="btn tag-option" data-tag-choice="'+esc(o.id)+'"><b>'+esc(o.label)+'</b><small>'+esc(o.hint)+'</small></button>').join('');
-  for(const b of document.querySelectorAll('[data-tag-choice]'))b.onclick=()=>{E.resolve(s.T,b.dataset.tagChoice);$('tag-decision').replaceChildren();$('tag-decision').hidden=true;save();renderLog();controls();if(!s.paused)stepSoon(s,300);};
+  for(const b of document.querySelectorAll('[data-tag-choice]'))b.onclick=()=>{if(!E.resolve(s.T,b.dataset.tagChoice))return;$('tag-decision').replaceChildren();$('tag-decision').hidden=true;save();renderLog();controls();if(!s.paused)stepSoon(s,300);};
   document.querySelector('[data-tag-choice]')?.focus({preventScroll:true});
  }
  // The same consequence lines a singles result reports, read back from the history
