@@ -124,7 +124,7 @@
   panels[2].classList.add('tag-finish-stage');panels[2].append(board);
   // No control is disabled when moving between stages: native FormData must
   // continue to contain every choice, including those on hidden stages.
-  const tactical=make('section','well tag-objective-brief','<h4>Match objectives</h4><p class="dim">Choose a tactical priority for each phase. The booked result stays locked.</p><div data-tag-objective-choices></div><div data-tag-objective-brief></div>');panels[0].append(tactical);
+  const tactical=make('section','well tag-objective-brief','<h4>Match objectives</h4><p class="dim">Choose a tactical priority for each phase. The booked result stays locked.</p><div data-tag-objective-brief><div data-tag-objective-choices></div></div>');panels[0].append(tactical);
   const review=make('div','tag-plan-review');panels[4].append(review);
   if(objections)panels[4].append(objections);
   const actions=make('div','tag-plan-actions');
@@ -147,7 +147,7 @@
    if(objectiveLayout!==layoutId){
     objectiveChoices=E.cleanObjectives(layoutId,objectiveChoices);objectiveLayout=layoutId;
     const choices=E.objectiveSpecs(layoutId,c.aMembers,c.bMembers,form.elements.starter.value,form.elements.objectiveTarget.value,objectiveChoices);
-    objectiveControls.innerHTML=choices.map((spec,i)=>'<label class="tt-read" style="display:block"><b>'+esc(E.CALL_WINDOWS[i].label)+'</b> <select aria-label="'+esc(E.CALL_WINDOWS[i].label)+' tactical objective" data-tag-objective="'+i+'">'+spec.options.map(o=>'<option value="'+esc(o.value)+'" '+((objectiveChoices[i]||'')===o.value?'selected':'')+'>'+esc(o.label)+'</option>').join('')+'</select></label>').join('');
+    objectiveControls.innerHTML=choices.map((spec,i)=>'<div class="tag-objective-row"><label><b>'+esc(E.CALL_WINDOWS[i].label)+'</b><select aria-label="'+esc(E.CALL_WINDOWS[i].label)+' tactical objective" aria-describedby="tag-obj-detail-'+i+'" data-tag-objective="'+i+'">'+spec.options.map(o=>'<option value="'+esc(o.value)+'" '+((objectiveChoices[i]||'')===o.value?'selected':'')+'>'+esc(o.label)+'</option>').join('')+'</select></label><div id="tag-obj-detail-'+i+'" class="tag-objective-detail" data-tag-objective-detail="'+i+'"></div></div>').join('');
    }
    const specs=E.objectiveSpecs(layoutId,c.aMembers,c.bMembers,form.elements.starter.value,form.elements.objectiveTarget.value,objectiveChoices);
    const context=[layoutId,form.elements.starter.value,form.elements.tags.value,form.elements.finishRoute.value,form.elements.finisher.value,specs[0].target,...specs.map(x=>x.id)].join('|');
@@ -172,8 +172,10 @@
    }).join('');
 
    const actorNames=spec=>spec.role==='both teams'?'Both teams':spec.role==='our legal wrestler'?'Either legal partner':spec.actors.map(name).join(' / ');
-   const objectives='<ol class="desk-objectives">'+specs.map(spec=>'<li><b>'+esc(spec.label)+'</b><span>'+esc(actorNames(spec))+(spec.target?' · Target: '+esc(name(spec.target)):'')+'</span><small>'+esc(spec.requires)+(spec.dependency?' · '+esc(spec.dependency):'')+'</small></li>').join('')+'</ol>';
-   tactical.querySelector('[data-tag-objective-brief]').innerHTML=objectives;
+   for(const spec of specs){
+    const row=objectiveControls.querySelector('[data-tag-objective-detail="'+spec.phase+'"]');
+    row.innerHTML='<b>'+esc(actorNames(spec))+(spec.target?' · Target: '+esc(name(spec.target)):'')+'</b><small>'+esc(spec.requires)+(spec.dependency?' · '+esc(spec.dependency):'')+'</small>';
+   }
    const chosen=E.CALL_WINDOWS.map((x,i)=>({phase:x,beat:specs[i].label+(specs[i].target?' · '+name(specs[i].target):''),option:P.calledOptions.find(o=>o.key===form.elements['spot'+i].value)}));
    for(let i=0;i<3;i++){
     const spec=specs[i],recs=dennisSpots(P,layoutId,form.elements.starter.value,i,spec);
@@ -191,15 +193,16 @@
     if(hint)hint.textContent=recs.length?'Dennis: '+recs[0].o.label:'Dennis: leave open';
    }
    const named=chosen.filter(x=>x.option).length;
-   const running='<ol class="desk-objectives">'+chosen.map(({phase,beat,option})=>'<li><b>'+esc(phase.label)+'</b><span>'+esc(beat)+'</span><small>'+esc(option?.label||'Leave open')+'</small></li>').join('')+'</ol>';
+   const running=full=>'<ol class="desk-objectives tag-running-order">'+chosen.map(({phase,beat,option},i)=>'<li><b>'+esc(phase.label)+'</b><span>'+esc(beat)+'</span><small>'+esc(actorNames(specs[i]))+'</small><small><b>Called move:</b> '+esc(option?.label||'Leave open')+'</small>'+(full?'<small>'+esc(specs[i].requires)+(specs[i].dependency?' · '+esc(specs[i].dependency):'')+'</small>':'')+'</li>').join('')+'</ol>';
    const timing='<svg class="tag-timing-shape" viewBox="0 0 240 48" role="img" aria-label="Planned timing windows">'+chosen.map(({phase,option},i)=>'<rect x="'+(5+230*phase.from)+'" y="'+(3+i*15)+'" width="'+(230*(phase.to-phase.from))+'" height="10" fill="var(--gold)" opacity="'+(option?1:.35)+'"/>').join('')+'</svg>';
    const details='<dl class="tag-plan-summary">'+entries+'</dl>';
    const finish=finishField?.querySelector('input:checked')?.closest('label')?.querySelector('b')?.textContent||'No preference';
    const finishMove=P.finishOptions.find(x=>x.id===form.elements.finishRoute.value)?.label||'Leave open';
    sheet.querySelector('.sheet-mobile summary').textContent=named+' of 3 named · '+stages[step].name;
-   sheet.querySelector('.sheet-body').innerHTML='<small>Booked by '+esc(D.PROMOS.find(p=>p.id===c.pid)?.name||'Promoter')+' (locked)</small><h3>'+esc(result)+'</h3><p>'+esc(D.SLOTS[c.slot]?.name||c.slot)+' · '+esc(c.minutes)+' minutes · '+period(c.week)+'</p><b>Match objectives</b>'+objectives+'<b>Called spots · '+named+' of 3 named</b>'+timing+running+'<p class="desk-finish"><b>Fall:</b> '+esc(finish)+'</p><p><b>Agreed finish:</b> '+esc(finishMove)+'</p>'+details;
-   review.innerHTML='<h4>Agreed instructions (draft)</h4>'+objectives+running+'<p><b>Fall:</b> '+esc(finish)+'</p><p><b>Agreed finish:</b> '+esc(finishMove)+'</p>'+details+'<button type="button" class="btn" data-tag-revise>Revise finish &amp; spots</button>';
+   sheet.querySelector('.sheet-body').innerHTML='<small>Booked by '+esc(D.PROMOS.find(p=>p.id===c.pid)?.name||'Promoter')+' (locked)</small><h3>'+esc(result)+'</h3><p>'+esc(D.SLOTS[c.slot]?.name||c.slot)+' · '+esc(c.minutes)+' minutes · '+period(c.week)+'</p><b>Match objectives and called spots · '+named+' of 3 named</b>'+timing+running(false)+'<p class="desk-finish"><b>Fall:</b> '+esc(finish)+'</p><p><b>Agreed finish:</b> '+esc(finishMove)+'</p>'+details;
+   review.innerHTML='<h4>Agreed instructions (draft)</h4>'+running(true)+'<p><b>Fall:</b> '+esc(finish)+'</p><p><b>Agreed finish:</b> '+esc(finishMove)+'</p>'+details+'<div class="row"><button type="button" class="btn" data-tag-revise-objectives>Revise objectives</button><button type="button" class="btn" data-tag-revise>Revise finish &amp; spots</button></div>';
    review.querySelector('[data-tag-revise]').onclick=()=>show(2);
+   review.querySelector('[data-tag-revise-objectives]').onclick=()=>show(0);
    for(const row of finishField.querySelectorAll('tbody tr'))row.classList.toggle('chosen',!!row.querySelector('input:checked'));
    board.querySelector('[data-tag-finish-lead]').textContent=finishField?.querySelector('input:checked')?.value?finish:'Either';
    board.querySelector('[data-tag-finish-move]').textContent=finishMove;

@@ -334,3 +334,18 @@
 .tag-planning-desk .tag-dennis-advice>div{display:flex;flex-wrap:wrap;gap:5px;align-items:center}
 .tag-planning-desk .tag-dennis-advice .btn{max-width:100%;white-space:normal;text-align:left}
 .tag-planning-desk .tag-dennis-advice small{flex:1 1 140px;color:var(--white)}
+
+/* P2E: put each objective control and its requirements together. */
+.tag-planning-desk .tag-objective-brief{padding:8px;min-width:0}
+.tag-planning-desk .tag-objective-brief h4{margin:0 0 4px}
+.tag-planning-desk .tag-objective-row{display:grid;gap:4px;padding:7px 0;border-top:1px solid var(--well-line);min-width:0}
+.tag-planning-desk .tag-objective-row label{display:grid;grid-template-columns:minmax(85px,.35fr) minmax(0,1fr);gap:7px;align-items:center;min-width:0}
+.tag-planning-desk .tag-objective-row select{width:100%;max-width:100%;min-width:0;font:inherit;min-height:36px;color:var(--white);background:var(--deep);border:1px solid var(--well-line);padding:4px}
+.tag-planning-desk .tag-objective-row select:focus-visible{outline:2px solid var(--cyan);outline-offset:1px}
+.tag-planning-desk .tag-objective-detail{overflow-wrap:anywhere;line-height:1.25}
+.tag-planning-desk .tag-objective-detail small,.tag-planning-desk .tag-running-order li>small{display:block;line-height:1.25;overflow-wrap:anywhere}
+.tag-planning-desk .tag-running-order li{min-width:0}
+@media(max-width:600px){
+ .tag-planning-desk .tag-objective-row label{grid-template-columns:minmax(0,1fr);gap:3px}
+ .tag-planning-desk .tag-objective-row select{min-height:40px}
+}

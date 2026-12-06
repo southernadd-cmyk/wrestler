@@ -64,6 +64,31 @@ async function scrollMeeting(page,label){
  });
  assert.ok(end,label+' bottom navigation visible and clickable after real scrolling');
 }
+// Matched geometry/capture audit, not aesthetic sign-off.
+const plannerComparison=[];
+async function plannerGeometry(page,kind,stage){
+ const saved=page.viewportSize();
+ for(const size of [{width:320,height:568},{width:390,height:844},{width:768,height:1024},{width:1024,height:768},{width:1440,height:900}]){
+  await page.setViewportSize(size);
+  const data=await page.evaluate(({kind,stage})=>{
+   const tv=document.querySelector('#tv'),screen=tv.querySelector('.s-meeting'),desk=screen.querySelector('.match-desk'),sheet=desk.querySelector('.match-desk-sheet'),room=desk.querySelector('.match-desk-room');
+   screen.scrollTop=0;
+   const visible=e=>!!(e.getClientRects().length)&&getComputedStyle(e).visibility!=='hidden';
+   const controls=[...room.querySelectorAll('button,select,input:not([type=hidden])')].filter(visible);
+   const clips=controls.filter(e=>{const b=e.getBoundingClientRect();return b.left<-1||b.right>innerWidth+1;}).map(e=>e.getAttribute('aria-label')||e.textContent.trim().slice(0,60)||e.name);
+   const b=room.getBoundingClientRect(),s=sheet.getBoundingClientRect();
+   return {kind,stage,width:innerWidth,height:innerHeight,roomWidth:Math.round(b.width),sheetWidth:Math.round(s.width),screenHeight:screen.clientHeight,scrollHeight:screen.scrollHeight,controls:controls.length,clipped:clips,horizontalOverflow:Math.max(0,screen.scrollWidth-screen.clientWidth),locked:tv.textContent.includes('locked')};
+  },{kind,stage});
+  assert.ok(data.controls>0,kind+' '+stage+' has visible controls');
+  // Log both formats even when the existing singles surface clips. The
+  // tag changes must not introduce clipping; singles findings remain open.
+  if(kind==='tag'){assert.equal(data.clipped.length,0,kind+' '+stage+' '+size.width+' clipped controls '+JSON.stringify(data.clipped));assert.ok(data.horizontalOverflow<=2,kind+' '+stage+' horizontal overflow '+JSON.stringify(data));}
+  assert.ok(data.locked,kind+' '+stage+' locked booked result');
+  plannerComparison.push(data);
+  await visual(page,'p2e-'+kind+'-'+stage);
+ }
+ await page.setViewportSize(saved);
+}
 async function signLayout(page,layout=null){
  await page.locator('#tt-plan').waitFor();
  if(layout)await page.locator('input[name="layout"][value="'+layout+'"]').check();
@@ -294,6 +319,23 @@ async function run(){
   assert.equal(await page.locator('#tv .strip .r').innerText(),'Match 1 of 1');
   await assertMatchNight(page,'Start match night opens shared TV for tag planning');
   assert.ok(await page.locator('.tag-plan-facts').getByText('Partnership',{exact:true}).isVisible());
+  await plannerGeometry(page,'tag','approach');
+  assert.equal(await page.locator('[data-tag-objective-brief] select').count(),3);
+  assert.equal(await page.locator('[data-tag-objective-detail]').count(),3);
+  assert.equal(await page.locator('.tag-planning-desk .sheet-body .desk-objectives li').count(),3,'one combined running order, not two duplicated lists');
+  for(const [i,stage] of [[1,'teamwork'],[2,'finish-spots'],[3,'backstage'],[4,'review']]){
+   await page.locator('.tag-planning-desk .desk-rail button').nth(i).click();
+   await plannerGeometry(page,'tag',stage);
+  }
+  await page.locator('[data-tag-revise-objectives]').click();
+  assert.match(await page.locator('.tag-planning-desk .desk-rail [aria-current="step"]').innerText(),/Approach/);
+  await page.locator('[data-tag-objective="0"]').focus();
+  await page.keyboard.press('ArrowDown');
+  assert.ok(await page.locator('[data-tag-objective="0"]').inputValue(),'keyboard selects alternate objective without losing focus');
+  assert.equal(await page.locator('[data-tag-objective="0"]').evaluate(e=>document.activeElement===e),true);
+  await page.keyboard.press('ArrowUp');
+  assert.equal(await page.locator('[data-tag-objective="0"]').inputValue(),'');
+  console.log('PASS P2E compact objective rows, one match sheet, keyboard choice and direct revision');
   for(const size of responsiveSizes){
    await page.setViewportSize(size);
    await reachable(page.locator('.tag-planning-desk .desk-rail button').last(),size,'planning rail');
@@ -814,9 +856,11 @@ async function run(){
   assert.equal(await page.locator('#tv .strip .r').innerText(),'Match 1 of 2');
   assert.equal(await page.locator('#tv .structure-option').count(),5,'singles planner has five structures');
   await paired(page,'singles-planning-approach');
+  await plannerGeometry(page,'singles','approach');
   await page.locator('#tv [data-structure="kings_road"]').click();
   await page.waitForFunction(()=>window.OfficeUI.night.plan.room?.structurePlanning===true);
   await page.locator('#tv [data-room="plan_technical"]').click();
+  await plannerGeometry(page,'singles','finish-spots');
   await page.locator('#tv [data-room="board_ok"]').click();
   for(let i=0;i<14;i++){
    const step=await page.evaluate(()=>{const r=window.OfficeUI.night.plan.room,v=window.OfficeRoom.view(r);return {stage:r.stage,situation:v.situation,ids:v.options.map(o=>o.id)};});
@@ -825,6 +869,8 @@ async function run(){
    const choice=step.situation==='structure_huddle'?'open':step.ids.includes('replace')?'replace':step.ids.includes('open')?'open':step.ids[0];
    await page.locator('#tv [data-room="'+choice+'"]').click();
   }
+  await plannerGeometry(page,'singles','review');
+  console.log('P2E PAIRED PLANNER AUDIT '+JSON.stringify(plannerComparison));
   await page.locator('#tv [data-room="review_ok"]').click();
   await page.locator('#tv [data-room="talk_none"]').click();
   let capturedSinglesPromo=false;
