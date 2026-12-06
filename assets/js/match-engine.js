@@ -2097,13 +2097,32 @@ function totalFinishRouteCount(){
 }
 function pickFinishRoute(M){
  const stip=M.stip||M.o.stip,list=finishRoutesFor(M.o.finish,stip),x=finishContext(M);
+ // The selected pair's own witnessed graph history supplies closing prerequisites.
+ // Archived events retain their legal identities; current stint events belong
+ // to the current pair, including the last graph beat in this engine tick.
+ if(M.o.tagPlan?.finishRoute){
+  const g=M.graph||{},pair={w:M.w.id,f:M.f.id},partOf={'lower back':'back','left knee':'leg',ankle:'leg',neck:'neck',shoulder:'arm',ribs:'ribs'};
+  const events=[...(g.archive||[]).filter(e=>e.participants?.w===pair.w&&e.participants?.f===pair.f),...(g.events||[])];
+  const successful=e=>!e.botched&&!e.blocked&&['aerialResolution','grappleResolution','strikeResolution','contactResolution'].every(k=>!e[k]||e[k]===(e.reverse?'counter':'landed'));
+  const focus=side=>events.filter(e=>e.victim===side&&successful(e)&&Graph.A[e.id]?.focus&&e.part===g.targets?.[side]&&(!Graph.A[e.id].part||!partOf[e.part]||Graph.A[e.id].part===partOf[e.part]));
+  const reversals=side=>events.filter(e=>e.reverse&&e.control===side&&e.preControl!==(side)&&['w','f'].includes(e.preControl)&&successful(e));
+  const w=focus('w'),f=focus('f'),wr=reversals('w'),fr=reversals('f');
+  const sum=rows=>rows.reduce((n,e)=>n+Graph.A[e.id].focus,0);
+  const evidence={pair,partW:g.targets?.w,partF:g.targets?.f,damageW:sum(w),damageF:sum(f),reversalsW:wr.length,reversalsF:fr.length,
+   moves:{wDamage:w.map(e=>({id:e.id,t:e.t})),fDamage:f.map(e=>({id:e.id,t:e.t})),wReversals:wr.map(e=>({id:e.id,t:e.t})),fReversals:fr.map(e=>({id:e.id,t:e.t}))}};
+  M.tagFinishEvidence=evidence;
+  // Only the agreed route's prerequisite check uses this stricter pair
+  // evidence; ordinary fallback methods keep their existing match context.
+ }
  const specific=STIP_FINISH_ROUTES[stip]?.[M.o.finish]===list;
  const cautious=['around','rest'].includes(M.gearPlan?.knock),legal=r=>!(cautious&&r.id==='top_rope')&&r.when(x,M,M.w,M.f);
  const agreed=M.o.sheet?.finishRoute&&list.find(r=>r.id===M.o.sheet.finishRoute);
  // The agreed route is preferred only if its real in-ring preconditions hold.
  // Otherwise choose another legal route to the SAME contracted result.
  const tagStatic=r=>!M.o.tagPlan||!root.OfficeRoom?.finishRouteStatic||root.OfficeRoom.finishRouteStatic(r.id,M.w,M.f,{finish:M.o.finish,heat:x.heat,contract:{stip}});
- if(agreed&&legal(agreed)&&tagStatic(agreed)){M.r();return agreed;}
+ const tagEvidence=M.tagFinishEvidence,agreedContext=tagEvidence?{...x,dmgW:tagEvidence.damageW,dmgF:tagEvidence.damageF,wRev:tagEvidence.reversalsW,fRev:tagEvidence.reversalsF}:x;
+ const cast=M.o.tagPlan,castFits=!cast||(!cast.finisher||cast.finisher===M.w.id)&&(!cast.finishOpponent||cast.finishOpponent===M.f.id);
+ if(agreed&&castFits&&legal(agreed)&&tagStatic(agreed)&&agreed.when(agreedContext,M,M.w,M.f)){M.r();return agreed;}
  if(agreed)M.finishRouteFallbackFrom=agreed.id;
  if(specific){
   // Old stipulation sheets named ordinary finishes which used to be overridden.
@@ -2113,7 +2132,7 @@ function pickFinishRoute(M){
   const named=!agreed&&list.find(r=>r.id==='sub_named'&&legal(r));
   return named||list.find(legal)||list[0];
  }
- const ok=list.filter(r=>!r.plannedOnly&&legal(r)&&tagStatic(r));
+ const ok=list.filter(r=>!r.plannedOnly&&legal(r)&&tagStatic(r)&&(!cast||r!==agreed||!M.finishRouteFallbackFrom));
  // Specific routes earn more weight than the default, so the match so far shapes the ending.
  const weights=ok.map((r,i)=>i===0&&ok.length>1?.6:1.2);
  let n=M.r()*weights.reduce((a,b)=>a+b,0);
