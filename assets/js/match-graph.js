@@ -2744,6 +2744,14 @@ const Graph=(function makeGraph(){
     if(ti.escape&&p.control!==ti.escape&&q.reverse)n*=1.65;
     if(ti.pace&&!q.reverse&&['running','strike','lucha','chain'].includes(q.family))n*=1.25;
     if(ti.pace&&['rest','heel'].includes(q.family))n*=.8;
+    // Keep the quick-fire rhythm in the real legal candidate pool.
+    // When a tag is waiting, favour actual releases and standing resets;
+    // pending moves, physical grips, costs and counters are still resolved normally.
+    if(ti.quickFire){
+     if(!q.reverse&&!q.counterOf&&!q.blockOf&&['strike','running','lucha','chain'].includes(q.family))n*=1.35;
+     if(ti.tagWaiting&&['stand_reset','clean_break','rope_break','corner_break'].includes(id))n*=3;
+     if(ti.tagWaiting&&['rest','submission'].includes(q.family)&&stamina>40&&!['rope_break','clean_break'].includes(id))n*=.65;
+    }
     // An unmet signed tag objective adds a small preference among the
     // already-valid actions. The usual counter, cost and physical gates
     // still decide what actually happens; no control transfer is forced.

@@ -14,7 +14,9 @@ const scenarios=[
  {minutes:10,game:'spots',fatigue:[35,5,25,10],chemistry:55,finish:'lose_clean'}
 ];
 function boot(seed,mode){
- const transform=mode==='adaptive'?null:src=>{
+ const transform=mode==='current'?null:src=>{
+  const sprint='const TP13B_TUNING=true;';assert.equal(src.split(sprint).length,2);src=src.replace(sprint,'const TP13B_TUNING=false;');
+  if(mode==='adaptive'||mode==='tp13b-off')return src;
   if(mode==='tp13a-off'){const flag='const TP13A_TUNING=true;';assert.equal(src.split(flag).length,2);return src.replace(flag,'const TP13A_TUNING=false;');}
   const showcase='const TP11_TUNING=true;';
   assert.equal(src.split(showcase).length,2,'exactly one TP11 tuning flag');
@@ -141,4 +143,28 @@ function runNamed({count=6}={}){
  }));
  return {matches:previous.length+adaptive.length,previous:summary(previous),adaptive:summary(adaptive)};
 }
-module.exports={run,runNamed};
+// Paired quick-fire audit: identical roster, seed, signed plan and calls.
+function runSprint({count=12}={}){
+ assert.ok(count>0&&count<=seeds.length);
+ const rows={open:[],previous:[],current:[],namedPrevious:[],namedCurrent:[]};
+ for(let i=0;i<count;i++){
+  const seed=seeds[i],r=boot(seed,'current'),b=boot(seed,'tp13b-off'),o=fixture(r,seed,i);
+  const E=r.OfficeTagMatch,[a,f]=o.teams,options=E.calledOptions(a.members,f.members),used=new Set();
+  const calls=E.CALL_WINDOWS.map((_,slot)=>{
+   const actor=a.members[slot===0?0:1].id,available=E.optionsForSlot(options,slot).filter(x=>!used.has(x.key));
+   const pick=available.find(x=>x.actor===actor&&x.move==='st_forearm')||
+    available.find(x=>x.actor===actor&&x.kind==='offence'&&x.after<=E.CALL_WINDOWS[slot].from);
+   assert.ok(pick);used.add(pick.key);return pick.key;
+  });
+  rows.open.push(bout(r,o,'balanced'));rows.previous.push(bout(b,o,'sprint'));rows.current.push(bout(r,o,'sprint'));
+  rows.namedPrevious.push(bout(b,o,'sprint',calls));rows.namedCurrent.push(bout(r,o,'sprint',calls));
+ }
+ const summary=group=>{
+  const sum=k=>group.reduce((v,x)=>v+x[k],0);
+  return {matches:group.length,tags:round(sum('tags')/group.length),tagsPer10Minutes:round(group.reduce((n,x)=>n+x.tags*10/x.minutes,0)/group.length),
+   objectiveDelivery:round(sum('witnessed')/sum('reached')),phaseDelivery:[0,1,2].map(i=>group.filter(x=>x.objectives[i]==='witnessed').length),
+   calledDelivery:sum('called')?round(sum('calledLanded')/sum('called')):null,stars:round(sum('stars')/group.length),booked:sum('booked'),botches:sum('botches'),allWorked:sum('allWorked')};
+ };
+ return {matches:Object.values(rows).reduce((n,x)=>n+x.length,0),...Object.fromEntries(Object.entries(rows).map(([k,v])=>[k,summary(v)]))};
+}
+module.exports={run,runNamed,runSprint};
