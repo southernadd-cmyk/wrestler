@@ -533,3 +533,27 @@ function run(r,T){let n=0;while(!T.done&&n++<2500){r.OfficeTagMatch.next(T);if(T
   if(tandem)assert.equal(E.sequenceCandidates(P.members,P.rivals,2,tandem.key).length,0);
   console.log('PASS P4A real graph sequence discovery, named pairing, deterministic validation and invalid fragment rejection');
  }
+
+ // P4B: the signed sequence remains a conditional plan, never an execution receipt.
+ {
+  const {r,G,B,c}=booked(43),P=B.planFor(G.S,c.id),E=r.OfficeTagMatch,A=r.OfficeMatch.GRAPH.A;
+  let q=null;
+  for(const o of E.optionsForSlot(P.calledOptions,2).filter(o=>o.actor&&!A[o.move].counterOf&&!A[o.move].reverse).slice(0,40)){
+   q=E.sequenceCandidates(P.members,P.rivals,2,o.key)[0];if(q)break;
+  }
+  assert.ok(q,'available conditional sequence');
+  const base={layout:'balanced',starter:c.aMembers[0],game:'story',tags:'normal',calledSpots:[null,null,q.call],sequences:[null,null,q]};
+  const draft=B.meetingReview(G.S,c.id,base,[]);
+  assert.equal(draft.pending.length,0);
+  assert.equal(JSON.stringify(draft.plan.sequences[2]),JSON.stringify(q));
+  const stale=B.meetingReview(G.S,c.id,{...base,calledSpots:[null,null,null]},[]);
+  assert.equal(stale.plan.sequences,undefined,'changing the payoff clears the stale sequence');
+  const invalid=B.meetingReview(G.S,c.id,{...base,sequences:[null,null,{...q,opponent:c.aMembers[1]}]},[]);
+  assert.equal(invalid.plan.sequences,undefined);
+  const signed=B.signMeeting(G.S,c.id,base,[]);
+  assert.equal(JSON.stringify(signed.plan.sequences[2]),JSON.stringify(q));
+  const T=B.start(G.S,c.id);
+  assert.equal(JSON.stringify(T.M.o.tagPlan.sequences[2]),JSON.stringify(q));
+  assert.equal(q.execution,'unverified_live_state');
+  console.log('PASS P4B signed sequence contract, stale and invalid fragments removed, conditional plan reaches the engine');
+ }
