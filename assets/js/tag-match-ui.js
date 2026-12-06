@@ -535,7 +535,7 @@
   const person=wid=>G.W(wid)||G.F(wid)||C.worker(G.S,wid)||{id:wid,name:wid,short:wid};
   const people={w:c.aMembers.map(person),f:c.bMembers.map(person)};
   const team=(side,name)=>'<section class="mu tag-promo-team '+(side==='w'?'you':'them')+'"><b>'+esc(name)+'</b><div class="tag-promo-people">'+people[side].map(w=>{
-   const role=[w.id===v.cast.talker?'Microphone':null,w.id===result?.scorer?'Scored the fall':null,w.id===result?.loser?'Took the fall':null].filter(Boolean).join(' · ');
+   const role=[w.id===v.cast.talker?'Microphone':null,w.id===result?.scorer?'Scored the fall':null,w.id===result?.loser?'Took the fall':null,v.facts?.condition?.[w.id]?.injured?'Injured':null].filter(Boolean).join(' · ');
    return '<div class="tag-promo-person" data-after-worker="'+esc(w.id)+'">'+P.face('wrestler',w.id,w.name)+'<div><strong>'+esc(w.short||w.name)+'</strong>'+(role?'<small>'+esc(role)+'</small>':'')+'</div></div>';
   }).join('')+'</div></section>';
   const steps={choose:'Choose the angle',postAngle:'Who speaks?',mic:'On the microphone',reply:'Respond to your partner',refusal:'The refused tag',done:'Complete'};
