@@ -60,7 +60,7 @@ function bout(r,o,layout){
   assert.ok(e.t/T.M.len>=obj.from&&(obj.phase===2?e.t/T.M.len<=obj.to:e.t/T.M.len<obj.to),label+' objective timing');
  }
  const n=k=>(p.w[k]||0)+(p.f[k]||0);
- return {seed:o.seed,layout,minutes:o.minutes,finish:o.finish,objectives:objectives.map(x=>x.status),
+ return {seed:o.seed,layout,minutes:o.minutes,finish:o.finish,objectives:Array.from(objectives,x=>x.status),
   witnessed:objectives.filter(x=>x.status==='witnessed').length,
   reached:objectives.filter(x=>x.status!=='not-reached').length,
   tags:n('tags'),ourTags:p.w.tags,isolated:p.w.isolations,opponentIsolated:p.f.isolations,
