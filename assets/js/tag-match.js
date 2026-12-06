@@ -581,6 +581,7 @@
  // Audit harness can replay the pre-P4E policy by changing this constant in
  // the isolated test VM. No runtime toggle or player-facing assist is added.
  const P4EA_TUNING=true;
+ const P4EB_DELIVERY=true;
  function activeSequence(T){
   return sequenceState(T).find(q=>q.status!=='delivered'&&q.status!=='missed'&&sequenceWindow(T,q));
  }
@@ -593,7 +594,14 @@
   // Only the actual legal worker's offence is offered to the graph. A
   // bounded positional nudge uses existing legal edges, never changes control.
   const psych=Math.max(0,Math.min(100,p.worker.psych||50)),ring=Math.max(0,Math.min(100,p.worker.ring||50));
-  return {move:step.move,entry:step.entry,exact:sequenceEntry(M.story,step.entry),weight:1.4+(psych+ring)/200,bridge:!q.progress.length&&M.story.control==='w'&&step.entry.control==='w'};
+  const weight=1.4+(psych+ring)/200;
+  if(!P4EB_DELIVERY)return {move:step.move,entry:step.entry,exact:sequenceEntry(M.story,step.entry),weight,bridge:!q.progress.length&&M.story.control==='w'&&step.entry.control==='w'};
+  const exact=sequenceEntry(M.story,step.entry);
+  const neutral=M.story.control==='neutral'&&M.story.position===step.entry.position&&(M.story.down||null)===(step.entry.down||null);
+  const d=q.diagnostics??={pairTicks:0,entryTicks:0,legalTicks:0,neutralTicks:0};
+  d.pairTicks++;if(exact)d.entryTicks++;if(neutral)d.neutralTicks++;
+  if(exact&&Graph.isValid(M,step.move))d.legalTicks++;
+  return {move:step.move,entry:step.entry,exact,neutral,weight,continuation:!!q.progress.length,bridge:!q.progress.length&&M.story.control==='w'&&step.entry.control==='w',delivery:true};
  }
  function sequencePreference(T){
   const M=T.M;if(M.stage!=='live'||M.t>=M.len-75||M.decision||pendingMove(M))return null;
@@ -635,7 +643,7 @@
     const pair=e.participants?.w===worker&&e.participants?.f===q.opponent;
     if(!pair){sequenceInterrupt(q,'legal_pair_changed');continue;}
     q.opportunities++;
-    const matches=step=>!!step&&(!step.kind||step.kind==='graph')&&e.id===step.move&&e.preControl===step.entry.control&&
+    const matches=step=>!!step&&(!step.kind||step.kind==='graph')&&e.id===step.move&&(!P4EB_DELIVERY||!e.botched&&!e.blocked)&&e.preControl===step.entry.control&&
      sequenceEntry(e.tagEntry,step.entry)&&sequenceEntry(e,step.exit)&&
      e.participants[e.control]===step.actor&&e.participants[other(e.control)]===step.opponent&&
      ['aerialResolution','grappleResolution','strikeResolution','contactResolution'].every(k=>!e[k]||e[k]===(Graph.A[e.id]?.reverse?'counter':'landed'));
@@ -1116,7 +1124,7 @@
     // entire phase. Manual requests, injuries and fatigue still win.
     const last=sequence.progress.length?T.events.find(e=>e.seq===sequence.progress.at(-1)):null;
     if(sequencePair(T,sequence)&&p.stamina>Math.max(45,r.tired)&&M.t-p.enteredAt<r.max+20&&
-       (last&&M.t-last.t<18||!last&&M.t<CALL_WINDOWS[sequence.slot].from*M.len+30)&&
+       (last&&M.t-last.t<18||!last&&M.t<CALL_WINDOWS[sequence.slot].from*M.len+(P4EB_DELIVERY?60:30))&&
        sequence.steps[sequence.progress.length]?.kind!=='tag')continue;
    }
    const transfer=side==='w'&&!closing?activeTransfer(T):null;
@@ -1184,7 +1192,7 @@
    // A well-drilled pair may hand over existing initiative on a normal
    // controlled tag. This never creates a strike, damage, grip or hot tag.
    const coord=coordination(T,side),handover=!!coord&&!canRally&&!keepPressure&&!teamwork&&hadControl&&
-    M.t<M.len-75&&!p.injury&&!q.injury&&q.stamina>=35&&coord.skill>.35&&roll(T,'handover:'+side)<Math.min(.85,.65*coord.skill+(soloHandover?.12:0));
+    M.t<M.len-75&&!p.injury&&!q.injury&&q.stamina>=35&&coord.skill>.35&&roll(T,'handover:'+side)<Math.min(.85,.65*coord.skill+(soloHandover?(P4EB_DELIVERY?.35:.12):0));
    const before={...T.legal};T.legal[side]=q.worker.id;bind(T,side);
    isolation(T,side); // a legal tag releases the isolated wrestler, not their damage
 
