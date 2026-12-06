@@ -444,3 +444,19 @@ console.log('PASS six full bouts: seeded save/resume, legal action provenance, f
  assert.ok(!B.reserved(s,c.week).includes('kit'));
  console.log('PASS future injury cancellation releases all four reservations');
 }
+
+// TP13C: chemistry and shared practice are independent, bounded, snapshot-based.
+{
+ const r=boot(),E=r.OfficeTagMatch,o=fixture(r,3);
+ assert.equal(E.coordination(E.create(o),'w'),null,'legacy match has no new modifier');
+ const make=(chem,matches)=>{const f=json(o);f.teams[0].chemistry=chem;f.teams[0].broadcastContext={matches,wins:0};return E.create(f);};
+ const fresh=make(35,0),practised=make(35,16),friendly=make(80,0),established=make(80,16);
+ assert.ok(E.coordination(practised,'w').skill>E.coordination(fresh,'w').skill);
+ assert.ok(E.coordination(friendly,'w').skill>E.coordination(fresh,'w').skill);
+ assert.ok(E.coordination(established,'w').skill>E.coordination(practised,'w').skill);
+ assert.equal(E.coordination(make(80,160),'w').skill,E.coordination(established,'w').skill);
+ const snapshot=JSON.stringify(established),rng=established.M.r.getState();E.coordination(established,'w');
+ assert.equal(JSON.stringify(established),snapshot);assert.equal(established.M.r.getState(),rng);
+ assert.deepEqual(json(E.coordination(E.restore(json(established)),'w')),json(E.coordination(established,'w')));
+ console.log('PASS bounded chemistry and partnership experience, legacy behaviour, deterministic read-only snapshot');
+}

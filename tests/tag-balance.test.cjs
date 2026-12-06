@@ -84,3 +84,10 @@ const answer=G=>{for(const m of G.S.inbox.filter(m=>m.kind==='decision'&&!m.answ
  assert.equal(a.matches,60);
  console.log('TP13B QUICK FIRE AUDIT '+JSON.stringify(a));
 }
+
+// TP13C: shared experience and chemistry factorial comparison.
+{
+ const a=require('../tools/tag-layout-audit.cjs').runTeamwork();
+ assert.equal(a.matches,96);
+ console.log('TP13C TEAMWORK AUDIT '+JSON.stringify(a));
+}
