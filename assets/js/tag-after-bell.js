@@ -243,9 +243,9 @@
   const micKind=st.mic?.kind;
   const kind=st.reply==='handmic'||micKind==='challenge'?'challenge':st.follow?.choice&&st.follow.type==='rival'?st.follow.kind:angleKind||micKind||({respect_offer:'respect',own_assistance:'care',official_space:'care',rival_protest:'dispute',corner_protest:'dispute'})[st.intervention?.id];
   const angleText=st.turn?x.short(st.turn.by)+' turned on '+x.short(st.turn.on)+'. '+x.c.aName+' split up.':st.publicLine||(!st.mic||st.angle?st.log[st.intervention?2:1]:null);
-  const text=[st.intervention?.line,angleText,st.mic?.text,st.mic?.partnerReaction?.report,st.mic?.outcome?.line,st.follow?.line].filter(Boolean).join(' ');
+  const text=[st.intervention?.line,angleText,st.mic?.text,st.mic?.partnerReaction?.report,st.mic?.outcome?.line,st.demand?.line,st.follow?.line].filter(Boolean).join(' ');
   const story={v:1,cid:st.cid,wid:h.wid,rid:h.rid,pid:x.c.pid,kind,text};
-  h.after={plan:st.choice,story,...(st.angle?{angle:st.angle}:{}),...(st.freshness?{freshness:{...st.freshness}}:{}),...(st.handshake?{handshake:{...st.handshake}}:{}),...(st.intervention?{intervention:{...st.intervention}}:{}),...(st.contextAngle?{contextAngle:{...st.contextAngle}}:{}),...(st.follow?{follow:{...st.follow}}:{}),...(st.mic?{mic:{...st.mic}}:{}),...(st.talker?{talker:st.talker}:{}),...(st.refusal?{refusal:{...st.refusal},response:st.reply||null}:{}),effects:st.cons.map(c=>c.text)};
+  h.after={plan:st.choice,story,...(st.angle?{angle:st.angle}:{}),...(st.freshness?{freshness:{...st.freshness}}:{}),...(st.handshake?{handshake:{...st.handshake}}:{}),...(st.intervention?{intervention:{...st.intervention}}:{}),...(st.contextAngle?{contextAngle:{...st.contextAngle}}:{}),...(st.follow?{follow:{...st.follow}}:{}),...(st.mic?{mic:{...st.mic}}:{}),...(st.demand?{demand:{...st.demand}}:{}),...(st.talker?{talker:st.talker}:{}),...(st.refusal?{refusal:{...st.refusal},response:st.reply||null}:{}),effects:st.cons.map(c=>c.text)};
   if(st.stage==='done'&&['attack','scuffle','dispute','challenge'].includes(story.kind)&&!s.inbox.some(m=>m.afterStory===st.cid))
    G.msg({from:x.p.name,subject:'After the bell · '+x.c.aName,kind:'info',body:[text],afterStory:st.cid});
  }
@@ -262,10 +262,8 @@
    st.cons.push({text:'Both partners recovered 2 morale.',tone:1});
   }else{
    st.publicLine=fallen+' took the microphone and challenged '+x.c.bName+' to wrestle them again.';
-   st.cons.push({text:'Team feud heat '+teamFeud(s,x,8)+'.',tone:1});
   }
-  if(id==='handmic')st.talker=x.fallen;
-  if(id==='handmic')st.cons.push({text:root.OfficeTagBookings.rematchRequest(s,x.c),tone:0});
+  if(id==='handmic'){st.talker=x.fallen;performDemand(s,st,x,'micRematch');}
   cue(st,id,[x.fallen,x.mate(x.fallen)]);st.log.push(st.publicLine);st.reply=id;st.stage='done';record(s,st,x);G.save();return true;
  }
  function refusalOptions(x,event){
@@ -368,6 +366,44 @@
   if(fx.rep){s.rep=clamp(s.rep+fx.rep);add('Reputation +'+fx.rep+'.',1);}
   if(o.repeats)add('The crowd has heard this before. Recent repetitions: '+o.repeats+'.',0);
  }
+ // Public demand acceptance and actual booking availability are separate.
+ // A crowd reaction never signs a contract or changes a title holder.
+ function demandPreview(s,x,st,id){
+  const q=id==='micRematch'?{target:x.c.b}:root.OfficeTagBookings.challengeTargets(s,x.c).find(q=>q.id===id);
+  if(!q)return null;
+  const w=G.W(st.talker),rows=root.OfficeTagCircuit.rank(s,x.c.pid),own=rows.find(r=>r.id===x.c.a),target=rows.find(r=>r.id===q.target);
+  const mood={showman:.08,aggressive:.04,traditional:-.04,cold:-.08}[x.p?.personality]||0;
+  const score=((w?.mic??50)-50)*.004+((w?.heat??50)-50)*.002+(x.crowd-50)*.004+(x.stars-2.5)*.055+(x.won?.06:0)+mood;
+  const fd=s.feuds[x.c.a+':'+q.target],rivalry=fd&&!fd.closed?(fd.heat||0)*.0015:0;
+  const rank=own&&target?Math.max(0,own.position-target.position)*.025:0;
+  const base=id==='micTitle'?.55:id==='micSlot'?.52:id==='micRematch'?(x.won?.54:.65):.57;
+  const chance=Math.max(.08,Math.min(.94,base+score+rivalry-rank));
+  return {id,target:q.target,slot:q.slot||null,chance,trustLoss:id==='micTitle'?(x.p?.personality==='cold'?5:3):id==='micSlot'?2:0};
+ }
+ function demandTags(p){
+  return ['Crowd backs demand: '+Math.round(p.chance*100)+'%','If backed: promoter reviews availability','If flat: speaker heat −2, morale −2',...(p.trustLoss?['Promoter trust −'+p.trustLoss+' if flat']:[])];
+ }
+ function performDemand(s,st,x,id){
+  const p=demandPreview(s,x,st,id);if(!p)return;
+  const ok=hash(x.key+'|p8f|'+st.talker+'|'+id)<p.chance,w=G.W(st.talker);
+  const receipt={id,speaker:st.talker,target:p.target,requestedSlot:p.slot,ok,chance:Math.round(p.chance*100),booking:null};
+  const add=(text,tone)=>st.cons.push({text,tone});
+  if(ok){
+   const line='The crowd backs '+x.short(st.talker)+'’s demand.';
+   cue(st,'micCrowd',[st.talker],{landed:true,topic:id});st.log.push(line);
+   if(id!=='micSlot')add('Team feud heat '+teamFeud(s,x,id==='micRematch'?8:10,p.target)+'.',1);
+   const booking=root.OfficeTagBookings.publicRequest(s,x.c,id,st.talker);receipt.booking=booking;
+   add(booking.line,booking.status==='unavailable'?0:1);st.log.push(booking.line);
+   receipt.line=line+' '+booking.line;
+  }else{
+   const line='The crowd does not take up the demand. The promoter leaves the card as it is.';
+   cue(st,'micCrowd',[st.talker],{landed:false,topic:id});st.log.push(line);
+   w.heat=clamp(w.heat-2);w.morale=clamp(w.morale-2);add(x.short(st.talker)+' heat −2, morale −2.',-1);
+   if(p.trustLoss){x.p.trust=clamp(x.p.trust-p.trustLoss);add(x.p.name+' trust −'+p.trustLoss+'.',-1);}
+   receipt.line=line;
+  }
+  st.demand=receipt;if(st.mic)st.mic.demand=receipt;
+ }
  function micOptions(s,x,st){
   const opts=[{id:'micRespect',label:'Put the other team over',hint:'Give the opponents credit in front of the crowd.',tags:['Team rivalry cools']}];
   if(x.won)opts.push({id:'micGloat',label:'Rub in the win',hint:'Make the other team listen to the winners.',tags:['Team feud heat ▲']});
@@ -380,7 +416,7 @@
   for(const q of root.OfficeTagBookings.challengeTargets?.(s,x.c)||[])
    opts.push({id:q.id,label:q.label,hint:q.hint,tags:['Subject to availability']});
   opts.push({id:'micWalk',label:'Hand the microphone back',hint:'Leave together without a speech.',tags:['Safe']});
-  return opts.map(o=>{const outcome=speechOutcomes(s,x,st,o.id);return outcome?{...o,tags:speechTags(outcome)}:o;});
+  return opts.map(o=>{const outcome=speechOutcomes(s,x,st,o.id);const demand=demandPreview(s,x,st,o.id);return outcome?{...o,tags:speechTags(outcome)}:demand?{...o,tags:demandTags(demand)}:o;});
  }
  // The second partner reacts in their own right. Only refer to the speech
  // just made, and never create a second public promise or booking request.
@@ -443,8 +479,7 @@
    const reaction=partnerReaction(s,st,x,id);if(reaction)st.mic.partnerReaction=reaction;
    if(!st.angle)st.choice=id;
    applySpeech(s,st,x,id);
-   if(id==='micRematch'){teamFeud(s,x,8);st.cons.push({text:root.OfficeTagBookings.rematchRequest(s,x.c,st.talker),tone:0});}
-   if(target){if(target.target!==x.c.a)teamFeud(s,x,8,target.target);st.cons.push({text:root.OfficeTagBookings.challengeRequest(s,x.c,target.id,st.talker),tone:0});}
+   if(id==='micRematch'||target)performDemand(s,st,x,id);
   }
   st.stage='done';
   const reaction=st.mic?.partnerReaction;
@@ -452,7 +487,7 @@
   record(s,st,x);G.save();return true;
  }
  function options(s,st){
-  if(st?.stage==='reply')return replies;
+  if(st?.stage==='reply'){const x=ctx(s,st.cid);return replies.map(o=>o.id==='handmic'&&x?{...o,tags:demandTags(demandPreview(s,x,{talker:x.fallen},'micRematch'))}:o);}
   if(!['choose','refusal','mic','postAngle','follow'].includes(st?.stage))return [];
   const x=ctx(s,st.cid);if(!x)return [];
   if(st.stage==='follow')return followOptions(s,x,st);
@@ -476,7 +511,7 @@
   if(id==='credit')return ['Partners’ bond ▲'+(x.saves(x.mate(x.scorer))?'▲':''),x.short(x.mate(x.scorer))+' morale ▲'];
   if(id==='staredown'){const q=angleRewards(s,x,id);return ['Team feud heat +'+q.feud,...(q.repeats?['Seen recently ×'+q.repeats]:[])];}
   if(id==='protect')return ['Partners’ bond ▲'+(x.injured(x.fallen)?'▲':''),x.short(x.fallen)+' morale ▲','Heat ▲'];
-  if(id==='challenge')return ['Team feud heat ▲','Rematch likelier'];
+  if(id==='challenge')return demandTags(demandPreview(s,x,{talker:x.ours[0]},'micRematch'));
   if(id==='blame'){const w=walkChance(x,x.mate(x.fallen));return ['Partners’ bond ▼▼',x.short(x.fallen)+' morale ▼',...(w?['Walk-out risk: '+pct(w)]:[])];}
   if(id==='beatdown'){const q=angleRewards(s,x,id);return ['Odds they were told: '+pct(beatdownChance(s,x)),'Worked: team feud +'+q.feud+', heat +'+q.heat+' each','Risk: real fight, £200 fine',...(q.repeats?['Seen recently ×'+q.repeats]:[])];}
   return ['Safe'];
@@ -590,7 +625,7 @@
     cue(st,'answerBlame',[x.fallen,m],{speaker:x.fallen});line(x.short(x.fallen)+': “'+answer+'”');st.stage='reply';
    }else if(walked)st.publicLine=x.short(x.fallen)+' walked out after '+x.short(m)+' blamed them for the loss.';
   }else if(id==='challenge'){
-   cue(st,'challenge',x.ours,{speaker:x.ours[0]});line(x.c.aName+' take the microphone and demand a decision in another match against '+x.c.bName+'.');add('Team feud heat '+teamFeud(s,x,8)+'.',1);add(root.OfficeTagBookings.rematchRequest(s,x.c));
+   st.talker=x.ours[0];cue(st,'challenge',x.ours,{speaker:st.talker});line(x.c.aName+' take the microphone and demand a decision in another match against '+x.c.bName+'.');performDemand(s,st,x,'micRematch');
   }else if(id==='beatdown'){
    const ok=hash(x.key+'|jump')<beatdownChance(s,x),them=x.theirs.map(f=>f.short).join(' and ');
    st.worked=ok;const q=angleRewards(s,x,id);st.freshness=q;
@@ -667,7 +702,7 @@
   const st=state(s)?.[cid],x=ctx(s,cid);if(!st||!x)return null;
   return {stage:st.stage,title:st.stage==='follow'?'The argument is not over':st.stage==='choose'?'The bell has gone':'After the bell',ask:st.stage==='follow'?'How does '+x.short(st.follow.from)+' respond to '+x.short(st.follow.to)+'?':st.stage==='mic'?'What does '+x.short(st.talker)+' say for the team?':st.stage==='postAngle'?'The crowd has seen the angle. Does either partner want the microphone?':st.stage==='refusal'?'Both partners are looking to you. Who gets the next word?':st.stage==='reply'?'Your partner has answered. What do you do?':st.stage==='choose'?(st.intervention?'What does '+x.c.aName+' do in response?':'The crowd is watching '+x.c.aName+'. What do they do now?'):'',
    log:st.log.slice(),cues:(st.cues||[]).map(q=>({...q,actors:q.actors.slice()})),cons:st.cons.slice(),options:options(s,st),turn:st.turn?{...st.turn}:null,split:!!st.split,choice:st.choice,
-   facts:st.facts||x.facts,freshness:st.freshness?{...st.freshness}:null,intervention:st.intervention?{...st.intervention}:null,contextAngle:st.contextAngle?{...st.contextAngle}:null,follow:st.follow?{...st.follow}:null,handshake:st.handshake?{...st.handshake}:null,worked:st.worked,angle:st.angle||null,mic:st.mic?{...st.mic}:null,cast:{talker:st.talker||null,...(st.refusal?{refusal:{...st.refusal}}:{}),ours:x.ours.slice(),theirs:x.c.bMembers.slice(),scorer:x.scorer,fallen:x.fallen}};
+   facts:st.facts||x.facts,freshness:st.freshness?{...st.freshness}:null,intervention:st.intervention?{...st.intervention}:null,contextAngle:st.contextAngle?{...st.contextAngle}:null,follow:st.follow?{...st.follow}:null,demand:st.demand?{...st.demand}:null,handshake:st.handshake?{...st.handshake}:null,worked:st.worked,angle:st.angle||null,mic:st.mic?{...st.mic}:null,cast:{talker:st.talker||null,...(st.refusal?{refusal:{...st.refusal}}:{}),ours:x.ours.slice(),theirs:x.c.bMembers.slice(),scorer:x.scorer,fallen:x.fallen}};
  }
- root.OfficeTagAfter={state,begin,options,choose,view,waiting,ACTIONS,capture,openingCandidates:(s,cid)=>{const x=ctx(s,cid);return x?openingCandidates(s,x):[];},selectOpening:(s,cid)=>{const x=ctx(s,cid);return x?selectOpening(s,x):null;},handshakeChance,beatdownChance,walkChance,soured:(s,cid,id)=>{const x=ctx(s,cid);return !!x&&soured(x,id);}};
+ root.OfficeTagAfter={state,begin,options,choose,view,waiting,ACTIONS,capture,demandPreview:(s,cid,speaker,id)=>{const x=ctx(s,cid);return x&&x.ours.includes(speaker)?demandPreview(s,x,{talker:speaker},id):null;},openingCandidates:(s,cid)=>{const x=ctx(s,cid);return x?openingCandidates(s,x):[];},selectOpening:(s,cid)=>{const x=ctx(s,cid);return x?selectOpening(s,x):null;},handshakeChance,beatdownChance,walkChance,soured:(s,cid,id)=>{const x=ctx(s,cid);return !!x&&soured(x,id);}};
 })(typeof window!=='undefined'?window:globalThis);
