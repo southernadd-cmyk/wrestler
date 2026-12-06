@@ -683,7 +683,16 @@ const Graph=(function makeGraph(){
    return ['counter_strike','wrist_escape','waist_escape','mat_scramble'].filter(id=>A[id]?.reverse&&!A[id]?.counterOf&&!A[id]?.blockOf&&isValid(M,id)).map(id=>[id,5]);
   return [];
  }
- function readyTagFinish(M){return !!M.tagFinishPrep?.hard&&M.t<M.len-20&&tagFinishOffers(M).length>0;}
+ // A waiting named partner cannot tag from a grip, mat or floor.
+ // Offer actual legal releases/returns and standing recoveries, never a
+ // teleport or a direct legal-worker switch.
+ function finishRendezvousOffers(M){
+  const q=M.tagFinishRendezvous,p=$d.Psy.get(M),g=M.graph;
+  if(!q?.waiting?.length||!['w','f'].includes(p.control))return [];
+  const ids=p.position==='mat'?['stand_reset','rope_break','mat_scramble']:p.position==='corner'?['corner_break']:p.position==='outside'?['roll_inside']:p.position==='standing'&&g.physical?.grip?['clean_break','rope_break','wrist_escape','waist_escape']:p.position==='standing'&&!p.down&&!q.waiting.includes(p.control)?['counter_strike','wrist_escape','waist_escape']:[]; 
+  return ids.filter(id=>isValid(M,id)).map(id=>[id,8]);
+ }
+ function readyTagFinish(M){return M.t<M.len-20&&(!!M.tagFinishPrep?.hard&&tagFinishOffers(M).length>0||finishRendezvousOffers(M).length>0);}
  function readyNegotiatedSequence(M,allowBridge=false){
   const guide=M.tagSequenceGuide;
   const p=$d.Psy.get(M),neutral=guide?.adapt&&(guide.soloFollow||guide.soloRecovery)&&p.control==='neutral'&&p.position===guide.entry.position&&(p.down||null)===(guide.entry.down||null);
@@ -2350,7 +2359,7 @@ const Graph=(function makeGraph(){
   const g=get(M),p=$d.Psy.get(M),arc=ARCS[g.arc],current=A[g.node],pattern=PATTERNS[M.planId]||PATTERNS.story;
   const from=current?.next?.length?current.next.map(([id,w])=>[id,w*4]):[];
   const entries=arc.entry.map(id=>[id,1]);
-  const selected=[...from,...entries,...tagFinishOffers(M)];
+  const selected=[...from,...entries,...tagFinishOffers(M),...finishRendezvousOffers(M)];
   const negotiated=root.OfficeSheets?.DIRECTOR?.sequenceOffer(M,p);
   if(negotiated)selected.push([negotiated.id,negotiated.continuation?8:4]);
   const recoveryFocus=root.OfficeSheets?.DIRECTOR?.sequenceRecoveryFocus(M,p,negotiated);
@@ -3013,6 +3022,8 @@ const Graph=(function makeGraph(){
    weights.set(id,(weights.get(id)||0)+n);
   }
   const pool=[...weights.entries()];
+  const rendezvousIds=new Set(finishRendezvousOffers(M).map(([id])=>id));
+  if(rendezvousIds.size){const offered=pool.filter(([id])=>rendezvousIds.has(id)),ours=offered.reduce((n,[,w])=>n+w,0),others=pool.reduce((n,[id,w])=>n+(rendezvousIds.has(id)?0:w),0);if(ours>0&&ours<others*1.6){const boost=Math.min(14,others*1.6/ours);for(const row of offered)row[1]*=boost;}}
   const prepIds=new Set(tagFinishOffers(M).map(([id])=>id));
   if(prepIds.size){const offered=pool.filter(([id])=>prepIds.has(id)),ours=offered.reduce((n,[,w])=>n+w,0),others=pool.reduce((n,[id,w])=>n+(prepIds.has(id)?0:w),0);
    const prep=M.tagFinishPrep,goal=prep.hard&&(prep.side===p.control||prep.victim===p.control)?1.5:prep.hard?2.4:1.2;
