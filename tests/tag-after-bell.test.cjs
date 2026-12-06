@@ -215,6 +215,7 @@ const bondOf=(r,a,b)=>r.OfficeBonds.score(a,b);
  assert.match(TA.view(G.S,c.id).log.join(' '),/I broke up the count|I kept us in it/);
  assert.equal(bondOf(b.r,res.scorer,saver),bond);
  assert.equal(TA.choose(G.S,c.id,'micRematch'),false);
+ if(TA.view(G.S,c.id).stage==='follow')assert.ok(TA.choose(G.S,c.id,'partner_private'));
  assert.equal(TA.begin(G.S,c.id).stage,'done');
 }
 
@@ -360,6 +361,7 @@ const bondOf=(r,a,b)=>r.OfficeBonds.score(a,b);
  assert.equal(v.contextAngle.from,z);assert.equal(v.contextAngle.to,g);assert.ok(['accept_apology','reject_apology'].includes(v.contextAngle.reaction));
  assert.equal(TA.choose(G.S,c.id,'apologise'),false);
  G.save();G.load();assert.deepEqual(json(TA.view(G.S,c.id).contextAngle),json(v.contextAngle));
+ if(TA.view(G.S,c.id).stage==='follow')assert.ok(TA.choose(G.S,c.id,'follow_leave'));
  assert.ok(TA.choose(G.S,c.id,'endAngle'));assert.deepEqual(json(G.S.tagCircuit.results.find(q=>q.id===c.id)),settled);
  ({rr,h}=fixture());rr.condition[g].injury=1;
  assert.ok(TA.openingCandidates(G.S,c.id).some(q=>q.id==='official_space'&&q.target===g));
@@ -378,4 +380,50 @@ const bondOf=(r,a,b)=>r.OfficeBonds.score(a,b);
  for(let i=0;i<200;i++){const c0=G.S.tagBookings.fixtures.find(q=>q.id===c.id);c0.seed=i;const event=TA.selectOpening(G.S,c.id);if(event){count++;events.add(event.id);assert.deepEqual(json(TA.selectOpening(G.S,c.id)),json(event));}}
  assert.ok(count>0&&count<100);assert.ok(events.has('own_assistance')&&events.has('official_space'));
  console.log('PASS P8C named protest, apology, medical care, corner eligibility, deterministic opening and reload');
+}
+
+
+// P8D: the original response is not replayed when a confrontation continues.
+{
+ const b=booked(43,{finish:'win_clean'}),{G,TA,c,r}=b;play(b);
+ const initial=json(G.S),[a,z]=c.aMembers,[f,g]=c.bMembers;
+ let pending=null;
+ for(let seed=1;seed<80&&!pending;seed++){
+  G.S=json(initial);G.S.tagBookings.fixtures.find(q=>q.id===c.id).seed=seed;
+  const rr=G.S.tagCircuit.results.find(q=>q.id===c.id);
+  for(const id of c.participants)rr.condition[id].injury=0;
+  rr.events=[{id:'cheap_shot',graph:true,preControl:'w',participants:{w:z,f:g},seq:1}];
+  TA.begin(G.S,c.id);assert.ok(TA.choose(G.S,c.id,'apologise'));
+  const v=TA.view(G.S,c.id);
+  if(v.contextAngle.reaction==='reject_apology'){assert.equal(v.stage,'follow');pending=json(G.S);}
+  else assert.equal(v.stage,'postAngle');
+ }
+ assert.ok(pending,'a rejected apology opens a follow-up');
+ for(const id of ['follow_leave','follow_defuse','follow_press','follow_challenge']){
+  G.S=json(pending);const v=TA.view(G.S,c.id),angle=json(v.contextAngle),offers=G.S.offers.length,result=json(G.S.tagCircuit.results.find(q=>q.id===c.id));
+  assert.equal(v.follow.from,z);assert.equal(v.follow.to,g);assert.equal(v.options.length,4);
+  G.save();G.load();assert.deepEqual(json(TA.view(G.S,c.id).follow),json(v.follow));
+  assert.ok(TA.choose(G.S,c.id,id));const after=TA.view(G.S,c.id);
+  assert.equal(after.stage,'postAngle');assert.equal(after.follow.choice,id);assert.equal(after.follow.from,z);assert.equal(after.follow.to,g);assert.deepEqual(json(after.contextAngle),angle);
+  assert.equal(G.S.offers.length,offers,'suggestion is not a booking');
+  assert.equal(TA.choose(G.S,c.id,id),false);assert.ok(TA.choose(G.S,c.id,'endAngle'));
+  assert.deepEqual(json(G.S.tagCircuit.results.find(q=>q.id===c.id)),result);
+  assert.equal(G.S.history.find(h=>h.cid===c.id).after.follow.choice,id);
+ }
+ // A deliberately strained team produces a named dissent after a speech.
+ G.S=json(initial);
+ const team=r.OfficeTagTeams.get(G.S,c.a);r.OfficeTagTeams.rel(team);team.record.matches=12;team.chemistry=80;team.trust[a]=80;team.trust[z]=20;team.commitment[a]=team.commitment[z]=80;
+ const rr=G.S.tagCircuit.results.find(q=>q.id===c.id);for(const id of c.participants)rr.condition[id].injury=0;
+ TA.begin(G.S,c.id);assert.ok(TA.choose(G.S,c.id,'talk:'+a));assert.ok(TA.choose(G.S,c.id,'micRematch'));
+ const v=TA.view(G.S,c.id);assert.equal(v.stage,'follow');assert.equal(v.follow.type,'partner');assert.equal(v.follow.to,z);
+ const base=json(G.S),offers=G.S.offers.length;
+ for(const [id,delta] of [['partner_ack',4],['partner_insist',-4],['partner_private',0]]){
+  G.S=json(base);const trust=r.OfficeTagTeams.get(G.S,c.a).trust[z];
+  G.save();G.load();assert.ok(TA.choose(G.S,c.id,id));const after=TA.view(G.S,c.id);
+  assert.equal(after.stage,'done');assert.equal(after.follow.choice,id);assert.equal(after.mic.talker,a);
+  assert.equal(r.OfficeTagTeams.get(G.S,c.a).trust[z],Math.max(0,Math.min(100,trust+delta)));
+  assert.equal(G.S.offers.length,offers);assert.equal(TA.choose(G.S,c.id,id),false);
+  assert.equal(G.S.history.find(h=>h.cid===c.id).after.follow.choice,id);
+ }
+ console.log('PASS P8D bounded rival and partner follow-up decisions, exact-once receipts and no extra booking');
 }

@@ -134,6 +134,47 @@
    add('confront_corner','Call out the ringside interference','Raise the witnessed interference without entering the aisle.',from,to,{id:'distance_corner',bond:3,feud:2},{id:'defend_corner',bond:-4,feud:8},'dispute',{corner:e.rivalCorner.second,cornerName:e.rivalCorner.secondName});
   return out;
  }
+ // One additional decision per confrontation. The original angle and
+ // microphone receipts are never replayed, nor does proposing a rematch
+ // create a second offer. The follow-up records only its own consequences.
+ const unresolved=new Set(['reject_explanation','corner_backed','reject_apology','argue_back','defend_corner']);
+ function followOptions(s,x,st){
+  const f=st.follow;if(!f||f.choice)return [];
+  if(f.type==='partner')return [
+   {id:'partner_ack',label:'Acknowledge '+x.short(f.to)+'’s point',hint:'Give their disagreement room without undoing the public statement.',tags:['Bond +4','Partner trust +4']},
+   {id:'partner_insist',label:'Stand by '+x.short(f.from)+'’s statement',hint:'Make clear whose view it was. Your partner may resent being dismissed.',tags:['Bond −3','Partner trust −4']},
+   {id:'partner_private',label:'Discuss it backstage',hint:'Close the public exchange without taking sides.',tags:['No further escalation']}
+  ];
+  const p=responseChance(x,f.from,f.to,'defuse'),pct=Math.round(p*100)+'%';
+  return [
+   {id:'follow_leave',label:'Leave it there',hint:'The referee separates them without another argument.',tags:['Safe']},
+   {id:'follow_defuse',label:'Try to calm things down',hint:'Give '+x.short(f.to)+' an opportunity to let it go.',tags:['Calm reply: '+pct,'Bond +4 / Feud heat +2']},
+   {id:'follow_press',label:'Stand your ground',hint:'Insist on your position without physical contact.',tags:['Backs off: '+pct,'Feud heat +3 or +7','Bond risk']},
+   {id:'follow_challenge',label:'Suggest settling it in another match',hint:'Test their interest; a formal offer still requires a separate microphone request.',tags:['Interested: '+pct,'Feud heat +5 or +2']}
+  ];
+ }
+ function resolveFollow(s,st,x,id){
+  const f=st.follow,a=x.short(f.from),b=x.short(f.to),src=st.cid+':after:follow';
+  let reaction,line,delta=0,feud=0,trust=0,kind='resolved';
+  if(f.type==='partner'){
+   if(id==='partner_ack'){reaction='acknowledged';line=a+' acknowledges '+b+'’s point. They agree to discuss it together backstage.';delta=4;trust=4;kind='respect';}
+   else if(id==='partner_insist'){reaction='dismissed';line=a+' stands by the statement. '+b+' makes clear that they do not speak for both partners.';delta=-3;trust=-4;kind='dispute';}
+   else{reaction='private';line='The manager ends the public exchange. '+a+' and '+b+' agree to discuss their disagreement backstage.';}
+  }else{
+   const p=responseChance(x,f.from,f.to,'defuse'),ok=hash(x.key+'|p8d|'+f.origin+'|'+id)<p;
+   if(id!=='follow_leave')f.chance=Math.round(p*100);
+   if(id==='follow_leave'){reaction='ended';line=a+' steps away. The referee ushers both teams apart.';}
+   else if(id==='follow_defuse'){reaction=ok?'calmed':'unresolved';line=ok?b+' accepts '+a+'’s gesture and backs away.':b+' refuses to drop the argument. The referee separates the teams.';delta=ok?4:0;feud=ok?-4:2;kind=ok?'respect':'dispute';}
+   else if(id==='follow_press'){reaction=ok?'backs_off':'heated';line=ok?b+' backs away rather than prolong the dispute.':b+' answers angrily before the referee ends the exchange.';delta=ok?0:-4;feud=ok?3:7;kind=ok?'resolved':'dispute';}
+   else{reaction=ok?'interested':'rebuffed';line=ok?b+' signals interest in another match with '+x.c.aName+'.':b+' dismisses the suggestion and turns away.';delta=ok?0:-2;feud=ok?5:2;kind=ok?'challenge':'dispute';}
+  }
+  f.choice=id;f.reaction=reaction;f.kind=kind;f.line=line;
+  cue(st,'followResponse',[f.from,f.to],{choice:id,reaction});st.log.push(line);
+  if(delta){bond(f.from,f.to,delta,delta>0?'respect':'grudge',line,src);st.cons.push({text:a+' / '+b+' bond '+(delta>0?'+':'')+delta+'.',tone:Math.sign(delta)});}
+  if(trust){partners(s,x,{trust:{[f.to]:trust}},line,'mic-follow');st.cons.push({text:b+' trust '+(trust>0?'+':'')+trust+'.',tone:Math.sign(trust)});}
+  if(feud){const fd=s.feuds[x.c.a+':'+x.c.b];if(feud>0||fd&&!fd.closed)st.cons.push({text:'Team feud heat '+teamFeud(s,x,feud)+'.',tone:Math.sign(feud)});}
+  st.stage=f.type==='partner'?'done':'postAngle';record(s,st,x);G.save();return true;
+ }
  function performContext(s,st,x,n){
   const a=x.short(n.from),b=x.short(n.to),good=!n.bad||hash(x.key+'|p8c|'+n.id)<n.chance,r=good?n.good:n.bad;
   const lines={
@@ -156,6 +197,7 @@
   if(r.feud){const fd=s.feuds[x.c.a+':'+x.c.b];if(r.feud>0||fd&&!fd.closed)add('Team feud heat '+teamFeud(s,x,r.feud)+'.',Math.sign(r.feud));}
   if(r.morale){const w=G.W(n.from);w.morale=clamp(w.morale+r.morale);add(a+' morale +'+r.morale+'.',1);}
   if(r.trust){x.p.trust=clamp(x.p.trust+r.trust);add(x.p.name+' trust +'+r.trust+'.',1);}
+  if(!x.anyHurt&&unresolved.has(r.id)){st.follow={type:'rival',origin:r.id,from:n.from,to:n.to,choice:null};st.stage='follow';}
   record(s,st,x);G.save();return true;
  }
 
@@ -199,11 +241,11 @@
   if(!h||!st.choice||st.choice==='none'&&!st.intervention)return;
   const angleKind=st.turn?'attack':st.contextAngle?.kind||({handshake:st.handshake?.accepted?'respect':'dispute',beatdown:st.worked?'attack':'scuffle',staredown:'dispute',blame:'dispute',confront:'dispute',micRespect:'respect',micGloat:'dispute',micConcede:'respect',micRematch:'challenge',protect:'care',credit:'respect',celebrate:'respect',challenge:'challenge'})[st.choice];
   const micKind=st.mic?.kind;
-  const kind=st.reply==='handmic'||micKind==='challenge'?'challenge':angleKind||micKind||({respect_offer:'respect',own_assistance:'care',official_space:'care',rival_protest:'dispute',corner_protest:'dispute'})[st.intervention?.id];
+  const kind=st.reply==='handmic'||micKind==='challenge'?'challenge':st.follow?.choice&&st.follow.type==='rival'?st.follow.kind:angleKind||micKind||({respect_offer:'respect',own_assistance:'care',official_space:'care',rival_protest:'dispute',corner_protest:'dispute'})[st.intervention?.id];
   const angleText=st.turn?x.short(st.turn.by)+' turned on '+x.short(st.turn.on)+'. '+x.c.aName+' split up.':st.publicLine||(!st.mic||st.angle?st.log[st.intervention?2:1]:null);
-  const text=[st.intervention?.line,angleText,st.mic?.text,st.mic?.partnerReaction?.report].filter(Boolean).join(' ');
+  const text=[st.intervention?.line,angleText,st.mic?.text,st.mic?.partnerReaction?.report,st.follow?.line].filter(Boolean).join(' ');
   const story={v:1,cid:st.cid,wid:h.wid,rid:h.rid,pid:x.c.pid,kind,text};
-  h.after={plan:st.choice,story,...(st.angle?{angle:st.angle}:{}),...(st.handshake?{handshake:{...st.handshake}}:{}),...(st.intervention?{intervention:{...st.intervention}}:{}),...(st.contextAngle?{contextAngle:{...st.contextAngle}}:{}),...(st.mic?{mic:{...st.mic}}:{}),...(st.talker?{talker:st.talker}:{}),...(st.refusal?{refusal:{...st.refusal},response:st.reply||null}:{}),effects:st.cons.map(c=>c.text)};
+  h.after={plan:st.choice,story,...(st.angle?{angle:st.angle}:{}),...(st.handshake?{handshake:{...st.handshake}}:{}),...(st.intervention?{intervention:{...st.intervention}}:{}),...(st.contextAngle?{contextAngle:{...st.contextAngle}}:{}),...(st.follow?{follow:{...st.follow}}:{}),...(st.mic?{mic:{...st.mic}}:{}),...(st.talker?{talker:st.talker}:{}),...(st.refusal?{refusal:{...st.refusal},response:st.reply||null}:{}),effects:st.cons.map(c=>c.text)};
   if(st.stage==='done'&&['attack','scuffle','dispute','challenge'].includes(story.kind)&&!s.inbox.some(m=>m.afterStory===st.cid))
    G.msg({from:x.p.name,subject:'After the bell · '+x.c.aName,kind:'info',body:[text],afterStory:st.cid});
  }
@@ -336,12 +378,16 @@
    if(id==='micRematch'){teamFeud(s,x,8);st.cons.push({text:root.OfficeTagBookings.rematchRequest(s,x.c,st.talker),tone:0});}
    if(target){if(target.target!==x.c.a)teamFeud(s,x,8,target.target);st.cons.push({text:root.OfficeTagBookings.challengeRequest(s,x.c,target.id,st.talker),tone:0});}
   }
-  st.stage='done';record(s,st,x);G.save();return true;
+  st.stage='done';
+  const reaction=st.mic?.partnerReaction;
+  if(id!=='micWalk'&&!x.anyHurt&&reaction?.stance==='disagree'&&!st.follow){st.follow={type:'partner',origin:id,from:st.talker,to:reaction.id,choice:null};st.stage='follow';}
+  record(s,st,x);G.save();return true;
  }
  function options(s,st){
   if(st?.stage==='reply')return replies;
-  if(!['choose','refusal','mic','postAngle'].includes(st?.stage))return [];
+  if(!['choose','refusal','mic','postAngle','follow'].includes(st?.stage))return [];
   const x=ctx(s,st.cid);if(!x)return [];
+  if(st.stage==='follow')return followOptions(s,x,st);
   if(st.stage==='mic')return micOptions(s,x);
   if(st.stage==='postAngle')return talkOptions(x,'endAngle');
   if(st.stage==='refusal')return refusalOptions(x,st.refusal);
@@ -392,6 +438,7 @@
  function choose(s,cid,id){
   const st=state(s)?.[cid];if(!st||!options(s,st).some(o=>o.id===id))return false;
   const x=ctx(s,cid);if(!x)return false;
+  if(st.stage==='follow')return resolveFollow(s,st,x,id);
   if(st.stage==='mic')return postMatchMic(s,st,x,id);
   if(st.stage==='postAngle'&&id==='endAngle'){cue(st,'endAngle',x.ours);st.log.push(x.c.aName+' leave through the curtain.');st.stage='done';record(s,st,x);G.save();return true;}
   if(id.startsWith('talk:')){
@@ -550,9 +597,9 @@
  const waiting=(s=G.S)=>(s?.tagBookings?.fixtures||[]).filter(c=>c.status==='complete'&&c.week===G.abs()&&state(s)&&(!state(s)[c.id]||state(s)[c.id].stage!=='done')&&ctx(s,c.id));
  function view(s,cid){
   const st=state(s)?.[cid],x=ctx(s,cid);if(!st||!x)return null;
-  return {stage:st.stage,title:st.stage==='choose'?'The bell has gone':'After the bell',ask:st.stage==='mic'?'What does '+x.short(st.talker)+' say for the team?':st.stage==='postAngle'?'The crowd has seen the angle. Does either partner want the microphone?':st.stage==='refusal'?'Both partners are looking to you. Who gets the next word?':st.stage==='reply'?'Your partner has answered. What do you do?':st.stage==='choose'?(st.intervention?'What does '+x.c.aName+' do in response?':'The crowd is watching '+x.c.aName+'. What do they do now?'):'',
+  return {stage:st.stage,title:st.stage==='follow'?'The argument is not over':st.stage==='choose'?'The bell has gone':'After the bell',ask:st.stage==='follow'?'How does '+x.short(st.follow.from)+' respond to '+x.short(st.follow.to)+'?':st.stage==='mic'?'What does '+x.short(st.talker)+' say for the team?':st.stage==='postAngle'?'The crowd has seen the angle. Does either partner want the microphone?':st.stage==='refusal'?'Both partners are looking to you. Who gets the next word?':st.stage==='reply'?'Your partner has answered. What do you do?':st.stage==='choose'?(st.intervention?'What does '+x.c.aName+' do in response?':'The crowd is watching '+x.c.aName+'. What do they do now?'):'',
    log:st.log.slice(),cues:(st.cues||[]).map(q=>({...q,actors:q.actors.slice()})),cons:st.cons.slice(),options:options(s,st),turn:st.turn?{...st.turn}:null,split:!!st.split,choice:st.choice,
-   facts:st.facts||x.facts,intervention:st.intervention?{...st.intervention}:null,contextAngle:st.contextAngle?{...st.contextAngle}:null,handshake:st.handshake?{...st.handshake}:null,worked:st.worked,angle:st.angle||null,mic:st.mic?{...st.mic}:null,cast:{talker:st.talker||null,...(st.refusal?{refusal:{...st.refusal}}:{}),ours:x.ours.slice(),theirs:x.c.bMembers.slice(),scorer:x.scorer,fallen:x.fallen}};
+   facts:st.facts||x.facts,intervention:st.intervention?{...st.intervention}:null,contextAngle:st.contextAngle?{...st.contextAngle}:null,follow:st.follow?{...st.follow}:null,handshake:st.handshake?{...st.handshake}:null,worked:st.worked,angle:st.angle||null,mic:st.mic?{...st.mic}:null,cast:{talker:st.talker||null,...(st.refusal?{refusal:{...st.refusal}}:{}),ours:x.ours.slice(),theirs:x.c.bMembers.slice(),scorer:x.scorer,fallen:x.fallen}};
  }
  root.OfficeTagAfter={state,begin,options,choose,view,waiting,ACTIONS,capture,openingCandidates:(s,cid)=>{const x=ctx(s,cid);return x?openingCandidates(s,x):[];},selectOpening:(s,cid)=>{const x=ctx(s,cid);return x?selectOpening(s,x):null;},handshakeChance,beatdownChance,walkChance,soured:(s,cid,id)=>{const x=ctx(s,cid);return !!x&&soured(x,id);}};
 })(typeof window!=='undefined'?window:globalThis);
