@@ -1157,3 +1157,47 @@ function run(r,T){let n=0;while(!T.done&&n++<2500){r.OfficeTagMatch.next(T);if(T
  assert.equal(hit.intervention,undefined);
  console.log('PASS P6D witnessed apron choice and checkpoint replay');
 }
+
+// P6E: pause at a real earned near-fall, before publishing its conclusion.
+// Either branch must preserve the original cover and replay the chosen escape.
+{
+ let found=null;
+ for(const seed of [43,17,91,11,36,101,52,63,72,83,94,105,19,29,39,49]){
+  const {r,G,B,c}=booked(seed),E=r.OfficeTagMatch;
+  assert.ok(B.plan(G.S,c.id,{game:'story',leash:'script',talk:'none',tags:'normal',finisher:null}).plan);
+  const T=B.start(G.S,c.id);
+  E.replay(T,['r',1]);
+  let n=0;
+  while(!T.done&&n++<2500){
+   if(T.M.decision?.id==='tag_partner_rescue'){found={E,T};break;}
+   if(T.M.decision)E.resolve(T,T.M.decision.options[0].id);else E.next(T);
+  }
+  if(found)break;
+ }
+ assert.ok(found,'P6E actual earned near-fall opportunity');
+ const {E,T}=found,q=T.intervention,checkpoint=json(T);
+ assert.equal(q.defender,T.legal.w);assert.equal(q.victim,T.legal.f);
+ assert.equal(q.actor,T.sides.w.members.find(id=>id!==T.legal.w));
+ assert.ok(q.lines.some(l=>l.textureId==='earned-nearfall-cover'));
+ assert.ok(q.lines.some(l=>l.textureId==='earned-nearfall-kickout'));
+ assert.equal(T.lastFrame.kind,'decision');
+ assert.equal(T.lastFrame.lines.some(l=>l.textureId==='earned-nearfall-kickout'),false);
+ assert.equal(E.requestTag(T),false);assert.equal(E.resolve(T,'invalid'),false);
+ const stay=E.restore(json(checkpoint)),save=E.restore(json(checkpoint)),replay=E.restore(json(checkpoint));
+ const before=save.people[q.actor],saves=before.saves||0,warnings=before.warnings||0,stamina=before.stamina;
+ E.replay(stay,['d','tag_trust_kickout']);const a=E.next(stay);
+ E.replay(save,['d','tag_partner_save']);const b=E.next(save);
+ E.replay(replay,['d','tag_partner_save']);E.replay(replay,['n']);
+ assert.ok(a.lines.some(l=>l.textureId==='earned-nearfall-cover'));
+ assert.ok(a.lines.some(l=>l.textureId==='earned-nearfall-kickout'));
+ assert.equal(a.events.some(e=>e.id==='partner_save'),false);
+ assert.ok(b.lines.some(l=>l.textureId==='earned-nearfall-cover'));
+ assert.equal(b.lines.some(l=>l.textureId==='earned-nearfall-kickout'),false);
+ assert.ok(b.lines.some(l=>l.textureId==='tag-partner-save'));
+ const event=b.events.find(e=>e.id==='partner_save');
+ assert.ok(event);assert.equal(event.saver,q.actor);assert.equal(event.defender,q.defender);assert.equal(event.attacker,q.victim);
+ assert.equal(save.people[q.actor].saves,saves+1);assert.equal(save.people[q.actor].warnings,warnings+1);
+ assert.equal(save.people[q.actor].stamina,stamina-3);assert.equal(save.M.t,checkpoint.M.t);
+ assert.deepEqual(json(save),json(replay));assert.equal(save.intervention,undefined);
+ console.log('PASS P6E earned near-fall choice, save receipt and replay');
+}

@@ -2194,6 +2194,7 @@ if(beta)window.addEventListener('message',e=>{
   else if(d.action==='tag'&&T&&mode==='live'&&!T.done){if(TagE.requestTag(T,'w')&&betaCareerPlay)betaJournal.push(['t']);}
  else if(d.action==='tag-hold'&&T&&mode==='live'&&!T.done){if(TagE.holdTag(T)&&betaCareerPlay)betaJournal.push(['h']);}
  else if(d.action==='tag-interference'&&T&&!T.done&&typeof d.on==='boolean'){if(TagE.setInterferenceChoice(T,d.on)&&betaCareerPlay)betaJournal.push(['i',d.on?1:0]);}
+ else if(d.action==='tag-rescue'&&T&&!T.done&&typeof d.on==='boolean'){if(TagE.setRescueChoice(T,d.on)&&betaCareerPlay)betaJournal.push(['r',d.on?1:0]);}
   else if(d.action==='tag-auto'&&T&&!T.done&&typeof d.on==='boolean'&&T.auto.w!==d.on){T.auto.w=d.on;if(betaCareerPlay)betaJournal.push(['a',d.on?1:0]);}
   else if(d.action==='choose'&&waiting&&betaChoice&&d.token===betaChoice.token){const i=betaChoice.options.findIndex(o=>o.id===d.id);if(i>=0)$('decision').querySelectorAll('button')[i]?.click();}
   requestDraw();betaPublish();
