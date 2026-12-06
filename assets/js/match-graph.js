@@ -622,9 +622,35 @@ const Graph=(function makeGraph(){
  }
  // Reserve an opportunity for a genuinely available planned continuation,
  // not for a signed move that is illegal in the current physical state.
+ // Re-evaluate against the CURRENT physical state, not the snapshot
+ // before Graph.advance (an arc transition may have changed the entry).
+ function tagGuideExact(M,guide){
+  const p=$d.Psy.get(M);
+  return !!guide?.delivery&&guide.entry.control===p.control&&guide.entry.position===p.position&&(guide.entry.down||null)===(p.down||null)&&isValid(M,guide.move);
+ }
+ function tagGuideBridge(M,guide){
+  if(!guide?.delivery||guide.continuation||tagGuideExact(M,guide))return [];
+  const p=$d.Psy.get(M),goal=guide.entry;
+  if(!['w','f'].includes(p.control))return [];
+  const other=p.control==='w'?'f':'w';
+  // Offer genuine defensive exchanges or ordinary resets to regain a
+  // viable setup. Nothing changes until the normal graph resolves it.
+  const common=['stand_reset','clean_break','corner_break','roll_inside','counter_strike','mat_scramble','wrist_escape','waist_escape','lockup','grapple_trip','mat_takedown','corner_whip','rope_run','top_climb','springboard_rise'];
+  const candidates=new Set([...common,...(A[M.graph.node]?.next||[]).map(([id])=>id)]);
+  const distance=(control,position,down)=>Number(control!==goal.control)*2+Number(position!==goal.position)+Number((down||null)!==(goal.down||null));
+  const before=distance(p.control,p.position,p.down),out=[];
+  for(const id of candidates){
+   const n=A[id];
+   if(!n||n.counterOf||n.blockOf||n.nearfall||n.family==='pin'||!isValid(M,id))continue;
+   const control=n.reverse?other:p.control,receiver=control==='w'?'f':'w';
+   const after=distance(control,n.zone,n.down==='d'?receiver:n.down==='a'?control:null);
+   if(after<before)out.push([id,after===0?5:2.5]);
+  }
+  return out;
+ }
  function readyNegotiatedSequence(M){
   const guide=M.tagSequenceGuide,p=$d.Psy.get(M);
-  if(guide?.delivery&&guide.exact&&guide.entry.control===p.control&&guide.entry.position===p.position&&(guide.entry.down||null)===(p.down||null)&&isValid(M,guide.move))return true;
+  if(tagGuideExact(M,guide))return true;
   if(M.structureDirector?.sequencePolicy!==2)return false;
   const offer=root.OfficeSheets?.DIRECTOR?.sequenceOffer(M,$d.Psy.get(M));
   return !!offer?.continuation&&offer.willingness>=35&&isValid(M,offer.id);
@@ -2691,9 +2717,10 @@ const Graph=(function makeGraph(){
   // Tag-only call: offer the named legal worker's move to the normal pool.
   // The existing isValid and attempt/resolution gates still decide availability.
   const guide=M.tagSequenceGuide;
-  if(guide?.exact&&p.control==='w'&&A[guide.move]&&!A[guide.move].reverse)selected.push([guide.move,guide.delivery?guide.continuation?12:7:guide.weight]);
-  if(guide?.delivery&&guide.neutral&&p.control===guide.entry.control&&A[guide.move])selected.push([guide.move,7]);
-  if(guide?.delivery&&guide.exact&&A[guide.move]?.reverse&&p.control===guide.entry.control)selected.push([guide.move,7]);
+  const tagExact=tagGuideExact(M,guide),tagBridges=tagGuideBridge(M,guide);
+  if(tagExact)selected.push([guide.move,guide.continuation?12:7]);
+  else if(guide?.exact&&!guide.delivery&&p.control==='w'&&A[guide.move]&&!A[guide.move].reverse)selected.push([guide.move,guide.weight]);
+  selected.push(...tagBridges);
   const tagCall=A[M.tagCalledSpot];
   if(tagCall&&!tagCall.reverse&&p.control==='w')selected.push([M.tagCalledSpot,3]);
   // A called counter is performed by the defending partner. Offer its
@@ -2787,7 +2814,9 @@ const Graph=(function makeGraph(){
    }
    if(tagCall?.reverse&&p.control==='f'&&id===M.tagCalledSpot)n*=3;
    // Conditional tag sequence: only weight an already-valid candidate.
-   if(M.tagSequenceStep===id)n*=guide?.delivery?guide.continuation?12:7:4;
+   if(tagExact&&id===guide.move)n*=guide.continuation?12:7;
+   else if(M.tagSequenceStep===id&&!guide?.delivery)n*=4;
+   if(tagBridges.some(([move])=>move===id))n*=3;
    // Bridge towards the first step using only already-valid graph actions
    // with a real continuation edge. Never create an entry state directly.
    if(guide?.bridge&&!guide.exact&&p.control==='w'&&!A[id].reverse&&!A[id].counterOf&&!A[id].blockOf&&
