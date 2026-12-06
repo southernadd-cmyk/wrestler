@@ -617,3 +617,51 @@ function run(r,T){let n=0;while(!T.done&&n++<2500){r.OfficeTagMatch.next(T);if(T
   }
   console.log('PASS P4D legal transfer and tandem sequence validation and actual match receipts');
  }
+
+ // P4EA: paired-seed delivery audit. Same cast, starting state, plan and
+ // random seed; only the bounded preference policy differs. Log the actual
+ // results, including failed opportunities rather than asserting a target
+ // rate from a tiny sample or awarding completion without tape evidence.
+ {
+  const {r,G,B,c}=booked(43),P=B.planFor(G.S,c.id),E=r.OfficeTagMatch;
+  const baseEngine=engine(43,source=>{
+   assert.ok(source.includes('const P4EA_TUNING=true;'));
+   return source.replace('const P4EA_TUNING=true;','const P4EA_TUNING=false;');
+  },{features:{tagTeams:true}}).root;
+  baseEngine.OfficeGame.fresh();
+  const policies=[['baseline',baseEngine],['tuned',r]];
+  const scopes=['same pair','solo transfer','tandem transfer'];
+  const totals=Object.fromEntries(policies.map(([id])=>[id,Object.fromEntries(scopes.map(scope=>[scope,{matches:0,delivered:0,partial:0,missed:0,steps:0,possible:0,opportunities:0,tags:0,injuries:0,stars:0,interruptions:{}}]))]));
+  for(const scope of scopes){
+   for(const [i,seed] of [3,36,91,777].entries()){
+    const slot=i%3,opts=E.optionsForSlot(P.calledOptions,slot);
+    let plan=null;
+    for(const o of opts.filter(o=>scope==='tandem transfer'?!o.actor:!!o.actor)){
+     const qs=E.sequenceCandidates(P.members,P.rivals,slot,o.key).filter(q=>scope==='same pair'?q.scope==='conditional_legal_pair':q.scope==='conditional_team_transfer');
+     if(qs.length){plan=qs[(i+1)%qs.length];break;}
+    }
+    assert.ok(plan,'audit fixture offers '+scope+' in phase '+slot);
+    const calledSpots=[null,null,null],sequences=[null,null,null];calledSpots[slot]=plan.call;sequences[slot]=plan;
+    const fixture={cid:'p4ea-'+scope+'-'+seed,seed,p:json(G.S.promoters[0]),slot:'main',minutes:[10,14,18,14][i],finish:'win_clean',
+     teams:[{id:c.a,name:c.aName,chemistry:[40,65,85,65][i],members:json(P.members.map(w=>({...w,fatigue:i===3?35:15})))},
+      {id:c.b,name:c.bName,members:json(P.rivals)}],
+     tagPlan:{layout:'balanced',tags:['normal','quick','long','normal'][i],calledSpots,sequences}};
+    for(const [id,world] of policies){
+     const T=run(world,world.OfficeTagMatch.create(json(fixture)));
+     assert.ok(T.done,'audit match completes');assert.ok(T.final.sequences?.length===1);
+     const q=T.final.sequences[0],v=totals[id][scope];v.matches++;
+     v[q.status==='delivered'?'delivered':q.best?'partial':'missed']++;
+     v.steps+=q.best;v.possible+=q.total;v.opportunities+=T.sequences[0].opportunities;
+     v.tags+=T.events.filter(e=>e.id==='tag_contact'&&e.side==='w').length;
+     v.injuries+=Object.values(T.final.condition).filter(w=>w.injury).length;v.stars+=T.final.stars;
+     for(const [why,count] of Object.entries(q.interruptions))v.interruptions[why]=(v.interruptions[why]||0)+count;
+     if(q.status==='delivered'){
+      const tape=q.delivered.receipts.map(seq=>T.events.find(e=>e.seq===seq));
+      assert.equal(tape.length,q.total);assert.ok(tape.every(Boolean));
+      assert.ok(tape.every((e,j)=>!j||e.seq>tape[j-1].seq));
+     }
+    }
+   }
+  }
+  console.log('P4EA paired delivery audit '+JSON.stringify(totals));
+ }

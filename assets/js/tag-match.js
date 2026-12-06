@@ -578,6 +578,23 @@
   if(q.status==='delivered')return;
   if(q.progress.length){q.best=Math.max(q.best,q.progress.length);q.interruptions[reason]=(q.interruptions[reason]||0)+1;q.progress=[];}
  }
+ // Audit harness can replay the pre-P4E policy by changing this constant in
+ // the isolated test VM. No runtime toggle or player-facing assist is added.
+ const P4EA_TUNING=true;
+ function activeSequence(T){
+  return sequenceState(T).find(q=>q.status!=='delivered'&&q.status!=='missed'&&sequenceWindow(T,q));
+ }
+ function sequenceGuide(T){
+  const M=T.M,q=activeSequence(T);
+  if(!P4EA_TUNING||!q||M.stage!=='live'||M.t>=M.len-75||M.decision||pendingMove(M)||!sequencePair(T,q))return null;
+  const p=legal(T,'w'),opp=legal(T,'f'),step=q.steps[q.progress.length];
+  if(p.injury||opp.injury||p.stamina<35||!step?.entry||M.graph.physical?.area!=='ring')return null;
+  if(q.progress.length&&q.steps[q.progress.length-1].kind!=='tag'&&M.graph.node!==q.steps[q.progress.length-1].move)return null;
+  // Only the actual legal worker's offence is offered to the graph. A
+  // bounded positional nudge uses existing legal edges, never changes control.
+  const psych=Math.max(0,Math.min(100,p.worker.psych||50)),ring=Math.max(0,Math.min(100,p.worker.ring||50));
+  return {move:step.move,entry:step.entry,exact:sequenceEntry(M.story,step.entry),weight:1.4+(psych+ring)/200,bridge:!q.progress.length&&M.story.control==='w'&&step.entry.control==='w'};
+ }
  function sequencePreference(T){
   const M=T.M;if(M.stage!=='live'||M.t>=M.len-75||M.decision||pendingMove(M))return null;
   const q=sequenceState(T).find(x=>x.status!=='delivered'&&sequenceWindow(T,x));
@@ -1089,6 +1106,19 @@
    }
    // A called solo spot can bring the intended partner into the ring, but
    // never override manual tags, a refused tag or the closing finisher.
+   const sequence=P4EA_TUNING&&side==='w'&&!closing?activeSequence(T):null;
+   if(sequence&&!p.injury&&!q.injury&&q.stamina>=35&&!isolationView(T).w.active){
+    const target=sequence.scope==='conditional_team_transfer'&&sequence.progress.length<2?sequence.from:sequence.actor;
+    if(!sequence.progress.length&&target===q.worker.id&&T.legal.f===sequence.opponent&&M.t-p.enteredAt>=r.min&&canApproach(T,side)){
+     requestTag(T,side);continue;
+    }
+    // Briefly retain a healthy legal pair after a real setup, not for an
+    // entire phase. Manual requests, injuries and fatigue still win.
+    const last=sequence.progress.length?T.events.find(e=>e.seq===sequence.progress.at(-1)):null;
+    if(sequencePair(T,sequence)&&p.stamina>Math.max(45,r.tired)&&M.t-p.enteredAt<r.max+20&&
+       (last&&M.t-last.t<18||!last&&M.t<CALL_WINDOWS[sequence.slot].from*M.len+30)&&
+       sequence.steps[sequence.progress.length]?.kind!=='tag')continue;
+   }
    const transfer=side==='w'&&!closing?activeTransfer(T):null;
    if(transfer&&sequencePair(T,transfer)&&transfer.progress.length===1&&!q.injury&&q.stamina>=25&&canApproach(T,side)){
     requestTag(T,side);continue;
@@ -1149,11 +1179,12 @@
    const combination=!canRally&&hadControl&&!q.injury&&!p.injury?selectTandem(T,side,p,q,opp,tandemCall):null;
    const objectiveTandem=objectiveAdvice(T)?.tandem===side;
    const chance=.25+.38*teamworkEdge(T,side)+(p.worker.style===q.worker.style?.15:0)+chemEdge(T,side,500)+(T.tactics?.[side]?.tandem||0)+(tandemCall ? .35 : 0)+(layoutIntent(T)?.tandem===side?.15:0)+(objectiveTandem?.12:0)+(objectiveTandem?(objectiveTuning(T)?.tandem||0):0);
-   const teamwork=!!combination&&roll(T,'double:'+side)<(objectiveTandem&&side==='w'&&showcase(T,'tandem')?Math.min(.94,chance+.18):coordination(T,side)?Math.min(.94,chance):chance);
+   const soloHandover=P4EA_TUNING&&transfer?.progress.length===1&&sequencePair(T,transfer)&&transfer.steps[2].kind==='graph';
+   const teamwork=!!combination&&roll(T,'double:'+side)<(soloHandover?Math.min(.18,chance):objectiveTandem&&side==='w'&&showcase(T,'tandem')?Math.min(.94,chance+.18):coordination(T,side)?Math.min(.94,chance):chance);
    // A well-drilled pair may hand over existing initiative on a normal
    // controlled tag. This never creates a strike, damage, grip or hot tag.
    const coord=coordination(T,side),handover=!!coord&&!canRally&&!keepPressure&&!teamwork&&hadControl&&
-    M.t<M.len-75&&!p.injury&&!q.injury&&q.stamina>=35&&coord.skill>.35&&roll(T,'handover:'+side)<.65*coord.skill;
+    M.t<M.len-75&&!p.injury&&!q.injury&&q.stamina>=35&&coord.skill>.35&&roll(T,'handover:'+side)<Math.min(.85,.65*coord.skill+(soloHandover?.12:0));
    const before={...T.legal};T.legal[side]=q.worker.id;bind(T,side);
    isolation(T,side); // a legal tag releases the isolated wrestler, not their damage
 
@@ -1312,7 +1343,7 @@
   // A soft preference in the existing graph pool, not a forced action.
   const linked=T.sequences?.find(q=>q.slot===planned?.slot&&q.call===planned?.key&&q.status!=='delivered');
   if(M.stage==='live'&&planned?.actor===T.legal.w&&!linked)M.tagCalledSpot=planned.move;
-  if(T.sequences?.length){M.tagSequenceTrace=true;const wanted=sequencePreference(T);if(wanted)M.tagSequenceStep=wanted;}
+  if(T.sequences?.length){M.tagSequenceTrace=true;const wanted=sequencePreference(T);if(wanted)M.tagSequenceStep=wanted;const guide=sequenceGuide(T);if(guide)M.tagSequenceGuide=guide;}
   // Only live graph selection sees the temporary preference. It cannot
   // survive a tag, expiry, a counter or an injury, or leak to singles.
   const beforeLines=[],beforeEvents=[];
@@ -1324,7 +1355,7 @@
   // A tag archives the previous legal pairing. Use its witnessed attacks
   // for variety only, never as evidence of a setup in the new pairing.
   if(TP13D_TUNING&&M.stage==='live'&&M.t<M.len-75)M.tagVariety=true;
-  const first=E.next(M);delete M.tagCalledSpot;delete M.tagComeback;delete M.tagLayoutIntent;delete M.tagVariety;delete M.tagSequenceTrace;delete M.tagSequenceStep;
+  const first=E.next(M);delete M.tagCalledSpot;delete M.tagComeback;delete M.tagLayoutIntent;delete M.tagVariety;delete M.tagSequenceTrace;delete M.tagSequenceStep;delete M.tagSequenceGuide;
   const lines=[...beforeLines,...(first?[first]:[]),...M.queue.splice(0)];
   const dt=Math.max(0,M.t-at);rest(T,dt);remember(T,'w');remember(T,'f');
   const events=M.graph.events.filter(e=>!seen.has(e)).map(e=>{e.participants={...T.legal};return receipt(T,e.id,{...clone(e),graph:true});});
