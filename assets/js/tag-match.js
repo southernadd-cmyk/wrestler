@@ -602,8 +602,12 @@
  const P4EC_HANDOVER=true;
  const P4ED2_SOLO=true;
  function soloPlan(q){return q?.scope==='conditional_team_transfer'&&q.steps[2]?.kind==='graph';}
+ // Extra rehearsal is useful when the pairing must be assembled or the
+ // payoff needs a fresh physical grip. Preserve ordinary signed openings
+ // that already have the intended starters and a direct follow-through.
+ function soloNeedsPrep(T,q){return P4ED2_SOLO&&soloPlan(q)&&(q.slot!==0||T.sides.w.members[0]!==q.from||T.sides.f.members[0]!==q.opponent||!!Graph.PHYSICAL_GRIP_MOVES[q.steps[2].move]);}
  function upcomingSequence(T){
-  return sequenceState(T).find(q=>q.status!=='delivered'&&q.status!=='missed'&&T.M.t>=CALL_WINDOWS[q.slot].from*T.M.len-(P4ED2_SOLO&&soloPlan(q)?85:45)&&T.M.t<CALL_WINDOWS[q.slot].to*T.M.len);
+  return sequenceState(T).find(q=>q.status!=='delivered'&&q.status!=='missed'&&T.M.t>=CALL_WINDOWS[q.slot].from*T.M.len-(soloNeedsPrep(T,q)?85:45)&&T.M.t<CALL_WINDOWS[q.slot].to*T.M.len);
  }
  function activeSequence(T){
   return sequenceState(T).find(q=>q.status!=='delivered'&&q.status!=='missed'&&sequenceWindow(T,q));
@@ -626,7 +630,7 @@
   const state=[M.story.control,M.story.position,M.story.down||'-'].join('/');
   d.states??={};d.states[state]=(d.states[state]||0)+1;
   if(exact&&Graph.isValid(M,step.move))d.legalTicks++;
-  return {move:step.move,entry:step.entry,exact,neutral,weight,continuation:!!q.progress.length,bridge:!q.progress.length&&M.story.control==='w'&&step.entry.control==='w',delivery:true,diagnostics:d,soloRecovery:P4EB2_ADAPT&&soloPayoff(q)&&!(q.recovery?.length),soloFollow:P4EC_HANDOVER&&soloPayoff(q),soloSetup:P4ED2_SOLO&&soloPlan(q)&&!q.progress.length,soloRendezvous:P4ED2_SOLO&&soloPayoff(q),adapt:P4EB2_ADAPT};
+  return {move:step.move,entry:step.entry,exact,neutral,weight,continuation:!!q.progress.length,bridge:!q.progress.length&&M.story.control==='w'&&step.entry.control==='w',delivery:true,diagnostics:d,soloRecovery:P4EB2_ADAPT&&soloPayoff(q)&&!(q.recovery?.length),soloFollow:P4EC_HANDOVER&&soloPayoff(q),soloSetup:soloNeedsPrep(T,q)&&!q.progress.length,soloRendezvous:soloNeedsPrep(T,q)&&soloPayoff(q),adapt:P4EB2_ADAPT};
  }
  function sequencePreference(T){
   const M=T.M;if(M.stage!=='live'||M.t>=M.len-75||M.decision||pendingMove(M))return null;
@@ -1167,7 +1171,7 @@
    // Use ordinary tag requests to assemble it, not a forced rotation.
    // Only one extra preparation request per side in a rolling 65s period;
    // leave isolation escapes, injuries, manual control and closing intact.
-   if(P4ED2_SOLO&&soloPlan(rehearsal)&&!rehearsal.progress.length&&!p.injury&&!q.injury&&p.stamina>=35&&q.stamina>=35&&!isolationView(T)[side].active){
+   if(soloNeedsPrep(T,rehearsal)&&!rehearsal.progress.length&&!p.injury&&!q.injury&&p.stamina>=35&&q.stamina>=35&&!isolationView(T)[side].active){
     const desired=side==='w'?rehearsal.from:rehearsal.opponent;
     const prep=rehearsal.preparation??={};
     const window=CALL_WINDOWS[rehearsal.slot],start=window.from*M.len,end=Math.min(window.to*M.len,M.len-75);
@@ -1181,8 +1185,8 @@
    // A negotiated sequence involves the opposing team too. A healthy
    // named opponent can defer an automatic rotation for a short opening
    // opportunity. Never override a request, fatigue, isolation or injury.
-   if(P4EC_HANDOVER&&rehearsal&&soloPayoff(rehearsal)&&sequencePair(T,rehearsal)&&!p.injury&&p.stamina>(P4ED2_SOLO?38:45)&&!isolationView(T)[side].active&&
-      M.t-(T.events.find(e=>e.seq===rehearsal.progress[1])?.t??-1000)<(P4ED2_SOLO?40:30))continue;
+   if(P4EC_HANDOVER&&rehearsal&&soloPayoff(rehearsal)&&sequencePair(T,rehearsal)&&!p.injury&&p.stamina>(soloNeedsPrep(T,rehearsal)?38:45)&&!isolationView(T)[side].active&&
+      M.t-(T.events.find(e=>e.seq===rehearsal.progress[1])?.t??-1000)<(soloNeedsPrep(T,rehearsal)?40:30))continue;
    if(side==='f'&&rehearsal&&p.worker.id===rehearsal.opponent&&!p.injury&&p.stamina>Math.max(45,r.tired)&&!isolationView(T).f.active&&
       M.t-p.enteredAt<r.max+35&&M.t<Math.max(CALL_WINDOWS[rehearsal.slot].from*M.len+85,p.enteredAt+40))continue;
    const sequence=P4EA_TUNING&&side==='w'&&!closing?(P4EB_REACH?upcomingSequence(T):activeSequence(T)):null;
@@ -1260,7 +1264,7 @@
    const objectiveTandem=objectiveAdvice(T)?.tandem===side;
    const chance=.25+.38*teamworkEdge(T,side)+(p.worker.style===q.worker.style?.15:0)+chemEdge(T,side,500)+(T.tactics?.[side]?.tandem||0)+(tandemCall ? .35 : 0)+(layoutIntent(T)?.tandem===side?.15:0)+(objectiveTandem?.12:0)+(objectiveTandem?(objectiveTuning(T)?.tandem||0):0);
    const soloHandover=P4EA_TUNING&&transfer?.progress.length===1&&sequencePair(T,transfer)&&transfer.steps[2].kind==='graph';
-   const teamwork=!!combination&&roll(T,'double:'+side)<(soloHandover?Math.min(P4ED2_SOLO?0:P4EB2_ADAPT?.04:.18,chance):objectiveTandem&&side==='w'&&showcase(T,'tandem')?Math.min(.94,chance+.18):coordination(T,side)?Math.min(.94,chance):chance);
+   const teamwork=!!combination&&roll(T,'double:'+side)<(soloHandover?Math.min(soloNeedsPrep(T,transfer)?0:P4EB2_ADAPT?.04:.18,chance):objectiveTandem&&side==='w'&&showcase(T,'tandem')?Math.min(.94,chance+.18):coordination(T,side)?Math.min(.94,chance):chance);
    // A well-drilled pair may hand over existing initiative on a normal
    // controlled tag. This never creates a strike, damage, grip or hot tag.
    const coord=coordination(T,side)||(P4EB_REACH&&soloHandover?{skill:.35+.35*(T.chem.w||50)/100}:null),handover=!!coord&&!canRally&&!keepPressure&&!teamwork&&hadControl&&
