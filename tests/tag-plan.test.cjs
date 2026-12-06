@@ -143,7 +143,8 @@ function run(r,T){let n=0;while(!T.done&&n++<2500){r.OfficeTagMatch.next(T);if(T
  if(live.final.outcome==='booked'){
   assert.equal(live.final.winnerSide,'f');
   assert.equal(live.final.route,'slow_count','available agreed route drives actual finish');
-  assert.equal(live.final.finishAgreement.delivered,true);
+  assert.equal(live.final.finishAgreement.routeDelivered,true);
+  assert.equal(live.final.finishAgreement.delivered,live.final.legalAtBell.w===plan.finisher,'full agreement requires both route and agreed fall performer');
  }
  const out=G.atomicSettlement(()=>B.settle(s,c.id));
  assert.deepEqual(json(out.result.finishAgreement),json(live.final.finishAgreement),'finish evidence retained in career result');
@@ -756,4 +757,30 @@ function run(r,T){let n=0;while(!T.done&&n++<2500){r.OfficeTagMatch.next(T);if(T
   console.log('P4ED broader booked opponent audit '+JSON.stringify({casts:[...casts],results}));
   assert.ok(results.length>=6,'multiple actual booked fixtures audited');
   assert.ok(results.filter(x=>x.scope==='solo'&&x.status==='delivered').length>=2,'wider solo transfer delivery must improve from 1/4');
+ }
+
+ // P5A: one partner's style must not grant the other partner their
+ // finishing method. Compare all possible pairs to the singles rule.
+ {
+  const {r,G,B,c}=booked(43),E=r.OfficeTagMatch,R=r.OfficeRoom,P=B.planFor(G.S,c.id);
+  const [a,b]=P.members,ours=[{...a,style:'Brawl'},{...b,style:'Technical'}],rivals=P.rivals;
+  for(const finish of ['win_clean','win_dirty','lose_clean','lose_protected','win_dq','lose_dq']){
+   for(const finisher of [null,a.id,b.id]){
+    const opts=E.finishOptions(finish,ours,rivals,{finisher,heat:0});
+    for(const route of r.OfficeMatch.finishRoutesFor(finish)){
+     const expected=ours.filter(w=>!finisher||w.id===finisher).flatMap(w=>rivals.filter(f=>R.finishRouteStatic(route.id,w,f,{finish,heat:0,contract:{}})).map(f=>({w:w.id,f:f.id})));
+     const actual=opts.find(q=>q.id===route.id);
+     assert.deepEqual(json(actual?.pairs||[]),json(expected),finish+' '+route.id+' '+finisher);
+     if(actual)assert.ok(actual.condition);
+    }
+   }
+  }
+  assert.ok(E.finishOptions('win_clean',ours,rivals,{finisher:a.id}).some(q=>q.id==='strike_knockout'));
+  assert.ok(!E.finishOptions('win_clean',ours,rivals,{finisher:b.id}).some(q=>q.id==='strike_knockout'));
+  c.finish='win_clean';G.W(a.id).style='Brawl';G.W(b.id).style='Technical';
+  const bad=B.plan(G.S,c.id,{starter:a.id,finisher:b.id,finishRoute:'strike_knockout'},{preview:true});
+  assert.ok(!bad.plan.finishRoute,'ineligible selected performer cannot sign route');
+  const good=B.plan(G.S,c.id,{starter:a.id,finisher:a.id,finishRoute:'strike_knockout'},{preview:true});
+  assert.equal(good.plan.finishRoute,'strike_knockout');
+  console.log('P5A finish-route eligibility: all six booked results and both named fall workers match singles static rules');
  }

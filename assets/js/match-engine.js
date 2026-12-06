@@ -2102,7 +2102,8 @@ function pickFinishRoute(M){
  const agreed=M.o.sheet?.finishRoute&&list.find(r=>r.id===M.o.sheet.finishRoute);
  // The agreed route is preferred only if its real in-ring preconditions hold.
  // Otherwise choose another legal route to the SAME contracted result.
- if(agreed&&legal(agreed)){M.r();return agreed;}
+ const tagStatic=r=>!M.o.tagPlan||!root.OfficeRoom?.finishRouteStatic||root.OfficeRoom.finishRouteStatic(r.id,M.w,M.f,{finish:M.o.finish,heat:x.heat,contract:{stip}});
+ if(agreed&&legal(agreed)&&tagStatic(agreed)){M.r();return agreed;}
  if(agreed)M.finishRouteFallbackFrom=agreed.id;
  if(specific){
   // Old stipulation sheets named ordinary finishes which used to be overridden.
@@ -2112,7 +2113,7 @@ function pickFinishRoute(M){
   const named=!agreed&&list.find(r=>r.id==='sub_named'&&legal(r));
   return named||list.find(legal)||list[0];
  }
- const ok=list.filter(r=>!r.plannedOnly&&legal(r));
+ const ok=list.filter(r=>!r.plannedOnly&&legal(r)&&tagStatic(r));
  // Specific routes earn more weight than the default, so the match so far shapes the ending.
  const weights=ok.map((r,i)=>i===0&&ok.length>1?.6:1.2);
  let n=M.r()*weights.reduce((a,b)=>a+b,0);

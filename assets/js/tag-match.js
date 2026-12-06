@@ -740,23 +740,25 @@
  }
  // Agree the same terminal routes as a singles match. A route can still be
  // adapted at the bell if the legal pair or physical prerequisites changed.
- function finishOptions(finish,ours=[],theirs=[]){
-  const labels=root.OfficeRoom?.ROUTE_NAME||{},winning=!!root.OfficeData.FINISHES[finish]?.win;
-  const moves=(winning?ours:theirs).map(w=>w.finisher).filter(Boolean).join(' / ');
-  return E.finishRoutesFor(finish).filter(r=>{
-   if(r.id==='top_rope')return ours.some(w=>w.style==='Spectacle');
-   if(r.id==='strike_knockout')return ours.some(w=>w.style==='Brawl');
-   if(r.id==='eye_poke'||['hidden_low_blow_w','fake_injury_w','hidden_choke_w'].includes(r.id))return ours.some(w=>['Story','Brawl'].includes(w.style));
-   if(r.id==='crossface_submission')return (winning?ours:theirs).some(w=>w.style==='Technical');
-   return true;
-  }).map(r=>({id:r.id,label:(labels[r.id]||r.id.replaceAll('_',' '))+
-   (moves&&['finisher','duck_finisher','reversal_finisher','finisher_reversed','top_rope','strike_knockout','limb_finish','outlasted'].includes(r.id)?' · '+moves:'')}));
+ function finishOptions(finish,ours=[],theirs=[],context={}){
+  const room=root.OfficeRoom,labels=room?.ROUTE_NAME||{},winning=!!root.OfficeData.FINISHES[finish]?.win;
+  const eligible=(id,w,f)=>room?.finishRouteStatic?room.finishRouteStatic(id,w,f,{finish,heat:context.heat||0,contract:{stip:context.stip}}):true;
+  const pairs=ours.flatMap(w=>theirs.filter(f=>(!context.finisher||w.id===context.finisher)&&(!context.opponent||f.id===context.opponent)).map(f=>({w,f})));
+  return E.finishRoutesFor(finish,context.stip).flatMap(r=>{
+   const valid=pairs.filter(({w,f})=>eligible(r.id,w,f));
+   if(!valid.length)return [];
+   const moves=[...new Set(valid.map(({w,f})=>(winning?w:f).finisher).filter(Boolean))].join(' / ');
+   const showMove=['finisher','duck_finisher','reversal_finisher','finisher_reversed','top_rope','strike_knockout','limb_finish','outlasted','sub_named'].includes(r.id);
+   return [{id:r.id,label:(labels[r.id]||r.id.replaceAll('_',' '))+(moves&&showMove?' · '+moves:''),
+    pairs:valid.map(({w,f})=>({w:w.id,f:f.id})),
+    condition:room?.ROUTE_CONDITION?.[r.id]||'The booked result and actual legal pairing must allow the finish.'}];
+  });
  }
  function create(o){
   if(!o?.teams||o.teams.length!==2||o.teams[0].id===o.teams[1].id||o.teams.some(t=>!t.id||t.members?.length!==2)||
      new Set(o.teams.flatMap(t=>t.members.map(w=>w.id))).size!==4)throw Error('A tag match needs four different wrestlers.');
   const [a,b]=o.teams;
-  const agreed=finishOptions(o.finish,a.members,b.members).find(r=>r.id===o.tagPlan?.finishRoute);
+  const agreed=finishOptions(o.finish,a.members,b.members,{finisher:o.tagPlan?.finisher,heat:o.feudHeat,stip:o.stip}).find(r=>r.id===o.tagPlan?.finishRoute);
   const M=E.create({...o,...(agreed?{sheet:{...(o.sheet||{}),finishRoute:agreed.id}}:{}),w:clone(a.members[0]),f:clone(b.members[0]),
    plan:{game:'story',leash:'script',talk:'none',...(o.plan||{})}});
   const T={version:1,cid:o.cid||null,M,people:{},sides:{w:{id:a.id,name:a.name,members:a.members.map(w=>w.id)},f:{id:b.id,name:b.name,members:b.members.map(w=>w.id)}},
@@ -1397,7 +1399,7 @@
    callsUsed:clone(M.callsUsed),events:clone(T.events),log:clone(T.log),purseMul:M.adj.purseMul,
    // Whether the agreed finisher was the one who scored (a win) or took the fall (a loss).
    finisherPlanned:T.finisher||null,finisherDelivered:T.finisher&&side?(side==='w'?T.legal.w===T.finisher:T.legal.w===T.finisher):null};
-  if(M.o.tagPlan?.finishRoute)T.final.finishAgreement={planned:M.o.tagPlan.finishRoute,actual:M.finishRoute||null,delivered:M.finishRoute===M.o.tagPlan.finishRoute&&M.outcome!=='nc'&&M.outcome!=='dq'&&M.outcome!=='double'};
+  if(M.o.tagPlan?.finishRoute)T.final.finishAgreement={planned:M.o.tagPlan.finishRoute,actual:M.finishRoute||null,delivered:M.finishRoute===M.o.tagPlan.finishRoute&&M.outcome!=='nc'&&M.outcome!=='dq'&&M.outcome!=='double'&&(!T.finisher||T.legal.w===T.finisher),pair:{...T.legal},plannedWorker:T.finisher||null,routeDelivered:M.finishRoute===M.o.tagPlan.finishRoute,workerDelivered:T.finisher?T.legal.w===T.finisher:null};
   if(T.calledSpots?.length)T.final.calledSpots=clone(T.calledSpots);
   if(T.sequences?.length)T.final.sequences=sequenceReport(T);
   T.done=true;M.done=true;T.requests={w:null,f:null};T.comeback=null;

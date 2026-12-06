@@ -322,8 +322,11 @@
  const pain=id=>(A[id].cost??1)+(A[id].risk?3:0)+(A[id].lift!==null?1:0);
  const appeal=(id,o)=>((o.learned||[]).includes(id)?6:0)+((D.PROFILES[o.id]?.signature||[]).includes(id)?4:0)+(A[id].styles?.includes(o.style)?1:0)+(A[id].crowd||0)*.4+(A[id].cost??1)*.3;
  // The engine catalogue is the authority for booked results; the room only filters static eligibility.
+ function finishRouteStatic(id,w,f,context){
+  return !ROUTE_STATIC[id]||ROUTE_STATIC[id](w,f,context);
+ }
  function eligibleFinishRoutes(st){
-  return MX.finishRoutesFor(st.finish,st.contract?.stip).map(r=>r.id).filter(id=>!ROUTE_STATIC[id]||ROUTE_STATIC[id](st.w,st.f,st));
+  return MX.finishRoutesFor(st.finish,st.contract?.stip).map(r=>r.id).filter(id=>finishRouteStatic(id,st.w,st.f,st));
  }
  // Three pitches for a slot: the performer's favourite, what the receiver would rather take,
  // and the road agent's sensible option.
@@ -3408,5 +3411,5 @@
   }
   G.save();return out;
  });
- root.OfficeRoom={agreedSequence,readSequenceOffer,sequenceCandidates,sequenceEvidence,proposalEvidence,negotiationFor,negotiable,DAFT_OWN,DAFT_MORE,daftFor,entranceStuntOutcome,keepThreads,liveThreads,THREAD_WEEKS,learnable,promoReconciliation,addVow,begin,act,view,options,pitches,sheet,consent,legal,wants,feed,target,bias,verify,agreed,tagsOf,story,boardView,reconcile,banned,SPINE,SITUATIONS,SLOTS,NOTES,VOICE,LINES,DAFT,ROUTE_NAME,AGENT,voice};
+ root.OfficeRoom={finishRouteStatic,ROUTE_CONDITION,agreedSequence,readSequenceOffer,sequenceCandidates,sequenceEvidence,proposalEvidence,negotiationFor,negotiable,DAFT_OWN,DAFT_MORE,daftFor,entranceStuntOutcome,keepThreads,liveThreads,THREAD_WEEKS,learnable,promoReconciliation,addVow,begin,act,view,options,pitches,sheet,consent,legal,wants,feed,target,bias,verify,agreed,tagsOf,story,boardView,reconcile,banned,SPINE,SITUATIONS,SLOTS,NOTES,VOICE,LINES,DAFT,ROUTE_NAME,AGENT,voice};
 })(typeof window!=='undefined'?window:globalThis);
