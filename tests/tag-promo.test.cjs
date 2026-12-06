@@ -354,3 +354,27 @@ function talk(TP,st,pick=0){let n=0;while(st.stage!=='done'&&n++<12){const ch=TP
  TP.choose(calm,'walk');assert.equal(TP.result(calm).team.signingReaction.answer,'signing-calm');assert.equal(TP.result(calm).team.speaker,a);
  console.log('PASS P7E interview response effects, individual contextual grilling and signing partner tension');
 }
+
+// P7F: team result versus the actual named wrestler's personal promise.
+{
+ const {r,G,TP,B,c}=booked(43),[a,b]=c.aMembers;
+ const O=r.OfficeOutcome,contract={finish:'win_clean'},pr={team:{speaker:a},promise:{type:'finisher'}},base={finishReceipt:{v:1,finisher:'w'},outcome:'booked'};
+ const final={winnerSide:'w',scorer:b};
+ const verdict=(promo,final,base,tape=[])=>O.promiseVerdict(contract,{...base,tagPromoEvidence:O.tagPromoEvidence(promo,final,base,tape,100)},promo.promise.type);
+ assert.equal(verdict(pr,final,base),false);assert.equal(verdict(pr,{...final,scorer:a},base),true);assert.equal(verdict(pr,{...final,scorer:a},{...base,finishReceipt:{v:1,finisher:null}}),false);
+ assert.equal(verdict({...pr,promise:{type:'win'}},final,base),true);
+ const reverse=Object.keys(r.OfficeMatch.GRAPH.A).find(id=>r.OfficeMatch.GRAPH.A[id].reverse);
+ const counter={...pr,promise:{type:'counter'},tactic:{kind:'counter',nodes:[reverse]}};
+ const evt={id:reverse,graph:true,t:70,seq:7,participants:{w:b,f:c.bMembers[0]},preControl:'f',control:'w'};
+ assert.equal(verdict(counter,final,base,[evt]),false);assert.equal(verdict(counter,final,base,[{...evt,participants:{...evt.participants,w:a}}]),true);
+ assert.equal(verdict(counter,final,base,[{...evt,t:20,participants:{...evt.participants,w:a}}]),false);
+ assert.equal(verdict(counter,final,base,[{...evt,control:'f',participants:{...evt.participants,w:a}}]),false);
+ // A genuine match carries the same result evidence into career settlement.
+ const st=TP.begin(G.S,c.id),promo=talk(TP,st);promo.promise={type:'finisher',checked:false};
+ B.promoDone(G.S,c.id,promo);const T=B.start(G.S,c.id);let n=0;while(!T.done&&n++<2500){r.OfficeTagMatch.next(T);if(T.M.decision)r.OfficeTagMatch.resolve(T,T.M.decision.options[0].id);}
+ assert.ok(T.done);const res=B.resultOf(c,T);assert.equal(res.tagPromoEvidence.speaker,promo.team.speaker);assert.equal(T.final.promoVerdict.kept,O.promiseVerdict(c,res,'finisher'));
+ assert.ok(T.log.some(e=>e.text.includes(G.W(promo.team.speaker).short+' made a public finisher promise')));
+ G.atomicSettlement(()=>B.settle(G.S,c.id));const h=G.S.history.find(h=>h.cid===c.id);assert.equal(h.promo.promise.speaker,promo.team.speaker);assert.equal(h.promo.promise.kept,T.final.promoVerdict.kept);
+ const before=JSON.stringify(G.S.history);assert.equal(B.settle(G.S,c.id).already,true);assert.equal(JSON.stringify(G.S.history),before);
+ console.log('PASS P7F named finisher and counter receipts, match verdict and idempotent career promise settlement');
+}
