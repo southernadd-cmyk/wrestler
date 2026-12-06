@@ -825,7 +825,10 @@
    const p=T.people[id],active=T.legal[side]===id;
    return {id,name:p.worker.name,short:p.worker.short,legal:active,stamina:Math.round(p.stamina),injured:!!p.injury,injuryPart:p.injury?p.injuryPart||null:null,damage:Math.round(Number(p.graph?.damage)||0)};
   })});
-  return {w:team('w'),f:team('f'),momentum:Math.round(Number(M.mom)||0),control:M.stage==='live'&&['w','f'].includes(control)?T.people[T.legal[control]].worker.short:null,offScript:M.stage==='live'?M.offScript||null:null,live:M.stage==='live',isolation:isolationView(T)};
+  const live=M.stage==='live',momentum=Math.round(Number(M.mom)||0),who=live&&['w','f'].includes(control)?T.people[T.legal[control]].worker.short:null,iso=isolationView(T);
+  const controlText=live?'Control: '+(who||'contested')+' · Momentum '+(momentum>0?'+':'')+momentum+' · '+(M.offScript==='showboat'?'Showboating':M.offScript?'Audibles':M.leash==='free'?'Called live':'On the layout'):T.done?'Full time':'Before the bell';
+  const pressureText=live?['w','f'].filter(side=>iso[side].active).map(side=>legal(T,side).worker.short+' isolated from '+partner(T,side).worker.short+(iso[side].cutoffs?' · '+iso[side].cutoffs+' cutoff'+(iso[side].cutoffs===1?'':'s'):'')).join(' / '):'';
+  return {w:team('w'),f:team('f'),momentum,control:who,offScript:live?M.offScript||null:null,live,isolation:iso,controlText,pressureText,callFeedback:liveCallFeedback(T)};
  }
  function isolationView(T){
   return Object.fromEntries(['w','f'].map(side=>{const p=T.isolation?.[side];return [side,p?.worker===T.legal[side]?{...p,corner:p.active?other(side):null}:{...freshIsolation(T.legal[side]),corner:null}];}));
@@ -1162,10 +1165,20 @@
   if(!canHoldTag(T))return false;
   T.requests.w=null;T.auto.w=false;saveRng(T);return true;
  }
+ // A request is not an executed move. Use the existing evidence lifecycle
+ // and the recipient at the moment of the call, even after a legal rotation.
+ function liveCallFeedback(T){
+  const q=T.lastRingsideCall;if(!q)return null;
+  const e=q.evidenceIndex==null?null:T.M.ringsideEvidence?.[q.evidenceIndex];
+  const label=E.CALLS[q.id]?.name||q.id,worker=T.people[q.worker]?.worker.short||'Legal wrestler';
+  const state=q.ignored?'ignored':e?.status||'accepted';
+  const descriptions={ignored:'Ignored the call',accepted:'Call acknowledged; no further evidence recorded',pending:q.id==='big'?'Queued — waiting for a legal opening':q.id==='sheet'?'Acknowledged — waiting for a witnessed return':'Acknowledged — watching the next exchanges',witnessed:'Qualifying action witnessed',unavailable:'No legal opening — call returned',botched:'Attempt made but not delivered',unfulfilled:'No witnessed return to the layout','no-offence':'No qualifying attack witnessed',responded:'Crowd responded',flat:'Crowd did not grow louder',applied:q.id==='home'?'Match length shortened':'Tempo change applied'};
+  return {id:q.id,worker:q.worker,state,text:label+' → '+worker+' · '+(descriptions[state]||state)+(e?.action&&Graph.A[e.action]?' · '+Graph.A[e.action].name:'')};
+ }
  function tagControls(T){
   const req=T.requests.w,approaching=T.approach?.side==='w',from=legal(T,'w').worker.short,to=partner(T,'w').worker.short;
   const requested=!!req||approaching,canTag=!T.done&&T.M.stage==='live'&&!T.M.decision&&!T.intervention&&!requested;
-  return {canSetInterventions:!T.done&&!T.M.decision&&!T.intervention,askCounter:!!T.askCounter,askRescue:!!T.askRescue,askInterference:!!T.askInterference,auto:!!T.auto.w,requested,canTag,canHold:canHoldTag(T),from,to,tagStatus:approaching?from+' is approaching '+to+' — exchange committed':req?from+' → '+to+' requested — waiting for an opening':T.done?'Match finished':T.M.stage!=='live'?'Before the bell':T.M.decision?'Resolve the ringside decision first':T.auto.w?'Automatic tags enabled':'Holding '+from+' legal — automatic tags off'};
+  return {canSetInterventions:!T.done&&!T.M.decision&&!T.intervention,askCounter:!!T.askCounter,askRescue:!!T.askRescue,askInterference:!!T.askInterference,auto:!!T.auto.w,requested,canTag,canHold:canHoldTag(T),from,to,tagStatus:T.M.decision?'Resolve the ringside decision first':T.intervention?'Intervention selected — awaiting execution':approaching?from+' is approaching '+to+' — exchange committed':req?from+' → '+to+' requested — waiting for an opening':T.done?'Match finished':T.M.stage!=='live'?'Before the bell':T.M.decision?'Resolve the ringside decision first':T.auto.w?'Automatic tags enabled':'Holding '+from+' legal — automatic tags off'};
  }
  function requestTag(T,side='w',origin='manual'){
   if(!['w','f'].includes(side)||T.done||T.M.stage!=='live'||T.M.decision||T.intervention)return false;
@@ -1700,7 +1713,9 @@
  function call(T,id){
   if(!canCall(T,id))return false;
   const spot=id==='sheet'?currentCall(T):null;
+  const before=T.M.ringsideEvidence?.length||0,ignored=T.M.ignored,worker=T.legal.w;
   const ok=E.call(T.M,id);
+  if(ok)T.lastRingsideCall={id,at:T.M.t,worker,ignored:T.M.ignored>ignored,evidenceIndex:(T.M.ringsideEvidence?.length||0)>before?before:null};
   if(id==='sheet'&&T.M.tagLayoutReturn){const q=T.M.tagLayoutReturn;if(spot&&(!spot.actor||spot.actor===q.actor)){q.spotKey=spot.key;q.slot=spot.slot;}}
   remember(T,'w');remember(T,'f');saveRng(T);return ok;
  }
