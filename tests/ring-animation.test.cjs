@@ -490,7 +490,7 @@ for(const kind of ['leveragePin','leverageHold','footBreak'])for(const face of [
 {
  const review=context.window.OfficeTagReview,tandem=context.window.OfficeTagTandem;
  assert.equal(review.options.length,17);
- const allowed=new Set(['tagApproach','tagHands','tagContact','tagRecover','tagCutoff','tagCutoffReturn','tagEscapeOpening','tagRunIn','tagHit','tagApronReturn','tagCheap','tagWarning','tagTandemSetup','tagTandem']);
+ const allowed=new Set(['tagApproach','tagHands','tagContact','tagHandover','tagRecover','tagCutoff','tagCutoffReturn','tagEscapeOpening','tagRunIn','tagHit','tagApronReturn','tagCheap','tagWarning','tagTandemSetup','tagTandem']);
  for(const [id] of review.options)for(const side of ['w','f']){
   const frames=review.frames(id,side);
   assert.ok(frames.length&&frames.every(f=>allowed.has(f.kind)&&f.side===side));
@@ -636,4 +636,43 @@ for(const kind of ['leveragePin','leverageHold','footBreak'])for(const face of [
  assert.ok(q.shift>0,'too-close contact needs an outward root correction');
  const a=source.arms[1],b=q.pose.arms[1];
  for(let i=0;i<2;i++)assert.ok(Math.abs(Math.hypot(a[i+1].x-a[i].x,a[i+1].y-a[i].y)-Math.hypot(b[i+1].x-b[i].x,b[i+1].y-b[i].y))<1e-6,'minimum radius preserves arm lengths');
+}
+
+// TP14E: the first sampled tag pose belongs to the actual actor and clock,
+// not the next animation's authored starting position. Later key poses
+// and contact windows remain untouched, even with the opposite lead.
+{
+ const H=context.window.OfficeTagHandover,T=context.window.OfficeTagTandem,C=context.window.OfficeTagContact;
+ let samples=0;
+ for(const side of ['w','f'])for(const size of [.8,1,1.2])for(const name of Object.keys(T.tracks)){
+  const keys=T.scene(side,name,{x:485,y:290})[0],first=keys[0],last=keys.at(-1);
+  const [x,y]=C.project(first.x+22,first.y-17);
+  const prior=rig.presentationFrame(x,y,'hurt',first.face,0,2,null,size).r;
+  const prepared=H.entry(keys,prior),start=H.pose(rig,prepared,0,size,prior);
+  assert.ok(Math.hypot(start.r.x-prior.x,start.r.y-prior.y)<1e-6,'actual root preserved');
+  assert.deepEqual(Array.from(start.r.angles),Array.from(prior.angles),'actual pose preserved');assert.equal(start.r.z,prior.z);
+  for(const p of [keys[1].t,.8,1]){
+   const actual=H.pose(rig,prepared,p,size,prior),expected=H.pose(rig,keys,p,size,null);
+   assert.deepEqual(actual.r,expected.r,'authored contact/recovery remains unchanged');
+  }
+  assert.deepEqual(prepared.at(-1),last);samples++;
+ }
+ // Real graph handover starts with the two current legal workers, regardless
+ // of which one leads the next wrestling move; no stale previous pairing.
+ const from=rig.R(-48,20,0,'guard',1),foe=rig.R(18,-10,0,'sell',-1);
+ for(const swapped of [false,true]){
+  const next=rig.build(null,context.window.OfficeMatch.GRAPH.A.probe_strike,swapped?'f':'w');
+  rig.handoverStart(next,{a:from,d:foe,contact:'',strength:0},swapped);
+  assert.equal(next.seq[0].a.x,swapped?foe.x:from.x);assert.equal(next.seq[0].d.x,swapped?from.x:foe.x);
+ }
+ for(const side of ['w','f']){
+  const i=side==='w'?1:-1,q=H.plan(side,[485,290],[485-i*100,310]);
+  assert.ok((q.target[0]-485)*i>0);assert.ok((q.target[0]-q.pursue[0])*i>0);
+  assert.ok(q.pursue[0]>=280&&q.pursue[0]<=690&&q.pursue[1]>=151&&q.pursue[1]<=413);
+  const review=context.window.OfficeTagReview.frames('handover',side);
+  assert.equal(review.filter(f=>f.kind==='tagContact').length,1);
+  assert.ok(review.find(f=>f.kind==='tagContact').coordinated);
+  assert.equal(review.at(-1).kind,'tagHandover');
+ }
+ console.log('TP14E HANDOVER AUDIT '+JSON.stringify({samples,graphLeadChecks:2,coordinatedReviewSides:2}));
 }
