@@ -42,14 +42,16 @@
  function propose(s,t,p,w,week){
   const div=D.divisionOf(w.id),ranked=T.promotionRank(p.id,div,t,s),row=ranked.find(x=>x.id===w.id);
   if(!row||row.matches<1)return [];
-  const others=pool(s,t,p.id,div),aiCast=new Set(Object.values(t.booking?.promos||{}).flatMap(x=>x.live.flatMap(y=>[y.a,y.b])));
+  const tagCast=new Set((s.tagBookings?.fixtures||[]).filter(c=>c.status==='signed'&&c.week>=week).flatMap(c=>c.participants));
+  if(tagCast.has(w.id))return [];
+  const others=pool(s,t,p.id,div).filter(x=>!tagCast.has(x.id)),aiCast=new Set(Object.values(t.booking?.promos||{}).flatMap(x=>x.live.flatMap(y=>[y.a,y.b])));
   const free=others.filter(x=>!aiCast.has(x.id));
   const amb=s.ambitions?.w?.[w.id]?.kind,prefer=root.OfficeBooking?.STYLE?.[p.personality]?.prefer||['title','grudge','rise'];
   const out=[],trust=p.trust||50,lean=pref=>(3-prefer.indexOf(pref))*10;
   const {belts}=claims(s,t);
   const holder=t.titles?.[p.id]?.[div]?.holder;
   const aiChase=(t.booking?.promos?.[p.id]?.live||[]).some(x=>x.type==='title'&&x.div===div);
-  if(['main','feature'].includes(row.slot)&&holder&&holder!==w.id&&!G.W(holder)&&T.contracted(s,holder)&&!aiChase&&!belts.has(p.id+':'+div)){
+  if(['main','feature'].includes(row.slot)&&holder&&holder!==w.id&&!tagCast.has(holder)&&!G.W(holder)&&T.contracted(s,holder)&&!aiChase&&!belts.has(p.id+':'+div)){
    out.push({type:'title',rid:holder,v:lean('title')+(amb==='title'?25:0)+trust*.2});
   }
   const bond=id=>s.bonds?.pairs?.[[w.id,id].sort().join('|')]?.score||0;

@@ -83,6 +83,11 @@
  // The fee for a tag offer as it stands, including any negotiated change.
  const teamFee=(s,o)=>Array.isArray(o.tagProgramme?.beats)?o.tagProgramme.beats.reduce((n,b)=>n+teamFee(s,{...o,...b,tagProgramme:null}),0):tagPurse(s,{pid:o.pid,slot:o.slot,finish:o.finish,boost:o.boost,bump:o.bump},o.aMembers);
  const programmeBeats=o=>Array.isArray(o.tagProgramme?.beats)?o.tagProgramme.beats:null;
+ const termsValid=o=>!!D.FINISHES[o.finish]&&!!D.SLOTS[o.slot]&&(!o.stip||!!root.OfficeStips?.tagCompatible(o,o.stip));
+ const ruleMinutes=o=>D.SLOTS[o.slot].mins+(o.blowoff||o.tag==='Blow-off'?5:0)+(o.stip==='falls'?5:0);
+ // Reuse the booker's existing preference, deterministically. No extra RNG
+ // draws, and every stipulation is announced before signature.
+ function payoffRule(o,p){const X=root.OfficeStips;if(!X||!o.blowoff)return null;let h=2166136261;for(const ch of String(o.id)+'|tag-stip'){h^=ch.charCodeAt(0);h=Math.imul(h,16777619);}return (h>>>0)%10007<7005?X.preferred(p,o):null;}
  const programmeName=type=>({grudge:'Grudge programme',title:'Championship programme',rematch:'Rematch programme'}[type]||'Tag programme');
  // Durable receipts outlive the rolling fixture/result lists. Legacy P9C
  // fixtures are recovered only from surviving evidence, never fabricated.
@@ -94,7 +99,7 @@
    if(!p){p={id:q.id,type:q.type,pid:c.pid,a:c.a,b:c.b,aName:c.aName,bName:c.bName,total:q.total,chapters:[],status:'active',legacy:true};b.programmes.push(p);}
    if(!p.chapters.some(x=>x.cid===c.id)){
     const h=s.history?.find(h=>h.cid===c.id);
-    p.chapters.push({cid:c.id,step:q.step,week:c.week,slot:c.slot,finish:c.finish,purse:c.purse,title:!!c.title,status:c.status,reason:c.reason||null,...(h?{stars:h.stars,honoured:typeof h.contractHonoured==='boolean'?h.contractHonoured:null,outcome:h.outcome||null}: {})});
+    p.chapters.push({cid:c.id,step:q.step,week:c.week,slot:c.slot,finish:c.finish,purse:c.purse,title:!!c.title,stip:c.stip||null,minutes:c.minutes,status:c.status,reason:c.reason||null,...(h?{stars:h.stars,honoured:typeof h.contractHonoured==='boolean'?h.contractHonoured:null,outcome:h.outcome||null}: {})});
     p.chapters.sort((a,b)=>a.step-b.step);
    }
   }
@@ -150,7 +155,7 @@
   const own=team(s,o.a),rival=team(s,o.b);
   return !!own&&!!rival&&own.owner==='player'&&own.status==='active'&&rival.owner!=='player'&&rival.status==='active'&&
    own.members.join('|')===o.aMembers.join('|')&&rival.members.join('|')===o.bMembers.join('|')&&
-   !(s.promoters.find(p=>p.id===o.pid)?.blacklist>0)&&(!o.stip||root.OfficeStips?.tagCompatible(o,o.stip))&&titleValid(s,o)&&(!o.title||!titleClaim(s,o.pid))&&
+   !(s.promoters.find(p=>p.id===o.pid)?.blacklist>0)&&termsValid(o)&&(!programmeBeats(o)||programmeBeats(o).every(termsValid))&&titleValid(s,o)&&(!o.title||!titleClaim(s,o.pid))&&
    (!programmeBeats(o)||(!programmeBeats(o).some(b=>b.title)||(!titleClaim(s,o.pid)&&C.title(s,o.pid)?.holder===o.b)))&&
    (o.afterChallenge!=='micTitle'||C.title(s,o.pid)?.holder===o.b);
  }
@@ -252,10 +257,11 @@
   const slot=forcedSlot||row.slot,opp=team(s,rival.id);
   // The winner follows the finish when the offer is signed, so a negotiated or
   // promoter-changed finish can never disagree with it.
-  return asListed({id:'tag-offer-'+(b.nextOffer=(b.nextOffer||0)+1),pid,eventAbs:when,expiresAbs:now+(delay?1:0),week:when,
+  const offer=asListed({id:'tag-offer-'+(b.nextOffer=(b.nextOffer||0)+1),pid,eventAbs:when,expiresAbs:now+(delay?1:0),week:when,
    a:own.id,b:opp.id,aName:own.name,bName:opp.name,aMembers:own.members.slice(),bMembers:opp.members.slice(),
    participants:[...own.members,...opp.members],finish,title:title?{pid,div:'tags'}:null,tag,blowoff:tag==='Blow-off',
    minutes:D.SLOTS[slot].mins+(tag==='Blow-off'?5:0),slot,boost,haggled:false,seed:Math.floor(rand()*4294967296)>>>0,...(tournament?{tournament}:{})});
+  const stip=payoffRule(offer,p);if(stip){offer.stip=stip;offer.minutes=ruleMinutes(offer);}return offer;
  }
  // Programmes are fixed, signed packages. Each chapter is a real tag
  // contract with its own date, purse, finish and seed; only the payoff may
@@ -285,6 +291,7 @@
    const last=i===total-1,title=last&&type==='title',blowoff=last&&type==='grudge',slot=last&&type!=='rematch'?'main':row.slot;
    return {week,eventAbs:week,slot,finish:last?(payoffWin?'win_clean':'lose_clean'):i===0?'lose_protected':'win_dirty',title:title?{pid,div:'tags'}:null,blowoff,tag:title?'Title match':blowoff?'Blow-off':'Tag programme',boost:title?1.5:blowoff?1.4:1,minutes:D.SLOTS[slot].mins+(blowoff?5:0),seed:i===0?first.seed:Math.floor(rand()*4294967296)>>>0};
   });
+  const payoff=beats.at(-1),stip=payoffRule({...payoff,id:first.id},p);if(stip){payoff.stip=stip;payoff.minutes=ruleMinutes(payoff);}
   return {...first,...beats[0],tag:'Tag programme',tagProgramme:{id:'tp-'+first.id,type,beats},expiresAbs:now+1};
  }
  // A public call is still an offer. Use the normal promoter, ladder and date checks.
@@ -446,13 +453,13 @@
    const commit=()=>{
     const b=state(s),prog=offer.tagProgramme,bookings=prog.beats.map((beat,step)=>{
      const c={...copy(offer),...copy(beat),id:'player-tag-'+b.nextId++,status:'signed',format:'tag',tagProgramme:{id:prog.id,type:prog.type,step,total:prog.beats.length},winner:D.FINISHES[beat.finish]?.win?offer.a:offer.b,purse:teamFee(s,{...offer,...beat,tagProgramme:null})};
-     delete c.talk;delete c.key;b.fixtures.push(c);return c;
+     delete c.talk;delete c.key;c.stip=beat.stip||null;c.minutes=ruleMinutes(c);b.fixtures.push(c);return c;
     });
     programmeLedger(s);const receipt=programmeFor(s,bookings[0]);receipt.legacy=false;receipt.signed=abs(s);
     s.offers=s.offers.filter(o=>o.id!==offer.id);
     if(offer.pid==='union')s.goals.union=true;
     for(const c of bookings){root.OfficeNegotiationCareer?.tagSigned({...offer,talk:null},c);root.OfficeRingfax?.publishTagPrediction?.(s,c);}
-    G.msg({from:'The Office',subject:'Tag programme signed',kind:'info',body:[offer.aName+' v '+offer.bName,bookings.length+' dates signed. All four wrestlers reserved.',...bookings.map(c=>'Week '+c.week+': '+D.SLOTS[c.slot].name+' · '+D.FINISHES[c.finish].name+' · '+G.money(c.purse))]});
+    G.msg({from:'The Office',subject:'Tag programme signed',kind:'info',body:[offer.aName+' v '+offer.bName,bookings.length+' dates signed. All four wrestlers reserved.',...bookings.map(c=>'Week '+c.week+': '+D.SLOTS[c.slot].name+' · '+D.FINISHES[c.finish].name+(c.stip?' · '+root.OfficeStips.name(c.stip):'')+' · '+G.money(c.purse))]});
     return {booking:bookings[0],bookings};
    };
    return s===G.S?G.atomicSettlement(commit):commit();
@@ -460,7 +467,7 @@
   const b=state(s),c={...copy(offer),id:'player-tag-'+b.nextId++,status:'signed',format:'tag',
    winner:D.FINISHES[offer.finish]?.win?offer.a:offer.b,purse:teamFee(s,offer)};
   delete c.talk;delete c.key;
-  if(c.stip==='falls')c.minutes=D.SLOTS[c.slot].mins+(c.tag==='Blow-off'?5:0)+5;
+  c.minutes=ruleMinutes(c);
   s.offers=s.offers.filter(o=>o.id!==offer.id);
   if(offer.pid==='union')s.goals.union=true;
   b.fixtures.push(c);
@@ -488,10 +495,10 @@
    const a=team(s,c.a),z=team(s,c.b);
    const partnership=a&&z&&a.owner==='player'&&z.owner!=='player'&&a.status==='active'&&z.status==='active'&&c.aMembers.every(id=>T.stableOf(s,id)==='player')&&c.bMembers.every(id=>T.stableOf(s,id)===z.owner);
    if(b.active?.cid===c.id&&partnership)continue;
-   if(c.week<abs(s)||(c.tagProgramme&&!titleValid(s,c))||!a||!z||a.owner!=='player'||z.owner==='player'||
+   if(!termsValid(c)||c.week<abs(s)||(c.tagProgramme&&!titleValid(s,c))||!a||!z||a.owner!=='player'||z.owner==='player'||
       a.members.join('|')!==c.aMembers.join('|')||z.members.join('|')!==c.bMembers.join('|')||
       !ready(s,a,c.week,busy(s,c.week,c.id))||!ready(s,z,c.week,busy(s,c.week,c.id))){
-    if(c.tagProgramme)cancelChapter(s,c,!titleValid(s,c)?'Championship holder changed before the payoff':'A participant or partnership became unavailable');else {c.status='cancelled';c.reason='A participant or partnership became unavailable';}
+    cancelChapter(s,c,!termsValid(c)?'Contract rules are incompatible':c.tagProgramme&&!titleValid(s,c)?'Championship holder changed before the payoff':'A participant or partnership became unavailable');
     if(b.active?.cid===c.id)b.active=null;
    }
   }

@@ -242,6 +242,7 @@
    // Do not claim participants already tied to an AI programme or a player contract.
    const at=Math.max(week+1,o.eventAbs),booked=new Set(
     [...(s.card||[]),...(s.futureBookings||[])].filter(c=>c.eventAbs===at).flatMap(c=>[c.wid,c.rid]));
+   for(const worker of root.OfficeTagBookings?.reserved(s,at)||[])booked.add(worker);
    const claimed=new Set(a.claimed.filter(c=>c.at===at).flatMap(c=>[c.a,c.b]));
    const storyCast=new Set(Object.values(t.booking?.promos||{}).flatMap(pr=>(pr.live||[]).flatMap(st=>[st.a,st.b])));
    if([id,o.rid].some(x=>booked.has(x)||claimed.has(x)||storyCast.has(x)))continue;
