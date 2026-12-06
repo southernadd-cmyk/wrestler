@@ -1279,6 +1279,7 @@ async function run(){
   await page.locator('[data-tt-say="follow-ack"]').waitFor();
   const pendingFollow=await page.evaluate(id=>window.OfficeTagBookings.promoState(window.OfficeGame.S,id).team.question.follow,next.id);
   assert.ok(pendingFollow.pending);assert.notEqual(pendingFollow.partner,saver);
+  assert.ok(Number.isFinite(pendingFollow.swing),'partner response has a real crowd effect');
   await page.reload({waitUntil:'domcontentloaded'});
   await page.locator('[data-title="load"]').click();
   await page.locator('#app').waitFor({state:'visible'});
@@ -1289,6 +1290,7 @@ async function run(){
   const promo=await page.evaluate(id=>window.OfficeTagPromo.result(window.OfficeTagBookings.promoState(window.OfficeGame.S,id)),next.id);
   assert.equal(promo.team.speaker,saver);assert.equal(promo.team.interview.follow.partner,pendingFollow.partner);
   assert.equal(promo.team.interview.follow.answer,'follow-ack');assert.equal(promo.team.interview.follow.pending,false);
+  assert.equal(promo.team.interview.follow.resolution,'acknowledged');assert.ok(Number.isFinite(promo.team.interview.follow.responseSwing));
   console.log('PASS partner-specific interview memory, named speaker, saved interruption and follow-up choice');
   console.log('PASS saved career and next interview: '+interview.topic);
   // Complete the actual follow-up title match in the same career. Do not
