@@ -38,7 +38,7 @@
  function decide(s,t,week,busy=new Set((s.card||[]).map(c=>c.rid))){
   const st=JSON.parse(JSON.stringify(t.booking||blank(week)));
   for(const p of D.PROMOS)st.promos[p.id]??={live:[],done:[],next:Object.fromEntries(D.DIVISION_ORDER.map(d=>[d,week]))};
-  busy=new Set(busy);
+  busy=new Set([...busy,...(root.OfficeTagBookings?.reserved(s,week)||[])]);
   const notes=[],bill=[];
   const amb=id=>s.ambitions?.w?.[id]||null;
   const info=id=>G.personnel(s,id)||{};
@@ -109,7 +109,8 @@
    const pr=st.promos[p.id],cfg=cfgFor(p),pool=pools[p.id][div];
    const live=pr.live.filter(x=>x.div===div);
    if(live.length>=cfg.max||week<(pr.next[div]??week)-(desperate(p.id)?1:0))continue;
-   const free=pool.filter(w=>!cast.has(w.id));
+   const reservedTagCast=new Set((s.tagBookings?.fixtures||[]).filter(c=>c.status==='signed'&&c.tagProgramme&&c.week>=week).flatMap(c=>c.participants));
+   const free=pool.filter(w=>!cast.has(w.id)&&!reservedTagCast.has(w.id));
    for(const type of cfg.prefer){
     if(live.some(x=>x.type===type))continue;
     const story=propose(type,p,div,pool,free,week);
@@ -123,7 +124,7 @@
    const cfg=cfgFor(p),id=`${p.id}-${div}-${wk}-${type}`,base={id,pid:p.id,div,type,start:wk,delays:0};
    if(type==='title'){
     const holder=t.titles?.[p.id]?.[div]?.holder;
-    if(!holder||!pool.some(w=>w.id===holder)||cast.has(holder)||claim.belts.has(p.id+':'+div))return null;
+    if(!holder||!free.some(w=>w.id===holder)||cast.has(holder)||claim.belts.has(p.id+':'+div))return null;
     const champ=row(p.id,div,holder);
     const who=free.filter(w=>w.id!==holder&&['main','feature'].includes(w.slot)&&w.stable!==champ.stable)
      .map(w=>({w,v:pref(p,w,id)+(amb(w.id)?.kind==='title'?25:0)+pressure(w.id)*.3+lobby(p.id,w.id)*.4+(w.slot==='main'?10:0)}))

@@ -133,7 +133,7 @@
    if(out.filter(m=>!m.tournament).length>=2)break;
    const rows=rank(s,pid).filter(x=>!x.owned&&ready(s,team(s,x.id),week)&&x.members.every(id=>!taken.has(id)));
    if(rows.length<2)continue;
-   const held=title(s,pid),due=held&&week-(held.lastDefended??held.since)>=3;
+   const held=title(s,pid),due=held&&!root.OfficeTagBookings?.titleProtection(s,pid,week)&&week-(held.lastDefended??held.since)>=3;
    let a=due?rows.find(x=>x.id===held.holder):null;
    const last=s.tagCircuit.results.filter(m=>m.pid===pid).slice(0,3);
    const priority=x=>week-(x.lastAt??s.tagCircuit.introducedAt)+roll(s,week,pid+'-pick-'+x.id)*2;
