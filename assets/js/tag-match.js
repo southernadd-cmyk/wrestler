@@ -1464,22 +1464,23 @@
   if(side==='w'&&T.askRescue&&!M.decision&&!M.final&&M.stage==='live'){
    const title=q.worker.short+' can break up the cover';
    T.intervention={kind:'rescue',side,actor:q.worker.id,defender:p.worker.id,victim:cover.worker.id,at:M.t};
-   M.decision={id:'tag_partner_rescue',title,prompt:title,body:cover.worker.short+' has covered '+p.worker.short+' in an earned near-fall. Signal the save or trust the legal wrestler to kick out. A save spends partner stamina and draws a referee warning.',options:[
+   M.decision={id:'tag_partner_rescue',title,prompt:title,body:cover.worker.short+' has covered '+p.worker.short+' in an earned near-fall. Signal the save or trust the legal wrestler to kick out. A save spends partner stamina.'+(relaxedRules(T)?' No referee penalty under these rules.':' A referee warning follows.')+'',options:[
     {id:'tag_trust_kickout',label:'Trust the kick-out',hint:'Stay on the apron; the earned near-fall resolves without partner intervention.'},
-    {id:'tag_partner_save',label:'Break up the cover',hint:'Send '+q.worker.short+' in to save '+p.worker.short+'; referee warning and stamina cost.'}]};
+    {id:'tag_partner_save',label:'Break up the cover',hint:'Send '+q.worker.short+' in to save '+p.worker.short+'; stamina cost and, under standard rules, a referee warning.'}]};
    return null;
   }
   return executePartnerSave(T,side,lines,events);
  }
+ const relaxedRules=T=>['nodq','anywhere'].includes(T.M.o.stip);
  function executePartnerSave(T,side,lines,events){
   const M=T.M,at=lines.findIndex(l=>l?.textureId==='earned-nearfall-kickout'),p=legal(T,side),q=partner(T,side),cover=legal(T,other(side));
   if(at<0)return null;
   lines[at]={...lines[at],kind:'crowd',big:true,textureId:'tag-partner-save',text:tagCall(T,'save',{A:q.worker.short,B:p.worker.short})};
-  const ref={t:lines[at].t,kind:'story',who:'colour',textureId:'tag-save-warning',text:'The referee sends '+q.worker.short+' back to the apron. '+p.worker.short+' survives because a partner was there.'};
+  const relaxed=relaxedRules(T),ref={t:lines[at].t,kind:'story',who:'colour',textureId:relaxed?'tag-save-legal':'tag-save-warning',text:relaxed?q.worker.short+' breaks up the cover legally under these rules. '+p.worker.short+' survives.':'The referee sends '+q.worker.short+' back to the apron. '+p.worker.short+' survives because a partner was there.'};
   if(lines[at+1]?.who==='colour'&&lines[at+1]?.kind==='story')lines[at+1]=ref;else lines.splice(at+1,0,ref);
   if(roll(T,'vic-save:'+side)<.5)lines.splice(at+2,0,vic(T,'save',{A:q.worker.short,B:p.worker.short,D:cover.worker.short}));
-  q.stamina=Math.max(0,q.stamina-3);q.saves=(q.saves||0)+1;warn(q);cheer(T,2);
-  const e=receipt(T,'partner_save',{side,saver:q.worker.id,defender:p.worker.id,attacker:cover.worker.id,refereeWarned:true});
+  q.stamina=Math.max(0,q.stamina-3);q.saves=(q.saves||0)+1;if(!relaxed)warn(q);cheer(T,2);
+  const e=receipt(T,'partner_save',{side,saver:q.worker.id,defender:p.worker.id,attacker:cover.worker.id,refereeWarned:!relaxed});
   events.push(e);return e;
  }
  // A cheap shot from the apron by the partner of the side losing the exchange. Your
@@ -1499,12 +1500,12 @@
   if(side==='w'&&T.askInterference){
    const title=q.worker.short+' has an opening from the apron';
    T.intervention={kind:'cheap',side,actor:q.worker.id,victim:victim.worker.id,at:M.t};
-   M.decision={id:'tag_apron_interference',title,prompt:title,body:victim.worker.short+' is within reach. A cheap shot can turn control, but costs energy and risks a referee warning. Staying on the apron leaves the exchange alone.',options:[
+   M.decision={id:'tag_apron_interference',title,prompt:title,body:victim.worker.short+' is within reach. A cheap shot can turn control, but costs energy and may draw a warning under standard rules. Staying on the apron leaves the exchange alone.',options:[
     {id:'tag_stay_legal',label:'Stay on the apron',hint:'Keep it legal; no cheap shot or warning.'},
-    {id:'tag_cheap_shot',label:'Signal the cheap shot',hint:'Risk a referee warning to disrupt '+victim.worker.short+'.'}]};
+    {id:'tag_cheap_shot',label:'Signal the cheap shot',hint:'Disrupt '+victim.worker.short+'.'}]};
    return null;
   }
-  if(side==='f'&&T.askCounter){
+  if(side==='f'&&T.askCounter&&!relaxedRules(T)){
    const defender=partner(T,'w');
    if(defender.location==='apron'&&!defender.injury&&defender.stamina>=15){
     const title=q.worker.short+' is lining up an apron cheap shot';
@@ -1532,14 +1533,14 @@
  }
  function executeInterference(T,side,lines,events){
   const M=T.M,control=other(side),q=partner(T,side),victim=legal(T,control);
-  const seen=roll(T,'ref:'+side)<.35;
+  const relaxed=relaxedRules(T),seen=roll(T,'ref:'+side)<.35;
   victim.stamina=Math.max(0,victim.stamina-4);M[control+'St']=victim.stamina;
   q.cheapShots=(q.cheapShots||0)+1;q.lastCheap=M.t;q.stamina=Math.max(0,q.stamina-1);
-  if(seen)warn(q);
+  if(seen&&!relaxed)warn(q);
   M.story.control=side;cheer(T,1);
-  lines.push({t:E.fmt(M.t),kind:'bad',big:false,textureId:'tag-cheap-shot',text:q.worker.short+' reaches through the ropes and catches '+victim.worker.short+' with a cheap shot!'+(seen?' The referee saw it and warns '+q.worker.short+'.':' The referee was looking the other way.')});
+  lines.push({t:E.fmt(M.t),kind:'bad',big:false,textureId:'tag-cheap-shot',text:q.worker.short+' reaches through the ropes and catches '+victim.worker.short+' with a cheap shot!'+(relaxed?' The referee cannot penalise the interference under these rules.':seen?' The referee saw it and warns '+q.worker.short+'.':' The referee was looking the other way.')});
   if(!seen)lines.push(vic(T,'cheap',{A:q.worker.short,D:victim.worker.short}));
-  const e=receipt(T,'illegal_interference',{side,by:q.worker.id,on:victim.worker.id,refereeSaw:seen});
+  const e=receipt(T,relaxed?'legal_interference':'illegal_interference',{side,by:q.worker.id,on:victim.worker.id,refereeSaw:seen,refereeWarned:seen&&!relaxed});
   events.push(e);return e;
  }
  function finalise(T){
@@ -1555,8 +1556,8 @@
    ...(T.layout&&T.layout!=='balanced'?{tagLayout:T.layout}:{}),outcome:M.outcome,winner:side?T.sides[side].id:null,winnerSide:side,
    // The singles reading of the result: a booked or referee disqualification is a DQ
    // (never a pinfall that could move the belts), whichever route delivered it.
-   finish:M.outcome==='nc'?'nc':M.outcome==='dq'||root.OfficeOutcome?.interpret({finish:M.o.finish},{outcome:M.outcome}).disqualification?'dq':/countout|count_out/.test(M.finishRoute||'')?'countout':(/^(sub_|submission)|limb_finish/.test(M.finishRoute||'')||((side==='w'?M.w:M.f)?.sub&&M.finishReceipt?.finisher===side))?'submission':'pinfall',
-   route:M.finishRoute,legalAtBell:{...T.legal},scorer:side?T.legal[side]:null,loser:side?T.legal[other(side)]:null,
+   finish:M.outcome==='nc'?'nc':M.outcome==='dq'||root.OfficeOutcome?.interpret({finish:M.o.finish},{outcome:M.outcome}).disqualification?'dq':/countout|count_out/.test(M.finishRoute||'')?'countout':(M.graph?.outcome?.method?.includes('submission')||/^(sub_|submission)|limb_finish|nd_crossface/.test(M.finishRoute||'')||((side==='w'?M.w:M.f)?.sub&&M.finishReceipt?.finisher===side))?'submission':'pinfall',
+   route:M.finishRoute,stip:M.o.stip||null,finishLocation:M.graph?.outcome?.finishLocation||null,...(M.o.stip==='falls'?{fallScore:clone(M.stipScore),fallLedger:clone(M.fallLedger||[])}:{}),legalAtBell:{...T.legal},scorer:side?T.legal[side]:null,loser:side?T.legal[other(side)]:null,
    condition:Object.fromEntries(Object.entries(T.people).map(([id,p])=>[id,{stamina:Math.round(p.stamina),damage:p.graph.damage||0,injury:p.injury,injuryPart:p.injuryPart,activeSeconds:p.activeSeconds,restSeconds:p.restSeconds,tagsIn:p.tagsIn,tagsOut:p.tagsOut,saves:p.saves||0,warnings:p.warnings||0,cheapShots:p.cheapShots||0}])),
    callsUsed:clone(M.callsUsed),events:clone(T.events),log:clone(T.log),purseMul:M.adj.purseMul,
    // Whether the agreed finisher was the one who scored (a win) or took the fall (a loss).
@@ -1580,7 +1581,7 @@
   const r=T.final;if(!r.winner)return [{t,kind:'result',big:true,text:'The tag match ends in a no contest.'}];
   const team=T.sides[r.winnerSide].name,sc=T.people[r.scorer]?.worker.short,lo=T.people[r.loser]?.worker.short;
   const how=r.finish==='pinfall'&&sc&&lo?sc+' pins '+lo+'. ':r.finish==='submission'&&sc&&lo?lo+' taps out to '+sc+'. ':r.finish==='countout'&&lo?lo+' is counted out. ':r.finish==='dq'?'Disqualification. ':'';
-  const out=[{t,kind:'result',big:true,text:how+team+' win, and both partners share the result.'}];
+  const out=[{t,kind:'result',big:true,text:how+team+' win, and both partners share the result.'+(r.fallScore?' Falls: '+r.fallScore.w+'–'+r.fallScore.f+'.':'')+(r.finishLocation?' Location: '+r.finishLocation+'.':'')}];
   if(r.finishAgreement){const a=r.finishAgreement,label=id=>root.OfficeRoom?.ROUTE_NAME?.[id]||id||'No agreed route';out.push({t,kind:'story',text:'Agreed finish · '+label(a.planned)+' — '+(a.delivered?'delivered.':'not delivered; '+label(a.actual)+'.')});}
   const mate=T.sides[r.winnerSide].members.find(id=>id!==r.scorer);
   if(mate&&r.scorer&&(T.people[mate].saves||0)>0)out.push({...vic(T,'credit',{A:T.people[mate].worker.short,B:sc}),t});
@@ -1647,6 +1648,8 @@
   const first=E.next(M);delete M.tagFinishRendezvous;delete M.tagFinishPrep;delete M.tagCalledSpot;delete M.tagComeback;delete M.tagLayoutIntent;delete M.tagVariety;delete M.tagSequenceTrace;delete M.tagSequenceStep;delete M.tagSequenceGuide;
   const lines=[...beforeLines,...(first?[first]:[]),...M.queue.splice(0)];
   const dt=Math.max(0,M.t-at);rest(T,dt);remember(T,'w');remember(T,'f');
+  // A floor finish moves only the legal pair; partners remain in their corners.
+  for(const side of ['w','f']){const area=M.graph.physical?.locations?.[side];if(area==='floor'||area==='ring')legal(T,side).location=area;}
   const events=M.graph.events.filter(e=>!seen.has(e)).map(e=>{e.participants={...T.legal};return receipt(T,e.id,{...clone(e),graph:true});});
   events.unshift(...beforeEvents);
   if(!entrance)updateIsolation(T,dt,lines,events);
