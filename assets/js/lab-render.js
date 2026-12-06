@@ -4173,9 +4173,16 @@ function presentationTandemContact(source,opponent,feature,targetName,weight=1){
  const endpoint=s=>feature==='shoulder'?s.arms[1][0]:feature==='forearm'?V((s.arms[1][1].x+s.arms[1][2].x)/2,(s.arms[1][1].y+s.arms[1][2].y)/2):limb(s)[2];
  const flexible=feature==='hand'||feature==='boot',anchor=flexible?limb(source)[0]:endpoint(source);
  const dx=target.x-anchor.x,dy=target.y-anchor.y,d=Math.hypot(dx,dy);
- const reach=flexible?limbLengths(limb(source)).reduce((a,b)=>a+b,0)*.83:0;
- const shift=Math.max(0,d-reach)*w,ux=d>1e-9?dx/d:0,uy=d>1e-9?dy/d:0;
- const r={...source.r,x:source.r.x+ux*shift,y:source.r.y+uy*shift};
+ // A two-bone chain has a minimum radius as well as a maximum.
+ // Keep a margin at both ends so the contact never requires an
+ // impossible fully folded or fully extended joint.
+ const [l1,l2]=flexible?limbLengths(limb(source)):[0,0];
+ const reach=(l1+l2)*.83,minReach=flexible?Math.abs(l1-l2)+(l1+l2)*.10:0;
+ const radial=clamp(d,minReach,reach);
+ const original=endpoint(source),fx=original.x-anchor.x,fy=original.y-anchor.y,fd=Math.hypot(fx,fy);
+ const ux=d>1e-9?dx/d:fd>1e-9?fx/fd:source.r.face,uy=d>1e-9?dy/d:fd>1e-9?fy/fd:0;
+ const correction=(d-radial)*w,shift=Math.abs(correction);
+ const r={...source.r,x:source.r.x+ux*correction,y:source.r.y+uy*correction};
  const pose=skeleton(r);
  if(flexible){const l=limb(pose),h=l[2];solveArm(l,V(mix(h.x,target.x,w),mix(h.y,target.y,w)));}
  const p=endpoint(pose);

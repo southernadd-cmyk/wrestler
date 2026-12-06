@@ -624,3 +624,16 @@ for(const kind of ['leveragePin','leverageHold','footBreak'])for(const face of [
  }
  console.log('TP14D TANDEM CONTACT AUDIT '+JSON.stringify(report));
 }
+
+// A target inside the minimum folding radius must move the root away,
+// not stretch the forearm or silently accept a residual.
+{
+ const source=rig.presentationFrame(240,146,'tag:headlock',1,0,0,null,1.2);
+ const target=rig.presentationFrame(240,146,'tag:guard',-1,0,0,null,1);
+ const anchor=source.arms[1][0];target.head={x:anchor.x,y:anchor.y};
+ const q=rig.presentationTandemContact(source,target,'hand','head',1);
+ assert.ok(q.residual<.15,'coincident root and target must be reachable');
+ assert.ok(q.shift>0,'too-close contact needs an outward root correction');
+ const a=source.arms[1],b=q.pose.arms[1];
+ for(let i=0;i<2;i++)assert.ok(Math.abs(Math.hypot(a[i+1].x-a[i].x,a[i+1].y-a[i].y)-Math.hypot(b[i+1].x-b[i].x,b[i+1].y-b[i].y))<1e-6,'minimum radius preserves arm lengths');
+}
