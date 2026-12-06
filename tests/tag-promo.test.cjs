@@ -288,7 +288,7 @@ function talk(TP,st,pick=0){let n=0;while(st.stage!=='done'&&n++<12){const ch=TP
 // plan is a snapshot and a promise cannot change it.
 {
  const {G,TP,c}=booked(43),[a,b]=c.aMembers;
- c.plan={speaker:a,finisher:b,finishRoute:'finisher'};c.finish='win_clean';
+ c.plan={speaker:a,finisher:b,finishRoute:'finisher',calledSpots:[null,null,null]};c.finish='win_clean';
  G.S.tagCircuit.results.unshift({id:'unrelated',a:c.a,b:'another-team',week:c.week,winner:c.a},{id:'future',a:c.a,b:c.b,week:c.week+1,winner:c.a},{id:'last',a:c.b,b:c.a,week:c.week-1,winner:c.a,scorer:b},{id:'older',a:c.a,b:c.b,week:c.week-2,winner:c.b});
  const st=TP.begin(G.S,c.id,{format:'faceoff'}),facts=st.team.publicContext;
  assert.equal(facts.meetings,2);assert.equal(facts.match,'last');assert.match(facts.record,/1 wins, 1 defeats/);assert.ok(facts.latest.includes(G.W(b).short));assert.ok(st.log[0].line.includes(c.aName));
