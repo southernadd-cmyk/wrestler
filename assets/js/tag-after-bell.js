@@ -248,7 +248,7 @@
  function record(s,st,x){
   const h=s.history.find(row=>row.cid===st.cid);if(!h)return;
   const terminal=st.stage==='done',prior=h.after?.effects||[];
-  const angleKind=st.turn?(st.turn.agreed?'attack':'scuffle'):st.contextAngle?.kind||({handshake:st.handshake?.accepted?'respect':'dispute',beatdown:st.worked?'attack':'scuffle',staredown:'dispute',blame:'dispute',confront:'dispute',micRespect:'respect',micGloat:'dispute',micConcede:'respect',micRematch:'challenge',protect:'care',credit:'respect',celebrate:'respect',challenge:'challenge'})[st.choice];
+  const angleKind=st.turn?'attack':st.contextAngle?.kind||({handshake:st.handshake?.accepted?'respect':'dispute',beatdown:st.worked?'attack':'scuffle',staredown:'dispute',blame:'dispute',confront:'dispute',micRespect:'respect',micGloat:'dispute',micConcede:'respect',micRematch:'challenge',protect:'care',credit:'respect',celebrate:'respect',challenge:'challenge'})[st.choice];
   const micKind=st.mic?.kind;
   const kind=st.turn?angleKind:st.demand?'challenge':st.follow?.choice&&st.follow.type==='rival'?st.follow.kind:angleKind||micKind||({respect_offer:'respect',own_assistance:'care',official_space:'care',rival_protest:'dispute',corner_protest:'dispute'})[st.intervention?.id];
   const angleText=st.turn?x.short(st.turn.by)+(st.turn.agreed?' performed the agreed attack on ':' attacked ')+x.short(st.turn.on)+'. '+x.c.aName+' split up.':st.publicLine||(!st.mic||st.angle?st.log[st.intervention?2:1]:null);
@@ -735,7 +735,7 @@
  function transaction(s,work){return s===G.S?G.atomicSettlement(work):work();}
  function begin(s,cid){
   const existing=s?.tagBookings?.after?.[cid];if(existing)return existing;
-  return transaction(s,()=>{const st=beginScene(s,cid);if(st){const x=ctx(s,cid);if(x)record(s,st,x);}return st;});
+  return transaction(s,()=>{const terminal=s.history?.find(h=>h.cid===cid)?.after?.terminal===true;const st=beginScene(s,cid);if(st&&!terminal){const x=ctx(s,cid);if(x)record(s,st,x);}return st;});
  }
  function choose(s,cid,id){
   const st=s?.tagBookings?.after?.[cid];
