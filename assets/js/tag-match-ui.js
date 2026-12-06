@@ -834,7 +834,7 @@ function renderTagEvidence(anchor,rows,id){
   catch(error){s.paused=true;const el=$('tag-decision')||$('tag-result');if(el){el.hidden=false;el.innerHTML='<p role="alert">'+esc(error.message)+' The result has not been paid. Return to the tag screen and reopen the match to retry.</p>';}controls();}
  }
  function showResult(s){
-  const settled=s.settledOut,r=settled.result,report=E.report(s.T);
+  const settled=s.settledOut,r=settled.result,report=B.results(G.S).find(x=>x.id===s.id)?.analysis||E.report(s.T);
   clearTimeout(s.timer);release(s);
   nightPage('<div class="strip"><b>'+esc(s.T.M.p.name)+' · Full time</b><span>'+esc(r.aName)+' v '+esc(r.bName)+'</span>'+matchCount(s.id)+'</div><div id="tag-result" class="beta-result-body"></div><div class="tv-foot"><span class="dim" role="status">'+(G.saveStatus().ok?'Result saved':'Save failed — export your career before closing this page.')+'</span><button class="btn go" id="tag-after">After the bell</button></div>','tag-night-result');
   const body=$('tag-result');body.innerHTML=root.OfficeBetaResults.render(report);root.OfficeBetaResults.wire(body);
@@ -862,6 +862,7 @@ function renderTagEvidence(anchor,rows,id){
   const rulesReport=rules?'<h3 class="section-h">'+esc(root.OfficeStips.name(rules))+'</h3>'+(score?'<p>Falls: '+esc(score.w)+'–'+esc(score.f)+'</p><ul>'+ (ledger||[]).map(f=>'<li>'+esc(C.worker(s,f.scorer)?.name||f.scorer||f.side)+' scored on '+esc(C.worker(s,f.loser)?.name||f.loser||'opponent')+' · '+esc(f.method)+' · '+esc(f.score.w)+'–'+esc(f.score.f)+'</li>').join('')+'</ul>':'')+(location?'<p>Finish location: '+esc(location)+'</p>':''):'';
   const prog=h?.tagProgramme||r?.tagProgramme,programme=prog?'<h3 class="section-h">Programme chapter '+(prog.step+1)+'/'+prog.total+'</h3><p>'+esc(prog.note||'Signed programme match.')+'</p>':'';
   const aftermath=after?.terminal===true?'<h3 class="section-h">After the bell</h3>'+(story?'<p>'+esc(story.text)+'</p>':'<p class="dim">The scene ended without a further public story.</p>')+(after.effects?.length?'<ul class="cons">'+after.effects.map(t=>'<li>'+esc(t)+'</li>').join('')+'</ul>':'')+(after.log?.length?'<details data-after-history><summary>Full post-match scene</summary><ul>'+after.log.map(t=>'<li>'+esc(t)+'</li>').join('')+'</ul></details>':''):story?'<h3 class="section-h">After the bell</h3><p>'+esc(story.text)+'</p>':'';
+  if(r?.analysis&&root.OfficeBetaResults)return '<section class="tag-history-detail" aria-label="Tag match details"><div data-archived-tag-analysis>'+root.OfficeBetaResults.render(r.analysis)+'</div>'+programme+aftermath+'</section>';
   return '<section class="tag-history-detail" aria-label="Tag match details"><div class="tag-history-teams">'+team('w',r?.aName||h?.name||'Your team')+team('f',r?.bName||h?.foe||'Opposing team')+'</div>'+
    (r?.tagLayout?'<p><b>Planned layout:</b> '+esc(E.LAYOUTS[E.cleanLayout(r.tagLayout)].name)+'</p>':'')+
    (r?.winner?'<p><b>Winner:</b> '+esc(r.winner===r.a?r.aName:r.bName)+' · '+esc(r.finish)+(r.titleChanged?' · New champions':'')+'</p>':'')+
