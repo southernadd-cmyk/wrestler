@@ -1143,10 +1143,10 @@
   const e=receipt(T,'tag_escape_opening',{side,from:p.worker.id,to:q.worker.id,by:opp.worker.id,cutoffs:req.cutoffs||0,wait:M.t-req.at});
   return frame(T,'tag_escape_opening',[isolationLine(T,p.worker.short+' backs away from '+opp.worker.short+' and finds room to turn towards '+q.worker.short+'.')],[e]);
  }
- function requestTag(T,side='w'){
+ function requestTag(T,side='w',origin='manual'){
   if(!['w','f'].includes(side)||T.done||T.M.stage!=='live'||T.M.decision)return false;
   if(T.requests[side]||T.approach?.side===side)return false;
-  T.requests[side]={from:T.legal[side],to:partner(T,side).worker.id,at:T.M.t,lastDenied:T.M.t};
+  T.requests[side]={from:T.legal[side],to:partner(T,side).worker.id,at:T.M.t,lastDenied:T.M.t,...(T.finishOpponent&&T.finisher?{origin}: {})};
   saveRng(T);return true;
  }
  // When partners call for a tag: quick tags keep both fresh, long stints build a
@@ -1155,18 +1155,37 @@
  function difficultFinish(T){
   return !!T.finisher&&!!T.finishOpponent&&['finisher_reversed','limb_finish'].includes(T.M.o.tagPlan?.finishRoute);
  }
+ function finishRendezvous(T){
+  const M=T.M,route=M.o.tagPlan?.finishRoute;
+  if(!T.finisher||!T.finishOpponent||!['reversal_finisher','finisher_reversed','limb_finish','submission_defeat','injury_gives'].includes(route)||M.stage!=='live')return null;
+  const start=M.len-Math.min(240,M.len*.32);
+  if(M.t<start||M.t>=M.len-35)return null;
+  return {w:T.finisher,f:T.finishOpponent};
+ }
  function autoTags(T){
   const M=T.M,closing=M.t>=M.len-75,advice=objectiveAdvice(T);
   for(const side of ['w','f']){
    const p=legal(T,side),q=partner(T,side),base=RHYTHM[T.style?.[side]]||RHYTHM.normal,intent=layoutIntent(T);
    const rotates=intent?.rotate===side||intent?.rotate==='both',holds=intent?.hold===side&&M.story.control===other(side)&&!p.injury&&p.stamina>30;
    const fast=quickFire(T),r=fast?{min:Math.max(20,base.min-40),tired:Math.max(65,base.tired),max:Math.max(42,base.max-55)}:{min:Math.max(30,base.min+(rotates?-15:holds?15:0)),tired:base.tired,max:Math.max(50,base.max+(rotates?-25:holds?20:0))};
-   if(!T.auto[side]||T.requests[side])continue;
+   if(!T.auto[side])continue;
+   const cast=finishRendezvous(T),req=T.requests[side];
+   // A routine rotation requested before the closing rendezvous can be
+   // withdrawn before the approach begins. Manual calls, signed spots,
+   // actual isolation escapes and committed approaches are never cancelled.
+   if(cast&&req?.origin==='routine'&&req.from===cast[side]&&T.approach?.side!==side&&!p.injury&&p.stamina>=38&&!isolationView(T)[side].active){
+    T.requests[side]=null;
+   }
+   if(T.requests[side]){if(cast&&T.requests[side].to===cast[side]&&T.requests[side].origin!=='manual')T.requests[side].finishPrep=true;continue;}
    if(T.comeback?.side===side&&!comebackStatus(T))continue;
+   if(cast&&p.worker.id!==cast[side]&&q.worker.id===cast[side]&&!q.injury&&q.stamina>=30&&M.t-p.enteredAt>=20){
+    if(requestTag(T,side,'finish'))T.requests[side].finishPrep=true;continue;
+   }
+   if(cast&&p.worker.id===cast[side]&&!p.injury&&p.stamina>=38&&!isolationView(T)[side].active&&M.t-p.enteredAt<r.max+105)continue;
    // Near the end, work to have the agreed finisher legal, and keep them in.
    const finisher=side==='w'?T.finisher:T.finishOpponent||T.finisherF;
    if(closing&&finisher){
-    if(p.worker.id!==finisher&&q.worker.id===finisher&&!q.injury)requestTag(T,side);
+    if(p.worker.id!==finisher&&q.worker.id===finisher&&!q.injury)requestTag(T,side,'finish');
     continue;
    }
    // A named closing pair needs time to establish its prerequisites.
@@ -1174,7 +1193,7 @@
    const hard=difficultFinish(T),prepWindow=hard?Math.min(390,M.len*.50):Math.min(['reversal_finisher','finisher_reversed','limb_finish','submission_defeat','injury_gives'].includes(M.o.tagPlan?.finishRoute)?310:180,M.len*.36);
    if(T.finishOpponent&&M.stage==='live'&&M.o.tagPlan?.finishRoute&&M.t>=M.len-prepWindow&&finisher&&!p.injury&&!q.injury&&!isolationView(T)[side].active){
     if(p.worker.id!==finisher&&q.worker.id===finisher&&q.stamina>=35&&M.t-p.enteredAt>=Math.min(r.min,hard?25:35)){
-     if(requestTag(T,side)&&hard)T.requests[side].finishPrep=true;continue;
+     if(requestTag(T,side,'finish')&&hard)T.requests[side].finishPrep=true;continue;
     }
     // Give the named healthy worker a bounded extra exchange window.
     // A low-stamina or injured wrestler may still leave, and manual calls
@@ -1245,7 +1264,7 @@
    // Keep building the middle isolation while the wrestler can safely
    // continue; emergency fatigue/injury and all manual/named calls win.
    if(advice?.hold===side&&M.story.control===other(side)&&!p.injury&&p.stamina>45&&M.t-p.enteredAt<r.max+20)continue;
-   if(M.t-p.enteredAt>=r.min&&(p.stamina<r.tired||M.t-p.enteredAt>=r.max||p.injury)&&q.stamina>p.stamina-8&&(!fast||!q.injury&&q.stamina>=35))requestTag(T,side);
+   if(M.t-p.enteredAt>=r.min&&(p.stamina<r.tired||M.t-p.enteredAt>=r.max||p.injury)&&q.stamina>p.stamina-8&&(!fast||!q.injury&&q.stamina>=35))requestTag(T,side,'routine');
   }
  }
  function tagStep(T){
@@ -1463,7 +1482,9 @@
    const needed=side?Math.max(0,3-evidence[side==='w'?'reversalsW':'reversalsF']):victim?Math.max(0,(route==='injury_gives'?3:4)-evidence[victim==='w'?'damageW':'damageF']):0;
    M.tagFinishPrep={route,side,victim,needed,hard:difficultFinish(T)};
   }
-  const first=E.next(M);delete M.tagFinishPrep;delete M.tagCalledSpot;delete M.tagComeback;delete M.tagLayoutIntent;delete M.tagVariety;delete M.tagSequenceTrace;delete M.tagSequenceStep;delete M.tagSequenceGuide;
+  const cast=finishRendezvous(T);
+  if(cast&&!M.tagSequenceGuide){const waiting=['w','f'].filter(side=>T.requests[side]?.finishPrep&&T.requests[side].to===cast[side]&&!canApproach(T,side));if(waiting.length)M.tagFinishRendezvous={waiting};}
+  const first=E.next(M);delete M.tagFinishRendezvous;delete M.tagFinishPrep;delete M.tagCalledSpot;delete M.tagComeback;delete M.tagLayoutIntent;delete M.tagVariety;delete M.tagSequenceTrace;delete M.tagSequenceStep;delete M.tagSequenceGuide;
   const lines=[...beforeLines,...(first?[first]:[]),...M.queue.splice(0)];
   const dt=Math.max(0,M.t-at);rest(T,dt);remember(T,'w');remember(T,'f');
   const events=M.graph.events.filter(e=>!seen.has(e)).map(e=>{e.participants={...T.legal};return receipt(T,e.id,{...clone(e),graph:true});});
