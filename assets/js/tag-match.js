@@ -664,7 +664,7 @@
      if(['tag_refused','tag_cutoff'].includes(e.id)){sequenceInterrupt(q,'transfer_refused_or_cutoff');continue;}
      if(e.graph&&step?.kind==='tag'){sequenceInterrupt(q,'different_action');}
     }else if(e.id==='tag_contact'){sequenceInterrupt(q,'legal_pair_changed');continue;}
-    if(['partner_save','illegal_interference','double_team'].includes(e.id)){sequenceInterrupt(q,'ringside_interruption');continue;}
+    if(['partner_save','illegal_interference','legal_interference','double_team'].includes(e.id)){sequenceInterrupt(q,'ringside_interruption');continue;}
     if(!e.graph)continue;
     const frac=e.t/T.M.len;
     if(frac<w.from||frac>=w.to){sequenceInterrupt(q,'window_closed');continue;}
@@ -997,7 +997,7 @@
     cutoffsMade:tape.filter(e=>e.id==='tag_cutoff'&&e.side===o&&ids.includes(e.by)).length,
     hotTags:hot.length,comebacks:rallies.length,payoffs:payoff.length,rotations,
     tandems:tandem.length,distinctTandems:distinct,trademarks:tandem.filter(e=>e.signature).length,
-    saves:saves.length,refusals:mine.filter(e=>e.id==='tag_refused').length,interference:mine.filter(e=>e.id==='illegal_interference').length,
+    saves:saves.length,refusals:mine.filter(e=>e.id==='tag_refused').length,interference:mine.filter(e=>e.id==='illegal_interference').length,...(T.M.o.stip?{legalInterference:mine.filter(e=>e.id==='legal_interference').length}:{}),
     bothWorked:active,repeatedTandems:stale,workers:ids.map((id,i)=>({id,name:T.people[id].worker.short,seconds:Math.round(seconds[i]),tagsIn:T.people[id].tagsIn||0,saves:T.people[id].saves||0}))};
   }
   const sum=k=>sides.w[k]+sides.f[k],parts=[];
@@ -1035,7 +1035,7 @@
    if(!stats.bothWorked)return say('finish-stint',[short(r.scorer)+' gets the decision, but one member of that team spent very little time as the legal wrestler.']);
    return [];
   }
-  const e=['tag_refused','tag_cutoff','partner_save','illegal_interference','double_team','tag_contact','tag_hope','tag_escape_opening','tag_denied','tag_comeback_end','tag_isolation','tag_isolation_break'].map(id=>events.find(q=>q.id===id)).find(Boolean);
+  const e=['tag_refused','tag_cutoff','partner_save','illegal_interference','legal_interference','double_team','tag_contact','tag_hope','tag_escape_opening','tag_denied','tag_comeback_end','tag_isolation','tag_isolation_break'].map(id=>events.find(q=>q.id===id)).find(Boolean);
   if(!e||!['w','f'].includes(e.side))return [];
   const side=e.side,name=T.sides[side].name,from=short(e.from),to=short(e.to);
   if(e.id==='tag_refused'){
@@ -1053,6 +1053,7 @@
    if(T.people[e.defender]?.stamina<30)return say('save-tired',[short(e.defender)+' is running on very little energy. '+short(e.saver)+' has bought them another chance.']);
    return say('save-cover',[short(e.attacker)+' had the cover, but '+short(e.saver)+' was in time to stop it.','That was '+short(e.saver)+' keeping '+name+' in the match, not a kick-out by '+short(e.defender)+'.']);
   }
+  if(e.id==='legal_interference')return say('interference-legal',[short(e.by)+' is allowed to intervene under tonight’s rules. '+short(e.on)+' still has to deal with the consequences.']);
   if(e.id==='illegal_interference'){
    const n=past(e,q=>q.id==='illegal_interference'&&q.by===e.by).length;
    return e.refereeSaw?say('interference-seen',[short(e.by)+' has been caught by the referee. '+short(e.on)+' took the shot, but there is a warning now.','The referee saw '+short(e.by)+' reach in. That is a warning, not a disqualification.']):
@@ -1117,7 +1118,7 @@
   if(events.some(e=>['tag_contact','tag_refused','tag_cutoff'].includes(e.id)))observeSequences(T,events,false,lines);
   observeLayoutReturn(T,lines,events);
   if(!T.done)T.M.tagConstruction=performance(T);
-  const f={kind,at:T.M.t,legal:{...T.legal},lines:[...lines,...tagColour(T,kind,lines,events)].map(l=>typeof l==='string'?{t:E.fmt(T.M.t),text:l,kind:'story'}:kind==='finish'?{...l,finishPair:{...T.legal}}:l),events};
+  const f={kind,at:T.M.t,legal:{...T.legal},lines:[...lines,...tagColour(T,kind,lines,events)].map(l=>typeof l==='string'?{t:E.fmt(T.M.t),text:l,kind:'story'}:kind==='finish'||l.stipCue?.side?{...l,finishPair:{...T.legal}}:l),events};
   T.log.push(...f.lines);T.log=T.log.slice(-300);T.lastFrame=f;saveRng(T);return f;
  }
  function pendingMove(M){return ['pendingAerial','pendingGrapple','pendingStrike','pendingContact'].some(k=>M.graph[k]);}
@@ -1936,7 +1937,7 @@
   const spots=r.calledSpots||[],agreement=r.finishAgreement,planned=r.finisherPlanned;
   const signed=!!M.o.tagPlan;
   return {fin:{...M.final,log:(r.log||T.log).map(({t,text,kind,big,who,actionId})=>({t,text,kind,big,who,actionId}))},
-   tag:{sides:Object.fromEntries(['w','f'].map(side=>[side,{name:T.sides[side].name,members:T.sides[side].members.map(id=>({id,name:T.people[id].worker.name,short:T.people[id].worker.short,...r.condition[id]}))}])),performance:r.performance,scorer:r.scorer,loser:r.loser,finish:r.finish,
+   tag:{sides:Object.fromEntries(['w','f'].map(side=>[side,{name:T.sides[side].name,members:T.sides[side].members.map(id=>({id,name:T.people[id].worker.name,short:T.people[id].worker.short,...r.condition[id]}))}])),performance:r.performance,scorer:r.scorer,loser:r.loser,finish:r.finish,stip:r.stip||null,finishLocation:r.finishLocation||null,fallScore:r.fallScore||null,fallLedger:(r.fallLedger||[]).map(q=>({...q,scorerName:T.people[q.scorer]?.worker.name||q.scorer,loserName:T.people[q.loser]?.worker.name||q.loser})),
     plan:{signed,layout:layout.name,sequences:r.sequences||[],objectives:layoutObjectives(T,true),spots:spots.map(x=>({slot:CALL_WINDOWS[x.slot]?.label||'Called spot',label:x.label,delivered:!!x.delivered,at:x.delivered?E.fmt(x.delivered.t):null})),
      finish:{planned:agreement?route(agreement.planned):null,actual:route(r.route),delivered:agreement?.delivered??null},fall:{planned:planned?T.people[planned]?.worker.name||planned:null,delivered:r.finisherDelivered,scorer:r.scorer?T.people[r.scorer]?.worker.name:null,loser:r.loser?T.people[r.loser]?.worker.name:null}}},
    w:{name:T.sides.w.name,short:T.sides.w.name},f:{name:T.sides.f.name,short:T.sides.f.name},
