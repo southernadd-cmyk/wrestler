@@ -331,3 +331,26 @@ function talk(TP,st,pick=0){let n=0;while(st.stage!=='done'&&n++<12){const ch=TP
  for(const format of ['solo','vignette','grilling','ambush']){const st=TP.begin(G.S,c.id,{format});assert.ok(!TP.choices(st).some(o=>o.id==='partner-handoff'));}
  console.log('PASS P7D live partner offer, response effects, no extra round and deterministic restore ('+handoffs+' explicit handoffs)');
 }
+
+// P7E: contextual solo grilling, consequential interview responses and
+// a tag partner decision that changes the real signing tension before the roll.
+{
+ const {G,TP,c}=booked(43),[a,b]=c.aMembers;
+ c.plan={speaker:a};G.W(a).ego=40;G.W(b).ego=40;
+ G.S.tagCircuit.results.unshift({id:'p7e-refusal',a:c.a,b:c.b,week:c.week-1,player:true,events:[{id:'tag_refused',side:'w',from:a,to:b}]});
+ const interview=TP.begin(G.S,c.id,{format:'interview',answerer:a});interview.team.relations.wp={mode:'strained',trust:15};
+ TP.choose(interview,'answer-direct');assert.equal(interview.team.question.follow.stance,'disagree');assert.ok(interview.team.question.follow.swing<0);
+ const repair=json(interview),dismiss=json(interview);TP.choose(repair,'follow-ack');TP.choose(dismiss,'follow-close');
+ assert.ok(repair.meter>dismiss.meter);assert.equal(repair.team.question.follow.resolution,'acknowledged');assert.equal(dismiss.team.question.follow.resolution,'unresolved');
+ assert.equal(talk(TP,repair).team.interview.follow.resolution,'acknowledged');assert.match(talk(TP,dismiss).hook,/unresolved/);
+ const grill=TP.begin(G.S,c.id,{format:'grilling',answerer:b});assert.equal(grill.questions[0],'team-context');assert.equal(grill.teamGrill.topic,'refusal');assert.match(grill.log.at(-1).text,/turned away/);
+ const saved=json(grill);TP.choose(saved,'straight');assert.ok(saved.log.some(e=>e.side==='w'&&/pulled my hand back/.test(e.text)));assert.ok(!saved.log.some(e=>e.side==='wp'));
+ const grilled=talk(TP,saved);assert.equal(grilled.team.grilling.match,'p7e-refusal');assert.equal(grilled.team.grilling.answer,'straight');
+ c.title=true;const signing=TP.begin(G.S,c.id,{format:'signing'});signing.team.relations.wp={mode:'strained',trust:15};
+ TP.choose(signing,'sign');TP.choose(signing,'face');assert.ok(signing.team.signingReaction.pending);assert.equal(signing.team.signingReaction.partner,b);
+ const calm=json(signing),escalate=json(signing),before=JSON.stringify(c.plan);TP.choose(calm,'signing-calm');TP.choose(escalate,'signing-speak');
+ assert.ok(calm.tension<escalate.tension);assert.equal(calm.round,2);assert.equal(escalate.round,2);assert.equal(JSON.stringify(c.plan),before);
+ assert.ok(TP.choices(calm).some(o=>o.id==='shake'));assert.equal(TP.choose(calm,'signing-calm'),false);
+ TP.choose(calm,'walk');assert.equal(TP.result(calm).team.signingReaction.answer,'signing-calm');assert.equal(TP.result(calm).team.speaker,a);
+ console.log('PASS P7E interview response effects, individual contextual grilling and signing partner tension');
+}

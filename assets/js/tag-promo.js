@@ -65,6 +65,7 @@
  }
  function begin(s,id,{banks=[],format="faceoff",answerer=null}={}){
   const c=fixture(s,id);if(!c)throw Error('That tag match is no longer signed.');
+  if(format==='signing'&&!c.title&&c.tag!=='Blow-off')throw Error('A contract signing requires a title match or blow-off.');
   const sp=speakers(c);
   if(['interview','solo','vignette','grilling'].includes(format)&&answerer!=null){
    if(!c.aMembers.includes(answerer))throw Error('That wrestler is not in this booked team.');
@@ -81,7 +82,9 @@
   const mouth=format==='mouthpiece'?mouths(c).find(m=>m.id===answerer):null;
   if(format==='mouthpiece'&&!mouth)throw Error('That mouthpiece is unavailable for this booking.');
   const standalone=['solo','vignette','ambush','grilling'].includes(format);
-  const st=format==='signing'?root.OfficeSigning.begin(contract,w,f,p):standalone?root.OfficeSegments.begin(format,contract,w,f,p,{banks}):Mic().begin(contract,w,f,G.feud(w.id,f.id)||null,null,p,{mouth,mouthProfile:mouth?person(mouth.id):null,directed:true,formats:true,dialogue:true,authored:true,banks,
+  const mate=brief(person(sp.partner)),q=format==='grilling'?interviewTopic(s,c,w.id,mate.short):null;
+  const teamGrill=q?{topic:q.topic,match:q.match||null,question:q.question,answer:interviewAnswers({team:{question:q,wp:mate,speaker:brief(w)}})[0].line}:null;
+  const st=format==='signing'?root.OfficeSigning.begin(contract,w,f,p):standalone?root.OfficeSegments.begin(format,contract,w,f,p,{banks,teamGrill}):Mic().begin(contract,w,f,G.feud(w.id,f.id)||null,null,p,{mouth,mouthProfile:mouth?person(mouth.id):null,directed:true,formats:true,dialogue:true,authored:true,banks,
    composition:true,semantic:true,fuzzy:true,fuzzyEmotion:true,fuzzyPacing:true,fuzzyAudience:true,fuzzyBalance:true});
   st.team={format,teamId:c.a,rivalId:c.b,fixture:c.id,teams:{w:c.aName,f:c.bName},speaker:brief(w),wp:brief(person(sp.partner)),fp:brief(person(sp.theirPartner)),
    theirSpeaker:brief(f),relations:{wp:relationship(s,c.a,w.id,sp.partner),fp:relationship(s,c.b,f.id,sp.theirPartner)},chosen:['interview','solo','vignette','grilling'].includes(format)?null:c.plan?.speaker||null,interjections:[],swing:0,used:[]};
@@ -93,6 +96,9 @@
    const prompt=st.team.publicContext.latest+' What do you have to say for '+c.aName+' tonight?';
    st.log[0].line=prompt;
    if(st.openingQuestion)st.openingQuestion={...st.openingQuestion,kind:'record',prompt};
+  }
+  if(format==='signing'){
+   st.log.push({side:'stage',who:null,text:c.aName+' and '+c.bName+' are represented at the table. '+st.team.wp.short+' and '+st.team.fp.short+' stand behind their respective spokespeople.',kind:'stage'});
   }
   if(format==='interview'){
    const q=interviewTopic(s,c,w.id,st.team.wp.short);
@@ -272,14 +278,15 @@
    uneasy:{firstTag:'I want a clear signal. I am not going to guess what my partner means.',challenge:'I would rather discuss the booking together before we get ahead of ourselves.'}
   };
   const line=voiceDelivery(who,'interview-'+q.topic,friction,friction?over:nuance[mode]?.[q.topic]||back,st.seed+'|follow');
-  Mic().say(st,'wp',line,friction?'uneven':'speech',0);
-  q.follow={pending:true,partner:who.id,stance:friction?'disagree':guarded?'guarded':'support',line,partnership:mode};
+  const swing=partnerSwing(st,friction?-3:guarded?0:2);
+  Mic().say(st,'wp',line,friction?'uneven':'speech',swing);
+  q.follow={pending:true,partner:who.id,stance:friction?'disagree':guarded?'guarded':'support',line,partnership:mode,swing};
  }
  function followOptions(st){
   const f=st.team.question.follow,mate=st.team.wp.short;
-  return [{id:'follow-ack',label:f.stance==='disagree'?'Acknowledge the disagreement':f.stance==='guarded'?'Acknowledge the hesitation':'Back '+mate,line:f.stance==='disagree'?'I hear that. We have something to work on together.':f.stance==='guarded'?'Fair enough. We can work on that together.':'That is why I wanted both of us here.'},
-   {id:'follow-clarify',label:'Clarify your own position',line:f.stance==='disagree'?'We do not see every part of it the same way. We still have a match to work.':f.stance==='guarded'?'I understand the hesitation. We can settle the details before we go out.':'We agree on the important part. There are details we can keep between us.'},
-   {id:'follow-close',label:'Move on to tonight',line:'We have said enough about that for now. There is a match in front of us.'}];
+  return [{tags:['Safe','Crowd ▲'],id:'follow-ack',label:f.stance==='disagree'?'Acknowledge the disagreement':f.stance==='guarded'?'Acknowledge the hesitation':'Back '+mate,line:f.stance==='disagree'?'I hear that. We have something to work on together.':f.stance==='guarded'?'Fair enough. We can work on that together.':'That is why I wanted both of us here.'},
+   {id:'follow-clarify',tags:['Steady','Crowd ▲'],label:'Clarify your own position',line:f.stance==='disagree'?'We do not see every part of it the same way. We still have a match to work.':f.stance==='guarded'?'I understand the hesitation. We can settle the details before we go out.':'We agree on the important part. There are details we can keep between us.'},
+   {id:'follow-close',tags:f.stance==='support'?['Safe']:['Risky','Crowd ▼'],label:'Move on to tonight',line:'We have said enough about that for now. There is a match in front of us.'}];
  }
  function releaseOpening(st,q){if(q.opening){st.log.push(...q.opening);delete q.opening;}}
  // An explicit handoff is a short extra exchange, not a replacement of the
@@ -326,6 +333,33 @@
   Mic().say(st,'w',line,swing<0?'uneven':'speech',swing);
   d.pending=false;d.answer=id;d.responseSwing=swing;d.resolution=id==='partner-close'?(d.backed?'closed':'unresolved'):id==='partner-ack'?'acknowledged':'clarified';return st;
  }
+ // At the table, a partner can cool or escalate the situation. The existing
+ // signing engine still owns the actual signature, brawl roll and settlement.
+ function signingOptions(st){
+  const d=st.team.signingReaction;if(!d?.pending)return [];
+  return [
+   {id:'signing-calm',label:'Keep '+st.team.wp.short+' back',hint:'Keep the signing professional and reduce tension.',tags:['Tension ▼']},
+   {id:'signing-speak',label:'Let '+st.team.wp.short+' respond',hint:d.friction?'The partner is irritated. Their response may escalate the scene.':'The partner can reinforce the team’s point.',tags:[d.friction?'Tension ▲▲':'Promo ▲']},
+   {id:'signing-ignore',label:'Concentrate on the contract',hint:'Leave the partner’s reaction alone and proceed to the signature.',tags:['Steady']}
+  ];
+ }
+ function chooseSigning(st,id){
+  const d=st.team.signingReaction,who=st.team.wp;
+  if(d?.pending){
+   if(!signingOptions(st).some(o=>o.id===id))return false;
+   const t=id==='signing-calm'?-2:id==='signing-speak'?(d.friction?2:0):d.friction?1:0,q=id==='signing-speak'?(d.friction?-1:4):id==='signing-calm'?2:0;
+   const line=id==='signing-calm'?'Let the contract do the talking. We have a match to work.':id==='signing-speak'?(d.friction?'I have heard enough of that. There are two of us at this table.':'We are both here for the same reason. We are ready for the match.'):'Let them finish the paperwork.';
+   const actual=Math.max(0,st.tension+t)-st.tension;st.tension+=actual;st.quality+=q;st.log.push({side:id==='signing-speak'?'wp':'w',who:id==='signing-speak'?who.short:st.w.short,text:line,kind:'speech'});
+   d.pending=false;d.answer=id;d.tensionDelta=actual;d.qualityDelta=q;return true;
+  }
+  const before=st.round,ok=root.OfficeSigning.choose(st,id);
+  if(ok&&before===1&&st.stage==='live'&&!d){
+   const rel=st.team.relations?.wp||{},friction=rel.mode==='strained'||(rel.trust??60)<30||who.ego>=75&&st.tension>=3;
+   st.team.signingReaction={pending:true,partner:who.id,friction};
+   st.log.push({side:'stage',who:null,text:who.short+(friction?' steps towards the table, visibly irritated.':' watches the exchange and waits for a cue.'),kind:'stage'});
+  }
+  return ok;
+ }
  function choose(st,id){
   const q=st.team?.question;
   if(q&&!q.answered){
@@ -335,8 +369,8 @@
    if(id==='answer-direct')startFollow(st,q);else releaseOpening(st,q);
    return st;
   }
-  if(q?.follow?.pending){const a=followOptions(st).find(o=>o.id===id);if(!a)return false;Mic().say(st,'w',a.line,'speech',0);q.follow.pending=false;q.follow.answer=id;releaseOpening(st,q);return st;}
-  if(st.team?.format==='signing')return root.OfficeSigning.choose(st,id);
+  if(q?.follow?.pending){const a=followOptions(st).find(o=>o.id===id);if(!a)return false;const f=q.follow,swing=partnerSwing(st,id==='follow-ack'?2:id==='follow-clarify'?1:f.stance==='support'?0:-2);Mic().say(st,'w',a.line,swing<0?'uneven':'speech',swing);f.pending=false;f.answer=id;f.responseSwing=swing;f.resolution=id==='follow-close'&&f.stance!=='support'?'unresolved':id==='follow-ack'?'acknowledged':id==='follow-clarify'?'clarified':'closed';releaseOpening(st,q);return st;}
+  if(st.team?.format==='signing')return chooseSigning(st,id);
   if(st.type)return root.OfficeSegments.choose(st,id);
   if(st.team.partnerDecision?.pending)return respondToPartner(st,id);
   if(id==='partner-handoff'){const offer=partnerOffer(st);return offer?handoff(st,offer):false;}
@@ -365,9 +399,9 @@
    firstTag:['Watch for that open hand on the top rope. They told us that is their signal.','They kept their tag signal to themselves in the interview. Watch the apron.']
   };
   const baseHook=q?.answered?(hooks[q.topic]||hooks.firstTag)[q.answered==='answer-direct'?0:1]:r.hook;
-  const hook=q?.follow?.stance==='disagree'?baseHook+' The partners did not see it the same way.':q?.follow?.stance==='guarded'?baseHook+' The second partner was cautious about it.':baseHook;
+  const hook=q?.follow?.resolution==='unresolved'?baseHook+' Their disagreement was left unresolved.':q?.follow?.stance==='disagree'?baseHook+' The partners disagreed but addressed it.':q?.follow?.stance==='guarded'?baseHook+' The second partner was cautious about it.':baseHook;
   return {...r,hook,reconciliation:reconciliation(st,r),team:{publicContext:st.team.publicContext||null,speaker:st.team.speaker.id,partner:st.team.wp?.id||null,theirSpeaker:st.team.theirSpeaker.id,
-   theirPartner:st.team.fp?.id||null,...(q?.answered?{interview:{topic:q.topic,answer:q.answered,match:q.match||null,...(q.follow?{follow:{...q.follow}}:{})}}:{}),interjections:st.team.interjections.map(x=>({...x})),partnerDecision:st.team.partnerDecision?{...st.team.partnerDecision}:null,swing:st.team.swing}};
+   theirPartner:st.team.fp?.id||null,...(q?.answered?{interview:{topic:q.topic,answer:q.answered,match:q.match||null,...(q.follow?{follow:{...q.follow}}:{})}}:{}),...(st.teamGrill?{grilling:{topic:st.teamGrill.topic,match:st.teamGrill.match,answer:st.picks[0]||null}}:{}),...(st.team.signingReaction?{signingReaction:{...st.team.signingReaction}}:{}),interjections:st.team.interjections.map(x=>({...x})),partnerDecision:st.team.partnerDecision?{...st.team.partnerDecision}:null,swing:st.team.swing}};
  }
  function advice(c){
   const sp=speakers(c),w=person(sp.ours),mate=person(sp.partner),f=person(sp.theirs);
@@ -402,7 +436,7 @@
   const signing=st.team?.format==='signing';
   if(!st.type&&!signing){const v=Mic().view(st),d=st.team.partnerDecision,offer=partnerOffer(st);return {...v,publicContext:st.team.publicContext||null,reconciliation:reconciliation(st,v.result),partnerDecision:d||null,...(d?.pending?{name:'Respond to '+st.team.wp.short,help:'Decide how the team responds before returning to the argument.',round:null,options:partnerResponseOptions(st)}:offer?{options:[...v.options,{id:'partner-handoff',label:offer.label,hint:offer.hint,tags:[offer.prior?'Steady':'Risky','Partner response']}]}:{})};}
   const v=signing?root.OfficeSigning.view(st):root.OfficeSegments.view(st);
-  return {...v,publicContext:st.team.publicContext||null,reconciliation:reconciliation(st,v.result),name:v.heading||v.name,meterLabel:signing?'Tension':v.meter.label,meterWord:signing?v.tensionWord:v.meter.word,log:v.log.map(e=>({speaker:e.who,side:e.side,line:e.text}))};
+  return {...v,publicContext:st.team.publicContext||null,reconciliation:reconciliation(st,v.result),...(signing&&st.team.signingReaction?.pending?{heading:'Your partner at the table',help:'Respond before signing the contract.',options:signingOptions(st)}:{}),name:signing&&st.team.signingReaction?.pending?'Your partner at the table':v.heading||v.name,meterLabel:signing?'Tension':v.meter.label,meterWord:signing?v.tensionWord:v.meter.word,log:v.log.map(e=>({speaker:e.who,side:e.side,line:e.text}))};
  }
  root.OfficeTagPromo={speakers,bankIds,menu,advice,publicContext,reconciliation,begin,choose,result,interject,view,choices:st=>view(st).options};
 })(typeof window!=='undefined'?window:globalThis);
