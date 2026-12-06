@@ -523,18 +523,19 @@
  const GRILL_OPTS=[
   {id:'straight',label:'Answer it straight',hint:'Honest and direct. People respect it.',base:{quality:4,room:2,morale:1},
    fx:(st,e)=>{const q=qOf(st);
-    if(q==='hurt'){e.room+=3;e.morale+=1;e.why.push('Honesty about the injury earns sympathy, and it helps {W} to say it.');}
+    if(q==='team-context'){e.room+=2;e.why.push('A direct answer addresses the recorded team issue.');}
+    else if(q==='hurt'){e.room+=3;e.morale+=1;e.why.push('Honesty about the injury earns sympathy, and it helps {W} to say it.');}
     else if(q==='flat'){e.morale+=2;e.why.push('Saying it out loud helps {W}.');}
     else if(q==='unknown'){e.room+=3;e.why.push('A chance to tell people who {W} is.');}
     else if(q==='promoter'){e.trust+=1;e.why.push('{P} likes hearing {W} back the decision.');}}},
   {id:'joke',label:'Laugh it off',hint:'Deflect with a joke. Charming if it lands; evasive if it does not.',
-   fx:(st,e)=>{const q=qOf(st),b=['hurt','personal'].includes(q)?-.15:q==='league'?.1:0;
+   fx:(st,e)=>{const q=qOf(st),b=['hurt','personal','team-context'].includes(q)?-.15:q==='league'?.1:0;
     gamble(st,e,'joke'+st.round,b,{quality:6,room:4},{quality:-3,room:-3});
     if(b)e.why.push(b>0?'A put-down question invites a put-down answer.':'Joking about this looks like dodging it.');}},
   {id:'turn',label:'Turn it on {F}',hint:'Do not answer. Make it about the opponent instead.',base:{heat:3,quality:2},
    fx:(st,e)=>{const q=qOf(st);
     if(['personal','league'].includes(q)){e.heat+=2;e.why.push('It is a question about {F} anyway.');}
-    else if(['hurt','flat'].includes(q)){e.room-=2;e.why.push('Everyone can see {W} dodging the question.');}}},
+    else if(['hurt','flat','team-context'].includes(q)){e.room-=2;e.why.push('Everyone can see {W} dodging the question.');}}},
   {id:'credit',label:'Give {F} credit',hint:'Say {F} is as good as anyone here. Then say who is better.',base:{quality:3,room:1},
    fx:(st,e)=>{if(st.heat0>=45){e.room+=2;e.why.push('Respect cuts through a bitter rivalry.');}
     trustFor(st,e,['traditional','cold'],['aggressive'],'{P} likes a professional answer.','{P} wanted fireworks, not manners.');}},
@@ -579,7 +580,7 @@
   // The hard questions come first, then the stock ones; the last one is always the hardest to dodge.
   return [...order(special).slice(0,2),...order(stock)].slice(0,3).map(q=>q.id);
  }
- const askLine=(st,i)=>{const q=GRILL_Q.find(x=>x.id===st.questions[i]);line(st,'host','“'+q.q+'”');};
+ const askLine=(st,i)=>{const q=st.questions[i]==='team-context'?{q:st.teamGrill.question}:GRILL_Q.find(x=>x.id===st.questions[i]);line(st,'host','“'+q.q+'”');};
  const GRILL_NEW={credit:'{W} thinks about it, then says {F} is as good as anyone in the building. “Tonight we find out who is better.”',
   again:'{W} says it again, slower this time: they will win tonight.'};
  function grilling(st,R,o){
@@ -597,7 +598,8 @@
    return;
   }
   const text=say[vw][st.round%2];
-  if(o.id==='straight')speak(st,bankLine(st,'q'+st.round,GRILL_SLOTS[st.questions[st.round]]||[],answerable),text);
+  if(o.id==='straight'&&st.questions[st.round]==='team-context')line(st,'w','“'+st.teamGrill.answer+'”');
+  else if(o.id==='straight')speak(st,bankLine(st,'q'+st.round,GRILL_SLOTS[st.questions[st.round]]||[],answerable),text);
   else if(o.id==='joke'){line(st,'w',text);line(st,'crowd',ok?'The hall laughs along on the screen.':'Nobody laughs. The interviewer waits for a proper answer.');}
   else{line(st,'stage','{W} looks past the interviewer, straight into the camera.');speak(st,bankLine(st,'q'+st.round,CHALLENGES),text);}
  }
@@ -631,7 +633,7 @@
   if(type==='solo')line(st,'stage','The lights drop. {W}’s music hits, and they come out alone with a microphone.');
   else if(type==='vignette')line(st,'stage','The lights in {V} go down and the big screen comes on.');
   else if(type==='ambush')line(st,'stage','The cameras are backstage. {F} is in the building. So is {W}.');
-  else{st.questions=grillQuestions(st);line(st,'stage','Backstage, {W} is standing with the interviewer. {F} is nowhere to be seen.');askLine(st,0);}
+  else{st.questions=grillQuestions(st);if(c.tagTeamPromo&&opts.teamGrill?.question&&opts.teamGrill?.answer){st.teamGrill={...opts.teamGrill};st.questions=['team-context',...st.questions.slice(0,2)];}line(st,'stage','Backstage, {W} is standing with the interviewer. {F} is nowhere to be seen.');askLine(st,0);}
   return st;
  }
  function rounds(st){return ENGINES[st.type].rounds;}
