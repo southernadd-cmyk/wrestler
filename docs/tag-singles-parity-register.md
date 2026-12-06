@@ -203,3 +203,5 @@ Implementation order:
 - P7G: paired browser format/choice audit at existing responsive widths, actual keyboard/touch and human transcript review. Report what remains unverified.
 
 P1-22 and P1-23 remain OPEN. No runtime behavior changed in P7A; do not claim all dialogue branches or visual parity tested from this source inventory.
+
+- P7A merged at e9b71c2 (CI 47691806245). P7B: tag picker uses shared standalone risk/production/freshness tags and Dennis advice, with either partner selectable for solo, vignette and grilling without changing the signed team spokesperson or ambush starters. Actual speaker and format history drives both menu freshness and the existing shared segment penalty. Singles and tag standalone cards now share category/fit controls; tag preferences persist in the promo checkpoint. Existing Node and Chromium tests extended for speaker eligibility, actual repeat history and mobile filter/reload. CI pending; no new workflow. P7C public context and promise reconciliation, and P7F participant consequence audit, remain open.
