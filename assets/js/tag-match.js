@@ -512,7 +512,7 @@
    const from=members.find(w=>w.id!==to.id);if(!from)continue;
    const setups=options.filter(o=>o.actor===from.id&&sequenceNode(Graph.A[o.move])&&!Graph.A[o.move].reverse&&
     ['standing','any'].includes(Graph.A[o.move].requires)&&Graph.A[o.move].zone==='standing'&&!Graph.A[o.move].down)
-    .sort((a,b)=>Number(!!Graph.A[a.move].risk)-Number(!!Graph.A[b.move].risk)||Graph.costOf(a.move)-Graph.costOf(b.move)||a.key.localeCompare(b.key));
+    .sort((a,b)=>(P4EB_REACH?Number(!['strike','chain','running'].includes(Graph.A[a.move].family)||!!Graph.GRIP_ENTRY[a.move])-Number(!['strike','chain','running'].includes(Graph.A[b.move].family)||!!Graph.GRIP_ENTRY[b.move]):0)||Number(!!Graph.A[a.move].risk)-Number(!!Graph.A[b.move].risk)||Graph.costOf(a.move)-Graph.costOf(b.move)||a.key.localeCompare(b.key));
    for(const target of rivals){
     const rows=[];
     for(const o of setups){
@@ -545,7 +545,7 @@
     if(evidence.eligible){out.push(evidence);break;}
    }
   }
-  const rank=x=>x.steps.reduce((sum,y)=>sum+Math.max(0,y.cost||0)+(y.risk?4:0),0);
+  const rank=x=>x.steps.reduce((sum,y)=>sum+Math.max(0,y.cost||0)+(y.risk?4:0),0)+(P4EB_REACH?(x.start.position==='standing'?0:x.start.position==='mat'?3:10)+(x.start.control==='f'?2:0)+(Graph.PHYSICAL_GRIP_MOVES[x.actions[0]]?4:0):0);
   const best=out.sort((a,b)=>rank(a)-rank(b)||a.actions.length-b.actions.length||a.actions.join('|').localeCompare(b.actions.join('|'))||a.opponent.localeCompare(b.opponent));
   const seen=new Set();
   return [...best.filter(x=>{const k=x.opponent+'|'+x.actions.join('|');if(seen.has(k))return false;seen.add(k);return true;}).slice(0,12-transfers.length),...transfers];
@@ -582,6 +582,10 @@
  // the isolated test VM. No runtime toggle or player-facing assist is added.
  const P4EA_TUNING=true;
  const P4EB_DELIVERY=true;
+ const P4EB_REACH=true;
+ function upcomingSequence(T){
+  return sequenceState(T).find(q=>q.status!=='delivered'&&q.status!=='missed'&&T.M.t>=CALL_WINDOWS[q.slot].from*T.M.len-45&&T.M.t<CALL_WINDOWS[q.slot].to*T.M.len);
+ }
  function activeSequence(T){
   return sequenceState(T).find(q=>q.status!=='delivered'&&q.status!=='missed'&&sequenceWindow(T,q));
  }
@@ -1116,17 +1120,17 @@
    }
    // A called solo spot can bring the intended partner into the ring, but
    // never override manual tags, a refused tag or the closing finisher.
-   const sequence=P4EA_TUNING&&side==='w'&&!closing?activeSequence(T):null;
+   const sequence=P4EA_TUNING&&side==='w'&&!closing?(P4EB_REACH?upcomingSequence(T):activeSequence(T)):null;
    if(sequence&&!p.injury&&!q.injury&&q.stamina>=35&&!isolationView(T).w.active){
     const target=sequence.scope==='conditional_team_transfer'&&sequence.progress.length<2?sequence.from:sequence.actor;
-    if(!sequence.progress.length&&target===q.worker.id&&T.legal.f===sequence.opponent&&M.t-p.enteredAt>=r.min&&canApproach(T,side)){
+    if(!sequence.progress.length&&target===q.worker.id&&(P4EB_REACH||T.legal.f===sequence.opponent)&&M.t-p.enteredAt>=(P4EB_REACH?Math.min(r.min,35):r.min)&&(P4EB_REACH||canApproach(T,side))){
      requestTag(T,side);continue;
     }
     // Briefly retain a healthy legal pair after a real setup, not for an
     // entire phase. Manual requests, injuries and fatigue still win.
     const last=sequence.progress.length?T.events.find(e=>e.seq===sequence.progress.at(-1)):null;
-    if(sequencePair(T,sequence)&&p.stamina>Math.max(45,r.tired)&&M.t-p.enteredAt<r.max+20&&
-       (last&&M.t-last.t<18||!last&&M.t<CALL_WINDOWS[sequence.slot].from*M.len+(P4EB_DELIVERY?60:30))&&
+    if((sequencePair(T,sequence)||P4EB_REACH&&target===p.worker.id&&!sequence.progress.length)&&p.stamina>Math.max(45,r.tired)&&M.t-p.enteredAt<r.max+20&&
+       (last&&M.t-last.t<18||!last&&M.t<Math.max(CALL_WINDOWS[sequence.slot].from*M.len+(P4EB_DELIVERY?60:30),P4EB_REACH?(p.enteredAt||0)+45:0))&&
        sequence.steps[sequence.progress.length]?.kind!=='tag')continue;
    }
    const transfer=side==='w'&&!closing?activeTransfer(T):null;
@@ -1185,7 +1189,8 @@
    if(T.comeback)comebackEnd(T,'rotation',endLines,endEvents);
    const planned=side==='w'?currentCall(T):null;
    const transfer=side==='w'?activeTransfer(T):null;
-   const tandemCall=planned&&!planned.actor&&(!transfer||transfer.progress.length===1&&sequencePair(T,transfer))?planned:null;
+   const linkedTandem=P4EB_REACH&&transfer?.progress.length===1&&sequencePair(T,transfer)&&transfer.steps[2].kind==='tandem'?T.calledSpots.find(x=>x.slot===transfer.slot&&x.key===transfer.call):null;
+   const tandemCall=linkedTandem||(planned&&!planned.actor&&(!transfer||transfer.progress.length===1&&sequencePair(T,transfer))?planned:null);
    const combination=!canRally&&hadControl&&!q.injury&&!p.injury?selectTandem(T,side,p,q,opp,tandemCall):null;
    const objectiveTandem=objectiveAdvice(T)?.tandem===side;
    const chance=.25+.38*teamworkEdge(T,side)+(p.worker.style===q.worker.style?.15:0)+chemEdge(T,side,500)+(T.tactics?.[side]?.tandem||0)+(tandemCall ? .35 : 0)+(layoutIntent(T)?.tandem===side?.15:0)+(objectiveTandem?.12:0)+(objectiveTandem?(objectiveTuning(T)?.tandem||0):0);
@@ -1193,7 +1198,7 @@
    const teamwork=!!combination&&roll(T,'double:'+side)<(soloHandover?Math.min(.18,chance):objectiveTandem&&side==='w'&&showcase(T,'tandem')?Math.min(.94,chance+.18):coordination(T,side)?Math.min(.94,chance):chance);
    // A well-drilled pair may hand over existing initiative on a normal
    // controlled tag. This never creates a strike, damage, grip or hot tag.
-   const coord=coordination(T,side),handover=!!coord&&!canRally&&!keepPressure&&!teamwork&&hadControl&&
+   const coord=coordination(T,side)||(P4EB_REACH&&soloHandover?{skill:.35+.35*(T.chem.w||50)/100}:null),handover=!!coord&&!canRally&&!keepPressure&&!teamwork&&hadControl&&
     M.t<M.len-75&&!p.injury&&!q.injury&&q.stamina>=35&&coord.skill>.35&&roll(T,'handover:'+side)<Math.min(.85,.65*coord.skill+(soloHandover?(P4EB_DELIVERY?.35:.12):0));
    const before={...T.legal};T.legal[side]=q.worker.id;bind(T,side);
    isolation(T,side); // a legal tag releases the isolated wrestler, not their damage
