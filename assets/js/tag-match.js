@@ -1104,7 +1104,7 @@
   if(events.some(e=>['tag_contact','tag_refused','tag_cutoff'].includes(e.id)))observeSequences(T,events,false,lines);
   observeLayoutReturn(T,lines,events);
   if(!T.done)T.M.tagConstruction=performance(T);
-  const f={kind,at:T.M.t,legal:{...T.legal},lines:[...lines,...tagColour(T,kind,lines,events)].map(l=>typeof l==='string'?{t:E.fmt(T.M.t),text:l,kind:'story'}:l),events};
+  const f={kind,at:T.M.t,legal:{...T.legal},lines:[...lines,...tagColour(T,kind,lines,events)].map(l=>typeof l==='string'?{t:E.fmt(T.M.t),text:l,kind:'story'}:kind==='finish'?{...l,finishPair:{...T.legal}}:l),events};
   T.log.push(...f.lines);T.log=T.log.slice(-300);T.lastFrame=f;saveRng(T);return f;
  }
  function pendingMove(M){return ['pendingAerial','pendingGrapple','pendingStrike','pendingContact'].some(k=>M.graph[k]);}
@@ -1168,7 +1168,7 @@
    }
    // A named closing pair needs time to establish its prerequisites.
    // Do not override manual requests, injuries, isolation or emergency tags.
-   if(T.finishOpponent&&M.stage==='live'&&M.o.tagPlan?.finishRoute&&M.t>=M.len-Math.min(180,M.len*.24)&&finisher&&!p.injury&&!q.injury&&!isolationView(T)[side].active){
+   if(T.finishOpponent&&M.stage==='live'&&M.o.tagPlan?.finishRoute&&M.t>=M.len-Math.min(['reversal_finisher','finisher_reversed','limb_finish','submission_defeat','injury_gives'].includes(M.o.tagPlan.finishRoute)?310:180,M.len*.36)&&finisher&&!p.injury&&!q.injury&&!isolationView(T)[side].active){
     if(p.worker.id!==finisher&&q.worker.id===finisher&&q.stamina>=35&&M.t-p.enteredAt>=Math.min(r.min,35)){
      requestTag(T,side);continue;
     }
@@ -1407,7 +1407,7 @@
    callsUsed:clone(M.callsUsed),events:clone(T.events),log:clone(T.log),purseMul:M.adj.purseMul,
    // Whether the agreed finisher was the one who scored (a win) or took the fall (a loss).
    finisherPlanned:T.finisher||null,finisherDelivered:T.finisher&&side?(side==='w'?T.legal.w===T.finisher:T.legal.w===T.finisher):null};
-  if(M.o.tagPlan?.finishRoute)T.final.finishAgreement={planned:M.o.tagPlan.finishRoute,actual:M.finishRoute||null,delivered:M.finishRoute===M.o.tagPlan.finishRoute&&M.outcome!=='nc'&&M.outcome!=='dq'&&M.outcome!=='double'&&(!T.finisher||T.legal.w===T.finisher)&&(!T.finishOpponent||T.legal.f===T.finishOpponent),pair:{...T.legal},plannedWorker:T.finisher||null,plannedOpponent:T.finishOpponent||null,opponentDelivered:T.finishOpponent?T.legal.f===T.finishOpponent:null,setup:M.tagFinishEvidence||null,routeDelivered:M.finishRoute===M.o.tagPlan.finishRoute,workerDelivered:T.finisher?T.legal.w===T.finisher:null};
+  if(M.o.tagPlan?.finishRoute)T.final.finishAgreement={planned:M.o.tagPlan.finishRoute,actual:M.finishRoute||null,delivered:M.finishRoute===M.o.tagPlan.finishRoute&&!M.finishRouteFallbackFrom&&M.outcome!=='nc'&&M.outcome!=='dq'&&M.outcome!=='double'&&(!T.finisher||T.legal.w===T.finisher)&&(!T.finishOpponent||T.legal.f===T.finishOpponent),pair:{...T.legal},plannedWorker:T.finisher||null,plannedOpponent:T.finishOpponent||null,opponentDelivered:T.finishOpponent?T.legal.f===T.finishOpponent:null,setup:M.tagFinishEvidence||null,fallbackFrom:M.finishRouteFallbackFrom||null,routeDelivered:M.finishRoute===M.o.tagPlan.finishRoute,workerDelivered:T.finisher?T.legal.w===T.finisher:null};
   if(T.calledSpots?.length)T.final.calledSpots=clone(T.calledSpots);
   if(T.sequences?.length)T.final.sequences=sequenceReport(T);
   T.done=true;M.done=true;T.requests={w:null,f:null};T.comeback=null;
@@ -1449,7 +1449,13 @@
   // A tag archives the previous legal pairing. Use its witnessed attacks
   // for variety only, never as evidence of a setup in the new pairing.
   if(TP13D_TUNING&&M.stage==='live'&&M.t<M.len-75)M.tagVariety=true;
-  if(M.stage==='live'&&M.o.tagPlan?.finishRoute&&!M.tagSequenceGuide&&(!T.finisher||T.legal.w===T.finisher)&&(!T.finishOpponent||T.legal.f===T.finishOpponent))M.tagFinishPrep={route:M.o.tagPlan.finishRoute};
+  if(M.stage==='live'&&M.o.tagPlan?.finishRoute&&!M.tagSequenceGuide&&(!T.finisher||T.legal.w===T.finisher)&&(!T.finishOpponent||T.legal.f===T.finishOpponent)){
+   const evidence=E.tagFinishEvidence(M),route=M.o.tagPlan.finishRoute;
+   const side=route==='reversal_finisher'?'w':route==='finisher_reversed'?'f':null;
+   const victim=route==='limb_finish'?'f':['submission_defeat','injury_gives'].includes(route)?'w':null;
+   const needed=side?Math.max(0,3-evidence[side==='w'?'reversalsW':'reversalsF']):victim?Math.max(0,(route==='injury_gives'?3:4)-evidence[victim==='w'?'damageW':'damageF']):0;
+   M.tagFinishPrep={route,side,victim,needed};
+  }
   const first=E.next(M);delete M.tagFinishPrep;delete M.tagCalledSpot;delete M.tagComeback;delete M.tagLayoutIntent;delete M.tagVariety;delete M.tagSequenceTrace;delete M.tagSequenceStep;delete M.tagSequenceGuide;
   const lines=[...beforeLines,...(first?[first]:[]),...M.queue.splice(0)];
   const dt=Math.max(0,M.t-at);rest(T,dt);remember(T,'w');remember(T,'f');

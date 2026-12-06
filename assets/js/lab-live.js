@@ -219,7 +219,13 @@ function tagContactFrames(contact,double,rally){
  return [{kind:'tagContact',side,double:!!double,hot:!!contact.hot,rally:!!rally,coordinated:!!contact.coordinatedHandover,cast,linked},
   ...(contact.coordinatedHandover&&!double?[{kind:'tagHandover',side,cast,linked}]:[])];
 }
-window.OfficeTagSequenceVisual={contactFrames:tagContactFrames};
+function tagFinishCast(line,cast){
+ const pair=line.finishPair,cue=line.namedMoveCue;
+ if(pair&&['w','f'].some(side=>pair[side]!==cast[side]))return false;
+ if(cue?.workerId){const side=cue.side;if(!['w','f'].includes(side)||cue.workerId!==cast[side]||cue.opponentId!==cast[side==='w'?'f':'w'])return false;}
+ return true;
+}
+window.OfficeTagSequenceVisual={contactFrames:tagContactFrames,finishCast:tagFinishCast};
 
 // Contested escape staging: the opponent takes the corner-side lane,
 // stops the legal wrestler with an open forearm, then herds them back.
@@ -1471,6 +1477,12 @@ function botchLine(l,now){
  phase('Wrestling');setStatus('Botched move','Loss of control');return next.duration;
 }
 function lineFrame(l){
+ // A stale terminal cue must never animate an apron partner as the
+ // scorer/receiver. Keep the commentary visible if the cast is stale.
+ if(T&&!tagFinishCast(l,{w:world.w?.workerId,f:world.f?.workerId})){
+  console.warn('Tag finish presentation pairing mismatch',l.finishPair,l.namedMoveCue);
+  log(l.t||stamp(M.t),l.text,'speech');setStatus(l.text,'Finish presentation pairing mismatch');return 0;
+ }
  const t=l.t||stamp(M.t),cue=crowdCue(l),clock=paused?(rigPausedAt??performance.now()):performance.now();
  if(cue)crowdPulse={...cue,at:clock,span:cue.span/Number($('speed').value)};
  if(l.lightingCue)arenaLighting=l.lightingCue;
