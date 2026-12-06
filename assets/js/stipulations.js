@@ -30,6 +30,13 @@
  const favourite=p=>Object.keys(STIPS).sort((a,b)=>tasteOf(p,b)-tasteOf(p,a))[0];
  const name=k=>STIPS[k]?.name||'';
  const isDQ=f=>f==='win_dq'||f==='lose_dq';
+ // Tag capability gate. Only enable a rule after its four-person contract,
+ // legal finish and settlement path are wired. Other rules remain explicit
+ // exclusions rather than quietly falling back to a standard match.
+ const TAG_RULES={submission:{enabled:true,reason:'Submission routes use the actual legal pair.'},nodq:{enabled:false,reason:'Tag-specific referee and weapons behaviour pending.'},anywhere:{enabled:false,reason:'Four-person outside-ring positioning and falls pending.'},falls:{enabled:false,reason:'Team fall ledger and reset between falls pending.'}};
+ const tagCompatible=(o,k)=>!k||!!TAG_RULES[k]?.enabled&&!isDQ(o.finish);
+ const available=(o)=>Object.keys(STIPS).filter(k=>o?.format==='tag'?tagCompatible(o,k):!(['nodq','anywhere'].includes(k)&&isDQ(o?.finish)));
+ const preferred=(p,o)=>available(o).sort((a,b)=>tasteOf(p,b)-tasteOf(p,a))[0]||null;
  const the=n=>/’s |'s /.test(n)?n:'the '+n;
  const holdOf=(x,fallback)=>x.sub?the(x.finisher):fallback;
 
@@ -39,8 +46,9 @@
  G.talkMove=function(oid,wid,move){
   const s=G.S,o=s?.offers.find(x=>x.id===oid);
   if(typeof move==='string'&&move.startsWith('ask:stip:')){
-   if(o?.format==='tag')return {error:'Tag matches do not take stipulations yet.'};
-   const kind=move.slice(9),found=G.meeting(oid,wid);if(found.error)return found;
+   const kind=move.slice(9);
+   if(o?.format==='tag'&&(!tagCompatible(o,kind)||o.tagProgramme?.beats))return {error:'This stipulation is not compatible with the tag booking.'};
+   const found=G.meeting(oid,wid);if(found.error)return found;
    const t=found.talk,w=G.W(wid),p=G.P(o.pid);
    if(t.step!=='start')return {error:'Choose what you want to negotiate.'};
    if(!STIPS[kind])return {error:'Unknown stipulation.'};
@@ -61,10 +69,10 @@
  function heatOf(wid,rid){return G.feud(wid,rid)?.closed?0:G.feud(wid,rid)?.heat||0;}
  // How the case stands, before an argument is made. Exposed for the screen and the tests.
  function chance(o,w,kind,arg){
-  const p=G.P(o.pid),s=G.S,heat=heatOf(w.id,o.rid);
+  const p=G.P(o.pid),s=G.S,heat=heatOf(w.id,o.rid),members=o.format==='tag'?(o.aMembers||[]).map(id=>root.OfficeTagCircuit?.worker(s,id)).filter(Boolean):[];
   const base=p.trust*.36+w.heat*.25+w.pro*.12+s.rep*.12;
   const boost=arg==='crowd'?w.heat*.2+(p.personality==='showman'?9:0):arg==='reliability'?w.pro*.16+(p.personality==='traditional'?9:0):13+(p.personality==='cold'?8:0);
-  const need=68-tasteOf(p,kind)-Math.min(16,heat/4)+({opener:14,mid:6,feature:0,main:-4}[o.slot]||0)+(o.tag==='Blow-off'?-8:0)+(STIPS[kind].fit[w.style]<0?4:0);
+  const need=68-tasteOf(p,kind)-Math.min(16,heat/4)+({opener:14,mid:6,feature:0,main:-4}[o.slot]||0)+(o.tag==='Blow-off'?-8:0)+(members.length?Math.round(members.reduce((n,q)=>n+(STIPS[kind].fit[q.style]<0?4:0),0)/members.length):STIPS[kind].fit[w.style]<0?4:0);
   return {strength:Math.round(base+boost),need:Math.round(need)};
  }
  function argue(o,wid,arg){
@@ -74,10 +82,10 @@
   t.log.push({who:'You',text:arg==='crowd'?`People will pay to see ${w.short} in a ${name(kind).toLowerCase()} match. Put it on the poster.`:
    arg==='reliability'?`${w.short} will keep it safe and keep it on the layout. You will not regret it.`:`Keep the fee where it is. Just give us the stipulation.`});
   let verdict='refused',detail='The match stays as it is.';
-  let fav=favourite(p);
+  let fav=o.format==='tag'?preferred(p,o):favourite(p);
   if(['nodq','anywhere'].includes(fav)&&isDQ(o.finish))fav=Object.keys(STIPS).filter(k=>!['nodq','anywhere'].includes(k)).sort((a,b)=>tasteOf(p,b)-tasteOf(p,a))[0];
   if(strength>=need){verdict='agreed';o.stip=kind;if(arg!=='trade')o.bump=+((o.bump||1)*1.1).toFixed(4);detail=`${name(kind)}${arg!=='trade'?`, and ${G.money(G.purse(o,w))} instead of ${G.money(fee)}: it will draw`:''}.`;}
-  else if(strength>=need-14&&fav!==kind&&tasteOf(p,fav)>0){verdict='counter';o.stip=fav;detail=`Not that. A ${name(fav).toLowerCase()} match instead.`;}
+  else if(strength>=need-14&&fav&&fav!==kind&&tasteOf(p,fav)>0){verdict='counter';o.stip=fav;detail=`Not that. A ${name(fav).toLowerCase()} match instead.`;}
   t.step='done';t.verdict=verdict;t.detail=detail;t.before=fee;
   t.log.push({who:p.voice,text:verdict==='agreed'?`Fine. ${detail} Sign it before I change my mind.`:verdict==='counter'?`I won't do that on my show. ${detail} Take it or keep the original.`:`No. ${detail}`});
   if(verdict==='refused'&&p.trust<35)p.trust=clamp(p.trust-1);
@@ -289,7 +297,7 @@
   const out=originalApply.apply(this,arguments);
   try{
    const S0=STIPS[c?.stip];
-   if(S0&&!seen&&!c.stipDone){
+   if(S0&&!seen&&!c.stipDone&&c.format!=='tag'){
     c.stipDone=true;const w=G.W(c.wid),h=G.S.history[0];
     if(h&&h.wid===c.wid&&h.rid===c.rid){h.stip=c.stip;if(fin.fallScore){h.fallScore={...fin.fallScore};h.fallLedger=(fin.fallLedger||[]).map(e=>({...e,score:{...e.score}}));}}
     if(w){w.fatigue=clamp(w.fatigue+S0.tired);out.push({text:`${S0.name}: ${w.short} fatigue +${S0.tired}.`,tone:-1});}
@@ -300,5 +308,5 @@
   return out;
  });
 
- root.OfficeStips={STIPS,tasteOf,favourite,name,chance,FINISH,FALL_PATTERNS,FALL_METHODS,normalizeFallPlan,fallSpots,prepareFinalFalls,recordFinalFall};
+ root.OfficeStips={STIPS,TAG_RULES,tagCompatible,available,preferred,tasteOf,favourite,name,chance,FINISH,FALL_PATTERNS,FALL_METHODS,normalizeFallPlan,fallSpots,prepareFinalFalls,recordFinalFall};
 })(typeof window!=='undefined'?window:globalThis);
