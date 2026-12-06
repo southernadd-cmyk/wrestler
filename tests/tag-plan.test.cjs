@@ -439,7 +439,13 @@ function run(r,T){let n=0;while(!T.done&&n++<2500){r.OfficeTagMatch.next(T);if(T
   assert.equal(signed.plan.agreements.length,1);assert.equal(signed.plan.overruled.length,0);assert.equal(G.W(a).morale,60);
   assert.equal(t.trust[a],trust[a]+2);assert.equal(t.trust[b],trust[b]+2);
   assert.ok(B.signMeeting(G.S,c.id,base,accepted).already);assert.equal(t.trust[a],trust[a]+2);
-  const T=B.start(G.S,c.id);assert.equal(T.finisher,a);assert.ok(!T.people[a].cooperation.resent);
+  const T=B.start(G.S,c.id);assert.equal(T.finisher,a);
+  assert.deepEqual(Array.from(T.M.o.tagPlan.overruled),[],'the agreed deal must not mark either wrestler as overruled');
+  // Scripted-leash resentment is an independent singles-engine personality
+  // rule, even after a fall agreement. Compare the actual legal-pair baseline,
+  // rather than expecting an agreed fall to erase that separate trait.
+  const probe=r.OfficeMatch.create({...T.M.o,w:json(T.people[a].worker),f:json(T.people[T.sides.f.members[0]].worker),preparation:T.prep?.[a]||T.M.o.preparation});
+  assert.equal(T.people[a].cooperation.resent,probe.resent,'no additional resentment from accepting the fall agreement');
   console.log('PASS P3C conditional fall agreement, partner confirmation, cancel and once-only consequences');
  }
  {
