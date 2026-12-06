@@ -193,6 +193,18 @@ for(const stip of ['nodq','anywhere','falls']){
  if(stip==='falls')assert.equal(c.minutes,r.OfficeData.SLOTS[c.slot].mins+(c.tag==='Blow-off'?5:0)+5);
  reach(G,c.week);const live=run(r,B.start(s,c.id));assert.ok(live.done);
  const result=live.final;assert.equal(result.stip,stip);
+ const report=r.OfficeTagMatch.report(live);
+ assert.equal(report.tag.stip,stip);
+ assert.equal(report.tag.finishLocation,result.finishLocation);
+ for(const l of live.log.filter(l=>l.stipCue?.side)){
+  assert.ok(l.finishPair,'stipulation action carries a legal-pair receipt');
+  assert.ok(c.aMembers.includes(l.finishPair.w)&&c.bMembers.includes(l.finishPair.f));
+ }
+ if(stip==='falls'){
+  assert.deepEqual(json(report.tag.fallScore),json(result.fallScore));
+  assert.equal(report.tag.fallLedger.length,result.fallLedger.length);
+  for(const fall of report.tag.fallLedger){assert.ok(fall.scorerName&&fall.loserName);}
+ }
  if(stip==='nodq'||stip==='anywhere'){
   assert.ok(!['dq','countout'].includes(result.finish));
   assert.ok(!live.events.some(e=>e.id==='illegal_interference'));
