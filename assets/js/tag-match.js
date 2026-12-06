@@ -1180,7 +1180,7 @@
  // A named chair-DQ win needs the victim and perpetrator together. Give
  // this route more runway even in a short bout; other DQ routes keep P5I.
  function chairWinCast(T){
-  return T.M.o.finish==='win_dq'&&T.M.o.tagPlan?.finishRoute==='dq_chair_f'&&!!T.finisher&&!!T.finishOpponent;
+  return T.M.len<=660&&T.M.o.finish==='win_dq'&&T.M.o.tagPlan?.finishRoute==='dq_chair_f'&&!!T.finisher&&!!T.finishOpponent;
  }
  function lateCastRisk(T){
   const M=T.M;
