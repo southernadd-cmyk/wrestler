@@ -91,7 +91,15 @@
   // substituted move credited to the original call.
   const identity=T.tactics?.[side],signature=identity?.signature?.key;
   const recent=T.events.filter(e=>e.id==='double_team'&&e.side===side).slice(-2);
-  const choices=all.map(x=>[x,(x.style===(identity?.focus||q.worker.style)?3:1)*(x.key===signature?3:1)*(recent.some(e=>e.move===x.move)?.25:1)]);
+  const tape=TP13D_TUNING?T.events.filter(e=>e.id==='double_team'&&e.side===side):[];
+  const choices=all.map(x=>{
+   const uses=tape.filter(e=>e.moveKey===x.key).length;
+   const trademark=x.key===signature;
+   // Keep the first established trademark prominent; subsequent uses
+   // compete with other legal moves across the whole bout, not just two tags.
+   const weight=(x.style===(identity?.focus||q.worker.style)?3:1)*(trademark?3:1)*(recent.some(e=>e.move===x.move)?.25:1);
+   return [x,weight*(TP13D_TUNING&&uses?(trademark&&uses===1?.65:uses>=2?.12:.35):1)];
+  });
   let r=roll(T,'move:'+side)*choices.reduce((n,x)=>n+x[1],0);
   for(const [x,w] of choices){r-=w;if(r<0)return x;}
   return choices.at(-1)?.[0]||null;
@@ -170,6 +178,7 @@
  const TP13A_TUNING=true;
  const TP13B_TUNING=true;
  const TP13C_TUNING=true;
+ const TP13D_TUNING=true;
  // Career experience is shared practice, not individual ability or loyalty.
  // Old fixtures/checkpoints without a partnership history retain old odds.
  function coordination(T,side){
@@ -883,7 +892,10 @@
   // Corner control already prefers focused/rest/corner moves. Generic
   // attack weighting competes with that preference and regressed in TP9.
   if(intent||advice)M.tagLayoutIntent={...(intent||{}),...(advice?{objectiveAttack:tune?.pressure?[]:advice.attack,objectiveEscape:advice.escape,...(showcase(T,'tandem')&&advice.tandem==='w'&&(!TP13A_TUNING||!planned?.actor)?{prepareTandem:true}:{}),...(showcase(T,'comeback')?{...(advice.escape==='w'?{prepareEscape:true}:{}),...(advice.phase===0&&T.legal.w===T.sides.w.members[0]?{comebackInitiative:'w'}:advice.phase===1?{comebackInitiative:'f'}:{})}: {})}: {})};
-  const first=E.next(M);delete M.tagCalledSpot;delete M.tagComeback;delete M.tagLayoutIntent;
+  // A tag archives the previous legal pairing. Use its witnessed attacks
+  // for variety only, never as evidence of a setup in the new pairing.
+  if(TP13D_TUNING&&M.stage==='live'&&M.t<M.len-75)M.tagVariety=true;
+  const first=E.next(M);delete M.tagCalledSpot;delete M.tagComeback;delete M.tagLayoutIntent;delete M.tagVariety;
   const lines=[...beforeLines,...(first?[first]:[]),...M.queue.splice(0)];
   const dt=Math.max(0,M.t-at);rest(T,dt);remember(T,'w');remember(T,'f');
   const events=M.graph.events.filter(e=>!seen.has(e)).map(e=>{e.participants={...T.legal};return receipt(T,e.id,{...clone(e),graph:true});});

@@ -14,7 +14,9 @@ const scenarios=[
  {minutes:10,game:'spots',fatigue:[35,5,25,10],chemistry:55,finish:'lose_clean'}
 ];
 function boot(seed,mode){
- const transform=mode==='teamwork'?null:src=>{
+ const transform=mode==='variety'?null:src=>{
+  const flag='const TP13D_TUNING=true;';assert.equal(src.split(flag).length,2);src=src.replace(flag,'const TP13D_TUNING=false;');
+  if(mode==='teamwork'||mode==='tp13d-off')return src;
   const team='const TP13C_TUNING=true;';assert.equal(src.split(team).length,2);src=src.replace(team,'const TP13C_TUNING=false;');
   if(mode==='current'||mode==='tp13c-off')return src;
   const sprint='const TP13B_TUNING=true;';assert.equal(src.split(sprint).length,2);src=src.replace(sprint,'const TP13B_TUNING=false;');
@@ -81,6 +83,13 @@ function bout(r,o,layout,calls=[]){
    (r.OfficeMatch.GRAPH.A[x.id]?.down==='d'||r.OfficeMatch.GRAPH.A[x.id]?.focus>0||r.OfficeMatch.GRAPH.A[x.id]?.crowd>0)&&
    ['aerialResolution','grappleResolution','strikeResolution','contactResolution'].every(k=>!x[k]||x[k]==='landed'));
  }).length;
+ const attacks=T.events.filter(e=>{
+  const q=r.OfficeMatch.GRAPH.A[e.id];
+  return e.graph&&q&&!q.reverse&&!q.counterOf&&!q.blockOf&&['w','f'].includes(e.preControl)&&e.control===e.preControl&&
+   ['strike','running','power','suplex','ground','neck','aerial','springboard','lucha','corner','rope','chain','submission'].includes(q.family)&&
+   (q.down==='d'||q.focus>0||q.crowd>0)&&['aerialResolution','grappleResolution','strikeResolution','contactResolution'].every(k=>!e[k]||e[k]==='landed');
+ });
+ const seenMoves=new Set(),repeatMoves=attacks.filter(e=>{const key=e.preControl+':'+e.id,repeat=seenMoves.has(key);seenMoves.add(key);return repeat;}).length;
  const n=k=>(p.w[k]||0)+(p.f[k]||0);
  return {seed:o.seed,layout,minutes:o.minutes,finish:o.finish,objectives:Array.from(objectives,x=>x.status),
   witnessed:objectives.filter(x=>x.status==='witnessed').length,
@@ -90,6 +99,7 @@ function bout(r,o,layout,calls=[]){
   ourComebacks:p.w.payoffs,ourTandems:p.w.tandems,ourSaves:p.w.saves,
   ourRallyStarts:T.events.filter(e=>e.id==='tag_comeback_start'&&e.side==='w').length,
   ourRallyHits:T.events.filter(e=>e.id==='tag_comeback_hit'&&e.side==='w').length,
+  attacks:attacks.length,uniqueAttacks:seenMoves.size,repeatMoves,tandems:n('tandems'),distinctTandems:n('distinctTandems'),repeatedTandems:n('repeatedTandems'),trademarks:n('trademarks'),
   handovers:handovers.length,handoverHits,cutoffsSuffered:p.w.cutoffsSuffered,
   called:(f.calledSpots||[]).length,calledLanded:(f.calledSpots||[]).filter(x=>x.delivered).length,
   allWorked:p.w.bothWorked&&p.f.bothWorked?1:0,stars:f.stars,botches:f.botches,
@@ -202,4 +212,35 @@ function runTeamwork({count=6}={}){
  };
  return {matches:count*16,groups:Object.fromEntries(Object.entries(rows).map(([k,v])=>[k,{previous:summary(v.previous),current:summary(v.current)}]))};
 }
-module.exports={run,runNamed,runSprint,runTeamwork};
+// All six layouts, identical calls and workers. Half the seeds have
+// three representative legal named spots; all teams have real career context.
+function runVariety({count=6}={}){
+ assert.ok(count>0&&count<=seeds.length);
+ const previous=[],current=[];
+ for(let i=0;i<count;i++){
+  const seed=seeds[i],r=boot(seed,'variety'),b=boot(seed,'tp13d-off'),o=fixture(r,seed,i);
+  for(const t of o.teams)t.broadcastContext={matches:10,wins:5};
+  const E=r.OfficeTagMatch,[a,f]=o.teams,options=E.calledOptions(a.members,f.members);
+  for(const layout of layouts){
+   const used=new Set(),calls=i%2?E.CALL_WINDOWS.map((_,slot)=>{
+    const actor=a.members[slot===0||slot===1&&layout==='comeback'?0:1].id;
+    const available=E.optionsForSlot(options,slot).filter(x=>!used.has(x.key));
+    const pick=(layout==='tandem'&&slot>0?available.find(x=>!x.actor):null)||
+     available.find(x=>x.actor===actor&&x.move==='st_forearm')||
+     available.find(x=>x.actor===actor&&x.kind==='offence'&&x.after<=E.CALL_WINDOWS[slot].from);
+    assert.ok(pick);used.add(pick.key);return pick.key;
+   }):[];
+   previous.push(bout(b,o,layout,calls));current.push(bout(r,o,layout,calls));
+  }
+ }
+ const summary=group=>{
+  const sum=k=>group.reduce((n,x)=>n+x[k],0),avg=k=>round(sum(k)/group.length);
+  return {matches:group.length,attacks:avg('attacks'),distinctAttacks:avg('uniqueAttacks'),repeatRate:round(sum('repeatMoves')/Math.max(1,sum('attacks'))),
+   tandems:sum('tandems'),distinctTandems:sum('distinctTandems'),repeatedTandems:sum('repeatedTandems'),trademarks:sum('trademarks'),
+   objectiveDelivery:round(sum('witnessed')/sum('reached')),calledDelivery:sum('called')?round(sum('calledLanded')/sum('called')):null,
+   stars:avg('stars'),booked:sum('booked'),botches:sum('botches')};
+ };
+ return {matches:previous.length+current.length,previous:summary(previous),current:summary(current),
+  layouts:Object.fromEntries(layouts.map(l=>[l,{previous:summary(previous.filter(x=>x.layout===l)),current:summary(current.filter(x=>x.layout===l))}]))};
+}
+module.exports={run,runNamed,runSprint,runTeamwork,runVariety};

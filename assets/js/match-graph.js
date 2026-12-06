@@ -2844,6 +2844,24 @@ const Graph=(function makeGraph(){
     n*=(1+Math.min(.42,.30*familiarity+(performanceMatch?.12:0)))*
        (2.6+(inSequence?.55:0));
    }
+   // Tag-only cross-pairing variety. Preserve the named call, its reversal
+   // parent, real trained continuations, target work and safety resets.
+   // The archive is used solely to weight already-legal offensive actions.
+   if(M.tagVariety&&!chain&&id!==M.tagCalledSpot&&id!==tagCall?.counterOf){
+    const q=A[id];
+    if(!q.reverse&&!q.counterOf&&!q.blockOf&&
+       ['strike','running','power','suplex','ground','neck','aerial','springboard','lucha','corner','rope','chain','submission'].includes(q.family)&&
+       (q.down==='d'||q.focus>0||q.crowd>0)&&!(M.planId==='technical'&&['chain','submission'].includes(q.family))&&
+       !(q.part&&q.focus>0&&ARCS[g.arc]?.focus)){
+     const old=(g.archive||[]).filter(e=>e.id===id&&e.preControl===p.control&&e.control===p.control&&
+      ['aerialResolution','grappleResolution','strikeResolution','contactResolution'].every(k=>!e[k]||e[k]==='landed'));
+     if(old.length){
+      const signature=prof.signature?.includes(id);
+      const ownUses=old.filter(e=>e.participants?.[p.control]===liveSide.id).length;
+      if(!signature||ownUses>=1)n*=old.length>=3?.28:old.length===2?.48:.72;
+     }
+    }
+   }
    // Phase 4: individual technical schooling (NOT match style or career drills).
    // A move-specific counter belongs to the defending wrestler who performs it.
    // The background layer only affects already-reviewed live Phase 3 moves.
