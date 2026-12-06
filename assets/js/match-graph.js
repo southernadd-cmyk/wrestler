@@ -2688,6 +2688,8 @@ const Graph=(function makeGraph(){
   if(agreed)selected.push([agreed[0],1]);
   // Tag-only call: offer the named legal worker's move to the normal pool.
   // The existing isValid and attempt/resolution gates still decide availability.
+  const guide=M.tagSequenceGuide;
+  if(guide?.exact&&p.control==='w'&&A[guide.move]&&!A[guide.move].reverse)selected.push([guide.move,guide.weight]);
   const tagCall=A[M.tagCalledSpot];
   if(tagCall&&!tagCall.reverse&&p.control==='w')selected.push([M.tagCalledSpot,3]);
   // A called counter is performed by the defending partner. Offer its
@@ -2782,6 +2784,11 @@ const Graph=(function makeGraph(){
    if(tagCall?.reverse&&p.control==='f'&&id===M.tagCalledSpot)n*=3;
    // Conditional tag sequence: only weight an already-valid candidate.
    if(M.tagSequenceStep===id)n*=4;
+   // Bridge towards the first step using only already-valid graph actions
+   // with a real continuation edge. Never create an entry state directly.
+   if(guide?.bridge&&!guide.exact&&p.control==='w'&&!A[id].reverse&&!A[id].counterOf&&!A[id].blockOf&&
+      A[id].zone===guide.entry.position&&(A[id].down==='d'?'f':A[id].down==='a'?'w':null)===(guide.entry.down||null)&&
+      A[id].next?.some(([to,w])=>to===guide.move&&w>0))n*=guide.weight;
    if(A[id].reverse){
     const defender=p.control==='f'?M.w:M.f;
     const difference=(defender.ring*.65+defender.psych*.35)-(liveSide.ring*.65+liveSide.psych*.35);
