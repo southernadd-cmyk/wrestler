@@ -624,6 +624,8 @@ async function run(){
    const context=await browser.newContext({storageState:decisionStorage,viewport:{width:1440,height:900},reducedMotion:'reduce'});
    try{
     const trial=await context.newPage();
+    // Prevent the initial renderer from sending stale progress while preparing the isolated checkpoint.
+    const betaRoute='**/beta-vision-preview.html?**';await trial.route(betaRoute,route=>route.abort());
     await trial.goto(BASE_URL,{waitUntil:'domcontentloaded'});
     await trial.locator('[data-title="load"]').click();
     await trial.locator('.tag-beta-frame').waitFor({state:'visible'});
@@ -655,6 +657,7 @@ async function run(){
      }
      throw Error('No genuine '+decisionId+' opportunity found in isolated engine runs');
     },{id:c.id,kind,decisionId,choiceId});
+    await trial.unroute(betaRoute);
     const state=()=>trial.evaluate(()=>{
      const s=window.OfficeGame.S,T=s.tagBookings.active.engine;
      return {match:{id:T.M.decision?.id||null,t:T.M.t,legal:{...T.legal},auto:{...T.auto},rng:T.M.r.getState()>>>0,log:T.log.length,events:T.events.length,intervention:JSON.parse(JSON.stringify(T.intervention||null))},cash:s.cash,history:s.history.length};
@@ -666,7 +669,7 @@ async function run(){
      await shell.locator('#feed').waitFor();
      const silent=ring.locator('#betaAudioSilent');
      // A pending match may still need the normal sound consent.
-     await trial.waitForFunction(()=>{const f=document.querySelector('.tag-beta-frame')?.contentDocument?.querySelector('#feed')?.contentDocument?.querySelector('#frame')?.contentDocument;return f&&(f.getElementById('betaAudioSilent')?.getClientRects().length||f.getElementById('decision')?.hidden===false);});
+     await ring.locator('#betaAudioSilent:visible, #decision:not([hidden])').first().waitFor({state:'attached'});
      if(await silent.isVisible())await silent.click();
      await shell.locator('#liveOptions button').first().waitFor();
      return shell;
@@ -682,7 +685,7 @@ async function run(){
      try{
       const p=await alternate.newPage();await p.goto(BASE_URL,{waitUntil:'domcontentloaded'});await p.locator('[data-title="load"]').click();
       const v=p.frameLocator('.tag-beta-frame'),r=v.frameLocator('#feed').frameLocator('#frame');
-      await p.waitForFunction(()=>{const f=document.querySelector('.tag-beta-frame')?.contentDocument?.querySelector('#feed')?.contentDocument?.querySelector('#frame')?.contentDocument;return f&&(f.getElementById('betaAudioSilent')?.getClientRects().length||f.getElementById('decision')?.hidden===false);});
+      await r.locator('#betaAudioSilent:visible, #decision:not([hidden])').first().waitFor({state:'attached'});
       if(await r.locator('#betaAudioSilent').isVisible())await r.locator('#betaAudioSilent').click();
       await v.locator('#liveOptions button').nth(expected.options.findIndex(o=>o.id===choiceId)).click();
       await p.waitForFunction(id=>window.OfficeGame.S.tagBookings.active.engine.intervention?.choice===id,choiceId);
