@@ -1555,7 +1555,7 @@
    ...(T.layout&&T.layout!=='balanced'?{tagLayout:T.layout}:{}),outcome:M.outcome,winner:side?T.sides[side].id:null,winnerSide:side,
    // The singles reading of the result: a booked or referee disqualification is a DQ
    // (never a pinfall that could move the belts), whichever route delivered it.
-   finish:M.outcome==='nc'?'nc':M.outcome==='dq'||root.OfficeOutcome?.interpret({finish:M.o.finish},{outcome:M.outcome}).disqualification?'dq':/countout|count_out/.test(M.finishRoute||'')?'countout':(/submission|limb_finish/.test(M.finishRoute||'')||((side==='w'?M.w:M.f)?.sub&&M.finishReceipt?.finisher===side))?'submission':'pinfall',
+   finish:M.outcome==='nc'?'nc':M.outcome==='dq'||root.OfficeOutcome?.interpret({finish:M.o.finish},{outcome:M.outcome}).disqualification?'dq':/countout|count_out/.test(M.finishRoute||'')?'countout':(/^(sub_|submission)|limb_finish/.test(M.finishRoute||'')||((side==='w'?M.w:M.f)?.sub&&M.finishReceipt?.finisher===side))?'submission':'pinfall',
    route:M.finishRoute,legalAtBell:{...T.legal},scorer:side?T.legal[side]:null,loser:side?T.legal[other(side)]:null,
    condition:Object.fromEntries(Object.entries(T.people).map(([id,p])=>[id,{stamina:Math.round(p.stamina),damage:p.graph.damage||0,injury:p.injury,injuryPart:p.injuryPart,activeSeconds:p.activeSeconds,restSeconds:p.restSeconds,tagsIn:p.tagsIn,tagsOut:p.tagsOut,saves:p.saves||0,warnings:p.warnings||0,cheapShots:p.cheapShots||0}])),
    callsUsed:clone(M.callsUsed),events:clone(T.events),log:clone(T.log),purseMul:M.adj.purseMul,

@@ -273,7 +273,8 @@ async function run(){
   assert.ok(await negotiation.getByRole('region',{name:'Team commitments'}).count());
   assert.ok(await negotiation.getByText('Team appearance fee',{exact:true}).count());
   assert.ok(await negotiation.getByText('Match length',{exact:true}).count());
-  assert.equal(await negotiation.locator('[data-talkaction^="ask:stip:"]').count(),0);
+  const availableRules=await page.evaluate(()=>{const G=window.OfficeGame,o=G.S.offers.find(o=>o.id===document.querySelector('#modal').dataset.talkoid);return window.OfficeStips.available(o);});
+  assert.deepEqual(await negotiation.locator('[data-talkaction^="ask:stip:"]').evaluateAll(nodes=>nodes.map(n=>n.dataset.talkaction.split(':').at(-1))),availableRules);
   await negotiation.locator('[data-dlg="close"]').click();
   assert.equal(await page.evaluate(()=>window.OfficeGame.S.focus),beforeTalk,'reviewing a tag negotiation costs no meeting');
 

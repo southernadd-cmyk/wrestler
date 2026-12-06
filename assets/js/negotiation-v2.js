@@ -219,7 +219,7 @@
  // permitted slot/finish/stipulation vocabulary; they never change the winner.
  // Building options is pure: proposed changes do not mutate live offers.
  const compatibleStip=(o,kind)=>
-  o.format!=='tag'&&!!X.STIPS[kind]&&!(o.programme||o.stip)&&
+  (o.format!=='tag'||X.tagCompatible(o,kind))&&!!X.STIPS[kind]&&!(o.programme||o.tagProgramme||o.stip)&&
   !(['nodq','anywhere'].includes(kind)&&['win_dq','lose_dq'].includes(o.finish));
  const requestedBenefit=(t)=>{
   if(t.topic==='fee')return 'a higher appearance fee';
@@ -272,7 +272,7 @@
    }
    // Accepting a tougher stipulation is an alternative concession.
    if(['protect','slot'].includes(t.topic)&&!base.stip&&!o.title){
-    const fav=X.favourite(p);
+    const fav=o.format==='tag'?X.preferred(p,o):X.favourite(p);
     if(compatibleStip(o,fav)){
      const terms={...target,stip:fav,bump:round(base.bump*(t.topic==='protect'?.90:.97))};
      const st=X.STIPS[fav],price=G.money(G.purse({...o,...terms},w));
@@ -300,7 +300,7 @@
      ({aggressive:17,showman:16,traditional:18,cold:18}[p.personality]||17));
    }
    if(!base.stip&&!o.title){
-    const fav=X.favourite(p);
+    const fav=o.format==='tag'?X.preferred(p,o):X.favourite(p);
     if(compatibleStip(o,fav)){
      const terms=atFee(o,w,{...target,stip:fav},base.fee*1.20);
      const st=X.STIPS[fav];

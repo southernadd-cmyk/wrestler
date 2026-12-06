@@ -69,7 +69,7 @@ function playTag(seed){
  assert.ok(['offer','counter'].includes(o.talk.step),'strong case yields a proposal');
  assert.equal(o.slot,original.slot);assert.equal(o.minutes,original.minutes);
  const tradeView={...o.talk,step:'challenge',pushes:0,tradeMade:null};
- assert.ok(r.OfficeNegotiationsV2.tradeOptions(o,G.W(o.a),tradeView).every(x=>x.id!=='stip'));
+ assert.ok(r.OfficeNegotiationsV2.tradeOptions(o,G.W(o.a),tradeView).filter(x=>x.id==='stip').every(x=>/Submission only/i.test(x.give)),'only compatible stipulation trades');
  assert.ok(!G.talkMove(o.id,o.a,'reply:accept').error);
  assert.equal(o.slot,'mid');assert.equal(o.minutes,D.SLOTS.mid.mins+(o.tag==='Blow-off'?5:0));
  assert.equal(s.focus,focus-1);assert.equal(o.finish,'lose_clean');
@@ -149,6 +149,34 @@ function playTag(seed){
   assert.equal(collapsed.status,'collapsed');assert.equal(collapsed.chapters[0].status,'complete');
   assert.ok(collapsed.chapters.slice(1).every(q=>q.status==='cancelled'));
  }
+}
+// P9E: only enabled rules may be negotiated, signed and played.
+{
+ const r=boot(43),G=r.OfficeGame,B=r.OfficeTagBookings,s=G.S,X=r.OfficeStips;
+ assert.equal(G.sign('kit'),null);assert.equal(G.sign('sol'),null);
+ const t=r.OfficeTagTeams.create(s,'kit','sol','Submission audit').team,off=firstOffer(r,s,t.id);
+ assert.ok(off);const o=s.offers.find(x=>x.id===off.id),p=G.P(o.pid);
+ o.finish='win_clean';o.slot='main';o.minutes=r.OfficeData.SLOTS.main.mins;p.trust=100;s.rep=100;
+ for(const id of o.aMembers){G.W(id).heat=100;G.W(id).pro=100;}
+ assert.deepEqual(json(X.available(o)),['submission']);
+ assert.deepEqual(json(X.available({...o,finish:'lose_dq'})),[]);
+ for(const k of ['nodq','anywhere','falls'])assert.ok(G.talkMove(o.id,o.a,'ask:stip:'+k).error);
+ assert.ok(!G.talkMove(o.id,o.a,'ask:stip:submission').error);
+ assert.ok(!G.talkMove(o.id,o.a,'arg:trade').error);
+ assert.equal(o.stip||null,null,'proposal is not yet agreed');
+ assert.ok(o.talk.proposal,'strong argument earns a proposal');
+ assert.equal(o.talk.proposal.stip,'submission');
+ assert.ok(!G.talkMove(o.id,o.a,'reply:accept').error);
+ assert.equal(o.stip,'submission');
+ const c=B.book(s,o.id).booking;assert.equal(c.stip,'submission');
+ reach(G,c.week);
+ const plan=B.planFor(s,c.id);assert.ok(plan.finishOptions.length);
+ assert.ok(plan.finishOptions.every(x=>x.id.startsWith('sub_')));
+ const live=run(r,B.start(s,c.id));assert.ok(live.done);
+ assert.equal(live.M.o.stip,'submission');
+ assert.ok(['submission','nc','dq'].includes(live.final.finish),'no pinfall/countout decision');
+ G.atomicSettlement(()=>B.settle(s,c.id));
+ assert.equal(s.history.find(h=>h.cid===c.id).stip,'submission');
 }
 let moved=0;
 for(const seed of [43,17,91]){
