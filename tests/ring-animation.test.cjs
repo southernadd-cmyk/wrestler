@@ -593,3 +593,34 @@ for(const kind of ['leveragePin','leverageHold','footBreak'])for(const face of [
  }
  console.log('TP14C INTERRUPTION AUDIT '+JSON.stringify({samples,maxResidual:max}));
 }
+
+// TP14D: sample every authored contact window at engagement, midpoint and
+// hold end, mirrored for both teams and across three body-size combinations.
+{
+ const T=context.window.OfficeTagTandem,C=context.window.OfficeTagContact;
+ const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+ const lengths=s=>[...s.arms,...s.legs].flatMap(l=>[dist(l[0],l[1]),dist(l[1],l[2])]);
+ const report=[];
+ for(const [name,keys] of Object.entries(T.tracks)){
+  const cues=T.contacts[name];assert.ok(cues&&cues.length>=2,name+' has authored contact targets');
+  let samples=0,max=0,maxShift=0,maxBefore=0;
+  for(const sign of [1,-1])for(const size of [.8,1,1.2])for(const c of cues)for(const p of [c[4],(c[4]+c[5])/2,c[5]]){
+   const actors=[0,1,2].map(j=>keys.map(([t,...row])=>{const [x,y,z,pose,face]=row[j];return {t,x:485+x*sign,y:290+y*sign,z,pose:'tag:'+pose,face:face*sign};}));
+   const raw=actors.map((k,j)=>{const {u,v,t,x,y,z}=C.sample(k,p),[px,py]=C.project(x,y),stature=j===2?2-size:size;
+    return rig.bridgePose(rig.presentationFrame(px,py,u.pose,u.face,0,z,null,stature).r,rig.presentationFrame(px,py,v.pose,v.face,0,z,null,stature).r,t);});
+   const before=raw.map(lengths),poses=raw.slice(),results=T.apply(rig,name,poses,p);
+   const q=results.find(q=>q.performer===c[0]&&q.feature===c[1]&&q.target===c[2]);
+   assert.ok(q&&q.weight>.999999,name+' has full authored contact');
+   assert.ok(q.residual<.15,name+' contact residual '+JSON.stringify({sign,size,p,c,residual:q.residual,shift:q.shift}));
+   max=Math.max(max,q.residual);maxShift=Math.max(maxShift,q.shift);samples++;
+   for(let j=0;j<3;j++)lengths(poses[j]).forEach((v,i)=>assert.ok(Math.abs(v-before[j][i])<1e-6,name+' preserves limb length'));
+   assert.ok(q.shift<55,name+' excessive correction: '+q.shift);
+   assert.ok(q.pose.r.z>=0,name+' does not introduce below-mat height');
+  }
+  for(const c of cues){assert.equal(T.weight(0,c),0);assert.equal(T.weight(1,c),0);}
+  assert.equal(keys.at(-1)[3][2],0,name+' opponent lands on mat');
+  assert.ok(keys.at(-1).slice(1).every(q=>q[2]===0),name+' all performers land');
+  report.push({move:name,samples,maxResidual:max,maxRootCorrection:maxShift});
+ }
+ console.log('TP14D TANDEM CONTACT AUDIT '+JSON.stringify(report));
+}

@@ -70,7 +70,7 @@ const tagTandemTracks={
  'a double shoulder block':[
   [0,[-90,-16,0,'run',1],[-90,16,0,'run',1],[0,0,0,'guard',-1]],
   [.42,[-45,-16,0,'crouch',1],[-45,16,0,'crouch',1],[0,0,0,'guard',-1]],
-  [.60,[-17,-16,0,'headbutt',1],[-17,16,0,'headbutt',1],[10,0,0,'sell',-1]],
+  [.60,[-17,-16,0,'shoulderBlock',1],[-17,16,0,'shoulderBlock',1],[10,0,0,'sell',-1]],
   [.82,[-7,-23,0,'guard',1],[-7,23,0,'guard',1],[53,0,0,'flat',-1]],
   [1,[-30,-30,0,'guard',1],[5,25,0,'guard',1],[53,0,0,'flat',-1]]],
  'a double-team neckbreaker':[
@@ -81,7 +81,30 @@ const tagTandemTracks={
   [1,[-50,-24,0,'kneel',1],[45,24,0,'kneel',-1],[3,0,0,'flat',-1]]]
 };
 const tagTandemDuration=move=>/suplex|cutter|neckbreaker/.test(move)?1800:1400;
-window.OfficeTagTandem={tracks:tagTandemTracks,duration:tagTandemDuration};
+// Each contact is [performer, feature, target, approach, engage, hold, release].
+// Forearms are deliberately staggered; the tandem lifts and strikes share
+// an impact clock. All targets refer to the opponent's actual skeleton.
+const tagTandemContacts={
+ 'a perfectly timed double suplex':[[0,'hand','shoulder0',.17,.24,.31,.39],[1,'hand','shoulder1',.17,.24,.31,.39],[0,'hand','hip',.39,.49,.55,.67],[1,'hand','shoulder1',.39,.49,.55,.67]],
+ 'a double hip toss that lands in unison':[[0,'hand','wrist0',.16,.25,.48,.63],[1,'hand','wrist1',.16,.25,.48,.63]],
+ 'a double clothesline that turns the opponent inside out':[[0,'forearm','shoulder0',.48,.58,.59,.68],[1,'forearm','shoulder1',.48,.58,.59,.68]],
+ 'stereo forearms that drop the opponent in the corner':[[0,'forearm','shoulder0',.16,.24,.25,.35],[1,'forearm','shoulder1',.39,.47,.48,.57],[0,'forearm','shoulder0',.60,.68,.69,.76],[1,'forearm','shoulder1',.60,.68,.69,.76]],
+ 'a double dropkick':[[0,'boot','chest0',.43,.52,.53,.63],[1,'boot','chest1',.43,.52,.53,.63]],
+ 'a springboard-assisted cutter':[[0,'hand','wrist0',.16,.24,.48,.64],[1,'hand','head',.43,.52,.57,.69]],
+ 'a double shoulder block':[[0,'shoulder','chest0',.51,.60,.61,.71],[1,'shoulder','chest1',.51,.60,.61,.71]],
+ 'a double-team neckbreaker':[[0,'hand','head',.17,.27,.51,.66],[1,'hand','shoulder1',.17,.27,.51,.66]]
+};
+function tandemContactWeight(p,c){const w=Math.max(0,Math.min(1,(p-c[3])/(c[4]-c[3]),(c[6]-p)/(c[6]-c[5])));return w*w*(3-2*w);}
+function applyTandemContacts(rig,move,poses,p){
+ const result=[];
+ for(const c of tagTandemContacts[move]||[]){
+  const w=tandemContactWeight(p,c),a=poses[c[0]],b=poses[2];if(!w||!a||!b)continue;
+  const q=rig.presentationTandemContact(a,b,c[1],c[2],w);
+  poses[c[0]]=q.pose;result.push({...q,performer:c[0],feature:c[1],target:c[2],weight:w});
+ }
+ return result;
+}
+window.OfficeTagTandem={tracks:tagTandemTracks,duration:tagTandemDuration,contacts:tagTandemContacts,weight:tandemContactWeight,apply:applyTandemContacts};
 // Isolated, explicitly staged presentation fixtures. These are the very
 // same frame kinds consumed by the production broadcast dispatcher.
 const tagReviewOptions=[['tag','Ordinary legal tag'],['hot','Hot tag and comeback entry'],['refused','Refused tag'],['cutoff','Tag cut off'],['escape','Escape opening and legal tag'],['save','Partner breaks up a pin'],['cheap-unseen','Apron interference — unseen'],['cheap-seen','Apron interference — witnessed'],['handover','Coordinated handover (current tag animation)'],
@@ -229,7 +252,7 @@ const col={w:'#f1ce76',f:'#d1e9f4',ref:'#e3e5e9'};
 const ring={l:280,r:690,t:151,b:413};
 const curtain={x:484,y:21};
 let officialPin=null,refSignal=null,refTrack=null,visualCondition={w:null,f:null},crowdPulse=null,crowdLevel=0,cornerActors={},cornerAction=null;
-let tagSlap=null,tagBarrier=null,tagInterruption=null,tagPendingInterruption=null;
+let tagSlap=null,tagBarrier=null,tagInterruption=null,tagPendingInterruption=null,tagActiveTandem=null;
 let rigAnim=null,rigStart=0,rigPrevious=null,rigLead='w',rigDuration=1,rigHeld=null,rigPausedAt=null;let M=null,c=null,after=null,afterSeen=0,seq=0,buffer=[],timer=0,paused=false,active=false,waiting=false,mode='idle',entered=0,seenEvent=null,totalEvents=0,gen=0,banks=[],speech=null,impact=null,refPose='stand',lastMove='',lastEvent=null,afterChoice=null;
 let world={w:makeActor('w'),f:makeActor('f'),ref:makeActor('ref')};
 let afterCues=new Map(),afterShown=0,afterVisual='';
@@ -393,7 +416,7 @@ if(beta){
 if(typeof window.addEventListener==='function')window.addEventListener('pagehide',()=>sfx.run(false));
 function makeActor(side){return {side,x:curtain.x,y:curtain.y,tx:curtain.x,ty:curtain.y,angle:0,pose:'stand',visible:side==='ref',walk:false,fromX:curtain.x,fromY:curtain.y,start:0,duration:1,face:1,travel:0,path:null,lastPose:null,handoff:null};}
 let arenaLighting='normal',ringVisual={},bellSignal=null,stipVisual={score:null,scene:null,debris:[]},litEntrant=null;
-function resetWorld(){tagSlap=null;tagBarrier=null;tagInterruption=null;tagPendingInterruption=null;litEntrant=null;arenaLighting='normal';ringVisual={};stipVisual={score:null,scene:null,debris:[]};bellSignal=null;broadcastView=null;broadcastAt=null;broadcastFuture.anim=null;broadcastFuture.future=null;cameraPulses=[];nearFlash=null;lastNearFlash=-Infinity;seenNearFlash=new WeakSet();nearFlashIndex=0;world={w:makeActor('w'),f:makeActor('f'),ref:makeActor('ref')};Object.assign(world.ref,{x:475,y:214,tx:475,ty:214,fromX:475,fromY:214});speech=null;impact=null;refPose='stand';officialPin=null;refSignal=null;refTrack=null;visualCondition={w:null,f:null};crowdPulse=null;crowdLevel=0;cornerActors={};cornerAction=null;}
+function resetWorld(){tagSlap=null;tagBarrier=null;tagInterruption=null;tagPendingInterruption=null;tagActiveTandem=null;pendingTandem=null;litEntrant=null;arenaLighting='normal';ringVisual={};stipVisual={score:null,scene:null,debris:[]};bellSignal=null;broadcastView=null;broadcastAt=null;broadcastFuture.anim=null;broadcastFuture.future=null;cameraPulses=[];nearFlash=null;lastNearFlash=-Infinity;seenNearFlash=new WeakSet();nearFlashIndex=0;world={w:makeActor('w'),f:makeActor('f'),ref:makeActor('ref')};Object.assign(world.ref,{x:475,y:214,tx:475,ty:214,fromX:475,fromY:214});speech=null;impact=null;refPose='stand';officialPin=null;refSignal=null;refTrack=null;visualCondition={w:null,f:null};crowdPulse=null;crowdLevel=0;cornerActors={};cornerAction=null;}
 resetWorld();
 function move(side,x,y,pose='stand',duration=450,waypoints=[]){
  const a=world[side],now=paused?(rigPausedAt??performance.now()):performance.now();
@@ -1862,7 +1885,7 @@ function tandemScene(side,move){
  })}));
 }
 function tagTandemSetup(side,moveName){
- releaseRig(tagClock());
+ releaseRig(tagClock());tagActiveTandem=null;rigPrevious=null;
  const scene=tandemScene(side,moveName);if(!scene)return tagRunIn(side,true);
  // Keep the exact scene origin for the second beat, even at high speed.
  pendingTandem={side,moveName,scene};
@@ -1876,6 +1899,7 @@ function tagTandem(side,moveName){
  if(!scene)return tagHit(side,{both:true,drop:true});
  const ms=tagTandemDuration(moveName);
  for(const {key,keys} of scene)playTagTrack(world[key],keys,ms);
+ tagActiveTandem={move:moveName,actors:scene.map(({key})=>world[key])};
  phase(moveName.replace(/^a /,''));
  return ms;
 }
@@ -1888,7 +1912,7 @@ function tandemFrame(a,now){
 }
 function tagApronReturn(side){
  const a=world[side+'Apron'],k=TAG_CORNER[side];if(!a)return 200;
- const now=tagClock(),i=side==='w'?1:-1;updateActor(a,now);a.lastPose=presentationPose(a,now).r;tagInterruption=null;
+ const now=tagClock(),i=side==='w'?1:-1;updateActor(a,now);a.lastPose=presentationPose(a,now).r;tagInterruption=null;tagActiveTandem=null;
  move(a.side,...k.apron,'stand',1250,[[k.inside[0]+i*40,k.apron[1]+i*15],[k.apron[0],k.apron[1]+i*15]]);return 1350;
 }
 function clearDecision(){betaChoice=null;waiting=false;$('decision').hidden=true;$('decision').replaceChildren();}
@@ -3532,13 +3556,18 @@ function draw(now){
  // by the ground pass and the existing depth-sorted actor pass.
  const graphActive=mode==='live'&&rigAnim;
  const poses=new Map();
- for(const a of arr){if(!a.visible||(graphActive&&!a.teamSide&&!a.spectator))continue;const s=presentationPose(a,clock);poses.set(a,s);rig.paintContactShadow(s,a.look);}
+ for(const a of arr){if(!a.visible||(graphActive&&!a.teamSide&&!a.spectator))continue;const s=presentationPose(a,clock);poses.set(a,s);}
  if(tagSlap&&tagSlap.out.tandemTrack&&tagSlap.inn.tandemTrack){
   const {out,inn,refused}=tagSlap,p=(clock-out.start)/out.duration,w=tagSlapWeight(p,refused);
   if(w>0)rig.presentationHandContact(poses.get(out),poses.get(inn),w);
  }
  if(tagBarrier&&tagBarrier.victim.tandemTrack&&tagBarrier.blocker.tandemTrack){const {victim,blocker}=tagBarrier,p=(clock-blocker.start)/blocker.duration,w=tagBarrierWeight(p),a=poses.get(blocker),b=poses.get(victim);if(w>0&&a&&b)rig.presentationArmTarget(a,b.shoulder,w);}
  if(tagInterruption&&tagInterruption.attacker.tandemTrack&&tagInterruption.target.tandemTrack){const {attacker,target}=tagInterruption,p=(clock-attacker.start)/attacker.duration,w=tagInterruptionWeight(p),a=poses.get(attacker),b=poses.get(target);if(w>0&&a&&b)rig.presentationArmTarget(a,b.shoulder,w);}
+ if(tagActiveTandem&&tagActiveTandem.actors.every(a=>a.tandemTrack)){
+  const {move,actors}=tagActiveTandem,p=(clock-actors[0].start)/actors[0].duration,frames=actors.map(a=>poses.get(a));
+  if(frames.every(Boolean)){applyTandemContacts(rig,move,frames,p);actors.forEach((a,i)=>poses.set(a,frames[i]));}
+ }
+ for(const [a,s] of poses)rig.paintContactShadow(s,a.look);
  const handheldTransfers=prepareHandheldTransfers(poses,clock);
  if(championship&&['take','give'].includes(championship.stage)){
   const side=championship.stage==='take'?championship.holder:championship.recipient,ref=world.ref,p=Math.max(0,Math.min(1,(clock-ref.start)/Math.max(1,ref.duration)));

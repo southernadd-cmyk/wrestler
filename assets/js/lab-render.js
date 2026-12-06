@@ -605,6 +605,7 @@ const P={
  doublekick:[-18,-35,-35,35,35,82,4,94,-5],
  knee:[-13,-48,-42,48,42,-16,18,93,-115],
  headbutt:[42,-40,-60,40,60,-18,25,20,-25],
+ shoulderBlock:[24,-38,-65,22,90,-24,30,24,-22],
  run:[18,-55,-50,35,65,-46,70,35,-65],
  lift:[-12,-155,-5,155,5,-28,35,28,-35],
  overhead:[-8,-172,-5,172,5,-12,12,12,-12],
@@ -4158,6 +4159,28 @@ function presentationArmTarget(s,target,weight=1){
  const arm=s.arms[1],h=arm[2],w=clamp(weight,0,1);
  return solveArm(arm,V(mix(h.x,target.x,w),mix(h.y,target.y,w)));
 }
+// The shared three-person clips use the visible bones, not centre-to-centre
+// distance. Preserve segment lengths and only adjust the performer during
+// the authored engagement window. Rigid contact uses the actual elbow,
+// forearm or shoulder; reaching limbs use the two-bone solver.
+function presentationTandemContact(source,opponent,feature,targetName,weight=1){
+ const w=clamp(weight,0,1);
+ const target=targetName==='head'?opponent.head:targetName==='hip'?opponent.hip:
+  targetName.startsWith('wrist')?opponent.arms[Number(targetName.at(-1))][2]:
+  targetName.startsWith('chest')?V(mix(opponent.arms[Number(targetName.at(-1))][0].x,opponent.hip.x,.35),mix(opponent.arms[Number(targetName.at(-1))][0].y,opponent.hip.y,.35)):
+  opponent.arms[Number(targetName.at(-1))][0];
+ const limb=s=>feature==='boot'?s.legs[1]:s.arms[1];
+ const endpoint=s=>feature==='shoulder'?s.arms[1][0]:feature==='forearm'?V((s.arms[1][1].x+s.arms[1][2].x)/2,(s.arms[1][1].y+s.arms[1][2].y)/2):limb(s)[2];
+ const flexible=feature==='hand'||feature==='boot',anchor=flexible?limb(source)[0]:endpoint(source);
+ const dx=target.x-anchor.x,dy=target.y-anchor.y,d=Math.hypot(dx,dy);
+ const reach=flexible?limbLengths(limb(source)).reduce((a,b)=>a+b,0)*.83:0;
+ const shift=Math.max(0,d-reach)*w,ux=d>1e-9?dx/d:0,uy=d>1e-9?dy/d:0;
+ const r={...source.r,x:source.r.x+ux*shift,y:source.r.y+uy*shift};
+ const pose=skeleton(r);
+ if(flexible){const l=limb(pose),h=l[2];solveArm(l,V(mix(h.x,target.x,w),mix(h.y,target.y,w)));}
+ const p=endpoint(pose);
+ return {pose,residual:Math.hypot(p.x-target.x,p.y-target.y),shift};
+}
 function solveArm(arm,target){
  const [l1,l2]=limbLengths(arm);
  const a=arm[0],dx=target.x-a.x,dy=target.y-a.y,raw=Math.hypot(dx,dy),fallback=l1||1,d=clamp(raw,Math.max(.001,Math.abs(l1-l2)),l1+l2),
@@ -5693,7 +5716,7 @@ function auditInBatches(){
  function batch(){try{const end=performance.now()+6;let result;do{result=job.next();if(result.done)return;}while(performance.now()<end);setTimeout(batch,0);}catch(e){fail(e);}}
  setTimeout(batch,0);
 }
-window.RingAnimationLab={descriptor,build,at,hitStopTime,hitStopActive,hitStopPlan,cuePlaybackTime,impactFX,paintImpactFX,audit,skeleton,contactSolve,resolveFrame,wrestler,manager,referee,contactShadowSpec,paintContactShadow,paintRingShadows,paintArenaAmbient,paintMatLighting,paintCRT,setCRT,crtOn,refereeSignalPose,makePortraitHead,paintPortraitHead,portraitRearProfile,actionHeadView,stageRingExchange,botchClip,balconyClip,presentationFrame,presentationHandContact,presentationArmTarget,bridgePose,handoverStart,pinKind,pinFrames,impactCues,majorImpactProfile,prepareMajorImpacts,impactBroadcast,finisherChoreo,signatureRank,signatureChoreo,fatiguePose,matPose,outsideChoreo,topChoreo,arenaZone,environmentFrame,R,neutral};
+window.RingAnimationLab={descriptor,build,at,hitStopTime,hitStopActive,hitStopPlan,cuePlaybackTime,impactFX,paintImpactFX,audit,skeleton,contactSolve,resolveFrame,wrestler,manager,referee,contactShadowSpec,paintContactShadow,paintRingShadows,paintArenaAmbient,paintMatLighting,paintCRT,setCRT,crtOn,refereeSignalPose,makePortraitHead,paintPortraitHead,portraitRearProfile,actionHeadView,stageRingExchange,botchClip,balconyClip,presentationFrame,presentationHandContact,presentationArmTarget,presentationTandemContact,bridgePose,handoverStart,pinKind,pinFrames,impactCues,majorImpactProfile,prepareMajorImpacts,impactBroadcast,finisherChoreo,signatureRank,signatureChoreo,fatiguePose,matPose,outsideChoreo,topChoreo,arenaZone,environmentFrame,R,neutral};
 let drawRequest=null;
 function requestDraw(){if(!document.hidden&&drawRequest===null)drawRequest=requestAnimationFrame(draw);}
 function draw(now){
