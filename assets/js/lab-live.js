@@ -122,8 +122,8 @@ function tagReviewFrames(id,side){
  if(!['w','f'].includes(side)||!tagReviewOptions.some(x=>x[0]===id))throw Error('Unknown tag review scenario');
  const f=(kind,extra={})=>({kind,side,...extra}),approach=hope=>f('tagApproach',{hope}),contact=(hot=false,double=false)=>f('tagContact',{hot,double,rally:hot,review:true});
  if(id==='save')return [f('tagRunIn'),f('tagHit'),f('tagWarning'),f('tagApronReturn')];
- if(id==='counter-prevented')return [f('tagAlert',{side:otherSide(side)}),f('tagWarning'),f('tagAlertReset',{side:otherSide(side)})];
- if(id==='counter-missed')return [f('tagAlert',{side:otherSide(side)}),f('tagAlertReset',{side:otherSide(side)}),f('tagCheap',{seen:false}),f('tagHit',{reach:true})];
+ if(id==='counter-prevented')return [f('tagAlert',{side:(side==='w'?'f':'w')}),f('tagWarning'),f('tagAlertReset',{side:(side==='w'?'f':'w')})];
+ if(id==='counter-missed')return [f('tagAlert',{side:(side==='w'?'f':'w')}),f('tagAlertReset',{side:(side==='w'?'f':'w')}),f('tagCheap',{seen:false}),f('tagHit',{reach:true})];
  if(id.startsWith('cheap-'))return [f('tagCheap',{seen:id==='cheap-seen'}),f('tagHit',{reach:true}),...(id==='cheap-seen'?[f('tagWarning')]:[])];
  if(id==='refused')return [approach(false),f('tagHands',{refused:true}),f('tagRecover')];
  if(id==='cutoff')return [approach(true),f('tagCutoff'),f('tagCutoffReturn')];
