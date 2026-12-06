@@ -1587,7 +1587,7 @@ function enqueueTag(){
   return;
  }
  const approach=f.events.find(e=>e.id==='tag_approach'),contact=f.events.find(e=>e.id==='tag_contact');
- const double=f.events.find(e=>e.id==='double_team'),save=f.events.find(e=>e.id==='partner_save'),cheap=f.events.find(e=>e.id==='illegal_interference'),prevented=f.events.find(e=>e.id==='tag_interference_prevented');
+ const double=f.events.find(e=>e.id==='double_team'),save=f.events.find(e=>e.id==='partner_save'),cheap=f.events.find(e=>['illegal_interference','legal_interference'].includes(e.id)),prevented=f.events.find(e=>e.id==='tag_interference_prevented');
  if(approach)buffer.push({kind:'tagApproach',side:approach.side,hope:f.events.some(e=>e.id==='tag_hope')});
  const escape=f.events.find(e=>e.id==='tag_escape_opening');if(escape)buffer.push({kind:'tagEscapeOpening',side:escape.side});
  const cutoff=f.events.find(e=>e.id==='tag_cutoff');if(cutoff)buffer.push({kind:'tagCutoff',side:cutoff.side},{kind:'tagCutoffReturn',side:cutoff.side});
@@ -1605,23 +1605,23 @@ function enqueueTag(){
  for(const l of f.lines){
   // The partner breaks up the count as the call is made, and the cheap shot lands
   // as it is called, so the picture never runs ahead of the commentary.
-  const saveHit=save&&l.textureId==='tag-partner-save',saveWarning=save&&l.textureId==='tag-save-warning';
+  const saveHit=save&&l.textureId==='tag-partner-save',saveWarning=save&&save.refereeWarned&&l.textureId==='tag-save-warning';
   const stopped=prevented&&l.textureId==='tag-interference-prevented',missed=cheap&&l.textureId==='tag-counter-missed';
   const cheapHit=cheap&&(l.textureId==='tag-cheap-shot'||l.kind==='bad'&&/cheap shot/.test(l.text));
   if(saveHit){buffer.push({kind:'tagRunIn',side:save.side},{kind:'tagHit',side:save.side});returns.add(save.side);}
   if(stopped||missed)buffer.push({kind:'tagAlert',side:otherSide((stopped?prevented:cheap).side)});
-  if(cheapHit)buffer.push({kind:'tagCheap',side:cheap.side,seen:!!cheap.refereeSaw},{kind:'tagHit',side:cheap.side,reach:true});
+  if(cheapHit)buffer.push({kind:'tagCheap',side:cheap.side,seen:!!cheap.refereeSaw,legal:cheap.id==='legal_interference'},{kind:'tagHit',side:cheap.side,reach:true});
   buffer.push({kind:'line',l,condition,crowd:M.crowd});
   if(saveWarning)buffer.push({kind:'tagWarning',side:save.side});
   if(stopped)buffer.push({kind:'tagWarning',side:prevented.side},{kind:'tagAlertReset',side:otherSide(prevented.side)});
   if(missed)buffer.push({kind:'tagAlertReset',side:otherSide(cheap.side)});
-  if(cheapHit&&cheap.refereeSaw)buffer.push({kind:'tagWarning',side:cheap.side});
+  if(cheapHit&&cheap.refereeSaw&&cheap.id==='illegal_interference')buffer.push({kind:'tagWarning',side:cheap.side});
  }
  for(const side of returns)buffer.push({kind:'tagApronReturn',side});
  if(f.kind==='decision'&&M.decision)buffer.push({kind:'decision'});
 }
 function tagView(){
- const controls=TagE.tagControls(T);return {...TagE.liveCondition(T),...controls,canTag:mode==='live'&&controls.canTag,canHold:mode==='live'&&controls.canHold};
+ const controls=TagE.tagControls(T);return {...TagE.liveCondition(T),...controls,stipulation:M.o.stip||null,ruleName:window.OfficeStips?.name(M.o.stip)||null,fallScore:stipVisual.score?{...stipVisual.score}:null,canTag:mode==='live'&&controls.canTag,canHold:mode==='live'&&controls.canHold};
 }
 function tagReport(fin){
  return {...TagE.report(T),receipt:betaCareerPlay?TagE.receipt(T):null};
@@ -1629,12 +1629,13 @@ function tagReport(fin){
 function restoreTagPresentation(production){
  betaLines=T.log.slice(-41).map(l=>{const q=D.BOOTH?.[l.who];return {t:l.t,text:l.text,kind:l.kind||'',big:!!l.big,who:l.who||'',speaker:q?{name:q.name,short:q.short,img:q.img}:null};});
  arenaLighting=T.log.findLast(l=>l.lightingCue)?.lightingCue||'normal';
- for(const l of T.log){if(l.ringCue)ringVisual[l.ringCue.kind]=l.ringCue.state;if(l.bellCue){ringVisual.bell=l.bellCue;if(l.bellCue==='broken_pan')ringVisual.panBroken=true;}}
+ for(const l of T.log){const q=l.stipCue;if(q?.kind==='rules'&&q.stip==='falls')stipVisual.score={w:0,f:0};if(q?.score)stipVisual.score={...q.score};if(q?.kind==='table_break'||q?.kind==='table_finish'){const p=q.kind==='table_break'?{x:748,y:358}:{x:485,y:290};if(!stipVisual.debris.some(b=>b.x===p.x&&b.y===p.y))stipVisual.debris.push(p);}if(l.ringCue)ringVisual[l.ringCue.kind]=l.ringCue.state;if(l.bellCue){ringVisual.bell=l.bellCue;if(l.bellCue==='broken_pan')ringVisual.panBroken=true;}}
  const inRing=production.committed||M.stage!=='entrance';
  if(inRing){
   mode=T.done||production.committed?'result':'live';skipEntrance=true;sfx.endEntrance();$('skipEntrances').disabled=true;
   if(championship){championship.pre=true;championship.stage=production.committed?'awarded':'stored';championship.post=!!production.committed;}
   move('w',427,290,'guard');move('f',541,290,'guard');
+  if(!production.committed&&M.story?.position==='outside'){move('w',733,358,'guard');move('f',788,358,'guard');}
   for(const side of ['w','f'])if(world[side+'Apron'])move(side+'Apron',...TAG_CORNER[side].apron,'stand');
   settleEntranceActors();phase(mode==='result'?'The bell':'Wrestling');
   visualCondition=conditionSnapshot(M);crowdLevel=M.crowd;seenEvent=M.graph?.events?.at(-1)||null;
@@ -1989,14 +1990,14 @@ function tagHit(side,{both=false,drop=false,reach=false}={}){
  hold(otherSide(side),drop?'down':'sell',reach?380:460);
  return drop?900:reach?620:560;
 }
-function tagCheap(side,seen=false){
+function tagCheap(side,seen=false,legal=false){
  const now=tagClock();releaseRig(now);const k=TAG_CORNER[side],a=world[side+'Apron'],foe=tagFoe(side);if(!a)return 200;
  const q=tagInterruptionStage(rig,side,'cheap',k.apron,presentationStature(a),presentationStature(foe));
  tagPendingInterruption={side,q,seen};tagInterruption=null;rigPrevious=null;officialPin=null;refSignal=null;
  move(otherSide(side),...q.to,'guard',650);move(a.side,...q.from,'stand',400);
  if(!seen){const own=[485+q.i*105,290-q.i*45];move(side,...own,'guard',600);move('ref',own[0]+q.i*40,own[1]+12,'point',600);}
  else move('ref',k.inside[0]+q.i*90,k.inside[1]-q.i*55,'guard',650);
- phase(seen?'Referee watching the corner':'Referee distracted');return 750;
+ phase(legal?'Interference permitted':seen?'Referee watching the corner':'Referee distracted');return 750;
 }
 function tagAlert(side,reset=false){
  const a=world[side+'Apron'];if(!a)return 200;
@@ -2289,7 +2290,7 @@ function process(){
  case 'tagTandemSetup':return tagTandemSetup(frame.side,frame.move);
  case 'tagTandem':return tagTandem(frame.side,frame.move);
  case 'tagHit':return tagHit(frame.side,frame);
- case 'tagCheap':return tagCheap(frame.side,frame.seen);
+ case 'tagCheap':return tagCheap(frame.side,frame.seen,frame.legal);
  case 'tagAlert':return tagAlert(frame.side);
  case 'tagAlertReset':return tagAlert(frame.side,true);
  case 'tagWarning':return tagWarning(frame.side);
