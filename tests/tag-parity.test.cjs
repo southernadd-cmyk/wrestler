@@ -96,7 +96,14 @@ function playTag(seed){
  assert.equal(prog.tagProgramme.beats.length,3);
  assert.ok(prog.tagProgramme.beats.at(-1).blowoff);
  assert.equal(new Set(prog.tagProgramme.beats.map(x=>x.week)).size,3);
- const total=B.teamFee(s,prog),last=prog.tagProgramme.beats.at(-1);
+ const last=prog.tagProgramme.beats.at(-1);
+ // A bad payoff must invalidate the entire package, before any reservation.
+ const originalRule=last.stip,originalFinish=last.finish;
+ last.stip='nodq';last.finish='lose_dq';
+ assert.equal(B.candidates(s,prog).length,0);assert.ok(B.book(s,prog.id).error);
+ assert.equal(s.tagBookings.fixtures.filter(c=>c.tagProgramme).length,0);
+ last.finish=originalFinish;last.stip='falls';last.minutes=r.OfficeData.SLOTS[last.slot].mins+10;
+ const total=B.teamFee(s,prog);
  const clash={id:'programme-test-clash',wid:o.aMembers[0],rid:o.bMembers[0],eventAbs:last.week};
  s.futureBookings.push(clash);
  assert.equal(B.candidates(s,prog).length,0);
@@ -108,11 +115,15 @@ function playTag(seed){
  const result=B.book(s,prog.id);
  assert.equal(result.bookings.length,3);
  assert.equal(result.bookings.reduce((sum,c)=>sum+c.purse,0),total);
+ assert.ok(result.bookings.slice(0,-1).every(c=>!c.stip));
+ assert.equal(result.bookings.at(-1).stip,'falls');assert.equal(result.bookings.at(-1).minutes,last.minutes);
+ assert.equal(s.negotiationLedger.find(x=>x.cid===result.bookings.at(-1).id).agreed.stip,'falls');
  for(const c of result.bookings)assert.deepEqual(json(B.reserved(s,c.week)).sort(),json(c.participants).sort());
  assert.ok(!s.offers.some(o=>o.id===prog.id));
  const p=G.P(prog.pid),trust=p.trust;
  const saved=B.programmeView(s).find(q=>q.id===prog.tagProgramme.id);
  assert.equal(saved.status,'active');assert.equal(saved.chapters.length,3);
+ assert.equal(saved.chapters.at(-1).stip,'falls');assert.equal(saved.chapters.at(-1).minutes,last.minutes);
  assert.ok(!B.cancel(s,result.bookings[1].id).error);
  assert.equal(p.trust,Math.max(0,trust-15));
  const walked=B.programmeView(s).find(q=>q.id===prog.tagProgramme.id);
@@ -222,6 +233,19 @@ for(const stip of ['nodq','anywhere','falls']){
  const h=s.history.find(h=>h.cid===c.id);assert.equal(h.stip,stip);
  if(stip==='falls')assert.deepEqual(json(h.fallLedger),json(result.fallLedger));
  if(result.finishLocation)assert.equal(h.finishLocation,result.finishLocation);
+}
+// P9H: an ordinary tag fixture cancelled by the promoter releases the
+// actual negotiation and prediction receipts, not just the calendar slot.
+{
+ const r=boot(43),G=r.OfficeGame,B=r.OfficeTagBookings,s=G.S;
+ assert.equal(G.sign('kit'),null);assert.equal(G.sign('sol'),null);
+ const t=r.OfficeTagTeams.create(s,'kit','sol','Cancellation audit').team,o=firstOffer(r,s,t.id);
+ assert.ok(o);const c=B.book(s,o.id).booking;assert.ok(c);
+ const ledger=s.negotiationLedger.find(x=>x.cid===c.id);assert.equal(ledger.status,'scheduled');
+ G.W(c.aMembers[0]).injury=20;B.reconcile(s);
+ assert.equal(c.status,'cancelled');assert.equal(ledger.status,'promoter_cancelled');
+ assert.ok(!B.reserved(s,c.week).some(id=>c.participants.includes(id)));
+ assert.ok(!(s.ringfaxFans?.predictions||[]).some(p=>p.cid===c.id&&p.status==='open'));
 }
 let moved=0;
 for(const seed of [43,17,91]){
