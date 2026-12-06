@@ -1549,7 +1549,6 @@ const Graph=(function makeGraph(){
   root.OfficeSheets?.observe(M,id,side,'action');
   if(n.name&&!n.counterOf&&!n.blockOf&&fighter(attacker).signature?.includes(id)){
    g.signatures??={w:0,f:0};
-   // Each tag partner owns this counter; absent/legacy null values are zero.
    g.signatures[side]=Number.isFinite(g.signatures[side])?g.signatures[side]:0;
    if(!g.signatures[side]++)$d.say(M,$d.fill(M,'Colour: That is the {name} — nobody on this circuit does it quite like {A}.',{A:attacker.short,name:n.name}),'story');
   }
@@ -2752,17 +2751,18 @@ const Graph=(function makeGraph(){
        (q.down==='d'||q.focus>0||q.crowd>0)&&
        ['strike','running','power','suplex','ground','neck','aerial','springboard','lucha','corner','rope','chain','submission'].includes(q.family))n*=1.35;
     if(ti.objectiveEscape&&p.control!==ti.objectiveEscape&&q.reverse)n*=1.25;
+    // Prefer legal standing exchanges when preparing a combination.
+    if(ti.prepareTandem&&p.control==='w'&&!q.reverse&&!q.counterOf&&!q.blockOf){
+     if(['strike','chain','running'].includes(q.family)&&q.down!=='d'&&q.requires==='standing')n*=2.2;
+     if(['submission','ground','aerial','dive','springboard'].includes(q.family))n*=.65;
+    }
+    if(ti.prepareEscape&&p.control==='f'&&q.reverse)n*=1.6;
    }
    if(M.tagComeback?.side===p.control&&M.t<M.tagComeback.until){
     const q=A[id];
     if(!q.reverse&&!q.blockOf&&!q.counterOf&&(['strike','running','power','suplex','ground','neck','chain','lucha','corner'].includes(q.family)||['clothesline','body_shot','stiff_forearm','snap_suplex','mat_takedown','dramatic_rally'].includes(id))&&(q.down==='d'||q.focus>0||q.crowd>0))n*=2.1;
     else if(['catch_breath','crowd_pose','taunt','circle'].includes(id))n*=.55;
-    // Prefer direct, legal offence during a signed classic hot-tag rally.
-    // A real counter or an exhausted wrestler still ends it immediately.
-    if(M.tagComeback.showcase&&!q.reverse&&!q.blockOf&&!q.counterOf&&
-       ['strike','running','power','suplex','ground','neck','lucha','corner','chain'].includes(q.family)&&
-       (q.down==='d'||q.focus>0||q.crowd>0))n*=1.5;
-
+    if(M.tagComeback.showcase&&!q.reverse&&!q.blockOf&&!q.counterOf&&['strike','running','power','suplex','ground','neck','lucha','corner','chain'].includes(q.family)&&(q.down==='d'||q.focus>0||q.crowd>0))n*=2;
    }
    if(tagCall?.reverse&&p.control==='f'&&id===M.tagCalledSpot)n*=3;
    if(A[id].reverse){

@@ -326,3 +326,11 @@
  #tv.tag-promo-tv .tag-promo-live>.win>.wbody>:is(.promo-conversation,.decide2){grid-row:3}
  #tv.tag-promo-tv .tag-promo-live #tagPromoTalk.desk-transcript{flex:1 1 0;min-height:0;max-height:none;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain}
 }
+
+/* Compact advice in the existing move picker; no extra planning stage. */
+.tag-planning-desk [data-tag-dennis-hint]{display:block;margin-top:3px;white-space:normal;overflow-wrap:anywhere}
+.tag-planning-desk .tag-dennis-advice{display:grid;gap:5px;padding:8px;border-bottom:1px solid var(--well-line);background:var(--deep)}
+.tag-planning-desk .tag-dennis-advice>b{color:var(--gold)}
+.tag-planning-desk .tag-dennis-advice>div{display:flex;flex-wrap:wrap;gap:5px;align-items:center}
+.tag-planning-desk .tag-dennis-advice .btn{max-width:100%;white-space:normal;text-align:left}
+.tag-planning-desk .tag-dennis-advice small{flex:1 1 140px;color:var(--white)}
