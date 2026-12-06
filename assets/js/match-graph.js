@@ -622,7 +622,39 @@ const Graph=(function makeGraph(){
  }
  // Reserve an opportunity for a genuinely available planned continuation,
  // not for a signed move that is illegal in the current physical state.
- function readyNegotiatedSequence(M){
+ // Re-evaluate against the CURRENT physical state, not the snapshot
+ // before Graph.advance (an arc transition may have changed the entry).
+ function tagGuideExact(M,guide){
+  const p=$d.Psy.get(M);
+  return !!guide?.delivery&&guide.entry.control===p.control&&guide.entry.position===p.position&&(guide.entry.down||null)===(p.down||null)&&isValid(M,guide.move);
+ }
+ function tagGuideBridge(M,guide){
+  if(!guide?.delivery||guide.continuation||tagGuideExact(M,guide))return [];
+  const p=$d.Psy.get(M),goal=guide.entry;
+  if(!['w','f'].includes(p.control))return [];
+  const other=p.control==='w'?'f':'w';
+  // Offer genuine defensive exchanges or ordinary resets to regain a
+  // viable setup. Nothing changes until the normal graph resolves it.
+  const common=['stand_reset','clean_break','corner_break','roll_inside','counter_strike','mat_scramble','wrist_escape','waist_escape','lockup','grapple_trip','mat_takedown','corner_whip','rope_run','top_climb','springboard_rise'];
+  const candidates=new Set([...common,...(A[M.graph.node]?.next||[]).map(([id])=>id)]);
+  const distance=(control,position,down)=>Number(control!==goal.control)*2+Number(position!==goal.position)+Number((down||null)!==(goal.down||null));
+  const before=distance(p.control,p.position,p.down),out=[];
+  const grip=PHYSICAL_GRIP_MOVES[guide.move];
+  if(grip&&p.control===goal.control&&p.position===goal.position){
+   for(const [id,type] of Object.entries(GRIP_ENTRY))if(type===grip&&isValid(M,id))out.push([id,8]);
+  }
+  for(const id of candidates){
+   const n=A[id];
+   if(!n||n.counterOf||n.blockOf||n.nearfall||n.family==='pin'||!isValid(M,id))continue;
+   const control=n.reverse?other:p.control,receiver=control==='w'?'f':'w';
+   const after=distance(control,n.zone,n.down==='d'?receiver:n.down==='a'?control:null);
+   if(after<before)out.push([id,after===0?5:2.5]);
+  }
+  return out;
+ }
+ function readyNegotiatedSequence(M,allowBridge=false){
+  const guide=M.tagSequenceGuide;
+  if(tagGuideExact(M,guide)||allowBridge&&tagGuideBridge(M,guide).length)return true;
   if(M.structureDirector?.sequencePolicy!==2)return false;
   const offer=root.OfficeSheets?.DIRECTOR?.sequenceOffer(M,$d.Psy.get(M));
   return !!offer?.continuation&&offer.willingness>=35&&isValid(M,offer.id);
@@ -2689,7 +2721,10 @@ const Graph=(function makeGraph(){
   // Tag-only call: offer the named legal worker's move to the normal pool.
   // The existing isValid and attempt/resolution gates still decide availability.
   const guide=M.tagSequenceGuide;
-  if(guide?.exact&&p.control==='w'&&A[guide.move]&&!A[guide.move].reverse)selected.push([guide.move,guide.weight]);
+  const tagExact=tagGuideExact(M,guide),tagBridges=tagGuideBridge(M,guide);
+  if(tagExact)selected.push([guide.move,guide.continuation?12:7]);
+  else if(guide?.exact&&!guide.delivery&&p.control==='w'&&A[guide.move]&&!A[guide.move].reverse)selected.push([guide.move,guide.weight]);
+  selected.push(...tagBridges);
   const tagCall=A[M.tagCalledSpot];
   if(tagCall&&!tagCall.reverse&&p.control==='w')selected.push([M.tagCalledSpot,3]);
   // A called counter is performed by the defending partner. Offer its
@@ -2783,7 +2818,9 @@ const Graph=(function makeGraph(){
    }
    if(tagCall?.reverse&&p.control==='f'&&id===M.tagCalledSpot)n*=3;
    // Conditional tag sequence: only weight an already-valid candidate.
-   if(M.tagSequenceStep===id)n*=4;
+   if(tagExact&&id===guide.move)n*=guide.continuation?12:7;
+   else if(M.tagSequenceStep===id&&!guide?.delivery)n*=4;
+   if(tagBridges.some(([move])=>move===id))n*=3;
    // Bridge towards the first step using only already-valid graph actions
    // with a real continuation edge. Never create an entry state directly.
    if(guide?.bridge&&!guide.exact&&p.control==='w'&&!A[id].reverse&&!A[id].counterOf&&!A[id].blockOf&&
@@ -3430,6 +3467,21 @@ const Graph=(function makeGraph(){
    }
   }
   if(recoveryFocus)root.OfficeSheets.DIRECTOR.sequenceRecoveryPreference(pool,recoveryFocus);
+  // Use a relative choice share, as the singles signed-sheet director
+  // already does. Multipliers on a tiny candidate in a large catalogue
+  // were almost invisible. The legal pool and normal defence resolution
+  // remain intact; no move is guaranteed, and nothing grants a landing.
+  if(guide?.delivery){
+   const ids=new Set(tagExact?[guide.move]:tagBridges.map(([id])=>id));
+   const offered=pool.filter(([id,w])=>ids.has(id)&&w>0);
+   if(offered.length){
+    const other=pool.reduce((sum,[id,w])=>sum+(ids.has(id)?0:w),0);
+    const own=offered.reduce((sum,[,w])=>sum+w,0);
+    const share=tagExact?(guide.continuation?4.5:3.2)*guide.weight/2:1.8*guide.weight/2;
+    if(own>0&&own<other*share)for(const item of offered)item[1]*=other*share/own;
+   }
+   const d=guide.diagnostics;if(d){d.poolTicks=(d.poolTicks||0)+1;if(tagExact&&offered.length)d.exactPool=(d.exactPool||0)+1;else if(offered.length)d.bridgePool=(d.bridgePool||0)+1;}
+  }
   return pool;
  }
  function recover(M){
@@ -3466,10 +3518,12 @@ const Graph=(function makeGraph(){
    // The usual selection, counter, injury and physical gates still apply.
    const tagActor=M.tagLayoutIntent?.comebackInitiative;
    const chance=actor==='w'?Math.min(.85,base+.22):actor==='f'?Math.max(.15,base-.22):
-    tagActor==='w'?Math.min(.82,base+.18):tagActor==='f'?Math.max(.18,base-.18):base;
+    tagActor==='w'?Math.min(.82,base+.18):tagActor==='f'?Math.max(.18,base-.18):
+    M.tagSequenceGuide?.delivery&&M.tagSequenceGuide.entry.position===p.position&&(M.tagSequenceGuide.entry.down||null)===(p.down||null)?(M.tagSequenceGuide.entry.control==='w'?Math.min(.85,base+.18):Math.max(.15,base-.18)):base;
    p.control=M.r()<chance?'w':'f';p.changes++;
   }
   const candidates=validPool(M),id=pick(M,candidates);
+  const d=M.tagSequenceGuide?.diagnostics;if(d&&id){d.selected??={};d.selected[id]=(d.selected[id]||0)+1;}
   if(id){
    // A full named attempt starts only when there is another tick to resolve it.
    // The very final tick retains the pre-existing immediate-landing fallback.
