@@ -1126,12 +1126,12 @@ function fixtureActions(x){
  if(!x.tag)return '<button class="btn link" data-unbook="'+esc(c.id)+'">'+(c.programme?'Withdraw programme':x.when===now?'Pull out':'Cancel')+'</button>';
  const active=S().tagBookings?.active?.cid===c.id;
  return '<div class="fixture-actions">'+(x.when===now?'<button class="btn go sm" data-go="tagmatch" data-id="'+esc(c.id)+'">'+(active?'Resume tag match':'Play tag match')+'</button>':'<button class="btn sm" data-go="tagteams" data-id="'+esc(c.a)+'">Review team</button>')+
-  (!active?'<button class="btn link" data-fixture-tag-cancel="'+esc(c.id)+'">Withdraw</button>':'')+'</div>';
+  (!active?'<button class="btn link" data-fixture-tag-cancel="'+esc(c.id)+'">'+(c.tagProgramme?'Withdraw programme':'Withdraw')+'</button>':'')+'</div>';
 }
 function fixtureStakes(x){const c=x.c;return boutStakes(x.tag?{...c,title:c.title?{pid:c.pid,div:'tags'}:null}:c);}
 function renderFixtures(){
  const s=S(),now=G.abs(),current=fixtureRows(s),future=fixtureRows(s,true);
- const desc=x=>esc(D.SLOTS[x.c.slot]?.name||x.c.slot)+' · '+x.c.minutes+' min';
+ const desc=x=>esc(D.SLOTS[x.c.slot]?.name||x.c.slot)+' · '+x.c.minutes+' min'+(x.tag&&x.c.tagProgramme?' · Chapter '+(x.c.tagProgramme.step+1)+'/'+x.c.tagProgramme.total:'');
  const purse=x=>money(x.c.purse)+(x.tag?' <small>team</small>':'');
  const table=(rows,fut)=>rows.length?`<div class="well"><table class="grid fixture-grid"><thead><tr>${fut?'<th>When</th>':''}<th>Match</th><th>Promoter</th><th>Slot / time</th><th>Finish</th><th class="n">Purse</th><th>Actions</th></tr></thead><tbody>${rows.map(x=>{const c=x.c,p=G.P(c.pid);return `<tr data-fixture-id="${esc(c.id)}" data-format="${x.tag?'tag':'singles'}">${fut?'<td>'+weekLabel(x.when)+'</td>':''}<td class="wrap"><b>${fixtureNames(x)}</b>${c.tag?'<small>'+esc(c.tag)+'</small>':''}${fixtureStakes(x)}</td><td>${p?recordLink('p',p.id,p.name):esc(c.pid)}</td><td>${desc(x)}</td><td>${D.FINISHES[c.finish]?finishTag(c.finish):esc(c.finish||'Not recorded')}</td><td class="n">${purse(x)}</td><td>${fixtureActions(x)}</td></tr>`;}).join('')}</tbody></table></div>`:fut?'<div class="empty">No future dates signed.</div>':'<div class="empty">Nothing booked this week.<br><button class="btn sm" data-go="offers">Offers</button></div>';
  const cards=rows=>rows.map(x=>{const c=x.c;return `<article class="phone-card" data-fixture-id="${esc(c.id)}" data-format="${x.tag?'tag':'singles'}"><div class="phone-card-line"><b>${recordLink('p',c.pid,G.P(c.pid)?.name||'Promotion')}</b><small>${x.when===now?'This week':weekLabel(x.when)}</small></div><div>${fixtureNames(x)}</div><small>${desc(x)} · ${esc(D.FINISHES[c.finish]?.name||c.finish)}</small>${fixtureStakes(x)}<div class="phone-card-line"><b>${purse(x)}</b>${fixtureActions(x)}</div></article>`;}).join('');

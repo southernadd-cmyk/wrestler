@@ -1173,6 +1173,7 @@ function purse(o,w){
 /* Explicit promoter conversation; no one-shot dice roll and no reaction-time mechanic. */
 function meeting(oid,wid){
  const o=S.offers.find(x=>x.id===oid),w=W(wid),tag=isTagOffer(o);
+ if(tag&&o.tagProgramme?.beats)return {error:'A tag programme is signed as a complete package; its chapters cannot be negotiated separately.'};
  // A tag offer is negotiated by the team it was made for, while both partners can work the date.
  if(tag&&(!w||w.id!==o.a||!offerCandidates(o).length))return {error:'Both partners must be free on the event date.'};
  if(!tag&&(!o||!w||!availableAt(w,o.eventAbs)))return {error:'Choose a wrestler available on the event date.'};

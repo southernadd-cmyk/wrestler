@@ -81,16 +81,24 @@
   return Math.round(members.reduce((n,id)=>n+(G.purse(o,C.worker(s,id))||0)*.85,0)/10)*10;
  }
  // The fee for a tag offer as it stands, including any negotiated change.
- const teamFee=(s,o)=>tagPurse(s,{pid:o.pid,slot:o.slot,finish:o.finish,boost:o.boost,bump:o.bump},o.aMembers);
+ const teamFee=(s,o)=>Array.isArray(o.tagProgramme?.beats)?o.tagProgramme.beats.reduce((n,b)=>n+teamFee(s,{...o,...b,tagProgramme:null}),0):tagPurse(s,{pid:o.pid,slot:o.slot,finish:o.finish,boost:o.boost,bump:o.bump},o.aMembers);
+ const programmeBeats=o=>Array.isArray(o.tagProgramme?.beats)?o.tagProgramme.beats:null;
+ const titleClaim=(s,pid)=> (s.tagBookings?.fixtures||[]).some(c=>c.pid===pid&&c.status==='signed'&&c.title);
+ const titleValid=(s,o)=>!o.title||[o.a,o.b].includes(C.title(s,o.pid)?.holder);
  function stillValid(s,o){
   const own=team(s,o.a),rival=team(s,o.b);
   return !!own&&!!rival&&own.owner==='player'&&own.status==='active'&&rival.owner!=='player'&&rival.status==='active'&&
    own.members.join('|')===o.aMembers.join('|')&&rival.members.join('|')===o.bMembers.join('|')&&
-   !(s.promoters.find(p=>p.id===o.pid)?.blacklist>0)&&(!o.title||[o.a,o.b].includes(C.title(s,o.pid)?.holder))&&
+   !(s.promoters.find(p=>p.id===o.pid)?.blacklist>0)&&titleValid(s,o)&&(!o.title||!titleClaim(s,o.pid))&&
+   (!programmeBeats(o)||(!programmeBeats(o).some(b=>b.title)||(!titleClaim(s,o.pid)&&C.title(s,o.pid)?.holder===o.b)))&&
    (o.afterChallenge!=='micTitle'||C.title(s,o.pid)?.holder===o.b);
  }
  // Both teams can still work the date, with every other commitment counted.
- const free=(s,o)=>{const taken=busy(s,o.week);return ready(s,team(s,o.a),o.week,taken)&&ready(s,team(s,o.b),o.week,taken);};
+ const free=(s,o)=>{
+  const dates=programmeBeats(o)?.map(b=>b.week)||[o.week];
+  return dates.length>0&&new Set(dates).size===dates.length&&dates.every(when=>Number.isInteger(when)&&when>=abs(s)&&ready(s,team(s,o.a),when,busy(s,when))&&ready(s,team(s,o.b),when,busy(s,when)));
+ };
+ function programmeAvailability(s,o){return (programmeBeats(o)||[]).map(b=>({week:b.week,teams:offerAvailability(s,{...o,week:b.week,eventAbs:b.week})}));}
  // Explain the same eligibility predicates that make an offer unbookable.
  function offerAvailability(s,o){
   const when=o.week??o.eventAbs,taken=busy(s,when),now=abs(s);
@@ -188,6 +196,36 @@
    participants:[...own.members,...opp.members],finish,title:title?{pid,div:'tags'}:null,tag,blowoff:tag==='Blow-off',
    minutes:D.SLOTS[slot].mins+(tag==='Blow-off'?5:0),slot,boost,haggled:false,seed:Math.floor(rand()*4294967296)>>>0,...(tournament?{tournament}:{})});
  }
+ // Programmes are fixed, signed packages. Each chapter is a real tag
+ // contract with its own date, purse, finish and seed; only the payoff may
+ // put the belts on the line. No claims are made by unsigned invitations.
+ function makeProgramme(s,ownId,pid,rivalId,type,rand=G.rand){
+  const own=team(s,ownId),rival=team(s,rivalId),p=s.promoters.find(x=>x.id===pid),now=abs(s),b=state(s);
+  if(!own||own.owner!=='player'||own.status!=='active'||!rival||rival.owner==='player'||rival.status!=='active'||!p||p.blacklist>0||G.eligible&&!G.eligible(p))return null;
+  if(!['grudge','title','rematch'].includes(type))return null;
+  const rows=C.rank(s,pid),row=rows.find(x=>x.id===ownId),op=rows.find(x=>x.id===rivalId),fd=s.feuds?.[ownId+':'+rivalId];
+  if(!row||!op||own.record.matches<3)return null;
+  if(type==='title'&&(row.position>3||C.title(s,pid)?.holder!==rivalId||titleClaim(s,pid)))return null;
+  if(type==='grudge'&&(!fd||fd.closed||fd.heat<65||fd.matches<2))return null;
+  if(type==='rematch'&&(!fd||fd.closed||fd.matches<1||fd.heat<35))return null;
+  if(s.offers.some(o=>isTagOffer(o)&&o.a===ownId&&programmeBeats(o))||
+     b.fixtures.some(c=>c.status==='signed'&&c.tagProgramme&&c.a===ownId))return null;
+  // Keep clear weeks between chapters. Search a bounded horizon and honour
+  // the same calendar and recovery checks used for ordinary bookings.
+  const dates=[];for(let when=now+1;when<=now+7&&dates.length<3;when++){
+   if(dates.length&&when<dates.at(-1)+2)continue;
+   const taken=busy(s,when);
+   if(ready(s,own,when,taken)&&ready(s,rival,when,taken))dates.push(when);
+  }
+  const total=type==='rematch'?2:3;if(dates.length<total)return null;
+  const first=makeOffer(s,b,own,pid,dates[0]-now,rand,{rival:rivalId,tag:'Tag programme',slot:row.slot,finish:'lose_protected'});
+  if(!first)return null;
+  const payoffWin=rand()<.28+p.trust/300+s.rep/400,beats=dates.slice(0,total).map((week,i)=>{
+   const last=i===total-1,title=last&&type==='title',blowoff=last&&type==='grudge',slot=last&&type!=='rematch'?'main':row.slot;
+   return {week,eventAbs:week,slot,finish:last?(payoffWin?'win_clean':'lose_clean'):i===0?'lose_protected':'win_dirty',title:title?{pid,div:'tags'}:null,blowoff,tag:title?'Title match':blowoff?'Blow-off':'Tag programme',boost:title?1.5:blowoff?1.4:1,minutes:D.SLOTS[slot].mins+(blowoff?5:0),seed:i===0?first.seed:Math.floor(rand()*4294967296)>>>0};
+  });
+  return {...first,...beats[0],tag:'Tag programme',tagProgramme:{id:'tp-'+first.id,type,beats},expiresAbs:now+1};
+ }
  // A public call is still an offer. Use the normal promoter, ladder and date checks.
  function rematchRequest(s,c,speaker=null){return publicRequest(s,c,'micRematch',speaker).line;}
  // Public challenges use the same ladder, date and promoter rules as ordinary offers.
@@ -221,7 +259,7 @@
   if(!own||own.owner!=='player'||own.status!=='active'||!rival||rival.owner==='player'||rival.status!=='active'||!C.rank(s,c.pid).some(row=>row.id===q.target))
    return reply('unavailable','The promoter cannot arrange that match with the current teams.');
   const same=o=>o.a===c.a&&o.b===q.target&&o.pid===c.pid;
-  const adequate=o=>(!q.title||o.title)&&(!q.slot||D.SLOT_ORDER.indexOf(o.slot)>=D.SLOT_ORDER.indexOf(q.slot));
+  const adequate=o=>!programmeBeats(o)&&(!q.title||o.title)&&(!q.slot||D.SLOT_ORDER.indexOf(o.slot)>=D.SLOT_ORDER.indexOf(q.slot));
   const signed=(s.tagBookings?.fixtures||[]).filter(o=>same(o)&&o.status==='signed'&&o.week>=abs(s));
   if(signed.length){
    const match=signed.find(adequate);
@@ -237,7 +275,7 @@
   // An unsigned ordinary offer can be replaced by a better-slot offer
   // on the same available date. Keep title/negotiated/special offers intact.
   if(['micSlot','micTitle'].includes(id)&&existing.length){
-   const old=existing.find(o=>!o.title&&!o.haggled&&!o.tournament&&!o.blowoff&&!o.afterChallenge);
+   const old=existing.find(o=>!o.title&&!o.haggled&&!o.tournament&&!o.blowoff&&!o.afterChallenge&&!programmeBeats(o));
    if(old){
     const offer=s.offers.find(o=>o.id===old.id);
     if(offer){Object.assign(offer,{slot:q.slot,minutes:D.SLOTS[q.slot].mins,afterMatch:c.id,afterChallenge:id,...(q.title?{title:{pid:c.pid,div:'tags'},tag:q.tag,boost:1.5}:{})});
@@ -267,7 +305,7 @@
   // week's circuit has filled its date, preserve the still-valid offer
   // and its agreed terms on the next available date rather than silently
   // replacing it with an unrelated booking. Never override a signed card.
-  for(const o of s.offers.filter(o=>isTagOffer(o)&&o.afterMatch&&o.expiresAbs>=now&&stillValid(s,o)&&o.eventAbs>=now&&!free(s,o))){
+  for(const o of s.offers.filter(o=>isTagOffer(o)&&o.afterMatch&&!programmeBeats(o)&&o.expiresAbs>=now&&stillValid(s,o)&&o.eventAbs>=now&&!free(s,o))){
    for(let when=Math.max(now+1,o.eventAbs+1);when<=now+3;when++){
     const moved={...o,week:when,eventAbs:when};
     if(free(s,moved)){Object.assign(o,{week:when,eventAbs:when});break;}
@@ -276,7 +314,7 @@
   s.offers=s.offers.filter(o=>!isTagOffer(o)||o.eventAbs>=now&&o.expiresAbs>=now&&stillValid(s,o)&&free(s,o));
   const mine=()=>s.offers.filter(isTagOffer);
   const open=(id,pid,kind)=>mine().some(o=>o.a===id&&(!pid||o.pid===pid)&&(!kind||o.tag===kind));
-  const add=o=>{if(o&&!mine().some(x=>x.a===o.a&&x.b===o.b&&x.eventAbs===o.eventAbs))s.offers.push(o);};
+  const add=o=>{if(o&&!mine().some(x=>x.a===o.a&&x.b===o.b&&x.eventAbs===o.eventAbs&&!!programmeBeats(x)===!!programmeBeats(o)))s.offers.push(o);};
   for(const own of s.tagTeams.teams.filter(t=>t.owner==='player'&&t.status==='active'&&(!only||t.id===only))){
    // A launch tournament place: the promoter books it, and decides who goes through.
    for(const q of C.tournamentFor?.(s,own.id)||[]){
@@ -305,6 +343,15 @@
     if(!open(own.id,pid)&&rand()<.55)add(makeOffer(s,b,own,pid,0,rand));
     if(rand()<.35)add(makeOffer(s,b,own,pid,2+Math.floor(rand()*2),rand));
    }
+   // A programme is an alternative to ordinary dates, not an automatic booking.
+   if(own.record.matches>=3&&!mine().some(o=>programmeBeats(o))&&!b.fixtures.some(c=>c.a===own.id&&c.status==='signed'&&c.tagProgramme)){
+    for(const pid of C.PROMOTIONS){
+     const held=C.title(s,pid),row=C.rank(s,pid).find(r=>r.id===own.id);
+     if(held&&held.holder!==own.id&&row?.position<=3){const o=makeProgramme(s,own.id,pid,held.holder,'title',rand);if(o){add(o);break;}}
+     const fd=Object.values(s.feuds||{}).find(f=>f.format==='tag'&&f.wid===own.id&&!f.closed&&f.heat>=35);
+     if(fd){const o=makeProgramme(s,own.id,pid,fd.rid,fd.heat>=65&&fd.matches>=2?'grudge':'rematch',rand);if(o){add(o);break;}}
+    }
+   }
    // Team feuds bring rematches and blow-offs, as a singles feud does.
    for(const fd of Object.values(s.feuds||{}).filter(f=>f.format==='tag'&&f.wid===own.id&&!f.closed)){
     const rival=team(s,fd.rid),pid=C.PROMOTIONS.find(id=>C.rank(s,id).some(r=>r.id===own.id)&&C.rank(s,id).some(r=>r.id===fd.rid));
@@ -317,7 +364,7 @@
    }
   }
   // At most six tag offers on the table, soonest reply first, beside the singles cap.
-  const keep=new Set(mine().sort((x,y)=>Number(!!y.afterMatch)-Number(!!x.afterMatch)||x.expiresAbs-y.expiresAbs||x.eventAbs-y.eventAbs).slice(0,MAX_OFFERS).map(o=>o.id));
+  const keep=new Set(mine().sort((x,y)=>Number(!!y.afterMatch)-Number(!!x.afterMatch)||Number(!!programmeBeats(y))-Number(!!programmeBeats(x))||x.expiresAbs-y.expiresAbs||x.eventAbs-y.eventAbs).slice(0,MAX_OFFERS).map(o=>o.id));
   s.offers=s.offers.filter(o=>!isTagOffer(o)||keep.has(o.id));
  }
  // Your team's tag offers that can be signed now, with the fee as it stands.
@@ -334,6 +381,19 @@
  function book(s,key){
   const offer=offers(s).find(o=>o.key===key||o.id===key);
   if(!offer)return {error:'This tag date is no longer available. Check all four wrestlers’ commitments.'};
+  if(programmeBeats(offer)){
+   const commit=()=>{
+    const b=state(s),prog=offer.tagProgramme,bookings=prog.beats.map((beat,step)=>{
+     const c={...copy(offer),...copy(beat),id:'player-tag-'+b.nextId++,status:'signed',format:'tag',tagProgramme:{id:prog.id,type:prog.type,step,total:prog.beats.length},winner:D.FINISHES[beat.finish]?.win?offer.a:offer.b,purse:teamFee(s,{...offer,...beat,tagProgramme:null})};
+     delete c.talk;delete c.key;b.fixtures.push(c);return c;
+    });
+    s.offers=s.offers.filter(o=>o.id!==offer.id);
+    if(offer.pid==='union')s.goals.union=true;
+    for(const c of bookings){root.OfficeNegotiationCareer?.tagSigned({...offer,talk:null},c);root.OfficeRingfax?.publishTagPrediction?.(s,c);}
+    return {booking:bookings[0],bookings};
+   };
+   return s===G.S?G.atomicSettlement(commit):commit();
+  }
   const b=state(s),c={...copy(offer),id:'player-tag-'+b.nextId++,status:'signed',format:'tag',
    winner:D.FINISHES[offer.finish]?.win?offer.a:offer.b,purse:teamFee(s,offer)};
   delete c.talk;delete c.key;
@@ -349,10 +409,11 @@
   const b=state(s),c=b.fixtures.find(c=>c.id===id&&c.status==='signed');
   if(!c)return {error:'That tag booking is no longer active.'};
   if(b.active?.cid===id)return {error:'The match has started. Resume it to complete the booking.'};
-  c.status='cancelled';c.reason='Withdrawn by the manager';
+  const group=c.tagProgramme?b.fixtures.filter(x=>x.status==='signed'&&x.tagProgramme?.id===c.tagProgramme.id):[c];
+  if(group.some(x=>b.active?.cid===x.id))return {error:'Finish the active programme match before withdrawing.'};
+  for(const x of group){x.status='cancelled';x.reason='Withdrawn by the manager';}
+  for(const x of group){root.OfficeNegotiationCareer?.cancelled(x.id);root.OfficeRingfax?.voidPrediction?.(s,x.id);}
   const p=s.promoters.find(p=>p.id===c.pid);p.trust=clamp(p.trust-6);
-  root.OfficeNegotiationCareer?.cancelled(id);
-  root.OfficeRingfax?.voidPrediction?.(s,id);
   G.save();return {booking:c};
  }
  function reconcile(s){
@@ -362,12 +423,16 @@
    const a=team(s,c.a),z=team(s,c.b);
    const partnership=a&&z&&a.owner==='player'&&z.owner!=='player'&&a.status==='active'&&z.status==='active'&&c.aMembers.every(id=>T.stableOf(s,id)==='player')&&c.bMembers.every(id=>T.stableOf(s,id)===z.owner);
    if(b.active?.cid===c.id&&partnership)continue;
-   if(c.week<abs(s)||!a||!z||a.owner!=='player'||z.owner==='player'||
+   if(c.week<abs(s)||(c.tagProgramme&&!titleValid(s,c))||!a||!z||a.owner!=='player'||z.owner==='player'||
       a.members.join('|')!==c.aMembers.join('|')||z.members.join('|')!==c.bMembers.join('|')||
       !ready(s,a,c.week,busy(s,c.week,c.id))||!ready(s,z,c.week,busy(s,c.week,c.id))){
     c.status='cancelled';c.reason='A participant or partnership became unavailable';
     if(b.active?.cid===c.id)b.active=null;
    }
+  }
+  const broken=new Set(b.fixtures.filter(c=>c.status==='cancelled'&&c.tagProgramme).map(c=>c.tagProgramme.id));
+  for(const c of b.fixtures.filter(c=>c.status==='signed'&&c.tagProgramme&&broken.has(c.tagProgramme.id)&&b.active?.cid!==c.id)){
+   c.status='cancelled';c.reason='Another programme chapter became unavailable';
   }
   b.fixtures=b.fixtures.filter(c=>c.status==='signed'||c.week>=abs(s)-16);
   if(b.resume&&(b.resume.week!==abs(s)||!b.fixtures.some(c=>c.id===b.resume.cid&&c.status!=='cancelled')))delete b.resume;
@@ -825,5 +890,5 @@
   if(G.S&&!G.S.over){makeOffers(G.S,G.rand);G.save?.();}
   return x;
  };
- root.OfficeTagBookings={state,pending,reserved,offers,makeOffers,candidates,teamFee,isTagOffer,profile,offerAvailability,offerFit,teamAvailability,planFor,plan,meetingVoice,tacticalSuggestions,meetingReview,signMeeting,rematchRequest,challengeTargets,challengeRequest,publicRequest,promoState,promoDone,book,cancel,reconcile,start,settle,mutationError,results,played,week,resultOf};
+ root.OfficeTagBookings={state,pending,reserved,offers,makeOffers,candidates,teamFee,isTagOffer,profile,offerAvailability,programmeAvailability,makeProgramme,offerFit,teamAvailability,planFor,plan,meetingVoice,tacticalSuggestions,meetingReview,signMeeting,rematchRequest,challengeTargets,challengeRequest,publicRequest,promoState,promoDone,book,cancel,reconcile,start,settle,mutationError,results,played,week,resultOf};
 })(typeof window!=='undefined'?window:globalThis);
