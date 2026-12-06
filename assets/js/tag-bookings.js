@@ -472,31 +472,91 @@
   const P=planFor(s,id);if(!P)return {error:'That tag match is no longer signed.'};
   if(!Array.isArray(answers)||answers.length>12)return {error:'Too many negotiation responses. Revise the plan.'};
   const c=P.fixture,initial=plan(s,id,base,{preview:true});if(initial.error)return initial;
-  let pick=initial.plan;const transcript=[],overruled=new Map(),resolved=new Set();
+  let pick=initial.plan,proposal=null;const transcript=[],overruled=new Map(),resolved=new Set(),agreements=[],attempted=new Set();
+  // A confirmed trade is a package: later responses may not quietly undo
+  // either side's concession. Revising the draft starts a new discussion.
+  const respects=patch=>!patch||agreements.every(g=>Object.entries(g.terms).every(([k,v])=>!(k in patch)||patch[k]===v));
+  const covered=o=>agreements.some(g=>g.objection===o.kind&&g.worker===o.id&&Object.entries(g.terms).every(([k,v])=>pick[k]===v));
   const name=id=>G.W(id)?.short||id,field={fall:'finisher',mic:'speaker',start:'starter',turn:'turn'};
-  const objectionRows=()=>objections(s,c,pick).map(o=>{
+  // Both wrestlers' willingness is evaluated before offering a trade.
+  // No deal can trade away a firm refusal, change the booked result,
+  // or create a fresh objection from the other partner.
+  function deals(o,key){
+   if(base.linkedTalk!==true||o.firm||attempted.has(key))return [];
+   const worker=G.W(o.id),mateId=c.aMembers.find(id=>id!==o.id),mate=G.W(mateId);
+   if(!worker||!mate||worker.ego>=92)return [];
+   const rel=root.OfficeTagTeams?.portrait(s,c.a,o.id);
+   if(rel&&(rel.trust<40||rel.otherTrust<40||rel.bond<=-20))return [];
+   const rows=[];
+   function add(id,label,terms,reply,partnerReply){
+    const patch={...terms},next={...pick,...patch};
+    if(!respects(patch)||Object.entries(terms).every(([k,v])=>pick[k]===v))return;
+    // Original fall objection is resolved by the conditional consent.
+    // Other unchanged objections remain for normal discussion; never
+    // offer a package that creates a new objection.
+    const before=objections(s,c,pick);
+    if(objections(s,c,next).some(x=>!(x.kind===o.kind&&x.id===o.id)&&!before.some(y=>y.kind===x.kind&&y.id===x.id)))return;
+    if(objections(s,c,next).some(x=>x.id===mateId&&['mic','start'].includes(x.kind)&&((x.kind==='mic'&&'speaker' in terms)||(x.kind==='start'&&'starter' in terms))))return;
+    if(terms.starter===mateId&&((mate.fatigue||0)>=65||mate.injury))return;
+    if(terms.starter===o.id&&((worker.fatigue||0)>=65||worker.injury))return;
+    rows.push({id:'trade-'+id,label,patch:null,reply,deal:{key,worker:o.id,partner:mateId,objection:o.kind,terms,partnerReply}});
+   }
+   if(o.kind==='fall'){
+    if(pick.speaker!==o.id&&(worker.mic||0)>=45&&(mate.mic||0)<=(worker.mic||0)+15)
+     add('mic','Take the fall in exchange for microphone time',{finisher:o.id,speaker:o.id},
+      'I will take the fall if I speak for the team.', 'I can leave the microphone to my partner if they take the fall.');
+    if(pick.starter!==o.id)
+     add('start','Take the fall in exchange for opening the match',{finisher:o.id,starter:o.id},
+      'I will take the fall if I get the opening.', 'I can leave the opening to my partner if they take the fall.');
+   }
+   if(o.kind==='mic'&&pick.starter===o.id)
+    add('share','Give '+name(o.id)+' the microphone and '+name(mateId)+' the opening',{speaker:o.id,starter:mateId},
+     'I will do the talking; my partner can open the match.', 'I am happy to open while my partner does the talking.');
+   if(o.kind==='start'&&pick.speaker===o.id&&(mate.mic||0)>=45)
+    add('share','Let '+name(o.id)+' start and '+name(mateId)+' speak',{starter:o.id,speaker:mateId},
+     'I will start if my partner takes the microphone.', 'I am happy to speak while my partner opens.');
+   return rows;
+  }
+  const objectionRows=()=>objections(s,c,pick).filter(o=>!covered(o)).map(o=>{
    const key=[o.kind,o.id,pick[field[o.kind]]||'open'].join(':');
    const options=[];
    if(o.kind==='fall'){
     const mate=c.aMembers.find(id=>id!==o.id);
-    options.push({id:'swap',label:'Ask '+name(mate)+' to take the fall',patch:{finisher:mate},reply:'Ask the other partner; their consent is still needed.'});
+    if(!resolved.has(['fall',mate,mate].join(':')))options.push({id:'swap',label:'Ask '+name(mate)+' to take the fall',patch:{finisher:mate},reply:'Ask the other partner; their consent is still needed.'});
     options.push({id:'open',label:'Leave the fall performer open',patch:{finisher:null},reply:'We will work towards the booked result without naming who takes it.'});
    }else if(o.kind==='mic')options.push({id:'accept',label:'Give '+name(o.id)+' the microphone',patch:{speaker:o.id},reply:'I will speak for the team.'});
    else if(o.kind==='start')options.push({id:'accept',label:'Let '+name(o.id)+' start',patch:{starter:o.id},reply:'I will open the match.'});
    else if(o.kind==='turn')options.push({id:'drop',label:'Keep the team together',patch:{turn:null},reply:'The break-up is off the sheet.'});
    if(!o.firm)options.push({id:'insist',label:'Keep your instruction',patch:null,reply:'I will work it, but I am not happy.'});
-   return {...o,key,speaker:name(o.id),options};
+   return {...o,key,speaker:name(o.id),options:[...deals(o,key),...options].filter(x=>respects(x.patch))};
   }).filter(o=>!overruled.has(o.key));
   // Keep existing consent first, then discuss the optional tactical topics.
-  const pending=()=>{const rows=objectionRows();return rows.length||base.tacticalTalk!==true?rows:tacticalSuggestions(s,P,pick,resolved);};
+  const pending=()=>{
+   if(proposal)return [{key:'confirm:'+proposal.key,id:proposal.partner,kind:'trade',speaker:name(proposal.partner),trade:true,reason:proposal.partnerReply,options:[
+    {id:'confirm',label:'Agree both concessions',patch:proposal.terms,reply:'Agreed. Both responsibilities go on the match sheet.'},
+    {id:'cancel',label:'Withdraw the proposed compromise',patch:null,reply:'No agreement yet. Let us return to the original objection.'}
+   ]}];
+   const rows=objectionRows();return rows.length||base.tacticalTalk!==true?rows:tacticalSuggestions(s,P,pick,resolved);
+  };
   for(const answer of answers){
    const o=pending()[0],option=o?.options.find(x=>x.id===answer?.option);
    if(!o||o.key!==answer.key||!option||resolved.has(o.key))return {error:'That response no longer fits the discussion. Revise the plan.'};
-   resolved.add(o.key);
-   if(option.patch)pick={...pick,...option.patch};else if(!o.suggestion)overruled.set(o.key,o);
-   transcript.push({key:o.key,kind:o.kind,worker:o.id,speaker:o.speaker,objection:o.reason,response:option.label,reply:option.reply,option:option.id,firm:!!o.firm,suggestion:!!o.suggestion,...(o.phase!=null?{phase:o.phase}:{})});
+   let confirmed=null;
+   if(option.deal){
+    proposal=option.deal;attempted.add(o.key);
+   }else if(o.trade){
+    if(option.id==='confirm'){
+     pick={...pick,...proposal.terms};
+     confirmed={...proposal};agreements.push(confirmed);resolved.add(proposal.key);
+    }
+    proposal=null;
+   }else{
+    resolved.add(o.key);
+    if(option.patch)pick={...pick,...option.patch};else if(!o.suggestion)overruled.set(o.key,o);
+   }
+   transcript.push({key:o.key,kind:o.kind,worker:o.id,speaker:o.speaker,objection:o.reason,response:option.label,reply:option.reply,option:option.id,firm:!!o.firm,suggestion:!!o.suggestion,...(option.deal||o.trade?{trade:true}:{}),...(confirmed?{agreement:{worker:confirmed.worker,partner:confirmed.partner,terms:confirmed.terms}}:{}),...(o.phase!=null?{phase:o.phase}:{})});
   }
-  return {plan:pick,pending:pending(),transcript,overruled:[...overruled.values()].filter(o=>objections(s,c,pick).some(x=>x.kind===o.kind&&x.id===o.id&&[x.kind,x.id,pick[field[x.kind]]||'open'].join(':')===o.key))};
+  return {plan:pick,pending:pending(),transcript,agreements,proposal,overruled:[...overruled.values()].filter(o=>objections(s,c,pick).some(x=>x.kind===o.kind&&x.id===o.id&&[x.kind,x.id,pick[field[x.kind]]||'open'].join(':')===o.key))};
  }
  function signMeeting(s,id,base,answers){
   const P=planFor(s,id);if(!P)return {error:'That tag match is no longer signed.'};
@@ -507,11 +567,12 @@
   const trust={},overruled=[...new Set(m.overruled.map(o=>o.id))];
   // A conceded preference raises that worker's trust in the partnership;
   // a still-active overrule costs morale and trust, once per wrestler.
-  for(const line of m.transcript)if(!line.firm&&line.option!=='insist'&&line.option!=='decline'&&!overruled.includes(line.worker))trust[line.worker]=2;
+  for(const line of m.transcript)if(!line.trade&&!line.firm&&line.option!=='insist'&&line.option!=='decline'&&!overruled.includes(line.worker))trust[line.worker]=2;
+  for(const deal of m.agreements)for(const worker of [deal.worker,deal.partner])if(!overruled.includes(worker))trust[worker]=2;
   for(const worker of overruled){const w=G.W(worker);if(w)w.morale=clamp((w.morale??50)-4);trust[worker]=-3;}
   const teamRecord=team(s,c.a);
   root.OfficeTagTeams?.relate(s,teamRecord,{trust},'Team meeting: negotiated responsibilities and instructions.',c.id+':meeting');
-  c.plan={...m.plan,overruled,objections:m.overruled.map(({id,kind,reason,firm})=>({id,kind,reason,firm})),negotiation:copy(m.transcript),agreedAt:abs(s)};
+  c.plan={...m.plan,overruled,objections:m.overruled.map(({id,kind,reason,firm})=>({id,kind,reason,firm})),negotiation:copy(m.transcript),...(m.agreements.length?{agreements:copy(m.agreements)}:{}),agreedAt:abs(s)};
   G.save();return {plan:c.plan};
  }
  // The team promo before the bell: its progress and its result live on the fixture,

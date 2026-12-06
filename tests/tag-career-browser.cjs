@@ -452,20 +452,29 @@ async function run(){
   // without injecting match events or bypassing the normal signing flow.
   const meetingCast=await page.evaluate(id=>{
    const G=window.OfficeGame,c=G.S.tagBookings.fixtures.find(c=>c.id===id),[a,b]=c.aMembers;
-   G.W(a).ego=80;G.W(a).mic=90;G.W(b).ego=30;G.W(b).mic=30;G.W(b).fatigue=48;G.save();return {a,b};
+   G.W(a).ego=80;G.W(a).mic=90;G.W(a).heat=20;G.W(b).ego=30;G.W(b).mic=30;G.W(b).heat=80;G.W(b).fatigue=48;
+   const team=window.OfficeTagTeams.get(G.S,c.a);window.OfficeTagTeams.rel(team);team.trust[a]=60;team.trust[b]=60;G.save();return {a,b};
   },c.id);
   await page.locator('.tag-planning-desk .desk-rail button').nth(3).click();
   await page.locator('input[name="speaker"][value="'+meetingCast.b+'"]').check();
   await page.locator('.tag-planning-desk .desk-rail button').nth(1).click();
   await page.locator('input[name="tags"][value="long"]').check();
+  await page.locator('input[name="starter"][value="'+meetingCast.a+'"]').check();
   await page.locator('.tag-planning-desk .desk-rail button').first().click();
   await page.locator('input[name="layout"][value="comeback"]').check();
   for(let i=0;i<4;i++)await page.locator('.tag-plan-actions button').filter({hasText:/^(Next:|Review the match)/}).click();
   await page.getByRole('button',{name:'Sign this layout',exact:true}).click();
-  await page.locator('[data-tag-meeting-answer="accept"]').waitFor();
+  await page.locator('[data-tag-meeting-answer="trade-share"]').waitFor();
   await page.setViewportSize({width:390,height:844});
-  await reachable(page.locator('[data-tag-meeting-answer="accept"]'),{width:390,height:844},'negotiated microphone choice');
-  await page.locator('[data-tag-meeting-answer="accept"]').click();
+  await reachable(page.locator('[data-tag-meeting-answer="trade-share"]'),{width:390,height:844},'linked microphone choice');
+  await page.locator('[data-tag-meeting-answer="trade-share"]').click();
+  await page.locator('[data-tag-meeting-answer="confirm"]').waitFor();
+  await page.reload({waitUntil:'domcontentloaded'});
+  await page.locator('[data-title="load"]').click();
+  await page.locator('[data-tag-meeting-answer="confirm"]').waitFor();
+  assert.match(await page.locator('.tag-meeting-negotiation').innerText(),/Proposed package \(not agreed yet\)/);
+  await page.locator('[data-tag-meeting-answer="confirm"]').click();
+  assert.match(await page.locator('.tag-meeting-negotiation').innerText(),/Agreed compromises/);
   await page.locator('[data-tag-meeting-answer="accept"]').filter({hasText:'Use normal tag rhythm'}).waitFor();
   await page.locator('[data-tag-meeting-answer="accept"]').filter({hasText:'Use normal tag rhythm'}).click();
   for(let i=0;i<6;i++){
@@ -481,6 +490,9 @@ async function run(){
   await page.locator('[data-tag-meeting-sign]').click();
   await page.locator('[data-segment-tag]').first().waitFor();
   assert.equal(await page.evaluate(id=>window.OfficeGame.S.tagBookings.fixtures.find(c=>c.id===id).plan.speaker,c.id),meetingCast.a);
+  assert.equal(await page.evaluate(id=>window.OfficeGame.S.tagBookings.fixtures.find(c=>c.id===id).plan.starter,c.id),meetingCast.b);
+  assert.equal(await page.evaluate(id=>window.OfficeGame.S.tagBookings.fixtures.find(c=>c.id===id).plan.agreements.length,c.id),1);
+  console.log('PASS P3C linked role trade, partner confirmation reload and signed concessions');
   assert.equal(await page.evaluate(id=>window.OfficeGame.S.tagBookings.fixtures.find(c=>c.id===id).plan.tags,c.id),'normal','accepted tactical rhythm persisted');
   console.log('PASS P3B optional tactical bargaining, accepted condition-based rhythm and reload');
   await page.setViewportSize({width:1440,height:900});
