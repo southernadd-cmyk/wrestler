@@ -935,4 +935,11 @@ function run(r,T){let n=0;while(!T.done&&n++<2500){r.OfficeTagMatch.next(T);if(T
   assert.ok(stats.reversal_finisher.delivered>=2,'improve wider winning reversal delivery from 0/4 to at least 2/4');
   assert.ok(stats.reversal_finisher.pair>=2,'improve wider winning reversal cast from 1/4');
   assert.ok(delivered>=32&&paired>=34,'improve P5F wider delivery and pairing floors');
+  // P5G measured 33/48 deliveries, 35/48 legal casts and 3/4 winning
+  // reversals. Preserve those gains while improving the two rope routes.
+  assert.ok(stats.reversal_finisher.delivered>=3,'retain P5G wider winning reversal gains');
+  assert.ok(stats.feet_on_ropes.delivered>=2,'improve rope-assisted dirty finish from 1/4');
+  assert.ok(stats.rope_rollup.delivered>=3,'improve protected rope roll-up from 2/4');
+  assert.ok(delivered>=35&&paired>=37,'improve P5G wider delivery and cast floors');
+
  }

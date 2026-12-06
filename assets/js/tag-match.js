@@ -1121,7 +1121,7 @@
  function canBreakAway(T,side){
   const M=T.M,p=M.story,g=M.graph,req=T.requests[side];
   if(!req||req.from!==T.legal[side]||req.to!==partner(T,side).worker.id||
-     M.t<(req.retryAt||0)||M.t<(req.escapeAt||0)||M.t>=M.len-(req.finishPrep&&T.finishRescue?45:75)||
+     M.t<(req.retryAt||0)||M.t<(req.escapeAt||0)||M.t>=M.len-(req.finishPrep&&(T.finishRescue||protectedCastRoute(T))?45:75)||
      M.stage!=='live'||M.decision||T.done||pendingMove(M)||
      p.position!=='standing'||p.down||p.control!==other(side)||
      g.physical?.area!=='ring'||g.physical?.grip||
@@ -1164,11 +1164,16 @@
    M.stage==='live'&&M.t>=M.len-Math.min(300,M.len*.32)&&
    (T.legal.w!==T.finisher||T.legal.f!==T.finishOpponent);
  }
+ // These routes already have a valid terminal method. The principal
+ // delivery failure is the wrong legal cast at the terminal beat.
+ function protectedCastRoute(T){
+  return ['feet_on_ropes','rope_rollup','slow_count'].includes(T.M.o.tagPlan?.finishRoute);
+ }
  function finishRendezvous(T){
   const M=T.M,route=M.o.tagPlan?.finishRoute;
   if(!T.finisher||!T.finishOpponent||M.stage!=='live')return null;
   const rescue=route==='reversal_finisher'&&(winningReversalRisk(T)||T.finishRescue===true);
-  if(!rescue&&!['finisher_reversed','submission_defeat','injury_gives'].includes(route))return null;
+  if(!rescue&&!protectedCastRoute(T)&&!['finisher_reversed','submission_defeat','injury_gives'].includes(route))return null;
   const start=M.len-Math.min(rescue?300:240,M.len*.32);
   if(M.t<start||M.t>=M.len-35)return null;
   return {w:T.finisher,f:T.finishOpponent};
@@ -1193,7 +1198,7 @@
    if(cast&&p.worker.id!==cast[side]&&q.worker.id===cast[side]&&!q.injury&&q.stamina>=30&&M.t-p.enteredAt>=20){
     if(requestTag(T,side,'finish'))T.requests[side].finishPrep=true;continue;
    }
-   if(cast&&p.worker.id===cast[side]&&!p.injury&&p.stamina>=38&&!isolationView(T)[side].active&&M.t-p.enteredAt<r.max+105)continue;
+   if(cast&&p.worker.id===cast[side]&&!p.injury&&p.stamina>=38&&!isolationView(T)[side].active&&(M.t-p.enteredAt<r.max+105||protectedCastRoute(T)&&M.t>=M.len-180))continue;
    // Near the end, work to have the agreed finisher legal, and keep them in.
    const finisher=side==='w'?T.finisher:T.finishOpponent||T.finisherF;
    if(closing&&finisher){
@@ -1266,7 +1271,7 @@
    // Quick-fire teams rotate on a safe opportunity even after the phase
    // objective has been met. Never bring in an injured or depleted partner.
    if(fast&&!q.injury&&q.stamina>=35&&q.stamina>=p.stamina-20&&M.t-p.enteredAt>=r.min&&
-      (canApproach(T,side)||M.t-p.enteredAt>=r.max||p.injury)){requestTag(T,side);continue;}
+      (canApproach(T,side)||M.t-p.enteredAt>=r.max||p.injury)){requestTag(T,side,protectedCastRoute(T)?'routine':'manual');continue;}
    // Healthy partners can briefly wait for a real controlled exchange.
    if(side==='w'&&showcase(T,'tandem')&&advice?.tandem==='w'&&!p.injury&&!q.injury&&p.stamina>35&&q.stamina>=35&&q.stamina>=p.stamina-25&&
       !isolationView(T).w.active&&M.t-p.enteredAt<r.max+45&&
