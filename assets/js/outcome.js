@@ -26,10 +26,19 @@
   if(type==='clean')return x.actualOutcome==='booked'&&!x.disqualification&&['win_clean','lose_clean'].includes(x.performedFinish)&&!ownDirty&&!rivalDirty;
   // 'nocheat' means the wrestler did not cheat, even if they lost. Preserve that established contract.
   if(type==='nocheat')return !x.noContest&&!ownDirty;
+  if(fin.tagPromoEvidence&&['finisher','counter'].includes(type))return type==='finisher'?x.winner==='w'&&fin.tagPromoEvidence.finisher===fin.tagPromoEvidence.speaker:!!fin.tagPromoEvidence.counter;
   if(type==='finisher')return x.winner==='w'&&(fin.finishReceipt?.v===1?fin.finishReceipt.finisher==='w':
    x.actualOutcome==='booked'&&x.performedFinish==='win_clean'&&FINISHER_ROUTES.has(route));
   if(type==='counter')return !!fin.promoSignals?.workerCounter;
   return null;
  }
- root.OfficeOutcome={interpret,promiseVerdict,cornerInterference};
+ // Complete tag tape, with legal wrestler identities stamped at the instant
+ // of the action. No side-only credit or planned move counts as evidence.
+ function tagPromoEvidence(promo,final,base,tape,len){
+  const speaker=promo?.team?.speaker;if(!speaker)return null;
+  const tactic=promo.tactic,nodes=root.OfficeMatch?.GRAPH?.A||{};
+  const counter=(tape||[]).find(e=>{const n=nodes[e.id];return e.graph&&e.participants?.w===speaker&&e.preControl==='f'&&e.control==='w'&&n?.reverse&&e.t/Math.max(1,len)>=.58&&(tactic?.nodes?.includes(e.id)||n.counterOf&&(!tactic?.families||tactic.families.includes(n.family)))&&['aerialResolution','grappleResolution','strikeResolution','contactResolution'].every(k=>!e[k]||e[k]==='counter');});
+  return {speaker,finisher:base.finishReceipt?.finisher==='w'&&final.winnerSide==='w'?final.scorer:null,counter:promo.promise?.type==='counter'&&tactic?.kind==='counter'&&counter?{seq:counter.seq,id:counter.id,worker:speaker}:null};
+ }
+ root.OfficeOutcome={interpret,promiseVerdict,cornerInterference,tagPromoEvidence};
 })(typeof window!=='undefined'?window:globalThis);

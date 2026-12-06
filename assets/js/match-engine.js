@@ -937,8 +937,8 @@ function entrances(M){
  else if((M.o.feudHeat||0)>=35)say(M,'Bad blood here. These two have history.','story',{at:0});
  if(M.o.promo?.hook)say(M,M.o.promo.hook,'story',{at:0});
  const pc=M.promoContract||{};
- for(const side of ['w','f'])if(pc[side])say(M,M[side].short+' is still holding their '+pc[side]+' after the backstage confrontation.','story',{at:0,promoCue:{kind:'ambush_sell',side,part:pc[side]}});
- if(pc.mind)say(M,M.f.short+' keeps a wary eye on '+M.w.short+' after that warning backstage. No blow was struck.','story',{at:0,promoCue:{kind:'wary',side:'f'}});
+ for(const side of ['w','f'])if(pc[side]&&(!M.o.teams||M[side].id===(side==='w'?M.o.promo?.team?.speaker:M.o.promo?.team?.theirSpeaker)||!M.o.promo?.team))say(M,M[side].short+' is still holding their '+pc[side]+' after the backstage confrontation.','story',{at:0,promoCue:{kind:'ambush_sell',side,part:pc[side]}});
+ if(pc.mind&&(!M.o.teams||!M.o.promo?.team||M.w.id===M.o.promo.team.speaker&&M.f.id===M.o.promo.team.theirSpeaker))say(M,M.f.short+' keeps a wary eye on '+M.w.short+' after that warning backstage. No blow was struck.','story',{at:0,promoCue:{kind:'wary',side:'f'}});
  if(pc.style==='rally')say(M,M.w.short+' acknowledges the supporters who backed the earlier promo.','crowd',{at:0,promoCue:{kind:'rally',side:'w'}});
  if(pc.style==='challenge'||pc.style==='mindgames')say(M,M.w.short+' fixes their attention on the opponent after the exchange on the microphone.','story',{at:0,promoCue:{kind:'wary',side:'w'}});
  if(pc.style==='respect')say(M,M.w.short+' gives the opponent a brief nod before they start.','story',{at:0,promoCue:{kind:'respect',side:'w'}});
@@ -1236,7 +1236,7 @@ function playByPlay(M){
   if(M.o.promo.style==='mindgames')context.push('Colour: {F} still looks unsettled by that opening exchange on the microphone.','Those mind games have followed them out of the dressing room.');
   if(M.o.promo.style==='respect')context.push('There was respect on the microphone. There is no room for hesitation in the ring.','Colour: They said this was about wrestling. They are proving it.');
   // Segments that were not a back-and-forth leave their own mark on the commentary.
-  if(M.o.promo.format==='ambush')context.push(M.o.promo.opponentHurt?'Colour: {F} is still feeling that attack backstage. Look at the way they are moving.':'Colour: {W} got in {F}’s face backstage without throwing a punch. {F} has not settled since.','We all saw what happened backstage before this one. That is still in the air.');
+  if(M.o.promo.format==='ambush'&&(!M.o.teams||!M.o.promo.team||M.w.id===M.o.promo.team.speaker&&M.f.id===M.o.promo.team.theirSpeaker))context.push(M.o.promo.opponentHurt?'Colour: {F} is still feeling that attack backstage. Look at the way they are moving.':'Colour: {W} got in {F}’s face backstage without throwing a punch. {F} has not settled since.','We all saw what happened backstage before this one. That is still in the air.');
   if(M.o.promo.format==='vignette')context.push('Colour: That video package before the match has this crowd invested in {W}.');
   if(M.o.promo.format==='grilling')context.push('Colour: {W} faced some hard questions backstage tonight. This is the answer that counts.');
  }
@@ -2148,7 +2148,7 @@ function finish(M){
  Graph.finishCue(M);
  const w=M.w,f=M.f,o=M.o;let at=M.t;const step=(n=4)=>(at+=n,{at});
  // The microphone story is a real obligation, not flavour text.
- const promise=o.promo?.promise?.type;
+ const promise=o.teams?null:o.promo?.promise?.type;
  if(promise==='win'){
   say(M,o.finish.startsWith('win')||M.outcome==='double'?w.short+' promised a victory before the bell. This is the moment to deliver it.':w.short+' promised a victory before the bell. The match is slipping away from that promise.','story',{...step()});
  }else if(promise==='finisher'){
@@ -2245,7 +2245,7 @@ function finish(M){
  settlePaceEvidence(M);
  M.final=summary(M);
  const pc=M.promoContract||{},type=pc.promise;
- const kept=type?root.OfficeOutcome?.promiseVerdict({finish:M.o.finish},M.final,type):null;
+ const kept=type&&!M.o.teams?root.OfficeOutcome?.promiseVerdict({finish:M.o.finish},M.final,type):null;
  if(typeof kept==='boolean'){
   const subject={win:'victory',finisher:'the named finishing move',clean:'a clean contest',nocheat:'no shortcuts',counter:'the announced counter'}[type]||'the public promise';
   say(M,M.w.short+' promised '+subject+'. '+(kept?'The match delivered it.':'The match did not deliver it.') ,'story',{...step(),who:'colour',promoCue:{kind:'promise_verdict',side:'w',kept}});

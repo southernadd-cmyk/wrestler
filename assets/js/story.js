@@ -942,8 +942,9 @@
     if(pr.v===2)w.morale=clamp(w.morale+(pr.moraleDelta||0));
    }
    // A partner who backed the spokesperson all promo shares half the credit.
-   if(team?.partner){const pw=G.W(team.partner),said=(team.interjections||[]).filter(x=>x.side==='wp');
-    if(pw&&said.length&&said.every(x=>x.backed))pw.heat=clamp(pw.heat+Math.max(0,Math.round((pr.quality-35)/28)));}
+   if(team?.partner){const pw=G.W(team.partner),said=(team.interjections||[]).filter(x=>x.side==='wp'&&x.id===team.partner),follow=team.interview?.follow,signing=team.signingReaction;
+    const support=[...said.map(x=>x.backed),...(follow?.partner===team.partner&&follow.stance==='support'?[true]:follow?.partner===team.partner&&follow.stance==='disagree'?[false]:[]),...(signing?.partner===team.partner&&signing.answer==='signing-speak'?[!signing.friction]:[])];
+    if(pw&&support.length&&support.every(Boolean))pw.heat=clamp(pw.heat+Math.max(0,Math.round((pr.quality-35)/28)));}
    if(pr.v===2){
     const p=G.P(c.pid);
     if(p)p.trust=clamp(p.trust+(pr.trustDelta||0));
@@ -961,14 +962,14 @@
     const kept=root.OfficeOutcome.promiseVerdict(c,fin,promise);
     if(kept!==null){
      const sure=promise==='win'&&String(fin.bookedFinish||c.finish).startsWith('win')&&root.OfficeOutcome.interpret(c,fin).contractHonoured;
-     const line=kept?(sure?'The microphone promise was kept, though the booking never put it in doubt.':'The microphone promise was fulfilled in the ring. Nobody could be sure it would be.'):'The microphone promise fell apart when the bell rang.';
+     const line=(team&&w?w.short+': ':'')+(kept?(sure?'The microphone promise was kept, though the booking never put it in doubt.':'The microphone promise was fulfilled in the ring. Nobody could be sure it would be.'):'The microphone promise fell apart when the bell rang.');
      if(w){w.morale=clamp(w.morale+(kept?(sure?1:3):-3));w.heat=clamp(w.heat+(kept?(sure?1:5):-1))}
      if(fd&&!fd.closed)fd.heat=clamp(fd.heat+(kept?2:5));
      if(root.OfficeMemory&&w)
       root.OfficeMemory.remember(w.id,kept?'public_promise_kept':'public_promise_broken',
-       w.short+' '+(kept?'delivered':'failed to deliver')+' the public '+promise+' promise against '+G.F(c.rid).short+'.',
-       c.rid,kept?(sure?1:3):-3,kept?(sure?1:3):-2,c.id+':promo:'+promise);
-     h.promo.promise.kept=kept;h.promo.promise.checked=true;h.promo.promise.sure=sure;h.notes.push(line);out.push({text:line,tone:kept?1:-1});
+       w.short+' '+(kept?'delivered':'failed to deliver')+' the public '+promise+' promise against '+(team?c.sides.f.name:G.F(c.rid).short)+'.',
+       team?team.theirSpeaker||c.rid:c.rid,kept?(sure?1:3):-3,kept?(sure?1:3):-2,c.id+':promo:'+promise);
+     h.promo.promise.kept=kept;h.promo.promise.checked=true;h.promo.promise.sure=sure;if(team){h.promo.promise.speaker=team.speaker;h.promo.promise.evidence=fin.tagPromoEvidence||null;if(fd?.lastPromo)fd.lastPromo.promise={...h.promo.promise};}h.notes.push(line);out.push({text:line,tone:kept?1:-1});
     }
     if(pr.v===2){
     const mood=pr.trustDelta>1?'The promoter appreciated the restraint.':pr.trustDelta<0?'The promoter was unhappy about how personal it became.':'The promoter took note of the exchange.';

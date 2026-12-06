@@ -769,7 +769,8 @@
     activeSeconds:0,restSeconds:0,tagsIn:0,tagsOut:0,enteredAt:0,location:w.id===T.legal[side]?'ring':'apron'};
   }
   if(o.promo?.format==='ambush'&&o.promo.opponentHurt){
-   const target=T.people[T.legal.f];target.stamina=clamp(target.stamina-o.promo.opponentHurt);
+   const victim=o.promo.team?.theirSpeaker||T.legal.f,target=T.people[victim];
+   if(target?.side==='f'){target.stamina=clamp(target.stamina-o.promo.opponentHurt);target.ceiling=Math.min(target.ceiling,target.stamina);}
   }
   // The team plan: tag rhythm and who finishes. An overruled partner works resentful.
   T.tactics={w:a.identity?teamIdentity(a.members,a.learned):null,f:b.identity?teamIdentity(b.members,b.learned):null};
@@ -1563,6 +1564,15 @@
   if(M.o.tagPlan?.finishRoute)T.final.finishAgreement={planned:M.o.tagPlan.finishRoute,actual:M.finishRoute||null,delivered:M.finishRoute===M.o.tagPlan.finishRoute&&!M.finishRouteFallbackFrom&&M.outcome!=='nc'&&M.outcome!=='dq'&&M.outcome!=='double'&&(!T.finisher||T.legal.w===T.finisher)&&(!T.finishOpponent||T.legal.f===T.finishOpponent),pair:{...T.legal},plannedWorker:T.finisher||null,plannedOpponent:T.finishOpponent||null,opponentDelivered:T.finishOpponent?T.legal.f===T.finishOpponent:null,setup:M.tagFinishEvidence||null,fallbackFrom:M.finishRouteFallbackFrom||null,routeDelivered:M.finishRoute===M.o.tagPlan.finishRoute,workerDelivered:T.finisher?T.legal.w===T.finisher:null};
   if(T.calledSpots?.length)T.final.calledSpots=clone(T.calledSpots);
   if(T.sequences?.length)T.final.sequences=sequenceReport(T);
+  const evidence=root.OfficeOutcome.tagPromoEvidence(M.o.promo,T.final,r,T.events,M.len);
+  if(evidence){
+   r.tagPromoEvidence=evidence;T.final.tagPromoEvidence=clone(evidence);
+   // The complete tape, not just the last legal pairing, supplies dirty work.
+   r.evidence??={};r.evidence.dirty??={};
+   for(const side of ['w','f'])if(T.events.some(e=>e.id==='illegal_interference'&&e.side===side||e.graph&&e.id==='cheap_shot'&&e.preControl===side))r.evidence.dirty[side]=true;
+   const type=M.o.promo.promise?.type,kept=root.OfficeOutcome.promiseVerdict({finish:M.o.finish},r,type);
+   if(typeof kept==='boolean')T.final.promoVerdict={type,kept,speaker:evidence.speaker};
+  }
   T.done=true;M.done=true;T.requests={w:null,f:null};T.comeback=null;
  }
  // The result call: who scored on whom, how, and who on the winning team made it possible.
@@ -1689,6 +1699,7 @@
    if(T.calledSpots?.length)for(const x of T.calledSpots)lines.push({t:E.fmt(M.t),kind:'story',text:'Called spot · '+CALL_WINDOWS[x.slot].label+': '+x.label+' — '+(x.delivered?'landed as called.':'not delivered in its planned window.')});
    for(const q of T.final.sequences||[])lines.push({t:E.fmt(M.t),kind:'story',text:'Linked sequence · '+q.label+': '+q.moves.join(' → ')+' — '+(q.status==='delivered'?'delivered.':q.best+'/'+q.total+' steps witnessed; '+q.reason+'.')});
    lines.push(...resultLines(T,lines.at(-1)?.t||E.fmt(M.t)));
+   if(T.final.promoVerdict){const v=T.final.promoVerdict,who=T.people[v.speaker]?.worker.short||'The spokesperson';lines.push({t:E.fmt(M.t),kind:'story',who:'colour',text:who+' made a public '+v.type+' promise. '+(v.kept?'The match delivered it.':'The match did not deliver it.')});}
   }
   return frame(T,T.done?'finish':M.decision?'decision':'wrestling',lines,events);
  }
