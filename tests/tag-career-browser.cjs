@@ -735,6 +735,9 @@ async function run(){
    assert.ok(feed&&bench&&feed.x<bench.x&&feed.width>bench.width,'commentary is the main left-hand window');
    await desk.locator('#tag-pause').click();
    assert.equal(await desk.locator('#tag-pause').innerText(),'Resume');
+   const fallbackFeedback=await fallback.evaluate(()=>{const q=OfficeTagMatch.liveCondition(OfficeGame.S.tagBookings.active.engine);return {control:q.controlText+(q.pressureText?' · '+q.pressureText:''),call:q.callFeedback?.text||'Your calls go to the legal wrestler. They may not listen.'};});
+   assert.equal(await desk.locator('#tag-live-control').innerText(),fallbackFeedback.control);
+   assert.equal(await desk.locator('#tag-hint').innerText(),fallbackFeedback.call);
    await desk.locator('[data-tag-view="key"]').click();
    assert.equal(await desk.locator('[data-tag-view="key"]').getAttribute('aria-pressed'),'true');
    await fallback.setViewportSize({width:390,height:844});
@@ -831,6 +834,9 @@ async function run(){
   await page.setViewportSize({width:1440,height:900});
   await paired(page,'tag-live-paused');
   await beta.locator('#betaTagCondition summary').click();
+  const liveFeedback=await page.evaluate(()=>{const q=OfficeTagMatch.liveCondition(OfficeGame.S.tagBookings.active.engine);return {control:q.controlText+(q.pressureText?' · '+q.pressureText:''),call:q.callFeedback?.text||''};});
+  assert.equal(await beta.locator('#betaTagLiveControl').innerText(),liveFeedback.control);
+  assert.equal(await beta.locator('#betaTagCallFeedback').textContent(),liveFeedback.call);
   for(const key of ['Interference','Rescue','Counter']){
    const check=beta.locator('#betaAsk'+key);await check.check();
    await page.waitForFunction(k=>window.OfficeGame.S.tagBookings.active.engine['ask'+k]===true,key);
