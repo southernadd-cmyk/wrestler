@@ -1696,7 +1696,7 @@ function namedFinishMove(worker,submission=!!worker?.sub,top=false){
 }
 function namedMoveCue(M,worker,outcome='landed',opt={}){
  const side=worker===M.w?'w':worker===M.f?'f':worker.id===M.w.id?'w':'f';
- return {kind:'finisher',side,name:worker.finisher,moveId:namedFinishMove(worker,opt.submission??!!worker.sub,!!opt.top),outcome,...opt};
+ return {kind:'finisher',side,...(M.o.teams?{workerId:worker.id,opponentId:(side==='w'?M.f:M.w).id}:{}),name:worker.finisher,moveId:namedFinishMove(worker,opt.submission??!!worker.sub,!!opt.top),outcome,...opt};
 }
 function decisive(M,A,Df,step,end){
  if(A.sub){
@@ -2095,12 +2095,8 @@ function finishRoutesFor(finish,stip){
 function totalFinishRouteCount(){
  return FINISH_ROUTE_COUNT+Object.values(STIP_FINISH_ROUTES).reduce((n,byResult)=>n+Object.values(byResult).reduce((m,l)=>m+l.length,0),0);
 }
-function pickFinishRoute(M){
- const stip=M.stip||M.o.stip,list=finishRoutesFor(M.o.finish,stip),x=finishContext(M);
- // The selected pair's own witnessed graph history supplies closing prerequisites.
- // Archived events retain their legal identities; current stint events belong
- // to the current pair, including the last graph beat in this engine tick.
- if(M.o.tagPlan?.finishRoute){
+// Shared read-only evidence for live preparation and the final eligibility gate.
+function tagFinishEvidence(M){
   const g=M.graph||{},pair={w:M.w.id,f:M.f.id},partOf={'lower back':'back','left knee':'leg',ankle:'leg',neck:'neck',shoulder:'arm',ribs:'ribs'};
   const events=[...(g.archive||[]).filter(e=>e.participants?.w===pair.w&&e.participants?.f===pair.f),...(g.events||[])];
   const successful=e=>!e.botched&&!e.blocked&&['aerialResolution','grappleResolution','strikeResolution','contactResolution'].every(k=>!e[k]||e[k]===(e.reverse?'counter':'landed'));
@@ -2110,10 +2106,12 @@ function pickFinishRoute(M){
   const sum=rows=>rows.reduce((n,e)=>n+Graph.A[e.id].focus,0);
   const evidence={pair,partW:g.targets?.w,partF:g.targets?.f,damageW:sum(w),damageF:sum(f),reversalsW:wr.length,reversalsF:fr.length,
    moves:{wDamage:w.map(e=>({id:e.id,t:e.t})),fDamage:f.map(e=>({id:e.id,t:e.t})),wReversals:wr.map(e=>({id:e.id,t:e.t})),fReversals:fr.map(e=>({id:e.id,t:e.t}))}};
-  M.tagFinishEvidence=evidence;
-  // Only the agreed route's prerequisite check uses this stricter pair
-  // evidence; ordinary fallback methods keep their existing match context.
- }
+
+ return evidence;
+}
+function pickFinishRoute(M){
+ const stip=M.stip||M.o.stip,list=finishRoutesFor(M.o.finish,stip),x=finishContext(M);
+ if(M.o.tagPlan?.finishRoute)M.tagFinishEvidence=tagFinishEvidence(M);
  const specific=STIP_FINISH_ROUTES[stip]?.[M.o.finish]===list;
  const cautious=['around','rest'].includes(M.gearPlan?.knock),legal=r=>!(cautious&&r.id==='top_rope')&&r.when(x,M,M.w,M.f);
  const agreed=M.o.sheet?.finishRoute&&list.find(r=>r.id===M.o.sheet.finishRoute);
@@ -2316,7 +2314,7 @@ function starText(s){const whole=Math.floor(s),frac=s-whole;return '★'.repeat(
 function liveStars(M){return stars(M,false)}
 function phaseName(M){return M.stage==='entrance'?'Entrances':M.stage==='live'?M.phase?.name||'Feeling out':M.stage==='finish'?'The finish':'Full time'}
 
-root.OfficeMatch={namedFinishMove,storyTarget:M=>Psy.storyTarget(M),create,next,lift,call,canCall,bigSpotPriority,bigSpotDeadline,bigSpotWeight,livePsychology,liveObedienceDelta,resolve,CALLS,FINISH_ROUTES,FINISH_ROUTE_COUNT,STIP_FINISH_ROUTES,finishRoutesFor,totalFinishRouteCount,liveStars,starText,fmt,phaseName,PHASES,_stars:stars,_starParts:starParts,_construction:constructionOf,_earnedPlanQuality:earnedPlanQuality,GRAPH:Graph,scout:Graph.scout,structureReport:M=>root.OfficeSheets?.DIRECTOR?.report(M)||null,structureAssessment,note:(M,line,who)=>say(M,line,'story',who?{who}:{}),restore(M){M.r=mulberry(M.rState??M.o.seed);
+root.OfficeMatch={namedFinishMove,storyTarget:M=>Psy.storyTarget(M),create,next,lift,call,canCall,bigSpotPriority,bigSpotDeadline,bigSpotWeight,livePsychology,liveObedienceDelta,resolve,CALLS,FINISH_ROUTES,FINISH_ROUTE_COUNT,STIP_FINISH_ROUTES,tagFinishEvidence,finishRoutesFor,totalFinishRouteCount,liveStars,starText,fmt,phaseName,PHASES,_stars:stars,_starParts:starParts,_construction:constructionOf,_earnedPlanQuality:earnedPlanQuality,GRAPH:Graph,scout:Graph.scout,structureReport:M=>root.OfficeSheets?.DIRECTOR?.report(M)||null,structureAssessment,note:(M,line,who)=>say(M,line,'story',who?{who}:{}),restore(M){M.r=mulberry(M.rState??M.o.seed);
  M.gearPlan??=gearPlan(M.o);M.ringPlan??=ringPlan(M.o);M.lightingPlan??=lightingPlan(M.o);
  // Rebuild derived entrance plans from the immutable signed sheet.
  // Old checkpoints may already contain the obsolete guessed outcome.
