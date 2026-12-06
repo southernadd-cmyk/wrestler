@@ -950,3 +950,94 @@ function run(r,T){let n=0;while(!T.done&&n++<2500){r.OfficeTagMatch.next(T);if(T
 
 
  }
+
+// P5J: independent, predeclared engine comparison. No changes to live
+// selection or tuning in this pass. Same intended pair, seed, plan and
+// duration in singles and tags, with two additional real tag workers.
+// The route-only sheet deliberately controls for extra singles room
+// objectives; this is not a claim about full career negotiation parity.
+{
+ const cases=[
+  ['win_clean','reversal_finisher','reversalsW',3],
+  ['lose_clean','finisher_reversed','reversalsF',3],
+  ['win_clean','limb_finish','damageF',4],
+  ['lose_clean','submission_defeat','damageW',4],
+  ['lose_protected','injury_gives','damageW',3],
+  ['win_clean','finisher'],['win_dirty','tights'],['win_dirty','feet_on_ropes'],
+  ['lose_protected','rope_rollup'],['lose_protected','slow_count'],
+  ['win_dq','dq_chair_f'],['lose_dq','dq_chair_w']
+ ],seeds=[137,263,587,919],styleOrder=['Brawl','Story','Technical','Spectacle'],
+ excluded=new Set(['kit','sol','ezra','gideon','cleo','noelle','bronte','gus']),
+ stats={},lengths={},styles={},workers=new Set(),opponentWorkers=new Set();
+ let finished=0,tagDelivered=0,singleDelivered=0,pairs=0,tagBooked=0,singleBooked=0,terminalFrames=0,terminalCues=0;
+ for(const [i,seed] of seeds.entries()){
+  const r=boot(seed),S=r.OfficeGame.S,D=r.OfficeData,E=r.OfficeTagMatch,M=r.OfficeMatch;
+  const ids=[...new Set([...S.free.map(w=>w.id),...S.territory.teams.flatMap(t=>t.roster)])].filter(id=>!excluded.has(id)).sort();
+  const all=ids.map(id=>r.OfficeTagCircuit.worker(S,id)).filter(w=>w&&styleOrder.includes(w.style));
+  // Keep each cast in the same division. Deterministic selection, independent
+  // of performance; exercise one new player style per world.
+  const wanted=styleOrder[i],candidates=all.filter(w=>w.style===wanted&&all.filter(q=>D.divisionOf(q.id)===D.divisionOf(w.id)).length>=4);
+  assert.ok(candidates.length,'fresh same-division cast available for '+wanted);
+  const own=candidates[seed%candidates.length],pool=all.filter(w=>w.id!==own.id&&D.divisionOf(w.id)===D.divisionOf(own.id));
+  const pick=(list,n)=>list[n%list.length],opp=pick(pool,seed+17),rest=pool.filter(w=>w.id!==opp.id),partner=pick(rest,seed+31),rival=pick(rest.filter(w=>w.id!==partner.id),seed+53);
+  const ours=[own,partner],theirs=[opp,rival];
+  for(const w of ours)workers.add(w.id);for(const w of theirs)opponentWorkers.add(w.id);
+  for(const [j,[finish,route,metric,min]] of cases.entries()){
+   const minutes=[7,11,15,19][(i+j)%4],rhythm=['long','normal','quick'][(i+2*j)%3],game=['technical','spots','story','brawl'][(i+j)%4],
+   matchSeed=seed*1009+j*37+3,base={seed:matchSeed,p:json(S.promoters[i%S.promoters.length]),slot:'main',minutes,finish,plan:{game,leash:'script',talk:'none'}};
+   assert.ok(E.finishOptions(finish,ours,theirs,{finisher:own.id,opponent:opp.id,heat:0}).some(x=>x.id===route),'route offered for fresh cast '+route);
+   const T=E.create({...json(base),cid:'p5j-tag-'+seed+'-'+route,teams:[
+    {id:'fresh-a',name:'Fresh A',chemistry:60,identity:true,members:json((i+j)%2?ours.slice().reverse():ours)},
+    {id:'fresh-b',name:'Fresh B',chemistry:60,identity:true,members:json((i+j+1)%2?theirs.slice().reverse():theirs)}
+   ],tagPlan:{layout:'balanced',tags:rhythm,finisher:own.id,finishOpponent:opp.id,finishRoute:route}});
+   const frames=[];let guard=0;
+   while(!T.done&&guard++<2500){const f=E.next(T);if(f?.kind==='finish')frames.push(f);if(T.M.decision)E.resolve(T,T.M.decision.options[0].id);}
+   assert.ok(T.done&&T.final&&frames.length,'tag bout completes with a real terminal frame');
+   const tf=T.final,a=tf.finishAgreement,correctPair=tf.legalAtBell.w===own.id&&tf.legalAtBell.f===opp.id,expected=D.FINISHES[finish].win?'w':'f';
+   assert.equal(a.workerDelivered&&a.opponentDelivered,correctPair);
+   if(tf.outcome==='booked'){tagBooked++;assert.equal(tf.winnerSide,expected);assert.equal(tf.scorer,tf.legalAtBell[expected]);if(finish.endsWith('_dq'))assert.equal(tf.finish,'dq');}
+   // Independently recompute evidence from real graph receipts for the
+   // actual legal pair, checking successful resolutions rather than a
+   // count of all attempted moves or an unrelated earlier pairing.
+   if(a.setup){
+    const ev=a.setup;
+    assert.deepEqual(json(ev.pair),json(tf.legalAtBell));
+    for(const [key,side,kind] of [['wReversals','w','reverse'],['fReversals','f','reverse'],['wDamage','w','damage'],['fDamage','f','damage']]){
+     let total=0;
+     for(const m of ev.moves[key]){
+      const e=T.events.find(x=>x.graph&&x.id===m.id&&x.t===m.t&&x.participants?.w===ev.pair.w&&x.participants?.f===ev.pair.f);
+      assert.ok(e,'credited evidence has a witnessed graph receipt');
+      assert.ok(['aerialResolution','grappleResolution','strikeResolution','contactResolution'].every(k=>!e[k]||e[k]===(kind==='reverse'?'counter':'landed')));
+      if(kind==='reverse'){assert.ok(e.reverse&&e.control===side&&e.preControl===(side==='w'?'f':'w'));total++;}
+      else{assert.equal(e.victim,side);assert.equal(e.part,ev[side==='w'?'partW':'partF']);total+=M.GRAPH.A[e.id].focus;}
+     }
+     assert.equal(total,ev[kind==='reverse'?(side==='w'?'reversalsW':'reversalsF'):(side==='w'?'damageW':'damageF')]);
+    }
+   }
+   for(const f of frames){terminalFrames++;for(const line of f.lines){
+    if(line.finishPair)assert.deepEqual(json(line.finishPair),json(tf.legalAtBell));
+    if(line.namedMoveCue?.workerId){terminalCues++;const cue=line.namedMoveCue;assert.equal(cue.workerId,tf.legalAtBell[cue.side]);assert.equal(cue.opponentId,tf.legalAtBell[cue.side==='w'?'f':'w']);}
+   }}
+   const tOK=tf.outcome==='booked'&&correctPair&&a.actual===route&&!a.fallbackFrom&&(!metric||a.setup?.[metric]>=min);
+   assert.equal(a.delivered,tOK,'agreement cannot claim a fallback or unearned prerequisite');
+   const single=M.create({...json(base),cid:'p5j-single-'+seed+'-'+route,w:json(own),f:json(opp),sheet:{finishRoute:route}});
+   guard=0;while(!single.done&&guard++<2500){M.next(single);if(single.decision)M.resolve(single,single.decision.options[0].id);}
+   assert.ok(single.done&&single.final,'matched singles bout completes');
+   if(single.outcome==='booked'){singleBooked++;assert.equal(single.graph.outcome.winner,expected);}
+   const sOK=single.outcome==='booked'&&single.finishRoute===route&&!single.finishRouteFallbackFrom;
+   finished++;tagDelivered+=Number(tOK);singleDelivered+=Number(sOK);pairs+=Number(correctPair);
+   for(const bucket of [stats[route]??={matches:0,tag:0,singles:0,pair:0},lengths[minutes]??={matches:0,tag:0,singles:0,pair:0},styles[own.style]??={matches:0,tag:0,singles:0,pair:0}]){
+    bucket.matches++;bucket.tag+=Number(tOK);bucket.singles+=Number(sOK);bucket.pair+=Number(correctPair);
+   }
+   console.log('P5J case '+JSON.stringify({seed,route,minutes,rhythm,game,own:own.id,ownStyle:own.style,opp:opp.id,oppStyle:opp.style,partners:[partner.id,rival.id],tag:tOK,singles:sOK,pair:correctPair,tagRoute:a.actual,singleRoute:single.finishRoute,tagOutcome:tf.outcome,singleOutcome:single.outcome,metric:metric||null,value:metric?a.setup?.[metric]??null:null}));
+  }
+ }
+ console.log('P5J independent comparison '+JSON.stringify({finished,tagDelivered,singleDelivered,pairs,tagBooked,singleBooked,terminalFrames,terminalCues,workers:[...workers],opponentWorkers:[...opponentWorkers],stats,lengths,styles}));
+ assert.equal(finished,48);
+ assert.equal(terminalFrames>=48,true);
+ assert.ok(terminalCues>0,'non-vacuous terminal named move cue verification');
+ assert.equal(Object.keys(styles).length,4);
+ assert.ok(workers.size>=4&&opponentWorkers.size>=4);
+ // No performance threshold on the new holdout until it is measured.
+ // P5I's established 48-case and P5E's original 16-case gates still apply.
+}
