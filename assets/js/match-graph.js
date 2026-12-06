@@ -648,9 +648,9 @@ const Graph=(function makeGraph(){
   }
   return out;
  }
- function readyNegotiatedSequence(M){
-  const guide=M.tagSequenceGuide,p=$d.Psy.get(M);
-  if(tagGuideExact(M,guide))return true;
+ function readyNegotiatedSequence(M,allowBridge=false){
+  const guide=M.tagSequenceGuide;
+  if(tagGuideExact(M,guide)||allowBridge&&tagGuideBridge(M,guide).length)return true;
   if(M.structureDirector?.sequencePolicy!==2)return false;
   const offer=root.OfficeSheets?.DIRECTOR?.sequenceOffer(M,$d.Psy.get(M));
   return !!offer?.continuation&&offer.willingness>=35&&isValid(M,offer.id);
