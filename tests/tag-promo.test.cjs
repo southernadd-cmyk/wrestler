@@ -306,3 +306,28 @@ function talk(TP,st,pick=0){let n=0;while(st.stage!=='done'&&n++<12){const ch=TP
  const outcome=talk(TP,restored);assert.deepEqual(json(outcome.team.publicContext),json(facts));assert.deepEqual(json(outcome.reconciliation),json(TP.reconciliation(restored,outcome)));
  console.log('PASS P7C team public record, immutable context, named promise and signed finish reconciliation');
 }
+
+// P7D: one optional partner exchange, with explicit response, actual crowd
+// effect, no extra core round, no second promise, and exact resumed outcome.
+{
+ const {G,TP,c}=booked(43),[a,b]=c.aMembers;c.plan={speaker:a};
+ G.W(a).mic=70;G.W(b).mic=80;G.W(b).ego=40;
+ let handoffs=0;
+ for(const mode of ['established','strained']){
+  const st=TP.begin(G.S,c.id);st.team.relations.wp={mode,trust:mode==='strained'?15:85};
+  TP.choose(st,TP.choices(st)[0].id);
+  const offer=TP.choices(st).find(o=>o.id==='partner-handoff');assert.ok(offer,'a live partner offer is available');
+  const round=st.round,before=st.log.length;
+  assert.ok(TP.choose(st,offer.id));const d=st.team.partnerDecision;assert.ok(d.pending);assert.equal(d.partner,b);assert.equal(st.round,round);
+  if(d.kind==='handoff'){handoffs++;assert.ok(st.log.length>before);assert.equal(d.backed,mode==='established');assert.equal(st.team.interjections.at(-1).explicit,true);}
+  assert.ok(TP.choices(st).every(o=>o.id.startsWith('partner-')));
+  assert.equal(TP.choose(st,'partner-handoff'),false);assert.equal(st.round,round);
+  const restore=json(st),dismiss=json(st);
+  TP.choose(st,'partner-ack');TP.choose(restore,'partner-ack');TP.choose(dismiss,'partner-close');
+  assert.deepEqual(json(st),json(restore));assert.ok(st.meter>=dismiss.meter);assert.equal(st.round,round);assert.equal(st.team.partnerDecision.resolution,'acknowledged');
+  assert.ok(!TP.choices(st).some(o=>o.id==='partner-handoff'));const result=talk(TP,st);assert.equal(result.team.speaker,a);assert.equal(result.team.partnerDecision.partner,b);assert.equal(result.team.partnerDecision.pending,false);
+  assert.ok(st.log.filter(e=>e.side==='wp').every(e=>!PROMISE.test(e.line)));
+ }
+ for(const format of ['solo','vignette','grilling','ambush']){const st=TP.begin(G.S,c.id,{format});assert.ok(!TP.choices(st).some(o=>o.id==='partner-handoff'));}
+ console.log('PASS P7D live partner offer, response effects, no extra round and deterministic restore ('+handoffs+' explicit handoffs)');
+}
