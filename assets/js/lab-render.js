@@ -4151,6 +4151,13 @@ function presentationHandContact(a,b,weight=1){
  for(const arm of [u,v]){const h=arm[2],w=clamp(weight,0,1);solveArm(arm,V(mix(h.x,target.x,w),mix(h.y,target.y,w)));}
  return {x:(u[2].x+v[2].x)/2,y:(u[2].y+v[2].y)/2,residual:Math.hypot(u[2].x-v[2].x,u[2].y-v[2].y)};
 }
+// Open-hand barrier contact uses the same bounded two-bone solve,
+// but aims at the opposing wrestler's shoulder rather than their hand.
+function presentationArmTarget(s,target,weight=1){
+ if(!s||!target)return null;
+ const arm=s.arms[1],h=arm[2],w=clamp(weight,0,1);
+ return solveArm(arm,V(mix(h.x,target.x,w),mix(h.y,target.y,w)));
+}
 function solveArm(arm,target){
  const [l1,l2]=limbLengths(arm);
  const a=arm[0],dx=target.x-a.x,dy=target.y-a.y,raw=Math.hypot(dx,dy),fallback=l1||1,d=clamp(raw,Math.max(.001,Math.abs(l1-l2)),l1+l2),
@@ -5404,6 +5411,9 @@ function presentationFrame(x,y,pose,face,step=0,z=0,gait=null,stature){
   case 'chairBound':r.angles[0]=-12;arm(1,-22,35);arm(3,22,-35);r.angles[5]=-65;r.angles[6]=80;r.angles[7]=65;r.angles[8]=-80;break;
   case 'skipBounce':{const t=Math.sin(gesture*Math.PI*22);arm(1,-55,20);arm(3,55,-20);r.angles[5]=-12;r.angles[7]=12;r.angles[6]=16+Math.abs(t)*25;r.angles[8]=-16-Math.abs(t)*25;r.z+=Math.abs(t)*7;break;}
   case 'scoreBridge':r.rot=90*face;r.angles[0]=-35;arm(1,-150,-20);arm(3,150,20);r.angles[5]=-70;r.angles[6]=115;r.angles[7]=-70;r.angles[8]=115;break;
+  case 'tagBarrier':r.angles[0]=12;arm(3,93,-22);arm(1,-32,-20);r.angles[5]=-22;r.angles[6]=18;r.angles[7]=28;r.angles[8]=-16;break;
+  case 'tagChecked':r.angles[0]=-15;arm(3,70,35);arm(1,-74,-35);r.angles[5]=-25;r.angles[6]=25;r.angles[7]=18;r.angles[8]=-12;break;
+  case 'tagDismiss':r.angles[0]=-8;arm(3,145,-35);arm(1,-14,-10);break;
   case 'tagLunge':r.angles[0]=30;arm(3,102,-8);arm(1,-54,-35);r.angles[5]=48;r.angles[6]=-42;r.angles[7]=-47;r.angles[8]=25;break;
   case 'offer':arm(3,87,0);arm(1,-12,-8);break;
   case 'raisehand':arm(3,156,-6);break;
@@ -5681,7 +5691,7 @@ function auditInBatches(){
  function batch(){try{const end=performance.now()+6;let result;do{result=job.next();if(result.done)return;}while(performance.now()<end);setTimeout(batch,0);}catch(e){fail(e);}}
  setTimeout(batch,0);
 }
-window.RingAnimationLab={descriptor,build,at,hitStopTime,hitStopActive,hitStopPlan,cuePlaybackTime,impactFX,paintImpactFX,audit,skeleton,contactSolve,resolveFrame,wrestler,manager,referee,contactShadowSpec,paintContactShadow,paintRingShadows,paintArenaAmbient,paintMatLighting,paintCRT,setCRT,crtOn,refereeSignalPose,makePortraitHead,paintPortraitHead,portraitRearProfile,actionHeadView,stageRingExchange,botchClip,balconyClip,presentationFrame,presentationHandContact,bridgePose,handoverStart,pinKind,pinFrames,impactCues,majorImpactProfile,prepareMajorImpacts,impactBroadcast,finisherChoreo,signatureRank,signatureChoreo,fatiguePose,matPose,outsideChoreo,topChoreo,arenaZone,environmentFrame,R,neutral};
+window.RingAnimationLab={descriptor,build,at,hitStopTime,hitStopActive,hitStopPlan,cuePlaybackTime,impactFX,paintImpactFX,audit,skeleton,contactSolve,resolveFrame,wrestler,manager,referee,contactShadowSpec,paintContactShadow,paintRingShadows,paintArenaAmbient,paintMatLighting,paintCRT,setCRT,crtOn,refereeSignalPose,makePortraitHead,paintPortraitHead,portraitRearProfile,actionHeadView,stageRingExchange,botchClip,balconyClip,presentationFrame,presentationHandContact,presentationArmTarget,bridgePose,handoverStart,pinKind,pinFrames,impactCues,majorImpactProfile,prepareMajorImpacts,impactBroadcast,finisherChoreo,signatureRank,signatureChoreo,fatiguePose,matPose,outsideChoreo,topChoreo,arenaZone,environmentFrame,R,neutral};
 let drawRequest=null;
 function requestDraw(){if(!document.hidden&&drawRequest===null)drawRequest=requestAnimationFrame(draw);}
 function draw(now){

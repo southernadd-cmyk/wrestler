@@ -125,9 +125,9 @@ function tagSlapTracks(side,start,offered,contact,hot,refused){
  const out=(t,loc,pose)=>key(t,loc,pose,-inward),inn=(t,loc,pose,face=inward)=>key(t,loc,pose,face);
  const withdraw=[contact[0]+inward*18,contact[1]-inward*12];
  if(refused){
-  const back=[k.apron[0]-inward*16,k.apron[1]-inward*42],short=[contact[0]+inward*14,contact[1]-inward*8];
+  const back=[k.apron[0]-inward*16,k.apron[1]-inward*24],short=[contact[0]+inward*14,contact[1]-inward*8];
   return {outgoing:[out(0,start,'guard'),out(.52,short,'offer'),out(.76,short,'offer'),out(1,withdraw,'openhands')],
-   incoming:[inn(0,offered,'offer'),inn(.18,k.apron,'guard'),inn(.42,back,'turn',-inward),inn(1,back,'turn',-inward)],duration:1800};
+   incoming:[inn(0,offered,'offer'),inn(.18,k.apron,'guard'),inn(.42,back,'tagDismiss',-inward),inn(.72,back,'tagDismiss',-inward),inn(1,back,'turn',-inward)],duration:1800};
  }
  return {outgoing:[out(0,start,hot?'hurt':'guard'),out(.24,start,hot?'kneel':'guard'),out(.60,contact,reach),out(.71,contact,reach),out(1,withdraw,'guard')],
   incoming:[inn(0,offered,'offer'),inn(.60,k.apron,'offer'),inn(.71,k.apron,'offer'),inn(1,k.apron,'guard')],duration:hot?1050:900};
@@ -151,6 +151,39 @@ function tagExchangePaths(side,double,hot,rally){
   in:[k.inside[0]+inward*(rally?75:hot?46:28),k.inside[1]-inward*(rally?32:hot?24:18)]};
 }
 window.OfficeTagContact={reach:tagReach,tracks:tagSlapTracks,weight:tagSlapWeight,sample:sampleTagTrack,paths:tagExchangePaths,project:ringProject,corners:TAG_CORNER};
+// Contested escape staging: the opponent takes the corner-side lane,
+// stops the legal wrestler with an open forearm, then herds them back.
+// No invented landed strike or engine damage.
+const tagKey=(t,p,pose,face)=>({t,x:p[0],y:p[1],z:0,pose,face});
+function tagContestTracks(rig,side,kind,vStart,bStart,reach,vSize,bSize){
+ const i=side==='w'?1:-1,inside=p=>[Math.max(305,Math.min(665,p[0])),Math.max(175,Math.min(389,p[1]))];
+ const at=inside([reach[0]+i*70,reach[1]-i*28]);
+ const v=(t,p,pose,face=-i)=>tagKey(t,p,pose,face),b=(t,p,pose,face=i)=>tagKey(t,p,pose,face);
+ if(kind==='escape'){
+  const retreat=inside([at[0]+i*38,at[1]-i*34]),opening=inside([at[0],at[1]-i*22]);
+  const follow=inside([retreat[0]+i*80,retreat[1]+i*18]);
+  return {victim:[v(0,vStart,'guard',i),v(.42,retreat,'guard',i),v(.72,retreat,'guard'),v(1,opening,'guard')],
+   blocker:[b(0,bStart,'guard',-i),b(.62,follow,'guard',-i),b(1,follow,'guard',-i)],duration:1250};
+ }
+ if(kind==='return'){
+  const k=TAG_CORNER[side==='w'?'f':'w'],end=inside([k.inside[0]-i*80,k.inside[1]+i*34]);
+  const press=inside([end[0]-i*62,end[1]+i*10]);
+  return {victim:[v(0,vStart,'hurt',i),v(.44,inside([vStart[0]+i*60,vStart[1]-i*25]),'hurt',i),v(1,end,'guard',-i)],
+   blocker:[b(0,bStart,'tagBarrier'),b(.44,inside([vStart[0]-i*10,vStart[1]-i*20]),'guard'),b(1,press,'guard')],duration:1250};
+ }
+ // Measure the actual shoulder target and arm root. Place the blocker
+ // at the victim's corner-side shoulder with a comfortably bent elbow.
+ const victim=rig.presentationFrame(0,0,'tagChecked',-i,0,0,null,vSize);
+ const blocker=rig.presentationFrame(0,0,'tagBarrier',i,0,0,null,bSize);
+ const arm=blocker.arms[1],len=Math.hypot(arm[1].x-arm[0].x,arm[1].y-arm[0].y)+Math.hypot(arm[2].x-arm[1].x,arm[2].y-arm[1].y);
+ const [x,y]=ringProject(...at);
+ const block=ringUnproject(x+victim.shoulder.x-arm[0].x-i*len*.73,y+victim.shoulder.y-arm[0].y);
+ const back=inside([at[0]+i*44,at[1]-i*13]);
+ return {victim:[v(0,vStart,'guard'),v(.34,at,'tagChecked'),v(.55,at,'tagChecked'),v(.68,at,'tagChecked'),v(1,back,'hurt',i)],
+  blocker:[b(0,bStart,'guard'),b(.34,block,'tagBarrier'),b(.55,block,'tagBarrier'),b(.68,block,'tagBarrier'),b(1,block,'guard')],duration:1250};
+}
+function tagBarrierWeight(p){return Math.max(0,Math.min(1,(p-.34)/.16,(.78-p)/.10));}
+window.OfficeTagContest={tracks:tagContestTracks,weight:tagBarrierWeight};
 window.OfficeRingLabLive=function bootLive(rig,fail){
 const $=id=>document.getElementById(id),{wrestlerLook,managerLook,presentationStature,ringAge,applyPortraitCloth,cameraEnvelope,pinCameraStrength,namedFinishCue,broadcastBounds,broadcastFocus,broadcastPrediction,broadcastCamera,crowdFlashPoint,drawCrowdFlash,softenEnvironment,venueProfile,venueSeats,spectatorRandom,seating,crowdMood,crowdPose,crowdMix,crowdCue,venueArchitecture,shadeVenue,paintSpectator,environmentShape,environmentPaint}=window.OfficeRingLabShared;
 const motionQuery=window.matchMedia?.('(prefers-reduced-motion: reduce)'),reducedMotion=()=>!!motionQuery?.matches;
@@ -172,7 +205,7 @@ const col={w:'#f1ce76',f:'#d1e9f4',ref:'#e3e5e9'};
 const ring={l:280,r:690,t:151,b:413};
 const curtain={x:484,y:21};
 let officialPin=null,refSignal=null,refTrack=null,visualCondition={w:null,f:null},crowdPulse=null,crowdLevel=0,cornerActors={},cornerAction=null;
-let tagSlap=null;
+let tagSlap=null,tagBarrier=null;
 let rigAnim=null,rigStart=0,rigPrevious=null,rigLead='w',rigDuration=1,rigHeld=null,rigPausedAt=null;let M=null,c=null,after=null,afterSeen=0,seq=0,buffer=[],timer=0,paused=false,active=false,waiting=false,mode='idle',entered=0,seenEvent=null,totalEvents=0,gen=0,banks=[],speech=null,impact=null,refPose='stand',lastMove='',lastEvent=null,afterChoice=null;
 let world={w:makeActor('w'),f:makeActor('f'),ref:makeActor('ref')};
 let afterCues=new Map(),afterShown=0,afterVisual='';
@@ -336,7 +369,7 @@ if(beta){
 if(typeof window.addEventListener==='function')window.addEventListener('pagehide',()=>sfx.run(false));
 function makeActor(side){return {side,x:curtain.x,y:curtain.y,tx:curtain.x,ty:curtain.y,angle:0,pose:'stand',visible:side==='ref',walk:false,fromX:curtain.x,fromY:curtain.y,start:0,duration:1,face:1,travel:0,path:null,lastPose:null,handoff:null};}
 let arenaLighting='normal',ringVisual={},bellSignal=null,stipVisual={score:null,scene:null,debris:[]},litEntrant=null;
-function resetWorld(){tagSlap=null;litEntrant=null;arenaLighting='normal';ringVisual={};stipVisual={score:null,scene:null,debris:[]};bellSignal=null;broadcastView=null;broadcastAt=null;broadcastFuture.anim=null;broadcastFuture.future=null;cameraPulses=[];nearFlash=null;lastNearFlash=-Infinity;seenNearFlash=new WeakSet();nearFlashIndex=0;world={w:makeActor('w'),f:makeActor('f'),ref:makeActor('ref')};Object.assign(world.ref,{x:475,y:214,tx:475,ty:214,fromX:475,fromY:214});speech=null;impact=null;refPose='stand';officialPin=null;refSignal=null;refTrack=null;visualCondition={w:null,f:null};crowdPulse=null;crowdLevel=0;cornerActors={};cornerAction=null;}
+function resetWorld(){tagSlap=null;tagBarrier=null;litEntrant=null;arenaLighting='normal';ringVisual={};stipVisual={score:null,scene:null,debris:[]};bellSignal=null;broadcastView=null;broadcastAt=null;broadcastFuture.anim=null;broadcastFuture.future=null;cameraPulses=[];nearFlash=null;lastNearFlash=-Infinity;seenNearFlash=new WeakSet();nearFlashIndex=0;world={w:makeActor('w'),f:makeActor('f'),ref:makeActor('ref')};Object.assign(world.ref,{x:475,y:214,tx:475,ty:214,fromX:475,fromY:214});speech=null;impact=null;refPose='stand';officialPin=null;refSignal=null;refTrack=null;visualCondition={w:null,f:null};crowdPulse=null;crowdLevel=0;cornerActors={};cornerAction=null;}
 resetWorld();
 function move(side,x,y,pose='stand',duration=450,waypoints=[]){
  const a=world[side],now=paused?(rigPausedAt??performance.now()):performance.now();
@@ -1694,34 +1727,27 @@ function tagHands(side,hot,refused){
 }
 // A legal opponent physically blocks the escape lane. The apron partner
 // reaches out but never touches the trapped wrestler or switches actor slots.
-function tagEscapeOpening(side){
- releaseRig(tagClock());
- const foe=side==='w'?'f':'w',k=TAG_CORNER[side],inward=side==='w'?1:-1,reach=tagReachPosition(side,'offer');
- const safe=[reach[0]+inward*90,reach[1]-inward*38];
- move(side,...safe,'guard',950);
- if(world[foe])move(foe,world[foe].tx,world[foe].ty,'guard',500);
- if(world[side+'Apron'])move(side+'Apron',...k.apron,'offer',650);
- phase('An opening to escape');return 1050;
+function tagContest(side,kind){
+ const now=tagClock();releaseRig(now);tagBarrier=null;rigPrevious=null;
+ const victim=world[side],blocker=world[otherSide(side)],partner=world[side+'Apron'];
+ updateActor(victim,now);updateActor(blocker,now);
+ const q=tagContestTracks(rig,side,kind,[victim.x,victim.y],[blocker.x,blocker.y],tagReachPosition(side,'offer'),presentationStature(victim),presentationStature(blocker));
+ playTagTrack(victim,q.victim,q.duration);playTagTrack(blocker,q.blocker,q.duration);
+ if(kind==='cutoff')tagBarrier={victim,blocker};
+ if(partner)move(partner.side,...TAG_CORNER[side].apron,kind==='return'?'stand':'offer',650);
+ phase(kind==='escape'?'An opening to escape':kind==='cutoff'?'Tag cut off':'Keeping them isolated');return q.duration;
 }
-function tagCutoff(side){
- releaseRig(tagClock());
- const foe=side==='w'?'f':'w',k=TAG_CORNER[side],inward=side==='w'?1:-1,reach=tagReachPosition(side,'offer'),block=[reach[0]+inward*24,reach[1]-inward*11];
- move(foe,...block,'guard',650);
- move(side,block[0]+inward*30,block[1]-inward*13,'hurt',700);
- if(world[side+'Apron'])move(side+'Apron',...k.apron,'offer',650);
- phase('Tag cut off');return 950;
-}
-function tagCutoffReturn(side){
- const foe=side==='w'?'f':'w',k=TAG_CORNER[foe],inward=foe==='w'?1:-1;
- const end=[k.inside[0]+inward*70,k.inside[1]-inward*32];
- move(side,...end,'hurt',950);
- move(foe,end[0]+inward*30,end[1],'guard',900);
- if(world[side+'Apron'])move(side+'Apron',...TAG_CORNER[side].apron,'stand',650);
- phase('Keeping them isolated');return 1100;
-}
+function tagEscapeOpening(side){return tagContest(side,'escape');}
+function tagCutoff(side){return tagContest(side,'cutoff');}
+function tagCutoffReturn(side){return tagContest(side,'return');}
 function tagRecover(side){
- tagSlap=null;const k=TAG_CORNER[side];
- move(side,...k.inside,'guard',800);move(side+'Apron',...k.apron,'stand',850);return 900;
+ const now=tagClock(),out=world[side],inn=world[side+'Apron'];tagSlap=null;
+ updateActor(out,now);updateActor(inn,now);
+ out.lastPose=presentationPose(out,now).r;inn.lastPose=presentationPose(inn,now).r;
+ const k=TAG_CORNER[side],i=side==='w'?1:-1;
+ const retreat=[k.inside[0]+i*44,k.inside[1]-i*18];
+ move(side,...retreat,'hurt',1050);move(side+'Apron',...k.apron,'turn',850);
+ phase('Left in the ring');return 1150;
 }
 // Contact: the two change places. The actors themselves swap slots, so the legal pair are
 // still world.w and world.f for every effect, clip and camera that follows.
@@ -3459,6 +3485,7 @@ function draw(now){
   const {out,inn,refused}=tagSlap,p=(clock-out.start)/out.duration,w=tagSlapWeight(p,refused);
   if(w>0)rig.presentationHandContact(poses.get(out),poses.get(inn),w);
  }
+ if(tagBarrier&&tagBarrier.victim.tandemTrack&&tagBarrier.blocker.tandemTrack){const {victim,blocker}=tagBarrier,p=(clock-blocker.start)/blocker.duration,w=tagBarrierWeight(p),a=poses.get(blocker),b=poses.get(victim);if(w>0&&a&&b)rig.presentationArmTarget(a,b.shoulder,w);}
  const handheldTransfers=prepareHandheldTransfers(poses,clock);
  if(championship&&['take','give'].includes(championship.stage)){
   const side=championship.stage==='take'?championship.holder:championship.recipient,ref=world.ref,p=Math.max(0,Math.min(1,(clock-ref.start)/Math.max(1,ref.duration)));
