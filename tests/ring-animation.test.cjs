@@ -676,3 +676,22 @@ for(const kind of ['leveragePin','leverageHold','footBreak'])for(const face of [
  }
  console.log('TP14E HANDOVER AUDIT '+JSON.stringify({samples,graphLeadChecks:2,coordinatedReviewSides:2}));
 }
+
+ // P4EC: the visual exchange is sourced from the legal contact receipt.
+ // A linked plan is not a rendered payoff, and a stale or refused tag
+ // never swaps the displayed wrestlers.
+ {
+  const V=context.window.OfficeTagSequenceVisual;
+  for(const side of ['w','f']){
+   const other=side==='w'?'f':'w',contact={side,from:'out',to:'in',seq:7,refereeSaw:true,before:{[side]:'out',[other]:'rival'},after:{[side]:'in',[other]:'rival'},coordinatedHandover:true,sequenceHandover:{slot:0,setupReceipt:6,payoff:'ch_deep_arm_drag',opponent:'rival'}};
+   const frames=V.contactFrames(contact,false,false);
+   assert.equal(frames.length,2);assert.equal(frames[0].kind,'tagContact');assert.equal(frames[1].kind,'tagHandover');
+   assert.ok(frames.every(f=>f.linked&&f.cast.from==='out'&&f.cast.to==='in'&&f.cast.opponent==='rival'));
+   assert.equal(V.contactFrames({...contact,refereeSaw:false},false,false).length,0);
+   assert.equal(V.contactFrames({...contact,after:contact.before},false,false).length,0);
+   assert.equal(V.contactFrames({...contact,coordinatedHandover:false},false,false).length,1);
+   assert.equal(V.contactFrames(contact,true,false).length,1,'tandem does not replay a solo pressure beat');
+   assert.equal(V.contactFrames({...contact,sequenceHandover:{...contact.sequenceHandover,setupReceipt:7}},false,false)[0].linked,false);
+  }
+  console.log('P4EC receipt-bound tag visual cast checks passed');
+ }
