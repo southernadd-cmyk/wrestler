@@ -574,7 +574,7 @@
   return {error:'No response is available at this stage.'};
  };
  root.OfficeNegotiationsV2={active:true,read,storyLeverage,
-  tradeOptions:(o,w,t)=>tradeCandidates(o,w,t).map(({id,label,hint,give,get,terms})=>({id,label,hint:hint+(o.format==='tag'?' Both partners work '+tagMinutes(o,terms.slot)+' minutes; fee covers the team.':''),give,get})),
+  tradeOptions:(o,w,t)=>tradeCandidates(o,w,t).map(({id,label,hint,give,get,terms})=>({id,label,hint:hint+(o.format==='tag'?' Both partners work '+tagMinutes(o,terms.slot,terms.stip)+' minutes; fee covers the team.':''),give,get})),
   profileFor:pid=>{
   const p=G.P(pid);return p?profile(p):null;
  }};
