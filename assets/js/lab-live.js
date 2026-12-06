@@ -1611,8 +1611,7 @@ function enqueueTag(){
  if(f.kind==='decision'&&!f.lines.length&&M.decision)buffer.push({kind:'decision'});
 }
 function tagView(){
- const team=side=>({name:T.sides[side].name,members:T.sides[side].members.map(id=>{const q=T.people[id];return {id,name:q.worker.name,short:q.worker.short,legal:T.legal[side]===id,stamina:Math.round(q.stamina),injured:!!q.injury};})});
- return {w:team('w'),f:team('f'),auto:!!T.auto.w,requested:!!T.requests.w||T.approach?.side==='w',isolation:TagE.isolationView(T),canTag:mode==='live'&&!T.done&&!M.decision&&!T.requests.w&&T.approach?.side!=='w'};
+ return {...TagE.liveCondition(T),auto:!!T.auto.w,requested:!!T.requests.w||T.approach?.side==='w',canTag:mode==='live'&&!T.done&&!M.decision&&!T.requests.w&&T.approach?.side!=='w'};
 }
 function tagReport(fin){
  return {...TagE.report(T),receipt:betaCareerPlay?TagE.receipt(T):null};
