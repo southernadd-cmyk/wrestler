@@ -1157,7 +1157,7 @@
  }
  function finishRendezvous(T){
   const M=T.M,route=M.o.tagPlan?.finishRoute;
-  if(!T.finisher||!T.finishOpponent||!['reversal_finisher','finisher_reversed','limb_finish','submission_defeat','injury_gives'].includes(route)||M.stage!=='live')return null;
+  if(!T.finisher||!T.finishOpponent||!['finisher_reversed','submission_defeat','injury_gives'].includes(route)||M.stage!=='live')return null;
   const start=M.len-Math.min(240,M.len*.32);
   if(M.t<start||M.t>=M.len-35)return null;
   return {w:T.finisher,f:T.finishOpponent};
