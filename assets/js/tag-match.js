@@ -131,8 +131,9 @@
  function objectiveAdvice(T){
   const M=T.M;
   // Older spot-only plans have no explicit layout. Keep their original behaviour.
-  // During a named spot window, neither team chases additional layout advice.
-  if(!Object.hasOwn(LAYOUTS,M.o.tagPlan?.layout)||T.done||M.stage!=='live'||M.decision||M.t>=M.len-75||currentCall(T))return null;
+  // Named calls no longer silence the entire story. Conflicting rotations
+  // are arbitrated at the point of the request, not by removing all advice.
+  if(!Object.hasOwn(LAYOUTS,M.o.tagPlan?.layout)||T.done||M.stage!=='live'||M.decision||M.t>=M.len-75||(!TP13A_TUNING&&currentCall(T)))return null;
   const id=cleanLayout(T.layout),phase=layoutPhase(T),goal=layoutObjectives(T)[phase];
   if(goal?.status!=='due')return null;
   const advice={id,phase,tags:[],attack:[],escape:null,hold:null,tandem:null};
@@ -166,8 +167,9 @@
  // against TP8. It is not a player option or a new source of randomness.
  const TP10_TUNING=true;
  const TP11_TUNING=true;
+ const TP13A_TUNING=true;
  // Only signed layouts, no changes to the manual request or contact gates.
- function showcase(T,id){return TP11_TUNING&&T.M.o.tagPlan?.layout===id&&T.layout===id&&!currentCall(T)&&T.M.stage==='live'&&!T.M.decision&&T.M.t<T.M.len-75;}
+ function showcase(T,id){return TP11_TUNING&&T.M.o.tagPlan?.layout===id&&T.layout===id&&(TP13A_TUNING||!currentCall(T))&&T.M.stage==='live'&&!T.M.decision&&T.M.t<T.M.len-75;}
  function objectiveTuning(T,advice){
   if(!TP10_TUNING||!['isolate','tandem'].includes(T.layout))return null;
   if(advice===undefined)advice=objectiveAdvice(T);
@@ -182,7 +184,7 @@
   if(!advice?.tags.includes(side)||!T.auto[side]||T.requests[side]||T.approach||T.done||M.stage!=='live'||M.decision||M.t>=M.len-75||
      T.comeback?.side===side&&!comebackStatus(T)||q.injury||q.stamina<35||q.stamina<p.stamina-(show?25:rotation?15:8)||M.t-p.enteredAt<Math.max(show?16:30,base.min-(show?55:rotation?40:25)))return false;
   const planned=side==='w'?currentCall(T):null;
-  if(planned?.actor===p.worker.id)return false;
+  if(planned?.actor===p.worker.id&&(!TP13A_TUNING||protectCalledPerformer(T,planned)))return false;
   if(advice.id==='tandem'&&advice.phase>0){
    return M.story.control===side&&canApproach(T,side)&&!p.injury&&tandemOptions([p.worker,q.worker]).some(o=>tandemLegal(T,side,o,p,q,legal(T,other(side))));
   }
@@ -232,6 +234,15 @@
  function currentCall(T){
   const t=T.M.t/T.M.len;
   return T.calledSpots?.find(x=>!x.delivered&&t>=CALL_WINDOWS[x.slot].from&&t<CALL_WINDOWS[x.slot].to)||null;
+ }
+ // A brief chance for the named wrestler, not a lock for an entire phase.
+ // Safety, manual requests, earned isolation escapes and finishing take priority.
+ function protectCalledPerformer(T,call){
+  if(!call?.actor||call.actor!==T.legal.w||T.M.t>=T.M.len-75)return false;
+  const p=legal(T,'w'),q=partner(T,'w'),window=CALL_WINDOWS[call.slot];
+  const start=Math.max(window.from*T.M.len,(call.after||0)*T.M.len,p.enteredAt||0);
+  return T.M.t>=start&&T.M.t<start+55&&!p.injury&&p.stamina>45&&!isolationView(T).w.active&&
+   !(T.comeback?.side==='w'&&!comebackStatus(T)&&q.stamina>p.stamina+10);
  }
  function deliverCall(T,call,event){
   if(!call||call.delivered)return;
@@ -644,6 +655,7 @@
    if(side==='w'&&showcase(T,'comeback')&&advice?.phase===2&&isolationView(T).w.active&&
       !q.injury&&q.stamina>=35&&q.stamina>=p.stamina+5){requestTag(T,side);continue;}
    if(wantsObjectiveTag(T,side,advice)){requestTag(T,side);continue;}
+   if(TP13A_TUNING&&side==='w'&&protectCalledPerformer(T,planned))continue;
    // Healthy partners can briefly wait for a real controlled exchange.
    if(side==='w'&&showcase(T,'tandem')&&advice?.tandem==='w'&&!p.injury&&!q.injury&&p.stamina>35&&q.stamina>=35&&q.stamina>=p.stamina-25&&
       !isolationView(T).w.active&&M.t-p.enteredAt<r.max+45&&
@@ -849,7 +861,7 @@
   const intent=layoutIntent(T),advice=objectiveAdvice(T),tune=objectiveTuning(T,advice);
   // Corner control already prefers focused/rest/corner moves. Generic
   // attack weighting competes with that preference and regressed in TP9.
-  if(intent||advice)M.tagLayoutIntent={...(intent||{}),...(advice?{objectiveAttack:tune?.pressure?[]:advice.attack,objectiveEscape:advice.escape,...(showcase(T,'tandem')&&advice.tandem==='w'?{prepareTandem:true}:{}),...(showcase(T,'comeback')?{...(advice.escape==='w'?{prepareEscape:true}:{}),...(advice.phase===0&&T.legal.w===T.sides.w.members[0]?{comebackInitiative:'w'}:advice.phase===1?{comebackInitiative:'f'}:{})}: {})}: {})};
+  if(intent||advice)M.tagLayoutIntent={...(intent||{}),...(advice?{objectiveAttack:tune?.pressure?[]:advice.attack,objectiveEscape:advice.escape,...(showcase(T,'tandem')&&advice.tandem==='w'&&(!TP13A_TUNING||!planned?.actor)?{prepareTandem:true}:{}),...(showcase(T,'comeback')?{...(advice.escape==='w'?{prepareEscape:true}:{}),...(advice.phase===0&&T.legal.w===T.sides.w.members[0]?{comebackInitiative:'w'}:advice.phase===1?{comebackInitiative:'f'}:{})}: {})}: {})};
   const first=E.next(M);delete M.tagCalledSpot;delete M.tagComeback;delete M.tagLayoutIntent;
   const lines=[...beforeLines,...(first?[first]:[]),...M.queue.splice(0)];
   const dt=Math.max(0,M.t-at);rest(T,dt);remember(T,'w');remember(T,'f');

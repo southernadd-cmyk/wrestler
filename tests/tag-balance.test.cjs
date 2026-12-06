@@ -70,3 +70,10 @@ const answer=G=>{for(const m of G.S.inbox.filter(m=>m.kind==='decision'&&!m.answ
  assert.equal(a.matches,216);
  console.log('TP9 PAIRED LAYOUT AUDIT '+JSON.stringify({matches:a.matches,baseline:a.baseline,tp10:a.tp10,adaptive:a.adaptive,comparison:a.comparison,tuning:a.tuning}));
 }
+
+// TP13A: paired named-spot matches, using the real engine and identical calls.
+{
+ const a=require('../tools/tag-layout-audit.cjs').runNamed();
+ assert.equal(a.matches,72);
+ console.log('TP13A NAMED SPOT AUDIT '+JSON.stringify(a));
+}

@@ -310,7 +310,11 @@ function run(r,T,resume=false){
  q.injury=1;assert.equal(E.wantsObjectiveTag(T,'w'),false);q.injury=0;
  q.stamina=20;assert.equal(E.wantsObjectiveTag(T,'w'),false);q.stamina=95;
  T.calledSpots=[{slot:0,actor:p.worker.id,move:'st_forearm',delivered:null}];
- assert.equal(E.wantsObjectiveTag(T,'w'),false,'do not replace the currently called performer');assert.equal(E.objectiveAdvice(T),null,'named spot has priority over both teams’ extra layout advice');delete T.calledSpots;
+ assert.equal(E.wantsObjectiveTag(T,'w'),false,'do not replace the currently called performer during their brief opportunity');
+ assert.deepEqual(Array.from(E.objectiveAdvice(T).tags),['w','f'],'named move does not silence the layout');
+ assert.ok(E.wantsObjectiveTag(T,'f'),'opponents can still pursue their own objective');
+ T.M.t=100;assert.ok(E.wantsObjectiveTag(T,'w'),'an undelivered spot does not lock the performer for the entire phase');
+ T.M.t=50;delete T.calledSpots;
  T.auto.f=false;
  const old=T.legal.w;
  const frame=E.next(T);
