@@ -538,7 +538,7 @@
    const role=[w.id===v.cast.talker?'Microphone':null,w.id===result?.scorer?'Scored the fall':null,w.id===result?.loser?'Took the fall':null,v.facts?.condition?.[w.id]?.injured?'Injured':null].filter(Boolean).join(' · ');
    return '<div class="tag-promo-person" data-after-worker="'+esc(w.id)+'">'+P.face('wrestler',w.id,w.name)+'<div><strong>'+esc(w.short||w.name)+'</strong>'+(role?'<small>'+esc(role)+'</small>':'')+'</div></div>';
   }).join('')+'</div></section>';
-  const steps={choose:'Choose the angle',postAngle:'Who speaks?',mic:'On the microphone',reply:'Respond to your partner',refusal:'The refused tag',done:'Complete'};
+  const steps={choose:'Choose the angle',follow:'Respond to the disagreement',postAngle:'Who speaks?',mic:'On the microphone',reply:'Respond to your partner',refusal:'The refused tag',done:'Complete'};
   const outcome=result?.winner?(result.winner===c.a?c.aName:c.bName)+' won by '+String(result.finish||'').replace(/_/g,' '):'No decision';
   const matchup='<div class="match-night-matchup tag-promo-matchup">'+team('w',c.aName)+'<div class="mid"><b class="fin">'+esc(steps[v.stage]||v.title)+'</b><span>'+esc(outcome)+'</span></div>'+team('f',c.bName)+'</div>';
   // Speaker receipts are authoritative. An action with several actors remains a
