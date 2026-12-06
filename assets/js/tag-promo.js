@@ -282,6 +282,50 @@
    {id:'follow-close',label:'Move on to tonight',line:'We have said enough about that for now. There is a match in front of us.'}];
  }
  function releaseOpening(st,q){if(q.opening){st.log.push(...q.opening);delete q.opening;}}
+ // An explicit handoff is a short extra exchange, not a replacement of the
+ // signed spokesperson or a new duel round. Keep all choices in the save.
+ function partnerOffer(st){
+  if(st.stage!=='live'||st.type||!['faceoff','callout','address','interview','mouthpiece'].includes(st.team?.format)||!st.round||st.team.partnerDecision||!st.team.wp||st.speaker?.id===st.team.wp.id)return null;
+  const index=st.log.findLastIndex(e=>e.side==='w');if(index<0)return null;
+  const prior=st.team.interjections.find(x=>x.side==='wp'&&x.replyTo===index);
+  if(prior)return {index,prior,label:prior.backed?'Acknowledge '+st.team.wp.short+'’s support':'Address '+st.team.wp.short+'’s objection',hint:prior.backed?'Share the credit before returning to the exchange.':'Resolve or contain the disagreement in public.'};
+  return {index,topic:topicFor(st.log[index],'w')||'shared_effort',label:'Hand the microphone to '+st.team.wp.short,hint:'Give your partner a brief reply. Their microphone ability, ego and relationship shape the response.'};
+ }
+ function partnerResponseOptions(st){
+  const d=st.team.partnerDecision;if(!d?.pending)return [];
+  return [
+   {id:'partner-ack',label:d.backed?'Share the credit':'Acknowledge the objection',hint:d.backed?'Reinforce the partnership.':'Take the tension out of the exchange.',tags:['Safe','Credibility']},
+   {id:'partner-clarify',label:'Clarify the team’s position',hint:'Keep your own point but make room for the partner’s view.',tags:['Steady']},
+   {id:'partner-close',label:'Take the microphone back',hint:'Return to the opponent without resolving the issue.',tags:[d.backed?'Safe':'Risky']}
+  ];
+ }
+ function partnerSwing(st,swing){
+  const before=st.meter;st.meter=clamp(before+swing,-60,60);st.team.swing+=st.meter-before;return st.meter-before;
+ }
+ function handoff(st,offer){
+  const who=st.team.wp,rel=st.team.relations?.wp||{},mode=rel.mode||'new',speaker=st.team.speaker;
+  let receipt=offer.prior;
+  if(!receipt){
+   const friction=mode==='strained'||(rel.trust??60)<30||bond(who.id,speaker.id)<=-20||(st.team.chosen&&who.ego>=75&&who.mic>speaker.mic);
+   const weak=!friction&&who.mic<40,topic=offer.topic;
+   const [,back,over]=TOPICS[topic],base=friction?over:partnershipReply(mode,topic,false)||back;
+   const text=voiceDelivery(who,topic,friction,base,st.seed+'|handoff');
+   const swing=partnerSwing(st,friction?-3:weak?-1:2+Math.round(who.mic/40)+(mode==='established'?1:0));
+   Mic().say(st,'stage',speaker.short+' passes the microphone to '+who.short+'.','stage',0);
+   Mic().say(st,'wp',text,friction||weak?'uneven':'strong',swing);
+   receipt={side:'wp',id:who.id,round:st.round,backed:!friction&&!weak,swing,topic,replyTo:offer.index,voice:who.voice,partnership:mode,explicit:true};
+   st.team.interjections.push(receipt);
+  }
+  st.team.partnerDecision={pending:true,partner:who.id,round:st.round,replyTo:receipt.replyTo,topic:receipt.topic,backed:receipt.backed,kind:offer.prior?'response':'handoff',initialSwing:receipt.swing};
+  return st;
+ }
+ function respondToPartner(st,id){
+  const d=st.team.partnerDecision,o=partnerResponseOptions(st).find(x=>x.id===id);if(!o)return false;
+  const line=id==='partner-ack'?(d.backed?'That is the work we share. Credit belongs to both of us.':'I hear that. We have to work on it together.'):id==='partner-clarify'?'There are details we see differently. Let us keep the focus on the match.':'We have said enough about that. Back to the match.';
+  const swing=partnerSwing(st,id==='partner-ack'?2:id==='partner-clarify'?1:d.backed?0:-2);
+  Mic().say(st,'w',line,swing<0?'uneven':'speech',swing);
+  d.pending=false;d.answer=id;d.responseSwing=swing;d.resolution=id==='partner-close'?(d.backed?'closed':'unresolved'):id==='partner-ack'?'acknowledged':'clarified';return st;
+ }
  function choose(st,id){
   const q=st.team?.question;
   if(q&&!q.answered){
@@ -294,6 +338,9 @@
   if(q?.follow?.pending){const a=followOptions(st).find(o=>o.id===id);if(!a)return false;Mic().say(st,'w',a.line,'speech',0);q.follow.pending=false;q.follow.answer=id;releaseOpening(st,q);return st;}
   if(st.team?.format==='signing')return root.OfficeSigning.choose(st,id);
   if(st.type)return root.OfficeSegments.choose(st,id);
+  if(st.team.partnerDecision?.pending)return respondToPartner(st,id);
+  if(id==='partner-handoff'){const offer=partnerOffer(st);return offer?handoff(st,offer):false;}
+  if(!Mic().choices(st).some(o=>o.id===id))return false;
   const round=Mic().ROUNDS[st.round]?.id,from=st.log.length;
   Mic().choose(st,id);
   // Partners speak between rounds; the final word belongs to the spokesperson.
@@ -320,7 +367,7 @@
   const baseHook=q?.answered?(hooks[q.topic]||hooks.firstTag)[q.answered==='answer-direct'?0:1]:r.hook;
   const hook=q?.follow?.stance==='disagree'?baseHook+' The partners did not see it the same way.':q?.follow?.stance==='guarded'?baseHook+' The second partner was cautious about it.':baseHook;
   return {...r,hook,reconciliation:reconciliation(st,r),team:{publicContext:st.team.publicContext||null,speaker:st.team.speaker.id,partner:st.team.wp?.id||null,theirSpeaker:st.team.theirSpeaker.id,
-   theirPartner:st.team.fp?.id||null,...(q?.answered?{interview:{topic:q.topic,answer:q.answered,match:q.match||null,...(q.follow?{follow:{...q.follow}}:{})}}:{}),interjections:st.team.interjections.map(x=>({...x})),swing:st.team.swing}};
+   theirPartner:st.team.fp?.id||null,...(q?.answered?{interview:{topic:q.topic,answer:q.answered,match:q.match||null,...(q.follow?{follow:{...q.follow}}:{})}}:{}),interjections:st.team.interjections.map(x=>({...x})),partnerDecision:st.team.partnerDecision?{...st.team.partnerDecision}:null,swing:st.team.swing}};
  }
  function advice(c){
   const sp=speakers(c),w=person(sp.ours),mate=person(sp.partner),f=person(sp.theirs);
@@ -353,7 +400,7 @@
   if(st.team?.question&&!st.team.question.answered)return {stage:st.stage,name:'A question for '+st.team.speaker.short,help:'Choose how to answer for the team.',meterWord:Mic().meterWord(st.meter),options:interviewAnswers(st),log:st.log};
   if(st.team?.question?.follow?.pending)return {stage:st.stage,name:'Respond to '+st.team.wp.short,help:'Your partner has answered. Choose how to respond.',meterWord:Mic().meterWord(st.meter),options:followOptions(st),log:st.log};
   const signing=st.team?.format==='signing';
-  if(!st.type&&!signing){const v=Mic().view(st);return {...v,publicContext:st.team.publicContext||null,reconciliation:reconciliation(st,v.result)};}
+  if(!st.type&&!signing){const v=Mic().view(st),d=st.team.partnerDecision,offer=partnerOffer(st);return {...v,publicContext:st.team.publicContext||null,reconciliation:reconciliation(st,v.result),partnerDecision:d||null,...(d?.pending?{name:'Respond to '+st.team.wp.short,help:'Decide how the team responds before returning to the argument.',round:null,options:partnerResponseOptions(st)}:offer?{options:[...v.options,{id:'partner-handoff',label:offer.label,hint:offer.hint,tags:[offer.prior?'Steady':'Risky','Partner response']}]}:{})};}
   const v=signing?root.OfficeSigning.view(st):root.OfficeSegments.view(st);
   return {...v,publicContext:st.team.publicContext||null,reconciliation:reconciliation(st,v.result),name:v.heading||v.name,meterLabel:signing?'Tension':v.meter.label,meterWord:signing?v.tensionWord:v.meter.word,log:v.log.map(e=>({speaker:e.who,side:e.side,line:e.text}))};
  }

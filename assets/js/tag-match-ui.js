@@ -499,9 +499,11 @@
   const entries=v.log.map(e=>({who:e.speaker||e.who,side:e.side==='stage'||e.side==='crowd'?'c':e.side,text:e.line||e.text,kind:e.kind,swing:e.swing}));
   const publicFacts=v.publicContext||st.team.publicContext;
   const reconciliation=v.reconciliation;
+  const partnerDecision=v.partnerDecision;
   const context='<p class="dim mouth-note">'+esc(cast.w.name)+' represents '+esc(c.aName)+'.</p>'+
    (publicFacts?.record?'<p class="dim claim" id="tag-promo-public-record"><b>Team record:</b> '+esc(publicFacts.record)+'<span>'+esc(publicFacts.latest||'')+'</span></p>':'')+
    (v.claim&&v.stage!=='done'?'<p class="dim claim" id="tag-promo-argument"><b>Your argument:</b> '+esc(v.claim.thesis||'')+(v.claim.evidence?'<span>On record: '+esc(v.claim.evidence)+'</span>':'')+'</p>':'')+
+   (partnerDecision?'<p class="dim claim" id="tag-promo-partner-decision"><b>Partner response:</b> '+esc(cast.wp.short)+' '+esc(partnerDecision.backed?'backed the point':'did not back the point')+'<span>'+esc(partnerDecision.pending?'Response needed before the argument continues.':partnerDecision.resolution==='unresolved'?'The disagreement remains unresolved.':partnerDecision.resolution==='acknowledged'?'The team acknowledged the response.':'The team returned to its argument.')+'</span></p>':'')+
    (v.read?.length?'<div class="mic-read"><b>Dennis’s read</b>'+v.read.map(t=>'<p>'+esc(t)+'</p>').join('')+'</div>':'')+
    (v.record?.length?'<p class="dim claim"><b>On the record</b>'+v.record.map(t=>'<span>'+esc(t)+'</span>').join('')+'</p>':'')+
    (v.unresolved?'<p class="mic-open"><b>Unsettled</b> '+esc(v.unresolved)+'</p>':'')+
@@ -515,7 +517,7 @@
    '<div class="promo-conversation">'+P.deskTranscript(entries,'tagPromoTalk',cast.w,cast.f)+'<section class="promo-context paper" aria-label="Promo context" tabindex="0"><h3 class="desk-context-title">Promo context</h3>'+context+'</section></div><div class="decide2">'+choices+'</div>',
    '<span class="dim">'+(done?'It is said.':'Once it is out of your mouth, it stays said.')+'</span>'+(done?'<button class="btn go" id="tt-promo-done">To the ring</button>':'<button class="btn" id="tt-promo-skip">Skip the promo</button>'),true);
   for(const b of document.querySelectorAll('[data-tt-segcat],[data-tt-segsort]'))b.onclick=()=>{const cat=b.getAttribute('data-tt-segcat'),sort=b.getAttribute('data-tt-segsort');st.team.viewPrefs={...st.team.viewPrefs,...(cat?{cat}:{sort})};B.promoState(G.S,id,st);renderPromo(id);const attr=cat?'data-tt-segcat':'data-tt-segsort';document.querySelector('['+attr+'="'+(cat||sort)+'"]')?.focus({preventScroll:true});};
-  for(const b of document.querySelectorAll('[data-tt-say]'))b.onclick=()=>{TP.choose(st,b.dataset.ttSay);B.promoState(G.S,id,st);renderPromo(id);};
+  for(const b of document.querySelectorAll('[data-tt-say]'))b.onclick=()=>{if(TP.choose(st,b.dataset.ttSay)===false)return;B.promoState(G.S,id,st);renderPromo(id);};
   if($('tt-promo-done'))$('tt-promo-done').onclick=()=>{B.promoDone(G.S,id,TP.result(st));mount(id);};
   if($('tt-promo-skip'))$('tt-promo-skip').onclick=()=>{B.promoDone(G.S,id,null);mount(id);};
  }
