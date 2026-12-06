@@ -747,7 +747,7 @@ function renderTagEvidence(anchor,rows,id){
   $('tag-auto').checked=tagControl.auto;$('tag-auto').disabled=s.settled||!tagControl.canSetInterventions;
   $('tag-ask-interference').checked=tagControl.askInterference;$('tag-ask-interference').disabled=s.settled||!tagControl.canSetInterventions;
   $('tag-ask-rescue').checked=tagControl.askRescue;$('tag-ask-rescue').disabled=s.settled||!tagControl.canSetInterventions;
-  $('tag-ask-counter').checked=tagControl.askCounter;$('tag-ask-counter').disabled=s.settled||!tagControl.canSetInterventions;
+  $('tag-ask-counter').checked=tagControl.askCounter;$('tag-ask-counter').disabled=s.settled||!tagControl.canSetInterventions||['nodq','anywhere'].includes(T.M.o.stip);$('tag-ask-interference').parentElement.title=['nodq','anywhere'].includes(T.M.o.stip)?'Ask before legal apron interference':'Ask before a possible illegal apron shot';
   $('tag-request').textContent=tagControl.tagStatus;
   for(const b of document.querySelectorAll('[data-tag-call]')){
    const id=b.dataset.tagCall,pending=id==='big'&&!!T.M.bigSpotRequest||id==='sheet'&&!!T.M.tagLayoutReturn;
