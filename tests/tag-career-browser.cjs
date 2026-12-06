@@ -95,6 +95,30 @@ async function run(){
  page.on('console',m=>{if(m.text().startsWith('TAG MESSAGE'))console.log(m.text());});
  page.setDefaultTimeout(45000);
  try{
+  // Direct animation review is a separate isolated lab, not a career result.
+  const review=await browser.newPage({viewport:{width:1440,height:900},reducedMotion:'reduce'});
+  review.on('pageerror',e=>errors.push(e.message));
+  try{
+   await review.goto(new URL('ring-animation-lab.html?view=match&tag=1&tagReview=tag&sfx=0',URL).href,{waitUntil:'domcontentloaded'});
+   const lab=review.frameLocator('#frame');
+   await lab.locator('#tagReview').waitFor();
+   assert.equal(await lab.locator('#tagReview option').count(),18);
+   for(const [id,side,swap,beats] of [['tag','w',true,3],['refused','f',false,3],['tandem-0','f',true,6]]){
+    await lab.locator('#tagReview').selectOption(id);await lab.locator('#tagReviewSide').selectOption(side);
+    await lab.locator('#start').click();await lab.locator('#phase').filter({hasText:'Tag animation review'}).waitFor();
+    const actorFrame=review.frames().find(f=>f.url().includes('frame=1'));
+    const inspect=()=>actorFrame.evaluate(()=>window.OfficeRingLabInspect());
+    const before=await inspect();
+    assert.ok(before[side].workerId&&before[side+'Apron'].workerId&&before[side].workerId!==before[side+'Apron'].workerId);
+    for(let i=0;i<=beats;i++)await lab.locator('#step').click();
+    assert.equal(await lab.locator('#phase').innerText(),'Review complete');
+    const after=await inspect();
+    assert.equal(after[side].workerId,swap?before[side+'Apron'].workerId:before[side].workerId);
+    assert.equal(after[side+'Apron'].workerId,swap?before[side].workerId:before[side+'Apron'].workerId);
+    assert.equal(await lab.locator('#error').isVisible(),false);
+   }
+   console.log('PASS isolated tag animation review: direct tag, refusal and tandem, both sides, replay and legal actor identities');
+  }finally{await review.close();}
   await page.goto(URL,{waitUntil:'domcontentloaded'});
   await page.locator('[data-title="new"]').click();
   await page.locator('#modal [data-dlg="identity-save"]').click();

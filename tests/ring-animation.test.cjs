@@ -484,3 +484,23 @@ for(const kind of ['leveragePin','leverageHold','footBreak'])for(const face of [
   }
   assert.equal(signatures.size,8,'no shared generic tandem clip');
  }
+
+// TP14F: every staged fixture uses the real broadcast dispatch vocabulary,
+ // on either team, with exactly the authored tandem move and no career frames.
+{
+ const review=context.window.OfficeTagReview,tandem=context.window.OfficeTagTandem;
+ assert.equal(review.options.length,17);
+ const allowed=new Set(['tagApproach','tagHands','tagContact','tagRecover','tagCutoff','tagCutoffReturn','tagEscapeOpening','tagRunIn','tagHit','tagApronReturn','tagCheap','tagTandemSetup','tagTandem']);
+ for(const [id] of review.options)for(const side of ['w','f']){
+  const frames=review.frames(id,side);
+  assert.ok(frames.length&&frames.every(f=>allowed.has(f.kind)&&f.side===side));
+  assert.equal(frames.filter(f=>f.kind==='tagContact').length,['refused','cutoff','save','cheap-unseen','cheap-seen'].includes(id)?0:1);
+  if(id.startsWith('tandem-')){
+   const move=Object.keys(tandem.tracks)[Number(id.slice(7))];
+   assert.equal(frames.find(f=>f.kind==='tagTandem').move,move);
+   assert.equal(frames.at(-1).kind,'tagApronReturn');
+  }
+ }
+ assert.throws(()=>review.frames('unknown','w'));assert.throws(()=>review.frames('tag','x'));
+ console.log('PASS all 17 tag review scenarios route to production presentation beats on either side');
+}
