@@ -497,14 +497,18 @@
   const title=({faceoff:'Face-off',interview:'Team interview',grilling:'Interview grilling',callout:'In-ring call-out',address:'Address the crowd',mouthpiece:'Mouthpiece address',solo:'Solo promo',ambush:'Backstage ambush',signing:'Contract signing',vignette:'Pre-taped vignette'})[format];
   const duel=!st.type&&format!=='signing',meter=Number.isFinite(v.meter)?v.meter:Number.isFinite(st.meter)?st.meter:null;
   const entries=v.log.map(e=>({who:e.speaker||e.who,side:e.side==='stage'||e.side==='crowd'?'c':e.side,text:e.line||e.text,kind:e.kind,swing:e.swing}));
+  const publicFacts=v.publicContext||st.team.publicContext;
+  const reconciliation=v.reconciliation;
   const context='<p class="dim mouth-note">'+esc(cast.w.name)+' represents '+esc(c.aName)+'.</p>'+
+   (publicFacts?.record?'<p class="dim claim" id="tag-promo-public-record"><b>Team record:</b> '+esc(publicFacts.record)+'<span>'+esc(publicFacts.latest||'')+'</span></p>':'')+
+   (v.claim&&v.stage!=='done'?'<p class="dim claim" id="tag-promo-argument"><b>Your argument:</b> '+esc(v.claim.thesis||'')+(v.claim.evidence?'<span>On record: '+esc(v.claim.evidence)+'</span>':'')+'</p>':'')+
    (v.read?.length?'<div class="mic-read"><b>Dennis’s read</b>'+v.read.map(t=>'<p>'+esc(t)+'</p>').join('')+'</div>':'')+
    (v.record?.length?'<p class="dim claim"><b>On the record</b>'+v.record.map(t=>'<span>'+esc(t)+'</span>').join('')+'</p>':'')+
    (v.unresolved?'<p class="mic-open"><b>Unsettled</b> '+esc(v.unresolved)+'</p>':'')+
    (v.cue?'<p class="mic-cue">'+esc(v.cue)+'</p>':'')+
-   (v.conversation?.subject?'<p class="dim claim"><b>Subject:</b> '+esc(v.conversation.subject)+(v.conversation.latestPoint?'<span>Latest point: '+esc(v.conversation.latestPoint)+'</span>':'')+'</p>':'');
+   (v.conversation?.subject?'<p class="dim claim"><b>Subject:</b> '+esc(v.conversation.subject)+(v.conversation.player?' · '+esc(v.conversation.player):'')+(v.conversation.latestPoint?'<span>Latest point: '+esc(v.conversation.latestPoint)+'</span>':'')+'</p>':'');
   const scoreboard=duel&&meter!==null?P.crowdBroadcast({...v,meter,meterWord:v.meterWord||'',log:v.log},cast.w,cast.f):'';
-  const choices=done?'<h3 class="section-h">The final word</h3><p class="lede"><b>'+esc(v.result?.reaction||'')+'</b> '+esc(v.result?.hook||'')+'</p>':
+  const choices=done?'<h3 class="section-h">The final word</h3><p class="lede"><b>'+esc(v.result?.reaction||'')+'</b> '+esc(v.result?.hook||'')+'</p>'+(v.result?.tactic?.stake?'<p class="dim">'+esc(v.result.tactic.stake)+'</p>':'')+(reconciliation?'<p class="dim" id="tag-promo-reconciliation"><b>Dennis — '+esc(reconciliation.status)+':</b> '+esc(reconciliation.reason)+'</p>':''):
    '<h3 class="section-h">'+esc(v.name||title)+(Number.isFinite(v.round)&&Number.isFinite(v.total)?' <small>'+(v.round+1)+' of '+v.total+'</small>':'')+'</h3><p class="lede">'+esc(v.help||'')+'</p>'+
    (duel?P.deskTable(v.options,'tt-say',cast.w,cast.f,p,false,'mic'):st.type?P.segmentChoiceCards(v,st.team.viewPrefs,'tt-say','tt-segcat','tt-segsort'):P.pickCards(v.options,'tt-say'));
   promoShell(c,title,promoMatchup(c,cast,'<b class="fin">'+esc(title)+'</b><span>'+esc(v.meterLabel||'The room')+': '+esc(v.meterWord||'')+'</span>')+scoreboard+
