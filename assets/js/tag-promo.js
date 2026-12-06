@@ -42,8 +42,7 @@
   return {record,latest,match:last?.id||null,meetings:rows.length,title:!!c.title};
  }
  function planContext(c,w){
-  return {finish:c.finish,route:c.plan?.finishRoute||null,finisher:c.plan?.finisher||null,signed:!!c.plan,speaker:w.id,move:w.finisher||null,
-   plannedCounters:(c.plan?.calledSpots||[]).filter(x=>x.actor===w.id&&root.OfficeGraph?.A?.[x.key]?.reverse).map(x=>x.key)};
+  return {finish:c.finish,route:c.plan?.finishRoute||null,finisher:c.plan?.finisher||null,signed:!!c.plan,speaker:w.id,move:w.finisher||null};
  }
  // A public vow cannot rewrite the signed booking. The final match receipt,
  // not the plan or the promo score, decides whether it was fulfilled.
