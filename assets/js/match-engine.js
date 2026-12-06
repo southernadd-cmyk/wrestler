@@ -2122,7 +2122,7 @@ function pickFinishRoute(M){
  const tagStatic=r=>!M.o.tagPlan||!root.OfficeRoom?.finishRouteStatic||root.OfficeRoom.finishRouteStatic(r.id,M.w,M.f,{finish:M.o.finish,heat:x.heat,contract:{stip}});
  const tagEvidence=M.tagFinishEvidence,agreedContext=tagEvidence?{...x,dmgW:tagEvidence.damageW,dmgF:tagEvidence.damageF,wRev:tagEvidence.reversalsW,fRev:tagEvidence.reversalsF}:x;
  const cast=M.o.tagPlan,castFits=!cast||(!cast.finisher||cast.finisher===M.w.id)&&(!cast.finishOpponent||cast.finishOpponent===M.f.id);
- if(agreed&&castFits&&legal(agreed)&&tagStatic(agreed)&&agreed.when(agreedContext,M,M.w,M.f)){M.r();return agreed;}
+ if(agreed&&castFits&&!(cautious&&agreed.id==='top_rope')&&tagStatic(agreed)&&agreed.when(agreedContext,M,M.w,M.f)){M.r();return agreed;}
  if(agreed)M.finishRouteFallbackFrom=agreed.id;
  if(specific){
   // Old stipulation sheets named ordinary finishes which used to be overridden.
@@ -2132,7 +2132,10 @@ function pickFinishRoute(M){
   const named=!agreed&&list.find(r=>r.id==='sub_named'&&legal(r));
   return named||list.find(legal)||list[0];
  }
- const ok=list.filter(r=>!r.plannedOnly&&legal(r)&&tagStatic(r)&&(!cast||r!==agreed||!M.finishRouteFallbackFrom));
+ let ok=list.filter(r=>!r.plannedOnly&&legal(r)&&tagStatic(r)&&(!cast||r!==agreed||!M.finishRouteFallbackFrom));
+ // A default method may still be the only legal way to honour the result;
+ // the separate cast and fallback receipts prevent credit for the agreement.
+ if(!ok.length)ok=list.filter(r=>!r.plannedOnly&&legal(r)&&tagStatic(r));
  // Specific routes earn more weight than the default, so the match so far shapes the ending.
  const weights=ok.map((r,i)=>i===0&&ok.length>1?.6:1.2);
  let n=M.r()*weights.reduce((a,b)=>a+b,0);
