@@ -329,6 +329,22 @@ for(const stip of ['nodq','anywhere','falls']){
  assert.deepEqual(json(B.results(G.S).find(q=>q.id===c.id).analysis),snapshot);
  assert.ok(B.settle(G.S,c.id).already);
 }
+// P10D: fulfilment is not a broken promise; a named rival on either
+// opposing slot advances exactly one encounter in the completed week.
+{
+ const {r,G,B,c,live}=playTag(43),s=G.S,A=r.OfficeAmbitions,T=r.OfficeTagTeams;
+ const t=T.get(s,c.a),id=c.aMembers[0],target=c.bMembers.find(x=>x!==live.final.legalAtBell.f);
+ const e=A.entry(id);Object.assign(e,{kind:'rivalry',target,met:{},sat:65,promise:null});
+ const mate=c.aMembers[1],other=A.entry(mate);Object.assign(other,{kind:'respect',sat:65,promise:null});
+ r.OfficeTagFeedback.weekly(s);T.rel(t);const commitment=t.commitment[id];
+ r.OfficeMemory.remember(id,'ambition','Got what I wanted.',null,4,0,'amb:'+id+':'+G.abs());
+ r.OfficeTagFeedback.weekly(s);assert.equal(t.commitment[id],commitment);
+ G.atomicSettlement(()=>B.settle(s,c.id));
+ A.weekly(G.abs());
+ assert.equal(e.met[target],1);
+ assert.equal(e.met[c.bMembers.find(x=>x!==target)],1);
+ assert.equal(A.entry(id).kind,'rivalry');
+}
 let moved=0;
 for(const seed of [43,17,91]){
  const {r,G,B,c,live}=playTag(seed),s=G.S,fin=live.final;
@@ -369,9 +385,16 @@ for(const seed of [43,17,91]){
  // Registered result stages: each one saw the tag contract.
  assert.ok(s.officeMemory?.processed?.[c.id],'memory stage ran');
  const amb=s.ambitions;assert.ok(amb?.done?.['m:'+c.id],'ambitions stage ran');
- for(const id of c.participants)assert.ok(amb.log.some(e=>e.id===id&&e.tag),'ambitions log the night for '+id);
+ for(const id of c.participants){
+  const entry=amb.log.find(e=>e.id===id&&e.cid===c.id);
+  assert.ok(entry?.tag,'ambitions log the night for '+id);
+  assert.deepEqual(json(entry.opponents).sort(),json(c.aMembers.includes(id)?c.bMembers:c.aMembers).sort());
+  assert.equal(entry.opp,null);
+  assert.equal(entry.won,fin.winner===null?null:fin.winner===(c.aMembers.includes(id)?c.a:c.b));
+  if(c.aMembers.includes(id))assert.equal(entry.purse,h[0].purse/2);
+ }
  assert.ok(Object.keys(s.bonds?.done||{}).some(k=>k.startsWith(c.id+':partners')||k.startsWith(c.id+':stars'))||fin.stars>1.5&&fin.stars<3.5,'relationships stage moved bonds where the night warranted it');
- assert.ok(Object.values(s.rivalries||{}).some(x=>x.done?.[c.id]),'rivalry stage recorded the legal pair');
+ assert.ok(!Object.values(s.rivalries||{}).some(x=>x.meetings?.some(m=>m.cid===c.id)),'tag match does not become a singles rivalry result');
 
  // Exactly once, including across a reload.
  const once=JSON.stringify(s);
