@@ -809,3 +809,27 @@ function run(r,T){let n=0;while(!T.done&&n++<2500){r.OfficeTagMatch.next(T);if(T
   }
   console.log('P5B named finish audit '+JSON.stringify(f));
  }
+
+ // P5C: fixed booked routes, both sides, starters/partners and multiple seeds.
+ // Record misses as misses rather than rewarding any finish with the right winner.
+ {
+  const totals={};
+  for(const [finish,route,metric,min] of [['win_clean','reversal_finisher','reversalsW',3],['lose_clean','finisher_reversed','reversalsF',3],['win_clean','limb_finish','damageF',4],['lose_clean','submission_defeat','damageW',4]]){
+   const stats=totals[route]={matches:0,pair:0,prepared:0,delivered:0};
+   for(const [i,seed] of [43,17,91,777].entries()){
+    const {r,G,B,c}=booked(seed);c.finish=finish;const own=c.aMembers[i%2],opp=c.bMembers[(i+1)%2];
+    const plan={starter:c.aMembers[0],finisher:own,finishOpponent:opp,finishRoute:route,tags:'normal'};
+    const signed=B.plan(G.S,c.id,plan,{insist:true});assert.equal(signed.plan.finishRoute,route);
+    const live=run(r,B.start(G.S,c.id)),f=live.final.finishAgreement;
+    assert.ok(live.done);assert.equal(f.planned,route);stats.matches++;
+    if(f.workerDelivered&&f.opponentDelivered)stats.pair++;
+    if(f.setup?.[metric]>=min)stats.prepared++;
+    if(f.delivered){stats.delivered++;assert.ok(f.workerDelivered&&f.opponentDelivered);assert.ok(f.setup[metric]>=min);}
+    if(live.final.outcome==='booked')assert.equal(live.final.winnerSide,finish==='win_clean'?'w':'f');
+    console.log('P5C finish case '+JSON.stringify({seed,route,actual:f.actual,pair:f.pair,own,opp,metric,value:f.setup?.[metric]??null,delivered:f.delivered,fallback:f.fallbackFrom}));
+   }
+  }
+  console.log('P5C finish delivery matrix '+JSON.stringify(totals));
+  assert.ok(Object.values(totals).every(x=>x.matches===4),'all fixed finish cases completed');
+  assert.ok(Object.values(totals).some(x=>x.delivered>0),'at least one genuine demanding finish delivered');
+ }
