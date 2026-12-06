@@ -613,6 +613,20 @@ async function run(){
   assert.ok(promoGeometry.header.height>30&&promoGeometry.header.bottom<=promoGeometry.crowd.top+1,'cast and crowd occupy separate visible rows');
   assert.ok(promoGeometry.crowd.bottom<=Math.min(promoGeometry.conversation.top,promoGeometry.choices.top)+1&&promoGeometry.conversation.right<=promoGeometry.choices.left+1,'live promo splits below the crowd, not over the header');
   await paired(page,'tag-promo-response');
+  await page.locator('[data-tt-say]').first().click();
+  await page.locator('[data-tt-say="partner-handoff"]').waitFor();
+  await page.locator('[data-tt-say="partner-handoff"]').click();
+  await page.locator('[data-tt-say="partner-ack"]').waitFor();
+  const pendingPartner=await page.evaluate(id=>OfficeGame.S.tagBookings.fixtures.find(x=>x.id===id).promoState.team.partnerDecision,c.id);
+  assert.ok(pendingPartner.pending);
+  await page.reload({waitUntil:'domcontentloaded'});
+  await page.locator('[data-title="load"]').click();
+  await page.locator('[data-tt-say="partner-ack"]').waitFor();
+  assert.deepEqual(await page.evaluate(id=>OfficeGame.S.tagBookings.fixtures.find(x=>x.id===id).promoState.team.partnerDecision,c.id),pendingPartner);
+  await page.locator('[data-tt-say="partner-ack"]').click();
+  assert.equal(await page.locator('[data-tt-say="partner-handoff"]').count(),0);
+  assert.match(await page.locator('#tag-promo-partner-decision').innerText(),/acknowledged/);
+  console.log('PASS P7D pending live partner decision resumes and returns to the existing duel');
   await finishPromo(page);
   // Search deterministic starting seeds using the actual booked-match engine.
   // Retain its *untouched* starting checkpoint, not the simulated outcome.
