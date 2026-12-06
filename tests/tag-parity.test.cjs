@@ -247,6 +247,35 @@ for(const stip of ['nodq','anywhere','falls']){
  assert.ok(!B.reserved(s,c.week).some(id=>c.participants.includes(id)));
  assert.ok(!(s.ringfaxFans?.predictions||[]).some(p=>p.cid===c.id&&p.status==='open'));
 }
+// P10A: no tactical claims before evidence; actual settled results provide
+// the dossier for both teams, even after the full circuit tape is pruned.
+{
+ const {r,G,B,c,live}=playTag(43),s=G.S;
+ const before=JSON.stringify(s),unknown=B.scout(s,c.a);
+ assert.equal(unknown.detailed,0);
+ assert.equal(unknown.rates.tags,null);
+ assert.equal(JSON.stringify(s),before);
+ G.atomicSettlement(()=>B.settle(s,c.id));
+ for(const [id,side] of [[c.a,'w'],[c.b,'f']]){
+  const q=B.scout(s,id),o=q.observations.find(x=>x.id===c.id);
+  assert.ok(o?.detail);assert.equal(q.detailed,1);
+  assert.equal(o.stats.tags,live.final.performance.sides[side].tags);
+  assert.equal(o.pair.own,live.final.legalAtBell[side]);
+  assert.equal(o.scorer,live.final.winner===id?live.final.scorer:null);
+  assert.ok(!Object.hasOwn(q,'chemistry'));
+  assert.ok(!Object.hasOwn(q,'starter'));
+ }
+ const prior=json(B.scout(s,c.b));
+ s.tagCircuit.results=s.tagCircuit.results.filter(x=>x.id!==c.id);
+ const retained=B.scout(s,c.b);
+ assert.deepEqual(json(retained),prior,'compact result retains genuine scouting receipts');
+ // A public summary has a result but no witnessed tactical actions.
+ s.tagCircuit.results=[{id:'public-only',a:c.a,b:c.b,aMembers:c.aMembers,bMembers:c.bMembers,aName:c.aName,bName:c.bName,week:G.abs(),pid:c.pid,winner:c.b,finish:'pinfall',stars:3},...s.tagCircuit.results];
+ const summary=B.scout(s,c.a);
+ assert.equal(summary.detailed,1);
+ assert.equal(summary.observations.find(x=>x.id==='public-only').stats,null);
+ assert.equal(summary.rates.tags,live.final.performance.sides.w.tags);
+}
 let moved=0;
 for(const seed of [43,17,91]){
  const {r,G,B,c,live}=playTag(seed),s=G.S,fin=live.final;
