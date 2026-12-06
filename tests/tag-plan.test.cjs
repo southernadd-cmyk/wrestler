@@ -1046,3 +1046,27 @@ function run(r,T){let n=0;while(!T.done&&n++<2500){r.OfficeTagMatch.next(T);if(T
  assert.ok(stats.dq_chair_f.tag>=2&&stats.dq_chair_f.pair>=2,'improve independent chair DQ win cast and delivery');
  // This is a regression sample now, not a fresh holdout.
 }
+
+// P6A: the shared display snapshot must identify the legal pair and preserve
+// individual condition, including apron injuries, without changing the match.
+{
+ const {r,G,B,c}=booked(43),E=r.OfficeTagMatch;
+ assert.ok(B.plan(G.S,c.id,{game:'story',leash:'script',talk:'none',tags:'normal',finisher:null}).plan);
+ const T=B.start(G.S,c.id);
+ const before=json(T),view=E.liveCondition(T);
+ assert.deepEqual(json(T),before,'condition snapshot is read-only');
+ for(const side of ['w','f']){
+  assert.equal(view[side].members.length,2);
+  assert.equal(view[side].members.filter(p=>p.legal).length,1);
+  assert.equal(view[side].members.find(p=>p.legal).id,T.legal[side]);
+ }
+ const apron=T.sides.w.members.find(id=>id!==T.legal.w);
+ T.people[apron].injury=1;T.people[apron].injuryPart='knee';T.people[apron].graph.damage=17;T.people[apron].stamina=44;
+ const hurt=E.liveCondition(T).w.members.find(p=>p.id===apron);
+ assert.equal(hurt.legal,false);assert.equal(hurt.injured,true);assert.equal(hurt.injuryPart,'knee');assert.equal(hurt.damage,17);assert.equal(hurt.stamina,44);
+ let n=0;while(T.M.stage!=='live'&&!T.done&&n++<100){E.next(T);if(T.M.decision)E.resolve(T,T.M.decision.options[0].id);}
+ const live=E.liveCondition(T);
+ assert.equal(live.live,true);assert.equal(live.momentum,Math.round(Number(T.M.mom)||0));
+ assert.equal(live.control,['w','f'].includes(T.M.story.control)?T.people[T.legal[T.M.story.control]].worker.short:null);
+ console.log('PASS P6A shared live condition and legal identities');
+}
