@@ -623,6 +623,8 @@ const Graph=(function makeGraph(){
  // Reserve an opportunity for a genuinely available planned continuation,
  // not for a signed move that is illegal in the current physical state.
  function readyNegotiatedSequence(M){
+  const guide=M.tagSequenceGuide,p=$d.Psy.get(M);
+  if(guide?.delivery&&guide.exact&&guide.entry.control===p.control&&guide.entry.position===p.position&&(guide.entry.down||null)===(p.down||null)&&isValid(M,guide.move))return true;
   if(M.structureDirector?.sequencePolicy!==2)return false;
   const offer=root.OfficeSheets?.DIRECTOR?.sequenceOffer(M,$d.Psy.get(M));
   return !!offer?.continuation&&offer.willingness>=35&&isValid(M,offer.id);
@@ -2689,7 +2691,9 @@ const Graph=(function makeGraph(){
   // Tag-only call: offer the named legal worker's move to the normal pool.
   // The existing isValid and attempt/resolution gates still decide availability.
   const guide=M.tagSequenceGuide;
-  if(guide?.exact&&p.control==='w'&&A[guide.move]&&!A[guide.move].reverse)selected.push([guide.move,guide.weight]);
+  if(guide?.exact&&p.control==='w'&&A[guide.move]&&!A[guide.move].reverse)selected.push([guide.move,guide.delivery?guide.continuation?12:7:guide.weight]);
+  if(guide?.delivery&&guide.neutral&&p.control===guide.entry.control&&A[guide.move])selected.push([guide.move,7]);
+  if(guide?.delivery&&guide.exact&&A[guide.move]?.reverse&&p.control===guide.entry.control)selected.push([guide.move,7]);
   const tagCall=A[M.tagCalledSpot];
   if(tagCall&&!tagCall.reverse&&p.control==='w')selected.push([M.tagCalledSpot,3]);
   // A called counter is performed by the defending partner. Offer its
@@ -2783,7 +2787,7 @@ const Graph=(function makeGraph(){
    }
    if(tagCall?.reverse&&p.control==='f'&&id===M.tagCalledSpot)n*=3;
    // Conditional tag sequence: only weight an already-valid candidate.
-   if(M.tagSequenceStep===id)n*=4;
+   if(M.tagSequenceStep===id)n*=guide?.delivery?guide.continuation?12:7:4;
    // Bridge towards the first step using only already-valid graph actions
    // with a real continuation edge. Never create an entry state directly.
    if(guide?.bridge&&!guide.exact&&p.control==='w'&&!A[id].reverse&&!A[id].counterOf&&!A[id].blockOf&&
@@ -3466,7 +3470,8 @@ const Graph=(function makeGraph(){
    // The usual selection, counter, injury and physical gates still apply.
    const tagActor=M.tagLayoutIntent?.comebackInitiative;
    const chance=actor==='w'?Math.min(.85,base+.22):actor==='f'?Math.max(.15,base-.22):
-    tagActor==='w'?Math.min(.82,base+.18):tagActor==='f'?Math.max(.18,base-.18):base;
+    tagActor==='w'?Math.min(.82,base+.18):tagActor==='f'?Math.max(.18,base-.18):
+    M.tagSequenceGuide?.delivery&&M.tagSequenceGuide.neutral?(M.tagSequenceGuide.entry.control==='w'?Math.min(.85,base+.18):Math.max(.15,base-.18)):base;
    p.control=M.r()<chance?'w':'f';p.changes++;
   }
   const candidates=validPool(M),id=pick(M,candidates);
