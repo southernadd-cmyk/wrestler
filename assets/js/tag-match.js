@@ -1127,7 +1127,7 @@
      g.physical?.area!=='ring'||g.physical?.grip||
      ['w','f'].some(s=>g.physical?.locations?.[s]!=='ring'))return false;
   if(T.comeback?.side===other(side)&&!comebackStatus(T))return false;
-  const wait=quickFire(T)?35:side==='w'&&showcase(T,'comeback')&&layoutPhase(T)===2?35:layoutIntent(T)?.escape===side?65:100;
+  const wait=req.finishPrep?45:quickFire(T)?35:side==='w'&&showcase(T,'comeback')&&layoutPhase(T)===2?35:layoutIntent(T)?.escape===side?65:100;
   return (req.cutoffs||0)>=2||M.t-req.at>=Math.max(25,wait-Math.round(30*teamworkEdge(T,side)));
  }
  function breakAway(T,side){
@@ -1152,6 +1152,9 @@
  // When partners call for a tag: quick tags keep both fresh, long stints build a
  // story around one wrestler. Times in seconds in the ring; stamina below which to tag.
  const RHYTHM={quick:{min:40,tired:70,max:70},normal:{min:65,tired:55,max:105},long:{min:90,tired:40,max:150}};
+ function difficultFinish(T){
+  return !!T.finisher&&!!T.finishOpponent&&['finisher_reversed','limb_finish'].includes(T.M.o.tagPlan?.finishRoute);
+ }
  function autoTags(T){
   const M=T.M,closing=M.t>=M.len-75,advice=objectiveAdvice(T);
   for(const side of ['w','f']){
@@ -1168,11 +1171,15 @@
    }
    // A named closing pair needs time to establish its prerequisites.
    // Do not override manual requests, injuries, isolation or emergency tags.
-   if(T.finishOpponent&&M.stage==='live'&&M.o.tagPlan?.finishRoute&&M.t>=M.len-Math.min(['reversal_finisher','finisher_reversed','limb_finish','submission_defeat','injury_gives'].includes(M.o.tagPlan.finishRoute)?310:180,M.len*.36)&&finisher&&!p.injury&&!q.injury&&!isolationView(T)[side].active){
-    if(p.worker.id!==finisher&&q.worker.id===finisher&&q.stamina>=35&&M.t-p.enteredAt>=Math.min(r.min,35)){
-     requestTag(T,side);continue;
+   const hard=difficultFinish(T),prepWindow=hard?Math.min(390,M.len*.50):Math.min(['reversal_finisher','finisher_reversed','limb_finish','submission_defeat','injury_gives'].includes(M.o.tagPlan?.finishRoute)?310:180,M.len*.36);
+   if(T.finishOpponent&&M.stage==='live'&&M.o.tagPlan?.finishRoute&&M.t>=M.len-prepWindow&&finisher&&!p.injury&&!q.injury&&!isolationView(T)[side].active){
+    if(p.worker.id!==finisher&&q.worker.id===finisher&&q.stamina>=35&&M.t-p.enteredAt>=Math.min(r.min,hard?25:35)){
+     if(requestTag(T,side)&&hard)T.requests[side].finishPrep=true;continue;
     }
-    if(p.worker.id===finisher&&p.stamina>Math.max(40,r.tired-10)&&M.t-p.enteredAt<r.max+45)continue;
+    // Give the named healthy worker a bounded extra exchange window.
+    // A low-stamina or injured wrestler may still leave, and manual calls
+    // and genuine isolation are handled before this preference.
+    if(p.worker.id===finisher&&p.stamina>Math.max(hard?35:40,r.tired-(hard?20:10))&&M.t-p.enteredAt<r.max+(hard?105:45))continue;
    }
    // A called solo spot can bring the intended partner into the ring, but
    // never override manual tags, a refused tag or the closing finisher.
@@ -1454,7 +1461,7 @@
    const side=route==='reversal_finisher'?'w':route==='finisher_reversed'?'f':null;
    const victim=route==='limb_finish'?'f':['submission_defeat','injury_gives'].includes(route)?'w':null;
    const needed=side?Math.max(0,3-evidence[side==='w'?'reversalsW':'reversalsF']):victim?Math.max(0,(route==='injury_gives'?3:4)-evidence[victim==='w'?'damageW':'damageF']):0;
-   M.tagFinishPrep={route,side,victim,needed};
+   M.tagFinishPrep={route,side,victim,needed,hard:difficultFinish(T)};
   }
   const first=E.next(M);delete M.tagFinishPrep;delete M.tagCalledSpot;delete M.tagComeback;delete M.tagLayoutIntent;delete M.tagVariety;delete M.tagSequenceTrace;delete M.tagSequenceStep;delete M.tagSequenceGuide;
   const lines=[...beforeLines,...(first?[first]:[]),...M.queue.splice(0)];

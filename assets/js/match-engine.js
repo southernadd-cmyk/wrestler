@@ -1118,7 +1118,7 @@ function tick(M){
  const preparedRun=!spoke&&!topContest&&!preparedFlight&&Graph.readyBrawlRebound(M);
  const preparedGrip=!spoke&&!topContest&&!preparedFlight&&!preparedRun&&Graph.readyTechnicalGrip(M);
  const preparedHope=!spoke&&!topContest&&!preparedFlight&&!preparedRun&&!preparedGrip&&Graph.readyStoryHope(M);
- const preparedSequence=!spoke&&Graph.readyNegotiatedSequence(M,true);
+ const preparedSequence=!spoke&&(Graph.readyNegotiatedSequence(M,true)||Graph.readyTagFinish(M));
  const earnedCover=!spoke&&!topContest&&
   !preparedFlight&&!preparedRun&&!preparedGrip&&!preparedHope&&!preparedSequence&&
   M.o.stip!=='submission'&&M.nearfallAt.length&&

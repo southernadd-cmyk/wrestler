@@ -668,14 +668,22 @@ const Graph=(function makeGraph(){
   const defender=p.control==='w'?'f':'w';
   if(q.side===defender){
    if(M[q.side+'St']<25)return [];
-   return ['counter_strike','wrist_escape','waist_escape','mat_scramble'].filter(id=>A[id]?.reverse&&!A[id]?.counterOf&&!A[id]?.blockOf&&isValid(M,id)).map(id=>[id,9]);
+   return ['counter_strike','wrist_escape','waist_escape','mat_scramble'].filter(id=>A[id]?.reverse&&!A[id]?.counterOf&&!A[id]?.blockOf&&isValid(M,id)).map(id=>[id,q.hard?14:9]);
   }
   if(q.victim===defender){
    const part=PART_OF[g.targets?.[defender]];
-   return Object.keys(A).filter(id=>{const n=A[id];return n.focus>0&&!n.reverse&&!n.counterOf&&!n.blockOf&&!n.nearfall&&(!n.part||!part||n.part===part)&&isValid(M,id);}).map(id=>[id,4]);
+   return Object.keys(A).filter(id=>{const n=A[id];return n.focus>0&&!n.reverse&&!n.counterOf&&!n.blockOf&&!n.nearfall&&(!n.part||!part||n.part===part)&&isValid(M,id);}).map(id=>[id,q.hard?7:4]);
   }
+  // Once the reversing wrestler has control, the other side must earn
+  // it back before another reversal can count. Offer genuine counters
+  // to the other side rather than resetting initiative or granting credit.
+  if(q.hard&&q.side===p.control&&M[defender+'St']>=25)
+   return ['counter_strike','wrist_escape','waist_escape','mat_scramble'].filter(id=>A[id]?.reverse&&!A[id]?.counterOf&&!A[id]?.blockOf&&isValid(M,id)).map(id=>[id,5]);
+  if(q.hard&&q.victim===p.control&&M[defender+'St']>=25)
+   return ['counter_strike','wrist_escape','waist_escape','mat_scramble'].filter(id=>A[id]?.reverse&&!A[id]?.counterOf&&!A[id]?.blockOf&&isValid(M,id)).map(id=>[id,5]);
   return [];
  }
+ function readyTagFinish(M){return !!M.tagFinishPrep?.hard&&M.t<M.len-20&&tagFinishOffers(M).length>0;}
  function readyNegotiatedSequence(M,allowBridge=false){
   const guide=M.tagSequenceGuide;
   const p=$d.Psy.get(M),neutral=guide?.adapt&&(guide.soloFollow||guide.soloRecovery)&&p.control==='neutral'&&p.position===guide.entry.position&&(p.down||null)===(guide.entry.down||null);
@@ -3006,7 +3014,10 @@ const Graph=(function makeGraph(){
   }
   const pool=[...weights.entries()];
   const prepIds=new Set(tagFinishOffers(M).map(([id])=>id));
-  if(prepIds.size){const offered=pool.filter(([id])=>prepIds.has(id)),ours=offered.reduce((n,[,w])=>n+w,0),others=pool.reduce((n,[id,w])=>n+(prepIds.has(id)?0:w),0);if(ours>0&&ours<others*1.2){const boost=Math.min(12,others*1.2/ours);for(const row of offered)row[1]*=boost;}}
+  if(prepIds.size){const offered=pool.filter(([id])=>prepIds.has(id)),ours=offered.reduce((n,[,w])=>n+w,0),others=pool.reduce((n,[id,w])=>n+(prepIds.has(id)?0:w),0);
+   const prep=M.tagFinishPrep,goal=prep.hard&&(prep.side===p.control||prep.victim===p.control)?1.5:prep.hard?2.4:1.2;
+   if(ours>0&&ours<others*goal){const boost=Math.min(prep.hard?18:12,others*goal/ours);for(const row of offered)row[1]*=boost;}
+  }
 
   // A genuinely countered hope spot should have a realistic possibility
   // of a performed follow-through, not only a commentary declaration.
@@ -3796,7 +3807,7 @@ const Graph=(function makeGraph(){
  STRIKE_PILOT,QUICK_NECK_IDS,PHASE4_NECK_THROWS,
  startStrike,resolveStrike,abortStrike,
  GROUND_PILOT,PIN_PILOT,CONTACT_PILOT,ENVIRONMENT_PILOT,
- startContact,resolveContact,abortContact,SUPERPLEX_PILOT,PHYSICAL_GRIP_MOVES,GRIP_ENTRY,resetPhysical,affordableSuperplex,readyTopContest,readyNamedAerial,readyBrawlRebound,readyTechnicalGrip,readyStoryHope,readyNegotiatedSequence,maybeBrawlComboRun,motifOffers,motifSummary,sellingStrain,sellingWeight,sellingReport,closingRunway,closingOffers,closingPlanSetups,nearfallDrama,nearfallFollowupOffers};
+ startContact,resolveContact,abortContact,SUPERPLEX_PILOT,PHYSICAL_GRIP_MOVES,GRIP_ENTRY,resetPhysical,affordableSuperplex,readyTopContest,readyNamedAerial,readyBrawlRebound,readyTechnicalGrip,readyStoryHope,readyNegotiatedSequence,readyTagFinish,maybeBrawlComboRun,motifOffers,motifSummary,sellingStrain,sellingWeight,sellingReport,closingRunway,closingOffers,closingPlanSetups,nearfallDrama,nearfallFollowupOffers};
 })();
 return {brawlConditioning,Graph};
 };
