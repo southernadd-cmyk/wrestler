@@ -666,7 +666,7 @@ async function run(){
      await shell.locator('#feed').waitFor();
      const silent=ring.locator('#betaAudioSilent');
      // A pending match may still need the normal sound consent.
-     await trial.waitForFunction(()=>{const f=document.querySelector('.tag-beta-frame')?.contentDocument?.querySelector('#feed')?.contentDocument?.querySelector('#frame')?.contentDocument;return f&&(f.getElementById('betaAudioSilent')?.getClientRects().length||!f.getElementById('decision')?.hidden);});
+     await trial.waitForFunction(()=>{const f=document.querySelector('.tag-beta-frame')?.contentDocument?.querySelector('#feed')?.contentDocument?.querySelector('#frame')?.contentDocument;return f&&(f.getElementById('betaAudioSilent')?.getClientRects().length||f.getElementById('decision')?.hidden===false);});
      if(await silent.isVisible())await silent.click();
      await shell.locator('#liveOptions button').first().waitFor();
      return shell;
@@ -675,6 +675,20 @@ async function run(){
     assert.deepEqual(await state(),{match:expected.before,cash:expected.cash,history:expected.history},kind+' reload retains pending checkpoint without engine advancement');
     assert.deepEqual(await shell.locator('#liveOptions button b').allTextContents(),expected.options.map(o=>o.label));
     assert.ok(await shell.locator('#callDock .tag-auto input').isDisabled());
+    if(kind==='rescue'){
+     // Independently exercise the actual BETA-VISION option and journal
+     // from the same saved pending decision; keep the original for fallback.
+     const alternate=await browser.newContext({storageState:await context.storageState(),viewport:{width:1440,height:900},reducedMotion:'reduce'});
+     try{
+      const p=await alternate.newPage();await p.goto(BASE_URL,{waitUntil:'domcontentloaded'});await p.locator('[data-title="load"]').click();
+      const v=p.frameLocator('.tag-beta-frame'),r=v.frameLocator('#feed').frameLocator('#frame');
+      await p.waitForFunction(()=>{const f=document.querySelector('.tag-beta-frame')?.contentDocument?.querySelector('#feed')?.contentDocument?.querySelector('#frame')?.contentDocument;return f&&(f.getElementById('betaAudioSilent')?.getClientRects().length||f.getElementById('decision')?.hidden===false);});
+      if(await r.locator('#betaAudioSilent').isVisible())await r.locator('#betaAudioSilent').click();
+      await v.locator('#liveOptions button').nth(expected.options.findIndex(o=>o.id===choiceId)).click();
+      await p.waitForFunction(id=>window.OfficeGame.S.tagBookings.active.engine.intervention?.choice===id,choiceId);
+      assert.deepEqual(await p.evaluate(()=>{const s=window.OfficeGame.S,T=s.tagBookings.active.engine;return {match:{id:T.M.decision?.id||null,t:T.M.t,legal:{...T.legal},auto:{...T.auto},rng:T.M.r.getState()>>>0,log:T.log.length,events:T.events.length,intervention:JSON.parse(JSON.stringify(T.intervention||null))},cash:s.cash,history:s.history.length};}),{match:expected.chosen,cash:expected.cash,history:expected.history},'BETA-VISION journals exactly the accepted rescue choice');
+     }finally{await alternate.close();}
+    }
     // Transfer the authenticated pending choice to the original commentary.
     await trial.frames().find(f=>f.url().includes('beta-vision-preview.html')).evaluate(()=>document.getElementById('betaFallback').click());
     await trial.locator('#tag-decision [data-tag-choice]').first().waitFor();
