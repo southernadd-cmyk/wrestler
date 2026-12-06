@@ -103,21 +103,49 @@ async function run(){
    const lab=review.frameLocator('#frame');
    await lab.locator('#tagReview').waitFor();
    assert.equal(await lab.locator('#tagReview option').count(),18);
-   for(const [id,side,swap,beats] of [['tag','w',true,3],['refused','f',false,3],['tandem-0','f',true,6]]){
+   // TP16: exercise every real production dispatcher beat, mirrored.
+   // Expected swaps, warnings and step counts are independent of the
+   // review implementation, so an omitted or extra beat fails the audit.
+   const cases=[['tag',true,3,false],['hot',true,3,false],['refused',false,3,false],
+    ['cutoff',false,3,false],['escape',true,4,false],['save',false,4,true],
+    ['cheap-unseen',false,2,false],['cheap-seen',false,3,true],['handover',true,4,false],
+    ...Array.from({length:8},(_,i)=>['tandem-'+i,true,6,false])];
+   let scenarios=0,steps=0,warnings=0,swaps=0;
+   const initialErrors=errors.length;
+   for(const [id,swap,beats,warn] of cases)for(const side of ['w','f']){
+    const label=id+' '+side,foe=side==='w'?'f':'w';
     await lab.locator('#tagReview').selectOption(id);await lab.locator('#tagReviewSide').selectOption(side);
     await lab.locator('#start').click();await lab.locator('#phase').filter({hasText:'Tag animation review'}).waitFor();
     const actorFrame=review.frames().find(f=>f.url().includes('frame=1'));
+    assert.ok(actorFrame,label+' has the actual animation frame');
     const inspect=()=>actorFrame.evaluate(()=>window.OfficeRingLabInspect());
-    const before=await inspect();
-    assert.ok(before[side].workerId&&before[side+'Apron'].workerId&&before[side].workerId!==before[side+'Apron'].workerId);
-    for(let i=0;i<=beats;i++)await lab.locator('#step').click();
-    assert.equal(await lab.locator('#phase').innerText(),'Review complete');
+    const before=await inspect(),keys=['w','f','wApron','fApron'];
+    const identities=keys.map(k=>before[k]?.workerId);
+    assert.ok(identities.every(Boolean)&&new Set(identities).size===4,label+' starts with four distinct workers');
+    let sawWarning=false;
+    for(let i=0;i<beats;i++){
+     await lab.locator('#step').click();
+     const phase=await lab.locator('#phase').innerText(),state=await inspect();
+     assert.notEqual(phase,'Review complete',label+' did not finish early');
+     if(phase==='Referee warns the partner')sawWarning=true;
+     assert.ok(keys.every(k=>state[k]?.workerId&&[state[k].x,state[k].y,...state[k].to].every(Number.isFinite)),label+' finite actor positions at beat '+i);
+     assert.deepEqual(keys.map(k=>state[k].workerId).sort(),identities.slice().sort(),label+' never duplicates or loses a worker');
+     assert.equal(await lab.locator('#error').isVisible(),false,label+' no renderer error at beat '+i);
+     steps++;
+    }
+    await lab.locator('#step').click();
+    assert.equal(await lab.locator('#phase').innerText(),'Review complete',label+' expected beat count');
     const after=await inspect();
-    assert.equal(after[side].workerId,swap?before[side+'Apron'].workerId:before[side].workerId);
-    assert.equal(after[side+'Apron'].workerId,swap?before[side].workerId:before[side+'Apron'].workerId);
-    assert.equal(await lab.locator('#error').isVisible(),false);
+    assert.equal(after[side].workerId,swap?before[side+'Apron'].workerId:before[side].workerId,label+' legal worker');
+    assert.equal(after[side+'Apron'].workerId,swap?before[side].workerId:before[side+'Apron'].workerId,label+' apron worker');
+    assert.equal(after[foe].workerId,before[foe].workerId,label+' opposing legal worker unchanged');
+    assert.equal(after[foe+'Apron'].workerId,before[foe+'Apron'].workerId,label+' opposing apron unchanged');
+    assert.equal(sawWarning,warn,label+' warning matches the actual scenario');
+    assert.equal(await lab.locator('#error').isVisible(),false,label+' no renderer error');
+    assert.equal(errors.length,initialErrors,label+' no uncaught page errors');
+    scenarios++;if(swap)swaps++;if(sawWarning)warnings++;
    }
-   console.log('PASS isolated tag animation review: direct tag, refusal and tandem, both sides, replay and legal actor identities');
+   console.log('TP16 TAG REVIEW AUDIT '+JSON.stringify({scenarios,steps,swaps,warnings,identityChecks:'passed',pageErrors:errors.length-initialErrors}));
   }finally{await review.close();}
   await page.goto(URL,{waitUntil:'domcontentloaded'});
   await page.locator('[data-title="new"]').click();
@@ -976,6 +1004,7 @@ async function run(){
   assert.equal(mixed.week,single.week+1,'mixed match night advances the career exactly once');
   console.log('PASS unified mixed show: genuine singles and tag title bookings, reload, after-bell and exactly-once settlement');
   assert.deepEqual(errors,[],'no uncaught page errors');
+  console.log('TP16 CAREER AUDIT '+JSON.stringify({tagResults:mixed.tags,singlesResults:mixed.singles.length,week:mixed.week,activeTagBooking:mixed.active,firstTagWeek:c.week,titleWeek:next.week,titleChanged:second.r.titleChanged,pageErrors:errors.length}));
  }finally{await browser.close();}
 }
 run().catch(e=>{console.error(e);process.exitCode=1;});
