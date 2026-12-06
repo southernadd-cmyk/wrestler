@@ -603,9 +603,9 @@ for(const kind of ['leveragePin','leverageHold','footBreak'])for(const face of [
  const report=[];
  for(const [name,keys] of Object.entries(T.tracks)){
   const cues=T.contacts[name];assert.ok(cues&&cues.length>=2,name+' has authored contact targets');
-  let samples=0,max=0,maxShift=0,maxBefore=0;
+  let samples=0,max=0,maxShift=0;
   for(const sign of [1,-1])for(const size of [.8,1,1.2])for(const c of cues)for(const p of [c[4],(c[4]+c[5])/2,c[5]]){
-   const actors=[0,1,2].map(j=>keys.map(([t,...row])=>{const [x,y,z,pose,face]=row[j];return {t,x:485+x*sign,y:290+y*sign,z,pose:'tag:'+pose,face:face*sign};}));
+   const actors=T.scene(sign===1?'w':'f',name,{x:485,y:290});
    const raw=actors.map((k,j)=>{const {u,v,t,x,y,z}=C.sample(k,p),[px,py]=C.project(x,y),stature=j===2?2-size:size;
     return rig.bridgePose(rig.presentationFrame(px,py,u.pose,u.face,0,z,null,stature).r,rig.presentationFrame(px,py,v.pose,v.face,0,z,null,stature).r,t);});
    const before=raw.map(lengths),poses=raw.slice(),results=T.apply(rig,name,poses,p);

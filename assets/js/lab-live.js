@@ -104,7 +104,16 @@ function applyTandemContacts(rig,move,poses,p){
  }
  return result;
 }
-window.OfficeTagTandem={tracks:tagTandemTracks,duration:tagTandemDuration,contacts:tagTandemContacts,weight:tandemContactWeight,apply:applyTandemContacts};
+function tagTandemScene(side,move,p){
+ const frames=tagTandemTracks[move];if(!frames)return null;
+ const sign=side==='w'?1:-1,ring={l:280,r:690,t:151,b:413};
+ const cx=move.startsWith('stereo forearms')?(side==='w'?ring.r-34:ring.l+34):Math.max(ring.l+105,Math.min(ring.r-105,p.x));
+ const cy=move.startsWith('stereo forearms')?(side==='w'?ring.t+35:ring.b-35):move.includes('springboard')?(side==='w'?ring.t+72:ring.b-72):Math.max(ring.t+82,Math.min(ring.b-82,p.y));
+ return [0,1,2].map(j=>frames.map(([t,...poses])=>{
+  const [x,y,z,pose,face]=poses[j];return {t,x:cx+x*sign,y:cy+y*sign,z,pose:'tag:'+pose,face:face*sign};
+ }));
+}
+window.OfficeTagTandem={tracks:tagTandemTracks,duration:tagTandemDuration,contacts:tagTandemContacts,weight:tandemContactWeight,apply:applyTandemContacts,scene:tagTandemScene};
 // Isolated, explicitly staged presentation fixtures. These are the very
 // same frame kinds consumed by the production broadcast dispatcher.
 const tagReviewOptions=[['tag','Ordinary legal tag'],['hot','Hot tag and comeback entry'],['refused','Refused tag'],['cutoff','Tag cut off'],['escape','Escape opening and legal tag'],['save','Partner breaks up a pin'],['cheap-unseen','Apron interference — unseen'],['cheap-seen','Apron interference — witnessed'],['handover','Coordinated handover (current tag animation)'],
@@ -252,7 +261,7 @@ const col={w:'#f1ce76',f:'#d1e9f4',ref:'#e3e5e9'};
 const ring={l:280,r:690,t:151,b:413};
 const curtain={x:484,y:21};
 let officialPin=null,refSignal=null,refTrack=null,visualCondition={w:null,f:null},crowdPulse=null,crowdLevel=0,cornerActors={},cornerAction=null;
-let tagSlap=null,tagBarrier=null,tagInterruption=null,tagPendingInterruption=null,tagActiveTandem=null;
+let tagSlap=null,tagBarrier=null,tagInterruption=null,tagPendingInterruption=null,tagActiveTandem=null,pendingTandem=null;
 let rigAnim=null,rigStart=0,rigPrevious=null,rigLead='w',rigDuration=1,rigHeld=null,rigPausedAt=null;let M=null,c=null,after=null,afterSeen=0,seq=0,buffer=[],timer=0,paused=false,active=false,waiting=false,mode='idle',entered=0,seenEvent=null,totalEvents=0,gen=0,banks=[],speech=null,impact=null,refPose='stand',lastMove='',lastEvent=null,afterChoice=null;
 let world={w:makeActor('w'),f:makeActor('f'),ref:makeActor('ref')};
 let afterCues=new Map(),afterShown=0,afterVisual='';
@@ -1875,14 +1884,8 @@ function tagWarning(side){
 // Position all three performers before the authored impact track. Keeping
 // the staging inside the ropes also prevents run-ins from crossing the posts.
 function tandemScene(side,move){
- const frames=tagTandemTracks[move];if(!frames)return null;
- const sign=side==='w'?1:-1,p=tagAt(tagFoe(side));
- const cx=move.startsWith('stereo forearms')?(side==='w'?ring.r-34:ring.l+34):Math.max(ring.l+105,Math.min(ring.r-105,p.x));
- const cy=move.startsWith('stereo forearms')?(side==='w'?ring.t+35:ring.b-35):move.includes('springboard')?(side==='w'?ring.t+72:ring.b-72):Math.max(ring.t+82,Math.min(ring.b-82,p.y));
- const actors=[side+'Apron',side,otherSide(side)];
- return actors.map((key,j)=>({key,keys:frames.map(([t,...poses])=>{
-  const [x,y,z,pose,face]=poses[j];return {t,x:cx+x*sign,y:cy+y*sign,z,pose:'tag:'+pose,face:face*sign};
- })}));
+ const scene=tagTandemScene(side,move,tagAt(tagFoe(side)));if(!scene)return null;
+ return [side+'Apron',side,otherSide(side)].map((key,j)=>({key,keys:scene[j]}));
 }
 function tagTandemSetup(side,moveName){
  releaseRig(tagClock());tagActiveTandem=null;rigPrevious=null;
@@ -1892,7 +1895,6 @@ function tagTandemSetup(side,moveName){
  for(const {key,keys} of scene){const p=keys[0];move(key,p.x,p.y,key===otherSide(side)?'guard':'run',850);}
  phase('Double-team setup');return 950;
 }
-let pendingTandem=null;
 function tagTandem(side,moveName){
  const scene=pendingTandem?.side===side&&pendingTandem.moveName===moveName?pendingTandem.scene:tandemScene(side,moveName);
  pendingTandem=null;
