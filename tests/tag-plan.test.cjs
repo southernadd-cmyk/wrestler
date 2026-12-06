@@ -334,3 +334,46 @@ function run(r,T){let n=0;while(!T.done&&n++<2500){r.OfficeTagMatch.next(T);if(T
   assert.match(E.layoutProgress(T).beats[0].title,/not observed legal/);
   console.log('PASS P2D target availability and early finish explanations');
  }
+
+ // P3A: review is a pure, replayable negotiation; sign only once.
+ {
+  const {r,G,B,c,t}=booked(17),[a,b]=c.aMembers;
+  c.finish='lose_clean';G.W(a).ego=82;G.W(a).morale=60;G.W(b).ego=30;
+  const base={layout:'balanced',game:'story',starter:a,tags:'normal',finisher:a,speaker:a};
+  const initial=B.meetingReview(G.S,c.id,base,[]);
+  assert.equal(initial.pending[0].kind,'fall');assert.equal(initial.pending[0].id,a);
+  assert.equal(c.plan,undefined);assert.equal(G.W(a).morale,60);
+  assert.ok(B.signMeeting(G.S,c.id,base,[]).error);
+  const key=initial.pending[0].key,answers=[{key,option:'swap'}];
+  assert.ok(B.meetingReview(G.S,c.id,base,[{key:'invalid',option:'swap'}]).error);
+  const m=B.meetingReview(G.S,c.id,base,answers);
+  assert.equal(m.plan.finisher,b);assert.equal(m.pending.length,0);assert.equal(m.transcript.length,1);
+  const trust=r.OfficeTagTeams.rel(t).trust[a];
+  const signed=B.signMeeting(G.S,c.id,base,answers);
+  assert.equal(signed.plan.finisher,b);assert.equal(signed.plan.negotiation[0].option,'swap');
+  assert.equal(G.W(a).morale,60);assert.equal(t.trust[a],trust+2);
+  assert.ok(B.signMeeting(G.S,c.id,base,answers).already);assert.equal(t.trust[a],trust+2);
+  assert.equal(B.start(G.S,c.id).finisher,b);
+  console.log('PASS P3A individual counterproposal, pure review, signed instruction and once-only trust');
+ }
+ {
+  const {r,G,B,c,t}=booked(17),[a,b]=c.aMembers;
+  c.finish='lose_clean';G.W(a).ego=82;G.W(a).morale=60;G.W(b).ego=30;
+  const base={layout:'balanced',game:'story',starter:a,tags:'normal',finisher:a,speaker:a};
+  const o=B.meetingReview(G.S,c.id,base,[]).pending[0];
+  const trust=r.OfficeTagTeams.rel(t).trust[a];
+  const signed=B.signMeeting(G.S,c.id,base,[{key:o.key,option:'insist'}]);
+  assert.ok(signed.plan.overruled.includes(a));assert.equal(G.W(a).morale,56);assert.equal(t.trust[a],trust-3);
+  assert.ok(B.start(G.S,c.id).people[a].cooperation.resent);
+  console.log('PASS P3A individual overrule changes morale, trust and engine cooperation');
+ }
+ {
+  const {r,G,B,c}=booked(17),[a,b]=c.aMembers;
+  G.W(b).ego=90;G.W(a).ego=20;G.W(b).heat=0;G.W(a).heat=90;
+  const base={layout:'balanced',game:'story',starter:a,tags:'normal',finisher:null,speaker:b,turn:a};
+  const review=B.meetingReview(G.S,c.id,base,[]),o=review.pending.find(x=>x.kind==='turn');
+  assert.ok(o?.firm);assert.ok(o.options.every(x=>x.id!=='insist'));
+  assert.ok(B.meetingReview(G.S,c.id,base,[{key:o.key,option:'insist'}]).error);
+  assert.equal(B.meetingReview(G.S,c.id,base,[{key:o.key,option:'drop'}]).plan.turn,null);
+  console.log('PASS P3A firm turn refusal cannot be overruled');
+ }
