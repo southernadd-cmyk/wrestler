@@ -1173,11 +1173,17 @@
  // like a pin. Prepare the named legal pair without encouraging fouls
  // before the terminal route or changing the referee's incident rules.
  function dqCastRoute(T){
-  return ['win_dq','lose_dq'].includes(T.M.o.finish)&&!!T.M.o.tagPlan?.finishRoute;
+  // Short bouts already have a compact closing policy; extra early
+  // rotations can consume the very runway they were meant to protect.
+  return T.M.len>600&&['win_dq','lose_dq'].includes(T.M.o.finish)&&!!T.M.o.tagPlan?.finishRoute;
  }
  function lateCastRisk(T){
   const M=T.M;
+  // Restrict extra late recovery to evidence-led or already supported
+  // protected routes; a routine clean/dirty pin needs no extra setup.
+  const route=M.o.tagPlan?.finishRoute;
   return !!T.finisher&&!!T.finishOpponent&&M.stage==='live'&&M.len>=720&&
+   (protectedCastRoute(T)||dqCastRoute(T)||['reversal_finisher','finisher_reversed','limb_finish','submission_defeat','injury_gives'].includes(route))&&
    M.t>=M.len-140&&M.t<M.len-35&&
    (T.legal.w!==T.finisher||T.legal.f!==T.finishOpponent);
  }
