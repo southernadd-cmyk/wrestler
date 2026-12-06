@@ -724,3 +724,32 @@ function run(r,T){let n=0;while(!T.done&&n++<2500){r.OfficeTagMatch.next(T);if(T
   console.log('P4EB realistic opening audit '+JSON.stringify(result));
   assert.ok(Object.values(result).every(v=>v.delivered>0),'each sequence type needs a witnessed complete delivery in a realistic signed opening');
  }
+
+ // P4ED broader opponent sweep: use actual circuit bookings rather than
+ // synthetic successful events. Count offered choices and real delivery,
+ // with one deterministic signed opening plan per booking and scope.
+ {
+  const results=[],casts=new Set();
+  for(const seed of [17,91,43,777]){
+   const {r,G,B,c}=booked(seed),E=r.OfficeTagMatch,P=B.planFor(G.S,c.id);
+   if(!P)continue;
+   casts.add(P.rivals.map(w=>w.id).sort().join('|'));
+   for(const scope of ['same','solo','tandem']){
+    let chosen=null,alternatives=0;
+    for(const option of E.optionsForSlot(P.calledOptions,0).filter(o=>scope==='tandem'?!o.actor:!!o.actor)){
+     const qs=E.sequenceCandidates(P.members,P.rivals,0,option.key).filter(q=>(scope==='same'?q.scope==='conditional_legal_pair':q.scope==='conditional_team_transfer')&&q.start.position==='standing'&&q.start.control==='w');
+     if(qs.length){chosen=qs[0];alternatives=qs.length;break;}
+    }
+    if(!chosen){results.push({seed,scope,available:false,opponents:P.rivals.map(w=>w.id)});continue;}
+    const q=chosen,ordered=(workers,id)=>workers.slice().sort((a,b)=>Number(b.id===id)-Number(a.id===id));
+    const T=run(r,E.create({cid:'p4ed-'+seed+'-'+scope,seed,p:json(G.S.promoters[0]),slot:'main',minutes:14,finish:'win_clean',
+     teams:[{id:c.a,name:c.aName,members:json(ordered(P.members,q.from||q.actor))},{id:c.b,name:c.bName,members:json(ordered(P.rivals,q.opponent))}],
+     tagPlan:{layout:'balanced',tags:'normal',calledSpots:[q.call,null,null],sequences:[q,null,null]}}));
+    assert.ok(T.done&&T.final.sequences?.length===1);
+    const f=T.final.sequences[0];
+    results.push({seed,scope,available:true,alternatives,opponents:P.rivals.map(w=>w.id),status:f.status,best:f.best,total:f.total,stars:T.final.stars});
+   }
+  }
+  console.log('P4ED broader booked opponent audit '+JSON.stringify({casts:[...casts],results}));
+  assert.ok(results.length>=6,'multiple actual booked fixtures audited');
+ }

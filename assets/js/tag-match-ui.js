@@ -140,7 +140,16 @@
   const overrides=E.CALL_WINDOWS.map((_,i)=>!!draftState.spotOverrides?.[i]);
   const sequenceDraft=E.CALL_WINDOWS.map((_,i)=>draftState.sequences?.[i]||null),sequenceCache=new Map();
   const sequenceKey=q=>JSON.stringify([q.scope,q.from||null,q.to||null,q.opponent,q.actions,q.start.control,q.start.position,q.start.down]);
-  const sequenceLabel=q=>(q.from?name(q.from)+' → '+name(q.to)+': ':'')+q.actions.map(id=>E.sequenceLabel(q,id)).join(' → ')+' · against '+name(q.opponent);
+  const sequenceType=q=>q.from?(q.steps.at(-1)?.kind==='tandem'?'Double-team':'Solo handover'):'Same wrestler';
+  const sequenceLabel=q=>sequenceType(q)+' · '+(q.from?name(q.from)+' → '+name(q.to):name(q.actor))+' vs '+name(q.opponent)+' · '+q.actions.map(id=>E.sequenceLabel(q,id)).join(' → ');
+  const sequenceFit=(q,i)=>{
+   const graph=root.OfficeMatch.GRAPH,starter=form.elements.starter.value,entry=q.start;
+   const cost=q.steps.reduce((sum,x)=>sum+Math.max(0,x.cost||0),0),risk=q.steps.some(x=>x.risk),grip=q.steps.some(x=>graph.PHYSICAL_GRIP_MOVES[x.move]);
+   const starterFit=i===0&&(q.from||q.actor)===starter;
+   const score=(starterFit?4:0)+(entry.position==='standing'?4:entry.position==='mat'?1:0)+(entry.control==='w'?2:0)-(risk?4:0)-(grip?2:0)-cost*.3;
+   const entryText=({standing:'Both standing',mat:'On the mat',top:'On the top rope',corner:'In the corner',ropes:'At the ropes',outside:'Outside the ring'})[entry.position]||entry.position;
+   return {score,cost,risk,grip,starterFit,entryText};
+  };
   const sequenceOptions=(i,call)=>{
    const key=i+'|'+call;
    if(!sequenceCache.has(key))sequenceCache.set(key,call?E.sequenceCandidates(P.members,P.rivals,i,call):[]);
@@ -151,6 +160,7 @@
    }
    return candidates;
   };
+  const rankedSequences=(i,call)=>sequenceOptions(i,call).slice().sort((a,b)=>sequenceFit(b,i).score-sequenceFit(a,i).score||sequenceKey(a).localeCompare(sequenceKey(b)));
   let proposalContext=null,objectiveLayout=null,objectiveChoices=E.cleanObjectives(form.elements.layout.value,draftState.objectives);
   const objectiveControls=tactical.querySelector('[data-tag-objective-choices]');
   objectiveControls.addEventListener('change',e=>{if(!e.target.matches('[data-tag-objective]'))return;objectiveChoices[Number(e.target.dataset.tagObjective)]=e.target.value||null;});
@@ -195,19 +205,27 @@
     if(seq&&seq.call!==call)sequenceDraft[i]=null;
     const holder=board.querySelector('[data-tag-sequence-holder="'+i+'"]');
     if(holder){
-     const candidates=sequenceOptions(i,call),current=sequenceDraft[i],key=current?sequenceKey(current):'';
+     const candidates=rankedSequences(i,call),current=sequenceDraft[i],key=current?sequenceKey(current):'';
      if(current&&!candidates.some(q=>sequenceKey(q)===key))sequenceDraft[i]=null;
-     holder.hidden=!candidates.length;
+     holder.hidden=!call;
+     holder.querySelector('[data-sequence-empty]').hidden=!!candidates.length;
+     holder.querySelector('label').hidden=!candidates.length;
      const select=holder.querySelector('select');
      const signature=JSON.stringify([call,candidates.map(sequenceKey)]);
      if(select.dataset.signature!==signature){
       select.replaceChildren(new Option('Single called move only',''));
-      candidates.forEach((q,index)=>select.add(new Option(sequenceLabel(q),String(index+1))));
+      for(const type of ['Same wrestler','Solo handover','Double-team']){const group=document.createElement('optgroup');group.label=type;candidates.forEach((q,index)=>{if(sequenceType(q)===type)group.append(new Option((index===0?'Suggested · ':'')+sequenceLabel(q),String(index+1)));});if(group.children.length)select.append(group);}
       select.dataset.signature=signature;
      }
      const index=sequenceDraft[i]?candidates.findIndex(q=>sequenceKey(q)===sequenceKey(sequenceDraft[i])):-1;
      select.value=index<0?'':String(index+1);
-     holder.querySelector('small').textContent=index<0?'Optional setup and payoff; attempted only in the legal move pool.':(candidates[index].from?'Requires '+name(candidates[index].from)+' to tag '+name(candidates[index].to)+' while '+name(candidates[index].opponent)+' stays legal.':'Requires '+name(candidates[index].actor)+' and '+name(candidates[index].opponent)+' to remain legal.')+' The engine attempts the sequence when legal; delivery is not guaranteed.';
+     const detail=holder.querySelector('[data-sequence-detail]');
+     if(index<0)detail.textContent=candidates.length?'Choose a setup and follow-through, or leave the single move. Suggested means easier on paper, not a predicted success rate.':'';
+     else{
+      const q=candidates[index],fit=sequenceFit(q,i);
+      const steps=q.steps.map((x,n)=>'<li>'+esc(x.kind==='tag'?name(q.from)+' tags '+name(q.to):x.kind==='tandem'?name(q.from)+' & '+name(q.to)+': '+E.sequenceLabel(q,x.move):name(x.actor||q.actor)+': '+E.sequenceLabel(q,x.move))+'</li>').join('');
+      detail.innerHTML='<ol class="tag-sequence-steps">'+steps+'</ol><span>'+esc('Against '+name(q.opponent)+' · '+fit.entryText+' · '+(q.start.control==='w'?'Our wrestler has control':'Opponent has control')+' · Base move stamina cost '+fit.cost.toFixed(1)+(fit.risk?' · High risk':'')+(fit.grip?' · Requires a legal grip':'')+(fit.starterFit?' · Agreed starter leads':'')+(i===0&&!fit.starterFit?' · Requires a rotation before the setup':''))+'</span><small>Legal pairing and position must hold. A counter, missed tag or fatigue can interrupt this plan.</small>';
+     }
     }
     const spec=specs[i],recs=dennisSpots(P,layoutId,form.elements.starter.value,i,spec);
     for(const row of board.querySelectorAll('[data-tag-spot-group="'+i+'"] [data-tag-spot]')){
@@ -252,7 +270,7 @@
   form.addEventListener('change',e=>{
    if(e.target.matches('[data-tag-sequence]')){
     const i=Number(e.target.dataset.tagSequence),call=form.elements['spot'+i].value;
-    sequenceDraft[i]=sequenceOptions(i,call)[Number(e.target.value)-1]||null;
+    sequenceDraft[i]=rankedSequences(i,call)[Number(e.target.value)-1]||null;
     overrides[i]=true;
    }
    summary();
@@ -365,7 +383,7 @@
   };
   const spotFields='<section class="tag-spots-board runorder" aria-label="Called spots"><div class="rorder-heading"><b>2 Called spots</b><span>Review the proposed moves or change them</span></div><table class="grid spots-table"><thead><tr><th scope="col">Spot</th><th scope="col">Leads</th><th scope="col">Called move</th></tr></thead><tbody>'+E.CALL_WINDOWS.map((phase,i)=>{
    const chosen=selectedSpot(i),groups=[...c.aMembers.map(id=>({label:G.W(id)?.name||id,items:E.optionsForSlot(opts,i).filter(x=>x.actor===id)})),{label:'Double-team moves',items:opts.filter(x=>!x.actor)}];
-   return '<tr class="tag-spot-line"><td><b>'+(i+1)+' '+esc(phase.label)+'</b><small>'+Math.round(phase.from*c.minutes)+'–'+Math.round(phase.to*c.minutes)+' min</small></td><td data-spot-lead="'+i+'">'+esc(lead(chosen))+'</td><td><button type="button" class="spot-select" data-tag-spot-toggle="'+i+'" aria-expanded="false" aria-controls="tag-spot-options-'+i+'">'+esc(moveName(chosen))+' ▾</button><small data-tag-proposal="'+i+'"></small><small data-tag-dennis-hint="'+i+'" class="dim"></small><small data-tag-fit-note="'+i+'"></small><div data-tag-sequence-holder="'+i+'" hidden><label>Linked sequence <select data-tag-sequence="'+i+'" aria-label="'+esc(phase.label)+' linked sequence"></select></label><small></small></div><input type="hidden" name="spot'+i+'" value="'+esc(chosen?.key||'')+'"></td></tr><tr class="spot-expanded" id="tag-spot-options-'+i+'" hidden><td colspan="3"><div class="spot-choice-list"><div class="spot-choice-heading"><b>Choose a move</b><span>Base move attributes</span></div><div class="tag-dennis-advice" data-tag-dennis="'+i+'"></div><div class="tag-spot-filters" role="group" aria-label="Filter by performer">'+groups.map((g,j)=>'<button type="button" class="btn'+(j===0?' on':'')+'" data-tag-spot-filter="'+i+'" data-group="'+j+'" aria-pressed="'+(j===0)+'">'+esc(g.label)+'</button>').join('')+'</div><div class="tag-spot-tools"><label>Find a move <input type="search" data-tag-spot-search="'+i+'" placeholder="Move, target or counter"></label><label>Type <select data-tag-spot-kind="'+i+'"><option value="all">All moves</option><option value="offence">Offence</option><option value="reversal">Reversals / counters</option><option value="tandem">Double-team</option></select></label><label><input type="checkbox" data-tag-spot-fit="'+i+'"> Fits objective only</label><small data-tag-spot-count="'+i+'" role="status"></small></div>'+spotRow(null,i)+'<div class="spot-choice-columns" aria-hidden="true"><span>Move</span><span>Target / tactical detail</span><span>Stamina</span><span>Crowd</span><span>Risk</span></div>'+groups.map((g,j)=>'<div class="tag-spot-group" data-tag-spot-group="'+i+'" data-group="'+j+'"'+(j===0?'':' hidden')+'>'+g.items.map(o=>spotRow(o,i)).join('')+'</div>').join('')+'</div></td></tr>';
+   return '<tr class="tag-spot-line"><td><b>'+(i+1)+' '+esc(phase.label)+'</b><small>'+Math.round(phase.from*c.minutes)+'–'+Math.round(phase.to*c.minutes)+' min</small></td><td data-spot-lead="'+i+'">'+esc(lead(chosen))+'</td><td><button type="button" class="spot-select" data-tag-spot-toggle="'+i+'" aria-expanded="false" aria-controls="tag-spot-options-'+i+'">'+esc(moveName(chosen))+' ▾</button><small data-tag-proposal="'+i+'"></small><small data-tag-dennis-hint="'+i+'" class="dim"></small><small data-tag-fit-note="'+i+'"></small><div data-tag-sequence-holder="'+i+'" hidden><label>Linked sequence <select style="width:100%;max-width:100%;min-width:0" data-tag-sequence="'+i+'" aria-label="'+esc(phase.label)+' linked sequence" aria-describedby="tag-sequence-detail-'+i+'"></select></label><small data-sequence-empty hidden>No validated linked sequence for this move and phase.</small><div id="tag-sequence-detail-'+i+'" data-sequence-detail style="overflow-wrap:anywhere"></div></div><input type="hidden" name="spot'+i+'" value="'+esc(chosen?.key||'')+'"></td></tr><tr class="spot-expanded" id="tag-spot-options-'+i+'" hidden><td colspan="3"><div class="spot-choice-list"><div class="spot-choice-heading"><b>Choose a move</b><span>Base move attributes</span></div><div class="tag-dennis-advice" data-tag-dennis="'+i+'"></div><div class="tag-spot-filters" role="group" aria-label="Filter by performer">'+groups.map((g,j)=>'<button type="button" class="btn'+(j===0?' on':'')+'" data-tag-spot-filter="'+i+'" data-group="'+j+'" aria-pressed="'+(j===0)+'">'+esc(g.label)+'</button>').join('')+'</div><div class="tag-spot-tools"><label>Find a move <input type="search" data-tag-spot-search="'+i+'" placeholder="Move, target or counter"></label><label>Type <select data-tag-spot-kind="'+i+'"><option value="all">All moves</option><option value="offence">Offence</option><option value="reversal">Reversals / counters</option><option value="tandem">Double-team</option></select></label><label><input type="checkbox" data-tag-spot-fit="'+i+'"> Fits objective only</label><small data-tag-spot-count="'+i+'" role="status"></small></div>'+spotRow(null,i)+'<div class="spot-choice-columns" aria-hidden="true"><span>Move</span><span>Target / tactical detail</span><span>Stamina</span><span>Crowd</span><span>Risk</span></div>'+groups.map((g,j)=>'<div class="tag-spot-group" data-tag-spot-group="'+i+'" data-group="'+j+'"'+(j===0?'':' hidden')+'>'+g.items.map(o=>spotRow(o,i)).join('')+'</div>').join('')+'</div></td></tr>';
   }).join('')+'<tr class="finish-fixed"><td>4 The finish</td><td data-tag-finish-lead>'+esc(d.finisher?G.W(d.finisher)?.short||d.finisher:'Either')+'</td><td data-tag-finish-move>Leave open</td></tr></tbody></table><p class="rorder-verdict">Called moves are intentions, not guaranteed landings. Solo moves require the named wrestler to be legal; tandem moves require a legal tag and sufficient stamina.</p></section>';
 
 
@@ -731,7 +749,7 @@
  }
  function sequenceResults(rows){
   if(!rows?.length)return '';
-  return '<section class="tag-called-report"><h4>Linked sequences</h4><ul>'+rows.map(q=>'<li><b>'+esc(q.label)+'</b> · '+esc(q.moves.join(' → '))+' — '+esc(q.status==='delivered'?'Delivered':q.best+'/'+q.total+' steps witnessed · '+q.reason)+'</li>').join('')+'</ul></section>';
+  return '<section class="tag-called-report"><h4>Linked sequences</h4><ul>'+rows.map(q=>'<li><b>'+esc(q.label)+'</b> · '+esc(q.moves.join(' → '))+' — '+esc(q.status==='delivered'?'Delivered':q.best+'/'+q.total+' steps witnessed · '+q.reason)+(q.from?' · '+esc((G.W(q.from)?.short||q.from)+' → '+(G.W(q.to)?.short||q.to)):'')+(q.attempts!=null?' · '+esc(q.attempts+' attempt'+(q.attempts===1?'':'s')+(q.retries?' ('+q.retries+' retries)':'')):'')+'</li>').join('')+'</ul></section>';
  }
  function finishAgreementReport(a){
   if(!a)return '';
