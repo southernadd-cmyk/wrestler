@@ -107,9 +107,17 @@ function ringUnproject(x,y){const wy=(y-11)/.45,dx=(x-240)/(.85+wy*.00055),ab=Ma
 const TAG_CORNER={w:{apron:[268,418],corner:[294,398],inside:[322,372]},f:{apron:[702,146],corner:[676,164],inside:[648,188]}};
 function tagReach(rig,side,pose,outSize,inSize){
  const inward=side==='w'?1:-1,apron=ringProject(...TAG_CORNER[side].apron);
- const hand=(p,f,size)=>rig.presentationFrame(0,0,p,f,0,0,null,size).arms[1][2];
- const partner=hand('offer',inward,inSize),legal=hand(pose,-inward,outSize);
- return ringUnproject(apron[0]+partner.x-legal.x,apron[1]+partner.y-legal.y);
+ const arm=(p,f,size)=>rig.presentationFrame(0,0,p,f,0,0,null,size).arms[1];
+ const partner=arm('offer',inward,inSize),legal=arm(pose,-inward,outSize);
+ // Hand-tip alignment alone can put both elbows at full extension,
+ // outside the solver's safe reach margin. Position from shoulder
+ // roots and measured limb lengths instead, keeping the authored
+ // direction of reach with a modest bend available in both arms.
+ const length=a=>Math.hypot(a[1].x-a[0].x,a[1].y-a[0].y)+Math.hypot(a[2].x-a[1].x,a[2].y-a[1].y);
+ const dx=(partner[2].x-partner[0].x)-(legal[2].x-legal[0].x);
+ const dy=(partner[2].y-partner[0].y)-(legal[2].y-legal[0].y);
+ const d=Math.hypot(dx,dy),scale=d>0?Math.min(1,.84*(length(partner)+length(legal))/d):0;
+ return ringUnproject(apron[0]+partner[0].x-legal[0].x+dx*scale,apron[1]+partner[0].y-legal[0].y+dy*scale);
 }
 function tagSlapTracks(side,start,offered,contact,hot,refused){
  const k=TAG_CORNER[side],inward=side==='w'?1:-1,reach=hot?'tagLunge':'offer';

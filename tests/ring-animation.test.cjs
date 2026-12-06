@@ -517,7 +517,7 @@ for(const kind of ['leveragePin','leverageHold','footBreak'])for(const face of [
   const yes=C.tracks(side,start,k.apron,contact,hot,false),no=C.tracks(side,start,k.apron,contact,hot,true);
   for(const p of [.60,.63,.66,.70]){
    const x=pose(yes.outgoing,p,a),y=pose(yes.incoming,p,b),before=[...lengths(x),...lengths(y)];
-   const hit=rig.presentationHandContact(x,y,C.weight(p,false));assert.ok(hit,'engaged tag is reachable');max=Math.max(max,hit.residual);samples++;
+   const hit=rig.presentationHandContact(x,y,C.weight(p,false));assert.ok(hit,'engaged tag is reachable: '+JSON.stringify({side,a,b,hot,p,contact}));max=Math.max(max,hit.residual);samples++;
    assert.ok(hit.residual<.15,'slap contact residual');
    [...lengths(x),...lengths(y)].forEach((v,i)=>assert.ok(Math.abs(v-before[i])<1e-6,'no stretched arms'));
   }
