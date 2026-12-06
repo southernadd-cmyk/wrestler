@@ -31,6 +31,38 @@
  const brief=w=>({id:w.id,name:w.name,short:w.short,mic:mic(w),ego:w.ego||50,voice:voiceFor(w)});
  const relationship=(s,id,a,b)=>root.OfficeTagTeams?.portrait?.(s,id,b)||{mode:'new',matches:0,trust:60,commitment:65,chemistry:35,bond:0};
  const pick=(list,seed)=>list[Math.floor(hash(seed)*list.length)%list.length];
+ // Only completed bouts between these exact teams are public rivalry evidence.
+ // Capture the facts once; later save loads must not consult changing history.
+ function publicContext(s,c){
+  const rows=(s.tagCircuit?.results||[]).filter(r=>r.id!==c.id&&r.week<=c.week&&((r.a===c.a&&r.b===c.b)||(r.a===c.b&&r.b===c.a)));
+  const last=rows[0],wins=rows.filter(r=>r.winner===c.a).length,losses=rows.filter(r=>r.winner===c.b).length;
+  const record=rows.length?c.aName+' v '+c.bName+': '+wins+' wins, '+losses+' defeats, '+(rows.length-wins-losses)+' undecided (recorded meetings: '+rows.length+').':null;
+  const scorer=last?.scorer&&[...c.aMembers,...c.bMembers].includes(last.scorer)?person(last.scorer)?.short:null;
+  const latest=last?(last.winner===c.a?c.aName+' won their last meeting.':last.winner===c.b?c.bName+' won their last meeting.':'Their last meeting ended without a winner.')+(scorer?' '+scorer+' scored the deciding fall.':''):null;
+  return {record,latest,match:last?.id||null,meetings:rows.length,title:!!c.title};
+ }
+ function planContext(c,w){
+  return {finish:c.finish,route:c.plan?.finishRoute||null,finisher:c.plan?.finisher||null,signed:!!c.plan,speaker:w.id,move:w.finisher||null};
+ }
+ // A public vow cannot rewrite the signed booking. The final match receipt,
+ // not the plan or the promo score, decides whether it was fulfilled.
+ function reconciliation(st,r){
+  const q=st.team?.planContext,type=r?.promise?.type;
+  if(!q||!['win','finisher','clean','nocheat','counter'].includes(type))return null;
+  const base={type,status:'conditional',reason:'Only witnessed wrestling can fulfil the public promise. The booking is unchanged.'};
+  const conflict=reason=>({...base,status:'conflict',reason});
+  if(type==='win'&&q.finish?.startsWith('lose'))return conflict('The team is booked to lose. The public prediction does not change the contract.');
+  if(type==='clean'&&q.finish&&!['win_clean','lose_clean'].includes(q.finish))return conflict('The booked result is not a clean finish. The contract stays fixed.');
+  if(type==='nocheat'&&['win_dirty','lose_dq'].includes(q.finish))return conflict('The booked result calls for the team to cheat. The public promise conflicts with that instruction.');
+  if(type==='finisher'){
+   if(q.finish!=='win_clean'||!q.move)return conflict('The announced personal finishing move conflicts with the booked result or available repertoire.');
+   if(q.finisher&&q.finisher!==q.speaker)return conflict('The other partner is assigned the deciding fall. The announced wrestler is not the agreed scorer.');
+   if(q.route&&q.route!=='finisher'&&q.route!=='reversal_finisher')return {...base,reason:'The agreed finishing route is different. The named move must still be witnessed; do not rewrite the finish.'};
+   return {...base,status:q.signed&&q.finisher===q.speaker&&['finisher','reversal_finisher'].includes(q.route)?'aligned':'conditional',reason:'The named wrestler must actually deliver the announced winning move. A team victory alone is not enough.'};
+  }
+  if(type==='counter')return {...base,reason:'The announced wrestler must deliver a relevant legal counter; a partner’s move is not proof of that personal promise.'};
+  return base;
+ }
  function begin(s,id,{banks=[],format="faceoff",answerer=null}={}){
   const c=fixture(s,id);if(!c)throw Error('That tag match is no longer signed.');
   const sp=speakers(c);
@@ -53,6 +85,15 @@
    composition:true,semantic:true,fuzzy:true,fuzzyEmotion:true,fuzzyPacing:true,fuzzyAudience:true,fuzzyBalance:true});
   st.team={format,teamId:c.a,rivalId:c.b,fixture:c.id,teams:{w:c.aName,f:c.bName},speaker:brief(w),wp:brief(person(sp.partner)),fp:brief(person(sp.theirPartner)),
    theirSpeaker:brief(f),relations:{wp:relationship(s,c.a,w.id,sp.partner),fp:relationship(s,c.b,f.id,sp.theirPartner)},chosen:['interview','solo','vignette','grilling'].includes(format)?null:c.plan?.speaker||null,interjections:[],swing:0,used:[]};
+  st.team.publicContext=publicContext(s,c);st.team.planContext=planContext(c,w);
+  // Do not feed team results into a singles rivalry case: those predicates
+  // describe personal falls and personal disputes. Use a team-scoped public
+  // record opening, leaving the underlying dialogue engine intact.
+  if(!standalone&&format!=='signing'&&format!=='interview'&&st.team.publicContext.latest){
+   const prompt=st.team.publicContext.latest+' What do you have to say for '+c.aName+' tonight?';
+   st.log[0].line=prompt;
+   if(st.openingQuestion)st.openingQuestion={...st.openingQuestion,kind:'record',prompt};
+  }
   if(format==='interview'){
    const q=interviewTopic(s,c,w.id,st.team.wp.short);
    st.team.question={...q,answered:false,follow:null,opening:st.log.splice(0)};
@@ -278,7 +319,7 @@
   };
   const baseHook=q?.answered?(hooks[q.topic]||hooks.firstTag)[q.answered==='answer-direct'?0:1]:r.hook;
   const hook=q?.follow?.stance==='disagree'?baseHook+' The partners did not see it the same way.':q?.follow?.stance==='guarded'?baseHook+' The second partner was cautious about it.':baseHook;
-  return {...r,hook,team:{speaker:st.team.speaker.id,partner:st.team.wp?.id||null,theirSpeaker:st.team.theirSpeaker.id,
+  return {...r,hook,reconciliation:reconciliation(st,r),team:{publicContext:st.team.publicContext||null,speaker:st.team.speaker.id,partner:st.team.wp?.id||null,theirSpeaker:st.team.theirSpeaker.id,
    theirPartner:st.team.fp?.id||null,...(q?.answered?{interview:{topic:q.topic,answer:q.answered,match:q.match||null,...(q.follow?{follow:{...q.follow}}:{})}}:{}),interjections:st.team.interjections.map(x=>({...x})),swing:st.team.swing}};
  }
  function advice(c){
@@ -312,9 +353,9 @@
   if(st.team?.question&&!st.team.question.answered)return {stage:st.stage,name:'A question for '+st.team.speaker.short,help:'Choose how to answer for the team.',meterWord:Mic().meterWord(st.meter),options:interviewAnswers(st),log:st.log};
   if(st.team?.question?.follow?.pending)return {stage:st.stage,name:'Respond to '+st.team.wp.short,help:'Your partner has answered. Choose how to respond.',meterWord:Mic().meterWord(st.meter),options:followOptions(st),log:st.log};
   const signing=st.team?.format==='signing';
-  if(!st.type&&!signing)return Mic().view(st);
+  if(!st.type&&!signing){const v=Mic().view(st);return {...v,publicContext:st.team.publicContext||null,reconciliation:reconciliation(st,v.result)};}
   const v=signing?root.OfficeSigning.view(st):root.OfficeSegments.view(st);
-  return {...v,name:v.heading||v.name,meterLabel:signing?'Tension':v.meter.label,meterWord:signing?v.tensionWord:v.meter.word,log:v.log.map(e=>({speaker:e.who,side:e.side,line:e.text}))};
+  return {...v,publicContext:st.team.publicContext||null,reconciliation:reconciliation(st,v.result),name:v.heading||v.name,meterLabel:signing?'Tension':v.meter.label,meterWord:signing?v.tensionWord:v.meter.word,log:v.log.map(e=>({speaker:e.who,side:e.side,line:e.text}))};
  }
- root.OfficeTagPromo={speakers,bankIds,menu,advice,begin,choose,result,interject,view,choices:st=>view(st).options};
+ root.OfficeTagPromo={speakers,bankIds,menu,advice,publicContext,reconciliation,begin,choose,result,interject,view,choices:st=>view(st).options};
 })(typeof window!=='undefined'?window:globalThis);
