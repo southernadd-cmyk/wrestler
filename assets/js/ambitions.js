@@ -83,7 +83,7 @@
  }
  function enemy(id){return (root.OfficeBonds?.list(id)||[]).filter(r=>r.score<=-35&&D.findWrestler(r.other))[0]||null;}
  function onTV(id,s=G.S){const t=s?.territory;return [...TV].some(pid=>t?.cards?.[pid]?.[id]);}
- function holds(id){return (T.titlesOf(id)||[]).length>0;}
+ function holds(id){return (T.titlesOf(id)||[]).length>0||(root.OfficeTagCircuit?.PROMOTIONS||[]).some(pid=>{const teamId=root.OfficeTagCircuit.title(G.S,pid)?.holder;return !!G.S?.tagTeams?.teams.find(t=>t.id===teamId&&t.members.includes(id));});}
  // What a wrestler wants most right now, from who they are and where they stand.
  function scores(id,map){
   const w=who(id)||{},ego=w.ego??55,heat=w.heat??50,pro=w.pro??70,ring=w.ring??65,loyal=w.loyal??55,safe=w.safe??70,age=w.age??30;
@@ -125,12 +125,13 @@
    const a=state();
    if(a&&c?.id&&!a.done['m:'+c.id]){
     a.done['m:'+c.id]=1;
-    const won=fin.outcome==='nc'?null:fin.outcome==='double'||!!D.FINISHES[c.finish]?.win;
+    const won=root.OfficeOutcome?.interpret(c,fin)?.winner;const victory=won==='w'?true:won==='f'?false:null;
     const base={a:now(),pid:c.pid,slot:c.slot,stars:fin.stars||0,title:!!c.title,minutes:fin.minutes||D.SLOTS[c.slot]?.mins||10,injured:!!fin.injury};
     // A tag match is a night's work for all four people, each with their own condition.
     const tag=G.isTag?.(c),hurt=id=>!!(fin.members?.[id]?.injury||fin.members?.[id]?.foeHurt);
-    for(const id of tag?c.sides.w.members:[c.wid])a.log.unshift({...base,id,opp:c.rid,won,purse:c.purse||0,...(tag?{injured:hurt(id),tag:true}:{})});
-    for(const id of tag?c.sides.f.members:[c.rid])a.log.unshift({...base,id,opp:c.wid,won:won===null?null:!won,injured:tag?hurt(id):!!(fin.foeHurt||fin.evidence?.injured?.f),...(tag?{tag:true}:{})});
+    const paid=G.S.history.find(h=>h.cid===c.id)?.purse??0;
+    for(const id of tag?c.sides.w.members:[c.wid])a.log.unshift({...base,cid:c.id,id,opp:tag?null:c.rid,won:victory,purse:tag?paid/c.sides.w.members.length:c.purse||0,...(tag?{opponents:c.sides.f.members.slice(),injured:hurt(id),tag:true,team:c.sides.w.teamId,minutes:fin.members?.[id]?.minutes??base.minutes}:{})});
+    for(const id of tag?c.sides.f.members:[c.rid])a.log.unshift({...base,cid:c.id,id,opp:tag?null:c.wid,won:victory===null?null:!victory,injured:tag?hurt(id):!!(fin.foeHurt||fin.evidence?.injured?.f),...(tag?{opponents:c.sides.w.members.slice(),tag:true,team:c.sides.f.teamId,minutes:fin.members?.[id]?.minutes??base.minutes}:{})});
     a.log=a.log.slice(0,MAX_LOG);
     const keys=Object.keys(a.done);if(keys.length>60)for(const k of keys.slice(0,keys.length-60))delete a.done[k];
    }
@@ -143,7 +144,11 @@
   const res=s.territory?.lastResults;
   const circuit=res&&res.week===wk+1?res.matches.filter(m=>m.a===id||m.b===id).map(m=>({
    a:wk,pid:m.pid,slot:m.a===id?m.slotA:m.slotB,opp:m.a===id?m.b:m.a,won:m.winner===id,title:!!m.title,stars:m.stars,minutes:m.minutes||D.SLOTS[m.a===id?m.slotA:m.slotB]?.mins||10,injured:!!m.condition?.[id]?.injury,circuit:true})):[];
-  return [...mine,...circuit];
+  const tagCircuit=(s.tagCircuit?.results||[]).filter(m=>!m.player&&m.week===wk&&m.participants?.includes(id)).map(m=>{
+   const side=m.aMembers.includes(id)?'a':'b',opponents=side==='a'?m.bMembers:m.aMembers;
+   return {cid:m.id,a:wk,pid:m.pid,slot:m.slot,opp:null,opponents:opponents.slice(),won:m.winner==null?null:m.winner===m[side],title:!!m.title,stars:m.stars,minutes:m.minutes,injured:!!m.condition?.[id]?.injury,circuit:true,tag:true,team:m[side]};
+  });
+  return [...mine,...circuit,...tagCircuit];
  }
 
  // ---------------------------------------------------------------------------------------------
@@ -176,8 +181,9 @@
     if(e.good>=4){met='Feels fit and fresh again.';}
     break;}
    case 'rivalry':{
-    for(const m of ms)if(m.opp)e.met[m.opp]=(e.met[m.opp]||0)+1;
-    const vs=e.target?ms.filter(m=>m.opp===e.target):ms.filter(m=>(e.met[m.opp]||0)>=2);
+    const opponents=m=>m.tag?(m.opponents||[]):m.opp?[m.opp]:[];
+    for(const m of ms)for(const foe of new Set(opponents(m)))e.met[foe]=(e.met[foe]||0)+1;
+    const vs=e.target?ms.filter(m=>opponents(m).includes(e.target)):ms.filter(m=>opponents(m).some(foe=>(e.met[foe]||0)>=2));
     if(vs.length){d+=6+(vs.some(m=>m.won)?3:0);}
     else d-=1.2*imp;
     const n=e.target?(e.met[e.target]||0):Math.max(0,...Object.values(e.met));
@@ -194,7 +200,7 @@
     else if(tv.length)d+=4;else d-=1.5*imp;
     break;}
    case 'mentor':{
-    const kids=ms.filter(m=>['Rookie','Prospect'].includes(who(m.opp)?.tier)&&m.stars>=3);
+    const kids=ms.filter(m=>(m.tag?(m.opponents||[]):[m.opp]).some(id=>['Rookie','Prospect'].includes(who(id)?.careerStage||who(id)?.tier))&&m.stars>=3);
     e.count+=kids.length;d+=kids.length?4:-.5;
     if(e.count>=3)met='Brought three younger wrestlers through good matches.';
     break;}
@@ -405,7 +411,7 @@
     if(e.target)return `Wants ${nameOf(e.target)}: ${e.met[e.target]||0} of 3 matches so far.`;
     const best=Object.entries(e.met).sort((x,y)=>y[1]-x[1])[0];
     return best?`Closest: ${best[1]} of 3 matches with ${shortOf(best[0])}.`:'No regular opponent yet.';}
-   case 'respect':return G.W(id)?`Best match so far: ${Math.max(0,...(G.S.history||[]).filter(h=>h.wid===id).map(h=>h.stars))} stars.` :`Best recorded match: ${who(id)?.best||0} stars.`;
+   case 'respect':return G.W(id)?`Best match so far: ${Math.max(0,...(G.S.history||[]).filter(h=>h.format==='tag'?h.members?.w?.includes(id):h.wid===id).map(h=>h.stars))} stars.` :`Best recorded match: ${who(id)?.best||0} stars.`;
    case 'stage':return onTV(id)?'Already on a television card. Needs a bigger spot there.':'Not on a television card yet.';
    case 'mentor':return `${e.count} of 3 good matches with younger wrestlers.`;
   }
@@ -424,8 +430,11 @@
   if(k==='title'&&o.title)return `${short} wants a title shot. This is one.`;
   if(k==='push'&&o.slot==='main')return `${short} wants a push. A main event is exactly that.`;
   if(k==='stage'&&(o.pid==='union'||(o.pid==='crown'&&rankOf(o.slot)>=2)))return `${short} wants a bigger stage. This is television.`;
-  if(k==='rivalry'&&(o.rid===e.target||(!e.target&&(e.met[o.rid]||0)>=1)))return `${short} wants a real rival. ${shortOf(o.rid)} fits.`;
-  if(k==='mentor'&&['Rookie','Prospect'].includes(who(o.rid)?.tier))return `${short} wants to bring younger wrestlers through. ${shortOf(o.rid)} is one.`;
+  const opponents=o.format==='tag'?(o.bMembers||[]):[o.rid];
+  const rival=opponents.find(id=>id===e.target||(!e.target&&(e.met[id]||0)>=1));
+  const pupil=opponents.find(id=>['Rookie','Prospect'].includes(who(id)?.careerStage||who(id)?.tier));
+  if(k==='rivalry'&&rival)return short+' wants a real rival. '+shortOf(rival)+' is booked on the other side.';
+  if(k==='mentor'&&pupil)return short+' wants to bring younger wrestlers through. '+shortOf(pupil)+' is booked on the other side; a good match counts once.';
   if(k==='respect'&&rankOf(o.slot)>=2)return `${short} wants respect for the work. A long match gives them the time.`;
   if(k==='body'&&rankOf(o.slot)<=1)return `${short} wants a lighter schedule. A short match suits.`;
   return null;
