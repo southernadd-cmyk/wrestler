@@ -22,7 +22,7 @@ async function paired(page,label){
  }
  await page.setViewportSize(size);
 }
-const URL=process.env.OFFICE_BROWSER_URL||'http://127.0.0.1:8765/';
+const BASE_URL=process.env.OFFICE_BROWSER_URL||'http://127.0.0.1:8765/';
 async function advanceTo(page,week){
  await page.evaluate(week=>{
   const G=window.OfficeGame;
@@ -99,7 +99,7 @@ async function run(){
   const review=await browser.newPage({viewport:{width:1440,height:900},reducedMotion:'reduce'});
   review.on('pageerror',e=>errors.push(e.message));
   try{
-   await review.goto(new URL('ring-animation-lab.html?view=match&tag=1&tagReview=tag&sfx=0',URL).href,{waitUntil:'domcontentloaded'});
+   await review.goto(new URL('ring-animation-lab.html?view=match&tag=1&tagReview=tag&sfx=0',BASE_URL).href,{waitUntil:'domcontentloaded'});
    const lab=review.frameLocator('#frame');
    await lab.locator('#tagReview').waitFor();
    assert.equal(await lab.locator('#tagReview option').count(),18);
@@ -147,7 +147,7 @@ async function run(){
    }
    console.log('TP16 TAG REVIEW AUDIT '+JSON.stringify({scenarios,steps,swaps,warnings,identityChecks:'passed',pageErrors:errors.length-initialErrors}));
   }finally{await review.close();}
-  await page.goto(URL,{waitUntil:'domcontentloaded'});
+  await page.goto(BASE_URL,{waitUntil:'domcontentloaded'});
   await page.locator('[data-title="new"]').click();
   await page.locator('#modal [data-dlg="identity-save"]').click();
   await page.locator('#app').waitFor({state:'visible'});
@@ -166,7 +166,7 @@ async function run(){
   assert.ok(await page.locator('.s-tagteams [data-team-inspector]').getByText('Team identity',{exact:true}).isVisible(),'actual tactical identity in inspector');
   const deskContext=await browser.newContext({storageState:await page.context().storageState(),viewport:{width:1440,height:900}});
   try{
-   const desk=await deskContext.newPage();await desk.goto(URL,{waitUntil:'domcontentloaded'});
+   const desk=await deskContext.newPage();await desk.goto(BASE_URL,{waitUntil:'domcontentloaded'});
    await desk.locator('[data-title="load"]').click();await desk.locator('#app').waitFor({state:'visible'});
    const other=await desk.evaluate(()=>{
     const G=window.OfficeGame,s=G.S,T=window.OfficeTagTeams;
@@ -255,7 +255,7 @@ async function run(){
   assert.equal(await bookingRow.locator('.record-link').count(),5,'all four wrestlers and promoter linked');
   const fixtureContext=await browser.newContext({storageState:await page.context().storageState(),viewport:{width:390,height:844}});
   try{
-   const phone=await fixtureContext.newPage();await phone.goto(URL,{waitUntil:'domcontentloaded'});
+   const phone=await fixtureContext.newPage();await phone.goto(BASE_URL,{waitUntil:'domcontentloaded'});
    await phone.locator('[data-title="load"]').click();await phone.locator('#app').waitFor({state:'visible'});
    await phone.evaluate(()=>window.OfficeUI.go('fixtures'));
    const card=phone.locator('.phone-card[data-fixture-id="'+c.id+'"]');
@@ -438,7 +438,7 @@ async function run(){
      parent.postMessage({type:'beta-career-fallback',token:e.data.token||e.data.snapshot?.token},location.origin);
     });
    });
-   const fallback=await fallbackContext.newPage();await fallback.goto(URL,{waitUntil:'domcontentloaded'});
+   const fallback=await fallbackContext.newPage();await fallback.goto(BASE_URL,{waitUntil:'domcontentloaded'});
    await fallback.locator('[data-title="load"]').click();await fallback.locator('#app').waitFor({state:'visible'});
    const desk=fallback.locator('#tag-fallback');
    await desk.waitFor({state:'visible'});
@@ -654,7 +654,7 @@ async function run(){
   // Do not change its choices or disturb the live match/choreography.
   const resumedContext=await browser.newContext({storageState:await page.context().storageState(),viewport:{width:390,height:844}});
   try{
-   const resumed=await resumedContext.newPage();await resumed.goto(URL,{waitUntil:'domcontentloaded'});
+   const resumed=await resumedContext.newPage();await resumed.goto(BASE_URL,{waitUntil:'domcontentloaded'});
    await resumed.locator('[data-title="load"]').click();await resumed.locator('#app').waitFor({state:'visible'});
    const resumedBeta=resumed.frameLocator('.tag-beta-frame');
    await resumedBeta.locator('#afterOptions button').first().waitFor();
