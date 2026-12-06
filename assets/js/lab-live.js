@@ -209,6 +209,18 @@ function tagHandoverPlan(side,opponent,incoming){
  return {target,pursue,face,duration:1150};
 }
 window.OfficeTagHandover={entry:tagTrackEntry,pose:tagTrackPose,plan:tagHandoverPlan};
+// Render an exchange from the immutable event receipt, not the engine's
+// later legal pair. A planned handover is NOT proof of a landed payoff.
+function tagContactFrames(contact,double,rally){
+ const side=contact.side,valid=contact.refereeSaw&&contact.from!==contact.to&&contact.before?.[side]===contact.from&&contact.after?.[side]===contact.to;
+ if(!valid)return [];
+ const plan=contact.sequenceHandover,linked=!!plan&&Number.isInteger(plan.setupReceipt)&&plan.setupReceipt<contact.seq&&contact.after[(side==='w'?'f':'w')]===plan.opponent;
+ const cast={from:contact.from,to:contact.to,opponent:contact.after[(side==='w'?'f':'w')]};
+ return [{kind:'tagContact',side,double:!!double,hot:!!contact.hot,rally:!!rally,coordinated:!!contact.coordinatedHandover,cast,linked},
+  ...(contact.coordinatedHandover&&!double?[{kind:'tagHandover',side,cast,linked}]:[])];
+}
+window.OfficeTagSequenceVisual={contactFrames:tagContactFrames};
+
 // Contested escape staging: the opponent takes the corner-side lane,
 // stops the legal wrestler with an open forearm, then herds them back.
 // No invented landed strike or engine damage.
@@ -1550,17 +1562,6 @@ function setupTagActors(){
  return ready;
 }
 // One tag frame: its team entrances, tag beats, graph events and commentary, in order.
-// Render an exchange from the immutable event receipt, not the engine's
-// later legal pair. A planned handover is NOT proof of a landed payoff.
-function tagContactFrames(contact,double,rally){
- const side=contact.side,valid=contact.refereeSaw&&contact.from!==contact.to&&contact.before?.[side]===contact.from&&contact.after?.[side]===contact.to;
- if(!valid)return [];
- const plan=contact.sequenceHandover,linked=!!plan&&Number.isInteger(plan.setupReceipt)&&plan.setupReceipt<contact.seq&&contact.after[otherSide(side)]===plan.opponent;
- const cast={from:contact.from,to:contact.to,opponent:contact.after[otherSide(side)]};
- return [{kind:'tagContact',side,double:!!double,hot:!!contact.hot,rally:!!rally,coordinated:!!contact.coordinatedHandover,cast,linked},
-  ...(contact.coordinatedHandover&&!double?[{kind:'tagHandover',side,cast,linked}]:[])];
-}
-window.OfficeTagSequenceVisual={contactFrames:tagContactFrames};
 function enqueueTag(){
  if(betaCareerPlay)betaJournal.push(['n']);
  const f=TagE.next(T),condition=conditionSnapshot(M);
