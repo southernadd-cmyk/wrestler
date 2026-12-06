@@ -1038,6 +1038,11 @@ function run(r,T){let n=0;while(!T.done&&n++<2500){r.OfficeTagMatch.next(T);if(T
  assert.ok(terminalCues>0,'non-vacuous terminal named move cue verification');
  assert.equal(Object.keys(styles).length,4);
  assert.ok(workers.size>=4&&opponentWorkers.size>=4);
- // No performance threshold on the new holdout until it is measured.
- // P5I's established 48-case and P5E's original 16-case gates still apply.
+ // P5J measured 31/48 deliveries, 35/48 pairs and only 1/4 chair DQ wins.
+ // Preserve total delivery, cast, booked outcomes and all previous gates.
+ assert.equal(tagBooked,48,'retain all independent booked tag outcomes');
+ assert.equal(singleBooked,48,'retain matched singles booked outcomes');
+ assert.ok(tagDelivered>=31&&pairs>=35,'retain measured independent delivery and pair floors');
+ assert.ok(stats.dq_chair_f.tag>=2&&stats.dq_chair_f.pair>=2,'improve independent chair DQ win cast and delivery');
+ // This is a regression sample now, not a fresh holdout.
 }
