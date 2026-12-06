@@ -1253,3 +1253,21 @@ function run(r,T){let n=0;while(!T.done&&n++<2500){r.OfficeTagMatch.next(T);if(T
  assert.ok(found>0&&blocked>0&&missed>0,'P6F both successful and missed counter opportunities');
  console.log('PASS P6F genuine rival interference, prevention, missed warning and replay');
 }
+
+// P6J: present only named, actual live evidence, independent of the renderer.
+{
+ const {r,G,B,c}=booked(43),E=r.OfficeTagMatch;
+ assert.ok(B.plan(G.S,c.id,{game:'story',leash:'script',talk:'none',tags:'normal',finisher:null}).plan);
+ const T=B.start(G.S,c.id);let n=0;while(T.M.stage!=='live'&&!T.done&&n++<100){E.next(T);if(T.M.decision)E.resolve(T,T.M.decision.options[0].id);}
+ assert.equal(T.M.stage,'live');assert.equal(E.liveCondition(T).callFeedback,null);
+ const from=T.legal.w,partner=T.sides.w.members.find(id=>id!==from);
+ T.isolation.w.active=true;T.isolation.w.cutoffs=2;
+ const isolated=E.liveCondition(T);assert.ok(isolated.pressureText.includes(T.people[from].worker.short));assert.ok(isolated.pressureText.includes(T.people[partner].worker.short));assert.match(isolated.pressureText,/2 cutoffs/);
+ T.isolation.w.active=false;assert.equal(E.liveCondition(T).pressureText,'');
+ T.M.listen=-1000;assert.ok(E.call(T,'slow'));assert.equal(E.liveCondition(T).callFeedback.state,'ignored');assert.equal(E.liveCondition(T).callFeedback.worker,from);
+ T.M.listen=1000;assert.ok(E.call(T,'big'));assert.equal(E.liveCondition(T).callFeedback.state,'pending');
+ const before=json(T),snapshot=E.liveCondition(T);assert.deepEqual(json(T),before);assert.deepEqual(json(E.liveCondition(E.restore(json(T))).callFeedback),json(snapshot.callFeedback));
+ const evidence=T.M.ringsideEvidence[T.lastRingsideCall.evidenceIndex];evidence.status='unavailable';assert.match(E.liveCondition(T).callFeedback.text,/call returned/);
+ assert.equal(E.liveCondition(T).callFeedback.worker,from);
+ console.log('PASS P6J read-only named pressure and evidence-backed live call status');
+}
