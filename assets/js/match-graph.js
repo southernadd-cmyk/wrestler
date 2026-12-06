@@ -3467,6 +3467,21 @@ const Graph=(function makeGraph(){
    }
   }
   if(recoveryFocus)root.OfficeSheets.DIRECTOR.sequenceRecoveryPreference(pool,recoveryFocus);
+  // Use a relative choice share, as the singles signed-sheet director
+  // already does. Multipliers on a tiny candidate in a large catalogue
+  // were almost invisible. The legal pool and normal defence resolution
+  // remain intact; no move is guaranteed, and nothing grants a landing.
+  if(guide?.delivery){
+   const ids=new Set(tagExact?[guide.move]:tagBridges.map(([id])=>id));
+   const offered=pool.filter(([id,w])=>ids.has(id)&&w>0);
+   if(offered.length){
+    const other=pool.reduce((sum,[id,w])=>sum+(ids.has(id)?0:w),0);
+    const own=offered.reduce((sum,[,w])=>sum+w,0);
+    const share=tagExact?(guide.continuation?4.5:3.2)*guide.weight/2:1.8*guide.weight/2;
+    if(own>0&&own<other*share)for(const item of offered)item[1]*=other*share/own;
+   }
+   const d=guide.diagnostics;if(d){d.poolTicks=(d.poolTicks||0)+1;if(tagExact&&offered.length)d.exactPool=(d.exactPool||0)+1;else if(offered.length)d.bridgePool=(d.bridgePool||0)+1;}
+  }
   return pool;
  }
  function recover(M){
@@ -3508,6 +3523,7 @@ const Graph=(function makeGraph(){
    p.control=M.r()<chance?'w':'f';p.changes++;
   }
   const candidates=validPool(M),id=pick(M,candidates);
+  const d=M.tagSequenceGuide?.diagnostics;if(d&&id){d.selected??={};d.selected[id]=(d.selected[id]||0)+1;}
   if(id){
    // A full named attempt starts only when there is another tick to resolve it.
    // The very final tick retains the pre-existing immediate-landing fallback.
