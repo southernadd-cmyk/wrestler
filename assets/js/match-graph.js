@@ -655,7 +655,7 @@ const Graph=(function makeGraph(){
  }
  function readyNegotiatedSequence(M,allowBridge=false){
   const guide=M.tagSequenceGuide;
-  const p=$d.Psy.get(M),neutral=guide?.adapt&&guide.soloRecovery&&p.control==='neutral'&&p.position===guide.entry.position&&(p.down||null)===(guide.entry.down||null);
+  const p=$d.Psy.get(M),neutral=guide?.adapt&&(guide.soloFollow||guide.soloRecovery)&&p.control==='neutral'&&p.position===guide.entry.position&&(p.down||null)===(guide.entry.down||null);
   if(tagGuideExact(M,guide)||allowBridge&&(neutral||tagGuideBridge(M,guide).length))return true;
   if(M.structureDirector?.sequencePolicy!==2)return false;
   const offer=root.OfficeSheets?.DIRECTOR?.sequenceOffer(M,$d.Psy.get(M));
@@ -3479,7 +3479,7 @@ const Graph=(function makeGraph(){
    if(offered.length){
     const other=pool.reduce((sum,[id,w])=>sum+(ids.has(id)?0:w),0);
     const own=offered.reduce((sum,[,w])=>sum+w,0);
-    const share=tagExact?(guide.continuation?4.5:3.2)*guide.weight/2:1.8*guide.weight/2;
+    const share=tagExact?(guide.soloFollow?9:guide.continuation?4.5:3.2)*guide.weight/2:(guide.soloFollow?3:1.8)*guide.weight/2;
     if(own>0&&own<other*share)for(const item of offered)item[1]*=other*share/own;
    }
    const d=guide.diagnostics;if(d){d.poolTicks=(d.poolTicks||0)+1;if(tagExact&&offered.length)d.exactPool=(d.exactPool||0)+1;else if(offered.length)d.bridgePool=(d.bridgePool||0)+1;}

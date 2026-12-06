@@ -209,6 +209,18 @@ function tagHandoverPlan(side,opponent,incoming){
  return {target,pursue,face,duration:1150};
 }
 window.OfficeTagHandover={entry:tagTrackEntry,pose:tagTrackPose,plan:tagHandoverPlan};
+// Render an exchange from the immutable event receipt, not the engine's
+// later legal pair. A planned handover is NOT proof of a landed payoff.
+function tagContactFrames(contact,double,rally){
+ const side=contact.side,valid=contact.refereeSaw&&contact.from!==contact.to&&contact.before?.[side]===contact.from&&contact.after?.[side]===contact.to;
+ if(!valid)return [];
+ const plan=contact.sequenceHandover,linked=!!plan&&Number.isInteger(plan.setupReceipt)&&plan.setupReceipt<contact.seq&&contact.after[(side==='w'?'f':'w')]===plan.opponent;
+ const cast={from:contact.from,to:contact.to,opponent:contact.after[(side==='w'?'f':'w')]};
+ return [{kind:'tagContact',side,double:!!double,hot:!!contact.hot,rally:!!rally,coordinated:!!contact.coordinatedHandover,cast,linked},
+  ...(contact.coordinatedHandover&&!double?[{kind:'tagHandover',side,cast,linked}]:[])];
+}
+window.OfficeTagSequenceVisual={contactFrames:tagContactFrames};
+
 // Contested escape staging: the opponent takes the corner-side lane,
 // stops the legal wrestler with an open forearm, then herds them back.
 // No invented landed strike or engine damage.
@@ -889,6 +901,9 @@ function releaseRig(now=performance.now()){
  rigAnim=null;rigHeld=null;
 }
 function eventFrame(e){
+ // A graph action must belong to the two currently displayed legal workers.
+ // Do not animate a stale buffered strike on a different wrestler.
+ if(T&&e.participants&&['w','f'].some(side=>world[side]?.workerId!==e.participants[side])){console.warn('Tag presentation pairing mismatch',e.seq,e.participants);return;}
  stipVisual.scene=null;
  if(cornerAction&&['distract','runin'].includes(cornerAction.kind)){const a=cornerActors[cornerAction.key];if(a?.visible&&!a.leaving)move(a.side,...cornerHome(a.teamSide,a.cornerIndex),'stand',700,[[a.teamSide==='w'?260:710,a.y],[a.teamSide==='w'?260:710,cornerHome(a.teamSide,a.cornerIndex)[1]]]);cornerAction=null;}
  if(Number.isFinite(e.visualCrowd))crowdLevel=e.visualCrowd;
@@ -1566,7 +1581,7 @@ function enqueueTag(){
  if(contact||refused){
   const event=contact||refused;
   buffer.push({kind:'tagHands',side:event.side,hot:!!event.hot,refused:!!refused});
-  if(contact){buffer.push({kind:'tagContact',side:event.side,double:!!double,hot:!!event.hot,rally:f.events.some(e=>e.id==='tag_comeback_start'),coordinated:!!event.coordinatedHandover});if(event.coordinatedHandover&&!double)buffer.push({kind:'tagHandover',side:event.side});}
+  if(contact)buffer.push(...tagContactFrames(contact,double,f.events.some(e=>e.id==='tag_comeback_start')));
   else buffer.push({kind:'tagRecover',side:event.side});
  }
  // A hot tag with the advantage: both partners hit the opponent before one leaves.
@@ -1841,21 +1856,24 @@ function tagRecover(side){
 }
 // Contact: the two change places. The actors themselves swap slots, so the legal pair are
 // still world.w and world.f for every effect, clip and camera that follows.
-function tagContact(side,double=false,hot=false,rally=false,coordinated=false){
+function tagContact(side,double=false,hot=false,rally=false,coordinated=false,cast=null){
  releaseRig(tagClock());const key=side+'Apron',out=world[side],inn=world[key],k=TAG_CORNER[side];
  if(!inn)return 300;
+ // Never swap the wrong actors on a delayed or duplicate presentation beat.
+ if(cast&&(out.workerId!==cast.from||inn.workerId!==cast.to||world[otherSide(side)].workerId!==cast.opponent))return 300;
  const now=tagClock();updateActor(out,now);updateActor(inn,now);
  // Capture the real end of the slap even when drawing is throttled.
  out.lastPose=presentationPose(out,now).r;inn.lastPose=presentationPose(inn,now).r;tagSlap=null;rigPrevious=null;
  world[side]=inn;world[key]=out;
- inn.side=side;delete inn.teamSide;inn.apron=false;inn.name=T.people[T.legal[side]]?.worker.name||inn.name;
- out.side=key;out.teamSide=side;out.apron=true;out.name=T.people[T.sides[side].members.find(x=>x!==T.legal[side])]?.worker.short||out.name;
+ inn.side=side;delete inn.teamSide;inn.apron=false;inn.name=T.people[inn.workerId]?.worker.name||inn.name;
+ out.side=key;out.teamSide=side;out.apron=true;out.name=T.people[out.workerId]?.worker.short||out.name;
  const route=tagExchangePaths(side,double,hot,rally);
  move(key,...route.out,double?'guard':'stand',double?550:1450,route.exit);
  move(side,...route.in,rally||coordinated?'run':'stand',rally||coordinated?1000:1250,route.entry);
  phase(coordinated?'Coordinated exchange':rally?'Hot tag — comeback':hot?'Hot tag':'A legal tag');return double?1400:1600;
 }
-function tagHandover(side){
+function tagHandover(side,cast=null){
+ if(cast&&(world[side].workerId!==cast.to||world[side+'Apron']?.workerId!==cast.from||world[otherSide(side)].workerId!==cast.opponent))return 300;
  const now=tagClock();releaseRig(now);rigPrevious=null;
  const a=world[side],b=world[otherSide(side)];updateActor(a,now);updateActor(b,now);
  const q=tagHandoverPlan(side,[b.x,b.y],[a.x,a.y]);
@@ -2184,9 +2202,9 @@ function process(){
  case 'tagRecover':return tagRecover(frame.side);
  case 'tagContact':{
   if(reviewing&&frame.review){const side=frame.side,id=world[side+'Apron'].workerId;T.legal[side]=id;M[side]=T.people[id].worker;M[side+'St']=T.people[id].stamina;$(side+'Name').textContent=M[side].name;$(side+'Style').textContent=M[side].style;}
-  return tagContact(frame.side,frame.double,frame.hot,frame.rally,frame.coordinated);
+  return tagContact(frame.side,frame.double,frame.hot,frame.rally,frame.coordinated,frame.cast);
  }
- case 'tagHandover':return tagHandover(frame.side);
+ case 'tagHandover':return tagHandover(frame.side,frame.cast);
  case 'tagRunIn':return tagRunIn(frame.side,frame.both);
  case 'tagTandemSetup':return tagTandemSetup(frame.side,frame.move);
  case 'tagTandem':return tagTandem(frame.side,frame.move);

@@ -626,7 +626,7 @@ function run(r,T){let n=0;while(!T.done&&n++<2500){r.OfficeTagMatch.next(T);if(T
   const {r,G,B,c}=booked(43),P=B.planFor(G.S,c.id),E=r.OfficeTagMatch;
   const baseEngine=engine(43,source=>{
    assert.ok(source.includes('const P4EA_TUNING=true;'));
-   return source.replace('const P4EA_TUNING=true;','const P4EA_TUNING=false;').replace('const P4EB_DELIVERY=true;','const P4EB_DELIVERY=false;').replace('const P4EB_REACH=true;','const P4EB_REACH=false;').replace('const P4EB2_ADAPT=true;','const P4EB2_ADAPT=false;');
+   return source.replace('const P4EA_TUNING=true;','const P4EA_TUNING=false;').replace('const P4EB_DELIVERY=true;','const P4EB_DELIVERY=false;').replace('const P4EB_REACH=true;','const P4EB_REACH=false;').replace('const P4EB2_ADAPT=true;','const P4EB2_ADAPT=false;').replace('const P4EC_HANDOVER=true;','const P4EC_HANDOVER=false;');
   },{features:{tagTeams:true}}).root;
   baseEngine.OfficeGame.fresh();
   const policies=[['baseline',baseEngine],['tuned',r]];
@@ -661,6 +661,8 @@ function run(r,T){let n=0;while(!T.done&&n++<2500){r.OfficeTagMatch.next(T);if(T
      v.steps+=q.best;v.possible+=q.total;v.opportunities+=T.sequences[0].opportunities;
      for(const k of ['pairTicks','entryTicks','legalTicks','neutralTicks'])v[k]+=T.sequences[0].diagnostics?.[k]||0;
      v.tags+=T.events.filter(e=>e.id==='tag_contact'&&e.side==='w').length;
+     for(const e of T.events.filter(e=>e.sequenceHandover)){const prior=T.events.find(x=>x.seq===e.sequenceHandover.setupReceipt);assert.ok(prior?.graph&&prior.seq<e.seq&&prior.participants.w===e.from&&prior.participants.f===e.sequenceHandover.opponent&&e.refereeSaw&&e.after.w===e.to);}
+
      v.injuries+=Object.values(T.final.condition).filter(w=>w.injury).length;v.stars+=T.final.stars;
      for(const [why,count] of Object.entries(q.interruptions))v.interruptions[why]=(v.interruptions[why]||0)+count;
      if(id==='tuned')console.log('P4EB case '+JSON.stringify({scope,seed,actions:plan.actions,entry:plan.start,actor:plan.actor,opponent:plan.opponent,best:q.best,status:q.status,diagnostics:T.sequences[0].diagnostics||null}));
