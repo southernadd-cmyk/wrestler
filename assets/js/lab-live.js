@@ -1663,7 +1663,13 @@ let tagAfter=null;
 const tagActor=wid=>Object.values(world).find(a=>a.workerId===wid&&a.visible&&!a.leaving);
 function tagAfterView(){
  const v=tagAfter,done=v.stage==='done'&&afterShown>=v.log.length;
- return {stage:v.stage!=='done'?'angle':'done',title:v.title,ask:v.ask,stepLabel:v.stage!=='done'?'Choose an action':done?'Complete':'',planLabel:'',
+ const stages={choose:'Choose the angle',follow:'Respond to the disagreement',postAngle:'Who speaks?',mic:'On the microphone',reply:'Respond to your partner',refusal:'The refused tag',done:'Complete'};
+ const cast=['ours','theirs'].flatMap(side=>(v.cast[side]||[]).map(id=>{
+  const worker=T.people[id]?.worker,actor=Object.values(world).find(a=>a.workerId===id);
+  return {id,side,name:worker?.name||actor?.name||id,portrait:actor?.look?.portraitPath||null,roles:[id===v.cast.talker?'Microphone':null,id===v.cast.scorer?'Scored the fall':null,id===v.cast.fallen?'Took the fall':null,v.facts?.condition?.[id]?.injured?'Injured':null].filter(Boolean)};
+ }));
+ const stage=afterShown<v.log.length?'playing':v.stage;
+ return {stage:v.stage!=='done'?'angle':'done',sceneStage:stage,cast,title:v.title,ask:v.ask,stepLabel:stage==='playing'?'Scene playing':stages[stage]||v.title,planLabel:'',
   log:v.log.slice(0,afterShown).map((text,i)=>{const q=v.cues?.find(q=>q.index===i&&q.speaker),a=q&&tagActor(q.speaker);return {side:q?(v.cast.ours.includes(q.speaker)?'w':'f'):'stage',who:q?(T.people[q.speaker]?.worker.name||a?.name||q.speaker):null,portrait:q?(a?.look?.portraitPath||null):null,text};}),cons:done||afterShown>=v.log.length?v.cons:[],visual:afterVisual};
 }
 function tagAfterReceive(state,choice){
@@ -1684,8 +1690,10 @@ function tagAfterReceive(state,choice){
 }
 function tagAfterLine(index){
  const text=tagAfter.log[index]||'',b=tagAfter.beat;afterShown=index+1;speech=null;
+ const pulse=crowdCue({text});if(pulse)crowdPulse={...pulse,at:tagClock(),span:pulse.span/Number($('speed').value)};
+ setStatus('After the bell',text);
  const cues=tagAfter.cues?.filter(q=>q.index===index)||[];
- if(cues.length){for(const q of cues){if(q.speaker){const a=tagActor(q.speaker);if(a)speech={side:a.side,name:a.name||q.speaker,text};}buffer.unshift({kind:'tagAfterCue',cue:q});}betaPublish();return 100;}
+ if(cues.length){for(const q of cues){if(q.speaker){const a=tagActor(q.speaker);if(a)speech={side:a.side,name:a.name||q.speaker,text};}}buffer.unshift(...cues.map(q=>({kind:'tagAfterCue',cue:q})));betaPublish();return 100;}
  if(b&&b.at===index)tagAfterBeat(b.id);
  const reaction=tagAfter.mic?.partnerReaction;if(reaction?.index===index){const a=tagActor(reaction.id);if(a){const p=tagAt(a);move(a.side,p.x,p.y,'talk',850);}}
  if(b?.id==='confront'&&index===b.at+1)tagAfterBeat('answerRefusal');
@@ -1721,6 +1729,40 @@ function tagAfterCue(q){
   if(ids.length===2){const left=c.ours.includes(a),x=left?430:540;go(a,x-22,288,'raisehand',800);go(b,x+22,312,'raisehand',800);official(x,260,'raisehand',800);}
   if(q.fallen)hold(q.fallen,'down',650);
   return 1200;}
+ case 'handshake':
+  near(a,b,'offer',26,650);facePair(b,a,'stand');return 1000;
+ case 'handshakeAccepted':
+  near(a,b,'offer',22,500);facePair(b,a,'offer');queue('handshakeRelease',ids);return 850;
+ case 'handshakeRelease':
+  facePair(a,b,'clap');facePair(b,a,'clap');return 900;
+ case 'handshakeRefused':
+  facePair(a,b,'turn');facePair(b,a,'openhands');return 1100;
+ case 'creditVerbal':
+  facePair(a,b,'point');return 1300;
+ case 'contextOpening':
+  if(q.opening==='official_space'||q.opening==='own_assistance'){hold(a,'hurt');official(485,275,'beckon');}
+  else if(q.opening==='corner_protest'){applyAfterBeat({ms:1000,extra:{corner:'f'}});hold(a,'stand');}
+  else{facePair(a,b,q.opening==='respect_offer'?'wave':'point');facePair(b,a,'stand');}
+  return 1300;
+ case 'contextAction':{
+  const action=(q.action||'').split(':')[0];
+  if(['give_space','check_injury'].includes(action)){facePair(a,b,'openhands');official(485,275,'beckon');}
+  else if(['address_corner','confront_corner'].includes(action)){hold(a,'point');applyAfterBeat({ms:1000,extra:{corner:'f'}});}
+  else if(action==='protest'){hold(a,'point');official(485,270,'separate');}
+  else{facePair(a,b,['join_respect','acknowledge'].includes(action)?'clap':action==='apologise'?'openhands':'talk');facePair(b,a,'stand');}
+  return 1400;}
+ case 'contextReaction':{
+  const care=['officials_attend','appreciate','space'].includes(q.reaction);
+  if(care){official(485,275,'beckon');hold(b,'stand');}
+  else{facePair(a,b,['shared_respect','reciprocate'].includes(q.reaction)?'clap':['reject_explanation','corner_backed','reject_apology','argue_back','defend_corner'].includes(q.reaction)?'point':['dismiss','brief_respect'].includes(q.reaction)?'turn':'openhands');facePair(b,a,'stand');}
+  return 1500;}
+ case 'followResponse':
+  facePair(a,b,['follow_press','partner_insist'].includes(q.choice)?'point':q.choice==='follow_challenge'?'guard':'openhands');
+  facePair(b,a,['heated','dismissed','unresolved','rebuffed'].includes(q.reaction)?'point':'stand');
+  if(q.choice.startsWith('follow_'))official(485,265,'separate');
+  return 1600;
+ case 'micCrowd':
+  hold(a,q.landed?'celebrate':'openhands',900);return 1300;
  case 'celebrate':
   ids.forEach((id,i)=>go(id,755-i*22,365-i*18,'wave',2500,[[302+i*15,388],[230+i*18,405],[230+i*18,170+i*18],[735-i*18,170+i*18],[755-i*22,280+i*18]]));
   return 2750;
@@ -1764,13 +1806,17 @@ function tagAfterCue(q){
  case 'turnHit':
   near(a,b,'strike',21,430);hold(b,'down',650);return 1200;
  case 'takeMic':
-  hold(b,'stand');official(485,235,'stand');if(get(a))go(a,450,280,'offer',700);return 950;
+  hold(b,'stand');official(485,250,'offer');if(get(a))go(a,465,280,'offer',700);queue('micReady',[a]);return 950;
+ case 'micReady':
+  hold(a,'micRespect',650);official(485,235,'stand');return 700;
  case 'partnerReaction':
   hold(b,'stand');hold(a,q.stance==='disagree'?'micProtest':q.stance==='guarded'?'talk':'micRespect');return 2300;
  case 'handmic':case 'challenge':
   hold(a,'micChallenge',950);hold(b,'stand');return 2300;
  case 'micWalk':
-  hold(a,'stand');return 850;
+  hold(a,'offer');official(485,250,'offer');queue('micReturned',[a]);return 850;
+ case 'micReturned':
+  hold(a,'stand');official(485,235,'stand');return 600;
  case 'endAngle':
   ids.forEach(id=>hold(id,'stand'));return 650;
  default:

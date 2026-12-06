@@ -1062,6 +1062,20 @@ async function run(){
   };
   await beta.locator('#afterOptions button').first().waitFor();
   assert.ok(await beta.locator('#afterOptions button.decision-option .tags i').count()>0,'broadcast shows consequence chips');
+  const assertAfterCast=async frame=>{
+   const rows=frame.locator('#betaAfterCast [data-after-worker]');
+   assert.equal(await rows.count(),4,'broadcast presents all four named wrestlers');
+   const ids=await rows.evaluateAll(nodes=>nodes.map(n=>n.dataset.afterWorker).sort());
+   const v=await view();
+   assert.deepEqual(ids,[...v.cast.ours,...v.cast.theirs].sort(),'cast identity agrees with career');
+   assert.ok(await frame.locator('#betaAfterStage').textContent(),'current stage is named');
+   assert.ok(await rows.evaluateAll(nodes=>nodes.every(n=>n.querySelector('strong')?.textContent.trim())),'every cast member has a name');
+  };
+  await assertAfterCast(beta);
+  const firstAfter=beta.locator('#afterOptions button').first();
+  await firstAfter.focus();
+  assert.equal(await firstAfter.evaluate(e=>e===document.activeElement),true,'broadcast after-bell options are keyboard focusable');
+
   await paired(page,'tag-after-bell');
   // Open the actual persisted pending scene in an isolated browser context.
   // Do not change its choices or disturb the live match/choreography.
@@ -1071,6 +1085,12 @@ async function run(){
    await resumed.locator('[data-title="load"]').click();await resumed.locator('#app').waitFor({state:'visible'});
    const resumedBeta=resumed.frameLocator('.tag-beta-frame');
    await resumedBeta.locator('#afterOptions button').first().waitFor();
+   await assertAfterCast(resumedBeta);
+   const resumedChoice=resumedBeta.locator('#afterOptions button').last();
+   await resumedChoice.scrollIntoViewIfNeeded();
+   await resumedChoice.focus();
+   assert.equal(await resumedChoice.evaluate(e=>e===document.activeElement),true,'mobile resumed broadcast retains reachable keyboard choices');
+
    assert.deepEqual(await resumed.evaluate(id=>window.OfficeTagAfter.state(window.OfficeGame.S)[id],id),await page.evaluate(id=>window.OfficeTagAfter.state(window.OfficeGame.S)[id],id),'Continue restores the pending broadcast aftermath');
    // Exercise the supported fallback as well, rather than manually reopening the booking.
    await resumed.frames().find(f=>f.url().includes('beta-vision-preview.html')).evaluate(()=>{document.getElementById('betaFallback').click();});
@@ -1103,6 +1123,9 @@ async function run(){
   assert.ok(visuals.some(q=>q.id===angle),'physical angle was rendered');
   assert.ok(visuals.some(q=>q.id==='takeMic'&&q.actors[0]===speaker),'named partner takes the microphone');
   assert.ok(visuals.some(q=>q.id===challenge.id&&q.actors[0]===speaker),'named partner delivers the challenge');
+  assert.ok(visuals.some(q=>q.id==='micReady'&&q.actors[0]===speaker),'microphone handover has a follow-through beat for the correct wrestler');
+  assert.ok(visuals.some(q=>q.id==='micCrowd'&&q.actors[0]===speaker),'crowd response has a named animation beat');
+
   console.log('PASS actual tag choreography: '+JSON.stringify(visuals));
   const recorded=await page.evaluate(id=>{
    const G=window.OfficeGame,h=G.S.history.find(x=>x.cid===id);
