@@ -932,6 +932,7 @@
   // This function runs inside the career's atomic settlement in the UI. Money,
   // reputation, promoter trust, heat, morale, fatigue, injuries, feud, history and
   // every registered result stage come from the same pipeline as a singles match.
+  const before=Object.fromEntries(c.participants.map(id=>{const w=C.worker(s,id);return [id,{fatigue:w?.fatigue,injury:w?.injury,heat:w?.heat,morale:w?.morale}];}));
   const contract=contractOf(c,r),out=G.applyResult(contract,resultOf(c,e));
   teamwork(s,c,e);
   // Your stablemate in the corner, and the rival corner, settle as they do in singles.
@@ -950,11 +951,11 @@
    out.push({text:rule.name+': all four wrestlers gain up to '+rule.tired+' fatigue.',tone:-1});
    const fd=s.feuds?.[c.a+':'+c.b];if(fd&&!fd.closed&&r.outcome!=='nc'){fd.heat=clamp(fd.heat+5);}
   }
-  for(const id of c.participants)condition[id]={...r.condition[id],fatigue:C.worker(s,id)?.fatigue??null};
+  for(const id of c.participants){const w=C.worker(s,id),old=before[id];condition[id]={...r.condition[id],fatigue:w?.fatigue??null,fatigueGain:Number.isFinite(old.fatigue)&&Number.isFinite(w?.fatigue)?w.fatigue-old.fatigue:null,careerInjury:w?.injury??null,careerChanges:Object.fromEntries(['heat','morale'].filter(k=>Number.isFinite(old[k])&&Number.isFinite(w?.[k])).map(k=>[k,w[k]-old[k]]))};}
   // The tag ladder, tag belts and team records are this division's own.
   const result=C.record(s,{...c,winner:r.winner,finish:r.finish,minutes:r.minutes,player:true},
    {status:'complete',stars:r.stars,crowd:r.crowd,condition,purse:h?.purse??0,route:r.route,stip:r.stip,finishLocation:r.finishLocation,...(r.fallScore?{fallScore:copy(r.fallScore),fallLedger:copy(r.fallLedger)}:{}),scorer:r.scorer,loser:r.loser,legalAtBell:r.legalAtBell,log:copy(e.log),events:copy(e.events),terminalDirty:['w','f'].includes(e.M.terminalDirty)?e.M.terminalDirty:null,...(r.tagLayout?{tagLayout:r.tagLayout}:{}),...(e.M.o.tagPlan?{layoutObjectives:copy(E.layoutObjectives(e,true))}:{}),...(r.performance?{performance:copy(r.performance),starParts:copy(r.starParts)}:{}),...(r.calledSpots?{calledSpots:copy(r.calledSpots)}:{}),...(r.sequences?{sequences:copy(r.sequences)}:{}),...(r.finishAgreement?{finishAgreement:copy(r.finishAgreement)}:{})});
-  b.results.unshift(compact(result));b.results=b.results.slice(0,40);
+  const archived=compact(result);b.results.unshift(archived);b.results=b.results.slice(0,40);
   for(const tid of [c.a,c.b]){const t=team(s,tid);t.history.push({at:abs(s),kind:'match',text:c.aName+' v '+c.bName+': '+(r.winner?(r.winner===tid?'won':'lost')+' by '+r.finish:'no contest')+'.'});}
   const hist=s.history.find(x=>x.cid===c.id);
   // A championship result is told the same way as a singles one: in the match report and the inbox.
@@ -968,6 +969,13 @@
     won?'The belts come home with your team. Expect promoters to want them defended.':'Your team leaves without the belts.']});
   }
   advanceProgramme(s,c,hist,result,out);
+  // Persist the exact same read-only report model used by BETA-VISION and
+  // commentary. Keep only fields the report renderer consumes (not the engine).
+  const analysis=E.report(e),keys=['botches','callsUsed','crowd','crowdPeak','crowdStart','evidence','flow','ignored','injury','injuryPart','len','log','marks','nearfalls','ringsideEvidence','script','spotHits','spots','stamina','starParts','stars','structure','structureAssessment'];
+  analysis.fin=Object.fromEntries(keys.filter(k=>Object.hasOwn(analysis.fin,k)).map(k=>[k,analysis.fin[k]]));
+  for(const side of ['w','f'])for(const member of analysis.tag.sides[side].members)Object.assign(member,condition[member.id]);
+  analysis.career={purse:result.purse,titleChanged:!!result.titleChanged,consequences:out.map(l=>({text:l.text,tone:l.tone}))};
+  archived.analysis=copy(analysis);
   weekOf(s,b).results.push({name:c.aName,foe:c.bName,stars:r.stars,cid:c.id,wid:hist?.wid||null,rid:hist?.rid||null,pid:c.pid,
    season:s.season,week:s.week,actualOutcome:r.outcome,bookedFinish:c.finish,format:'tag',consequences:(out||[]).map(o=>o.text)});
   c.status='complete';b.active=null;
