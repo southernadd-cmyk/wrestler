@@ -1773,11 +1773,23 @@
   for(const call of spots){const w=CALL_WINDOWS[call.slot],landed=call.delivered;if(!w)continue;
    beats.push({lane:1,start:w.from*100,width:(w.to-w.from)*100,owner:'w',slot:w.label,short:['Open spot','Mid spot','Close spot'][call.slot],title:w.label+' · '+call.label,move:call.label,state:landed?'achieved':finished||frac>=w.to?'missed':frac>=w.from&&M.stage==='live'?'due':'pending',mark:landed?clamp(((landed.progress??landed.t/Math.max(1,M.len))-w.from)/(w.to-w.from)*100):null});
   }
-  for(const q of sequenceReport(T)){
+  const sequences=sequenceReport(T);
+  for(const q of sequences){
    const w=CALL_WINDOWS[q.slot];
    beats.push({lane:2,start:w.from*100,width:(w.to-w.from)*100,owner:'w',slot:q.label,short:'Sequence',title:q.moves.join(' → ')+' · '+q.reason,move:q.best+'/'+q.total+' steps',state:q.status==='delivered'?'achieved':q.status==='missed'?'missed':q.status==='pending'?'pending':'due',mark:q.delivered?clamp((q.delivered.at/M.len-w.from)/(w.to-w.from)*100):null});
   }
-  return {head:finished?null:Math.round(frac*100),beats,done,total:spots.length,unit:'called spots',objectiveDetail:finished?null:objectives[phase]?.explanation?.text||null,label:layout.name+(finished?' · Full time':' · Phase '+(phase+1)+'/3')+(objectives.length?' · '+objectiveDone+'/'+objectives.length+' objectives witnessed':'')+(spots.length?' · '+done+'/'+spots.length+' spots delivered':' · No named spots')};
+  // The timeline clock is not execution evidence. Keep a separate read-only
+  // breakdown, including the current attempt rather than only its best prefix.
+  const name=id=>T.people[id]?.worker.short||id;
+  const evidenceRows=objectives.map((q,i)=>({label:['Opening','Middle','Closing'][i]+' · '+q.label,status:q.status.replace(/-/g,' '),detail:q.explanation.text+(q.evidence.length?' · Witnessed at '+E.fmt(q.evidence.at(-1).t):'')}));
+  for(const q of sequences){
+   const state=sequenceState(T).find(x=>x.slot===q.slot),current=state?.progress.length||0;
+   const pair=(q.from&&q.to?name(q.from)+' → '+name(q.to):name(q.actor))+' vs '+name(q.opponent);
+   const active=!finished&&['due','in_progress'].includes(q.status);
+   const detail=pair+' · '+q.moves.join(' → ')+' · '+(q.status==='delivered'?q.total+'/'+q.total+' steps witnessed':'Current attempt '+current+'/'+q.total+' · Best '+q.best+'/'+q.total)+(active&&q.moves[current]?' · Next: '+q.moves[current]:'')+(q.status==='pending'?' · Waiting for its timing window':q.status==='missed'||q.status==='delivered'?' · '+q.reason:active&&q.best>current?' · Earlier attempt interrupted':'');
+   evidenceRows.push({label:q.label+' sequence',status:q.status.replace(/_/g,' '),detail});
+  }
+  return {head:finished?null:Math.round(frac*100),beats,done,total:spots.length,unit:'called spots',evidenceRows,objectiveDetail:finished?null:objectives[phase]?.explanation?.text||null,label:layout.name+(finished?' · Full time':' · Phase '+(phase+1)+'/3')+(objectives.length?' · '+objectiveDone+'/'+objectives.length+' objectives witnessed':'')+(spots.length?' · '+done+'/'+spots.length+' spots delivered':' · No named spots')};
  }
  // One read-only report contract for the television and commentary desk.
  function report(T){
