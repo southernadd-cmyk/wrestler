@@ -163,7 +163,7 @@
    M.stipScore[s.to]++;
    (M.fallLedger??=[]).push({side:s.to,method,at,score:{...M.stipScore},...(M.o.teams?{pair:{w:w.id,f:f.id},scorer:A.id,loser:B.id}: {})});
    line(M,at+2,`That’s a fall to ${A.short}. ${M.stipScore.w}–${M.stipScore.f}${M.stipScore.w===M.stipScore.f?'. All square, and one fall left.':'.'}`,'crowd',{big:true,pause:2,stipCue:{kind:'fall_score',side:s.to,score:{...M.stipScore}}});
-   if(M.o.teams){root.OfficeMatchGraph?.resetPhysical?.(M);if(M.story){M.story.position='standing';M.story.down=null;M.story.control='neutral';}line(M,at+3,'The official resets the legal pair in the ring. Both partners return to their corners.','story');}
+   if(M.o.teams){Mx.GRAPH?.resetPhysical?.(M);if(M.story){M.story.position='standing';M.story.down=null;M.story.control='neutral';}line(M,at+3,'The official resets the legal pair in the ring. Both partners return to their corners.','story');}
    Mx.lift(M,5);M.bonus=(M.bonus||0)+3; // Successful falls are not near falls.
   }else{
    // The wrestler in control does the damage; whoever is ahead on momentum.
