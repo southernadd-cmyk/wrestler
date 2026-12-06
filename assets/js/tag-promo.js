@@ -65,6 +65,7 @@
  }
  function begin(s,id,{banks=[],format="faceoff",answerer=null}={}){
   const c=fixture(s,id);if(!c)throw Error('That tag match is no longer signed.');
+  if(format==='signing'&&!c.title&&c.tag!=='Blow-off')throw Error('A contract signing requires a title match or blow-off.');
   const sp=speakers(c);
   if(['interview','solo','vignette','grilling'].includes(format)&&answerer!=null){
    if(!c.aMembers.includes(answerer))throw Error('That wrestler is not in this booked team.');
@@ -283,9 +284,9 @@
  }
  function followOptions(st){
   const f=st.team.question.follow,mate=st.team.wp.short;
-  return [{id:'follow-ack',label:f.stance==='disagree'?'Acknowledge the disagreement':f.stance==='guarded'?'Acknowledge the hesitation':'Back '+mate,line:f.stance==='disagree'?'I hear that. We have something to work on together.':f.stance==='guarded'?'Fair enough. We can work on that together.':'That is why I wanted both of us here.'},
-   {id:'follow-clarify',label:'Clarify your own position',line:f.stance==='disagree'?'We do not see every part of it the same way. We still have a match to work.':f.stance==='guarded'?'I understand the hesitation. We can settle the details before we go out.':'We agree on the important part. There are details we can keep between us.'},
-   {id:'follow-close',label:'Move on to tonight',line:'We have said enough about that for now. There is a match in front of us.'}];
+  return [{tags:['Safe','Crowd ▲'],id:'follow-ack',label:f.stance==='disagree'?'Acknowledge the disagreement':f.stance==='guarded'?'Acknowledge the hesitation':'Back '+mate,line:f.stance==='disagree'?'I hear that. We have something to work on together.':f.stance==='guarded'?'Fair enough. We can work on that together.':'That is why I wanted both of us here.'},
+   {id:'follow-clarify',tags:['Steady','Crowd ▲'],label:'Clarify your own position',line:f.stance==='disagree'?'We do not see every part of it the same way. We still have a match to work.':f.stance==='guarded'?'I understand the hesitation. We can settle the details before we go out.':'We agree on the important part. There are details we can keep between us.'},
+   {id:'follow-close',tags:f.stance==='support'?['Safe']:['Risky','Crowd ▼'],label:'Move on to tonight',line:'We have said enough about that for now. There is a match in front of us.'}];
  }
  function releaseOpening(st,q){if(q.opening){st.log.push(...q.opening);delete q.opening;}}
  // An explicit handoff is a short extra exchange, not a replacement of the
@@ -348,8 +349,8 @@
    if(!signingOptions(st).some(o=>o.id===id))return false;
    const t=id==='signing-calm'?-2:id==='signing-speak'?(d.friction?2:0):d.friction?1:0,q=id==='signing-speak'?(d.friction?-1:4):id==='signing-calm'?2:0;
    const line=id==='signing-calm'?'Let the contract do the talking. We have a match to work.':id==='signing-speak'?(d.friction?'I have heard enough of that. There are two of us at this table.':'We are both here for the same reason. We are ready for the match.'):'Let them finish the paperwork.';
-   st.tension+=t;st.quality+=q;st.log.push({side:id==='signing-speak'?'wp':'w',who:id==='signing-speak'?who.short:st.w.short,text:line,kind:'speech'});
-   d.pending=false;d.answer=id;d.tensionDelta=t;d.qualityDelta=q;return true;
+   const actual=Math.max(0,st.tension+t)-st.tension;st.tension+=actual;st.quality+=q;st.log.push({side:id==='signing-speak'?'wp':'w',who:id==='signing-speak'?who.short:st.w.short,text:line,kind:'speech'});
+   d.pending=false;d.answer=id;d.tensionDelta=actual;d.qualityDelta=q;return true;
   }
   const before=st.round,ok=root.OfficeSigning.choose(st,id);
   if(ok&&before===1&&st.stage==='live'&&!d){
