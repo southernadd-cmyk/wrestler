@@ -584,6 +584,54 @@ async function run(){
    console.log('PASS P7B alternate vignette speaker and shared category/fit filters across mobile reload');
   }finally{await filterContext.close();}
 
+  // P7G: run individual grilling and conditional signing through the real
+  // match-night UI in separate saves; never alter the title-match journey.
+  for(const format of ['grilling:'+alternate,'signing']){
+   const ctx=await browser.newContext({viewport:{width:390,height:844},storageState:await page.context().storageState()});
+   try{
+    const probe=await ctx.newPage();await probe.goto(BASE_URL);await probe.locator('[data-title="load"]').click();
+    await probe.locator('[data-segment-tag]').first().waitFor();
+    if(format==='signing'){
+     // This fixture is not necessarily a title match or blow-off. Keep the
+     // real career untouched; explicitly configure an eligible isolated
+     // signing scenario and reopen the saved promo menu.
+     const eligible=await probe.evaluate(id=>{const G=OfficeGame,c=G.S.tagBookings.fixtures.find(x=>x.id===id);const eligible=!!c.title||c.tag==='Blow-off';if(!eligible){c.tag='Blow-off';G.save();}return eligible;},c.id);
+     if(!eligible){
+      assert.equal(await probe.locator('[data-segment-tag="signing"]').count(),0,'ordinary fixture does not offer a signing');
+      await probe.reload({waitUntil:'domcontentloaded'});await probe.locator('[data-title="load"]').click();
+     }
+    }
+    await probe.locator('[data-segment-tag="'+format+'"]').click();
+    const choices=probe.locator('[data-tt-say]');
+    await choices.first().waitFor();
+    for(const size of responsiveSizes){
+     await probe.setViewportSize(size);await reachable(choices.last(),size,format+' last choice');
+    }
+    await probe.setViewportSize({width:390,height:844});
+    await paired(probe,'p7g-'+format.split(':')[0]+'-opening');
+    if(format.startsWith('grilling')){
+     const state=await probe.evaluate(id=>OfficeTagBookings.promoState(OfficeGame.S,id),c.id);
+     assert.equal(state.team.speaker.id,alternate);assert.equal(state.questions[0],'team-context');
+     assert.ok((await probe.locator('#tagPromoTalk').innerText()).includes(state.teamGrill.question));
+     const choice=probe.locator('[data-tt-say="straight"]');await choice.focus();await probe.keyboard.press('Enter');
+     assert.ok(await choices.first().evaluate(e=>document.activeElement===e),'keyboard focus follows next grilling decision');
+     assert.ok((await probe.locator('#tagPromoTalk').innerText()).includes(state.teamGrill.answer));
+    }else{
+     await probe.locator('[data-tt-say="sign"]').click();await probe.locator('[data-tt-say="face"]').click();
+     await probe.locator('[data-tt-say="signing-calm"]').waitFor();
+     await probe.reload({waitUntil:'domcontentloaded'});await probe.locator('[data-title="load"]').click();
+     await probe.locator('[data-tt-say="signing-calm"]').waitFor();
+     await paired(probe,'p7g-signing-partner');
+     await probe.locator('[data-tt-say="signing-calm"]').click();
+     assert.match(await probe.locator('#tag-promo-signing-response').innerText(),/Kept back/);
+     assert.ok(await probe.locator('[data-tt-say="shake"]').isVisible());
+    }
+    await finishPromo(probe);
+    await reachable(probe.locator('#tt-promo-done'),{width:390,height:844},format+' completion');
+    console.log('PASS P7G '+format+' responsive choices, transcript and completion');
+   }finally{await ctx.close();}
+  }
+
   for(const size of [...responsiveSizes,{width:1440,height:900}]){
    const {width}=size;await page.setViewportSize(size);
    const last=menu.locator('button[data-segment-tag]').last();

@@ -2844,7 +2844,7 @@ function closeTagNight(){
  const tv=$('#tv');if(!tv.classList.contains('tag-night'))return;
  tv.hidden=true;tv.replaceChildren();tv.className='tv';document.body.style.overflow='';closeTVFocus();
 }
-window.OfficeUI={get night(){return night},go,openTagNight,closeTagNight,tagNightInfo,advanceTagNight,refreshChrome:renderChrome,promoPresentation:{win,deskTable,pickCards,segmentChoiceCards,deskTranscript,crowdBroadcast,face,sceneLog,recordLink,bar,finishTag}};
+window.OfficeUI={get night(){return night},go,openTagNight,closeTagNight,tagNightInfo,advanceTagNight,refreshChrome:renderChrome,promoPresentation:{win,deskTable,pickCards,segmentChoiceCards,deskTranscript,crowdBroadcast,face,sceneLog,recordLink,bar,finishTag,decisionScroll,restoreDecisionScroll,scrollTalk}};
 window.addEventListener('office-save-status',showSaveStatus);
 window.addEventListener('DOMContentLoaded',()=>{
  posterBill();showSaveStatus();
