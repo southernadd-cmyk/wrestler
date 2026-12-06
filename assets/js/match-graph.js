@@ -660,6 +660,22 @@ const Graph=(function makeGraph(){
   }
   return out;
  }
+ // Use only physically available moves; standalone reversals must not
+ // impersonate the resolution of a named attempted attack.
+ function tagFinishOffers(M){
+  const q=M.tagFinishPrep,p=$d.Psy.get(M),g=M.graph;
+  if(!q?.needed||M.t/M.len<.22||g.physical?.area!=='ring'||!['w','f'].includes(p.control))return [];
+  const defender=p.control==='w'?'f':'w';
+  if(q.side===defender){
+   if(M[q.side+'St']<25)return [];
+   return ['counter_strike','wrist_escape','waist_escape','mat_scramble'].filter(id=>A[id]?.reverse&&!A[id]?.counterOf&&!A[id]?.blockOf&&isValid(M,id)).map(id=>[id,9]);
+  }
+  if(q.victim===defender){
+   const part=PART_OF[g.targets?.[defender]];
+   return Object.keys(A).filter(id=>{const n=A[id];return n.focus>0&&!n.reverse&&!n.counterOf&&!n.blockOf&&!n.nearfall&&(!n.part||!part||n.part===part)&&isValid(M,id);}).map(id=>[id,4]);
+  }
+  return [];
+ }
  function readyNegotiatedSequence(M,allowBridge=false){
   const guide=M.tagSequenceGuide;
   const p=$d.Psy.get(M),neutral=guide?.adapt&&(guide.soloFollow||guide.soloRecovery)&&p.control==='neutral'&&p.position===guide.entry.position&&(p.down||null)===(guide.entry.down||null);
@@ -671,7 +687,7 @@ const Graph=(function makeGraph(){
  function advance(M,frac){
   const g=get(M);if(!g.started){g.started=true;enter(M,'opening',null);}g.age++;
   const a=ARCS[g.arc],schedule=$d.phaseFor(frac,M),order={open:0,shine:1,heat:2,comeback:3,stretch:4};
-  if(readyNegotiatedSequence(M)||M.tagSequenceGuide?.soloRendezvous&&readyNegotiatedSequence(M,true))return {id:schedule.id,name:a.label};
+  if(readyNegotiatedSequence(M)||M.tagSequenceGuide?.soloRendezvous&&readyNegotiatedSequence(M,true)||tagFinishOffers(M).length&&M.t<M.len-30&&g.age<6)return {id:schedule.id,name:a.label};
   // A genuine top-rope setup must get its ONE legal follow-through choice.
   // Previously the arc clock could immediately change to finish_setup,
   // resetting both physical locations before the prepared wrestler could
@@ -2326,7 +2342,7 @@ const Graph=(function makeGraph(){
   const g=get(M),p=$d.Psy.get(M),arc=ARCS[g.arc],current=A[g.node],pattern=PATTERNS[M.planId]||PATTERNS.story;
   const from=current?.next?.length?current.next.map(([id,w])=>[id,w*4]):[];
   const entries=arc.entry.map(id=>[id,1]);
-  const selected=[...from,...entries];
+  const selected=[...from,...entries,...tagFinishOffers(M)];
   const negotiated=root.OfficeSheets?.DIRECTOR?.sequenceOffer(M,p);
   if(negotiated)selected.push([negotiated.id,negotiated.continuation?8:4]);
   const recoveryFocus=root.OfficeSheets?.DIRECTOR?.sequenceRecoveryFocus(M,p,negotiated);
@@ -2788,9 +2804,9 @@ const Graph=(function makeGraph(){
    // A named finish only weights real legal actions by the required side.
    // Never manufacture focus damage, control, counters or a finishing receipt.
    const finish=M.tagFinishPrep?.route,move=A[id],control=p.control,defender=control==='w'?'f':'w';
-   if(finish&&M.t/M.len>=.28&&M.graph.physical?.area==='ring'){
+   if(finish&&M.tagFinishPrep.needed>0&&M.t/M.len>=.22&&M.graph.physical?.area==='ring'){
     const victim=['limb_finish'].includes(finish)?'f':['submission_defeat','injury_gives'].includes(finish)?'w':null;
-    if(victim===defender&&!move.reverse&&!move.counterOf&&!move.blockOf&&move.focus>0&&(!move.part||!PART_OF[g.targets?.[victim]]||move.part===PART_OF[g.targets?.[victim]])&&(g.damage?.[victim]||0)<(finish==='injury_gives'?3:4))n*=2.5;
+    if(victim===defender&&!move.reverse&&!move.counterOf&&!move.blockOf&&move.focus>0&&(!move.part||!PART_OF[g.targets?.[victim]]||move.part===PART_OF[g.targets?.[victim]]) )n*=2.5;
     const reversing=['reversal_finisher'].includes(finish)?'w':finish==='finisher_reversed'?'f':null;
     if(reversing===defender&&move.reverse&&!move.blockOf)n*=2.3;
    }
@@ -2989,6 +3005,9 @@ const Graph=(function makeGraph(){
    weights.set(id,(weights.get(id)||0)+n);
   }
   const pool=[...weights.entries()];
+  const prepIds=new Set(tagFinishOffers(M).map(([id])=>id));
+  if(prepIds.size){const offered=pool.filter(([id])=>prepIds.has(id)),ours=offered.reduce((n,[,w])=>n+w,0),others=pool.reduce((n,[id,w])=>n+(prepIds.has(id)?0:w),0);if(ours>0&&ours<others*1.2){const boost=Math.min(12,others*1.2/ours);for(const row of offered)row[1]*=boost;}}
+
   // A genuinely countered hope spot should have a realistic possibility
   // of a performed follow-through, not only a commentary declaration.
   // Promote the two existing authored links from counter_strike, leaving
