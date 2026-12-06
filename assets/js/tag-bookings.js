@@ -474,10 +474,10 @@
   if(b.active?.cid===id)return {error:'The match has started. Resume it to complete the booking.'};
   const group=c.tagProgramme?b.fixtures.filter(x=>x.status==='signed'&&x.tagProgramme?.id===c.tagProgramme.id):[c];
   if(group.some(x=>b.active?.cid===x.id))return {error:'Finish the active programme match before withdrawing.'};
-  for(const x of group){x.status='cancelled';x.reason='Withdrawn by the manager';}
-  for(const x of group){root.OfficeNegotiationCareer?.cancelled(x.id);root.OfficeRingfax?.voidPrediction?.(s,x.id);}
+  for(const x of group){if(c.tagProgramme)cancelChapter(s,x,'Withdrawn by the manager',true);else {x.status='cancelled';x.reason='Withdrawn by the manager';}}
+  if(!c.tagProgramme){root.OfficeNegotiationCareer?.cancelled(c.id);root.OfficeRingfax?.voidPrediction?.(s,c.id);}
   const p=s.promoters.find(p=>p.id===c.pid),cost=c.tagProgramme?15:6;const before=p.trust;p.trust=clamp(p.trust-cost);
-  if(c.tagProgramme){programmeLedger(s);const receipt=programmeFor(s,c);if(receipt)programmeClose(s,receipt,'walked','Manager withdrew from the remaining dates. Promoter trust −'+(before-p.trust)+'.');}
+  if(c.tagProgramme){programmeLedger(s);const receipt=programmeFor(s,c);if(receipt){for(const q of receipt.chapters)if(group.some(x=>x.id===q.cid)){q.status='cancelled';q.reason='Withdrawn by the manager';}programmeClose(s,receipt,'walked','Manager withdrew from the remaining dates. Promoter trust −'+(before-p.trust)+'.');}}
   G.save();return {booking:c,trustCost:cost,cancelled:group.length};
  }
  function reconcile(s){
