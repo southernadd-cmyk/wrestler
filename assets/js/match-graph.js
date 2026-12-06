@@ -1549,6 +1549,8 @@ const Graph=(function makeGraph(){
   root.OfficeSheets?.observe(M,id,side,'action');
   if(n.name&&!n.counterOf&&!n.blockOf&&fighter(attacker).signature?.includes(id)){
    g.signatures??={w:0,f:0};
+   // Each tag partner owns this counter; absent/legacy null values are zero.
+   g.signatures[side]=Number.isFinite(g.signatures[side])?g.signatures[side]:0;
    if(!g.signatures[side]++)$d.say(M,$d.fill(M,'Colour: That is the {name} — nobody on this circuit does it quite like {A}.',{A:attacker.short,name:n.name}),'story');
   }
   if(M.t-(g.lastColourAt??-1000)>=100&&M.r()<.33){
