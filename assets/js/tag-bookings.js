@@ -411,7 +411,8 @@
   if(b.active?.cid===id)return {error:'The match has started. Resume it to complete the booking.'};
   const group=c.tagProgramme?b.fixtures.filter(x=>x.status==='signed'&&x.tagProgramme?.id===c.tagProgramme.id):[c];
   if(group.some(x=>b.active?.cid===x.id))return {error:'Finish the active programme match before withdrawing.'};
-  for(const x of group){x.status='cancelled';x.reason='Withdrawn by the manager';root.OfficeNegotiationCareer?.cancelled(x.id);root.OfficeRingfax?.voidPrediction?.(s,x.id);}
+  for(const x of group){x.status='cancelled';x.reason='Withdrawn by the manager';}
+  for(const x of group){root.OfficeNegotiationCareer?.cancelled(x.id);root.OfficeRingfax?.voidPrediction?.(s,x.id);}
   const p=s.promoters.find(p=>p.id===c.pid);p.trust=clamp(p.trust-6);
   G.save();return {booking:c};
  }
@@ -431,7 +432,7 @@
   }
   const broken=new Set(b.fixtures.filter(c=>c.status==='cancelled'&&c.tagProgramme).map(c=>c.tagProgramme.id));
   for(const c of b.fixtures.filter(c=>c.status==='signed'&&c.tagProgramme&&broken.has(c.tagProgramme.id)&&b.active?.cid!==c.id)){
-   c.status='cancelled';c.reason='Another programme chapter became unavailable';root.OfficeNegotiationCareer?.promoterCancelled?.(c.id,c.reason);root.OfficeRingfax?.voidPrediction?.(s,c.id);
+   c.status='cancelled';c.reason='Another programme chapter became unavailable';
   }
   b.fixtures=b.fixtures.filter(c=>c.status==='signed'||c.week>=abs(s)-16);
   if(b.resume&&(b.resume.week!==abs(s)||!b.fixtures.some(c=>c.id===b.resume.cid&&c.status!=='cancelled')))delete b.resume;
