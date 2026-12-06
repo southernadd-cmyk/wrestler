@@ -681,8 +681,8 @@
   s.commentary=true;remember(s.id,'live',{display:'commentary'});$('tag-beta').hidden=true;$('tag-fallback').hidden=false;
   $('tag-pause').onclick=()=>{s.paused=!s.paused;if(s.paused)clearTimeout(s.timer);controls();if(!s.paused)stepSoon(s,50);};
   $('tag-speed').onchange=e=>{s.speed=Number(e.target.value)||1;};
-  $('tag-auto').onchange=e=>{s.T.auto.w=e.target.checked;save();};
-  $('tag-now').onclick=()=>{if(E.requestTag(s.T)){$('tag-request').textContent='Tag requested — looking for a safe opening.';save();}controls();};
+  $('tag-auto').onchange=e=>{s.T.auto.w=e.target.checked;save();controls();};
+  $('tag-now').onclick=()=>{const view=E.tagControls(s.T);if((view.canHold?E.holdTag(s.T):E.requestTag(s.T))){save();}controls();};
   $('tag-end').onclick=()=>{let n=0;while(!s.T.done&&!s.T.M.decision&&n++<4000)E.next(s.T);save();renderLog();controls();if(s.T.M.decision)decision();else if(s.T.done)complete();};
   for(const b of document.querySelectorAll('[data-tag-call]'))b.onclick=()=>{const call=root.OfficeMatch.CALLS[b.dataset.tagCall];if(E.call(s.T,b.dataset.tagCall)){$('tag-hint').textContent=call.hint;save();renderLog();}controls();};
   for(const b of document.querySelectorAll('[data-tag-view]'))b.onclick=()=>{s.view=b.dataset.tagView;renderLog();};
@@ -717,8 +717,12 @@ function renderTagEvidence(anchor,rows,id){
   $('tag-phase').textContent=s.settled?'Full time':T.M.decision?'Decision':root.OfficeMatch.phaseName(T.M);
   $('tag-pause').disabled=s.settled;$('tag-pause').textContent=s.paused?'Resume':'Pause';$('tag-pause').setAttribute('aria-pressed',String(s.paused));
   $('tag-end').disabled=s.settled||!!T.M.decision;
-  $('tag-now').disabled=s.settled||T.done||!!T.M.decision||!!T.requests.w||T.approach?.side==='w'||T.M.stage!=='live';
-  if(!T.requests.w&&T.approach?.side!=='w')$('tag-request').textContent='';
+  const tagControl=E.tagControls(T);
+  $('tag-now').disabled=s.settled||(!tagControl.canTag&&!tagControl.canHold);
+  $('tag-now').textContent=tagControl.canHold?'Hold in ring':tagControl.requested?'Tag committed':'Call for a tag';
+  $('tag-now').title=tagControl.canHold?'Withdraw the queued tag and switch off automatic tags':tagControl.tagStatus;
+  $('tag-auto').checked=tagControl.auto;
+  $('tag-request').textContent=tagControl.tagStatus;
   for(const b of document.querySelectorAll('[data-tag-call]')){
    const id=b.dataset.tagCall,pending=id==='big'&&!!T.M.bigSpotRequest||id==='sheet'&&!!T.M.tagLayoutReturn;
    b.disabled=s.settled||!E.canCall(T,id);b.classList.toggle('pending',pending);
