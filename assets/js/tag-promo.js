@@ -262,6 +262,25 @@
   Mic().say(st,side,text,poor?'uneven':'strong',actual);
   st.team.interjections.push({side,id:who.id,round:st.round,backed:!poor,swing:actual,own:!!own&&!teamLine,...(own&&!teamLine?{authoredId:own.id}:{}),topic,replyTo:index,voice,partnership:mode});
  }
+ // A face-off is a four-person segment, not two singles promos. If no
+ // topical reply has occurred, give one willing partner their own brief
+ // turn before the closing words. This is a new subject, not a fabricated
+ // response to an unclassified or protected line.
+ function teamFloor(st){
+  if(st.team.format!=='faceoff'||Mic().ROUNDS[st.round]?.id!=='close'||st.team.interjections.length)return;
+  const candidates=['wp','fp'].map(side=>({side,who:st.team[side],rel:st.team.relations?.[side]||{},speaker:side==='wp'?st.team.speaker:st.team.theirSpeaker}))
+   .filter(x=>x.who&&x.who.id!==st.speaker?.id&&(x.who.mic>=35||x.rel.mode==='strained'));
+  if(!candidates.length)return;
+  const {side,who,rel,speaker}=candidates.sort((a,b)=>(b.who.mic+hash(st.seed+'|floor|'+b.side)*30)-(a.who.mic+hash(st.seed+'|floor|'+a.side)*30))[0];
+  const mode=rel.mode||'new',friction=mode==='strained'||(rel.trust??60)<30||bond(who.id,speaker.id)<=-20||(side==='wp'&&st.team.chosen&&who.ego>=75&&who.mic>speaker.mic);
+  const topic='shared_effort',base=partnershipReply(mode,topic,friction)||TOPICS[topic][friction?2:1];
+  const line=voiceDelivery(who,topic,friction,base,st.seed+'|floor|'+side),poor=friction||who.mic<40;
+  const cue=st.log.length;
+  Mic().say(st,'stage',who.short+' takes a moment to speak about the partnership.','stage',0);
+  const swing=partnerSwing(st,(side==='wp'?1:-1)*(poor?-2:2+Math.round(who.mic/40)));
+  Mic().say(st,side,line,poor?'uneven':'strong',swing);
+  st.team.interjections.push({side,id:who.id,round:st.round,backed:!poor,swing,topic,replyTo:cue,source:'team-floor',voice:who.voice,partnership:mode});
+ }
  function interviewAnswers(st){
   const q=st.team.question,mate=st.team.wp.short,me=st.team.speaker.id;
   const pair=(label,line,privateLabel='Keep it between partners',privateLine='That conversation belongs in our dressing room. Judge us by what happens in the ring.')=>[{id:'answer-direct',label,line},{id:'answer-private',label:privateLabel,line:privateLine}];
@@ -408,7 +427,7 @@
   const round=Mic().ROUNDS[st.round]?.id,from=st.log.length;
   Mic().choose(st,id);
   // Partners speak between rounds; the final word belongs to the spokesperson.
-  if(st.stage!=='done'&&round){interject(st,'wp',round,from);interject(st,'fp',round,from);}
+  if(st.stage!=='done'&&round){interject(st,'wp',round,from);interject(st,'fp',round,from);teamFloor(st);}
   return st;
  }
  function result(st){
