@@ -16,6 +16,16 @@ function booked(seed){
  if(!B.pending(G.S).some(x=>x.id===c.id))return null; // cancelled before its date
  return {r,G,B,TP:r.OfficeTagPromo,t,c};
 }
+// Contract signing is only offered for a genuine championship fixture.
+// Establish the title holder as well as the fixture flag in these isolated
+// promo-menu scenarios; a stale title contract must now be cancelled.
+function makeTitleFixture(G,c){
+ const belt=G.S.tagCircuit.promotions[c.pid];
+ const previous=belt.title;
+ belt.title={holder:c.b,since:G.abs(),lastDefended:G.abs(),defences:0};
+ G.recordTitleHistory(G.S,c.pid,'tags',previous,belt.title,G.abs(),'match');
+ c.title={pid:c.pid,div:'tags'};
+}
 function talk(TP,st,pick=0){let n=0;while(st.stage!=='done'&&n++<12){const ch=TP.choices(st);TP.choose(st,ch[Math.min(pick,ch.length-1)].id);}return TP.result(st);}
 
 // The promo itself.
@@ -120,7 +130,7 @@ function talk(TP,st,pick=0){let n=0;while(st.stage!=='done'&&n++<12){const ch=TP
 // Every segment on the career menu returns the shared match result shape.
 {
  const {G,TP,c}=booked(43);
- c.title=true;c.plan={speaker:c.aMembers[0]};G.W(c.aMembers[0]).mic=30;G.W(c.aMembers[1]).mic=80;
+ makeTitleFixture(G,c);c.plan={speaker:c.aMembers[0]};G.W(c.aMembers[0]).mic=30;G.W(c.aMembers[1]).mic=80;
  assert.deepEqual(new Set(Array.from(TP.menu(c),o=>o.id.split(':')[0])),new Set(['faceoff','solo','vignette','ambush','grilling','interview','address','callout','mouthpiece','signing']));
  for(const option of TP.menu(c)){
   const [format,answerer]=option.id.split(':'),st=TP.begin(G.S,c.id,{format,answerer,banks:promoBanks(...TP.bankIds(c))});
@@ -370,7 +380,7 @@ function talk(TP,st,pick=0){let n=0;while(st.stage!=='done'&&n++<12){const ch=TP
  const grill=TP.begin(G.S,c.id,{format:'grilling',answerer:b});assert.equal(grill.questions[0],'team-context');assert.equal(grill.teamGrill.topic,'refusal');assert.match(grill.log.at(-1).text,/turned away/);
  const saved=json(grill);TP.choose(saved,'straight');assert.ok(saved.log.some(e=>e.side==='w'&&/pulled my hand back/.test(e.text)));assert.ok(!saved.log.some(e=>e.side==='wp'));
  const grilled=talk(TP,saved);assert.equal(grilled.team.grilling.match,'p7e-refusal');assert.equal(grilled.team.grilling.answer,'straight');
- c.title=true;const signing=TP.begin(G.S,c.id,{format:'signing'});signing.team.relations.wp={mode:'strained',trust:15};
+ makeTitleFixture(G,c);const signing=TP.begin(G.S,c.id,{format:'signing'});signing.team.relations.wp={mode:'strained',trust:15};
  TP.choose(signing,'sign');TP.choose(signing,'face');assert.ok(signing.team.signingReaction.pending);assert.equal(signing.team.signingReaction.partner,b);
  const calm=json(signing),escalate=json(signing),before=JSON.stringify(c.plan);TP.choose(calm,'signing-calm');TP.choose(escalate,'signing-speak');
  assert.ok(calm.tension<escalate.tension);assert.equal(calm.round,2);assert.equal(escalate.round,2);assert.equal(JSON.stringify(c.plan),before);
