@@ -115,3 +115,7 @@ How the Switch Edition meets Benny's Hub ACCESSIBILITY.md, section by section. U
 ### SW01 — accessibility safety
 
 Partnership suspension is a gameplay action, not Pause / help. Stationary tag team screens retain the independent emergency menu. Tag promo dialogue loads on a dedicated screen with Cancel and Pause / help; leaving that screen invalidates the request, and resuming retries without advancing the match. Stale bank completions cannot write to another career or replace a newer menu. Existing scan, speech and input settings remain unchanged. The existing accessibility regression suite checks the action identity and controlled asynchronous navigation. Browser and physical switch acceptance remain required; this is not a new accessibility certification.
+
+### SW10 — tag broadcast presentation
+
+The optional Broadcast picture now covers tag bouts with four-wrestler schematic still frames, witnessed exchange and intervention captions, and the actual result. All four portraits, legal/apron roles, stamina and layout progress remain supplementary to spoken information. Signed entrance stories are acknowledged before the bell and saved across reload. The picture remains off by default, inert, unanimated and hidden on short screens. This is the accessible still-frame presentation, not the desktop 3D television renderer; no extra inputs, time pressure or audio are introduced. Physical switch and platform scanning acceptance remain outstanding.
