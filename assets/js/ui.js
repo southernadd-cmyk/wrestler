@@ -820,12 +820,12 @@ function renderTraining(){
  const tabs=`<div class="train-tabs" role="group" aria-label="Training view">
   <button type="button" class="btn sm ${trainingPane==='development'?'go':''}" data-trainpane="development" aria-pressed="${trainingPane==='development'}">Wrestler development</button>
   <button type="button" class="btn sm ${trainingPane==='coaches'?'go':''}" data-trainpane="coaches" aria-pressed="${trainingPane==='coaches'}">Coaching staff</button>
-  ${root.OfficeTagTeamsUI?`<button type="button" class="btn sm ${trainingPane==='teams'?'go':''}" data-trainpane="teams" aria-pressed="${trainingPane==='teams'}">Team practice</button>`:''}
+  ${window.OfficeTagTeamsUI?`<button type="button" class="btn sm ${trainingPane==='teams'?'go':''}" data-trainpane="teams" aria-pressed="${trainingPane==='teams'}">Team practice</button>`:''}
   <button type="button" class="btn sm ${trainingPane==='reports'?'go':''}" data-trainpane="reports" aria-pressed="${trainingPane==='reports'}">Weekly reports</button>
  </div>`;
  let details='';
- if(trainingPane==='teams'&&root.OfficeTagTeamsUI){
-  details=`${tabs}${root.OfficeTagTeamsUI.practicePanel(s)}`;
+ if(trainingPane==='teams'&&window.OfficeTagTeamsUI){
+  details=`${tabs}${window.OfficeTagTeamsUI.practicePanel(s)}`;
  }else if(trainingPane==='reports'){
   details=`${tabs}${trainingReportsPanel()}`;
  }else if(trainingPane==='coaches'){
