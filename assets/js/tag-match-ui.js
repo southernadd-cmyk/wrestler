@@ -98,7 +98,9 @@
   const result=D.FINISHES[c.finish]?.name||c.finish;
   const matchup=make('div','tag-plan-matchup',side(c.aMembers,c.aName)+'<div class="tag-plan-result"><b>'+esc(result)+'</b><small>Booked result · locked</small></div>'+side(c.bMembers,c.bName));
   const context=make('div','tag-plan-context');
-  for(const p of Array.from(win.children).filter(el=>el.tagName==='P'))context.append(p);
+  const briefing=make('details','tag-plan-briefing','<summary>Booking context and opposition scouting</summary>');
+  for(const el of Array.from(win.children).filter(el=>el.tagName==='P'||el.tagName==='DETAILS'))briefing.append(el);
+  context.append(briefing);
   const team=T=>root.OfficeTagTeams?.get(G.S,T),own=team(c.a),rel=own&&root.OfficeTagTeams.rel(own);
   const facts=make('div','match-brief tag-plan-facts',
    '<div><small>Team identity</small><b>'+esc(P.identity?.name||'Not established')+'</b></div>'+
@@ -289,7 +291,11 @@
    previous.hidden=step===0;next.hidden=step===4;submit.hidden=step!==4||!!objections;
    next.textContent=step===3?'Review the match':'Next: '+(stages[step+1]?.name||'');
    summary();
-   if(focus){screen.scrollTop=0;panels[step].querySelector('h3').focus({preventScroll:true});}
+   if(focus){
+    const heading=panels[step].querySelector('h3');
+    heading.focus({preventScroll:true});
+    heading.scrollIntoView({block:'start',inline:'nearest'});
+   }
   }
   previous.onclick=()=>show(step-1);next.onclick=()=>show(step+1);
   form.addEventListener('change',e=>{
@@ -444,13 +450,13 @@
    '<div class="row" style="margin-top:10px"><button type="submit" class="btn go">Agree the plan</button> <button type="button" class="btn" data-go="tagteams">Back</button></div></form></section></div>','tag-night-planning');
   const canSign=arrangePlan(c,P,against,initialStep,d);
   const read=()=>{const f=new FormData($('tt-plan'));return {...(falls?{fallPlan:X.normalizeFallPlan({pattern:f.get('fallPattern'),methods:[f.get('fallMethod0'),f.get('fallMethod1')]})}:{}),layout:f.get('layout'),objectiveTarget:f.get('objectiveTarget')||null,objectives:$('tt-plan').objectives?.slice(),game:f.get('game'),talk:f.get('talk'),starter:f.get('starter'),tags:f.get('tags'),finisher:f.get('finisher')||null,finishOpponent:f.get('finishOpponent')||null,finishRoute:f.get('finishRoute')||null,corner:f.get('corner')||null,speaker:f.get('speaker')||null,turn:f.get('turn')||null,entranceIdea:f.get('entranceIdea')==='yes',calledSpots:E.CALL_WINDOWS.map((_,i)=>f.get('spot'+i)||null),spotOverrides:$('tt-plan').spotOverrides?.slice(),sequences:$('tt-plan').sequences?.slice()};};
-  const agree=()=>{const choice={...read(),tacticalTalk:true,linkedTalk:true,voiceTalk:true},r=B.meetingReview(G.S,id,choice,[]);if(r.error){toast(r.error);return;}if(r.pending.length)return renderMeeting(id,{base:choice,answers:[]});const signed=B.signMeeting(G.S,id,choice,[]);if(signed.error){toast(signed.error);return;}mount(id);};
+  const agree=()=>{const choice={...read(),tacticalTalk:true,linkedTalk:true,voiceTalk:true},r=B.meetingReview(G.S,id,choice,[]);if(r.error){toast(r.error);return;}if(r.pending.length)return renderMeeting(id,{base:choice,answers:[]},true);const signed=B.signMeeting(G.S,id,choice,[]);if(signed.error){toast(signed.error);return;}mount(id);};
   $('tt-plan').onsubmit=e=>{e.preventDefault();if(canSign()&&!against.length)agree();};
   for(const b of document.querySelectorAll('[data-tt-plan]'))b.onclick=()=>b.dataset.ttPlan==='insist'?agree():renderPlan(id,read(),[]);
  }
  // One objection at a time, with an attributable speaker and actual
  // counterproposal. The transcript survives Continue; effects wait for sign.
- function renderMeeting(id,meeting){
+ function renderMeeting(id,meeting,focusChoice=false){
   const P=B.planFor(G.S,id),m=B.meetingReview(G.S,id,meeting.base,meeting.answers);
   if(!P||m.error){toast(m.error||'Team meeting unavailable');renderPlan(id,meeting.base,[],4);return;}
   const c=P.fixture,o=m.pending[0],name=id=>C.worker(G.S,id)?.name||id;
@@ -464,7 +470,9 @@
   const choices=o?'<div class="tag-meeting-voice">'+portrait+'<div><b>'+esc(name(o.id))+'</b><p data-tag-meeting-line>'+esc(o.line||o.reason)+'</p></div></div>'+(o.line?'<p class="tag-meeting-evidence"><b>Dennis · '+(o.suggestion?'Tactical read':o.trade?'Partner response':'Reason for concern')+':</b> '+esc(o.reason)+'</p>':'')+'<div class="tag-meeting-choices">'+o.options.map(x=>'<button type="button" class="btn" data-tag-meeting-answer="'+esc(x.id)+'"><b>'+esc(x.label)+'</b><small>'+esc(x.deal?'Ask the other partner to confirm both concessions.':x.id==='confirm'?'+2 trust for both at signing (once per wrestler).':x.id==='cancel'?'No change to instructions or trust.':x.id==='insist'?'−4 morale and −3 trust if still overruled at signing.':x.id==='drop'?'Firm refusal: the turn cannot be forced.':x.id==='decline'?'No morale or trust penalty.':o.suggestion?'Update the match sheet; +2 trust at signing (once per wrestler).':'Recheck remaining consent before signing.')+'</small>'+(x.detail?'<small class="tag-meeting-move-detail">'+esc(x.detail)+'</small>':'')+'</button>').join('')+'</div>':'<p>Discussion complete. Review the revised roles and tactical instructions, then sign.</p><button type="button" class="btn go" data-tag-meeting-sign>Sign negotiated plan</button>';
   nightPage('<div class="strip"><b>Team meeting · Dennis</b><span>'+esc(c.aName)+' v '+esc(c.bName)+'</span>'+matchCount(id)+'</div><div class="stage screen s-full s-meeting tag-meeting-negotiation"><section class="win"><h2 class="tbar">Agree the team responsibilities</h2><div class="wbody"><div class="match-desk"><aside class="paper match-desk-sheet"><h3 class="desk-title">Match sheet</h3><p><b>Booked result · locked:</b> '+esc(D.FINISHES[c.finish]?.name||c.finish)+'</p>'+roles+'<p>Layout: '+esc(E.LAYOUTS[m.plan.layout].name)+'</p>'+running+agreements+'</aside><section class="match-desk-room"><h3 class="desk-title">Dennis · Team discussion</h3><p>'+(o?.trade?'Partner confirmation required':o?.suggestion?'Tactical suggestion (optional)':m.pending.length+' outstanding objection'+(m.pending.length===1?'':'s'))+'</p>'+choices+(transcript?'<details open><summary>Discussion so far</summary><ol class="tag-meeting-transcript">'+transcript+'</ol></details>':'')+'<button type="button" class="btn" data-tag-meeting-revise>Revise the plan instead</button></section></div></div></section></div>','tag-night-planning');
   remember(id,'plan',{draft:meeting.base,step:4,meeting});
-  for(const btn of document.querySelectorAll('[data-tag-meeting-answer]'))btn.onclick=()=>renderMeeting(id,{base:meeting.base,answers:[...meeting.answers,{key:o.key,option:btn.dataset.tagMeetingAnswer}]});
+  const nextChoice=document.querySelector('[data-tag-meeting-answer], [data-tag-meeting-sign]');
+  if(focusChoice&&nextChoice){nextChoice.focus({preventScroll:true});nextChoice.scrollIntoView({block:'nearest',inline:'nearest'});}
+  for(const btn of document.querySelectorAll('[data-tag-meeting-answer]'))btn.onclick=()=>renderMeeting(id,{base:meeting.base,answers:[...meeting.answers,{key:o.key,option:btn.dataset.tagMeetingAnswer}]},true);
   const sign=document.querySelector('[data-tag-meeting-sign]');if(sign)sign.onclick=()=>{const r=B.signMeeting(G.S,id,meeting.base,meeting.answers);if(r.error){toast(r.error);return;}mount(id);};
   document.querySelector('[data-tag-meeting-revise]').onclick=()=>{
    const calledSpots=E.CALL_WINDOWS.map((_,i)=>m.plan.calledSpots?.[i]||null),spotOverrides=E.CALL_WINDOWS.map((_,i)=>!!meeting.base.spotOverrides?.[i]||calledSpots[i]!==((meeting.base.calledSpots||[])[i]||null));
