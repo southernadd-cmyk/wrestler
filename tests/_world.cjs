@@ -84,6 +84,7 @@ function play(seed,weeks=48,hook=null,realBout=null,sourceTransform=null){
  const pick=n=>Math.floor(random()*n);
  const problems=[],stats={weeks:0,matches:0,programmes:0,approaches:0,joined:0,bids:0,sold:0,released:0,predicted:0,skipped:0,breaks:0,predictionReservationChanges:0,predictionPostBookingChanges:0,predictionUnavailable:0,decisions:0,titleChanges:0,raids:0,struggling:0,afters:0,callouts:0,arcs:0,corners:0,stipAsks:0,stips:0,signings:0,mouths:0};
  G.fresh();const s=G.S;s.cash+=6000;
+ const ledger=bookingLedger(root,'seed '+seed);stats.ledger=ledger.stats;
  const fin=()=>{const roll=random();return {stars:Math.round((1.5+random()*3)*4)/4,crowd:45+pick(40),crowdPeak:60+pick(35),outcome:roll<.02?'double':roll<.05?'nc':roll<.07?'dq':'booked',finishRoute:roll>=.05&&roll<.07?'dq_cheap':null,botches:pick(3),script:.6+random()*.4,
   adj:{purseMul:1,rep:0,trust:0,heat:0,morale:0},minutes:8+pick(14),plan:['brawl','story','technical','spots','safe'][pick(5)],stamina:20+pick(60),injury:random()<.05?1+pick(3):0,injuryPart:'shoulder',ignored:0,callsUsed:[],log:[]};};
  for(let wk=0;wk<weeks&&!s.over;wk++){
@@ -146,6 +147,7 @@ function play(seed,weeks=48,hook=null,realBout=null,sourceTransform=null){
     if(opts.length){A.speak(st,opts[pick(opts.length)].id);stats.afters++;if(st.call?.ok)stats.callouts++;}}
   }}
   s.card=s.card.filter(c=>G.W(c.wid));
+  for(const p of ledger.observe(s))if(!problems.includes(p))problems.push(p);
   // Predict next week's circuit from a copy, as the start screen does; then play the week.
   const copy=JSON.parse(JSON.stringify(s)),next=T.absWeek(s)+1;
   const busy=new Set((copy.futureBookings||[]).filter(c=>c.eventAbs===next).map(c=>c.rid));
@@ -187,6 +189,7 @@ function play(seed,weeks=48,hook=null,realBout=null,sourceTransform=null){
    }else{stats.predictionUnavailable++;stats.skipped++;}
   }
   problems.push(...check(root,s,`seed ${seed} week ${T.absWeek(s)}`));
+  for(const p of ledger.observe(s))if(!problems.includes(p))problems.push(p);
   if(problems.length>20)break;
  }
  const lines=s.territory.reports.flatMap(r=>r.lines);
@@ -201,4 +204,75 @@ function play(seed,weeks=48,hook=null,realBout=null,sourceTransform=null){
  }catch(e){problems.push(`seed ${seed}: reload threw `+e.message);}
  return {problems,stats};
 }
-module.exports={play,check,engine};
+
+// M1C: who works each show date, across every format. One ledger per career,
+// observed after the circuit settles and again after match night, so a
+// player result is compared with the AI circuit of the same week. Settled
+// results and signed reservations share one key per match (the contract id),
+// so a reservation that becomes a result is the same appearance, never two.
+// Tag fixtures count all four wrestlers, not only those legal at the bell.
+function bookingLedger(root,label='ledger'){
+ const G=root.OfficeGame,abs=s=>(s.season-1)*16+s.week,weeks=new Map(),signed=new Map(),flagged=new Set(),problems=[];
+ const stats={observations:0,aiSingles:0,aiTags:0,playerSingles:0,playerTags:0,reservations:0,settledReservations:0,withdrawnReservations:0,conflicts:0,overwritten:0,changed:0,duplicateSettlements:0};
+ const counted=new Set(),count=(key,field)=>{if(!counted.has(field+"|"+key)){counted.add(field+"|"+key);stats[field]++;}};
+ const bad=(key,m)=>{if(flagged.has(key))return;flagged.add(key);problems.push(label+': '+m);};
+ function add(week,ids,key,what){
+  if(!Number.isInteger(week))return;
+  const at=weeks.get(week)||new Map();weeks.set(week,at);
+  if(new Set(ids.filter(Boolean)).size!==ids.filter(Boolean).length)bad('self:'+key,'week '+week+': '+what+' names a wrestler twice');
+  for(const id of ids.filter(Boolean)){
+   const keys=at.get(id)||new Map();at.set(id,keys);keys.set(key,what);
+   if(keys.size>1){stats.conflicts+=flagged.has(week+':'+id)?0:1;bad(week+':'+id,'week '+week+': '+id+' works '+[...keys.values()].join(' and '));}
+  }
+ }
+ function observe(s){
+  stats.observations++;
+  const now=abs(s),lr=s.territory?.lastResults,mine=new Set((s.roster||[]).map(w=>w.id));
+  const cids=(s.history||[]).map(h=>h.cid),settled=new Set(cids),results=new Set((s.tagCircuit?.results||[]).map(r=>r.id));
+  if(settled.size!==cids.length){stats.duplicateSettlements++;bad('dup-history:'+now,'week '+now+': a match result is recorded twice');}
+  if(results.size!==(s.tagCircuit?.results||[]).length){stats.duplicateSettlements++;bad('dup-tag:'+now,'week '+now+': a tag result is recorded twice');}
+  // Signed reservations, including programme chapters and title or tournament fixtures.
+  const live=new Map();
+  for(const c of [...(s.card||[]),...(s.futureBookings||[])])live.set(c.id,{week:c.eventAbs,ids:[c.wid,c.rid],own:[c.wid],rival:[c.rid],what:'signed singles '+c.id});
+  for(const c of s.tagBookings?.fixtures||[])if(c.status==='signed')live.set(c.id,{week:c.week,ids:c.participants.slice(),own:c.aMembers.slice(),rival:c.bMembers.slice(),what:'signed tag '+c.id});
+  // Withdrawn without a result: it no longer occupies the date.
+  const withdrawn=[];
+  for(const [id,c] of signed){
+   if(live.has(id))continue;
+   if(settled.has(id)||results.has(id)){stats.settledReservations++;continue;}
+   stats.withdrawnReservations++;withdrawn.push([id,c]);
+   for(const keys of weeks.get(c.week)?.values()||[])keys.delete('match:'+id);
+  }
+  if(lr&&Number.isInteger(lr.week)){
+   for(const m of lr.matches||[]){const key='ai:'+lr.week+':'+m.pid+':'+m.a+':'+m.b;add(lr.week,[m.a,m.b],key,'AI singles '+m.pid+' '+m.a+' v '+m.b);count(key,'aiSingles');}
+   for(const m of lr.tagMatches||[]){const key='match:'+m.id;add(lr.week,m.participants||[],key,(m.player?'player tag ':'AI tag ')+m.id);if(!m.player)count(key,'aiTags');}
+  }
+  // Settled player matches, singles and tag.
+  for(const h of s.history||[]){
+   const tag=h.format==='tag',key='match:'+h.cid;
+   add(abs(h),tag?h.participants||[]:[h.wid,h.rid],key,(tag?'player tag ':'player singles ')+h.cid);
+   count(key,tag?'playerTags':'playerSingles');
+  }
+  for(const [id,c] of live){
+   add(c.week,c.ids,'match:'+id,c.what);count('match:'+id,'reservations');
+   const was=signed.get(id);
+   if(was&&(was.week!==c.week||was.ids.join('|')!==c.ids.join('|'))){stats.changed++;bad('changed:'+id,'week '+now+': '+c.what+' moved from '+was.week+' '+was.ids.join('/')+' to '+c.week+' '+c.ids.join('/'));}
+  }
+  // Overwritten: a reservation dropped while your side could still work
+  // the date (still yours, fit, not resting or in camp), and a rival named
+  // in it works elsewhere that same date.
+  for(const [id,c] of withdrawn){
+   const able=c.own.every(w=>{const x=mine.has(w)&&G.W(w);return x&&!(x.injury>c.week-now)&&x.restWeek!==c.week&&!G.inCamp(x,c.week);});
+   if(!able)continue;
+   for(const w of c.rival){
+    const others=[...(weeks.get(c.week)?.get(w)?.values()||[])];
+    if(others.length){stats.overwritten++;bad('over:'+id+':'+w,'week '+now+': '+c.what+' was dropped and '+w+' works '+others.join(', '));}
+   }
+  }
+  signed.clear();for(const [id,c] of live)signed.set(id,c);
+  for(const week of weeks.keys())if(week<now-3)weeks.delete(week);
+  return problems;
+ }
+ return {observe,problems,stats};
+}
+module.exports={play,check,engine,bookingLedger};
