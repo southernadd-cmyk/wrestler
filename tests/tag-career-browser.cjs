@@ -1252,6 +1252,15 @@ async function run(){
   assert.equal(await rivalRecord.locator('[data-tt-action],[data-tt-form]').count(),0);
   assert.doesNotMatch(await rivalRecord.innerText(),/NaN/);
   await page.evaluate(()=>window.OfficeUI.go('results'));
+  const partners=await page.evaluate(cid=>window.OfficeGame.S.history.find(h=>h.cid===cid).members.w,c.id);
+  for(const member of partners){
+   await page.evaluate(wid=>window.OfficeUI.go('profile',wid),member);
+   const matchRow=page.locator('[data-profile-match="'+id+'"]');
+   await matchRow.waitFor({state:'visible'});
+   assert.equal(await matchRow.count(),1,'one actual tag appearance in '+member+' profile');
+   assert.match(await matchRow.innerText(),/Tag · v/);
+  }
+  await page.evaluate(()=>window.OfficeUI.go('results'));
   const resultRow=page.locator('.phone-table tr[data-result-id="'+id+'"]');
   assert.equal(await resultRow.count(),1,'one tag match in the unified table');
   assert.equal(await resultRow.getAttribute('data-format'),'tag');
