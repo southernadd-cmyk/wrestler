@@ -91,10 +91,12 @@ input=window.OfficeChoiceInput.create({scan,manager:M,holdThreshold:600});
 let navigationTrail=[],currentScreenKey=null,selectionAction=null;
 function choose(item){
  if(narrationLock||!item||!items.some(x=>x===item))return;
+ const disarmed=resetArm&&item.id!=='reset';if(disarmed)resetArm=false;
  const previous=selectionAction;
  selectionAction={key:currentScreenKey,id:item.id,returning:/^(Back(?:\b|$)|Cancel$|Continue$|Return to (?:guide|office)\b)/i.test(item.label),used:false};
  try{item.run();}catch(e){console.error(e);navigationTrail=[];screen('Office notice','The action could not be completed. Your career remains available.',[a('back','Return to the office',()=>s()?desk():mainMenu())]);}
  finally{selectionAction=previous;}
+ if(disarmed&&$('heading').textContent==='Settings'&&item.id==='__repeat_information'&&refreshSettings){stopNarration();refreshSettings();showNotice('Reset progress cancelled.');if(V.getSettings().ttsEnabled)V.speak('Reset progress cancelled.');}
 }
 function restoreNavigation(key,choices,restoreId,fresh){
  if(!fresh)return restoreId;
@@ -439,8 +441,9 @@ function choiceDetails(rows,history,ret,label='Hear these choices in full'){
   ...(history?[a('history','Review conversation',history)]:[]),back(ret)]);
 }
 function settings(returnTo,fresh=true,restoreId=null){
- const armed=resetArm;resetArm=false;
- if(armed)V.speak('Reset progress is armed. Choose it again to erase your Switch Edition career. Any other choice cancels.');
+ if(fresh)resetArm=false;
+ const armedNow=resetArm;
+ if(armedNow&&restoreId==='reset')V.speak('Reset progress is armed. Choose it again to erase your Switch Edition career. Any other choice cancels.');
  screen('Settings',window.NarbePlatform.settings.hasHubParent()?'Access settings are shared with Benny’s Hub.':'Access settings are saved in this browser on this site. Settings from a Hub on another site cannot be copied automatically.',[
  a('tts','Text to Speech: '+(V.getSettings().ttsEnabled?'On':'Off'),()=>{V.toggleTTS();settings(returnTo,false);}),
  a('voice','Voice: '+V.getVoiceDisplayName(V.getCurrentVoice()),()=>{V.cycleVoice();settings(returnTo,false);}),
@@ -450,7 +453,7 @@ function settings(returnTo,fresh=true,restoreId=null){
  a('descriptions','Choice descriptions: '+(descMode==='full'?'Full':'Short'),()=>{toggleDescriptions();settings(returnTo,false);},'Short reads each choice’s name and key effects while scanning. Full reads every word. The screen always shows everything.'),
  a('auto','Auto Scan: '+(M.getSettings().autoScan?'On — One Switch':'Off — Two Switches'),()=>{if(M.getSettings().autoScan)confirm('Use two switches?','You need Space to move the highlight and Enter to select. Cancel if you only use one switch.','Use two switches',()=>{M.setAutoScan(false);settings(returnTo,true,'auto');},()=>settings(returnTo,true,'auto'));else{M.setAutoScan(true);settings(returnTo,false);}}),
  a('speed','Scan Speed: '+M.getScanInterval()/1000+' seconds',()=>{M.cycleScanSpeed();settings(returnTo,false);}),
- ...(G.hasSave()?[a('reset','Reset progress'+(armed?': armed — choose again to erase':''),()=>{if(armed){resetProgress();return;}resetArm=true;settings(returnTo,false,'reset');},armed?'This erases your Switch Edition career. Any other choice cancels.':'Choose once to arm, then again to erase your Switch Edition career. Settings and the regular game are kept.')]:[]),
+ ...(G.hasSave()?[a('reset','Reset progress'+(armedNow?': armed — choose again to erase':''),()=>{if(resetArm){resetArm=false;resetProgress();return;}resetArm=true;settings(returnTo,false,'reset');},armedNow?'This erases your Switch Edition career. Any other choice cancels.':'Choose once to arm, then again to erase your Switch Edition career. Settings and the regular game are kept.')]:[]),
  back(returnTo)],{fresh,announce:fresh,restoreId});
  refreshSettings=()=>settings(returnTo,false);
 }
