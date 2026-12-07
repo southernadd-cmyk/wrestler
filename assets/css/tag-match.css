@@ -375,3 +375,13 @@
 .tag-planning-desk [data-tag-sequence] {display:block;width:100%;max-width:100%;min-width:0;min-height:36px;font:inherit;background:var(--deep);color:var(--white);border:1px solid var(--well-line)}
 .tag-planning-desk [data-tag-sequence]:focus-visible{outline:2px solid var(--cyan);outline-offset:1px}
 .tag-planning-desk [data-tag-sequence-holder] small{display:block;white-space:normal;line-height:1.25}
+
+/* P11D: compact optional briefing; retain the persistent match sheet and facts. */
+.tag-planning-desk .tag-plan-briefing{min-width:0;overflow-wrap:anywhere;border:1px solid var(--well-line);padding:5px 8px}
+.tag-planning-desk .tag-plan-briefing summary{cursor:pointer;line-height:1.4}
+.tag-planning-desk .tag-plan-briefing summary:focus-visible,.tag-meeting-negotiation button:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
+.tag-planning-desk .tag-plan-stage>h3{scroll-margin-top:8px}
+@media(max-width:899px){
+ .tag-planning-desk .tag-plan-briefing>summary{min-height:32px;padding:4px 0}
+ .tag-meeting-negotiation .tag-meeting-choices button{min-height:44px}
+}

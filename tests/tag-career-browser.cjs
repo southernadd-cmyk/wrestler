@@ -68,7 +68,7 @@ async function scrollMeeting(page,label){
 const plannerComparison=[];
 async function plannerGeometry(page,kind,stage){
  const saved=page.viewportSize();
- for(const size of [{width:320,height:568},{width:390,height:844},{width:768,height:1024},{width:1024,height:768},{width:1440,height:900}]){
+ for(const size of [{width:320,height:568},{width:390,height:844},{width:844,height:390},{width:768,height:1024},{width:1024,height:768},{width:1440,height:900}]){
   await page.setViewportSize(size);
   const data=await page.evaluate(({kind,stage})=>{
    const tv=document.querySelector('#tv'),screen=tv.querySelector('.s-meeting'),desk=screen.querySelector('.match-desk'),sheet=desk.querySelector('.match-desk-sheet'),room=desk.querySelector('.match-desk-room');
@@ -353,6 +353,29 @@ async function run(){
   await assertMatchNight(page,'Start match night opens shared TV for tag planning');
   assert.ok(await page.locator('.tag-plan-facts').getByText('Partnership',{exact:true}).isVisible());
   await plannerGeometry(page,'tag','approach');
+  const touchContext=await browser.newContext({storageState:await page.context().storageState(),viewport:{width:390,height:844},hasTouch:true,isMobile:true});
+  try{
+   const phone=await touchContext.newPage();
+   await phone.goto(BASE_URL,{waitUntil:'domcontentloaded'});
+   await phone.locator('[data-title="load"]').click();
+   await phone.locator('#tt-plan').waitFor();
+   const briefing=phone.locator('.tag-plan-briefing');
+   assert.equal(await briefing.getAttribute('open'),null,'secondary briefing collapsed by default');
+   await briefing.locator(':scope > summary').tap();
+   assert.notEqual(await briefing.getAttribute('open'),null,'touch opens booking briefing');
+   await briefing.getByText('Opposition scouting',{exact:true}).tap();
+   assert.ok(await briefing.locator('[data-tag-scout]').isVisible(),'scouting remains reachable by touch');
+   await briefing.locator(':scope > summary').tap();
+   await phone.locator('.tag-planning-desk .desk-rail button').nth(2).tap();
+   const heading=phone.locator('#tag-plan-stage-2 > h3');
+   assert.ok(await heading.evaluate(e=>e===document.activeElement&&e.getBoundingClientRect().top>=0&&e.getBoundingClientRect().bottom<=innerHeight),'chosen stage heading focused and onscreen');
+   await phone.setViewportSize({width:844,height:390});
+   await reachable(phone.locator('[data-tag-spot-toggle="1"]'),{width:844,height:390},'landscape called spot');
+   await phone.locator('[data-tag-spot-toggle="1"]').tap();
+   assert.equal(await phone.locator('[data-tag-spot-toggle="1"]').getAttribute('aria-expanded'),'true');
+   await phone.locator('[data-tag-spot-toggle="1"]').tap();
+  }finally{await touchContext.close();}
+  console.log('PASS P11D real touch briefing and stage navigation, landscape move picker');
   assert.equal(await page.locator('[data-tag-objective-brief] select').count(),3);
   assert.equal(await page.locator('[data-tag-objective-detail]').count(),3);
   assert.equal(await page.locator('.tag-planning-desk .sheet-body .desk-objectives li').count(),3,'one combined running order, not two duplicated lists');
@@ -535,8 +558,10 @@ async function run(){
   await plannerGeometry(page,'tag','negotiation');
   await page.setViewportSize({width:390,height:844});
   await reachable(page.locator('[data-tag-meeting-answer="trade-share"]'),{width:390,height:844},'linked microphone choice');
-  await page.locator('[data-tag-meeting-answer="trade-share"]').click();
+  await page.locator('[data-tag-meeting-answer="trade-share"]').focus();
+  await page.keyboard.press('Enter');
   await page.locator('[data-tag-meeting-answer="confirm"]').waitFor();
+  assert.ok(await page.locator('[data-tag-meeting-answer]').first().evaluate(e=>e===document.activeElement),'keyboard negotiation advances focus to the next response');
   await page.reload({waitUntil:'domcontentloaded'});
   await page.locator('[data-title="load"]').click();
   await page.locator('[data-tag-meeting-answer="confirm"]').waitFor();
