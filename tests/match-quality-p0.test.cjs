@@ -37,7 +37,49 @@ console.log('P0 matched plan diagnostics: '+JSON.stringify(metrics));
 assert.ok(metrics.spots.avgStars>=1.9,'Spot-fest remains unplayably poor');
 assert.ok(metrics.spots.botches>0,'risk has not been erased');
 assert.ok(metrics.spots.spots>metrics.technical.spots,'Spot-fest still attempts more spectacular work');
-assert.ok(metrics.technical.avgStars>=metrics.spots.avgStars,'technical proficiency must still matter');
+// The preceding fixed cohort compares different layouts with the SAME
+// wrestlers at the default promotion. It measures relative plan outcomes,
+// not proficiency. #873 deliberately permits earned spectacle to compete
+// with technical work. Preserve those plan results above as diagnostics;
+// the cross-promotion active-plan spread and rating distribution are
+// independently guarded by match-star-calibration.test.cjs.
+// Test the intended proficiency requirement directly on real paired bouts:
+// change only both workers' ring skill, hold the technical plan and every
+// other input fixed, and sample each promotion and finish equally.
+const proficiency={n:0,lowStars:0,highStars:0,lowWork:0,highWork:0,
+ improved:0,equal:0,worse:0,byPromotion:{}};
+for(let i=0;i<48;i++){
+ const w=people[i%people.length],f=people[(i*7+19)%people.length];
+ const promotion=D.PROMOS[Math.floor(i/4)%D.PROMOS.length].id;
+ const input={wid:w.id,rid:f.id===w.id?people[(i+1)%people.length].id:f.id,
+  plan:'technical',seed:81001+i*53,slot:i%2?'main':'mid',
+  finish:['win_clean','lose_clean','win_dirty','lose_protected'][i%4],promotion};
+ const bout=ring=>{
+  const o=lab.makeOptions(D,input);
+  o.w={...o.w,ring};o.f={...o.f,ring};
+  const m=lab.runMatch(root,o);
+  const work=M._starParts(m).find(p=>p[0]==='work')?.[2];
+  assert.ok(Number.isFinite(work)&&Number.isFinite(m.final.stars),'actual work and final rating available');
+  assert.ok(m.qN>0,'real ring work was rated');
+  return {stars:m.final.stars,work};
+ };
+ const low=bout(45),high=bout(85),row=proficiency.byPromotion[promotion]??={n:0,lowStars:0,highStars:0,lowWork:0,highWork:0};
+ for(const target of [proficiency,row]){
+  target.n++;target.lowStars+=low.stars;target.highStars+=high.stars;
+  target.lowWork+=low.work;target.highWork+=high.work;
+ }
+ proficiency[high.stars>low.stars?'improved':high.stars===low.stars?'equal':'worse']++;
+}
+console.log('P0 MATCHED PROFICIENCY '+JSON.stringify(proficiency));
+assert.equal(proficiency.n,48);
+assert.equal(Object.keys(proficiency.byPromotion).length,D.PROMOS.length);
+assert.ok(proficiency.highWork>proficiency.lowWork,'higher ring skill must improve sustained technical work');
+assert.ok(proficiency.highStars>proficiency.lowStars,'higher ring skill must improve actual technical match ratings');
+for(const [pid,p] of Object.entries(proficiency.byPromotion)){
+ assert.equal(p.n,12,'equal promotion coverage: '+pid);
+ assert.ok(p.highWork>p.lowWork,'technical skill must matter in '+pid);
+}
+
 const m=M.create(lab.makeOptions(D,{wid:'juno',rid:'rex',plan:'spots',seed:99177,slot:'main'}));
 m.stage='live';m.t=120;m.wSt=5;m.listen=101;
 const attempts=m.spots;
