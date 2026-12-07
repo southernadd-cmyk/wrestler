@@ -2023,7 +2023,7 @@ function tagScout(id,ret){
 function tagPractice(id,ret,note=''){
  const t=TT.get(s(),id);if(!t||t.owner!=='player'||t.status==='split'){ret();return;}
  const p=TT.practiceStatus(s(),t),last=p.last;
- const set=key=>{const result=TT.setPractice(s(),id,key);if(!result.error)G.save();tagPractice(id,ret,result.error||(key==='none'?'Paired session cancelled.':'Scheduled '+TT.DRILLS[key].name+'.'));};
+ const set=drill=>{const result=TT.setPractice(s(),id,drill);if(!result.error)G.save();tagPractice(id,ret,result.error||(drill==='none'?'Paired session cancelled.':'Scheduled '+TT.DRILLS[drill].name+'.'));};
  const signed=n=>n>0?'increase of '+n:n<0?'decrease of '+Math.abs(n):'no change';
  screen('Team practice with Dennis',[note,'One paired drill uses both weekly Dennis sessions, with no extra fee. Benefits apply after the week, not immediately.',p.chosen?'Scheduled: '+TT.DRILLS[p.chosen].name+'.':'No paired drill scheduled.',...p.members.map(w=>w.name+': fatigue '+w.fatigue+'.'),...p.reasons,last?'Last session: '+last.name+', '+last.status+'. '+(last.reason||'Chemistry: '+signed(last.chemistry)+'. '+Object.entries(last.trust||{}).map(([id,n])=>tagName(id)+' trust: '+signed(n)+'.').join(' ')):''].filter(Boolean).join('\n'),[
   ...(!p.reasons.length?Object.entries(TT.DRILLS).filter(([key])=>key!==p.chosen).map(([key,d])=>a(key,d.name,()=>set(key),d.hint)):[]),
