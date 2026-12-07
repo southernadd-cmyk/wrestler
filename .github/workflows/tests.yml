@@ -76,6 +76,7 @@ jobs:
             add tests/tag-parity.test.cjs
             add tests/tag-engine.test.cjs
             add tests/tag-offers.test.cjs
+            add tests/tag-singles-circuit-conflict.test.cjs
             add tests/tag-plan.test.cjs
             add tests/tag-promo.test.cjs
             add tests/tag-commentary.test.cjs
