@@ -11,7 +11,17 @@ for(const seed of SEEDS){
  const {problems,stats}=play(seed,48);
  assert.deepEqual(problems,[],`seed ${seed}:\n  `+problems.join('\n  '));
  assert.ok(stats.weeks>=40,`seed ${seed} plays most of three seasons (${stats.weeks} weeks)`);
- assert.ok(stats.predicted>=stats.weeks*.75,`seed ${seed}: the prediction is checked most weeks (${stats.predicted} of ${stats.weeks})`);
+ // Season transitions are deliberately excluded by the forecast harness:
+ // intake and retirements can change the available population. Apply the
+ // unchanged 75% target to comparable non-transition weeks, just as the
+ // economy audit already does. Availability cancellations still count
+ // against that target; a skipped week is never a successful prediction.
+ const eligible=stats.weeks-stats.breaks;
+ console.log('WORLD PREDICTION COVERAGE '+JSON.stringify({seed,weeks:stats.weeks,eligible,checked:stats.predicted,seasonTransitions:stats.breaks,reservationChanges:stats.predictionReservationChanges,postBookingChanges:stats.predictionPostBookingChanges,unavailable:stats.predictionUnavailable}));
+ assert.equal(stats.predictionUnavailable,0,'every week has committed booking evidence');
+ assert.equal(stats.predicted+stats.skipped,stats.weeks,'weekly forecast accounting');
+ assert.equal(stats.predicted+stats.predictionReservationChanges,eligible,'all non-transition weeks are accounted for');
+ assert.ok(stats.predicted>=eligible*.75,`seed ${seed}: the prediction is checked most non-transition weeks (${stats.predicted} of ${eligible})`);
  for(const [k,v] of Object.entries(stats))totals[k]=(totals[k]||0)+v;
 }
 // The systems actually got exercised, so a clean run means something.
