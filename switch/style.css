@@ -205,3 +205,15 @@ body:is([data-ui-size=larger],[data-ui-size=largest]) #showJourney{grid-template
  .versus{font-size:20px}
  #showJourney{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
+
+/* Tag cast is supplementary and wraps even with the largest text setting.
+   Keep the choice pane and ordinary page scrolling; no new interactive stops. */
+.tagCast{display:grid;gap:5px;min-width:0;align-content:start}
+.tagTeamName{overflow-wrap:anywhere;text-align:center;font-size:1em}
+.tagCast .competitor{min-width:0;display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:3px 8px;padding:5px}
+.tagCast .castFace{grid-row:span 5;width:44px;height:54px;object-fit:cover}
+.tagCast .castName{font-size:1em;overflow-wrap:anywhere}
+.tagCast :is(.castDetail,.conditionText,.conditionBar){grid-column:2;min-width:0;overflow-wrap:anywhere}
+.tagMatchPair{align-items:start}
+@media(max-width:480px){.tagCast .competitor{display:flex;flex-direction:column;align-items:center}.tagCast .castFace{width:38px;height:46px}.tagCast .conditionBar{width:100%}}
+@media(max-height:600px){.tagCast .castFace{display:none}}

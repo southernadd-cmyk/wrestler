@@ -160,7 +160,7 @@ function renderPresentation(title,body,portrait,scene,kicker){
  journey.hidden=!s();Array.from(journey.children).forEach((el,i)=>{el.classList.toggle('current',steps[i]===stage);el.classList.toggle('past',steps.indexOf(stage)>i);if(steps[i]===stage)el.setAttribute('aria-current','step');else el.removeAttribute('aria-current');});
  const card=$('matchCard'),read=$('sceneRead'),story=$('story');read.replaceChildren();story.replaceChildren();
  card.hidden=!(scene?.w&&scene?.f);
- const reuse=stage==='ring'&&!card.hidden&&liveCard?.w===scene.w.id&&liveCard?.f===scene.f.id&&liveCard?.venue===scene.venue&&liveCard?.fact===scene.fact&&liveCard?.wSt===Number.isFinite(scene.wSt)&&liveCard?.fSt===Number.isFinite(scene.fSt);
+ const reuse=stage==='ring'&&!scene?.teams&&!card.hidden&&liveCard?.w===scene.w.id&&liveCard?.f===scene.f.id&&liveCard?.venue===scene.venue&&liveCard?.fact===scene.fact&&liveCard?.wSt===Number.isFinite(scene.wSt)&&liveCard?.fSt===Number.isFinite(scene.fSt);
  const condition=(box,value)=>{if(!Number.isFinite(value))return;value=Math.max(0,Math.min(100,Math.round(value)));box.querySelector('.conditionText').textContent='Stamina '+value+'%';box.querySelector('.conditionFill').style.width=value+'%';};
  if(reuse){condition(card.querySelector('.competitor.home'),scene.wSt);condition(card.querySelector('.competitor.away'),scene.fSt);}
  else{card.replaceChildren();liveCard=null;}
@@ -175,7 +175,10 @@ function renderPresentation(title,body,portrait,scene,kicker){
    }
    return box;
   };
-  pair.append(person(scene.w,scene.wSt,'home'),node('div','versus','VS'),person(scene.f,scene.fSt,'away'));card.append(pair);
+  if(scene.teams){
+   const column=(side,cls)=>{const group=node('div','tagCast '+cls);group.append(node('strong','tagTeamName',scene.teams[side].name));for(const p of scene.teams[side].members){const box=person(p.worker,p.stamina,cls);box.append(node('span','castDetail',p.role));group.append(box);}return group;};
+   pair.classList.add('tagMatchPair');pair.append(column('w','home'),node('div','versus','VS'),column('f','away'));
+  }else pair.append(person(scene.w,scene.wSt,'home'),node('div','versus','VS'),person(scene.f,scene.fSt,'away'));card.append(pair);
   if(scene.fact)card.append(node('div','matchFact',scene.fact));
   if(stage==='ring')liveCard={w:scene.w.id,f:scene.f.id,venue:scene.venue,fact:scene.fact,wSt:Number.isFinite(scene.wSt),fSt:Number.isFinite(scene.fSt)};
  }
@@ -187,7 +190,7 @@ function renderPresentation(title,body,portrait,scene,kicker){
  read.hidden=!scene?.read?.length;
  if(!read.hidden)for(const x of scene.read)read.append(node('span','sceneMetric',x));
  const lines=String(body||'').split('\n').filter(Boolean);
- const speakers=[scene?.w?.short,scene?.f?.short,'Dennis','Gloria','Vic','Ravi','Interviewer','Stage','You','Agent'].filter(Boolean);
+ const speakers=[scene?.w?.short,scene?.f?.short,...Object.values(scene?.teams||{}).flatMap(t=>t.members.flatMap(p=>[p.worker.name,p.worker.short])),'Dennis','Gloria','Vic','Ravi','Interviewer','Stage','You','Agent'].filter(Boolean);
  for(const line of lines){
   const prefix=line.match(/^([^:]{1,35}):\s+(.+)$/);
   if(prefix&&speakers.some(x=>x.toLowerCase()===prefix[1].toLowerCase())){
@@ -232,7 +235,20 @@ function drawPicture(host,p){
  const ref=x=>'<g class="bp-ref"><rect x="'+(x-4)+'" y="70" width="8" height="19" rx="2"/><circle cx="'+x+'" cy="65" r="4"/></g>';
  const side=x=>x==='f'?'bp-away':'bp-home',other=x=>x==='f'?'bp-home':'bp-away';
  let people;
- if(p.kind==='entrance')people=fig(30,118,side(p.side),'stand');
+ if(p.tag){
+  // Schematic, non-animated frames: two legal wrestlers and two partners.
+  // The caption is created from the actual frame receipt, never the booking.
+  const home=fig(85,112,'bp-home','stand'),away=fig(235,112,'bp-away','stand');
+  if(p.kind==='tagEntrance')people=fig(18,120,'bp-home','stand')+fig(38,120,'bp-home','stand')+fig(280,120,'bp-away','stand')+fig(300,120,'bp-away','stand');
+  else if(p.kind==='tagExchange'||p.kind==='tagRefusal'||p.kind==='tagCutoff'){
+   const x=p.side==='w'?75:245,dx=p.side==='w'?25:-25;
+   people=fig(x,111,side(p.side),'stand')+fig(x+dx,90,side(p.side),'stand')+fig(p.side==='w'?185:135,90,other(p.side),'stand')+fig(p.side==='w'?235:85,112,other(p.side),'stand')+ref(160);
+  }else if(p.kind==='tagTandem'||p.kind==='tagSave'||p.kind==='tagInterference'){
+   people=fig(130,90,side(p.side),'stand')+fig(150,88,side(p.side),'stand')+fig(185,92,other(p.side),'stagger')+fig(p.side==='w'?235:85,112,other(p.side),'stand')+ref(225);
+  }else if(p.kind==='tagFinal')people=p.side?fig(130,90,side(p.side),'raise')+fig(170,90,side(p.side),'raise')+fig(220,92,other(p.side),'down')+fig(p.side==='w'?235:85,112,other(p.side),'stand')+ref(205):fig(130,90,'bp-home','stand')+fig(190,90,'bp-away','stand')+home+away+ref(160);
+  else people=fig(130,90,'bp-home','stand')+fig(190,90,'bp-away','stand')+home+away+ref(160);
+ }
+ else if(p.kind==='entrance')people=fig(30,118,side(p.side),'stand');
  else if(p.kind==='aisle')people=fig(22,120,'bp-away','stand')+fig(42,116,'bp-home','stand');
  else if(p.kind==='corners'||p.kind==='bell')people=fig(85,90,'bp-home','stand')+fig(235,90,'bp-away','stand')+ref(160);
  else if(p.kind==='cover')people=fig(160,92,other(p.side),'down')+'<g class="'+side(p.side)+'"><rect x="146" y="78" width="22" height="8" rx="3"/><circle cx="142" cy="80" r="5"/></g>'+ref(200);
@@ -2510,6 +2526,14 @@ function tagPromoFilters(c,st,prefs,ret){
 }
 // ---- The match ----
 function tagStart(c){try{TB.start(s(),c.id);}catch(e){desk(e.message);return;}G.save();tagMatch('Bell time: '+c.aName+' versus '+c.bName+'.');}
+function tagEntranceScreen(T,c){
+ const story=entranceStory(T.M),scene=tagLiveScene(T,c);
+ scene.picture=broadcastPicture?{tag:true,kind:'tagEntrance',caption:'The teams arrive',side:null}:null;
+ const ret=()=>tagEntranceScreen(T,c);
+ screen('The entrances',[T.sides.w.name+' versus '+T.sides.f.name+'.',...story].join('\n'),[
+  a('bell','Go to ringside',()=>{tagBroadcastState(T).entranceSeen=true;tagSave(T);tagMatch('Bell time.');}),
+  a('pause','Pause / help',()=>pause(ret))],{kicker:'LIVE FROM RINGSIDE · ENTRANCES',scene});
+}
 // The engine as saved; after a reload it is restored through the bookings, which own it.
 function tagEngine(){const b=s()?.tagBookings;if(!b?.active)return null;if(typeof b.active.engine?.M?.r!=='function')TB.start(s(),b.active.cid);return b.active.engine;}
 function tagSave(T){T.M.rState=T.M.r.getState();G.save();}
@@ -2592,9 +2616,24 @@ function tagRememberLine(T,line){
  const state=tagBroadcastState(T);state.recent=[...state.recent,line].slice(-5);
 }
 function tagDisplay(lines){return lines.map(l=>(D.BOOTH?.[l.who]?.short?D.BOOTH[l.who].short+': ':'')+l.text).join('\n');}
+function tagPictureFrame(T){
+ const m=T.M,frame=T.lastFrame,e=(frame?.events||[]).find(q=>['double_team','partner_save','illegal_interference','legal_interference'].includes(q.id))||(frame?.events||[]).find(q=>['tag_contact','tag_refused','tag_cutoff'].includes(q.id));
+ const name=id=>T.people[id]?.worker.name||'Wrestler',pic=(kind,caption,side=null)=>({tag:true,kind,caption,side});
+ if(T.done){const win=T.final?.winnerSide;return pic('tagFinal',win?T.sides[win].name+' win':'Full time — no winner',win||null);}
+ if(e&&['w','f'].includes(e.side)){
+  if(e.id==='tag_contact'&&e.refereeSaw)return pic('tagExchange','Legal exchange: '+name(e.from)+' to '+name(e.to),e.side);
+  if(e.id==='tag_refused')return pic('tagRefusal','Refused tag: '+name(e.from)+' and '+name(e.to),e.side);
+  if(e.id==='tag_cutoff')return pic('tagCutoff','Tag cut off: '+name(e.from),e.side);
+  if(e.id==='double_team')return pic('tagTandem','Double-team move: '+(e.move||'combination'),e.side);
+  if(e.id==='partner_save')return pic('tagSave','Partner save by '+name(e.saver),e.side);
+  if(['legal_interference','illegal_interference'].includes(e.id))return pic('tagInterference',(e.id==='legal_interference'?'Legal':'Illegal')+' interference by '+name(e.by),e.side);
+ }
+ return pic('tagRing',m.stage==='live'?'Legal: '+name(T.legal.w)+' versus '+name(T.legal.f):'Before the bell');
+}
 function tagLiveScene(T,c){
- const w=T.people[T.legal.w],f=T.people[T.legal.f];
- return {...matchScene(c,w.worker,f.worker,'ring',[X.fmt(T.M.t),T.sides.w.name+' · '+TM.partner(T,'w').worker.short+' on apron',T.sides.f.name+' · '+TM.partner(T,'f').worker.short+' on apron','Crowd '+Math.round(T.M.crowd)]),wSt:w.stamina,fSt:f.stamina,fact:'LIVE FROM RINGSIDE'};
+ const w=T.people[T.legal.w],f=T.people[T.legal.f],v=TM.liveCondition(T),progress=TM.layoutProgress(T);
+ const teams=Object.fromEntries(['w','f'].map(side=>[side,{name:T.sides[side].name,members:T.sides[side].members.map(id=>({worker:T.people[id].worker,stamina:T.people[id].stamina,role:(id===T.legal[side]?'Legal wrestler':'On apron')+(T.people[id].injury?' — injured':'')}))}]));
+ return {...matchScene(c,w.worker,f.worker,'ring',[clockText(T.M,' / '),liveRating(T.M),'Crowd '+Math.round(T.M.crowd)+' / 100',v.controlText,v.pressureText,progress.label,'Calls left '+T.M.calls].filter(Boolean)),teams,wSt:w.stamina,fSt:f.stamina,fact:'LIVE FROM RINGSIDE',picture:broadcastPicture?tagPictureFrame(T):null};
 }
 function tagFrames(T,max){
  const lines=[];
@@ -2607,6 +2646,7 @@ function tagMatch(note='',commentary=[],played=false,page=0){
  const T=tagEngine();if(!T){desk(note);return;}
  const c=s().tagBookings.fixtures.find(x=>x.id===s().tagBookings.active.cid),status=tagStatus(T),state=tagBroadcastState(T);
  if(!c){desk('The tag fixture is unavailable.');return;}
+ if(!state.entranceSeen&&!T.done&&T.M.t===0&&!T.lastFrame&&entranceStory(T.M).length){tagEntranceScreen(T,c);return;}
  const recent=commentary.length?commentary:state.recent;
  const replay=()=>narrateMatch(boothSpeech.parts(recent,status));
  const replayOption=recent.length?[a('replay','Replay commentary',replay)]:[];
