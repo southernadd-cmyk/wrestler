@@ -4,6 +4,19 @@ const {run}=require('./planning-career-audit.cjs');
 // H1C-2: risk instrumentation follows the current engine's injury-part write.
 // Include a third independent career seed for the alternative-readiness comparison.
 const report=run([3,10,17],32);
+// Emit compact, synchronous evidence before the large historical reports.
+// Node can lose buffered output when a later assertion terminates the process.
+const paired=report.routineDrainAudit;
+const baselineArm=paired.arms['1'],quarterArm=paired.arms['0.25'];
+for(const p of paired.comparisons.filter(p=>p.arms['1'].outcome!==p.arms['0.25'].outcome)){
+ const evidence=report.riskExposureAudit.changed.find(x=>x.key===p.key);
+ const detail=x=>({outcome:x.outcome,decisions:x.decisions,outcomeChanges:x.outcomeChanges,injury:x.injury,shortened:x.shortened,botches:x.botches,crowd:x.crowd,stars:x.stars});
+ const incidents=rows=>(rows||[]).filter(x=>x.kind==='injury'||x.kind==='attempt'&&x.botched);
+ fs.writeSync(2,'MP13F.14 OUTCOME DISCREPANCY '+JSON.stringify({key:p.key,seed:p.seed,workers:p.workers,bookedFinish:p.bookedFinish,structure:p.structure,plan:p.plan,baseline:detail(p.arms['1']),quarter:detail(p.arms['0.25']),baselineIncidents:incidents(evidence?.before),quarterIncidents:incidents(evidence?.after)})+'\n');
+}
+fs.writeSync(2,'MP13F.14 PAIRED GATE SUMMARY '+JSON.stringify({baseline:baselineArm,quarter:quarterArm})+'\n');
+// The JSON report and opt-in verbose log retain all per-bout detail.
+const verbose=process.env.MP13_AUDIT_VERBOSE==='1';
 assert.ok(report.overall.matches>=24,'meaningful number of real booked matches: '+report.overall.matches);
 assert.ok(report.careers.every(c=>c.weeks>=16),'at least one season per career');
 assert.equal(Object.keys(report.byStructure).length,4);
@@ -60,9 +73,9 @@ for(const c of temporal.cases){
   assert.equal(b.blockedTicks,Object.values(b.flagCombinations).reduce((x,y)=>x+y,0),'safety flags reconcile');
   assert.ok(b.otherwiseReadyBlocked<=b.blockedTicks);
  }
- console.log('MP13F.8B.2 TEMPORAL CASE '+JSON.stringify(c));
+ if(verbose)console.log('MP13F.8B.2 TEMPORAL CASE '+JSON.stringify(c));
 }
-console.log('MP13F.8B.2 TEMPORAL SUMMARY '+JSON.stringify({...temporal,cases:undefined}));
+if(verbose)console.log('MP13F.8B.2 TEMPORAL SUMMARY '+JSON.stringify({...temporal,cases:undefined}));
 const arbitration=report.matchedBigSpotArbitration;
 assert.ok(arbitration.acceptedRequestBouts.pairs>0,'actual accepted manager requests');
 assert.equal(arbitration.before.signed,arbitration.after.signed,'same signed agreements');
@@ -88,9 +101,9 @@ for(const p of stamina.pairs){
    }
   }
  }
- console.log('MP13F.10 STAMINA CASE '+JSON.stringify(p));
+ if(verbose)console.log('MP13F.10 STAMINA CASE '+JSON.stringify(p));
 }
-console.log('MP13F.10 STAMINA SUMMARY '+JSON.stringify({...stamina,pairs:undefined}));
+if(verbose)console.log('MP13F.10 STAMINA SUMMARY '+JSON.stringify({...stamina,pairs:undefined}));
 const expenditure=report.staminaExpenditureAudit;
 assert.equal(expenditure.total,stamina.after.total,'all shipped stamina cases have expenditure classification');
 for(const c of expenditure.cases){
@@ -99,9 +112,9 @@ for(const c of expenditure.cases){
   const x=c.totals[side],rows=Object.values(x.byCategory);
   assert.ok(Math.abs(x.start+rows.reduce((n,r)=>n+r.recovered-r.spent,0)-x.end)<1e-7,'actual energy balance');
  }
- console.log('MP13F.12 EXPENDITURE CASE '+JSON.stringify(c));
+ if(verbose)console.log('MP13F.12 EXPENDITURE CASE '+JSON.stringify(c));
 }
-console.log('MP13F.12 EXPENDITURE SUMMARY '+JSON.stringify({...expenditure,cases:undefined}));
+if(verbose)console.log('MP13F.12 EXPENDITURE SUMMARY '+JSON.stringify({...expenditure,cases:undefined}));
 const routine=report.routineDrainAudit;
 assert.equal(routine.pairs,arbitration.pairs,'all signed production-policy bouts included');
 assert.equal(routine.arms['1'].completed,arbitration.after.completed,'control matches production comparison');
@@ -119,12 +132,6 @@ assert.ok(shipped.completed>original.completed,'quarter rate improves signed seq
 assert.ok(shipped.staminaCases<original.staminaCases,'quarter rate reduces stamina-associated misses');
 assert.ok(shipped.zeroEnd<original.zeroEnd,'quarter rate reduces zero-stamina finishes');
 assert.ok(shipped.stars>=original.stars&&shipped.crowd>=original.crowd,'quality and crowd preserved');
-// Report paired evidence before the gate, even on a failing run.
-for(const p of routine.comparisons.filter(p=>p.arms['1'].outcome!==p.arms['0.25'].outcome)){
- const evidence=report.riskExposureAudit.changed.find(x=>x.key===p.key);
- console.log('MP13F.14 OUTCOME DISCREPANCY '+JSON.stringify({key:p.key,structure:p.structure,plan:p.plan,baseline:p.arms['1'],quarter:p.arms['0.25'],incidents:evidence||null}));
-}
-console.log('MP13F.14 PAIRED GATE SUMMARY '+JSON.stringify({baseline:original,quarter:shipped}));
 assert.equal(shipped.changedOutcomes,0,'no changed outcomes in fixed cohort');
 assert.ok(shipped.shortened<=original.shortened,'no additional shortened bouts');
 assert.ok(shipped.injury<=original.injury+2,'no further increase over observed injury trade-off');
@@ -142,8 +149,8 @@ for(const [side,arm] of [['baseline',original],['quarter',shipped]]){
  assert.equal(Object.values(x.byMove).reduce((n,r)=>n+r.botches,0),x.botches,'move botches reconcile');
  assert.equal(Object.values(x.injuriesBySource).reduce((n,r)=>n+r,0),x.playerInjuries+x.opponentInjuries,'injury origins reconcile');
 }
-for(const p of risk.changed)console.log('MP13F.15 INCIDENT CASE '+JSON.stringify(p));
-console.log('MP13F.15 RISK SUMMARY '+JSON.stringify({...risk,changed:undefined}));
+if(verbose)for(const p of risk.changed)console.log('MP13F.15 INCIDENT CASE '+JSON.stringify(p));
+if(verbose)console.log('MP13F.15 RISK SUMMARY '+JSON.stringify({...risk,changed:undefined}));
 // Diagnostic sweep: failed candidate gates are reported, not waived for
 // production. No scheduling factor is shipped by this PR.
 const historical=report.spotPacingAudit;
@@ -177,15 +184,15 @@ const checkSweep=(name,audit)=>{
    noChangedOutcomes:a.changedOutcomes===0
   };
  }
- console.log('MP13F.16 SWEEP SUMMARY '+JSON.stringify({cohort:name,pairs:audit.pairs,arms:audit.arms,bySeed:audit.bySeed,checks}));
+ if(verbose)console.log('MP13F.16 SWEEP SUMMARY '+JSON.stringify({cohort:name,pairs:audit.pairs,arms:audit.arms,bySeed:audit.bySeed,checks}));
  for(const p of audit.comparisons.filter(p=>p.before.injury||p.after.injury||p.beforeInjuries.length||p.afterInjuries.length))
-  console.log('MP13F.16 SWEEP INJURY CASE '+JSON.stringify({cohort:name,...p}));
+  if(verbose)console.log('MP13F.16 SWEEP INJURY CASE '+JSON.stringify({cohort:name,...p}));
  return checks;
 };
 const historicalChecks=checkSweep('historical',historical),holdoutChecks=checkSweep('holdout',holdout.spotPacingAudit);
 console.log('MP13F.16 SWEEP GATES '+JSON.stringify({historical:historicalChecks,holdout:holdoutChecks}));
-for(const p of routine.comparisons)console.log('MP13F.13 ROUTINE CASE '+JSON.stringify(p));
-console.log('MP13F.13 ROUTINE SUMMARY '+JSON.stringify({...routine,comparisons:undefined}));
+if(verbose)for(const p of routine.comparisons)console.log('MP13F.13 ROUTINE CASE '+JSON.stringify(p));
+if(verbose)console.log('MP13F.13 ROUTINE SUMMARY '+JSON.stringify({...routine,comparisons:undefined}));
 const {spotPacingAudit,riskExposureAudit,routineDrainAudit,rows,matchedLive,matchedTraditional,matchedFeasibility,matchedAdaptive,matchedContinuation,matchedDependency,matchedHandover,matchedRecoveryPacing,matchedAlternativeReadiness,matchedBigSpotArbitration,staminaExpenditureAudit,staminaOpportunityAudit,temporalOpportunityAudit,continuation,opening,...summary}=report;
 console.log('MP13 CAREER AUDIT '+JSON.stringify({...summary,matchedLive:{...matchedLive,comparisons:undefined},matchedTraditional:{...matchedTraditional,comparisons:undefined},matchedFeasibility:{...matchedFeasibility,comparisons:undefined},matchedAdaptive:{...matchedAdaptive,comparisons:undefined},matchedContinuation:{...matchedContinuation,comparisons:undefined},matchedDependency:{...matchedDependency,comparisons:undefined,details:undefined},matchedHandover:{...matchedHandover,comparisons:undefined},matchedRecoveryPacing:{...matchedRecoveryPacing,comparisons:undefined},matchedAlternativeReadiness:{...matchedAlternativeReadiness,comparisons:undefined},matchedBigSpotArbitration:{...matchedBigSpotArbitration,comparisons:undefined},staminaExpenditureAudit:{...staminaExpenditureAudit,cases:undefined},staminaOpportunityAudit:{...staminaOpportunityAudit,pairs:undefined},temporalOpportunityAudit:{...temporalOpportunityAudit,cases:undefined},continuation:{...continuation,records:undefined},opening:{...opening,records:undefined}}));
 console.log('PASS MP13 real booked matches, multi-season career invariants, deterministic stage resumes and same-seed live psychology comparisons.');
