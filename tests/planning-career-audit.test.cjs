@@ -1,6 +1,7 @@
 'use strict';
 const assert=require('node:assert/strict'),fs=require('node:fs');
 const {run}=require('./planning-career-audit.cjs');
+// H1C-2: risk instrumentation follows the current engine's injury-part write.
 // Include a third independent career seed for the alternative-readiness comparison.
 const report=run([3,10,17],32);
 assert.ok(report.overall.matches>=24,'meaningful number of real booked matches: '+report.overall.matches);
