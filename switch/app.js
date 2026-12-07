@@ -2084,7 +2084,9 @@ function tagRecommended(P){
  const starter=ordered[0]?.id||c.aMembers[0],strained=workers.some(w=>w.injury||(w.fatigue||0)>=60);
  const rhythm=strained?'quick':P.identity?.rhythm||'normal';
  const speaker=workers.slice().sort((a,b)=>(b.mic||0)-(a.mic||0)||c.aMembers.indexOf(a.id)-c.aMembers.indexOf(b.id))[0]?.id||null;
- return {draft:{layout:'balanced',game:P.base.game,talk:'calm',starter,tags:P.styles.includes(rhythm)?rhythm:'normal',finisher:null,speaker},
+ const draft={layout:'balanced',game:P.base.game,talk:'calm',starter,tags:P.styles.includes(rhythm)?rhythm:'normal',finisher:null,speaker};
+ if(P.calledOptions?.length)draft.calledSpots=tagSuggestedCalls(P,draft);
+ return {draft,
   reasons:[strained?'One or both partners need recovery. Start the healthier partner and aim for short stints.':'Start '+tagName(starter)+'; use the partnership’s preferred rhythm.', 'Use the open tag layout to leave room for both teams to work naturally.', 'Leave the fall performer open so the legal wrestler can finish the booked result.',speaker?'Let '+tagName(speaker)+' speak; they have the stronger microphone rating.':'Leave microphone responsibility open.','Give a calm safety reminder.']};
 }
 // Use the same static eligibility and objective descriptions as the regular edition.
@@ -2189,6 +2191,82 @@ function tagSequencePlan(c,d,i){
   ...(rows.length?[a('choices','Browse validated sequences',()=>paged('Linked sequences',rows.map((q,j)=>({...q,id:'sequence-'+j})),0,select,here,q=>tagSequenceText(q)+(same(q)?' Selected.':'')))]:[]),
   ...(saved?[a('clear','Remove linked sequence',()=>select(null))]:[]),back(()=>tagSpotPhase(c,d,i))]);
 }
+// Shared repertoire and phase rules; recommendations remain conditional.
+function tagSpotRows(P,d,slot){
+ const spec=tagObjectiveSpecs(P,d)[slot],graph=OfficeMatch.GRAPH;
+ return TM.optionsForSlot(P.calledOptions||[],slot).map(o=>{
+  const fit=TM.objectiveMoveFit(spec,o,P.members,P.rivals),worker=P.members.find(w=>w.id===o.actor),n=graph.A[o.move];
+  const cost=o.actor?graph.costOf(o.move):o.effect.cost,risk=!!n?.risk,crowd=o.actor?n?.crowd||0:o.effect.crowd||0;
+  const tired=o.actor?!!worker?.injury||(worker?.fatigue||0)>=60:P.members.some(w=>w.injury||(w.fatigue||0)>=60);
+  const known=o.actor&&(D.PROFILES?.[o.actor]?.signature?.includes(o.move)||worker?.learned?.includes(o.move));
+  const preferred=slot===0?d.starter:slot===2&&P.winning&&d.finisher?d.finisher:P.fixture.aMembers.find(id=>id!==d.starter);
+  const score=(o.actor===preferred?12:0)+(known?8:0)+(o.key===P.identity?.signature?.key?12:0)+(!o.actor&&d.layout==='tandem'?24:0)+(n?.focus||0)+crowd-Math.max(0,cost)*.7-(risk?8:0)-(tired?Math.max(0,cost)*2+8:0);
+  const hint=[o.actor?'Performer: '+tagName(o.actor):'Both partners; needs a legal tag',n?.part?'Target: '+n.part:'',o.parent?'Counters '+(graph.A[o.parent]?.name||o.parent):'',n?.requires?'Position: '+n.requires:'','Stamina '+(cost>0?'cost '+cost:cost<0?'recovers '+Math.abs(cost):'no change')+(!o.actor?' each':''),'Crowd '+(crowd<0?'negative':crowd===0?'neutral':crowd>=4?'high':crowd>=2?'medium':'low'),risk?'High risk':'',tired?'Condition warning: a performer is tired or injured.':'',fit.reason].filter(Boolean).join('. ');
+  return {...o,fit,score,tired,risk,hint};
+ });
+}
+function tagSpotRecommendations(P,d,slot){
+ const used=new Set((d.calledSpots||[]).filter((_,i)=>i!==slot).filter(Boolean));
+ const pool=tagSpotRows(P,d,slot).filter(o=>o.fit.fits&&!used.has(o.key)&&!(o.tired&&o.risk));
+ return [...P.fixture.aMembers,null].map(id=>pool.filter(o=>(o.actor||null)===id).sort((a,b)=>b.score-a.score||a.key.localeCompare(b.key))[0]).filter(Boolean).sort((a,b)=>b.score-a.score||a.key.localeCompare(b.key));
+}
+function tagSuggestedCalls(P,d){
+ const calls=[null,null,null];
+ for(let i=0;i<3;i++)calls[i]=tagSpotRecommendations(P,{...d,calledSpots:calls},i)[0]?.key||null;
+ return calls;
+}
+function tagCallEdit(d,slot,call,sequence=null){
+ const calledSpots=TM.CALL_WINDOWS.map((_,i)=>d.calledSpots?.[i]||null),sequences=TM.CALL_WINDOWS.map((_,i)=>d.sequences?.[i]||null);
+ calledSpots[slot]=call||null;sequences[slot]=sequence;
+ return {...d,calledSpots,sequences};
+}
+function tagSequenceText(q){
+ const entry=q.start||{},steps=q.steps||[],cost=steps.reduce((sum,x)=>sum+Math.max(0,x.cost||0),0);
+ return [q.from?tagName(q.from)+' tags '+tagName(q.to):tagName(q.actor),'against '+tagName(q.opponent),q.actions.map(id=>TM.sequenceLabel(q,id)).join(' then '),'Entry: '+(entry.position||'open')+(entry.control?' with '+(entry.control==='w'?'our team':'their team')+' in control':''),entry.down?'Downed: '+(entry.down==='w'?'our wrestler':'opponent'):'','Combined stamina cost '+cost,steps.some(x=>x.risk)?'High risk':'','Conditional sequence; actual legal setup must occur.'].filter(Boolean).join('. ');
+}
+function tagSpotSummary(P,d){
+ return (TM.CALL_WINDOWS||[]).map((w,i)=>{
+  const call=(P.calledOptions||[]).find(o=>o.key===d.calledSpots?.[i]),q=d.sequences?.[i];
+  const fit=call?TM.objectiveMoveFit(tagObjectiveSpecs(P,d)[i],call,P.members,P.rivals):null;
+  return w.label+': '+(call?call.label:'Call live')+(fit&&!fit.fits?'. Objective warning: '+fit.reason:'')+(q&&q.call===call?.key?'. Linked sequence: '+tagSequenceText(q):'')+'.';
+ });
+}
+function tagSpots(c,d,ret){
+ const P=TB.planFor(s(),c.id);if(!P){ret();return;}
+ screen('Called spots',tagSpotSummary(P,d).join('\n')+'\nEach move is an intention, not a guarantee. Leave a phase open to call it live.',[
+  ...TM.CALL_WINDOWS.map((w,i)=>a('phase-'+i,w.label,()=>tagSpotPhase(c,d,i,ret))),
+  back(()=>tagMeeting(c,d,true))]);
+}
+function tagSpotPhase(c,d,slot,ret){
+ const P=TB.planFor(s(),c.id);if(!P){ret();return;}
+ const here=()=>tagSpotPhase(c,d,slot,ret),spec=tagObjectiveSpecs(P,d)[slot],rows=tagSpotRows(P,d,slot),selected=rows.find(o=>o.key===d.calledSpots?.[slot]),q=d.sequences?.[slot];
+ const choose=(o,returnTo)=>screen('Review called move',o.label+'. '+o.hint,[a('accept','Use this move',()=>tagSpotPhase(c,tagCallEdit(d,slot,o.key),slot,ret)),back(returnTo)]);
+ const browse=(title,pool)=>paged(title,pool.map(o=>({...o,id:o.key})),0,choose,here,o=>o.label+(o.key===selected?.key?' — selected':'')+(o.fit.fits?'':' — not a direct objective fit'));
+ const recs=tagSpotRecommendations(P,d,slot);
+ const catalogue=()=>screen('Choose performer','Browse legal phase options. Each option explains its objective fit and risk.',[
+  ...c.aMembers.map(id=>a(id,tagName(id),()=>browse(tagName(id)+' moves',rows.filter(o=>o.actor===id)))),
+  a('team','Double-team moves',()=>browse('Double-team moves',rows.filter(o=>!o.actor))),back(here)]);
+ const advice=()=>screen('Dennis: recommended moves',recs.length?'Choose a conditional move.':'No named move is recommended. Call this phase live.',[
+  ...recs.map(o=>a(o.key,o.label,()=>choose(o,advice),o.hint)),back(here)]);
+ screen(TM.CALL_WINDOWS[slot].label,[spec.label+'. '+spec.requires,selected?'Called move: '+selected.label+'. '+selected.hint:'Call live.',q?'Linked sequence: '+tagSequenceText(q):'',!recs.length?'Dennis: Leave this phase open. No suitable recommendation for this objective.':'Dennis has '+recs.length+' recommendations.'].filter(Boolean).join('\n'),[
+  a('dennis','Dennis’s recommendations',advice),
+  a('catalogue','Browse all moves',catalogue),
+  ...(selected?[a('sequence','Choose linked sequence',()=>tagSequences(c,d,slot,ret)),a('open','Leave phase open',()=>tagSpotPhase(c,tagCallEdit(d,slot,null),slot,ret))]:[]),
+  back(()=>tagSpots(c,d,ret))]);
+}
+function tagSequences(c,d,slot,ret){
+ const P=TB.planFor(s(),c.id);if(!P){ret();return;}
+ const call=d.calledSpots?.[slot],here=()=>tagSequences(c,d,slot,ret),returnTo=()=>tagSpotPhase(c,d,slot,ret);
+ const rows=call?TM.sequenceCandidates(P.members,P.rivals,slot,call):[];
+ screen('Linked sequences',rows.length?'Select a validated conditional sequence or keep the single called move.':'No validated sequence for this move and phase.',[
+  ...(rows.length?[a('browse','Browse validated sequences',()=>paged('Sequence options',rows.map((q,i)=>({id:'seq-'+i,q})),0,(row,backTo)=>screen('Review sequence',tagSequenceText(row.q),[
+   a('accept','Use this sequence',()=>{
+    const latest=TB.planFor(s(),c.id),valid=latest&&TM.sequenceEvidence(latest.members,latest.rivals,slot,call,row.q);
+    if(!valid?.eligible){screen('Sequence unavailable','The sequence no longer fits. Choose again.',[back(here)]);return;}
+    tagSpotPhase(c,tagCallEdit(d,slot,call,valid),slot,ret);
+   }),back(backTo)]),here,row=>tagSequenceText(row.q)))]:[]),
+  ...(d.sequences?.[slot]?[a('remove','Remove linked sequence',()=>tagSpotPhase(c,tagCallEdit(d,slot,call),slot,ret))]:[]),back(returnTo)]);
+}
 function tagStructure(c,d,ret,note=''){
  const P=TB.planFor(s(),c.id);if(!P){ret();return;}
  const here=()=>tagStructure(c,d,ret,note),layout=TM.LAYOUTS[TM.cleanLayout(d.layout)];
@@ -2249,6 +2327,7 @@ function tagPlanSummary(P,d){
   'Opposing fall performer: '+(d.finishOpponent?tagName(d.finishOpponent):'Leave open')+'. Method: '+(d.finishRoute?(tagFinishRows(P,d).find(r=>r.id===d.finishRoute)?.label||'No longer available'):'Leave open')+'.',
   ...(d.objectiveTarget?['Isolation target: '+tagName(d.objectiveTarget)+'.']:[]),
   ...tagObjectiveSpecs(P,d).map((g,i)=>TM.CALL_WINDOWS[i].label+': '+g.label+'. Called move: '+(P.calledOptions?.find(o=>o.key===d.calledSpots?.[i])?.label||'Leave open')+'.'+(d.sequences?.[i]?' '+tagSequenceText(d.sequences[i]):'')),
+  ...tagSpotSummary(P,d),
   ...(c.stip==='falls'?['Fall order: '+OfficeStips.FALL_PATTERNS[OfficeStips.normalizeFallPlan(d.fallPlan).pattern]+'.']:[])].join('\n');
 }
 function tagMeeting(c,draft=null,manual=false,note=''){
@@ -2273,6 +2352,7 @@ function tagMeeting(c,draft=null,manual=false,note=''){
  screen('Team meeting',(note?note+'\n':'')+tagPlanSummary(P,d)+'\nNo match time passes while planning.',[
   a('agree','Review and discuss this plan',()=>tagAgree(c,d)),
   a('structure','Layout, objectives and agreed finish',()=>tagStructure(c,d,here)),
+  a('spots','Called spots and linked sequences',()=>tagSpots(c,d,here)),
   a('spots','Called spots and linked sequences',()=>tagCalledSpots(c,d)),
   a('roles','Edit responsibilities and approach',()=>paged('Team planning choices',sections,0,(section,ret)=>paged(section.label,section.rows,0,row=>{const next=tagDraftEdit(P,d,{[section.id]:row.id==='open'?null:row.id});tagMeeting(c,next.draft,true,next.note);},ret,row=>row.label+(row.id===(d[section.id]??'open')?' — selected':'')+(row.hint?'. '+row.hint:'')),here,x=>x.label)),
   a('scout','Scout the opposing team',()=>tagScout(c.b,here)),back(exit)],{portrait:G.W(d.starter)});
