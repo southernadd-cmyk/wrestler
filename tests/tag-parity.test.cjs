@@ -133,7 +133,7 @@ function playTag(seed){
  G.save();assert.ok(G.load());
  assert.equal(B.programmeView(G.S).find(q=>q.id===prog.tagProgramme.id).status,'walked');
  assert.ok(result.bookings.every(c=>c.status==='cancelled'));
- for(const c of result.bookings)assert.ok(!B.reserved(s,c.week).some(id=>c.participants.includes(id)));
+ for(const c of result.bookings)assert.ok(!B.reserved(G.S,c.week).some(id=>c.participants.includes(id)));
 }
 // P9D: play a real opening chapter and retain its evidence independently of the fixture.
 {
@@ -248,7 +248,7 @@ for(const stip of ['nodq','anywhere','falls']){
  if(stip==='falls')assert.deepEqual(json(h.fallLedger),json(result.fallLedger));
  if(result.finishLocation)assert.equal(h.finishLocation,result.finishLocation);
 }
-// P9H: an ordinary tag fixture cancelled by the promoter releases the
+// P9H: an ordinary tag fixture lost through player unavailability releases the
 // actual negotiation and prediction receipts, not just the calendar slot.
 {
  const r=boot(43),G=r.OfficeGame,B=r.OfficeTagBookings,s=G.S;
@@ -256,8 +256,15 @@ for(const stip of ['nodq','anywhere','falls']){
  const t=r.OfficeTagTeams.create(s,'kit','sol','Cancellation audit').team,o=firstOffer(r,s,t.id);
  assert.ok(o);const c=B.book(s,o.id).booking;assert.ok(c);
  const ledger=s.negotiationLedger.find(x=>x.cid===c.id);assert.equal(ledger.status,'scheduled');
+ const p=G.P(c.pid),trust=p.trust;
  G.W(c.aMembers[0]).injury=20;B.reconcile(s);
- assert.equal(c.status,'cancelled');assert.equal(ledger.status,'promoter_cancelled');
+ assert.equal(c.status,'cancelled');assert.equal(ledger.status,'cancelled');
+ assert.equal(p.trust,Math.max(0,trust-4),'own injury incurs singles-equivalent trust penalty');
+ const notice=s.inbox.find(m=>m.subject==='Tag booking cancelled');assert.ok(notice);
+ assert.match(notice.body.join(' '),/cannot fulfil the booking/);
+ G.save();G.load();B.reconcile(G.S);
+ assert.equal(G.P(c.pid).trust,Math.max(0,trust-4));
+ assert.equal(G.S.inbox.filter(m=>m.id===notice.id).length,1);
  assert.ok(!B.reserved(s,c.week).some(id=>c.participants.includes(id)));
  assert.ok(!(s.ringfaxFans?.predictions||[]).some(p=>p.cid===c.id&&p.status==='open'));
 }
@@ -603,4 +610,46 @@ console.log('PASS tag results settle through the shared pipeline: purse, reputat
  const reverse=B.rivalryRecord(G.S,c.b,c.a);
  assert.equal(reverse.wins,q.losses);assert.equal(reverse.losses,q.wins);
  G.save();G.load();assert.equal(B.rivalryRecord(G.S,c.a,c.b).matches,1);
+}
+
+// Hotfix: reproduce actual ordinary cancellations and rest decisions against
+// signed contracts. No duplicate charges/notices after save and reload.
+{
+ for(const mode of ['rival injury','release','rest','stale title','manual']){
+  const r=boot(43),G=r.OfficeGame,B=r.OfficeTagBookings,s=G.S;
+  G.sign('kit');G.sign('sol');const t=r.OfficeTagTeams.create(s,'kit','sol','Cancellation checks').team;
+  B.makeOffers(s,G.rand,{only:t.id});
+  const o=B.offers(s,t.id).find(o=>o.week===G.abs()&&!o.tagProgramme);
+  assert.ok(o,'current ordinary offer '+mode);
+  const c=B.book(s,o.id).booking,p=G.P(c.pid);assert.ok(c);
+  p.trust=80;
+  const count=()=>G.S.inbox.filter(m=>m.subject==='Tag booking cancelled').length;
+  const old=count();let cost=0;
+  if(mode==='rival injury'){G.updatePersonnel(s,c.bMembers[1],{injury:20});}
+  if(mode==='release'){G.release(c.aMembers[1]);cost=6;}
+  if(mode==='rest'){
+   G.msg({from:'Your wrestler',subject:'Rest request',kind:'decision',dtype:'hurt',args:[c.aMembers[1]],options:[{id:'rest',label:'Rest this week'},{id:'work',label:'Work'}]});
+   const m=G.S.inbox.find(m=>m.subject==='Rest request');G.answer(m.id,'rest');cost=6;
+   assert.equal(G.W(c.aMembers[1]).restWeek,G.abs());
+   assert.equal(G.availableAt(G.W(c.aMembers[1]),G.abs()),false);
+   B.makeOffers(s,G.rand,{only:t.id});
+   assert.ok(!B.offers(s,t.id).some(o=>o.week===G.abs()));
+   assert.ok(G.availableAt(G.W(c.aMembers[1]),G.abs()+1),'week off expires for future dates');
+  }
+  if(mode==='stale title'){
+   c.title={pid:c.pid,div:'tags'};
+   const holder=s.tagTeams.teams.find(q=>q.id!==c.a&&q.id!==c.b&&q.owner!=='player');assert.ok(holder);
+   s.tagCircuit.promotions[c.pid].title.holder=holder.id;
+  }
+  if(mode==='manual'){assert.ok(!B.cancel(s,c.id).error);cost=6;}
+  G.save();assert.equal(c.status,'cancelled',mode);
+  assert.equal(p.trust,80-cost,mode);
+  assert.equal(count(),old+1,mode);
+  assert.ok(!B.reserved(s,c.week).some(id=>c.participants.includes(id)));
+  G.save();G.load();B.reconcile(G.S);G.save();
+  assert.equal(G.P(c.pid).trust,80-cost,mode+' reload');
+  assert.equal(count(),old+1,mode+' no repeated notice');
+  assert.ok(!G.S.ringfaxFans?.predictions?.some(q=>q.cid===c.id&&q.status==='open'));
+ }
+ console.log('PASS tag cancellation responsibility: rival injury, player release, rest, stale title, manual and repeat saves');
 }
