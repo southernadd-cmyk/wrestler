@@ -160,7 +160,9 @@ console.log('PASS different careers play different seeded worlds, and a save kee
 
 // Extend one existing integration seed, rather than adding another full
 // regression suite. Observe the real weekly settlement and annual intake.
-{
+// Targeted CI runs the preceding business/status checks and the separate
+// 116-week standing replay; scheduled/manual/release runs keep all 320 weeks.
+if(process.env.OFFICE_ECONOMY_FAST!=='1'){
  const standing=['Lower card','Mid-card','Rising star','Star'];
  const stages=['Rookie','Prospect','Established','Veteran','Legend'];
  const seen=new Map(),everStar=new Set(),initialStars=new Set(),newStars=new Set(),academyStars=new Set(),academyGraduates=new Set();
@@ -251,4 +253,4 @@ console.log('PASS different careers play different seeded worlds, and a save kee
   assert.ok(r.stats.programmes>0&&r.stats.matches>0&&r.stats.predicted>=(r.stats.weeks-r.stats.breaks)*.75,'circuit prediction checked on most non-break weeks');
  }
 }
-console.log('PASS CS2: twenty-season career status audit and second three-season career');
+console.log(process.env.OFFICE_ECONOMY_FAST==='1'?'PASS economy and status fixtures (full career audit reserved for full CI)':'PASS CS2: twenty-season career status audit and second three-season career');
