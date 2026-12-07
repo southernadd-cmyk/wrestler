@@ -125,19 +125,22 @@ for(const arm of Object.values(routine.arms)){
  assert.equal(arm.accepted,arm.witnessed+arm.botched+arm.refunded);
  assert.ok(arm.completed<=arm.opened&&arm.opened<=arm.signed);
 }
-// Fixed historical cohort: accept the demonstrated trade-off, but prevent
-// any further safety degradation or loss of the intended gameplay benefit.
+// F.14 historical drain comparison: both arms deliberately override the
+// shipped F.18 autonomous-spot factor to 100%. Keep every original gate,
+// but accumulate failures so the exact shipped-factor sweep also runs.
 const original=routine.arms['1'],shipped=routine.arms['0.25'];
-assert.ok(shipped.completed>original.completed,'quarter rate improves signed sequence completion');
-assert.ok(shipped.staminaCases<original.staminaCases,'quarter rate reduces stamina-associated misses');
-assert.ok(shipped.zeroEnd<original.zeroEnd,'quarter rate reduces zero-stamina finishes');
-assert.ok(shipped.stars>=original.stars&&shipped.crowd>=original.crowd,'quality and crowd preserved');
-assert.equal(shipped.changedOutcomes,0,'no changed outcomes in fixed cohort');
-assert.ok(shipped.shortened<=original.shortened,'no additional shortened bouts');
-assert.ok(shipped.injury<=original.injury+2,'no further increase over observed injury trade-off');
-assert.ok(shipped.botches<=original.botches+13,'no further increase over observed botch trade-off');
-assert.ok(shipped.witnessed>=original.witnessed,'manager request delivery preserved');
-console.log('MP13F.14 PRODUCTION CANDIDATE '+JSON.stringify(shipped));
+const historicalFailures=[];
+function historicalGate(ok,message){if(!ok)historicalFailures.push(message);}
+historicalGate(shipped.completed>original.completed,'quarter rate improves signed sequence completion');
+historicalGate(shipped.staminaCases<original.staminaCases,'quarter rate reduces stamina-associated misses');
+historicalGate(shipped.zeroEnd<original.zeroEnd,'quarter rate reduces zero-stamina finishes');
+historicalGate(shipped.stars>=original.stars&&shipped.crowd>=original.crowd,'quality and crowd preserved');
+historicalGate(shipped.changedOutcomes===0,'no changed outcomes in fixed cohort');
+historicalGate(shipped.shortened<=original.shortened,'no additional shortened bouts');
+historicalGate(shipped.injury<=original.injury+2,'no further increase over observed injury trade-off');
+historicalGate(shipped.botches<=original.botches+13,'no further increase over observed botch trade-off');
+historicalGate(shipped.witnessed>=original.witnessed,'manager request delivery preserved');
+fs.writeSync(2,'F.14 HISTORICAL GATES '+JSON.stringify({autonomousSpotFactor:1,failures:historicalFailures})+'\n');
 const risk=report.riskExposureAudit;
 assert.equal(risk.pairs,routine.pairs,'all paired bouts covered by risk ledger');
 for(const [side,arm] of [['baseline',original],['quarter',shipped]]){
@@ -190,6 +193,13 @@ const checkSweep=(name,audit)=>{
  return checks;
 };
 const historicalChecks=checkSweep('historical',historical),holdoutChecks=checkSweep('holdout',holdout.spotPacingAudit);
+// F.18 shipped scheduling evidence, separated by cohort. Never conflate
+// the deliberately restored 100% spot schedule with the live 25% schedule.
+for(const [cohort,audit] of [['historical',historical],['holdout',holdout.spotPacingAudit]]){
+ const x=audit.arms['0.25'];
+ fs.writeSync(2,'F.18 SHIPPED SPOT FACTOR '+JSON.stringify({cohort,pairs:x.pairs,baseline:x.before,quarter:x.after,changedOutcomes:x.changedOutcomes,baselineAutonomousAttempts:x.risk.before.byRequest.not_forced?.attempts||0,quarterAutonomousAttempts:x.risk.after.byRequest.not_forced?.attempts||0,baselineExpectedBotches:x.risk.before.expectedBotches,quarterExpectedBotches:x.risk.after.expectedBotches,baselineOpponentInjuries:x.risk.before.opponentInjuries,quarterOpponentInjuries:x.risk.after.opponentInjuries,changed:audit.comparisons.filter(p=>p.factor===.25&&p.before.outcome!==p.after.outcome).map(p=>({key:p.key,before:p.before.outcomeChanges,after:p.after.outcomeChanges,beforeInjuries:p.beforeInjuries,afterInjuries:p.afterInjuries}))})+'\n');
+}
+assert.deepEqual(historicalFailures,[],'F.14 historical gates failed; see F.18 comparison above');
 console.log('MP13F.16 SWEEP GATES '+JSON.stringify({historical:historicalChecks,holdout:holdoutChecks}));
 if(verbose)for(const p of routine.comparisons)console.log('MP13F.13 ROUTINE CASE '+JSON.stringify(p));
 if(verbose)console.log('MP13F.13 ROUTINE SUMMARY '+JSON.stringify({...routine,comparisons:undefined}));
