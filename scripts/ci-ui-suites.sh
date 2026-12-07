@@ -4,6 +4,14 @@
 set -euo pipefail
 base="$1"
 head="$2"
+# Direct consumers of the monolithic desktop renderer must run even when
+# a changed-line heuristic misses an indirect dependency (e.g. Training).
+# Search the committed head so new test files are included automatically.
+# Match standalone ui.js, not tag-match-ui.js or other similarly named files.
+git grep -l -E '(^|[^[:alnum:]_-])ui\.js([^[:alnum:]_-]|$)' "$head" -- 'tests/*.test.cjs' | sed 's/^[^:]*://' || {
+  status=${PIPESTATUS[0]}
+  [[ "$status" == 1 ]] || exit "$status"
+}
 # Pure changes to the poster portrait renderer have their own fast tests.
 # Compare both versions outside the function so mixed edits cannot take this path.
 if cmp -s <(git show "$base:assets/js/ui.js" | sed '/^function posterFace(/,/^}/d') \
