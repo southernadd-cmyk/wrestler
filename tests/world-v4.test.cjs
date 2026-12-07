@@ -92,7 +92,15 @@ assert.equal(G.S.territory.cards.dock.rocco.score,97);
 assert.equal(snapshot(G.S.history),priorHistory);
 assert.equal(G.S.free.length,19,'11 legacy market workers plus 8 new');
 verifyOwnership(G.S);
-V.activate(G.S);G.save();const migrated=snapshot(G.S);G.load();
+for(const [id,contract] of Object.entries(G.S.worldV4.contracts)){
+ if(contract.owner==='retired')continue;
+ const worker=G.W(id)||G.personnel(G.S,id);
+ assert.ok(worker.careerStage&&worker.standing&&worker.careerStatus?.v===1,'classification on first activation: '+id);
+}
+const firstMigration=snapshot(G.S);
+V.activate(G.S);
+assert.equal(snapshot(G.S),firstMigration,'legacy activation is idempotent before saving');
+G.save();const migrated=snapshot(G.S);G.load();
 assert.equal(snapshot(G.S),migrated);
 console.log('PASS v4 living world: 80 identities, 6 agencies, budgets, transfers, idempotent save migration and preserved legacy careers');
 
