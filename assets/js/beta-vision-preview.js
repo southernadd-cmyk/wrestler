@@ -165,7 +165,7 @@ function renderTagRules(tag){
 function renderTagCondition(tag){
  let panel=$('betaTagCondition');
  if(!panel){panel=document.createElement('details');panel.id='betaTagCondition';panel.className='ringside-plan';const summary=document.createElement('summary');summary.className='section-h';summary.textContent='Tag team condition';const body=document.createElement('div');body.id='betaTagConditionBody';panel.append(summary,body);$('matchControls').prepend(panel);}
- panel.hidden=!tag;if(!tag)return;
+ panel.hidden=!tag;if($('betaTagInterventions'))$('betaTagInterventions').hidden=!tag;if(!tag)return;
  const key=JSON.stringify(tag);if(panel.dataset.key===key)return;panel.dataset.key=key;
  const body=$('betaTagConditionBody'),control=document.createElement('p');control.textContent=tag.controlText+(tag.pressureText?' · '+tag.pressureText:'');control.id='betaTagLiveControl';
  const rows=['w','f'].flatMap(side=>tag[side].members.map(q=>{const row=document.createElement('div');const name=document.createElement('b');name.textContent=q.short;const info=document.createElement('small');info.textContent=' · '+(q.legal?'Legal':'On apron')+' · Stamina '+q.stamina+' · Damage '+q.damage+(q.injured?' · Injured'+(q.injuryPart?' ('+q.injuryPart+')':''):'');row.append(name,info);return row;}));
@@ -174,13 +174,13 @@ function renderTagCondition(tag){
  let prefs=$('betaTagInterventions');
  if(!prefs){
   prefs=document.createElement('fieldset');prefs.id='betaTagInterventions';
-  const legend=document.createElement('legend');legend.textContent='Ask before';prefs.append(legend);
-  for(const [id,label,action] of [['Interference','Illegal apron shot','tag-interference'],['Rescue','Partner save','tag-rescue'],['Counter','Counter-intervention','tag-counter']]){
+  const legend=document.createElement('legend');legend.textContent='Ringside decisions';const hint=document.createElement('p');hint.className='dim';hint.textContent='Tick to pause and decide at a real opportunity. Unticked: your wrestlers decide automatically.';prefs.append(legend,hint);
+  for(const [id,label,action] of [['Interference','Ask before an apron shot','tag-interference'],['Rescue','Ask before a partner save','tag-rescue'],['Counter','Ask before alerting the referee','tag-counter']]){
    const row=document.createElement('label'),check=document.createElement('input');check.type='checkbox';check.id='betaAsk'+id;check.onchange=()=>send(action,{on:check.checked});row.append(check,' '+label);prefs.append(row);
   }
-  panel.append(prefs);
+  panel.insertAdjacentElement('afterend',prefs);
  }
- for(const id of ['Interference','Rescue','Counter']){const check=$('betaAsk'+id);check.checked=!!tag['ask'+id];check.disabled=!tag.canSetInterventions||id==='Counter'&&['nodq','anywhere'].includes(tag.stipulation);if(id==='Interference'){check.parentElement.lastChild.textContent=['nodq','anywhere'].includes(tag.stipulation)?' Legal apron interference':' Illegal apron shot';}}
+ for(const id of ['Interference','Rescue','Counter']){const check=$('betaAsk'+id);check.checked=!!tag['ask'+id];check.disabled=!tag.canSetInterventions||id==='Counter'&&['nodq','anywhere'].includes(tag.stipulation);if(id==='Interference'){check.parentElement.lastChild.textContent=['nodq','anywhere'].includes(tag.stipulation)?' Ask before legal apron interference':' Ask before an illegal apron shot';}}
 }
 function render(s){current=s;if(careerPlay&&!careerSettled&&Array.isArray(s.journal)&&s.journal.length>careerJournalCount){careerJournalCount=s.journal.length;parentMessage('beta-career-progress',{journal:s.journal});}if(s.mode==='debrief'&&s.result){renderTagRules(null);if(careerPlay&&!careerSent&&!careerFailed){careerSent=true;$('continueAfter').disabled=true;$('careerResultStatus').hidden=false;txt('careerResultStatus','Finalising the match…');parentMessage('beta-career-settle',{journal:s.journal,receipt:s.result.receipt});}showResult(s.result);if(careerPlay&&careerSettled){$('continueAfter').disabled=careerBusy||careerFailed;showCareerConsequences(careerConsequences);}syncResultAdvance();return;}showResult(null);setupCatalog(s.catalog);fixtureDetails=s.fixture||fixtureDetails;const after=moment==='after'||['after','career-wait','complete'].includes(s.mode);if(s.mode==='after')moment='after';renderMode(after);renderTagCondition(after?null:s.tag);renderTagRules(after?null:s.tag);
  for(const [key,id] of [['w','w'],['f','f']]){const p=s[key];if(!p)continue;txt(id+'Name',p.short||p.name);pct(id+'Energy',p.energy);if(p.path&&$(''+id+'Pic').getAttribute('src')!==p.path){$(id+'Pic').src=p.path;$(id+'Pic').alt=p.name;}}
