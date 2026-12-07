@@ -618,7 +618,7 @@ console.log('PASS tag results settle through the shared pipeline: purse, reputat
   G.atomicSettlement(()=>B.settle(s,c.id));
   const result=s.tagCircuit.results.find(x=>x.id===c.id);
   for(const id of c.participants){
-   const q=result.condition[id],side=c.aMembers.includes(id)?'w':'f';
+   const q=result.condition[id];
    assert.equal(q.workloadMinutes,base.members[id].minutes);
    assert.equal(q.fatigueGain,q.fatigue-before[id]);
    assert.ok(q.fatigue>=before[id]);
