@@ -552,7 +552,7 @@
   const dates=group.filter(x=>x.status==='signed'&&x.id!==b.active?.cid);
   if(!dates.length)return {error:'That tag booking is no longer active.'};
   programmeLedger(s);
-  for(const x of dates)cancelChapter(s,x,x===c?reason:'Another programme chapter became unavailable',manager);
+  for(const x of dates)cancelChapter(s,x,x===c||manual?reason:'Another programme chapter became unavailable',manager);
   const p=s.promoters.find(p=>p.id===c.pid),before=p?.trust??0;
   if(p)p.trust=clamp(before-cost);
   const charged=before-(p?.trust??before),trust=cost?'Promoter trust −'+charged+'.':'No promoter trust penalty.';
