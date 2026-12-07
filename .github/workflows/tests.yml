@@ -179,12 +179,14 @@ jobs:
                   add tests/academy-intake.test.cjs
                   add tests/save-integrity.test.cjs ;;
                 assets/js/*negotiat*.js|assets/js/*book*.js|assets/js/*territory*.js)
+                  add tests/singles-circuit-conflict.test.cjs
                   add tests/booking-office.test.cjs
                   add tests/negotiations-v2.test.cjs
                   add_tag ;;
                 assets/js/*train*.js|assets/js/*roster*.js)
                   add tests/training-intelligence.test.cjs ;;
                 assets/js/*career*.js|assets/js/*save*.js|assets/js/*injur*.js)
+                  add tests/singles-circuit-conflict.test.cjs
                   add tests/save-integrity.test.cjs
                   add tests/roster.test.cjs
                   add tests/academy-intake.test.cjs
