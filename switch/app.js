@@ -2390,23 +2390,101 @@ function tagStatus(T){
  return X.fmt(T.M.t)+'. Legal: '+L('w').worker.name+' for '+T.sides.w.name+', stamina '+Math.round(L('w').stamina)+'; '+L('f').worker.name+' for '+T.sides.f.name+', stamina '+Math.round(L('f').stamina)+
   '. On the apron: '+P('w').worker.short+', stamina '+Math.round(P('w').stamina)+'; '+P('f').worker.short+', stamina '+Math.round(P('f').stamina)+'. Crowd '+Math.round(T.M.crowd)+'.';
 }
-function tagFrames(T,max){const lines=[];let n=0;while(!T.done&&!T.M.decision&&n++<400&&lines.length<max){const f=TM.next(T);if(f)lines.push(...f.lines);}tagSave(T);return lines;}
-function tagMatch(note='',commentary=[]){
+// A tag engine step produces a frame, not one line. Save the unspoken
+// remainder so pausing or reloading cannot discard a multi-line frame.
+function tagBroadcastState(T){
+ return T.switchBroadcast??={pending:[],recent:[],cursor:{}};
+}
+function tagBroadcastBoundary(T){return !tagBroadcastState(T).pending.length&&(T.done||!!T.M.decision);}
+function tagNextPresented(T){
+ const state=tagBroadcastState(T);
+ for(let i=0;i<40;i++){
+  if(state.pending.length)return state.pending.shift();
+  if(T.done||T.M.decision)return null;
+  const f=TM.next(T);if(!f)return null;
+  const lines=f.lines||[],important=(f.events||[]).some(e=>['tag_contact','tag_refused','tag_cutoff','double_team','partner_save','tag_partner_save','tag_apron_interference'].includes(e.id));
+  state.pending.push(...lines.filter(l=>important||T.M.decision||T.done||window.OfficeBoothSpeech.keepLine(broadcastLength,l,T.M,state.cursor)));
+ }
+ return state.pending.shift()||null;
+}
+function tagRememberLine(T,line){
+ const state=tagBroadcastState(T);state.recent=[...state.recent,line].slice(-5);
+}
+function tagDisplay(lines){return lines.map(l=>(D.BOOTH?.[l.who]?.short?D.BOOTH[l.who].short+': ':'')+l.text).join('\n');}
+function tagLiveScene(T,c){
+ const w=T.people[T.legal.w],f=T.people[T.legal.f];
+ return {...matchScene(c,w.worker,f.worker,'ring',[X.fmt(T.M.t),T.sides.w.name+' · '+TM.partner(T,'w').worker.short+' on apron',T.sides.f.name+' · '+TM.partner(T,'f').worker.short+' on apron','Crowd '+Math.round(T.M.crowd)]),wSt:w.stamina,fSt:f.stamina,fact:'LIVE FROM RINGSIDE'};
+}
+function tagFrames(T,max){
+ const lines=[];
+ for(let n=0;n<max&&!tagBroadcastBoundary(T);n++){
+  const l=tagNextPresented(T);if(!l)break;tagRememberLine(T,l);lines.push(l);
+ }
+ tagSave(T);return lines;
+}
+function tagMatch(note='',commentary=[],played=false,page=0){
  const T=tagEngine();if(!T){desk(note);return;}
- const c=s().tagBookings.fixtures.find(x=>x.id===s().tagBookings.active.cid),status=tagStatus(T);
- const speech=commentary.length||note?boothSpeech.parts(commentary,[note,status].filter(Boolean).join(' ')):null;
- const shown=(note?note+'\n\n':'')+(commentary.length?commentary.map(l=>l.text).join('\n')+'\n\n':'')+status;
- const opts={kicker:'LIVE FROM RINGSIDE',portrait:T.people[T.legal.w].worker,speechParts:speech};
- if(T.done){screen('The final bell',shown,[a('result','Review the result',()=>tagSettle(c))],opts);return;}
- if(T.M.decision){const d=T.M.decision;screen(d.title,d.body+'\n'+shown,d.options.map(o=>a(o.id,o.label+'. '+o.hint,()=>{TM.resolve(T,o.id);tagSave(T);tagMatch();})),opts);return;}
- const calls=Object.keys(X.CALLS).filter(id=>X.canCall(T.M,id)),asked=T.requests.w||T.approach?.side==='w';
+ const c=s().tagBookings.fixtures.find(x=>x.id===s().tagBookings.active.cid),status=tagStatus(T),state=tagBroadcastState(T);
+ if(!c){desk('The tag fixture is unavailable.');return;}
+ const recent=commentary.length?commentary:state.recent;
+ const replay=()=>narrateMatch(boothSpeech.parts(recent,status));
+ const replayOption=recent.length?[a('replay','Replay commentary',replay)]:[];
+ const here=()=>tagMatch(note,recent,true,page),speech=played?null:commentary.length?boothSpeech.parts(commentary,[note,status].filter(Boolean).join(' ')):null;
+ const shown=[note,tagDisplay(recent),status].filter(Boolean).join('\n\n');
+ const opts={kicker:'LIVE FROM RINGSIDE',portrait:T.people[T.legal.w].worker,scene:tagLiveScene(T,c),speechParts:speech};
+ const pauseChoice=a('pause','Pause / help',()=>pause(here));
+ if(tagBroadcastBoundary(T)&&T.done){screen('The final bell',shown,[a('result','Review the result',()=>tagSettle(c)),...replayOption,pauseChoice],opts);return;}
+ if(tagBroadcastBoundary(T)&&T.M.decision){
+  const d=T.M.decision,pages=Math.max(1,Math.ceil(d.options.length/3)),i=Math.min(page,pages-1);
+  screen(d.title,d.body+'\n'+shown+(pages>1?'\nPage '+(i+1)+' of '+pages+'.':''),[
+   ...d.options.slice(i*3,i*3+3).map(o=>a(o.id,o.label,()=>{
+    if(!TM.resolve(T,o.id)){tagMatch('That decision is no longer available.',recent,true);return;}
+    tagSave(T);if(guided()&&V.getSettings().ttsEnabled)startTagBroadcast();else tagMatch('',tagFrames(T,1));
+   },o.hint)),
+   ...(pages>1?[a('next','More responses',()=>tagMatch(note,recent,true,(i+1)%pages))]:[]),...replayOption,pauseChoice],opts);return;
+ }
+ // Pending frame lines are delivered before offering a new engine action.
+ const ready=!state.pending.length&&!T.done&&!T.M.decision;
+ const calls=ready?Object.keys(X.CALLS).filter(id=>TM.canCall(T,id)):[],asked=T.requests.w||T.approach?.side==='w';
+ const play=guided()&&V.getSettings().ttsEnabled;
  screen('At ringside · '+T.sides.w.name+' versus '+T.sides.f.name,shown,[
-  a('next','Continue — the next moments',()=>tagMatch('',tagFrames(T,5))),
-  a('tag',asked?'Tag requested — waiting for an opening':'Call for a tag',()=>{if(!asked&&TM.requestTag(T,'w')){tagSave(T);tagMatch(T.people[T.legal.w].worker.short+' looks for '+TM.partner(T,'w').worker.short+' in the corner.');}else tagMatch('No tag can be made just now.');}),
-  ...(calls.length?[a('calls','Give a ringside instruction',()=>screen('Ringside instruction',status,[...calls.map(id=>a(id,X.CALLS[id].name+'. '+X.CALLS[id].hint,()=>{TM.call(T,id);tagSave(T);tagMatch(X.CALLS[id].name+'.');})),back(()=>tagMatch())]))]:[]),
-  a('auto',T.auto.w?'Partners call their own tags: on':'Partners call their own tags: off',()=>{T.auto.w=!T.auto.w;tagSave(T);tagMatch(T.auto.w?'Your partners will tag when they need to.':'Only you call the tags now.');}),
-  a('end','Skip to the end',()=>{const ls=tagFrames(T,99999);tagMatch('',ls.slice(-4));}),
-  a('status','Read match status',()=>narrateMatch([{text:status}]))],opts);
+  ...(play?[a('broadcast','Continue live broadcast — '+broadcastName(),startTagBroadcast)]:[
+   a('line','Read next commentary',()=>tagMatch('',tagFrames(T,1))),
+   a('next','Continue — up to five commentary lines',()=>tagMatch('',tagFrames(T,5)))]),
+  ...(ready&&!asked?[a('tag','Call for a tag',()=>{if(TM.requestTag(T,'w')){tagSave(T);tagMatch('Tag requested. The legal wrestler must find an opening.');}else tagMatch('No tag can be made just now.');})]:[]),
+  ...(calls.length?[a('calls','Give a ringside instruction',()=>paged('Ringside instructions',calls.map(id=>({id,name:X.CALLS[id].name,hint:X.CALLS[id].hint})),0,row=>{if(TM.call(T,row.id)){tagSave(T);tagMatch(row.name+'.');}else tagMatch('That instruction is no longer available.');},here,row=>row.name+'. '+row.hint))]:[]),
+  ...(ready?[a('auto',T.auto.w?'Partners call their own tags: on':'Partners call their own tags: off',()=>{T.auto.w=!T.auto.w;tagSave(T);tagMatch(T.auto.w?'Your partners will tag when they need to.':'Only you call the tags now.');})]:[]),
+  a('status','Read match status',()=>narrateMatch([{text:status}])),...replayOption,pauseChoice],opts);
+}
+// One presented line per speech completion. Only the current career and
+// engine may continue; an interrupted or failed voice never advances it.
+function startTagBroadcast(){
+ const T=tagEngine(),career=s();if(!T)return;
+ const c=career.tagBookings.fixtures.find(x=>x.id===career.tagBookings.active.cid);if(!c)return;
+ broadcastStopRequested=false;broadcastHeld.clear();
+ const current=()=>s()===career&&career.tagBookings?.active?.engine===T;
+ const finish=()=>{
+  broadcastHeld.clear();if(!current())return;
+  const resume=()=>tagMatch('',tagBroadcastState(T).recent,true);
+  if(broadcastStopRequested)pause(resume);else resume();
+ };
+ const nextLine=()=>{
+  if(!current())return;
+  if(broadcastStopRequested||tagBroadcastBoundary(T)){finish();return;}
+  const line=tagNextPresented(T);if(!line){tagSave(T);finish();return;}
+  tagRememberLine(T,line);tagSave(T);
+  screen('Live broadcast',tagDisplay(tagBroadcastState(T).recent),[a('pause','Pause / help',requestBroadcastPause)],{
+   kicker:'LIVE FROM RINGSIDE',portrait:T.people[T.legal.w].worker,scene:tagLiveScene(T,c),speechParts:boothSpeech.parts([line]),
+   onSpeechComplete:result=>{
+    if(!current())return;
+    if(broadcastStopRequested){finish();return;}
+    if(result?.reason!=='end'){finish();showNotice('Speech stopped. Replay commentary or continue.');return;}
+    if(tagBroadcastBoundary(T)){finish();return;}
+    nextLine();
+   }
+  });
+ };
+ nextLine();
 }
 function tagSettle(c){
  let out;try{out=G.atomicSettlement(()=>TB.settle(s(),c.id));}catch(e){screen('Result not recorded',e.message+' Your match is saved; try again.',[a('retry','Try again',()=>tagSettle(c)),back(()=>desk())]);return;}
