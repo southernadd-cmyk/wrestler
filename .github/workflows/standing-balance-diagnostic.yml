@@ -1,0 +1,46 @@
+name: H1D standing balance diagnostic
+# Temporary, path-scoped evidence run. Not a routine PR or main check.
+on:
+  pull_request:
+    paths:
+      - 'tools/world-standing-diagnostic.cjs'
+      - '.github/workflows/standing-balance-diagnostic.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: standing-diagnostic-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+jobs:
+  compare:
+    name: Standing (${{ matrix.label }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {label: 'seed 13 before #1095', seed: 13, baseline: true}
+          - {label: 'seed 13 current', seed: 13, baseline: false}
+          - {label: 'seed 27 current', seed: 27, baseline: false}
+          - {label: 'seed 41 current', seed: 41, baseline: false}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Run exactly one career per runner
+        shell: bash
+        env:
+          BASELINE: ${{ matrix.baseline }}
+          SEED: ${{ matrix.seed }}
+        run: |
+          set -euo pipefail
+          dir="$PWD"
+          if [[ "$BASELINE" == "true" ]]; then
+            dir="$RUNNER_TEMP/standing-baseline"
+            git worktree add --detach "$dir" d705635ab9fe9207076c94262e85bd0e46490dd8
+          fi
+          node tools/world-standing-diagnostic.cjs "$SEED" 320 "$dir"
