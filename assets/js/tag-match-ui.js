@@ -601,7 +601,7 @@
     if(T?.done){
      renderBroadcast(fixture,T,true);
      const r=G.S.tagCircuit.results.find(r=>r.id===id);
-     session.settled=true;session.settledOut={result:r};session.consequences=G.S.history.find(h=>h.cid===id)?.notes||[];
+     session.settled=true;session.settledOut={result:r};session.consequences=consequences(session.settledOut).map(l=>l.text);
      if(restored.stage==='summary'){if(showInfo(id))renderAfter(id);else showResult(session);return;}
      if(restored.display==='commentary'){if(restored.stage==='after')renderAfter(id);else showResult(session);return;}
      openBeta(session);return;
@@ -831,16 +831,14 @@ function renderTagEvidence(anchor,rows,id){
   const label=id=>root.OfficeRoom?.ROUTE_NAME?.[id]||id||'No finish';
   return '<p class="tt-read"><b>Agreed finish:</b> '+esc(label(a.planned))+' — '+(a.delivered?'Delivered':a.routeDelivered&&(a.workerDelivered===false||a.opponentDelivered===false)?'Method delivered · different legal pairing':'Not delivered · Actual: '+esc(label(a.actual)))+'</p>';
  }
- function planNote(){
-  const f=session?.T?.final;if(!f)return '';
-  const calls=(f.tagLayout?'<p class="tt-read">Planned tag layout: <b>'+esc(E.LAYOUTS[E.cleanLayout(f.tagLayout)].name)+'</b></p>':'')+finishAgreementReport(f.finishAgreement)+calledSpotReport(f.calledSpots)+sequenceResults(f.sequences);
-  if(!f.finisherPlanned)return calls;
-  const name=G.W(f.finisherPlanned)?.short||f.finisherPlanned,won=f.winnerSide==='w';
-  return '<p class="tt-read">'+(f.finisherDelivered?'As agreed, '+esc(name)+(won?' scored the winning fall.':' took the fall.'):'The plan was for '+esc(name)+(won?' to score the fall':' to take the fall')+', but the finish came another way.')+'</p>'+calls;
- }
+ // Career consequences for the full-time screen: the settlement's own list on the
+ // night; after a reload, the same list kept with the result. Older saves fall back
+ // to the history notes. (The agreed plan's breakdown is the shared report's Match
+ // plan tab; its summary is one of these lines.)
  function consequences(settled){
-  const lines=settled.consequences||G.S.history.find(h=>h.cid===settled.result?.id)?.notes?.map(text=>({text,tone:0}))||[];
-  return lines.length?'<ul class="tag-consequences">'+lines.map(l=>'<li class="'+(l.tone>0?'up':l.tone<0?'down':'')+'">'+esc(l.text)+'</li>').join('')+'</ul>':'';
+  const id=settled.result?.id,h=G.S.history.find(h=>h.cid===id);
+  const lines=settled.consequences||B.results(G.S).find(x=>x.id===id)?.analysis?.career?.consequences||h?.consequences||h?.notes?.map(text=>({text,tone:0}))||[];
+  return lines.map(l=>typeof l==='string'?{text:l,tone:0}:l);
  }
  // Full time, after the broadcast or the commentary: the result, then the after-bell call.
  function complete(){
@@ -853,8 +851,8 @@ function renderTagEvidence(anchor,rows,id){
   clearTimeout(s.timer);release(s);
   nightPage('<div class="strip"><b>'+esc(s.T.M.p.name)+' · Full time</b><span>'+esc(r.aName)+' v '+esc(r.bName)+'</span>'+matchCount(s.id)+'</div><div id="tag-result" class="beta-result-body"></div><div class="tv-foot"><span class="dim" role="status">'+(G.saveStatus().ok?'Result saved':'Save failed — export your career before closing this page.')+'</span><button class="btn go" id="tag-after">After the bell</button></div>','tag-night-result');
   const body=$('tag-result');body.innerHTML=root.OfficeBetaResults.render(report);root.OfficeBetaResults.wire(body);
-  const effects=body.querySelector('#bvCareerEffects'),lines=settled.consequences?.map(l=>l.text||l)||s.consequences||[];
-  effects.innerHTML='<h3 class="tbar">Career consequences</h3><ul class="bv-report-list"><li>Team purse paid: '+money(r.purse)+'</li>'+(r.titleChanged?'<li>New tag champions</li>':'')+lines.map(l=>'<li>'+esc(l)+'</li>').join('')+'</ul>';
+  const effects=body.querySelector('#bvCareerEffects'),lines=consequences(settled);
+  effects.innerHTML='<h3 class="tbar">Career consequences</h3><ul class="bv-report-list"><li>Team purse paid: '+money(r.purse)+'</li>'+(r.titleChanged?'<li>New tag champions</li>':'')+lines.map(l=>'<li>'+esc(l.text)+'</li>').join('')+'</ul>';
   effects.classList.add('win');effects.hidden=false;
   $('tag-after').onclick=()=>renderAfter(s.id);
   root.OfficeUI?.refreshChrome?.();

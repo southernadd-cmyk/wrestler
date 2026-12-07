@@ -1003,6 +1003,17 @@
    TT.learnTandems?.(s,t,c.id,mine);
   }
  }
+ // The agreed plan's delivery, summarised in the career consequences as a singles
+ // result summarises its layout. The full breakdown stays in the report's Match plan tab.
+ function planDelivery(plan,won){
+  if(!plan?.signed)return null;
+  const obj=plan.objectives||[],seen=obj.filter(x=>x.status==='witnessed').length,spots=plan.spots||[],landed=spots.filter(x=>x.delivered).length,fall=plan.fall||{},finish=plan.finish||{};
+  const parts=[obj.length?seen+' of '+obj.length+' psychology objectives witnessed':null,spots.length?landed+' of '+spots.length+' called spots delivered':null].filter(Boolean);
+  const fallText=fall.planned?(fall.delivered?' As agreed, '+fall.planned+(won?' scored the fall.':' took the fall.'):' The plan was for '+fall.planned+(won?' to score the fall':' to take the fall')+', but the finish came another way.'):'';
+  const finishText=finish.planned&&finish.delivered!=null?(finish.delivered?' Agreed finish delivered.':' Agreed finish not delivered: '+finish.actual+'.'):'';
+  const missed=(fall.planned&&!fall.delivered)||finish.delivered===false;
+  return {text:'Agreed layout ('+plan.layout+'): '+(parts.length?parts.join(', ')+'.':'no named spots.')+fallText+finishText,tone:missed?-1:seen===obj.length&&landed===spots.length&&(obj.length||spots.length)?1:0};
+ }
  // The engine lists each side's starter first, so a side is compared by who is on it.
  const sameSide=(ids,members)=>ids.length===members.length&&members.every(id=>ids.includes(id));
  function settle(s,id){
@@ -1059,6 +1070,11 @@
   const analysis=E.report(e),keys=['botches','callsUsed','crowd','crowdPeak','crowdStart','evidence','flow','ignored','injury','injuryPart','len','log','marks','nearfalls','ringsideEvidence','script','spotHits','spots','stamina','starParts','stars','structure','structureAssessment'];
   analysis.fin=Object.fromEntries(keys.filter(k=>Object.hasOwn(analysis.fin,k)).map(k=>[k,analysis.fin[k]]));
   for(const side of ['w','f'])for(const member of analysis.tag.sides[side].members)Object.assign(member,condition[member.id]);
+  const planLine=planDelivery(analysis.tag?.plan,r.winner===c.a);
+  if(planLine)out.push(planLine);
+  // Every consequence is kept with the history entry, as for singles, so the
+  // full-time screen shows the same list after a reload.
+  if(hist){hist.consequences=out.map(l=>({text:l.text,tone:l.tone??0}));hist.notes??=[];for(const l of hist.consequences)if(!hist.notes.includes(l.text))hist.notes.push(l.text);}
   analysis.career={purse:result.purse,titleChanged:!!result.titleChanged,consequences:out.map(l=>({text:l.text,tone:l.tone}))};
   archived.analysis=copy(analysis);
   // The report's own commentary (analysis.fin.log) is the one archived copy;
