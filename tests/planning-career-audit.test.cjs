@@ -119,6 +119,12 @@ assert.ok(shipped.completed>original.completed,'quarter rate improves signed seq
 assert.ok(shipped.staminaCases<original.staminaCases,'quarter rate reduces stamina-associated misses');
 assert.ok(shipped.zeroEnd<original.zeroEnd,'quarter rate reduces zero-stamina finishes');
 assert.ok(shipped.stars>=original.stars&&shipped.crowd>=original.crowd,'quality and crowd preserved');
+// Report paired evidence before the gate, even on a failing run.
+for(const p of routine.comparisons.filter(p=>p.arms['1'].outcome!==p.arms['0.25'].outcome)){
+ const evidence=report.riskExposureAudit.changed.find(x=>x.key===p.key);
+ console.log('MP13F.14 OUTCOME DISCREPANCY '+JSON.stringify({key:p.key,structure:p.structure,plan:p.plan,baseline:p.arms['1'],quarter:p.arms['0.25'],incidents:evidence||null}));
+}
+console.log('MP13F.14 PAIRED GATE SUMMARY '+JSON.stringify({baseline:original,quarter:shipped}));
 assert.equal(shipped.changedOutcomes,0,'no changed outcomes in fixed cohort');
 assert.ok(shipped.shortened<=original.shortened,'no additional shortened bouts');
 assert.ok(shipped.injury<=original.injury+2,'no further increase over observed injury trade-off');
