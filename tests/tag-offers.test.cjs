@@ -246,3 +246,48 @@ function run(r,T){let n=0;while(!T.done&&n++<2500){r.OfficeTagMatch.next(T);if(T
  assert.ok(seen>=40&&thisWeek>=10,'offers checked ('+seen+', '+thisWeek+' this week)');
  console.log('PASS every tag offer can be signed: '+seen+' offers ('+thisWeek+' for this week) after the circuit books its week');
 }
+
+
+// P12B: ordinary offer rolls can all fail; the immediate-work fallback
+// must still use a real available rival, at normal terms, without taking
+// signed dates or making an injured team bookable.
+{
+ let checked=0,unavailable=0,withFuture=0;
+ for(const seed of [3,11,17,36,43,91,101,202]){
+  const r=boot(seed),G=r.OfficeGame,B=r.OfficeTagBookings,s=G.S,t=team(r);
+  // Find actual eligible rivals through the regular generator. Keep a
+  // valid future offer if present, then force all ordinary rolls to miss.
+  const now=G.abs();
+  const future=B.offers(s,t.id).find(o=>o.eventAbs>now&&!o.tagProgramme);
+  s.offers=s.offers.filter(o=>!B.isTagOffer(o)||o.id===future?.id);
+  if(future)withFuture++;
+  const singles=json(s.offers.filter(o=>!B.isTagOffer(o)));
+  B.makeOffers(s,()=>.999,{only:t.id});
+  const offers=B.offers(s,t.id),today=offers.find(o=>o.eventAbs===now);
+  assert.deepEqual(json(s.offers.filter(o=>!B.isTagOffer(o))),singles,'fallback does not change singles offers');
+  assert.ok(s.offers.filter(B.isTagOffer).length<=6);
+  if(!today){unavailable++;continue;}
+  checked++;
+  assert.equal(today.expiresAbs,now);
+  assert.equal(today.purse,B.teamFee(s,today),'no fee subsidy');
+  assert.equal(new Set(today.participants).size,4);
+  assert.ok(B.offerAvailability(s,today).every(x=>x.ready));
+  if(future)assert.ok(offers.some(x=>x.id===future.id),'future work remains an option');
+  const keys=offers.filter(o=>o.eventAbs===now).map(o=>o.id);
+  B.makeOffers(s,()=>.999,{only:t.id});
+  assert.deepEqual(json(B.offers(s,t.id).filter(o=>o.eventAbs===now).map(o=>o.id)),json(keys),'no repeated fallback when current work exists');
+  // An injury cannot be bypassed by the fallback.
+  G.W('kit').injury=2;B.makeOffers(s,()=>.999,{only:t.id});
+  assert.ok(!B.offers(s,t.id).some(o=>o.eventAbs===now),'injured partner prevents current work');
+  G.W('kit').injury=0;B.makeOffers(s,()=>.999,{only:t.id});
+  const restored=B.offers(s,t.id).find(o=>o.eventAbs===now);
+  assert.ok(restored,'work offered again when available');
+  const c=B.book(s,restored.key).booking;assert.ok(c);
+  B.makeOffers(s,()=>.999,{only:t.id});
+  assert.ok(!B.offers(s,t.id).some(o=>o.eventAbs===now),'signed date cannot be double booked');
+  assert.equal(B.pending(s).filter(x=>x.a===t.id).length,1);
+  assert.deepEqual(check(r,s,'P12B fallback '+seed),[]);
+ }
+ assert.ok(checked>=3,'available current-week alternatives exercised: '+checked);
+ console.log('P12B FALLBACK '+JSON.stringify({checked,unavailable,withFuture}));
+}
