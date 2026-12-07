@@ -83,3 +83,29 @@ assert.match(screenSrc,/hint:finishHint\(o,st\)/,'finishing routes are read out'
 // The pages stay three choices long: no planning screen builds more than three choices before navigation.
 assert.match(screenSrc,/rows\.slice\(i\*3,i\*3\+3\)/);
 console.log('PASS Switch planning: move cards, finish preparation and reasons, timing windows, falls and blocked agreements');
+
+ // SW04A: guided defaults respond to the actual team, not roster order or hidden
+ // opposition instructions. Review and response menus never sign implicitly.
+ {
+  const c={id:'tag1',a:'tt-1',b:'tt-2',aName:'Our Pair',bName:'Opponents',aMembers:['a','b'],finish:'win_clean'};
+  const workers=[{id:'a',name:'A',fatigue:75,mic:40},{id:'b',name:'B',fatigue:15,mic:80}];
+  const P={fixture:c,members:workers,base:{game:'story',leash:'free'},identity:{rhythm:'long'},styles:['quick','normal','long'],games:['story'],winning:true,rival:{starter:'SECRET'}};
+  const state={},signed=[],reviews=[];let view,night=0,edits=0,manual=false;
+  const D={FINISHES:{win_clean:{name:'Clean win'}},PLANS:{story:{name:'Tell a story'}}};
+  const TM={LAYOUTS:{balanced:{name:'Open tag match',description:'Natural exchanges.'}},cleanLayout:()=> 'balanced'};
+  const pending={id:'a',key:'fall:a',speaker:'A',line:'I object.',reason:'Consent required.',options:Array.from({length:5},(_,i)=>({id:'opt-'+i,label:'Response '+i}))};
+  const TB={planFor:()=>P,meetingReview:(s,id,base,answers)=>{reviews.push({base,answers});return {plan:base,pending:answers.length?[]:[pending],transcript:[],agreements:[]};},signMeeting:(s,id,base,answers)=>{signed.push({base,answers});return {plan:base};}};
+  const ctx={out:{},s:()=>state,TB,TM,D,G:{W:id=>workers.find(w=>w.id===id)},tagName:id=>workers.find(w=>w.id===id)?.name||id,guided:()=>!manual,desk:()=>{},tagScout:()=>{},tagNight:()=>night++,reportPages:()=>{},paged:()=>edits++,a:(id,label,run,hint)=>({id,label,run,hint}),back:run=>({id:'back',run}),screen:(title,body,options)=>{view={title,body,options};}};
+  const names=['tagRecommended','tagPlanSummary','tagMeeting','tagAgree'];
+  vm.runInNewContext(app.match(/^const RHYTHM_WORDS=.*$/m)[0]+'\n'+names.map(lift).join('\n')+'\n'+names.map(n=>'out.'+n+'='+n+';').join('\n'),ctx);
+  const api=ctx.out,press=id=>view.options.find(o=>o.id===id).run();
+  const rec=api.tagRecommended(P);assert.equal(rec.draft.starter,'b');assert.equal(rec.draft.tags,'quick');assert.equal(rec.draft.speaker,'b');assert.equal(rec.draft.finisher,null);assert.equal(rec.draft.leash,undefined);assert.match(rec.reasons.join(' '),/need recovery/);
+  workers[0].fatigue=5;assert.equal(api.tagRecommended(P).draft.starter,'a');assert.equal(api.tagRecommended(P).draft.tags,'long');workers[0].fatigue=75;
+  api.tagMeeting(c);assert.match(view.title,/Dennis/);assert.doesNotMatch(view.body,/SECRET/);assert.equal(reviews.length,0);assert.equal(signed.length,0);
+  press('custom');assert.equal(view.title,'Team meeting');press('roles');assert.equal(edits,1);assert.equal(signed.length,0);
+  api.tagMeeting(c);press('agree');assert.match(view.body,/Consent required/);assert.deepEqual(Array.from(view.options,o=>o.id),['opt-0','opt-1','opt-2','next','history','back']);assert.equal(signed.length,0);
+  press('next');assert.deepEqual(Array.from(view.options,o=>o.id),['opt-3','opt-4','next','history','back']);press('opt-4');
+  assert.match(view.title,/final tag agreement/);assert.equal(signed.length,0);assert.equal(night,0);
+  press('sign');assert.equal(signed.length,1);assert.equal(night,1);assert.equal(signed[0].answers[0].option,'opt-4');assert.equal(signed[0].base.voiceTalk,true);assert.equal(signed[0].base.linkedTalk,true);assert.equal(signed[0].base.tacticalTalk,true);
+  console.log('PASS SW04A condition-aware recommendation, manual controls, consent pagination and explicit signing');
+ }
