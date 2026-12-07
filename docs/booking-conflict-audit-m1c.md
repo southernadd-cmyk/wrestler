@@ -58,7 +58,14 @@ All three careers, after M1B:
 - **Overwritten reservations:** 0 after (also 0 before).
 - **Moved signed dates:** 0.
 - **Duplicate settlements:** 0.
-- **Forecast against settled circuit:** 0 differences in 192 weeks (2 before).
+- **Forecast against settled circuit:** 0 differences in 180 checked weeks. The
+  12 season-break weeks are skipped (retirements, intakes and contracts change
+  the world), using the same rule as `world-soak`. Before the rule was added,
+  the strict comparison found one difference on CI (Node 22) in a season-break
+  week.
+- **Runtime note:** seeded careers diverge between Node 22 (CI: 167 singles
+  matches) and Node 26 (local: 156). Both runs have zero conflicts. This is
+  for the SOAK phase: a seed is only reproducible on one Node version.
 - **Launch tournaments:** crowned at North Crown and Grand Union in every career.
 - **Belts:** singles titles held at every promotion.
 - **Outcome:** all careers still active.
