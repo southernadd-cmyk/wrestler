@@ -20,7 +20,7 @@
   sessionTip:w=>w.id==='mara'?{value:'rehearse',why:'Booked soon.'}:null,
   sessionOptions:()=>[{value:'rehearse',label:'Rehearse for the next match',hint:'Rehearsal improves match preparation.'}]};
  const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
- const sandbox={D,G,S:()=>state,trainingSelected:null,trainingPane:'development',trainingReportWeek:null,esc,
+ const sandbox={window:{},D,G,S:()=>state,trainingSelected:null,trainingPane:'development',trainingReportWeek:null,esc,
   STAT_HELP:{ring:'Technical wrestling and execution',psych:'Match psychology',safe:'Safety',mic:'Promo ability'},
   statLegend:'<p class="stat-legend">Ratings: under 35 developing · 35–49 basic · 50–64 solid · 65–79 strong · 80+ exceptional.</p>',
   money:n=>'£'+n,plural:(n,s)=>n===1?s:s+'s',att:n=>String(n),bar:()=>'<span class="bar"></span>',fatKind:()=>'',face:()=>'',
@@ -62,6 +62,16 @@
  state.trainingReviews=[{a:1,trainingCost:55,coachCost:0,entries:[{id:'mara',name:'Mara Vale',cost:55,worked:false,delta:{ring:1,fatigue:8},notes:['Mara improves.']}]}];
  render();
  assert.match(html,/Mara improves/,'the weekly report shows recorded progress');
+ // Both builds use this renderer. Exercise the optional tag-team branch
+ // with the browser global present, and ensure switching panes is read-only.
+ sandbox.window.OfficeTagTeamsUI={practicePanel:s=>'<p>Team practice for '+s.roster.length+' wrestlers</p>'};
+ sandbox.trainingPane='teams';
+ const tagBefore=JSON.stringify(state);
+ render();
+ assert.match(html,/data-trainpane="teams"/);
+ assert.match(html,/Team practice for 2 wrestlers/);
+ assert.equal(JSON.stringify(state),tagBefore,'tag training rendering does not mutate the career');
+ delete sandbox.window.OfficeTagTeamsUI;
  sandbox.trainingPane='development';
  state.roster[1].program={type:'block',total:3,left:2,gains:1};
  render();
