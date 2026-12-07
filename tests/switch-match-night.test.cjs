@@ -141,3 +141,44 @@ console.log('PASS Switch match night: status "'+live.slice(0,60)+'…", '+report
   assert.match(app,/Tag match report sections/);
   console.log('PASS SW08 archived tag analysis, four-wrestler reports, exact ratings, legacy evidence and read-only access');
  }
+
+ // SW11: a mixed card must resume the outstanding stage instead of
+ // opening another fixture or charging a second week.
+ {
+  let state={card:[{id:'single'}],tagBookings:{active:null},switchWeekReview:null},pending=[{id:'tag-a'},{id:'tag-b',plan:{signed:true}}],route=[],after=false;
+  const ctx={out:{},s:()=>state,active:null,planning:null,TAGS:true,tagPending:()=>pending,resumeTagAfter:()=>{if(after)route.push('tag-after');return after;},
+   matchScreen:()=>route.push('single-live'),tagMatch:()=>route.push('tag-live'),afterScreen:()=>route.push('single-after'),roomScreen:()=>route.push('single-room'),preMatch:()=>route.push('single-promo'),tagNight:c=>route.push(c.id),weeklyReview:()=>route.push('week-review'),desk:()=>route.push('desk'),G:{pending:()=>[]},afterRecord:()=>state.switchAfter};
+  const names=['prepare','endWeek','finishAfter','mixedNightReport'];
+  vm.runInNewContext(names.map(lift).join('\n')+'\n'+names.map(n=>'out.'+n+'='+n+';').join('\n'),ctx);
+  const api=ctx.out,expect=(fn,label)=>{route=[];fn();assert.deepEqual(route,[label]);};
+  state.switchAfter={};expect(api.prepare,'single-after');delete state.switchAfter;
+  after=true;expect(api.prepare,'tag-after');after=false;
+  ctx.active={cid:'single'};expect(api.prepare,'single-live');ctx.active=null;
+  state.tagBookings.active={cid:'tag-b'};expect(api.prepare,'tag-live');expect(api.endWeek,'desk');state.tagBookings.active=null;
+  ctx.planning={cid:'single',room:{},onMic:true};expect(api.prepare,'single-promo');ctx.planning.onMic=false;expect(api.prepare,'single-room');ctx.planning=null;
+  expect(api.prepare,'tag-b');
+  state.card=[];pending=[];state.switchWeekReview={pending:true};expect(api.endWeek,'week-review');
+  const singles={cid:'single',stars:3},tag={cid:'tag',format:'tag',stars:4},one={before:{cash:100},results:[singles]},two={before:{cash:200},results:[tag]};
+  for(const [history,first,cash] of [[[tag,singles],'single',100],[[singles,tag],'tag',200]]){
+   const result=api.mixedNightReport({history},two,one);assert.equal(result.res[0].cid,first);assert.equal(result.before.cash,cash);assert.equal(result.res.length,2);
+  }
+  assert.equal(api.mixedNightReport({history:[tag,singles]},two,{...one,results:[singles,tag]}).res.length,2);
+  console.log('PASS SW11 mixed card routing, unfinished match and weekly review guards, chronological deduplicated night ledger');
+ }
+ // A real tag engine must survive reload between queued commentary lines.
+ {
+  const {root:r}=require('./_world.cjs').engine(43,null,{features:{tagTeams:true}}),G=r.OfficeGame,TB=r.OfficeTagBookings,TM=r.OfficeTagMatch;
+  G.fresh();G.S.cash=100000;assert.equal(G.sign('kit'),null);assert.equal(G.sign('sol'),null);
+  const team=r.OfficeTagTeams.create(G.S,'kit','sol','Our Pair').team;
+  let offer;for(let i=0;i<10&&!offer;i++){TB.makeOffers(G.S,G.rand,{only:team.id});offer=TB.offers(G.S,team.id)[0];}
+  assert.ok(offer);const c=TB.book(G.S,offer.key).booking;while(G.abs()<c.week)G.endWeek();
+  const P=TB.planFor(G.S,c.id);assert.ok(TB.plan(G.S,c.id,{layout:'balanced',game:P.base.game,starter:c.aMembers[0],tags:'normal',finisher:null},{insist:true}).plan);TB.promoDone(G.S,c.id,null);
+  let T=TB.start(G.S,c.id);for(let i=0;i<8&&!T.done;i++){TM.next(T);if(T.M.decision)TM.resolve(T,T.M.decision.options[0].id);}
+  const lines=T.lastFrame.lines.slice();T.switchBroadcast={pending:lines.slice(),recent:[],cursor:{},entranceSeen:true};
+  T.M.rState=T.M.r.getState();G.save();const before=JSON.stringify({clock:T.M.t,legal:T.legal,people:T.people,broadcast:T.switchBroadcast,rng:T.M.rState});
+  G.load();T=TB.start(G.S,c.id);
+  assert.equal(JSON.stringify({clock:T.M.t,legal:T.legal,people:T.people,broadcast:T.switchBroadcast,rng:T.M.rState}),before,'reload preserves exact live state and pending speech');
+  let n=0;while(!T.done&&n++<2500){TM.next(T);if(T.M.decision)TM.resolve(T,T.M.decision.options[0].id);}assert.ok(T.done);
+  G.atomicSettlement(()=>TB.settle(G.S,c.id));const settled=JSON.stringify({cash:G.S.cash,history:G.S.history,roster:G.S.roster});G.load();assert.ok(TB.settle(G.S,c.id).already);assert.equal(JSON.stringify({cash:G.S.cash,history:G.S.history,roster:G.S.roster}),settled,'repeated settlement cannot pay twice');
+  console.log('PASS SW11 live tag reload, pending speech and idempotent result settlement');
+ }
