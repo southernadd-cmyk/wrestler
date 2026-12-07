@@ -10,6 +10,11 @@ assert.equal(G.sign('rex'),null);
 const c={id:'phase4-archive-1',wid:'rex',rid:'silas',pid:'crown',slot:'main',eventAbs:G.abs(),
  minutes:15,finish:'win_clean',purse:300,title:{pid:'crown',div:D.divisionOf('rex')},
  stip:'nodq',programme:{id:'sample-arc',step:1}};
+// This is a genuine title bout fixture, not a stale title contract.
+assert.equal(D.divisionOf(c.rid),c.title.div);
+s.territory.cards[c.pid][c.rid]??={score:50,matches:0,wins:0};
+s.territory.titles[c.pid][c.title.div]={holder:c.rid,since:G.abs(),defences:0};
+assert.equal(root.OfficeTerritory.title(c.pid,c.title.div).holder,c.rid);
 s.card.push(c);
 const fin={stars:3.5,crowd:65,crowdPeak:70,outcome:'booked',botches:0,script:.85,
  adj:{purseMul:1,rep:0,trust:0,heat:0,morale:0},minutes:15,plan:'story',
