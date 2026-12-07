@@ -2247,6 +2247,7 @@ function tagPlanSummary(P,d){
   'Starts: '+tagName(d.starter)+'. Rhythm: '+RHYTHM_WORDS[d.tags]+'.',
   (P.winning?'Scores the fall: ':'Takes the fall: ')+(d.finisher?tagName(d.finisher):'Leave open')+'. Microphone: '+(d.speaker?tagName(d.speaker):'Leave open')+'.',
   'Backstage reminder: '+({none:'None',calm:'Work safely and stay calm',fire:'Fire them up'}[d.talk]||'None')+'.',
+  'Ringside companion: '+(d.corner?tagName(d.corner):'Nobody')+'. Entrance: '+(d.entranceIdea?'Starter’s idea approved':'Normal')+'. After the bell: '+(d.turn?tagName(d.turn)+' turns on their partner, subject to consent':'Stay together')+'.',
   'Opposing fall performer: '+(d.finishOpponent?tagName(d.finishOpponent):'Leave open')+'. Method: '+(d.finishRoute?(tagFinishRows(P,d).find(r=>r.id===d.finishRoute)?.label||'No longer available'):'Leave open')+'.',
   ...(d.objectiveTarget?['Isolation target: '+tagName(d.objectiveTarget)+'.']:[]),
   ...tagObjectiveSpecs(P,d).map((g,i)=>TM.CALL_WINDOWS[i].label+': '+g.label+'. Called move: '+(P.calledOptions?.find(o=>o.key===d.calledSpots?.[i])?.label||'Leave open')+'.'+(d.sequences?.[i]?' '+tagSequenceText(d.sequences[i]):'')),
@@ -2269,13 +2270,16 @@ function tagMeeting(c,draft=null,manual=false,note=''){
   {id:'finisher',label:P.winning?'Who scores the fall':'Who takes the fall',rows:[{id:'open',label:'Leave open'},...c.aMembers.map(id=>({id,label:tagName(id)}))]},
   {id:'speaker',label:'Microphone responsibility',rows:[{id:'open',label:'Leave open'},...c.aMembers.map(id=>({id,label:tagName(id),hint:'Microphone '+(G.W(id)?.mic??0)}))]},
   {id:'game',label:'Wrestling approach',rows:P.games.map(id=>({id,label:D.PLANS[id]?.name||id,hint:id===P.base.game?'Dennis recommends this approach for the team.':''}))},
-  {id:'talk',label:'Backstage reminder',rows:[{id:'none',label:'No reminder'},{id:'calm',label:'Work safely and stay calm'},{id:'fire',label:'Fire them up'}]}
+  {id:'talk',label:'Backstage reminder',rows:[{id:'none',label:'No reminder'},{id:'calm',label:'Work safely and stay calm'},{id:'fire',label:'Fire them up'}]},
+  {id:'corner',label:'Ringside companion',rows:[{id:'open',label:'Nobody'},...(P.corners||[]).filter(x=>!x.refuse).map(x=>({id:x.id,label:x.name,hint:'Accompanies the team to ringside.'}))]},
+  ...((P.entrances||[]).length?[{id:'entranceIdea',label:'Entrance idea',rows:[{id:'no',label:'Normal entrance'},{id:'yes',label:'Approve the starter’s idea',hint:P.entrances.find(x=>x.id===d.starter)?.pitch||'An entrance idea could go wrong.'}]}]:[]),
+  ...(TA?[{id:'turn',label:'After the bell',rows:[{id:'open',label:'Stay together'},...c.aMembers.map(id=>({id,label:tagName(id)+' turns on '+tagName(c.aMembers.find(m=>m!==id)),hint:'A team breakup requires consent from both partners.'}))]}]:[])
  ];
  screen('Team meeting',(note?note+'\n':'')+tagPlanSummary(P,d)+'\nNo match time passes while planning.',[
   a('agree','Review and discuss this plan',()=>tagAgree(c,d)),
   a('structure','Layout, objectives and agreed finish',()=>tagStructure(c,d,here)),
   a('spots','Called spots and linked sequences',()=>tagCalledSpots(c,d)),
-  a('roles','Edit responsibilities and approach',()=>paged('Team planning choices',sections,0,(section,ret)=>paged(section.label,section.rows,0,row=>{const next=tagDraftEdit(P,d,{[section.id]:row.id==='open'?null:row.id});tagMeeting(c,next.draft,true,next.note);},ret,row=>row.label+(row.id===(d[section.id]??'open')?' — selected':'')+(row.hint?'. '+row.hint:'')),here,x=>x.label)),
+  a('roles','Edit responsibilities and approach',()=>paged('Team planning choices',sections,0,(section,ret)=>paged(section.label,section.rows,0,row=>{const next=tagDraftEdit(P,d,{[section.id]:section.id==='entranceIdea'?row.id==='yes':row.id==='open'?null:row.id});tagMeeting(c,next.draft,true,next.note);},ret,row=>row.label+(row.id===(section.id==='entranceIdea'?(d.entranceIdea?'yes':'no'):(d[section.id]??'open'))?' — selected':'')+(row.hint?'. '+row.hint:'')),here,x=>x.label)),
   a('scout','Scout the opposing team',()=>tagScout(c.b,here)),back(exit)],{portrait:G.W(d.starter)});
 }
 // Reuse the real consent engine: a preview never changes trust or morale.
@@ -2298,11 +2302,16 @@ function tagAgree(c,d,answers=[],page=0){
   history,back(revise)],{portrait:G.W(o.id)});
 }
 // The face-off before the bell: the singles duel, both partners in the ring.
-function tagPromoStart(c){
+function tagPromoHint(o){
+ return [o.hint,effectText([...(o.tags||[]),...(o.risk?[o.risk]:[])])].filter(Boolean).join(' ');
+}
+function tagPromoStart(c,page=0){
  const saved=TB.promoState(s(),c.id);if(saved)return tagPromo(c,saved,0);
- screen('Before the match',c.aName+' versus '+c.bName+'. Choose a segment.',[
-  ...TP.menu(c).map(o=>a(o.id,o.label+'. '+o.hint,()=>loadTagPromo(c,o.id))),
-  a('skip','Skip the promo',()=>{TB.promoDone(s(),c.id,null);tagNight(c);})]);
+ const rows=TP.menu(c),pages=Math.max(1,Math.ceil(rows.length/3)),i=Math.max(0,Math.min(page,pages-1)),here=()=>tagPromoStart(c,i);
+ screen('Before the match',c.aName+' versus '+c.bName+'. Choose a segment. Dennis: '+TP.advice(c)+(pages>1?'\nPage '+(i+1)+' of '+pages+'.':''),[
+  ...rows.slice(i*3,i*3+3).map(o=>a(o.id,o.label,()=>loadTagPromo(c,o.id),tagPromoHint(o))),
+  ...(pages>1?[a('next','More segments',()=>tagPromoStart(c,(i+1)%pages))]:[]),
+  a('skip','Skip the promo',()=>confirm('Skip the promo?','Go to the ring without a microphone segment.','Skip and go to the ring',()=>{TB.promoDone(s(),c.id,null);tagNight(c);},here))]);
 }
 // A bank request owns only its loading screen. Cancel, Pause, another screen,
 // or a different career invalidates it before any engine state is written.
@@ -2326,12 +2335,49 @@ function loadTagPromo(c,option){
   }
  });
 }
-function tagPromo(c,st,shown){
- const v=TP.view(st),fresh=v.log.slice(shown),said=e=>(e.speaker?e.speaker+': ':'')+e.line,parts=fresh.map(e=>({text:said(e)}));
- if(st.stage==='done'){const res=TP.result(st);screen('The segment is over',v.log.slice(-6).map(said).join('\n')+'\n\n'+(res.reaction||''),[a('ring','To the ring',()=>{TB.promoDone(s(),c.id,res);tagNight(c);})],{speechParts:[...parts,{text:res.reaction||''}].filter(p=>p.text)});return;}
- screen(v.name||c.aName,v.log.slice(-6).map(said).join('\n')+'\nThe room: '+(v.meterWord||''),
-  v.options.map(o=>a(o.id,o.label+(o.hint?'. '+o.hint:'')+(o.tags?.length?'. '+o.tags.join(', '):''),()=>{const before=st.log.length;TP.choose(st,o.id);TB.promoState(s(),c.id,st);tagPromo(c,st,before);})).concat(a('skip','Stop and go to the ring',()=>{TB.promoDone(s(),c.id,null);tagNight(c);})),
-  {speechParts:parts.length?parts:null});
+function tagPromoLine(e){
+ return (e.speaker||e.who? (e.speaker||e.who)+': ':'')+(e.line||e.text||'')+(e.swing?' (crowd '+swingText(e.swing)+')':'');
+}
+function tagPromoContext(v,st){
+ const facts=v.publicContext||st.team?.publicContext,d=v.partnerDecision,q=st.team?.question?.follow,sign=st.team?.signingReaction;
+ const speaker=st.team?.speaker,actual=st.speaker,read=v.read||[];
+ return [speaker?(actual&&actual.id!==speaker.id?actual.short+' speaks for '+speaker.short:speaker.name+' represents the team')+'.':'',
+  facts?.record?'Team record: '+facts.record:'',facts?.latest,
+  v.claim?.thesis?'Your argument: '+v.claim.thesis:'',v.claim?.evidence,
+  d?'Partner response: '+(d.backed?'backed the point':'did not back the point')+'. '+(d.pending?'Response needed.':d.resolution==='unresolved'?'Disagreement remains unresolved.':'Response recorded.'):'',
+  q?'Interview response: '+q.stance+'. '+(q.pending?'Choose how to respond.':q.resolution||'Answered.'):'',
+  sign?'Partner at the table: '+(sign.pending?'Choose how to respond.':sign.answer||'Answered.'):'',
+  ...read.map(t=>'Dennis: '+t),...(v.record||[]),v.unresolved?'Unsettled: '+v.unresolved:'',v.cue,
+  v.conversation?.subject?'Subject: '+v.conversation.subject:'',v.conversation?.latestPoint].filter(Boolean);
+}
+function tagPromo(c,st,shown=0,page=0,prefs={}){
+ const v=TP.view(st),done=st.stage==='done',entries=v.log||[],fresh=entries.slice(shown),parts=fresh.map(e=>({text:tagPromoLine(e)}));
+ const here=()=>tagPromo(c,st,entries.length,page,prefs),context=tagPromoContext(v,st),mood=(v.meterLabel||'The room')+': '+(v.meterWord||'')+'.';
+ const history=a('history','Review conversation',()=>reportPages('Microphone transcript',entries.map(tagPromoLine),here));
+ const read=a('context','Dennis’s read and promo context',()=>reportPages('Promo context',context.length?context:['No additional context yet.'],here));
+ const body=[...entries.slice(-3).map(tagPromoLine),mood,...(entries.some(e=>e.swing)?[crowdTrace(entries,done?0:4)]:[])];
+ if(done){
+  const res=TP.result(st);
+  if(!res){screen('Microphone result unavailable','The segment has not produced a result. Return to the match office to retry.',[back(()=>desk())]);return;}
+  const result=[res.reaction,res.hook,res.tactic?.stake,res.reconciliation?.reason?'Dennis: '+res.reconciliation.reason:''].filter(Boolean);
+  screen('The segment is over',[...body,...result].join('\n'),[a('ring','To the ring',()=>{TB.promoDone(s(),c.id,res);tagNight(c);}),history,read],{speechParts:[...parts,...result.map(text=>({text}))]});return;
+ }
+ const rows=segmentList(v.options||[],prefs),pages=Math.max(1,Math.ceil(rows.length/3)),i=Math.max(0,Math.min(page,pages-1));
+ const options=rows.slice(i*3,i*3+3).map(o=>a(o.id,o.label,()=>{
+  const before=st.log.length;
+  if(TP.choose(st,o.id)===false){screen('Response unavailable','The choice was not applied.',[back(here)]);return;}
+  TB.promoState(s(),c.id,st);tagPromo(c,st,before,0,prefs);
+ },tagPromoHint(o)));
+ if(pages>1)options.push(a('next','More responses',()=>tagPromo(c,st,entries.length,(i+1)%pages,prefs)));
+ if(segmentFilterable(v.options||[]))options.push(a('filter','Narrow or sort choices',()=>tagPromoFilters(c,st,prefs,here)));
+ options.push(history,read,a('skip','Stop and go to the ring',()=>confirm('Leave this segment?','The unfinished promo will be skipped. The booked match has not started.','Skip and go to the ring',()=>{TB.promoDone(s(),c.id,null);tagNight(c);},here)));
+ screen(v.name||c.aName,[...body,v.help,context.slice(0,2).join(' '),pages>1?'Page '+(i+1)+' of '+pages+'.':''].filter(Boolean).join('\n'),options,{speechParts:parts.length?[...parts,{text:mood},{text:v.help||'Choose a response.'}]:null});
+}
+function tagPromoFilters(c,st,prefs,ret){
+ const v=TP.view(st),cats=segmentCategories(v.options||[]),update=patch=>tagPromo(c,st,st.log.length,0,{...prefs,...patch});
+ screen('Microphone choices','Filter by category or order by suitability. This does not change the segment.',[
+  a('category','Choose category',()=>paged('Categories',[{id:'all',name:'All categories'},...cats],0,row=>update({cat:row.id==='all'?null:row.id}),ret,row=>row.name)),
+  a('sort',prefs.sort==='fit'?'Order: best fit first. Use default order':'Order: default. Put best fit first',()=>update({sort:prefs.sort==='fit'?'default':'fit'})),back(ret)]);
 }
 // ---- The match ----
 function tagStart(c){try{TB.start(s(),c.id);}catch(e){desk(e.message);return;}G.save();tagMatch('Bell time: '+c.aName+' versus '+c.bName+'.');}
