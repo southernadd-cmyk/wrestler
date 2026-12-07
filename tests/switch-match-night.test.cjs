@@ -71,3 +71,41 @@ assert.match(lift('endWeek'),/OfficeNightReport\.build\(before,s\(\),res/,'the e
 assert.match(lift('settleMatch'),/switchNight=\{abs:G\.abs\(\),before:window\.OfficeNightReport\?\.capture\(s\(\)\)/,'the before-state is taken ahead of the first result');
 assert.match(lift('message'),/m\.sections/,'inbox messages offer their report sections');
 console.log('PASS Switch match night: status "'+live.slice(0,60)+'…", '+report.stats.length+' statistics lines, '+report.plan.length+' planned-against-performed lines');
+
+ // SW07: real settled tag result through the shared aftermath, with a saved
+ // acknowledgement and explicit optional microphone choice.
+ {
+  const {root:r}=require('./_world.cjs').engine(43,null,{features:{tagTeams:true}}),G=r.OfficeGame,TB=r.OfficeTagBookings,TM=r.OfficeTagMatch,TA=r.OfficeTagAfter;
+  G.fresh();G.S.cash=100000;assert.equal(G.sign('kit'),null);assert.equal(G.sign('sol'),null);
+  const t=r.OfficeTagTeams.create(G.S,'kit','sol','Our Pair').team;
+  let offer;for(let i=0;i<10&&!offer;i++){TB.makeOffers(G.S,G.rand,{only:t.id});offer=TB.offers(G.S,t.id)[0];}
+  assert.ok(offer);const c=TB.book(G.S,offer.key).booking;while(G.abs()<c.week)G.endWeek();
+  c.finish='win_clean';c.winner=c.a;
+  const P=TB.planFor(G.S,c.id);assert.ok(TB.plan(G.S,c.id,{layout:'balanced',game:P.base.game,starter:c.aMembers[0],tags:'normal',finisher:null},{insist:true}).plan);
+  TB.promoDone(G.S,c.id,null);
+  const T=TB.start(G.S,c.id);let n=0;while(!T.done&&n++<2500){TM.next(T);if(T.M.decision)TM.resolve(T,T.M.decision.options[0].id);}assert.ok(T.done);
+  let view,deskCalls=0,weekCalls=0,prepareCalls=0;
+  const ctx={out:{},TAGS:true,TA,TB,G,s:()=>G.S,tagPending:()=>TB.pending(G.S),tagName:id=>G.W(id)?.name||G.F(id)?.name||id,ratingText:sw.ratingText,money:n=>'£'+n,effectText:tags=>tags.join(' '),reportPages:()=>{},matchReport:()=>{},mainMenu:()=>{},desk:()=>deskCalls++,prepare:()=>prepareCalls++,endWeek:()=>weekCalls++,pause:()=>{},console,a:(id,label,run,hint)=>({id,label,run,hint}),back:run=>({id:'back',run}),screen:(title,body,options,opts)=>{view={title,body,options,opts};}};
+  const names=['pendingTagAfter','resumeTagAfter','tagSettle','tagAfterReview','tagAfterSpeech','tagAfterComplete','tagAfter'];
+  // Functions with default object/array arguments require the opening brace
+  // after their parameter list, not one inside the signature.
+  vm.runInNewContext(names.map(lift).join('\n')+'\n'+names.map(n=>'out.'+n+'='+n+';').join('\n'),ctx);
+  const api=ctx.out,press=id=>view.options.find(o=>o.id===id).run();
+  api.tagSettle(c);assert.equal(view.title,'Full time');assert.equal(api.pendingTagAfter(),c.id);assert.ok(G.S.switchTagAfter.review);assert.ok(!view.options.some(o=>o.id==='office'));
+  G.load();assert.ok(api.resumeTagAfter());assert.equal(view.title,'Full time');press('after');assert.equal(G.S.switchTagAfter.review,false);
+  const initial=TA.view(G.S,c.id);assert.equal(initial.stage,'choose');assert.ok(initial.options.some(o=>o.id==='credit'));
+  // Find the angle through the actual paged screen, without calling the engine directly.
+  function findChoice(id){for(let i=0;i<20;i++){if(view.options.some(o=>o.id===id))return;assert.ok(view.options.some(o=>o.id==='more'));press('more');}throw Error('choice not found: '+id);}
+  findChoice('credit');press('credit');assert.equal(TA.view(G.S,c.id).stage,'postAngle');assert.equal(view.title,'Who gets the microphone?');assert.ok(view.options.some(o=>o.id==='endAngle'));
+  G.load();assert.ok(api.resumeTagAfter());assert.equal(view.title,'Who gets the microphone?');
+  const v=TA.view(G.S,c.id),talk=v.options.find(o=>o.id.startsWith('talk:'));assert.ok(talk);findChoice(talk.id);press(talk.id);assert.equal(TA.view(G.S,c.id).stage,'mic');
+  assert.equal(api.pendingTagAfter(),c.id);assert.equal(deskCalls+weekCalls+prepareCalls,0);
+  // The explicit exit after an ordinary completed scene must not replay it.
+  for(let i=0;i<12&&TA.view(G.S,c.id).stage!=='done';i++){
+   const v=TA.view(G.S,c.id),o=v.options.find(x=>['micEnd','endAngle','partner_private','none'].includes(x.id))||v.options[0];assert.ok(o);findChoice(o.id);press(o.id);
+  }
+  assert.equal(TA.view(G.S,c.id).stage,'done');assert.equal(api.pendingTagAfter(),c.id);G.load();assert.ok(api.resumeTagAfter());assert.equal(view.title,'After the Bell — complete');press('office');assert.equal(deskCalls,1);assert.equal(api.pendingTagAfter(),null);
+  const speech=api.tagAfterSpeech({log:['Kit: “A line.”','The team leaves.'],cues:[{index:0,speaker:'kit'}]});assert.equal(speech[0].text,G.W('kit').name+': “A line.”');assert.equal(speech[1].text,'The team leaves.');
+  for(const name of ['desk','guidedDesk','advance','prepare','endWeek'])assert.match(app.slice(app.indexOf('function '+name+'('),app.indexOf('function '+name+'(')+1700),/resumeTagAfter\(\)/);
+  console.log('PASS SW07 tag result recovery, angle-to-mic handoff, terminal acknowledgement and spoken cue attribution');
+ }
