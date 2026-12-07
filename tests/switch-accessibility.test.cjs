@@ -15,8 +15,8 @@ const ids=src=>[...src.matchAll(/\ba\('([a-z_-]+)','/g)].map(m=>m[1]);
 const settings=fn('settings');
 assert.deepEqual(ids(settings),['tts','voice','broadcast-length','picture','appearance','descriptions','auto','speed','reset'],'settings follow the canonical order');
 // Reset Progress is two-step: the first choice only arms it; a redraw for anything else disarms it.
-assert.match(settings,/const armed=resetArm;resetArm=false;/,'any other redraw disarms Reset progress');
-assert.match(settings,/if\(armed\)\{resetProgress\(\);return;\}resetArm=true;settings\(returnTo,false,'reset'\)/,'the first choice arms, the second erases');
+assert.match(fn('choose'),/resetArm&&item\.id!=='reset';if\(disarmed\)resetArm=false/,'every other selected action disarms Reset progress');
+assert.match(settings,/if\(resetArm\)\{resetArm=false;resetProgress\(\);return;\}resetArm=true;settings\(returnTo,false,'reset'\)/,'the first choice arms, the second erases using live state');
 assert.match(settings,/G\.hasSave\(\)\?\[a\('reset'/,'Reset progress only appears when there is a career to erase');
 assert.match(fn('resetProgress'),/G\.wipe\(\)/);
 assert.match(settings,/back\(returnTo\)\]/,'Back is last');
