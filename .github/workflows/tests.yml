@@ -206,6 +206,9 @@ jobs:
                   add tests/switch-world.test.cjs
                   add tests/switch-promo.test.cjs
                   add tests/switch-short-hints.test.cjs ;;
+                tests/world-economy-balance.test.cjs|tests/_standing-selectivity.cjs|tests/world-standing-selectivity.test.cjs)
+                  add tests/world-economy-balance.test.cjs
+                  add tests/world-standing-selectivity.test.cjs ;;
                 tests/planning-career-audit.cjs|tests/planning-career-audit.test.cjs|tests/_sequence-continuation.cjs)
                   # Historical counterfactuals and career sweeps run in the full-audit job.
                   # Ordinary PRs exercise actual instrumentation and match behavior.
@@ -245,6 +248,8 @@ jobs:
         if: steps.select.outputs.mode == 'targeted' && steps.select.outputs.run_node == 'true'
         shell: bash
         env:
+          OFFICE_ECONOMY_FAST: '1'
+          OFFICE_STANDING_REPLAY: '1'
           FOCUSED_MF: ${{ github.event_name == 'pull_request' && github.head_ref == 'mf/finish-expansion' }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
