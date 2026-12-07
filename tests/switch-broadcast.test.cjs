@@ -124,3 +124,34 @@ console.log('PASS Switch broadcast: '+n+' engine lines framed ('+[...seen].join(
   assert.match(lift('tagMatch'),/controls\.canHold/);assert.match(lift('tagMatch'),/controls\.canSetInterventions/);
   console.log('PASS SW06B real tag control guards, intervention settings, layout status and bounded advice');
  }
+
+ // SW10: tag frames use witnessed receipts and actual winners, with four
+ // figures and no extra focus stops; all decisions remain in the scan menu.
+ {
+  const {root:r}=require('./_world.cjs').engine(43,null,{features:{tagTeams:true}}),G=r.OfficeGame,TB=r.OfficeTagBookings,TM=r.OfficeTagMatch;
+  G.fresh();G.S.cash=100000;assert.equal(G.sign('kit'),null);assert.equal(G.sign('sol'),null);
+  const t=r.OfficeTagTeams.create(G.S,'kit','sol','Our Pair').team;
+  let offer;for(let i=0;i<10&&!offer;i++){TB.makeOffers(G.S,G.rand,{only:t.id});offer=TB.offers(G.S,t.id)[0];}
+  assert.ok(offer);const c=TB.book(G.S,offer.key).booking;while(G.abs()<c.week)G.endWeek();
+  const P=TB.planFor(G.S,c.id);assert.ok(TB.plan(G.S,c.id,{layout:'balanced',game:P.base.game,starter:c.aMembers[0],tags:'normal',finisher:null},{insist:true}).plan);TB.promoDone(G.S,c.id,null);
+  const T=TB.start(G.S,c.id),ctx={out:{},TM,broadcastPicture:true,matchScene:(c,w,f,stage,read)=>({w,f,stage,read}),clockText:m=>String(m.t),liveRating:()=> 'Rating',Math,Number};
+  const names=['tagPictureFrame','tagLiveScene'];
+  vm.runInNewContext(names.map(lift).join('\n')+'\n'+names.map(n=>'out.'+n+'='+n+';').join('\n'),ctx);
+  let n=0,exchange=0;
+  while(!T.done&&n++<2500){
+   TM.next(T);if(T.M.decision)TM.resolve(T,T.M.decision.options[0].id);
+   const before=JSON.stringify(T),scene=ctx.out.tagLiveScene(T,c),frame=scene.picture;
+   assert.equal(JSON.stringify(T),before,'presentation does not mutate simulation');
+   for(const side of ['w','f']){
+    assert.equal(scene.teams[side].members.length,2);
+    assert.equal(scene.teams[side].members.find(x=>x.role.startsWith('Legal')).worker.id,T.legal[side]);
+   }
+   assert.ok(frame.tag&&frame.caption&&!/undefined|NaN/.test(frame.caption));
+   if(frame.kind==='tagExchange'){exchange++;assert.ok(T.lastFrame.events.some(e=>e.id==='tag_contact'&&e.refereeSaw));}
+   const h=host();sw.drawPicture(h,frame);assert.match(h.innerHTML,/focusable="false"/);assert.ok(!/<a\b|tabindex|<animate|onclick/i.test(h.innerHTML));assert.equal(h.kids[0].text,frame.caption);
+  }
+  assert.ok(T.done);assert.equal(ctx.out.tagPictureFrame(T).kind,'tagFinal');assert.equal(ctx.out.tagPictureFrame(T).caption,T.final.winnerSide?T.sides[T.final.winnerSide].name+' win':'Full time — no winner');
+  ctx.broadcastPicture=false;assert.equal(ctx.out.tagLiveScene(T,c).picture,null);
+  assert.match(lift('tagEntranceScreen'),/entranceSeen=true/);assert.match(lift('tagMatch'),/tagEntranceScreen\(T,c\)/);
+  console.log('PASS SW10 four-worker still frames, '+exchange+' witnessed exchanges, actual winner and opt-in visual setting');
+ }
