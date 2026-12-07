@@ -466,8 +466,29 @@
      add(first([1,2,3],{rival:rival.id,slot:D.SLOT_ORDER[Math.min(3,D.SLOT_ORDER.indexOf(row?.slot||'mid')+1)],tag:'Rematch',boost:1.15}));}
    }
   }
-  // At most six tag offers on the table, soonest reply first, beside the singles cap.
-  const keep=new Set(mine().sort((x,y)=>Number(!!y.afterMatch)-Number(!!x.afterMatch)||Number(!!programmeBeats(y))-Number(!!programmeBeats(x))||x.expiresAbs-y.expiresAbs||x.eventAbs-y.eventAbs).slice(0,MAX_OFFERS).map(o=>o.id));
+  // P12B: a future offer at a promotion must not prevent an otherwise
+  // available team earning its wages this week. Like singles, fill a hole
+  // in the immediate offer desk, not the signed card. Never invent a rival
+  // or displace an existing circuit match, injury, camp or reservation.
+  const current=o=>o.eventAbs===now&&(!programmeBeats(o)||programmeBeats(o).some(q=>q.week===now));
+  const owned=s.tagTeams.teams.filter(t=>t.owner==='player'&&t.status==='active');
+  for(const own of owned.filter(t=>!only||t.id===only)){
+   if(mine().some(o=>o.a===own.id&&current(o))||!ready(s,own,now,busy(s,now)))continue;
+   // Rotate promoter preference each week; try each at most once.
+   const pids=C.PROMOTIONS.slice(),offset=(now-1)%pids.length;
+   for(const pid of [...pids.slice(offset),...pids.slice(0,offset)]){
+    const o=makeOffer(s,b,own,pid,0,rand);
+    if(o){add(o);break;}
+   }
+  }
+  // Keep the established six-offer cap and priority for public challenges
+  // and programmes. Give each team one current choice before surplus
+  // ordinary alternatives, so the fallback survives the ordinary cap.
+  const sorted=mine().sort((x,y)=>Number(!!y.afterMatch)-Number(!!x.afterMatch)||Number(!!programmeBeats(y))-Number(!!programmeBeats(x))||x.expiresAbs-y.expiresAbs||x.eventAbs-y.eventAbs);
+  const protectedOffers=sorted.filter(o=>o.afterMatch||programmeBeats(o)||o.title||o.tournament||o.talk);
+  const priority=protectedOffers.slice(),covered=new Set(priority.filter(current).map(o=>o.a));
+  for(const o of sorted)if(current(o)&&!covered.has(o.a)){priority.push(o);covered.add(o.a);}
+  const keep=new Set([...new Set([...priority,...sorted])].slice(0,MAX_OFFERS).map(o=>o.id));
   s.offers=s.offers.filter(o=>!isTagOffer(o)||keep.has(o.id));
  }
  // Your team's tag offers that can be signed now, with the fee as it stands.
