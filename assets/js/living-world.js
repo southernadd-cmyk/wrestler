@@ -87,6 +87,9 @@ function activate(s){
  s.worldV4={version:4,contracts,agencies,events:[],lastEvolvedWeek:week-1,migratedIds:80};
  t.stablesReady=true;
  reconcile(s);
+ // A direct legacy activation must finish classification before its first save.
+ // Normal fresh/load preparation is idempotent and preserves existing records.
+ G.prepareCareerStatuses(s);
  return s.worldV4;
 }
 function markPlayer(s,id){
