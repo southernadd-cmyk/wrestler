@@ -324,6 +324,7 @@ jobs:
           FOCUSED_PROMO: ${{ github.event_name == 'pull_request' && startsWith(github.head_ref, 'browser-audit/promo-') }}
           FOCUSED_FUZZY: ${{ github.event_name == 'pull_request' && startsWith(github.head_ref, 'browser-audit/fuzzy-') }}
           FOCUSED_TAG: ${{ github.event_name == 'pull_request' && startsWith(github.head_ref, 'browser-audit/tag-') }}
+          FOCUSED_SWITCH: ${{ github.event_name == 'pull_request' && startsWith(github.head_ref, 'browser-audit/switch-') }}
           OFFICE_TAG_VISUAL_DIR: ${{ (github.head_ref == 'browser-audit/tag-ui13-responsive' || github.head_ref == 'browser-audit/tag-visual-followup' || github.head_ref == 'browser-audit/tag-p2e-planner' || github.head_ref == 'browser-audit/tag-p3d-dialogue') && 'tag-visual-audit' || '' }}
         run: |
           set -euo pipefail
@@ -334,6 +335,10 @@ jobs:
             curl -fsS http://127.0.0.1:8765/ >/dev/null && break
             sleep 1
           done
+          if [[ "$FOCUSED_SWITCH" == "true" ]]; then
+            node tests/switch-accessibility-browser.cjs
+            exit 0
+          fi
           if [[ "$FOCUSED_TAG" == "true" ]]; then
             node tests/tag-career-browser.cjs
             exit 0
@@ -352,7 +357,7 @@ jobs:
             exit 0
           fi
           failures=()
-          suites=(tests/browser-smoke.cjs tests/graph-lab-browser.cjs tests/fuzzy-lab-browser.cjs tests/ringfax-browser.cjs tests/promo-browser.cjs)
+          suites=(tests/browser-smoke.cjs tests/graph-lab-browser.cjs tests/fuzzy-lab-browser.cjs tests/ringfax-browser.cjs tests/promo-browser.cjs tests/switch-accessibility-browser.cjs)
           if [[ "$FOCUSED_MF" == "true" ]]; then
             suites=(tests/browser-smoke.cjs)
           fi
