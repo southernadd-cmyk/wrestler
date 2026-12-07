@@ -13,5 +13,5 @@ for(const r of results){
  // Bankruptcies and talent depletion are measured outcomes, not hidden by a subsidy.
 }
 const a=run(91,{seasons:1,policy:'lean'}),b=run(91,{seasons:1,policy:'lean'});
-assert.deepEqual(a,b,'identical seed and policy replay exactly');
+assert.deepEqual(JSON.parse(JSON.stringify(a)),JSON.parse(JSON.stringify(b)),'identical seed and policy replay exactly across VM realms');
 console.log('PASS long career audit: ownership, retirement, finances, reloads and deterministic replay');

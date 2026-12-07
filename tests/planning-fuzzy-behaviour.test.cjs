@@ -4,11 +4,10 @@ const {core}=require('./_source.cjs');
 const root={addEventListener(){}},store=new Map();
 const ctx=vm.createContext({window:root,localStorage:{getItem:k=>store.get(k)||null,setItem:(k,v)=>store.set(k,String(v)),removeItem:k=>store.delete(k)},Date,Math,JSON,console});
 vm.runInContext(core,ctx);
-vm.runInContext(fs.readFileSync(path.join(__dirname,'..','assets','js','planning-fuzzy.js'),'utf8'),ctx);
 const P=root.OfficePlanningFuzzy,M=P.behaviourModel;
 const plain=x=>JSON.parse(JSON.stringify(x)),eq=(a,b)=>assert.deepEqual(plain(a),plain(b));
 eq(M.outputs,['cooperation','assertiveness','caution','ambition','protectiveness','flexibility','mentorship','improvisation']);
-assert.equal(M.rules.length,79);
+assert.equal(M.rules.length,84);
 assert.ok(Object.isFrozen(M.rules)&&M.rules.every(Object.isFrozen));
 eq(M.evaluate({}).scores,{cooperation:null,assertiveness:null,caution:null,ambition:null,protectiveness:null,flexibility:null,mentorship:null,improvisation:null});
 const base={ego:50,professionalism:60,ringPsychology:50,ringAbility:65,consent:60,fatigue:45,safetyAbility:70,morale:55};
@@ -24,10 +23,19 @@ eq(score({fatigue:90}).cooperation,score({fatigue:0}).cooperation);
 eq(score({fatigue:90}).assertiveness,score({fatigue:0}).assertiveness);
 const balanced=score({ego:90,professionalism:90,consent:90,ringPsychology:90,ringAbility:90,morale:90});
 assert.ok(balanced.cooperation>70&&balanced.assertiveness>70,'assertive and cooperative can coexist');
-eq(score({professionalTrust:0,proposalRisk:100,microphone:0}),score({professionalTrust:100,proposalRisk:0,microphone:100}));
+// Professional trust is now an explicit, independent cooperation input.
+const lowTrust=score({professionalTrust:0}),highTrust=score({professionalTrust:100});
+assert.ok(highTrust.cooperation>lowTrust.cooperation,'earned trust increases cooperation');
+for(const out of M.outputs.filter(o=>o!=='cooperation'))assert.equal(lowTrust[out],highTrust[out],'trust must not affect '+out);
+eq(score({professionalTrust:50,proposalRisk:100,microphone:0}),score({professionalTrust:50,proposalRisk:0,microphone:100}));
+for(const [cue,out] of [['history.publicCounterBroken','ambition'],['history.publicCounterKept','improvisation']]){
+ const response=score({}, {[cue]:1}),control=score();
+ assert.ok(response[out]>control[out],cue+' strengthens its intended tendency');
+ for(const other of M.outputs.filter(o=>o!==out))assert.equal(response[other],control[other],cue+' must not change '+other);
+}
 const unknown=M.evaluate({}, {'consent.high':1});assert.equal(unknown.scores.cooperation,null);
 let samples=0;
-for(const [axis,out] of [['consent','cooperation'],['ego','assertiveness'],['fatigue','caution'],['ego','ambition'],['ego','protectiveness'],['ringPsychology','flexibility'],['professionalism','mentorship'],['ringPsychology','improvisation']]){
+for(const [axis,out] of [['consent','cooperation'],['professionalTrust','cooperation'],['ego','assertiveness'],['fatigue','caution'],['ego','ambition'],['ego','protectiveness'],['ringPsychology','flexibility'],['professionalism','mentorship'],['ringPsychology','improvisation']]){
  let prev=-Infinity;
  for(let i=0;i<=100;i++){
   const res=score({[axis]:i})[out];
@@ -56,7 +64,10 @@ eq(current,P.behaviour(plain(hurt),plain(room),'w'));
 assert.ok(current.fired.caution.some(r=>r.id==='caution_current_injury'));
 assert.throws(()=>P.behaviour(initial,room,'x'));
 // MP2B: keep old inference exactly unchanged by adding outputs.
-const earlier=P.createModel({outputs:['cooperation','assertiveness','caution'],rules:M.rules.slice(0,33)});
+const firstOutputs=['cooperation','assertiveness','caution'];
+const firstRules=M.rules.filter(r=>firstOutputs.includes(r.output));
+assert.equal(firstRules.length,36,'complete current three-output rule inventory');
+const earlier=P.createModel({outputs:firstOutputs,rules:firstRules});
 for(let i=0;i<=100;i++){
  const values={...base,ego:i,professionalism:100-i,ringPsychology:i,consent:i,fatigue:100-i};
  const cues={'condition.injured':1,'goal.advancement':1,'booking.actorLoses':1};
@@ -98,7 +109,9 @@ assert.ok(P.behaviour(hum,room,'w').scores.protectiveness>first.scores.protectiv
 assert.equal(P.behaviour(hum,room,'w').scores.caution,first.scores.caution);
 eq(P.behaviour(goalSnap,winRoom,'w'),P.behaviour(plain(goalSnap),plain(winRoom),'w'));
 // MP2C: preserve the six previous outputs and traces exactly.
-const six=P.createModel({outputs:M.outputs.slice(0,6),rules:M.rules.slice(0,58)});
+const sixOutputs=M.outputs.slice(0,6),sixRules=M.rules.filter(r=>sixOutputs.includes(r.output));
+assert.equal(sixRules.length,62,'complete current six-output rule inventory');
+const six=P.createModel({outputs:sixOutputs,rules:sixRules});
 for(let i=0;i<=100;i++){
  const values={...base,ego:i,professionalism:100-i,ringPsychology:i,consent:i,fatigue:100-i};
  const cues={'condition.injured':1,'goal.advancement':1,'booking.actorLoses':1,'goal.mentor':1,'pair.veteranDeveloping':1,'history.requestedAdaptation':1};

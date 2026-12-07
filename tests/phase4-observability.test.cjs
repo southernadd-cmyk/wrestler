@@ -10,6 +10,11 @@ assert.equal(G.sign('rex'),null);
 const c={id:'phase4-archive-1',wid:'rex',rid:'silas',pid:'crown',slot:'main',eventAbs:G.abs(),
  minutes:15,finish:'win_clean',purse:300,title:{pid:'crown',div:D.divisionOf('rex')},
  stip:'nodq',programme:{id:'sample-arc',step:1}};
+// This is a genuine title bout fixture, not a stale title contract.
+assert.equal(D.divisionOf(c.rid),c.title.div);
+s.territory.cards[c.pid][c.rid]??={score:50,matches:0,wins:0};
+s.territory.titles[c.pid][c.title.div]={holder:c.rid,since:G.abs(),defences:0};
+assert.equal(root.OfficeTerritory.title(c.pid,c.title.div).holder,c.rid);
 s.card.push(c);
 const fin={stars:3.5,crowd:65,crowdPeak:70,outcome:'booked',botches:0,script:.85,
  adj:{purseMul:1,rep:0,trust:0,heat:0,morale:0},minutes:15,plan:'story',
@@ -45,6 +50,13 @@ assert.match(stakes,/Programme chapter 2/);
 assert.match(ui,/data-go="pyramid">Card ladder<\/button>/,
  'the inbox report must link to an existing route');
 assert.doesNotMatch(ui,/data-go="territory"/);
-assert.match(ui,/<button class="btn link" data-replay="\$\{i\}"/,
- 'match history needs a native keyboard-operable replay button');
+// The shared resultAction helper now covers singles and archived tag results.
+const action=ui.slice(ui.indexOf('function resultAction('),ui.indexOf('function renderResults('));
+const renderAction=vm.runInNewContext(action+'\nresultAction',context);
+assert.equal(renderAction({i:3}),'data-replay="3"');
+assert.equal(renderAction({i:null,r:{id:'tag-report'}}),'data-tag-report="tag-report"');
+const resultsUI=ui.slice(ui.indexOf('function renderResults('),ui.indexOf('function showHistoryReport('));
+assert.match(resultsUI,/<button class="btn link" \$\{resultAction\(x\)\} aria-label=/,'desktop match history keeps a native labelled report button');
+assert.match(resultsUI,/<button class="btn sm" \$\{resultAction\(x\)\}>Read match report<\/button>/,'phone match history keeps a native report button');
+assert.match(ui,/if\(d\.replay!==undefined\|\|d\.tagReport\)/,'both report actions reach the shared handler');
 console.log('PASS Phase 4: match identity, archive context, authoritative finish and inbox navigation');

@@ -1,5 +1,5 @@
 'use strict';
-// MP1A: test the dormant planning foundation in the same VM as production.
+// MP1A/B: verify the live planning foundation in the production VM.
 const assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('node:fs'),path=require('node:path');
 const {core}=require('./_source.cjs');
 const root={addEventListener(){}},store=new Map();
@@ -10,8 +10,7 @@ const plain=x=>JSON.parse(JSON.stringify(x));
 const equal=(a,b)=>assert.deepEqual(plain(a),plain(b));
 const promoRules=JSON.stringify(F.rules),promoCurves=JSON.stringify(F.curves);
 const oldBegin=root.OfficeRoom.begin,oldAct=root.OfficeRoom.act;
-assert.equal(root.OfficePlanningFuzzy,undefined,'MP1A remains outside live script loading');
-vm.runInContext(fs.readFileSync(path.join(__dirname,'..','assets','js','planning-fuzzy.js'),'utf8'),ctx);
+assert.ok(root.OfficePlanningFuzzy,'production loads the planning foundation');
 const P=root.OfficePlanningFuzzy;
 assert.ok(Object.isFrozen(P));
 assert.equal(P.version,1);
@@ -96,4 +95,4 @@ assert.equal(JSON.stringify(F.rules),promoRules);
 assert.equal(JSON.stringify(F.curves),promoCurves);
 assert.equal(root.OfficeRoom.begin,oldBegin);
 assert.equal(root.OfficeRoom.act,oldAct);
-console.log('PASS MP1A/B: '+observations+' shared and '+domainObservations+' planning membership comparisons; immutable curves, continuity, missing/zero inputs and no live integration.');
+console.log('PASS MP1A/B: '+observations+' shared and '+domainObservations+' planning membership comparisons; immutable curves, continuity, missing/zero inputs and unchanged shared promo rules.');
