@@ -23,8 +23,8 @@ function run(r,T){let n=0;while(!T.done&&n++<2500){r.OfficeTagMatch.next(T);if(T
     assert.equal(o.a,t.id);assert.equal(o.participants.length,4);
     assert.ok(C.PROMOTIONS.includes(o.pid),'from a promotion with a tag division');
     assert.ok(G.S.offers.some(x=>x.id===o.id&&x.format==='tag'&&x.wid===null&&x.rid===x.b),'the tag offer sits in the shared offer list');
-    const fee=Math.round(o.aMembers.reduce((n,id)=>n+G.purse({pid:o.pid,slot:o.slot,finish:o.finish,boost:o.boost},C.worker(G.S,id))*.85,0)/10)*10;
-    assert.equal(o.purse,fee,'the team fee is 85% of each member’s singles fee');
+    const fee=Math.round(o.aMembers.reduce((n,id)=>n+G.purse({pid:o.pid,slot:o.slot,finish:o.finish,boost:o.boost},C.worker(G.S,id)),0)/10)*10;
+    assert.equal(o.purse,fee,'the team fee is the full comparable fee of both members');
    }
    // Unbooked offers never outlive their reply date.
    const kept=json(offers);G.endWeek();
@@ -258,6 +258,7 @@ function run(r,T){let n=0;while(!T.done&&n++<2500){r.OfficeTagMatch.next(T);if(T
   // Find actual eligible rivals through the regular generator. Keep a
   // valid future offer if present, then force all ordinary rolls to miss.
   const now=G.abs();
+  B.makeOffers(s,()=>.1,{only:t.id});
   const future=B.offers(s,t.id).find(o=>o.eventAbs>now&&!o.tagProgramme);
   s.offers=s.offers.filter(o=>!B.isTagOffer(o)||o.id===future?.id);
   if(future)withFuture++;
@@ -289,5 +290,6 @@ function run(r,T){let n=0;while(!T.done&&n++<2500){r.OfficeTagMatch.next(T);if(T
   assert.deepEqual(check(r,s,'P12B fallback '+seed),[]);
  }
  assert.ok(checked>=3,'available current-week alternatives exercised: '+checked);
+ assert.ok(withFuture>0,'future offer coexistence exercised');
  console.log('P12B FALLBACK '+JSON.stringify({checked,unavailable,withFuture}));
 }

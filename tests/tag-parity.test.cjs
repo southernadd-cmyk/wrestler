@@ -44,7 +44,7 @@ function playTag(seed){
  assert.ok(fit.own[0].notes.some(n=>n.kind==='ambition'));
  assert.ok(fit.rival[0].notes.some(n=>n.kind==='safety'));
  assert.equal(fit.fee,B.teamFee(s,terms));
- assert.equal(fit.fee,Math.round(fit.own.reduce((n,q)=>n+q.feeBasis*.85,0)/10)*10);
+ assert.equal(fit.fee,Math.round(fit.own.reduce((n,q)=>n+q.feeBasis,0)/10)*10);
  assert.equal(fit.ladder.position,r.OfficeTagCircuit.rank(s,o.pid).find(q=>q.id===o.a).position);
  const other=B.offerFit(s,{...terms,slot:'opener'});
  assert.ok(!other.own[0].notes.some(n=>n.kind==='ambition'),'reassess actual negotiated terms');
@@ -515,6 +515,8 @@ console.log('PASS tag results settle through the shared pipeline: purse, reputat
      for(let n=0;st.stage!=='done'&&n<20;n++){const o=choose(TP.choices(st));assert.ok(o);assert.ok(TP.choose(st,o.id));totals.promoChoices++;}
      assert.equal(st.stage,'done');B.promoDone(s,c.id,TP.result(st));
      T=B.start(s,c.id);M=T.M;opponents.add(c.b);
+     // Exercise the actual opt-in ringside controls, not just auto tags.
+     assert.ok(TE.setRescueChoice(T,true)&&TE.setInterferenceChoice(T,true)&&TE.setCounterChoice(T,true));
     }else{
      const w=G.W(c.wid),f=G.F(c.rid),p=G.P(c.pid);assert.ok(w&&f&&p);
      const P=r.OfficeStory.Graph,st=P.begin(c,w,f,G.feud(w.id,f.id));
@@ -532,7 +534,7 @@ console.log('PASS tag results settle through the shared pipeline: purse, reputat
       sent=!!(tag?TE.call(T,call):E.call(M,call));if(sent){totals.calls++;choices.push('ringside:'+call);}
      }
      if(tag&&!requested&&M.stage==='live'&&!M.decision){requested=!!TE.requestTag(T,'w');if(requested)totals.tagRequests++;}
-     if(M.decision&&!M.queue.length){const o=choose(M.decision.options);assert.ok(o);if(tag)TE.resolve(T,o.id);else E.resolve(M,o.id);totals.decisions++;}
+     if(M.decision&&!M.queue.length){const o=choose(M.decision.options);assert.ok(o);choices.push('decision:'+M.decision.id+':'+o.id);if(tag)assert.ok(TE.resolve(T,o.id));else E.resolve(M,o.id);totals.decisions++;}
      if(tag)TE.next(T);else E.next(M);
     }
     assert.ok((tag?T.done:M.done),'real bout completed');
@@ -575,8 +577,18 @@ console.log('PASS tag results settle through the shared pipeline: purse, reputat
  }
  // P12B: actual starting funds and affordable comparable contracts, not a
  // subsidised stable. Bankruptcy is a measured outcome, not a failed test.
+ const finance=[];
  for(const seed of [17,43,91]){
   const result=[career(seed,false,'earn',{normalBudget:true}),career(seed,true,'earn',{normalBudget:true})];
-  console.log('P12B FINANCE '+JSON.stringify(result.map(({rows,...a})=>({...a,weeks:rows.length,workedWeeks:rows.filter(x=>x.played.length).length,workerAppearances:a.totals.matches*(a.mode==='tag'?2:1),netPerWorkerWeek:Math.round(a.net/Math.max(1,rows.length*2)),weeklyNet:rows.map(x=>x.net)}))));
+  const measured=result.map(({rows,...a})=>({...a,weeks:rows.length,workedWeeks:rows.filter(x=>x.played.length).length,workerAppearances:a.totals.matches*(a.mode==='tag'?2:1),netPerWorkerWeek:Math.round(a.net/Math.max(1,rows.length*2)),weeklyNet:rows.map(x=>x.net)}));
+  finance.push(measured[1]);
+  console.log('P12B FINANCE '+JSON.stringify(measured));
  }
+ // The audited affordable tag-only career must be a viable alternative:
+ // no bankruptcy, positive median profit and materially better than the
+ // original £188 aggregate over these three arms. Do not require identical
+ // earnings to singles, which impose a different physical workload.
+ assert.ok(finance.every(a=>a.weeks===8&&a.outcome==='active'&&a.finalCash>0),'normal-budget tag careers survive');
+ assert.ok(finance.filter(a=>a.net>0).length>=2,'a majority of tag careers turn a profit: '+JSON.stringify(finance));
+ assert.ok(finance.reduce((n,a)=>n+a.net,0)>188*2,'material aggregate improvement over the P12B baseline: '+JSON.stringify(finance));
 }
