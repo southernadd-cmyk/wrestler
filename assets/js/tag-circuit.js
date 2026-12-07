@@ -142,25 +142,39 @@
  // Hold an announced player tournament opponent and a small rotating pool of
  // genuine ordinary opponents before either AI circuit consumes the date.
  // These are scheduling holds only, not signed player contracts.
- function playerOfferHolds(s,t,week,busy){
+ // ordinary:false returns only tournament holds. With occupied (who the AI
+ // circuit books without ordinary holds), hold ordinary opponents only for a
+ // team that would otherwise be left with fewer than two genuine choices.
+ function playerOfferHolds(s,t,week,busy,{ordinary=true,occupied=null}={}){
   const holds=new Set(),taken=reserved(s,t,week,busy),ownTeams=(s.tagTeams?.teams||[]).filter(x=>x.owner==='player'&&ready(s,x,week)&&x.members.every(id=>!taken.has(id)));
   const hold=x=>{for(const id of x.members){holds.add(id);taken.add(id);}};
+  // A tournament round outranks the bookers' planned singles storyline beats,
+  // exactly as bracketPlan() does for AI-only rounds, but never a firm booking.
+  const firm=reserved(s,t,week,busy,{stories:false});
   for(const own of ownTeams)for(const q of tournamentFor(s,own.id)){
    if(q.week!==week)continue;
    const rival=team(s,q.rival);
-   if(ready(s,rival,week)&&rival.members.every(id=>!taken.has(id)))hold(rival);
+   if(ready(s,rival,week)&&rival.members.every(id=>!firm.has(id)&&!holds.has(id)))hold(rival);
   }
-  for(const own of ownTeams){
-   const pids=PROMOTIONS.filter(pid=>{const p=s.promoters.find(x=>x.id===pid);return p&&!(p.blacklist>0)&&(!G.eligible||G.eligible(p));});
-   if(!pids.length)continue;
-   const pid=pids[(week-1)%pids.length],rows=rank(s,pid),row=rows.find(x=>x.id===own.id);
-   if(!row)continue;
+  if(ordinary)for(const own of ownTeams){
+   // The same promotion the weekly fallback offer tries first
+   // (OfficeTagBookings.makeOffers): rotate from (week-1)%4, skip ineligible.
+   const offset=(week-1)%PROMOTIONS.length,usable=pid=>{const p=s.promoters.find(x=>x.id===pid);return p&&!(p.blacklist>0)&&(!G.eligible||G.eligible(p));};
+   const pids=PROMOTIONS.filter(usable),pid=[...PROMOTIONS.slice(offset),...PROMOTIONS.slice(0,offset)].find(pid=>usable(pid)&&rank(s,pid).some(x=>x.id===own.id));
+   if(!pid)continue;
+   const rows=rank(s,pid),row=rows.find(x=>x.id===own.id);
    const tournamentIds=new Set(Object.values(s.tagCircuit?.tournaments||{}).filter(tn=>tn.week===week).flatMap(tn=>pairings(tn).flatMap(q=>q.pair)));
    const options=rows.filter(x=>!tournamentIds.has(x.id)&&!x.owned&&!x.champion&&ready(s,team(s,x.id),week)&&x.members.every(id=>!taken.has(id))&&pids.some(p=>title(s,p)?.holder!==x.id));
    const recent=(s.tagBookings?.fixtures||[]).filter(c=>c.a===own.id&&c.status!=='cancelled').sort((a,b)=>b.week-a.week).slice(0,2).map(c=>c.b);
-   options.sort((a,b)=>Number(recent.includes(a.id))-Number(recent.includes(b.id))||Math.abs(a.score-row.score)-Math.abs(b.score-row.score)||a.id.localeCompare(b.id));
+   // makeOffer() names a recent or already-contracted opponent only when no
+   // fresh team exists. Hold from that same pool, nearest first, so a hold
+   // never takes a team out of the AI schedule that the offer would not use.
+   const fresh=options.filter(x=>!recent.includes(x.id)),pool=fresh.length?fresh:options;
+   pool.sort((a,b)=>Math.abs(a.score-row.score)-Math.abs(b.score-row.score)||a.id.localeCompare(b.id));
+   // The unconstrained AI schedule already leaves two choices: hold nobody.
+   if(occupied&&pool.filter(x=>x.members.every(id=>!occupied.has(id))).length>=2)continue;
    // Keep two choices where possible, limiting the cost to the AI schedule.
-   for(const x of options.slice(0,2))hold(x);
+   for(const x of pool.slice(0,2))hold(x);
   }
   return holds;
  }
@@ -377,14 +391,24 @@
  B.decide=function(s,t,week,busy){
   const copy=JSON.parse(JSON.stringify({...s,territory:t}));
   prepare(copy,week);
-  const taken=new Set(busy||(s.card||[]).map(c=>c.rid));
-  const holds=playerOfferHolds(copy,copy.territory,week,taken);
-  for(const id of holds)taken.add(id);
-  const tags=plan(copy,copy.territory,week,taken);
-  for(const c of [...(s.card||[]),...(s.futureBookings||[])])if(c.eventAbs===week)for(const id of [c.wid,c.rid])if(id)taken.add(id);
-  for(const id of root.OfficeTagBookings?.reserved(s,week)||[])taken.add(id);
-  for(const m of tags)for(const id of m.participants)taken.add(id);
-  const result=decide.call(this,copy,copy.territory,week,taken);
-  return {...result,tags};
+  const base=new Set(busy||(s.card||[]).map(c=>c.rid));
+  const book=(world,holds)=>{
+   const taken=new Set([...base,...holds]);
+   const tags=plan(world,world.territory,week,taken);
+   for(const c of [...(s.card||[]),...(s.futureBookings||[])])if(c.eventAbs===week)for(const id of [c.wid,c.rid])if(id)taken.add(id);
+   for(const id of root.OfficeTagBookings?.reserved(s,week)||[])taken.add(id);
+   for(const m of tags)for(const id of m.participants)taken.add(id);
+   const result=decide.call(this,world,world.territory,week,taken);
+   return {...result,tags};
+  };
+  // A player tournament round is always held. Book the week without ordinary
+  // holds first; take opponents out of the AI schedule only when that week
+  // would leave a player team without two genuine choices. Deterministic, so
+  // the forecast and the settled week agree.
+  const fixed=playerOfferHolds(copy,copy.territory,week,base,{ordinary:false});
+  const trial=book(JSON.parse(JSON.stringify(copy)),fixed);
+  const occupied=new Set([...(trial.bill||[]).flatMap(m=>[m.a?.id,m.b?.id]),...trial.tags.flatMap(m=>m.participants)].filter(Boolean));
+  const holds=playerOfferHolds(copy,copy.territory,week,base,{occupied});
+  return holds.size>fixed.size?book(copy,holds):trial;
  };
 })(typeof window!=='undefined'?window:globalThis);

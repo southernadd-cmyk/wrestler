@@ -884,8 +884,17 @@ function run(r,T){let n=0;while(!T.done&&n++<2500){r.OfficeTagMatch.next(T);if(T
   ],stats={},lengths={},styles={},ownCasts=new Set(),rivalCasts=new Set();
   let invalid=0,bookedResults=0,incidents=0,finished=0,delivered=0,paired=0;
   const seeds=[29,61,113,401];
+  // M1B: seed 113 books its fixture three weeks out, so the rival pair's
+  // condition on the night depends on unrelated AI circuit scheduling. Pin
+  // that condition to the measured fixture these floors were recorded on, so
+  // P5F keeps measuring the engine. Fatigue only; attributes are untouched.
+  const pinned={113:{rivals:'bronte|gus',fatigue:{bronte:13,gus:4}}};
   for(const [i,seed] of seeds.entries()){
    const {r,G,B,c}=booked(seed),E=r.OfficeTagMatch,P=B.planFor(G.S,c.id),D=r.OfficeData,Graph=r.OfficeMatch.GRAPH;
+   if(pinned[seed]){
+    assert.equal(P.rivals.map(w=>w.id).sort().join('|'),pinned[seed].rivals,'pinned P5F fixture keeps its measured cast');
+    for(const w of P.rivals)w.fatigue=pinned[seed].fatigue[w.id];
+   }
    const swap=i%2===1,ours=swap?P.rivals:P.members,theirs=swap?P.members:P.rivals;
    ownCasts.add(ours.map(w=>w.id).sort().join('|'));rivalCasts.add(theirs.map(w=>w.id).sort().join('|'));
    for(const [j,[finish,route,metric,min]] of cases.entries()){
