@@ -297,7 +297,7 @@ function run(seeds=[3,10],weeks=32,{spotOnly=false,productionOnly=false}={}){
      const beforeOutcome=M.outcome;
      if(M.decision&&!M.queue.length){
       const opts=M.decision.options,chosen=pick(opts,i+seed+calls).id;
-      const entry=traceActual?{at:M.t,id:M.decision.id,choice:chosen,available:opts.map(o=>o.id),crowd:M.crowd,injury:M.injury,before:M.outcome}:null;
+      const entry=(traceActual||productionOnly)?{at:M.t,id:M.decision.id,choice:chosen,available:opts.map(o=>o.id),crowd:M.crowd,injury:M.injury,before:M.outcome}:null;
       E.resolve(M,chosen);
       if(entry)decisions.push({...entry,after:M.outcome});
      }
@@ -314,7 +314,7 @@ function run(seeds=[3,10],weeks=32,{spotOnly=false,productionOnly=false}={}){
       // Mulberry state is a 32-bit bit pattern; restored seeds can be unsigned.
       assert.equal(M.r.getState()>>>0,restored.r.getState()>>>0,key+' resumed RNG bit pattern');assert.equal(M.wSt,restored.wSt,key+' resumed worker stamina');assert.equal(M.fSt,restored.fSt,key+' resumed opponent stamina');M=restored;trace?.track(M);matchResume=1;
      }else E.next(M);
-     if(traceActual&&beforeOutcome!==M.outcome)outcomeChanges.push({at:M.t,before:beforeOutcome,after:M.outcome,decision:decisions.at(-1)||null,dqCall:M.dqCall??null,injury:M.injury,crowd:M.crowd});
+     if((traceActual||productionOnly)&&beforeOutcome!==M.outcome)outcomeChanges.push({at:M.t,before:beforeOutcome,after:M.outcome,decision:decisions.at(-1)||null,dqCall:M.dqCall??null,injury:M.injury,crowd:M.crowd});
     }
     assert.ok(M.done&&M.final,key+' completed real bout');
     if(settings.structureExecution)eq(M.o.sheet.structurePlan,expectedPlan,key+' original agreement unchanged');
@@ -351,7 +351,7 @@ function run(seeds=[3,10],weeks=32,{spotOnly=false,productionOnly=false}={}){
      // No source transforms, historical multipliers, risk instrumentation,
      // or counterfactuals. Set the same match feature versions as the UI.
      const settings={...options,sequenceRecoveryPacingVersion:1,sequenceAlternativeReadinessVersion:1,bigSpotArbitrationVersion:3};
-     const {M,fin,matchResume}=drive(true,i%5===0,settings,immutable);
+     const {M,fin,matchResume,outcomeChanges}=drive(true,i%5===0,settings,immutable);
      const seq=fin.structure.sequences||[],receipts=seq.map(s=>s.receipt).filter(Boolean);
      const calls=(fin.ringsideEvidence||[]).filter(e=>e.id==='big');
      assert.ok(range(M.wSt)&&range(M.fSt),key+' final stamina bounded');
@@ -362,7 +362,7 @@ function run(seeds=[3,10],weeks=32,{spotOnly=false,productionOnly=false}={}){
      assert.ok(completed<=opened&&opened<=seq.length,key+' sequence delivery reconciles');
      productionRows.push({seed,key,structure:choice.id,plan:approach,stars:fin.stars,crowd:fin.crowd,outcome:fin.outcome,
       signed:seq.length,opened,completed,playerInjury:Number(!!fin.injury),opponentInjury:Number(!!fin.foeHurt),
-      botches:fin.botches,spots:fin.spots,zeroEnd:Number(M.wSt===0||M.fSt===0),shortened:Number(!!fin.shortened),
+      botches:fin.botches,spots:fin.spots,zeroEnd:Number(M.wSt===0||M.fSt===0),shortened:Number(!!fin.shortened),outcomeChanges,
       accepted:calls.length,witnessed:calls.filter(e=>e.status==='witnessed').length,
       botched:calls.filter(e=>e.status==='botched').length,refunded:calls.filter(e=>e.status==='unavailable').length,
       stiff:fin.stiff||'none',roomResume,promoResume,matchResume});
