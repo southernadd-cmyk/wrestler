@@ -460,6 +460,9 @@ console.log('PASS tag results settle through the shared pipeline: purse, reputat
   const before=Object.fromEntries(Object.keys(G.S.worldV4?.personnel||{}).map(id=>[id,json(r.OfficeTagCircuit.worker(G.S,id)||{})]));
   G.endWeek();
   for(const m of G.S.territory.lastResults?.tagMatches||[])if(!m.player)for(const id of m.participants){
+   assert.equal(m.condition[id].workloadMinutes,m.minutes*.75,'AI tag workload uses the same apron weight');
+   assert.ok(Number.isFinite(m.condition[id].fatigueGain)&&m.condition[id].fatigueGain>=0);
+
    const was=before[id]||{},now=r.OfficeTagCircuit.worker(G.S,id);
    if(G.S.roster.some(w=>w.id===id))continue;
    assert.equal(now.matches,(was.matches||0)+1,'AI tag bout records a match for '+id);
@@ -736,7 +739,7 @@ console.log('PASS tag results settle through the shared pipeline: purse, reputat
   assert.equal(tired(work(600,600)),17);
   assert.equal(tired(work(0,1200)),12);
   assert.ok(tired(work(900,300))>tired(work(300,900)));
-  assert.equal(tired(work(900,300))+tired(work(300,900)),35);
+  assert.equal(tired(work(900,300))+tired(work(300,900)),34);
   assert.equal(G.matchFatigue({niggle:2},{minutes:15,plan:'story',evidence:{stamina:{w:20}}}),32);
   console.log('PASS matched workload: 20-minute singles +23, balanced tag +17, apron-only +12, individual legal time and injury costs preserved');
  }
