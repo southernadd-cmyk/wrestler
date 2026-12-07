@@ -1868,7 +1868,75 @@ function resultText(h){
 }
 function matchTitleChanges(h,state){
  const period=(h.season-1)*16+h.week;
+ if(h.format==='tag'){const r=tagReportRecord(h,state);return r?.titleChanged&&r.winner?[(r.winner===r.a?r.aName:r.bName)+' won '+(window.OfficeTagCircuit?.belt?.(h.pid)?.name||'the tag championship')+'.']:[];}
  return (state.territory?.titleLog||[]).filter(x=>x.week===period&&x.how==='match'&&x.pid===h.pid&&h.wid&&h.rid&&((x.from===h.rid&&x.to===h.wid)||(x.from===h.wid&&x.to===h.rid))).map(x=>(x.to===h.wid?h.name:h.foe)+' won '+(D.belt?.(x.pid,x.div)?.name||'the championship')+'.');
+}
+function tagReportRecord(h,state){
+ if(h.format!=='tag')return null;
+ const archived=state.tagBookings?.results?.find(x=>x.id===h.cid),publicResult=state.tagCircuit?.results?.find(x=>x.id===h.cid);
+ return archived||publicResult||null;
+}
+function tagResultText(h,state){
+ const r=tagReportRecord(h,state),a=r?.analysis;
+ if(a)return (a.winner?a.winner+' won. ':'No winner. ')+(a.actual?'Actual finish: '+a.actual+'.':'');
+ if(r&&Object.hasOwn(r,'winner'))return (r.winner?(r.winner===r.a?r.aName:r.bName)+' won. ':'No winner. ')+(r.finish?'Actual finish: '+String(r.finish).replaceAll('_',' ')+'.':'');
+ // Legacy saves may have only the shared history result.
+ return resultText(h);
+}
+function tagReportSections(h,state){
+ const r=tagReportRecord(h,state),a=r?.analysis,tag=a?.tag,fin=a?.fin||{},plan=tag?.plan||{},performance=tag?.performance||r?.performance;
+ const stats=[],members=[],work=[],layout=[],rating=[],aftermath=[];
+ const human=t=>String(t||'').replaceAll('_',' ').replaceAll(' → ',' then ').replaceAll(' · ','. ');
+ const number=(n,label,suffix='')=>Number.isFinite(n)?label+n+suffix:'';
+ const signed=n=>n>=0?'plus '+n:'minus '+Math.abs(n);
+ const name=id=>Object.values(tag?.sides||{}).flatMap(t=>t.members).find(p=>p.id===id)?.name||personName(id);
+ if(a?.duration)stats.push('Duration: '+a.duration+'.');
+ if(a?.booked)stats.push('Booked result: '+a.booked+'.');
+ if(a?.actual)stats.push('Actual finish: '+human(a.actual)+'.');
+ if(tag?.scorer||r?.scorer)stats.push('Fall scored by '+name(tag?.scorer||r.scorer)+'.');
+ if(tag?.loser||r?.loser)stats.push('Fall taken by '+name(tag?.loser||r.loser)+'.');
+ const crowd=fin.crowd??r?.crowd??h.crowd;
+ if(Number.isFinite(crowd))stats.push('Final crowd '+Math.round(crowd)+' out of 100.'+(Number.isFinite(fin.crowdPeak)?' Peak '+Math.round(fin.crowdPeak)+'.':''));
+ for(const [key,label] of [['botches','Mistakes: '],['nearfalls','Near falls: ']])if(Number.isFinite(fin[key]))stats.push(label+fin[key]+'.');
+ if(Number.isFinite(fin.spots)&&Number.isFinite(fin.spotHits))stats.push('Big spots delivered: '+fin.spotHits+' of '+fin.spots+'.');
+ if(Array.isArray(fin.callsUsed)&&Number.isFinite(fin.ignored))stats.push('Calls acknowledged: '+(fin.callsUsed.length-fin.ignored)+' of '+fin.callsUsed.length+'.');
+ const stip=tag?.stip||r?.stip;
+ if(stip)stats.push('Stipulation: '+(({nodq:'No disqualification',submission:'Submission only',anywhere:'Falls count anywhere',falls:'Two out of three falls'})[stip]||human(stip))+'.');
+ const score=tag?.fallScore||r?.fallScore;if(score)stats.push('Final falls: '+score.w+' to '+score.f+'.');
+ for(const q of tag?.fallLedger||r?.fallLedger||[])stats.push([q.scorerName||(q.scorer?name(q.scorer):''),'scored on',q.loserName||(q.loser?name(q.loser):'opponent'),human(q.method),Number.isFinite(q.at)?'at '+X.fmt(q.at):'',q.score?'score '+q.score.w+' to '+q.score.f:''].filter(Boolean).join(' ')+'.');
+ if(tag?.finishLocation||r?.finishLocation)stats.push('Finish location: '+human(tag?.finishLocation||r.finishLocation)+'.');
+ for(const side of ['w','f']){
+  const team=tag?.sides?.[side],ids=side==='w'?(r?.aMembers||h.members?.w):(r?.bMembers||h.members?.f);
+  const people=team?.members||((ids||[]).map(id=>({id,name:name(id),...r?.condition?.[id]})));
+  for(const p of people){
+   const facts=[number(p.activeSeconds,'Legal time: ',' seconds'),number(p.restSeconds,'Apron time: ',' seconds'),number(p.stamina,'Final stamina: ',' percent'),number(p.damage,'Damage: '),number(p.workloadMinutes,'Workload: ',' minutes'),Number.isFinite(p.fatigueGain)?'Fatigue change: '+signed(p.fatigueGain)+'; now '+p.fatigue:'',p.injury?'Match injury: '+(p.injuryPart||'reported'):'',p.careerInjury>0?'Career absence: '+p.careerInjury+' weeks':'',p.id===(tag?.scorer||r?.scorer)?'Scored the fall':p.id===(tag?.loser||r?.loser)?'Took the fall':'',...Object.entries(p.careerChanges||{}).filter(([,n])=>Number.isFinite(n)).map(([k,n])=>human(k)+' change: '+signed(n))].filter(Boolean);
+   members.push(p.name+' — '+(team?.name||(side==='w'?h.name:h.foe))+'. '+(facts.length?facts.join('. ')+'.':'Individual match evidence unavailable.'));
+  }
+  const p=performance?.sides?.[side];if(p){
+   const fields={tags:'Legal tags',hotTags:'Hot tags',payoffs:'Earned comebacks',rotations:'Pressure-maintaining rotations',cutoffsMade:'Cutoffs made',cutoffsSuffered:'Cutoffs suffered',tandems:'Double-team moves',distinctTandems:'Distinct combinations',saves:'Partner saves',refusals:'Refused tags',interference:'Illegal interference',legalInterference:'Legal interference'};
+   work.push(p.name+': '+Object.entries(fields).filter(([k])=>Number.isFinite(p[k])).map(([k,label])=>label+' '+p[k]).join(', ')+'.');
+   for(const w of p.workers||[])work.push(w.name+': '+[number(w.seconds,'Legal time ',' seconds'),number(w.tagsIn,'Tags in '),number(w.saves,'Partner saves ')].filter(Boolean).join(', ')+'.');
+  }
+ }
+ if(plan.layout||r?.tagLayout)layout.push('Agreed layout: '+human(plan.layout||r.tagLayout)+'.');
+ for(const q of a?.layout?.evidenceRows||[])layout.push(q.label+': '+human(q.status)+'. '+human(q.detail)+'.');
+ if(!a?.layout?.evidenceRows?.length){
+  for(const q of plan.objectives||r?.layoutObjectives||[])layout.push(q.label+': '+human(q.status)+'. '+human(q.explanation?.text)+'.');
+  for(const q of plan.spots||r?.calledSpots||[])layout.push(q.label+': '+(q.delivered?'Delivered':'Not delivered')+'.');
+  for(const q of plan.sequences||r?.sequences||[])layout.push(q.label+': '+human(q.status)+'. '+(q.moves||[]).join(', then ')+'. '+human(q.reason)+'.');
+ }
+ if(plan.finish?.planned)layout.push('Agreed finish method: '+plan.finish.planned+'. Actual: '+(plan.finish.actual||'not recorded')+'. '+(plan.finish.delivered===true?'Delivered.':plan.finish.delivered===false?'Not delivered.':'Delivery unavailable.'));
+ if(plan.fall?.planned)layout.push('Agreed fall performer: '+plan.fall.planned+'. '+(plan.fall.delivered===true?'Delivered.':plan.fall.delivered===false?'Not delivered.':'Delivery unavailable.'));
+ if(plan.fallPatternLabel)layout.push('Agreed fall pattern: '+plan.fallPatternLabel+'. '+(plan.fallMethodLabels||[]).join(', then ')+'.');
+ const stars=fin.stars??r?.stars??h.stars;
+ if(Number.isFinite(stars))rating.push('Final rating: '+ratingText(stars)+'.');
+ for(const p of fin.starParts||r?.starParts||[])if(Array.isArray(p)&&Number.isFinite(p[2]))rating.push(p[1]+': '+signed(Number(p[2].toFixed(2)))+' stars.');
+ if(rating.length===1)rating.push('Detailed rating contributions are unavailable for this result.');
+ const after=h.after;
+ for(const text of after?.log||[])aftermath.push(text);
+ for(const text of after?.effects||[])aftermath.push(text);
+ const career=(a?.career?.consequences||[]).map(x=>x.text).filter(Boolean);
+ return {stats,members,work,layout,rating,aftermath,career,detailed:!!a};
 }
 function matchOverview(h,state){
  const ratings=(state.seasonResults||[]).filter(x=>x.season===h.season&&Number.isFinite(x.stars));
@@ -1877,7 +1945,7 @@ function matchOverview(h,state){
  const seasonBest=index>0&&Number.isFinite(h.stars)&&h.stars>bestBefore;
  const titles=matchTitleChanges(h,state);
  const title=titles.length?'Championship changed hands':h.stars>=4?'Four-star performance!':seasonBest?'New season best!':h.stars>=3?'A solid performance':'Match result';
- const lines=[h.name+' versus '+h.foe+(h.promoter?' at '+h.promoter:'')+'.',ratingText(h.stars)+'. '+resultText(h)];
+ const lines=[h.name+' versus '+h.foe+(h.promoter?' at '+h.promoter:'')+'.',ratingText(h.stars)+'. '+(h.format==='tag'?tagResultText(h,state):resultText(h))];
  if(typeof h.contractHonoured==='boolean')lines.push(h.contractHonoured?'The agreed finish was delivered.':'The agreed finish was not delivered.');
  if(Number.isFinite(h.purse))lines.push('Purse received: '+money(h.purse)+'.');
  if(Number.isFinite(h.crowd))lines.push('Final crowd reaction: '+Math.round(h.crowd)+' out of 100.');
@@ -1886,7 +1954,7 @@ function matchOverview(h,state){
  return {title,lines};
 }
 function matchReport(h,ret){
- const review=matchOverview(h,s()),notes=[...new Set([...(h.notes||[]),...(h.consequences||[]).map(x=>x.text)].filter(Boolean))];
+ const review=matchOverview(h,s()),tag=h.format==='tag'?tagReportSections(h,s()):null,notes=[...new Set([...(h.notes||[]),...(h.consequences||[]).map(x=>typeof x==='string'?x:x.text),...(tag?.career||[])].filter(Boolean))];
  const details=[];
  if(h.sheet&&['achieved','adapted','missed'].every(k=>Number.isFinite(h.sheet[k])))details.push('Agreed layout: '+h.sheet.achieved+' performed, '+h.sheet.adapted+' adapted, '+h.sheet.missed+' missed.');
  if(h.structure?.objectives?.length)details.push(...h.structure.objectives.map(x=>(x.label||x.name||'Dramatic objective')+': '+x.status+'.'));
@@ -1894,7 +1962,8 @@ function matchReport(h,ret){
  const lines=[...new Set([...details,...notes])];
  // A tag match's commentary is archived once, with its match report.
  const commentary=h.log?.length?h.log:h.format==='tag'?window.OfficeTagBookings?.commentary?.(s(),h.cid)||[]:[];
- const show=()=>screen(review.title,review.lines.join('\n'),[
+ const show=()=>screen(review.title,review.lines.join('\n')+(tag&&!tag.detailed?'\nDetailed archived analysis unavailable; showing surviving match evidence.':''),[
+  ...(tag?[a('analysis','Match analysis and rating',()=>paged('Tag match report sections',[{id:'stats',name:'Full-time statistics',lines:tag.stats},{id:'members',name:'All four wrestlers',lines:tag.members},{id:'work',name:'Teamwork and performance',lines:tag.work},{id:'layout',name:'Planned against performed',lines:tag.layout},{id:'rating',name:'Rating contributions',lines:tag.rating},{id:'aftermath',name:'After the Bell record',lines:tag.aftermath}].filter(x=>x.lines.length),0,(row,ret)=>reportPages(row.name,row.lines,ret),show,row=>row.name))]:[]),
   ...(h.fullTime?.stats?.length?[a('stats','Full-time statistics',()=>reportPages('Full-time statistics',h.fullTime.stats,show))]:[]),
   ...(h.fullTime?.plan?.length?[a('plan','Planned against performed',()=>reportPages('Planned against performed',h.fullTime.plan,show))]:[]),
   ...(lines.length?[a('details','What changed after the match',()=>reportPages('Match consequences',lines,show))]:[]),

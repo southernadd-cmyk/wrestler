@@ -109,3 +109,35 @@ console.log('PASS Switch match night: status "'+live.slice(0,60)+'…", '+report
   for(const name of ['desk','guidedDesk','advance','prepare','endWeek'])assert.match(app.slice(app.indexOf('function '+name+'('),app.indexOf('function '+name+'(')+1700),/resumeTagAfter\(\)/);
   console.log('PASS SW07 tag result recovery, angle-to-mic handoff, terminal acknowledgement and spoken cue attribution');
  }
+
+ // SW08: real settled archive, read without changing the career or duplicating its tape.
+ {
+  const {root:r}=require('./_world.cjs').engine(43,null,{features:{tagTeams:true}}),G=r.OfficeGame,TB=r.OfficeTagBookings,TM=r.OfficeTagMatch;
+  G.fresh();G.S.cash=100000;assert.equal(G.sign('kit'),null);assert.equal(G.sign('sol'),null);
+  const t=r.OfficeTagTeams.create(G.S,'kit','sol','Our Pair').team;
+  let offer;for(let i=0;i<10&&!offer;i++){TB.makeOffers(G.S,G.rand,{only:t.id});offer=TB.offers(G.S,t.id)[0];}
+  assert.ok(offer);const c=TB.book(G.S,offer.key).booking;while(G.abs()<c.week)G.endWeek();
+  const P=TB.planFor(G.S,c.id);assert.ok(TB.plan(G.S,c.id,{layout:'balanced',game:P.base.game,starter:c.aMembers[0],tags:'normal',finisher:null},{insist:true}).plan);
+  TB.promoDone(G.S,c.id,null);
+  const T=TB.start(G.S,c.id);let n=0;while(!T.done&&n++<2500){TM.next(T);if(T.M.decision)TM.resolve(T,T.M.decision.options[0].id);}assert.ok(T.done);
+  G.atomicSettlement(()=>TB.settle(G.S,c.id));G.load();
+  const h=G.S.history.find(x=>x.cid===c.id),archive=TB.results(G.S).find(x=>x.id===c.id),before=JSON.stringify(G.S);
+  const ctx={out:{},X:r.OfficeMatch,D:r.OfficeData,personName:id=>G.W(id)?.name||G.F(id)?.name||id,ratingText:sw.ratingText,resultText:()=> 'Legacy result.'};
+  const names=['tagReportRecord','tagResultText','tagReportSections'];
+  vm.runInNewContext(names.map(lift).join('\n')+'\n'+names.map(n=>'out.'+n+'='+n+';').join('\n'),ctx);
+  const api=ctx.out,sections=api.tagReportSections(h,G.S);
+  assert.equal(sections.detailed,true);assert.equal(sections.members.length,4);
+  for(const side of ['w','f'])for(const p of archive.analysis.tag.sides[side].members)assert.ok(sections.members.some(line=>line.includes(p.name)&&line.includes('Legal time: '+p.activeSeconds+' seconds')));
+  assert.equal(sections.rating[0],'Final rating: '+sw.ratingText(archive.analysis.fin.stars)+'.');
+  assert.equal(sections.rating.length,1+archive.analysis.fin.starParts.length);
+  assert.ok(sections.work.length>=6);assert.ok(sections.layout.length>=3);
+  assert.ok(sections.stats.some(line=>line.includes('Actual finish: ')));
+  assert.ok(!/undefined|NaN|\[object Object\]/.test(JSON.stringify(sections)));
+  assert.ok(api.tagResultText(h,G.S).includes(archive.analysis.winner||'No winner'));
+  assert.equal(JSON.stringify(G.S),before,'report does not mutate career');
+  const old={...h,cid:'old-tag'},legacy=api.tagReportSections(old,{});
+  assert.equal(legacy.detailed,false);assert.equal(legacy.members.length,4);assert.match(legacy.members[0],/unavailable/);
+  assert.match(legacy.rating.join(' '),/unavailable/);assert.equal(api.tagResultText(old,{}),'Legacy result.');
+  assert.match(app,/Tag match report sections/);
+  console.log('PASS SW08 archived tag analysis, four-wrestler reports, exact ratings, legacy evidence and read-only access');
+ }
