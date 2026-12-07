@@ -50,8 +50,8 @@ function riskSource(source){
   "M.injury=2+(M.r()<.4?1:0);M.injuryPart=rnd(M,PARTS);"+event("{kind:'injury',source:'balcony_dive',id:'balcony_dive',side:'w',at:M.t,severity:M.injury,stamina:riskStaminaBefore}")+"decide(M,'injury');");
  replace("M.injury=1;M.injuryPart='jaw';",
   "M.injury=1;M.injuryPart='jaw';"+event("{kind:'injury',source:'stiff_fire',side:'w',at:M.t,severity:M.injury,stamina:M.wSt}"));
- replace("else{M.foeHurt=true;say(M,`${f.short} is bleeding from the nose.",
-  "else{if(!M.foeHurt){"+event("{kind:'injury',source:'stiff_fire',side:'f',at:M.t,severity:null,stamina:M.fSt}")+"}M.foeHurt=true;say(M,`${f.short} is bleeding from the nose.");
+ replace("else{M.foeHurt=true;M.foeInjuryPart??='nose';say(M,`${f.short} is bleeding from the nose.",
+  "else{if(!M.foeHurt){"+event("{kind:'injury',source:'stiff_fire',side:'f',at:M.t,severity:null,stamina:M.fSt}")+"}M.foeHurt=true;M.foeInjuryPart??='nose';say(M,`${f.short} is bleeding from the nose.");
  replace("M.injury++;say(M,","M.injury++;"+event("{kind:'worsening',source:'working_hurt',side:'w',at:M.t,severity:M.injury,stamina:M.wSt}")+"say(M,");
  // The generic graph spot counter is not a botch-risk roll. Keep its
  // increments as separate evidence so the entire counter still reconciles.
