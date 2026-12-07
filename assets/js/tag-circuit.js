@@ -299,15 +299,15 @@
    const stars=clamp(Math.round((2.6+(quality-65)/50+chem+(roll(s,week,m.id+'-quality')-.5)*.7)*4)/4,.5,5);
    const condition={},sideOf=id=>m.aMembers.includes(id)?'a':'b',safe=w=>Number.isFinite(w?.safe)?w.safe:60;
    for(const id of m.participants){
-    const w=worker(s,id),stamina=Math.round(clamp(100-(w.fatigue||0)*.7-m.minutes*1.6-(roll(s,week,m.id+id)-.5)*10));
-    const fatigueGain=G.matchFatigue(w,{minutes:m.minutes,plan:'story',evidence:{stamina:{w:stamina}}},'w');
+    const w=worker(s,id),workloadMinutes=G.tagWorkloadMinutes(m.minutes*30,m.minutes*30),stamina=Math.round(clamp(100-(w.fatigue||0)*.7-workloadMinutes*1.6-(roll(s,week,m.id+id)-.5)*10));
+    const fatigueGain=G.matchFatigue(w,{minutes:workloadMinutes,plan:'story',evidence:{stamina:{w:stamina}}},'w');
     // The same rare-injury estimate and length as a singles circuit bout, measured
     // against the less safe of the two opponents.
     const opponents=(sideOf(id)==='a'?m.bMembers:m.aMembers).map(x=>worker(s,x));
     const risk=clamp(.002+Math.max(0,65-Math.min(...opponents.map(safe)))*.00012+Math.max(0,55-safe(w))*.0001+
-     Math.max(0,25-stamina)*.00014+Math.max(0,m.minutes-12)*.00025+(w.niggle?.003:0),.002,.025);
+     Math.max(0,25-stamina)*.00014+Math.max(0,workloadMinutes-12)*.00025+(w.niggle?.003:0),.002,.025);
     const injury=roll(s,week,m.id+'-injury-'+id)<risk?1+Math.min(2,w.wear?.body||0):0;
-    condition[id]={stamina,fatigueGain,fatigue:clamp((w.fatigue||0)+fatigueGain),injury};occupied.add(id);
+    condition[id]={stamina,workloadMinutes,fatigueGain,fatigue:clamp((w.fatigue||0)+fatigueGain),injury};occupied.add(id);
    }
    // Each wrestler's record, fatigue and injury through the singles circuit settlement.
    for(const id of m.participants)root.OfficeTerritory.settleCircuitCondition(s,week,{stars,condition:{[id]:condition[id]}},m.winner===m[sideOf(id)]?id:null);

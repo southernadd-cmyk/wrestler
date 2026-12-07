@@ -609,6 +609,18 @@ function constructionOf(M){
 // unearned stars for a showy match plan or an unsuccessful/aborted attempt.
 // One wrestler cannot inflate a rating by repeating the same spot ten times;
 // the bounded score is proportional to ringcraft and safe execution.
+// An archived tag action belongs to the wrestler who actually performed
+// it, not to whichever partner happens to be legal at the bell.
+function actionPerformer(M,e){
+ const side=e.preControl;
+ if(!['w','f'].includes(side))return null;
+ const id=e.participants?.[side];
+ if(id&&M.o?.teams){
+  const team=M.o.teams[side==='w'?0:1];
+  return team?.members.find(w=>w.id===id)||null;
+ }
+ return M[side];
+}
 function spectacularExecutionOf(M){
  let sum=0;const credited=new Set();
  for(const e of matchEvents(M)){
@@ -619,8 +631,8 @@ function spectacularExecutionOf(M){
   if(e.aerialResolution&&e.aerialResolution!=='landed')continue;
   if(e.grappleResolution&&e.grappleResolution!=='landed')continue;
   if(e.contactResolution&&e.contactResolution!=='landed')continue;
-  const performer=e.preControl==='f'?M.f:M.w;
-  if(!['w','f'].includes(e.preControl))continue;
+  const performer=actionPerformer(M,e);
+  if(!performer)continue;
   const key=e.preControl+':'+e.id;
   if(credited.has(key))continue;
   credited.add(key);
@@ -654,6 +666,10 @@ function earnedPlanQuality(M){
  const seen=new Set(),start=M.t-180;let earned=0;
  const build=['cutoff','control','limb_work','hope','denial','comeback','resurgence',
   'nearfall','false_finish','escalation','submission_battle','fighting_spirit'];
+ // This is the current pairing's contribution to each simulation tick,
+ // not an end-of-match rating component. Prior work is already retained
+ // in qSum; carrying it across a tag would reward a new pairing for
+ // earlier work and also change the crowd-driven action policy.
  for(const e of M.graph?.events||[]){
   if(e.t<start||e.t>M.t||!['w','f'].includes(e.preControl))continue;
   const n=Graph.A[e.id];
@@ -662,8 +678,8 @@ function earnedPlanQuality(M){
      (e.grappleResolution&&e.grappleResolution!=='landed')||
      (e.strikeResolution&&e.strikeResolution!=='landed')||
      (e.contactResolution&&e.contactResolution!=='landed'))continue;
-  const worker=e.preControl==='w'?M.w:M.f,key=e.preControl+':'+e.id;
-  if(seen.has(key))continue;
+  const worker=actionPerformer(M,e),key=e.preControl+':'+e.id;
+  if(!worker||seen.has(key))continue;
   let gain=0;
   switch(plan){
    case 'technical':
