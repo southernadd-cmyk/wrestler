@@ -25,7 +25,7 @@ function prepare(s,fresh=false){
   t.cards=Object.fromEntries(D.PROMOS.map(p=>[p.id,Object.fromEntries(D.CARD_LINEUPS[p.id].map((id,i)=>[
    id,{score:56-i*3,matches:0,wins:0}
   ]))]));
-  for(const h of [...s.history].reverse())record(t,h.pid,h.wid,h.rid,h.slot,h.outcome==='nc'?null:h.outcome==='double'||D.FINISHES[h.finish]?.win,h.stars);
+  for(const h of [...s.history].reverse())if(h.format!=='tag')record(t,h.pid,h.wid,h.rid,h.slot,h.outcome==='nc'?null:h.outcome==='double'||D.FINISHES[h.finish]?.win,h.stars);
  }
  if(!t.divisionsReady){seedDivisions(s,t);t.divisionsReady=true;}
  if(!t.titles){
@@ -166,7 +166,7 @@ function rank(){const s=G.S,t=ensure();if(!s)return [];
  const all=s.worldV4?.version===4
   ? D.ALL.filter(w=>['player','ai','independent'].includes(s.worldV4.contracts[w.id]?.owner)).map(w=>({...G.personnel(s,w.id),...(G.W(w.id)||{}),owned:s.worldV4.contracts[w.id]?.owner==='player'}))
   : [...[...D.FOES,...rivals].map(w=>({...w,owned:false})),...s.roster.map(w=>({...w,owned:true}))];
- return all.map(w=>{const recent=s.history.filter(h=>h.wid===w.id).slice(0,8);
+ return all.map(w=>{const recent=G.ownMatchHistory(s,w.id).slice(0,8);
  const form=recent.reduce((n,h)=>n+(h.outcome==='nc'?0:(h.finish||'').startsWith('win')?8:-5)+(h.stars>=3?Math.round(h.stars*2):0),0);
  return {...w,score:Math.round(w.heat*.7+w.ring*.16+(w.psych||50)*.08+(t.points[w.id]||0)+form)};}).sort((a,b)=>b.score-a.score);
 }
