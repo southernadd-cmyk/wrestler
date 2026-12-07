@@ -666,7 +666,11 @@ function earnedPlanQuality(M){
  const seen=new Set(),start=M.t-180;let earned=0;
  const build=['cutoff','control','limb_work','hope','denial','comeback','resurgence',
   'nearfall','false_finish','escalation','submission_battle','fighting_spirit'];
- for(const e of matchEvents(M)){
+ // This is the current pairing's contribution to each simulation tick,
+ // not an end-of-match rating component. Prior work is already retained
+ // in qSum; carrying it across a tag would reward a new pairing for
+ // earlier work and also change the crowd-driven action policy.
+ for(const e of M.graph?.events||[]){
   if(e.t<start||e.t>M.t||!['w','f'].includes(e.preControl))continue;
   const n=Graph.A[e.id];
   if(!n||(!n.family&&!core[plan].includes(e.id))||n.reverse||n.counterOf||n.blockOf||
