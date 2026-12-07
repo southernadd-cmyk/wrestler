@@ -59,7 +59,7 @@ function playTag(seed){
  o.slot='opener';o.minutes=D.SLOTS.opener.mins+(o.tag==='Blow-off'?5:0);o.finish='lose_clean';
  p.trust=100;s.rep=100;
  for(const id of o.aMembers){const w=G.W(id);w.heat=100;w.pro=100;}
- const original={slot:o.slot,minutes:o.minutes,fee:G.purse(o,G.W(o.a))},focus=s.focus;
+ const original={slot:o.slot,minutes:o.minutes,fee:G.purse(o,G.negotiatingParty(o.a))},focus=s.focus;
  o.finish='lose_dq';
  for(const rule of Object.keys(r.OfficeStips.STIPS))assert.ok(G.talkMove(o.id,o.a,'ask:stip:'+rule).error,'incompatible DQ contract rejected: '+rule);
  o.finish='lose_clean';
@@ -72,11 +72,11 @@ function playTag(seed){
  assert.ok(['offer','counter'].includes(o.talk.step),'strong case yields a proposal');
  assert.equal(o.slot,original.slot);assert.equal(o.minutes,original.minutes);
  const tradeView={...o.talk,step:'challenge',pushes:0,tradeMade:null};
- assert.ok(r.OfficeNegotiationsV2.tradeOptions(o,G.W(o.a),tradeView).filter(x=>x.id==='stip').every(x=>Object.values(r.OfficeStips.STIPS).some(k=>String(x.give).includes(k.name))),'only compatible stipulation trades');
+ assert.ok(r.OfficeNegotiationsV2.tradeOptions(o,G.negotiatingParty(o.a),tradeView).filter(x=>x.id==='stip').every(x=>Object.values(r.OfficeStips.STIPS).some(k=>String(x.give).includes(k.name))),'only compatible stipulation trades');
  assert.ok(!G.talkMove(o.id,o.a,'reply:accept').error);
  assert.equal(o.slot,'mid');assert.equal(o.minutes,D.SLOTS.mid.mins+(o.tag==='Blow-off'?5:0));
  assert.equal(s.focus,focus-1);assert.equal(o.finish,'lose_clean');
- const agreedFee=G.purse(o,G.W(o.a)),c=B.book(s,o.id).booking;
+ const agreedFee=G.purse(o,G.negotiatingParty(o.a)),c=B.book(s,o.id).booking;
  assert.ok(c);assert.equal(c.slot,'mid');assert.equal(c.minutes,o.minutes);assert.equal(c.purse,agreedFee);
  assert.deepEqual(json(c.participants),json(o.participants));
  assert.equal(c.winner,o.b);
@@ -592,4 +592,15 @@ console.log('PASS tag results settle through the shared pipeline: purse, reputat
  assert.ok(finance.every(a=>a.weeks===8&&a.outcome==='active'&&a.finalCash>0),'normal-budget tag careers survive');
  assert.ok(finance.filter(a=>a.net>0).length>=2,'a majority of tag careers turn a profit: '+JSON.stringify(finance));
  assert.ok(finance.reduce((n,a)=>n+a.net,0)>188*2,'material aggregate improvement over the P12B baseline: '+JSON.stringify(finance));
+}
+
+// A real settled tag result belongs to its team rivalry, exactly once across archives.
+{
+ const {r,G,B,c}=playTag(43);
+ G.atomicSettlement(()=>B.settle(G.S,c.id));
+ const q=B.rivalryRecord(G.S,c.a,c.b);
+ assert.equal(q.matches,1);assert.equal(q.wins+q.losses+q.draws,1);assert.equal(q.last.id,c.id);
+ const reverse=B.rivalryRecord(G.S,c.b,c.a);
+ assert.equal(reverse.wins,q.losses);assert.equal(reverse.losses,q.wins);
+ G.save();G.load();assert.equal(B.rivalryRecord(G.S,c.a,c.b).matches,1);
 }

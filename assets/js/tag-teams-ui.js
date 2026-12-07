@@ -89,7 +89,7 @@
  }
  // Compact master/detail desk. Only the inspected team gets full management controls.
  function desk(s,face=()=> '',id=null){
-  const teams=T.list(s),past=T.list(s,'player',true).filter(t=>t.status==='split'),rival=(s.tagTeams?.teams||[]).find(t=>t.id===id&&t.owner!=='player'),selected=rival||teams.find(t=>t.id===id)||teams[0]||null;
+  const teams=T.list(s),past=T.list(s,'player',true).filter(t=>t.status==='split'),rival=(s.tagTeams?.teams||[]).find(t=>t.id===id&&(t.owner!=='player'||t.status==='split')),selected=rival||teams.find(t=>t.id===id)||teams[0]||null;
   const C=root.OfficeTagCircuit,B=root.OfficeTagBookings;
   const free=s.roster.filter(w=>!T.teamOf(s,w.id));
   const formation=formationPanel(s,free,face);
@@ -114,7 +114,7 @@
    const t=rival,owner=s.territory.teams.find(x=>x.id===t.owner),availability=B?.teamAvailability(s,t.id);
    const members=t.members.map(id=>C.worker(s,id)||person(s,id));
    const link=w=>root.OfficeUI?.promoPresentation?.recordLink('w',w.id,w.name)||esc(w.name);
-   right=feedback('-detail')+'<article class="tt-team tt-inspector" data-rival-team-inspector="'+esc(t.id)+'"><div class="tt-team-head"><h3>'+esc(t.name)+'</h3><span class="dim">Rival team · Read only</span></div>'+
+   right=feedback('-detail')+'<article class="tt-team tt-inspector" data-rival-team-inspector="'+esc(t.id)+'"><div class="tt-team-head"><h3>'+esc(t.name)+'</h3><span class="dim">'+(t.status==='split'?'Former partnership':'Rival team')+' · Read only</span></div>'+
     '<p>Stable: '+esc(owner?.name||t.owner)+'</p><div class="tt-partners well">'+members.map(w=>'<div>'+face('wrestler',w.id,w.name,'portrait')+'<span>'+link(w)+'<small>'+esc(w.style||'')+'</small></span></div>').join('')+'</div>'+
     '<dl class="kv"><dt>Record</dt><dd>'+esc(rec(t))+' · '+t.record.matches+' matches</dd><dt>Status</dt><dd>'+esc(t.status==='active'?'Together':t.status==='paused'?'On hold':'Partnership ended')+'</dd>'+'</dl>'+
     '<h3 class="section-h">Availability this week</h3><p data-rival-ready class="'+(availability?.ready?'good':'bad')+'">'+(availability?.ready?'Both partners available':'Team unavailable')+'</p><ul class="cons">'+(availability?.members||[]).map(w=>'<li>'+esc(w.name)+' · '+esc(w.reasons.join('; ')||'Available')+'</li>').join('')+'</ul><p class="dim">Availability is a current-week snapshot, not a promise of a future booking.</p>'+

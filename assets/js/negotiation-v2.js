@@ -190,7 +190,7 @@
    // appearance fee rather than the internal bump multiplier.
    const counterFraction=.77+(style.slot-.88)*.75;
    const fraction=degree===1?.90:degree===.5?counterFraction:degree===.75?(.90+counterFraction)/2:.70;
-   return atFee(o,G.W(t.wid),x,v.fee*fraction);
+   return atFee(o,G.negotiatingParty(t.wid),x,v.fee*fraction);
   }else if(t.topic==='stip'){
    x.stip=t.stip;
    x.bump=round(v.bump*factor(t.lastArg==='trade'?1:1.1,.9,.8));
@@ -346,7 +346,7 @@
    // Only add flavour to a genuinely new, unstarted conversation. Old saves
    // with an in-progress transcript retain exactly what was previously said.
    if(r.talk.step==='start'&&!r.talk.personalityIntro&&r.talk.log?.length===1){
-    r.talk.log[0].text+=introLine(G.P(r.offer.pid),G.W(wid),r.offer);
+    r.talk.log[0].text+=introLine(G.P(r.offer.pid),G.negotiatingParty(wid),r.offer);
     r.talk.personalityIntro=true;changed=true;
    }
    if(changed)G.save();
@@ -358,7 +358,7 @@
   // Reject impossible tag rules before creating a negotiation snapshot.
   if(candidate?.format==='tag'&&typeof move==='string'&&move.startsWith('ask:stip:')&&(!X.tagCompatible(candidate,move.slice(9))||candidate.tagProgramme?.beats))return {error:'This stipulation is not compatible with the tag booking.'};
   const found=G.meeting(oid,wid);if(found.error)return found;
-  const {offer:o,talk:t}=found,w=G.W(wid),p=G.P(o.pid);
+  const {offer:o,talk:t}=found,w=G.negotiatingParty(wid),p=G.P(o.pid);
   const result=()=>({talk:t,offer:o});
   // Old saves whose conversations already reached 'done' remain usable.
   if(t.step==='done'){

@@ -74,6 +74,16 @@
   const known=observations.filter(o=>o.stars!==null);
   return {id,name:t.name,record:{matches:t.record.matches,wins:t.record.wins,losses:t.record.losses||0,draws:t.record.draws||0},sample:observations.length,detailed:detailed.length,confidence:detailed.length>=4?'Established tape':detailed.length>=2?'Developing tape':detailed.length?'Limited tape':observations.length?'Results only':'Unscouted',average:known.length?Math.round(known.reduce((n,o)=>n+o.stars,0)/known.length*100)/100:null,form:observations.map(o=>o.result).join(' '),rates,marks,signatures,scored,observations};
  }
+ // Head-to-head records use actual team results, not the singles rivalry ledger.
+ // Player and public archives may contain the same fixture; count it once.
+ function rivalryRecord(s,own,rival){
+  const matches=new Map();
+  for(const r of [...(s.tagCircuit?.results||[]),...results(s)]){
+   if(r.id&&r.player&&((r.a===own&&r.b===rival)||(r.a===rival&&r.b===own)))matches.set(r.id,r);
+  }
+  const rows=[...matches.values()].sort((a,b)=>b.week-a.week);
+  return {matches:rows.length,wins:rows.filter(r=>r.winner===own).length,losses:rows.filter(r=>r.winner===rival).length,draws:rows.filter(r=>r.winner==null).length,last:rows[0]||null};
+ }
  const played=s=>(s.tagTeams?.teams||[]).filter(t=>t.owner==='player').reduce((n,t)=>n+(t.record.matches||0),0);
  function compact(r){const {events,...rest}=copy(r);if(Array.isArray(events))rest.scoutTape=events.filter(e=>e.id==='tag_contact'||e.id==='double_team').map(({id,side,from,to,refereeSaw,by,signature,move})=>({id,side,from,to,refereeSaw,by,signature,move}));rest.log=(rest.log||[]).slice(-90);return rest;}
  function ledger(s,r){
@@ -1050,5 +1060,5 @@
   if(G.S&&!G.S.over){for(const p of G.S.tagBookings?.programmes||[])if(p.noticePending){delete p.noticePending;G.msg({from:'The Office',subject:programmeName(p.type)+' cancelled',kind:'info',body:[p.aName+' v '+p.bName,p.reason]});}makeOffers(G.S,G.rand);G.save?.();}
   return x;
  };
- root.OfficeTagBookings={state,pending,reserved,offers,makeOffers,candidates,teamFee,isTagOffer,profile,scout,offerAvailability,programmeAvailability,makeProgramme,programmeView,titleProtection,offerFit,teamAvailability,planFor,plan,meetingVoice,tacticalSuggestions,meetingReview,signMeeting,rematchRequest,challengeTargets,challengeRequest,publicRequest,promoState,promoDone,book,cancel,reconcile,start,settle,mutationError,results,played,week,resultOf};
+ root.OfficeTagBookings={state,pending,reserved,offers,makeOffers,candidates,teamFee,isTagOffer,profile,scout,rivalryRecord,offerAvailability,programmeAvailability,makeProgramme,programmeView,titleProtection,offerFit,teamAvailability,planFor,plan,meetingVoice,tacticalSuggestions,meetingReview,signMeeting,rematchRequest,challengeTargets,challengeRequest,publicRequest,promoState,promoDone,book,cancel,reconcile,start,settle,mutationError,results,played,week,resultOf};
 })(typeof window!=='undefined'?window:globalThis);

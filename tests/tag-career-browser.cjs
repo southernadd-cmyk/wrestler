@@ -1235,6 +1235,23 @@ async function run(){
   await page.locator('[data-title="load"]').click();
   await page.locator('#app').waitFor({state:'visible'});
   await page.evaluate(()=>window.OfficeUI.go('results'));
+  // A real completed tag match creates a rivalry. Both links must be
+  // team records, never a synthetic wrestler on the wage/meeting screen.
+  const rivalry=await page.evaluate(cid=>{
+   const G=window.OfficeGame,h=G.S.history.find(x=>x.cid===cid);
+   return {own:h.teamIds[0],rival:h.teamIds[1]};
+  },id);
+  await page.evaluate(()=>window.OfficeUI.go('feuds'));
+  const feudRow=page.locator('tr').filter({has:page.locator('[data-record="t:'+rivalry.own+'"]')}).filter({has:page.locator('[data-record="t:'+rivalry.rival+'"]')}).first();
+  await feudRow.waitFor({state:'visible'});
+  assert.doesNotMatch(await feudRow.innerText(),/No recorded matches/);
+  assert.match(await feudRow.innerText(),/\\d+ W · \\d+ L/);
+  await feudRow.locator('[data-record="t:'+rivalry.rival+'"]').click();
+  const rivalRecord=page.locator('[data-rival-team-inspector="'+rivalry.rival+'"]');
+  await rivalRecord.waitFor({state:'visible'});
+  assert.equal(await rivalRecord.locator('[data-tt-action],[data-tt-form]').count(),0);
+  assert.doesNotMatch(await rivalRecord.innerText(),/NaN/);
+  await page.evaluate(()=>window.OfficeUI.go('results'));
   const resultRow=page.locator('.phone-table tr[data-result-id="'+id+'"]');
   assert.equal(await resultRow.count(),1,'one tag match in the unified table');
   assert.equal(await resultRow.getAttribute('data-format'),'tag');
