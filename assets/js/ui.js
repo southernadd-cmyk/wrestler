@@ -33,11 +33,14 @@ function identityCard(includeEdit=false){
 // Contextual records use IDs, not names, so a renamed character still opens correctly.
 function recordLink(kind,id,name){
  if(!id)return esc(name);
- return `<button class="record-link" data-record="${kind}:${esc(id)}" aria-label="Open ${esc(name)} ${kind==='p'?'promotion':'wrestler'} record">${esc(name)}</button>`;
+ if(kind==='w'&&window.OfficeTagTeams?.get(S(),id))kind='t';
+ return `<button class="record-link" data-record="${kind}:${esc(id)}" aria-label="Open ${esc(name)} ${kind==='p'?'promotion':kind==='t'?'tag team':'wrestler'} record">${esc(name)}</button>`;
 }
 function recordBack(){return past.length?'<button class="btn sm" data-hist="back">◀ Back</button>':'<button class="btn sm" data-go="desk">Office desk</button>'}
 function openRecord(key){
  const [kind,id]=String(key||'').split(':');if(!id)return;
+ if((kind==='t'||kind==='w')&&window.OfficeTagTeams?.get(S(),id))return go('tagteams',id);
+ if(kind==='t')return;
  if(kind==='w'){
   if(G.W(id))return go('profile',id);
   if(!G.F(id)&&!S().free.some(w=>w.id===id))return;
@@ -1036,7 +1039,7 @@ function fitNotes(o,w){
 }
 function offerPick(o){
  // A tag offer is taken, and negotiated, by the team it was made for.
- if(G.isTagOffer(o)){const team=G.offerCandidates(o).length?G.W(o.a):null;if(team)pick[o.id]=team.id;return {options:team?[team]:[],sel:team};}
+ if(G.isTagOffer(o)){const team=G.offerCandidates(o).length?G.negotiatingParty(o.a):null;if(team)pick[o.id]=team.id;return {options:team?[team]:[],sel:team};}
  const s=S(),p=G.P(o.pid);
  const div=D.divisionOf(o.rid);
  const options=G.offerCandidates(o);
@@ -1224,6 +1227,13 @@ function renderSheets(){
 }
 
 function rivalrySnapshot(f){
+ if(f.format==='tag'){
+  const r=window.OfficeTagBookings?.rivalryRecord(S(),f.wid,f.rid);
+  if(!r?.matches)return {record:f.matches?f.matches+' meetings · detailed results no longer retained':'No recorded matches',last:'No retained match details',relations:'',issues:[]};
+  const m=r.last,record=r.wins+' W · '+r.losses+' L'+(r.draws?' · '+r.draws+' no decision':'')+(f.matches>r.matches?' (last '+r.matches+' retained)':'');
+  const last=(m.winner===f.wid?'Your team won':m.winner===f.rid?'Opponent team won':'No decision')+' · '+weekLabel(m.week);
+  return {record,last,relations:'',issues:[]};
+ }
  const p=window.OfficeRivalry?.profile?.(f.wid,f.rid);
  if(!p||!p.meetings)return {record:'No recorded matches',last:'No previous match',relations:'',issues:[]};
  const r=p.record||{},draw=Math.max(0,(r.meetings||0)-(r.w||0)-(r.f||0));
@@ -1247,7 +1257,7 @@ function rivalryContext(v){
 function renderRivalries(){
  const s=S(),feuds=Object.values(s.feuds).filter(f=>f.heat>0||f.closed).sort((a,b)=>b.heat-a.heat);
  const info=feuds.map(f=>{
-  const w=G.W(f.wid)||D.TALENT.find(x=>x.id===f.wid);
+  const w=G.W(f.wid)||G.F(f.wid)||D.TALENT.find(x=>x.id===f.wid);
   const ready=f.heat>=70&&f.matches>=2&&!f.closed;
   return {...f,evidence:rivalrySnapshot(f),matchup:(w?.name||'Former wrestler')+' v '+(G.F(f.rid)?.name||f.rid),ready,
    state:f.closed?'Finished':ready?'Ready for the blow-off':'Building',angle:f.angle||'The score will be settled in the ring.'};
@@ -1323,7 +1333,7 @@ function stipAsks(o,w,oid,wid){
 }
 function renderMeeting(oid,wid){
  const res=G.meeting(oid,wid);if(res.error){toast(res.error);return}
- const o=res.offer,t=res.talk,w=G.W(wid),p=G.P(o.pid),f=G.F(o.rid),d=$('#modal');
+ const o=res.offer,t=res.talk,w=G.negotiatingParty(wid),p=G.P(o.pid),f=G.F(o.rid),d=$('#modal');
  d.dataset.talkoid=oid;d.classList.add('negotiation-dialog');
  const promoterRead=window.OfficeNegotiationsV2?.read?.(o,w)||null;
  const promoterPriorities=promoterRead?`<section class="neg-profile" aria-label="Promoter priorities"><b>${esc(p.voice)} · ${esc(promoterRead.name)}</b><p>${esc(promoterRead.priority)}</p><small>${esc(promoterRead.evidence)}</small></section>`:'';
@@ -2605,7 +2615,7 @@ document.addEventListener('click',e=>{
   // A lost booking needs a record the player can read, not a toast that vanishes as the meeting closes.
   const said=(res.talk?.log||[]).filter(x=>x.who!=='You').at(-1);
   dialog('Booking withdrawn',`${said?.text?`<p><b>${esc(said.who)}:</b> “${esc(said.text)}”</p>`:''}<p>${esc(res.detail||'The booking has been withdrawn.')}</p>`,[['Back to offers','close']]);return}renderMeeting(d.oid,d.wid);return}
- if(d.talkbook){const o=S().offers.find(o=>o.id===d.talkbook);const when=o?.eventAbs;if(d.revert){const res=G.talkMove(d.talkbook,d.wid,'revert');if(res.error)return toast(res.error)}const err=G.book(d.talkbook,d.wid);if(err)return toast(err);$('#modal').close();refreshList('offers');toast(when>G.abs()?`Future booking confirmed for ${weekLabel(when)}.`:`Contract signed for ${money(G.purse(o,G.W(d.wid)))}.`);return}
+ if(d.talkbook){const o=S().offers.find(o=>o.id===d.talkbook);const when=o?.eventAbs;if(d.revert){const res=G.talkMove(d.talkbook,d.wid,'revert');if(res.error)return toast(res.error)}const err=G.book(d.talkbook,d.wid);if(err)return toast(err);$('#modal').close();refreshList('offers');toast(when>G.abs()?`Future booking confirmed for ${weekLabel(when)}.`:`Contract signed for ${money(G.purse(o,G.negotiatingParty(d.wid)))}.`);return}
  if(d.replay!==undefined||d.tagReport){const rows=resultRows(S());showHistoryReport(d.tagReport?rows.find(x=>x.r?.id===d.tagReport):rows.find(x=>x.i===+d.replay));return}
  if(d.act==='export'){const blob=new Blob([JSON.stringify(S())],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=`the-office-s${S().season}w${S().week}.json`;a.click();return}
  if(d.act==='import'){const i=document.createElement('input');i.type='file';i.accept='.json,application/json';i.onchange=()=>{const f=i.files[0];if(!f)return;f.text().then(t=>{try{const x=JSON.parse(t);if(!G.importCareer(x))throw 0;clearNight();night=null;G.save();startApp('desk');if(!resumeSavedMatch())toast('Save loaded.')}catch(err){toast('That file isn’t a valid save from v2 to v2.3.')}})};i.click();return}
