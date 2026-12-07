@@ -452,3 +452,121 @@ console.log('PASS tag results settle through the shared pipeline: purse, reputat
  assert.deepEqual(check(r,G.S,'tag circuit parity'),[]);
  console.log('PASS night report, AI tag records through the singles circuit settlement, and Ringfax tag coverage ('+watch.size+' AI tag bouts)');
 }
+
+
+// P11F: paired active careers. Unlike the balance audit, BOTH arms play
+// real bouts and make actual choices; no sampled finishes or fixed offers.
+// Equal initial workers, budget and week count, not equal opportunities.
+// Different opponents and random-stream divergence are legitimate outcomes.
+{
+ const {promoBanks}=require('./_source.cjs');
+ function career(seed,tag,policy){
+  const r=boot(seed),G=r.OfficeGame,D=r.OfficeData,B=r.OfficeTagBookings,TT=r.OfficeTagTeams,E=r.OfficeMatch,TE=r.OfficeTagMatch;
+  const ids=['kit','sol'];for(const id of ids)assert.equal(G.sign(id),null);
+  const team=tag?TT.create(G.S,...ids,'Paired career audit').team.id:null;
+  const start=G.S.cash,rows=[],totals={booked:0,matches:0,promoChoices:0,calls:0,tagRequests:0,decisions:0,aftermath:0,training:0,reloads:0,inbox:0},opponents=new Set();
+  const choose=opts=>opts[policy==='develop'?0:opts.length-1];
+  const answer=()=>{for(let n=0;n<40;n++){const m=G.pending()[0];if(!m)return;
+   const o=m.options.find(x=>/listen|back|stay|keep/i.test(x.id))||choose(m.options);
+   assert.ok(o,'inbox choice');G.answer(m.id,o.id);assert.ok(m.answer,'answered '+m.dtype);totals.inbox++;
+  }assert.fail('inbox did not clear');};
+  for(let wk=0;wk<8;wk++){
+   const s=G.S,week=G.abs(),before=s.cash,played=[],choices=[];
+   assert.ok(!s.over,'career ended unexpectedly');
+   answer();
+   // Select training/rest using actual availability; tag timing spends both slots.
+   for(const id of ids){const w=G.W(id);if(!w||w.injury)continue;
+    const focus=policy==='develop'&&wk%2===0&&w.fatigue<50?'promo':'rest';
+    if(!G.setTraining(id,focus)){totals.training++;choices.push('training:'+id+':'+focus);}
+   }
+   if(tag&&policy==='develop'&&wk%2===0&&TT.get(s,team)?.status==='active'){
+    if(TT.setPractice(s,team,'timing').team)choices.push('paired:timing');
+   }
+   // Use only genuine offers, honouring date, individual availability and reservations.
+   if(tag){
+    if(TT.get(s,team)?.status==='active'){
+     if(!B.offers(s,team).length)B.makeOffers(s,G.rand,{only:team});
+     const offers=B.offers(s,team).filter(o=>!o.tagProgramme&&o.eventAbs<=week+1)
+       .sort((a,b)=>a.eventAbs-b.eventAbs||(policy==='develop'?a.purse-b.purse:b.purse-a.purse));
+     for(const o of offers){if(B.book(s,o.key).booking){totals.booked++;choices.push('book:'+o.key);break;}}
+    }
+   }else{
+    const offers=s.offers.filter(o=>!B.isTagOffer(o)&&!o.programme&&o.eventAbs>=week&&o.eventAbs<=week+1)
+     .sort((a,b)=>a.eventAbs-b.eventAbs);
+    for(const id of ids){
+     const w=G.W(id);if(!w)continue;
+     const candidates=offers.filter(o=>(!o.wid||o.wid===id)&&D.divisionOf(o.rid)===D.divisionOf(id)&&G.availableAt(w,o.eventAbs));
+     candidates.sort((a,b)=>a.eventAbs-b.eventAbs||(policy==='develop'?G.purse(a,w)-G.purse(b,w):G.purse(b,w)-G.purse(a,w)));
+     for(const o of candidates){if(!G.book(o.id,id)){totals.booked++;choices.push('book:'+o.id);break;}}
+    }
+   }
+   const contracts=tag?B.pending(s).slice():s.card.slice();
+   for(const c of contracts){
+    answer();
+    let M,T,fin;
+    const game=policy==='develop'?'safe':'story',talk=policy==='develop'?'calm':'fire',call=policy==='develop'?'slow':'crowd';
+    if(tag){
+     const starter=c.aMembers[wk%2];const plan=B.plan(s,c.id,{game,talk,tags:'normal',starter},{insist:true});assert.ok(plan.plan,'tag plan saved');
+     const TP=r.OfficeTagPromo,st=TP.begin(s,c.id,{banks:promoBanks(...TP.bankIds(c))});
+     for(let n=0;st.stage!=='done'&&n<20;n++){const o=choose(TP.choices(st));assert.ok(o);assert.ok(TP.choose(st,o.id));totals.promoChoices++;}
+     assert.equal(st.stage,'done');B.promoDone(s,c.id,TP.result(st));
+     T=B.start(s,c.id);M=T.M;opponents.add(c.b);
+    }else{
+     const w=G.W(c.wid),f=G.F(c.rid),p=G.P(c.pid);assert.ok(w&&f&&p);
+     const P=r.OfficeStory.Graph,st=P.begin(c,w,f,G.feud(w.id,f.id));
+     for(let n=0;st.stage!=='done'&&n<20;n++){const o=choose(P.choices(st.stage,st));assert.ok(o);P.choose(st,o.id);totals.promoChoices++;}
+     assert.equal(st.stage,'done');
+     const prep=G.matchPreparation(w);
+     M=E.create({cid:c.id,w:{...w,fatigue:Math.min(100,w.fatigue+prep.trainingFatigue)},f,p,slot:c.slot,minutes:c.minutes,finish:c.finish,stip:c.stip||null,
+      seed:seed+week*103+totals.matches,plan:{game,leash:'script',talk},preparation:prep.preparation,promo:P.result(st),
+      feudHeat:G.feud(w.id,f.id)?.heat||0,memory:r.OfficeMemory.context(w.id,f.id)});
+     opponents.add(c.rid);
+    }
+    let sent=false,requested=false,steps=0;
+    while(!(tag?T.done:M.done)&&steps++<9000){
+     if(!sent&&M.stage==='live'&&!M.decision&&(tag?TE.canCall(T,call):E.canCall(M,call))){
+      sent=!!(tag?TE.call(T,call):E.call(M,call));if(sent){totals.calls++;choices.push('ringside:'+call);}
+     }
+     if(tag&&!requested&&M.stage==='live'&&!M.decision){requested=!!TE.requestTag(T,'w');if(requested)totals.tagRequests++;}
+     if(M.decision&&!M.queue.length){const o=choose(M.decision.options);assert.ok(o);if(tag)TE.resolve(T,o.id);else E.resolve(M,o.id);totals.decisions++;}
+     if(tag)TE.next(T);else E.next(M);
+    }
+    assert.ok((tag?T.done:M.done),'real bout completed');
+    fin=tag?T.final:M.final;assert.ok(Number.isFinite(fin.stars),'actual rating');
+    if(tag)G.atomicSettlement(()=>B.settle(s,c.id));else G.applyResult(c,fin);
+    const h=s.history.find(x=>x.cid===c.id);assert.ok(h,'settled history');
+    // Finish the actual aftermath graph, rather than skipping it.
+    if(tag){
+     const A=r.OfficeTagAfter;A.begin(s,c.id);
+     for(let n=0;n<16;n++){const v=A.view(s,c.id);if(v.stage==='done')break;const o=choose(v.options);assert.ok(o,'tag aftermath choice');assert.ok(A.choose(s,c.id,o.id));totals.aftermath++;}
+     assert.equal(A.view(s,c.id).stage,'done');
+    }else{
+     const A=r.OfficeAfter,st=A.begin(c,fin);assert.ok(st);
+     for(let n=0;n<16&&st.stage!=='done';n++){const o=choose(A.view(st).options);assert.ok(o,'singles aftermath choice');
+      if(st.stage==='angle')A.choose(st,o.id);else if(st.stage==='follow')A.continueAngle(st,o.id);else A.speak(st,o.id);totals.aftermath++;}
+     assert.equal(st.stage,'done');
+    }
+    const paid=s.cash; if(tag)assert.ok(B.settle(s,c.id).already);else G.applyResult(c,fin);
+    assert.equal(s.cash,paid,'duplicate settlement cannot pay again');
+    assert.equal(s.history.filter(x=>x.cid===c.id).length,1);
+    totals.matches++;played.push({cid:c.id,stars:fin.stars,finish:c.finish,outcome:h.outcome});
+   }
+   answer();
+   const history=s.history.map(h=>h.cid),cash=s.cash;
+   assert.notEqual(G.save(),false);assert.ok(G.load());assert.equal(G.S.cash,cash);
+   assert.deepEqual(json(G.S.history.map(h=>h.cid)),json(history));totals.reloads++;
+   G.endWeek();assert.equal(G.abs(),week+1);
+   assert.deepEqual(check(r,G.S,'P11F '+seed+' '+tag+' '+policy),[]);
+   rows.push({week,choices,played,net:G.S.cash-before,rep:G.S.rep,trust:G.S.promoters.map(p=>p.trust),
+    workers:ids.map(id=>{const w=G.W(id);return w?{id,heat:w.heat,morale:w.morale,fatigue:w.fatigue,injury:w.injury||0}:null;}),
+    partnership:tag?json(TT.get(G.S,team)||null):null});
+  }
+  assert.ok(totals.matches>=2,'at least two real bouts per career arm '+JSON.stringify({tag,policy,totals}));
+  assert.ok(totals.promoChoices>0&&totals.calls>0&&totals.aftermath>0&&totals.training>0);
+  return {seed,mode:tag?'tag':'singles',policy,totals,opponents:opponents.size,net:G.S.cash-start,rep:G.S.rep,rows};
+ }
+ for(const policy of ['develop','earn']){
+  const results=[career(43,false,policy),career(43,true,policy)];
+  console.log('P11F PAIRED REAL CAREERS '+JSON.stringify(results));
+ }
+}
