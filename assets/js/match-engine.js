@@ -1331,28 +1331,10 @@ function dive(M){
  else{M.spotHits++;M.bonus+=30;lift(M,16);mark(M,'big',1);M.adj.heat+=4;say(M,`${M.w.short} FLIES off the balcony and wipes out ${M.f.short}! Phones are out everywhere!`,'crowd',{big:true,balconyCue:{phase:'landed',side:'w'}});}
  Psy.get(M).position='outside';Psy.get(M).down=null;Graph.resetPhysical(M,'floor');
 }
+// The psychology layer owns the near-fall: alternating attacker, positional
+// recovery, rope-break or pin count, crowd lift and the near-fall bonus.
 function nearfall(M){
  return Psy.nearfall(M);
- const yoursFirst=!M.o.finish.startsWith('win');
- const yours=M.nearfalls%2===0?!yoursFirst:yoursFirst;
- const A=yours?M.w:M.f,Df=yours?M.f:M.w;
- const late=M.nearfallAt.length===0&&M.crowd>=68;
- const pop=3+M.crowd*.05*(late?1.4:1);
- if(late&&A.sub){
-  say(M,`${A.short} locks in ${the(A.finisher)}!`,'play',{big:true,pause:1});
-  say(M,`${Df.short} is fading… reaching for the ropes…`,'play',{pause:2});
-  lift(M,pop);
-  say(M,`ROPE BREAK! ${Df.short} SURVIVES ${THE(A.finisher)}!`,'crowd',{big:true});
- }else{
-  const move=late?`${the(A.finisher)}`:rnd(M,D.SPOTS[A.style]||D.SPOTS.Story).replace(/^a /,'a ');
-  say(M,`${A.short} hits ${move}!`,'play',{big:true,pause:1});
-  say(M,'Cover!','count',{pause:1});
-  say(M,'ONE!','count',{pause:1,big:true});
-  say(M,'TWO!','count',{pause:2,big:true});
-  lift(M,pop);
-  say(M,late?rnd(M,[`NO! ${Df.short} KICKED OUT OF ${THE(A.finisher)}!`,`HOW? ${Df.short} survived ${THE(A.finisher)}!`,`A SHOULDER UP! ${Df.short} escaped the finisher!`]):rnd(M,[`Kick out! ${Df.short} survives!`,`Two and a half! ${Df.short} kicks free!`,`The referee's hand almost hit three — ${Df.short} is still in this!`,`A last-second escape from ${Df.short}!`]),'crowd',{big:true});
- }
- M.nearfalls++;M.bonus+=late?8:4;
 }
 
 /* ---- ringside calls ---- */
