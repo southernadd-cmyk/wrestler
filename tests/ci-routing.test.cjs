@@ -65,6 +65,16 @@ try{
  cp.execFileSync('bash',['-c',bash],{cwd:dir,env,encoding:'utf8'});
  assert.deepEqual(fs.readFileSync(path.join(dir,'fast-suites.txt'),'utf8').trim().split('\n').sort(),['tests/match-flow.test.cjs','tests/planning-career-instrumentation.test.cjs']);
  assert.match(fs.readFileSync(out,'utf8'),/mode=targeted/);
+ for(const name of ['world-economy-balance.test.cjs','_standing-selectivity.cjs','world-standing-selectivity.test.cjs'])fs.writeFileSync(path.join(dir,'tests',name),'// fixture\n');
+ git('add','.');git('commit','-qm','standing baseline');
+ const standingBase=git('rev-parse','HEAD');
+ fs.appendFileSync(path.join(dir,'tests/_standing-selectivity.cjs'),'// change\n');
+ git('add','.');git('commit','-qm','standing policy edit');
+ fs.writeFileSync(out,'');
+ cp.execFileSync('bash',['-c',bash],{cwd:dir,env:{...env,BASE_SHA:standingBase,HEAD_SHA:git('rev-parse','HEAD')},encoding:'utf8'});
+ assert.deepEqual(fs.readFileSync(path.join(dir,'fast-suites.txt'),'utf8').trim().split('\n').sort(),['tests/world-economy-balance.test.cjs','tests/world-standing-selectivity.test.cjs']);
+ assert.match(workflow,/OFFICE_ECONOMY_FAST: '1'/);
+ assert.match(workflow,/OFFICE_STANDING_REPLAY: '1'/);
  for(const event of ['schedule','workflow_dispatch']){
   fs.writeFileSync(out,'');
   cp.execFileSync('bash',['-c',bash],{cwd:dir,env:{...env,EVENT_NAME:event},encoding:'utf8'});

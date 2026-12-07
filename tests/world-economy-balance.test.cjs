@@ -3,6 +3,7 @@
 // buzz drift; repeatable but distinct autonomous careers; playable rookie growth.
 const assert=require('node:assert/strict');
 const {engine,play}=require('./_world.cjs');
+const {standingSelectivity}=require('./_standing-selectivity.cjs');
 const {root}=engine(3261);
 const {OfficeGame:G,OfficeBusiness:Biz,OfficeBooking:Book,OfficeData:D,OfficeTerritory:T}=root;
 const copy=x=>JSON.parse(JSON.stringify(x));
@@ -159,13 +160,16 @@ console.log('PASS different careers play different seeded worlds, and a save kee
 
 // Extend one existing integration seed, rather than adding another full
 // regression suite. Observe the real weekly settlement and annual intake.
-{
+// Targeted CI runs the preceding business/status checks and the separate
+// 116-week standing replay; scheduled/manual/release runs keep all 320 weeks.
+if(process.env.OFFICE_ECONOMY_FAST!=='1'){
  const standing=['Lower card','Mid-card','Rising star','Star'];
  const stages=['Rookie','Prospect','Established','Veteran','Legend'];
  const seen=new Map(),everStar=new Set(),initialStars=new Set(),newStars=new Set(),academyStars=new Set(),academyGraduates=new Set();
  const annual=[],counts={up:0,down:0,starEntries:0,starExits:0,retiredStars:0,recoveries:0,graduates:0,legends:0,transfers:0};
  const failures=[];
- let maxStarShare=0,observations=0;
+ const selectivity=standingSelectivity();
+ let observations=0;
  const hook=root=>{
   const g=root.OfficeGame,original=g.endWeek;
   function inspect(s,now,initial=false){
@@ -216,7 +220,7 @@ console.log('PASS different careers play different seeded worlds, and a save kee
     seen.set(id,{active:true,owner:contract.owner,agencyId:contract.agencyId,age:w.age,debutAge:record.debutAge,
      stage:w.careerStage,standing:w.standing,starWeeks:record.starWeeks,titleWins:record.titleWins});
    }
-   maxStarShare=Math.max(maxStarShare,tally.standing.Star/Math.max(1,tally.active));
+   selectivity.observe(tally.standing.Star,tally.active);
    observations++;
    if(initial||now%16===0)annual.push(tally);
   }
@@ -233,7 +237,7 @@ console.log('PASS different careers play different seeded worlds, and a save kee
  const final=annual.at(-1);
  const summary={weeks:long.stats.weeks,matches:long.stats.matches,observations,uniqueWorkers:seen.size,initialStars:initialStars.size,
   newStars:newStars.size,academyStars:academyStars.size,academyGraduates:academyGraduates.size,
-  maxStarShare:Math.round(maxStarShare*100),...counts,final};
+  maxStarShare:Math.round(selectivity.summary().peak*100),selectivity:selectivity.summary(),...counts,final};
  console.log('CS2 SUMMARY '+JSON.stringify(summary));
  assert.deepEqual(failures.slice(0,20),[],'career progression integrity');
  assert.deepEqual(long.problems,[],'20-season world seed 13: '+long.problems.join('\\n'));
@@ -241,7 +245,7 @@ console.log('PASS different careers play different seeded worlds, and a save kee
  assert.ok(counts.graduates>0&&academyGraduates.size>0,'new generations graduate');
  assert.ok(counts.up>0&&counts.down>0&&counts.starEntries>0&&counts.starExits>0,'standing moves both ways');
  assert.ok(newStars.size>0,'new stars replace the initial main-event generation');
- assert.ok(maxStarShare<.4,'star status remains selective');
+ selectivity.assertSelective();
  const short=play(27,48);
  assert.deepEqual(short.problems,[],'world seed 27: '+short.problems.join('\\n'));
  for(const r of [long,short]){
@@ -249,4 +253,4 @@ console.log('PASS different careers play different seeded worlds, and a save kee
   assert.ok(r.stats.programmes>0&&r.stats.matches>0&&r.stats.predicted>=(r.stats.weeks-r.stats.breaks)*.75,'circuit prediction checked on most non-break weeks');
  }
 }
-console.log('PASS CS2: twenty-season career status audit and second three-season career');
+console.log(process.env.OFFICE_ECONOMY_FAST==='1'?'PASS economy and status fixtures (full career audit reserved for full CI)':'PASS CS2: twenty-season career status audit and second three-season career');
