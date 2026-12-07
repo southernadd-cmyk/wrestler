@@ -916,7 +916,7 @@ function renderTagEvidence(anchor,rows,id){
    (fit.ladder?'<p>Tag ladder: '+esc(o.aName)+' #'+fit.ladder.position+' · '+esc(D.SLOTS[fit.ladder.slot]?.name||fit.ladder.slot)+(fit.rivalLadder?' · Opponents #'+fit.rivalLadder.position:'')+'. Offered billing: '+esc(D.SLOTS[o.slot]?.name||o.slot)+'.</p>':'')+
    (fit.feudHeat?'<p class="good">Active team rivalry: heat '+fit.feudHeat+'.</p>':'')+
    fitSide(fit.own,'Your wrestlers')+fitSide(fit.rival,'Opponents')+
-   '<p class="dim">Team fee: 85% of each partner’s individual fee basis, rounded together. Local draw is individual; tag ladder rank is shown separately.</p></section>':'';
+   '<p class="dim">Team fee: each partner’s full individual fee basis, rounded together. Both wrestlers commit the show date. Local draw is individual; tag ladder rank is shown separately.</p></section>':'';
   const own=B.profile(s,o.a),rival=B.profile(s,o.b);
   const identity=(team,label)=>team?.tactics?'<dt>'+label+'</dt><dd>'+esc(team.tactics.name)+(team.tactics.signature?' · '+esc(team.tactics.signature.move):'')+'</dd>':'';
   const side=(ids,name)=>'<div class="side"><div class="row" style="gap:6px;flex-wrap:nowrap">'+ids.map(id=>{const w=C.worker(s,id);return w?face('wrestler',w.id,w.name,'portrait'):'';}).join('')+'</div><b>'+esc(name)+'</b><span class="dim">'+ids.map(id=>P.recordLink('w',id,C.worker(s,id)?.name||id)).join(' &amp; ')+'</span></div>';
