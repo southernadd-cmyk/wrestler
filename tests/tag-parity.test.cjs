@@ -593,3 +593,70 @@ console.log('PASS tag results settle through the shared pipeline: purse, reputat
  assert.ok(finance.filter(a=>a.net>0).length>=2,'a majority of tag careers turn a profit: '+JSON.stringify(finance));
  assert.ok(finance.reduce((n,a)=>n+a.net,0)>188*2,'material aggregate improvement over the P12B baseline: '+JSON.stringify(finance));
 }
+
+
+// P12E: shared workload accounting, actual four-person condition settlement,
+// and paired real-engine rating measurements with identical starter profiles.
+{
+ const rows=[];
+ for(const seed of [17,43,91,36,11,101]){
+  const {r,G,B,c,live}=playTag(seed),E=r.OfficeMatch,TE=r.OfficeTagMatch;
+  assert.ok(live.done);
+  const s=G.S,base=B.resultOf(c,live),before=Object.fromEntries(c.participants.map(id=>[id,r.OfficeTagCircuit.worker(s,id).fatigue||0]));
+  for(const id of c.participants){
+   const q=live.final.condition[id],member=base.members[id],side=c.aMembers.includes(id)?'w':'f';
+   assert.ok(Math.abs(q.activeSeconds+q.restSeconds-live.M.t)<1);
+   assert.equal(member.minutes,(q.activeSeconds+q.restSeconds*.5)/60);
+   assert.equal(member.evidence.stamina[side],q.stamina);
+   assert.ok(member.minutes<=live.final.minutes+1e-6);
+  }
+  // The final legal worker is NOT necessarily the one who worked injured.
+  const earlier=c.aMembers.find(id=>id!==live.final.legalAtBell.w),p=live.people[earlier];
+  const prev=p.workingHurt;p.workingHurt=true;
+  assert.equal(B.resultOf(c,live).members[earlier].workingHurt,true);
+  p.workingHurt=prev;
+  G.atomicSettlement(()=>B.settle(s,c.id));
+  const result=s.tagCircuit.results.find(x=>x.id===c.id);
+  for(const id of c.participants){
+   const q=result.condition[id],side=c.aMembers.includes(id)?'w':'f';
+   assert.equal(q.workloadMinutes,base.members[id].minutes);
+   assert.equal(q.fatigueGain,q.fatigue-before[id]);
+   assert.ok(q.fatigue>=before[id]);
+  }
+  const opt=live.M.o,plan={game:['story','technical','spots'][rows.length%3],leash:'script',talk:'none'};
+  const common={seed,minutes:[8,12,16][rows.length%3],slot:'mid',finish:'win_clean',p:json(opt.p),plan};
+  const teams=json(opt.teams),T=run(r,TE.create({...common,teams}));
+  const M=E.create({...common,w:json(teams[0].members[0]),f:json(teams[1].members[0])});
+  for(let n=0;!M.done&&n<3000;n++){if(M.decision)E.resolve(M,M.decision.options[0].id);else E.next(M);}
+  assert.ok(T.done&&M.done);
+  rows.push({seed,plan:plan.game,minutes:common.minutes,tagStars:T.final.stars,singlesStars:M.final.stars,tagParts:T.final.starParts,singlesParts:M.final.starParts,tagCondition:Object.values(T.final.condition).map(q=>({active:q.activeSeconds,apron:q.restSeconds,stamina:q.stamina,injury:q.injury})),singleStamina:M.final.evidence.stamina,actualFatigue:Object.fromEntries(c.participants.map(id=>[id,result.condition[id].fatigueGain]))});
+ }
+ const G=boot(43).OfficeGame;
+ assert.equal(G.tagWorkloadMinutes(720,0),12,'full legal workload equals singles');
+ assert.equal(G.tagWorkloadMinutes(360,360),9,'balanced tag participation');
+ assert.equal(G.tagWorkloadMinutes(0,720),6,'apron work is not total rest');
+ const worker={niggle:0},f=(minutes)=>G.matchFatigue(worker,{minutes,plan:'story',evidence:{stamina:{w:50}}});
+ assert.ok(f(12)>f(9)&&f(9)>f(6),'workload remains proportional');
+ assert.equal(rows.length,6);
+ console.log('P12E WORKLOAD RATING '+JSON.stringify(rows));
+}
+
+// P12E: changing legal partner must not rewrite the rating of an archived
+// move or erase recent earned plan work. Isolate the accounting from RNG.
+{
+ const {r,live}=playTag(43),E=r.OfficeMatch,M=live.M,teams=M.o.teams;
+ const [low,high]=teams[0].members;
+ low.ring=45;low.safe=45;low.style='Technical';
+ high.ring=95;high.safe=95;high.style='Spectacle';
+ const move=Object.entries(E.GRAPH.A).find(([id,n])=>n.risk&&!n.reverse&&!n.blockOf&&!n.counterOf&&['aerial','springboard','dive','lucha','corner','outside','superplex'].includes(n.family));
+ assert.ok(move,'genuine catalogue aerial');
+ const event={id:move[0],preControl:'w',control:'w',t:100,participants:{w:high.id,f:teams[1].members[0].id},aerialResolution:'landed'};
+ M.planId='spots';M.t=110;M.qN=1;M.qSum=60;
+ M.graph.archive=[];M.graph.events=[event];M.w=high;
+ const read=()=>({execution:E._starParts(M).find(p=>p[0]==='showcase')?.[2],quality:E._earnedPlanQuality(M)});
+ const before=read();assert.ok(before.execution>0&&before.quality>0);
+ M.graph.archive=[event];M.graph.events=[];M.w=low;
+ assert.deepEqual(read(),before,'a legal tag cannot change earlier move credit');
+ M.graph.archive=[{...event,participants:{...event.participants,w:low.id}}];
+ assert.ok(read().execution<before.execution&&read().quality<before.quality,'credit follows the actual performer');
+}
