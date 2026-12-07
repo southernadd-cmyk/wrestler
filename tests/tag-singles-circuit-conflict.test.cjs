@@ -1,7 +1,7 @@
 'use strict';
 const assert=require('node:assert/strict');
 const {engine}=require('./_world.cjs');
-const copy=x=>JSON.parse(JSON.stringify(x));
+const copy=x=>x===undefined?undefined:JSON.parse(JSON.stringify(x));
 const {root:r}=engine(43,null,{features:{tagTeams:true}});
 const {OfficeGame:G,OfficeTagBookings:B,OfficeTagTeams:TT,OfficeTerritory:T,OfficeData:D}=r;
 const s=G.fresh();s.cash=100000;
