@@ -1,0 +1,87 @@
+'use strict';
+// Real browser controls, not direct calls to Switch UI functions. Engine setup
+// provides a repeatable signed fixture; the test plays it from the UI.
+const assert=require('node:assert/strict');
+const {chromium}=require('playwright');
+const url=new URL('switch/',process.env.OFFICE_BROWSER_URL||'http://127.0.0.1:8765/').href;
+(async()=>{
+ const browser=await chromium.launch({headless:true});
+ try{
+ const page=await browser.newPage({viewport:{width:768,height:1024}});
+ const errors=[];page.on('pageerror',e=>errors.push(e.message));
+ await page.addInitScript(()=>{
+  if(!localStorage.getItem('narbe-scan-settings'))localStorage.setItem('narbe-scan-settings',JSON.stringify({autoScan:true,scanSpeedIndex:0,inputSensitivityIndex:0,parking:'chosen',spaceBrake:true,waitForSpeech:false}));
+  if(!localStorage.getItem('narbe-voice-settings'))localStorage.setItem('narbe-voice-settings',JSON.stringify({ttsEnabled:false}));
+ });
+ await page.goto(url);const heading=page.locator('#heading'),choice=id=>page.locator('#choices button[data-choice="'+id+'"]');
+ const click=async id=>{await choice(id).click({timeout:10000});};
+ const title=async value=>{await page.waitForFunction(v=>document.getElementById('heading')?.textContent===v,value);};
+ const selected=()=>page.locator('#choices button.scan').getAttribute('data-choice');
+ await title('Main menu');
+ assert.equal(await page.locator('#choices button.scan').count(),0);
+ await page.keyboard.press('Enter');await choice('new').waitFor();
+ await page.waitForFunction(()=>document.querySelector('#choices button.scan')?.dataset.choice==='new');
+ // Wait for Settings using only Enter and automatic scanning.
+ await page.waitForFunction(()=>document.querySelector('#choices button.scan')?.dataset.choice==='settings',null,{timeout:12000});
+ await page.keyboard.press('Enter');await title('Settings');
+ assert.equal(await page.locator('#choices button.scan').count(),0,'new menu is parked');
+ await click('auto');await title('Use two switches?');
+ assert.equal(await page.locator('#choices button').first().getAttribute('data-choice'),'cancel');
+ await click('confirm');await title('Settings');
+ // Two-switch mode opens fresh screens with a blank and allows selecting by release.
+ await click('back');await title('Main menu');
+ const stepSelect=async id=>{
+  for(let i=0;i<24;i++){
+   if(await page.locator('#choices button.scan').count()&&await selected()===id){await page.keyboard.press('Enter');await page.waitForTimeout(100);return;}
+   await page.keyboard.press('Space');await page.waitForTimeout(100);
+  }
+  throw Error('Could not scan to '+id);
+ };
+ await stepSelect('settings');await title('Settings');await stepSelect('picture');
+ assert.match(await choice('picture').innerText(),/On/);
+ await stepSelect('back');await title('Main menu');
+ // A real signed, planned tag bout (setup uses shared APIs, never fabricated result data).
+ const cid=await page.evaluate(()=>{
+  const G=window.OfficeGame,TB=window.OfficeTagBookings,TT=window.OfficeTagTeams;
+  G.fresh();G.S.cash=100000;
+  if(G.sign('kit')||G.sign('sol'))throw Error('Cannot sign fixture workers');
+  const t=TT.create(G.S,'kit','sol','Audit Pair').team;if(!t)throw Error('No team');
+  let o;for(let i=0;i<10&&!o;i++){TB.makeOffers(G.S,G.rand,{only:t.id});o=TB.offers(G.S,t.id)[0];}
+  if(!o)throw Error('No tag offer');
+  const c=TB.book(G.S,o.key).booking;
+  while(G.abs()<c.week){for(const m of G.pending())G.answer(m.id,m.options[0].id);G.endWeek();}
+  const P=TB.planFor(G.S,c.id),result=TB.plan(G.S,c.id,{layout:'balanced',game:P.base.game,starter:c.aMembers[0],tags:'normal',finisher:null},{insist:true});
+  if(!result.plan)throw Error('No plan');TB.promoDone(G.S,c.id,null);TB.start(G.S,c.id);G.save();return c.id;
+ });
+ await page.reload();await title('Main menu');await stepSelect('continue');
+ await page.waitForFunction(()=>document.getElementById('heading').textContent.startsWith('At ringside'));
+ assert.equal(await page.locator('.tagCast .competitor').count(),4);
+ assert.equal(await page.locator('#broadcastPicture').getAttribute('inert'),'');
+ for(const size of [{width:375,height:667},{width:768,height:1024},{width:1280,height:480}]){
+  await page.setViewportSize(size);
+  const layout=await page.evaluate(()=>({width:document.documentElement.scrollWidth,viewport:innerWidth,heights:[...document.querySelectorAll('#choices button')].map(e=>e.getBoundingClientRect().height)}));
+  assert.ok(layout.width<=layout.viewport+1,'horizontal overflow '+JSON.stringify(size));
+  assert.ok(layout.heights.every(n=>n>=64),'minimum target height '+JSON.stringify(size));
+  await choice('pause').scrollIntoViewIfNeeded();const box=await choice('pause').boundingBox();assert.ok(box&&box.y>=-1&&box.y+box.height<=size.height+1,'Pause in viewport');
+ }
+ await stepSelect('pause');await title('Pause');await stepSelect('settings');await title('Settings');
+ // A first reset selection never deletes the career; another action disarms it.
+ await stepSelect('reset');assert.match(await choice('reset').innerText(),/armed/);
+ await stepSelect('speed');assert.doesNotMatch(await choice('reset').innerText(),/armed/);
+ assert.ok(await page.evaluate(()=>window.OfficeGame.hasSave()));
+ await stepSelect('back');await title('Pause');await stepSelect('continue');
+ await page.waitForFunction(()=>document.getElementById('heading').textContent.startsWith('At ringside'));
+ await stepSelect('line');
+ const saved=await page.evaluate(()=>{const t=window.OfficeGame.S.tagBookings.active.engine;return {cid:t.cid,t:t.M.t,legal:t.legal,pending:t.switchBroadcast.pending.length};});
+ assert.equal(saved.cid,cid);
+ await page.reload();await title('Main menu');await stepSelect('continue');
+ await page.waitForFunction(()=>document.getElementById('heading').textContent.startsWith('At ringside')||document.getElementById('heading').textContent==='The final bell'||!!window.OfficeGame.S.tagBookings.active.engine.M.decision);
+ const restored=await page.evaluate(()=>{const t=window.OfficeGame.S.tagBookings.active.engine;return {cid:t.cid,t:t.M.t,legal:t.legal,pending:t.switchBroadcast.pending.length};});
+ assert.deepEqual(restored,saved);
+ await stepSelect('pause');await title('Pause');await stepSelect('exit');await title('Exit game?');
+ assert.equal(await page.locator('#choices button').first().getAttribute('data-choice'),'cancel');
+ await stepSelect('confirm');await title('Main menu');assert.ok(await page.evaluate(()=>window.OfficeGame.hasSave()));
+ assert.deepEqual(errors,[],'no browser exceptions');
+ console.log('PASS SW12 Chromium: Enter-only parking and settings, two-switch navigation, pointer confirmation, four-worker layout, reset guard, live reload and confirmed exit.');
+ }finally{await browser.close();}
+})().catch(e=>{console.error(e);process.exitCode=1;});
