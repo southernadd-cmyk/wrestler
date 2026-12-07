@@ -7,8 +7,7 @@ const {core}=require('./_source.cjs');
 const root={addEventListener(){}},store=new Map();
 vm.runInNewContext(core,{window:root,localStorage:{getItem:k=>store.get(k)||null,setItem:(k,v)=>store.set(k,String(v)),removeItem:k=>store.delete(k)},Date,Math,JSON,console});
 const {OfficeData:D,OfficeAcademy:A,OfficeGame:G,OfficeWorldV4:V,OfficeRoom:R,OfficeSheets:S,OfficeMatch:M}=root;
-// Load the dormant model only in this audit. Production still uses legacy policy.
-vm.runInNewContext(fs.readFileSync(require('node:path').join(__dirname,'..','assets','js','planning-fuzzy.js'),'utf8'),{window:root,Math,JSON});
+// Use the production-loaded model, not a reinitialised copy.
 const P=root.OfficePlanningFuzzy,model=P.behaviourModel,outputs=[...model.outputs];
 assert.equal(outputs.length,8);assert.equal(model.rules.length,84);
 const clone=x=>JSON.parse(JSON.stringify(x));
@@ -70,6 +69,19 @@ function stress(st,spec,w,f){
  const priorHurt=evaluate({},memory('hurt')),humiliated=evaluate({},memory('humiliation'));
  const advanced=evaluate({},goal('title')),respected=evaluate({},goal('respect')),mentoring=evaluate({},goal('mentor'));
  const adapted=evaluate({},ledger);
+ // Settled public claims belong only to the claimant. Exercise both verdicts
+ // using real ledger-shaped evidence, not an invented career attribute.
+ const counter=kept=>({rivalries:{[id+':'+rid]:{w:id,f:rid,meetings:[{cid,abs,promise:{type:'counter',kept,families:['strike']}}]}}});
+ const broken=evaluate({},counter(false)),kept=evaluate({},counter(true));
+ assert.equal(broken.cues['history.publicCounterBroken'],1);
+ assert.equal(kept.cues['history.publicCounterKept'],1);
+ assert.ok(broken.scores.ambition>control.scores.ambition);
+ assert.ok(kept.scores.improvisation>control.scores.improvisation);
+ // Numeric model probes for the three trust grades; not claimed as live
+ // professional history. Keep each grade in the full rule-coverage gate.
+ const trustScores=[0,50,100].map(professionalTrust=>model.evaluate({...control.observation.values,professionalTrust},control.cues));
+ assert.ok(trustScores[0].scores.cooperation<trustScores[1].scores.cooperation&&trustScores[1].scores.cooperation<trustScores[2].scores.cooperation);
+ for(const result of trustScores)for(const rule of result.fired.cooperation)stressRules.add(rule.id);
  const lowRoom=clone(st);lowRoom.consent[side]=20;lowRoom.mood[side]=0;
  const lowConsent=evaluate({}, {},lowRoom);
  const cases=[
@@ -78,7 +90,8 @@ function stress(st,spec,w,f){
   ['injury.current',hurt,unhurt,'caution'],['injury.prior',priorHurt,control,'caution'],
   ['humiliation',humiliated,control,'protectiveness'],['goal.title',advanced,control,'ambition'],
   ['goal.respect',respected,control,'ambition'],['goal.mentor',mentoring,control,'mentorship'],
-  ['history.adapted',adapted,control,'improvisation'],['consent.low',lowConsent,control,'cooperation']
+  ['history.adapted',adapted,control,'improvisation'],['consent.low',lowConsent,control,'cooperation'],
+  ['publicCounter.broken',broken,control,'ambition'],['publicCounter.kept',kept,control,'improvisation']
  ];
  for(const [key,observed,base,out] of cases){
   for(const rules of Object.values(observed.fired))for(const r of rules)stressRules.add(r.id);
@@ -299,7 +312,7 @@ assert.equal(shadowMeta.samples,groups.all.decisions+800);
 assert.equal(shadowOwners.size,200);
 for(const v of shadowOwners.values())assert.equal(v.length,4);
 for(const v of Object.values(counterfactuals))assert.equal(v.n,800);
-assert.equal(stressPairs,2400);
+assert.equal(stressPairs,2800);
 for(const n of Object.values(stressCounts))assert.equal(n,200);
 for(const b of ownerBooking.values())for(const k of ['w|win','w|loss','f|win','f|loss'])assert.equal(b[k],1);
 for(const k of ['w|win','w|loss','f|win','f|loss'])assert.equal(bookingCoverage[k],200);
