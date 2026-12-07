@@ -170,6 +170,7 @@ jobs:
                   add tests/earned-nearfall.test.cjs
                   add tests/structure-contracts.test.cjs
                   add tests/structure-career-activation.test.cjs
+                  add tests/planning-career-instrumentation.test.cjs
                   add tests/switch-match-night.test.cjs
                   add_tag ;;
                 assets/js/*negotiat*.js|assets/js/*book*.js|assets/js/*territory*.js)
@@ -205,6 +206,11 @@ jobs:
                   add tests/switch-world.test.cjs
                   add tests/switch-promo.test.cjs
                   add tests/switch-short-hints.test.cjs ;;
+                tests/planning-career-audit.cjs|tests/planning-career-audit.test.cjs|tests/_sequence-continuation.cjs)
+                  # Historical counterfactuals and career sweeps run in the full-audit job.
+                  # Ordinary PRs exercise actual instrumentation and match behavior.
+                  add tests/planning-career-instrumentation.test.cjs
+                  add tests/match-flow.test.cjs ;;
                 tests/*.test.cjs)
                   add "$file" ;;
                 *)
@@ -291,6 +297,8 @@ jobs:
           # Keep the same release gate: any failed suite makes this job red.
           failures=()
           for suite in tests/*.test.cjs; do
+            # Covered concurrently by planning-career-audit below on every full run.
+            [[ "$suite" == tests/planning-career-audit.test.cjs ]] && continue
             echo "::group::$suite"
             if ! node "$suite"; then failures+=("$suite"); fi
             echo "::endgroup::"
@@ -300,6 +308,19 @@ jobs:
             printf ' - %s\n' "${failures[@]}"
             exit 1
           fi
+
+  planning-career-audit:
+    name: Full planning career audit (Node 22)
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' || github.ref_type == 'tag' || (github.event_name == 'pull_request' && startsWith(github.head_ref, 'graph-refactor/'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Full historical and production career audit
+        run: node tests/planning-career-audit.test.cjs
 
   browser:
     name: Browser journeys (Chromium)

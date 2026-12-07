@@ -49,5 +49,28 @@ try{
  assert.match(workflow,/\.github\/workflows\/tests\.yml\|scripts\/ci-ui-suites\.sh\)\s*add tests\/ci-routing\.test\.cjs/);
  assert.match(workflow,/for suite in tests\/\*\.test\.cjs/);
  assert.match(workflow,/assets\/js\/ui\.js\)\s*add tests\/ui-accessibility\.test\.cjs\s*add tests\/training-desk-ui\.test\.cjs/);
- console.log('PASS CI routing: portrait-only, promo, mixed financial change and full-suite availability');
+ // Execute the actual workflow selector against an audit-only diff, rather
+ // than merely matching the text of the new case.
+ const select=workflow.slice(workflow.indexOf('      - name: Select only relevant checks'),workflow.indexOf('      - uses: actions/setup-node@v4'));
+ const bash=select.slice(select.indexOf('        run: |\n')+'        run: |\n'.length).split('\n').map(l=>l.replace(/^          /,'')).join('\n');
+ for(const name of ['planning-career-audit.cjs','planning-career-audit.test.cjs','planning-career-instrumentation.test.cjs','match-flow.test.cjs','_sequence-continuation.cjs'])fs.writeFileSync(path.join(dir,'tests',name),'// fixture\n');
+ git('add','.');git('commit','-qm','planning audit baseline');
+ const auditBase=git('rev-parse','HEAD');
+ fs.appendFileSync(path.join(dir,'tests/planning-career-audit.test.cjs'),'// changed\n');
+ fs.appendFileSync(path.join(dir,'tests/planning-career-audit.cjs'),'// changed\n');
+ git('add','.');git('commit','-qm','planning audit change');
+ const out=path.join(dir,'github-output');
+ const env={...process.env,RUNNER_TEMP:dir,GITHUB_OUTPUT:out,EVENT_NAME:'pull_request',REF_TYPE:'branch',FULL_REFACTOR:'false',FOCUSED_MF:'false',BASE_SHA:auditBase,HEAD_SHA:git('rev-parse','HEAD')};
+ fs.writeFileSync(out,'');
+ cp.execFileSync('bash',['-c',bash],{cwd:dir,env,encoding:'utf8'});
+ assert.deepEqual(fs.readFileSync(path.join(dir,'fast-suites.txt'),'utf8').trim().split('\n').sort(),['tests/match-flow.test.cjs','tests/planning-career-instrumentation.test.cjs']);
+ assert.match(fs.readFileSync(out,'utf8'),/mode=targeted/);
+ for(const event of ['schedule','workflow_dispatch']){
+  fs.writeFileSync(out,'');
+  cp.execFileSync('bash',['-c',bash],{cwd:dir,env:{...env,EVENT_NAME:event},encoding:'utf8'});
+  assert.match(fs.readFileSync(out,'utf8'),/mode=full/);
+ }
+ assert.match(workflow,/planning-career-audit:\s*\n\s*name: Full planning career audit/);
+ assert.match(workflow,/run: node tests\/planning-career-audit\.test\.cjs/);
+ console.log('PASS CI routing: portrait, promo, finance and focused planning audit; full audit retained separately');
 }finally{fs.rmSync(dir,{recursive:true,force:true});}

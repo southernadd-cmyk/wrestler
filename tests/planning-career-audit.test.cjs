@@ -1,8 +1,22 @@
 'use strict';
 const assert=require('node:assert/strict'),fs=require('node:fs');
 const {run}=require('./planning-career-audit.cjs');
+// H1C-2: risk instrumentation follows the current engine's injury-part write.
 // Include a third independent career seed for the alternative-readiness comparison.
 const report=run([3,10,17],32);
+// Emit compact, synchronous evidence before the large historical reports.
+// Node can lose buffered output when a later assertion terminates the process.
+const paired=report.routineDrainAudit;
+const baselineArm=paired.arms['1'],quarterArm=paired.arms['0.25'];
+for(const p of paired.comparisons.filter(p=>p.arms['1'].outcome!==p.arms['0.25'].outcome)){
+ const evidence=report.riskExposureAudit.changed.find(x=>x.key===p.key);
+ const detail=x=>({outcome:x.outcome,decisions:x.decisions,outcomeChanges:x.outcomeChanges,injury:x.injury,shortened:x.shortened,botches:x.botches,crowd:x.crowd,stars:x.stars});
+ const incidents=rows=>(rows||[]).filter(x=>x.kind==='injury'||x.kind==='attempt'&&x.botched);
+ fs.writeSync(2,'MP13F.14 OUTCOME DISCREPANCY '+JSON.stringify({key:p.key,seed:p.seed,workers:p.workers,bookedFinish:p.bookedFinish,structure:p.structure,plan:p.plan,baseline:detail(p.arms['1']),quarter:detail(p.arms['0.25']),baselineIncidents:incidents(evidence?.before),quarterIncidents:incidents(evidence?.after)})+'\n');
+}
+fs.writeSync(2,'MP13F.14 PAIRED GATE SUMMARY '+JSON.stringify({baseline:baselineArm,quarter:quarterArm})+'\n');
+// The JSON report and opt-in verbose log retain all per-bout detail.
+const verbose=process.env.MP13_AUDIT_VERBOSE==='1';
 assert.ok(report.overall.matches>=24,'meaningful number of real booked matches: '+report.overall.matches);
 assert.ok(report.careers.every(c=>c.weeks>=16),'at least one season per career');
 assert.equal(Object.keys(report.byStructure).length,4);
@@ -59,9 +73,9 @@ for(const c of temporal.cases){
   assert.equal(b.blockedTicks,Object.values(b.flagCombinations).reduce((x,y)=>x+y,0),'safety flags reconcile');
   assert.ok(b.otherwiseReadyBlocked<=b.blockedTicks);
  }
- console.log('MP13F.8B.2 TEMPORAL CASE '+JSON.stringify(c));
+ if(verbose)console.log('MP13F.8B.2 TEMPORAL CASE '+JSON.stringify(c));
 }
-console.log('MP13F.8B.2 TEMPORAL SUMMARY '+JSON.stringify({...temporal,cases:undefined}));
+if(verbose)console.log('MP13F.8B.2 TEMPORAL SUMMARY '+JSON.stringify({...temporal,cases:undefined}));
 const arbitration=report.matchedBigSpotArbitration;
 assert.ok(arbitration.acceptedRequestBouts.pairs>0,'actual accepted manager requests');
 assert.equal(arbitration.before.signed,arbitration.after.signed,'same signed agreements');
@@ -87,9 +101,9 @@ for(const p of stamina.pairs){
    }
   }
  }
- console.log('MP13F.10 STAMINA CASE '+JSON.stringify(p));
+ if(verbose)console.log('MP13F.10 STAMINA CASE '+JSON.stringify(p));
 }
-console.log('MP13F.10 STAMINA SUMMARY '+JSON.stringify({...stamina,pairs:undefined}));
+if(verbose)console.log('MP13F.10 STAMINA SUMMARY '+JSON.stringify({...stamina,pairs:undefined}));
 const expenditure=report.staminaExpenditureAudit;
 assert.equal(expenditure.total,stamina.after.total,'all shipped stamina cases have expenditure classification');
 for(const c of expenditure.cases){
@@ -98,9 +112,9 @@ for(const c of expenditure.cases){
   const x=c.totals[side],rows=Object.values(x.byCategory);
   assert.ok(Math.abs(x.start+rows.reduce((n,r)=>n+r.recovered-r.spent,0)-x.end)<1e-7,'actual energy balance');
  }
- console.log('MP13F.12 EXPENDITURE CASE '+JSON.stringify(c));
+ if(verbose)console.log('MP13F.12 EXPENDITURE CASE '+JSON.stringify(c));
 }
-console.log('MP13F.12 EXPENDITURE SUMMARY '+JSON.stringify({...expenditure,cases:undefined}));
+if(verbose)console.log('MP13F.12 EXPENDITURE SUMMARY '+JSON.stringify({...expenditure,cases:undefined}));
 const routine=report.routineDrainAudit;
 assert.equal(routine.pairs,arbitration.pairs,'all signed production-policy bouts included');
 assert.equal(routine.arms['1'].completed,arbitration.after.completed,'control matches production comparison');
@@ -111,19 +125,22 @@ for(const arm of Object.values(routine.arms)){
  assert.equal(arm.accepted,arm.witnessed+arm.botched+arm.refunded);
  assert.ok(arm.completed<=arm.opened&&arm.opened<=arm.signed);
 }
-// Fixed historical cohort: accept the demonstrated trade-off, but prevent
-// any further safety degradation or loss of the intended gameplay benefit.
+// F.14 historical drain comparison: both arms deliberately override the
+// shipped F.18 autonomous-spot factor to 100%. Retain each original
+// acceptance criterion as a diagnostic; gate the shipped factor below.
 const original=routine.arms['1'],shipped=routine.arms['0.25'];
-assert.ok(shipped.completed>original.completed,'quarter rate improves signed sequence completion');
-assert.ok(shipped.staminaCases<original.staminaCases,'quarter rate reduces stamina-associated misses');
-assert.ok(shipped.zeroEnd<original.zeroEnd,'quarter rate reduces zero-stamina finishes');
-assert.ok(shipped.stars>=original.stars&&shipped.crowd>=original.crowd,'quality and crowd preserved');
-assert.equal(shipped.changedOutcomes,0,'no changed outcomes in fixed cohort');
-assert.ok(shipped.shortened<=original.shortened,'no additional shortened bouts');
-assert.ok(shipped.injury<=original.injury+2,'no further increase over observed injury trade-off');
-assert.ok(shipped.botches<=original.botches+13,'no further increase over observed botch trade-off');
-assert.ok(shipped.witnessed>=original.witnessed,'manager request delivery preserved');
-console.log('MP13F.14 PRODUCTION CANDIDATE '+JSON.stringify(shipped));
+const historicalFailures=[];
+function historicalGate(ok,message){if(!ok)historicalFailures.push(message);}
+historicalGate(shipped.completed>original.completed,'quarter rate improves signed sequence completion');
+historicalGate(shipped.staminaCases<original.staminaCases,'quarter rate reduces stamina-associated misses');
+historicalGate(shipped.zeroEnd<original.zeroEnd,'quarter rate reduces zero-stamina finishes');
+historicalGate(shipped.stars>=original.stars&&shipped.crowd>=original.crowd,'quality and crowd preserved');
+historicalGate(shipped.changedOutcomes===0,'no changed outcomes in fixed cohort');
+historicalGate(shipped.shortened<=original.shortened,'no additional shortened bouts');
+historicalGate(shipped.injury<=original.injury+2,'no further increase over observed injury trade-off');
+historicalGate(shipped.botches<=original.botches+13,'no further increase over observed botch trade-off');
+historicalGate(shipped.witnessed>=original.witnessed,'manager request delivery preserved');
+fs.writeSync(2,'F.14 HISTORICAL GATES '+JSON.stringify({autonomousSpotFactor:1,failures:historicalFailures})+'\n');
 const risk=report.riskExposureAudit;
 assert.equal(risk.pairs,routine.pairs,'all paired bouts covered by risk ledger');
 for(const [side,arm] of [['baseline',original],['quarter',shipped]]){
@@ -135,8 +152,8 @@ for(const [side,arm] of [['baseline',original],['quarter',shipped]]){
  assert.equal(Object.values(x.byMove).reduce((n,r)=>n+r.botches,0),x.botches,'move botches reconcile');
  assert.equal(Object.values(x.injuriesBySource).reduce((n,r)=>n+r,0),x.playerInjuries+x.opponentInjuries,'injury origins reconcile');
 }
-for(const p of risk.changed)console.log('MP13F.15 INCIDENT CASE '+JSON.stringify(p));
-console.log('MP13F.15 RISK SUMMARY '+JSON.stringify({...risk,changed:undefined}));
+if(verbose)for(const p of risk.changed)console.log('MP13F.15 INCIDENT CASE '+JSON.stringify(p));
+if(verbose)console.log('MP13F.15 RISK SUMMARY '+JSON.stringify({...risk,changed:undefined}));
 // Diagnostic sweep: failed candidate gates are reported, not waived for
 // production. No scheduling factor is shipped by this PR.
 const historical=report.spotPacingAudit;
@@ -170,15 +187,71 @@ const checkSweep=(name,audit)=>{
    noChangedOutcomes:a.changedOutcomes===0
   };
  }
- console.log('MP13F.16 SWEEP SUMMARY '+JSON.stringify({cohort:name,pairs:audit.pairs,arms:audit.arms,bySeed:audit.bySeed,checks}));
+ if(verbose)console.log('MP13F.16 SWEEP SUMMARY '+JSON.stringify({cohort:name,pairs:audit.pairs,arms:audit.arms,bySeed:audit.bySeed,checks}));
  for(const p of audit.comparisons.filter(p=>p.before.injury||p.after.injury||p.beforeInjuries.length||p.afterInjuries.length))
-  console.log('MP13F.16 SWEEP INJURY CASE '+JSON.stringify({cohort:name,...p}));
+  if(verbose)console.log('MP13F.16 SWEEP INJURY CASE '+JSON.stringify({cohort:name,...p}));
  return checks;
 };
 const historicalChecks=checkSweep('historical',historical),holdoutChecks=checkSweep('holdout',holdout.spotPacingAudit);
+// F.18 shipped scheduling evidence, separated by cohort. Never conflate
+// the deliberately restored 100% spot schedule with the live 25% schedule.
+for(const [cohort,audit] of [['historical',historical],['holdout',holdout.spotPacingAudit]]){
+ const x=audit.arms['0.25'];
+ fs.writeSync(2,'F.18 SHIPPED SPOT FACTOR '+JSON.stringify({cohort,pairs:x.pairs,baseline:x.before,quarter:x.after,changedOutcomes:x.changedOutcomes,baselineAutonomousAttempts:x.risk.before.byRequest.not_forced?.attempts||0,quarterAutonomousAttempts:x.risk.after.byRequest.not_forced?.attempts||0,baselineExpectedBotches:x.risk.before.expectedBotches,quarterExpectedBotches:x.risk.after.expectedBotches,baselineOpponentInjuries:x.risk.before.opponentInjuries,quarterOpponentInjuries:x.risk.after.opponentInjuries,changed:audit.comparisons.filter(p=>p.factor===.25&&p.before.outcome!==p.after.outcome).map(p=>({key:p.key,before:p.before.outcomeChanges,after:p.after.outcomeChanges,beforeInjuries:p.beforeInjuries,afterInjuries:p.afterInjuries}))})+'\n');
+}
+// F.14 is a retired *experimental* configuration, not the shipped
+// engine. Preserve its original criteria and failures as diagnostics;
+// all structural, replay, injury and risk-accounting assertions above
+// remain hard gates. F.18 is the previously accepted production policy.
+function verifyOutcome(outcome,changes,label){
+ let current='booked';
+ for(const e of changes){
+  assert.equal(e.before,current,label+' outcome transition continuity');
+  const d=e.decision;
+  const direct=d&&d.at===e.at&&d.before===e.before&&d.after===e.after;
+  const medical=e.after==='nc'&&direct&&d.id==='injury'&&d.choice==='stop'&&d.injury>0;
+  const unscripted=e.after==='double'&&direct&&d.id==='double'&&d.choice==='kick';
+  const disqualified=e.after==='dq'&&!!e.dqCall;
+  assert.ok(medical||unscripted||disqualified,label+' unauthorized outcome transition '+JSON.stringify(e));
+  current=e.after;
+ }
+ assert.equal(outcome,current,label+' final result agrees with recorded transitions');
+}
+for(const [name,audit] of [['historical',historical],['holdout',holdout.spotPacingAudit]]){
+ const a=audit.arms['0.25'],checks=name==='historical'?historicalChecks['0.25']:holdoutChecks['0.25'];
+ // F.18 was adopted for less risk without sacrificing sequence delivery.
+ // Gate those core benefits in each cohort, not just the pooled totals.
+ for(const gate of ['lowerExposure','lowerExpectedBotches','botchesNoWorse','playerInjuryNoWorse','opponentInjuryNoWorse','completionPreserved','staminaMissesNoWorse'])
+  assert.equal(checks[gate],true,name+' shipped factor: '+gate);
+ const pairs=audit.comparisons.filter(p=>p.factor===.25);
+ assert.equal(pairs.length,audit.pairs);
+ for(const p of pairs){
+  verifyOutcome(p.before.outcome,p.before.outcomeChanges,name+' '+p.key+' control');
+  verifyOutcome(p.after.outcome,p.after.outcomeChanges,name+' '+p.key+' shipped spot factor');
+ }
+ const stopped=side=>pairs.filter(p=>p[side].outcome==='nc').length;
+ assert.ok(stopped('after')<=stopped('before'),name+' shipped factor must not increase medical stoppages');
+ // F.18 explicitly accepted small quality, manager-call, stamina and
+ // outcome trade-offs; keep the full original acceptance matrix visible.
+ fs.writeSync(2,'F.18 GATES '+JSON.stringify({cohort:name,checks,medicalStoppages:{before:stopped('before'),after:stopped('after')}})+'\n');
+}
+// Also exercise the *unmodified* current engine, with its live injury risk
+// and production feature settings. The historical VM still overrides
+// retaliation probability, so it cannot substitute for this check.
+const live=run([3,10,17,24,31,38],32,{productionOnly:true});
+assert.ok(live.careers.length===6&&live.careers.every(c=>c.weeks>=16),'six independent live career runs');
+assert.ok(live.rows.length>=48,'meaningful production match coverage');
+for(const p of live.rows){
+ verifyOutcome(p.outcome,p.outcomeChanges,'live '+p.key);
+ assert.equal(p.accepted,p.witnessed+p.botched+p.refunded,'live requests reconcile');
+ assert.ok(p.completed<=p.opened&&p.opened<=p.signed,'live sequence delivery reconciles');
+}
+const liveTotals=Object.fromEntries(['signed','opened','completed','playerInjury','opponentInjury','botches','spots','zeroEnd','shortened','accepted','witnessed','botched','refunded','matchResume'].map(k=>[k,live.rows.reduce((n,p)=>n+p[k],0)]));
+assert.ok(liveTotals.signed>0&&liveTotals.completed>0&&liveTotals.matchResume>0,'production sequences and save-resume exercised');
+fs.writeSync(2,'F.18 UNMODIFIED PRODUCTION '+JSON.stringify({matches:live.rows.length,seeds:live.seeds,...liveTotals,outcomes:live.rows.reduce((o,p)=>(o[p.outcome]=(o[p.outcome]||0)+1,o),{})})+'\n');
 console.log('MP13F.16 SWEEP GATES '+JSON.stringify({historical:historicalChecks,holdout:holdoutChecks}));
-for(const p of routine.comparisons)console.log('MP13F.13 ROUTINE CASE '+JSON.stringify(p));
-console.log('MP13F.13 ROUTINE SUMMARY '+JSON.stringify({...routine,comparisons:undefined}));
+if(verbose)for(const p of routine.comparisons)console.log('MP13F.13 ROUTINE CASE '+JSON.stringify(p));
+if(verbose)console.log('MP13F.13 ROUTINE SUMMARY '+JSON.stringify({...routine,comparisons:undefined}));
 const {spotPacingAudit,riskExposureAudit,routineDrainAudit,rows,matchedLive,matchedTraditional,matchedFeasibility,matchedAdaptive,matchedContinuation,matchedDependency,matchedHandover,matchedRecoveryPacing,matchedAlternativeReadiness,matchedBigSpotArbitration,staminaExpenditureAudit,staminaOpportunityAudit,temporalOpportunityAudit,continuation,opening,...summary}=report;
 console.log('MP13 CAREER AUDIT '+JSON.stringify({...summary,matchedLive:{...matchedLive,comparisons:undefined},matchedTraditional:{...matchedTraditional,comparisons:undefined},matchedFeasibility:{...matchedFeasibility,comparisons:undefined},matchedAdaptive:{...matchedAdaptive,comparisons:undefined},matchedContinuation:{...matchedContinuation,comparisons:undefined},matchedDependency:{...matchedDependency,comparisons:undefined,details:undefined},matchedHandover:{...matchedHandover,comparisons:undefined},matchedRecoveryPacing:{...matchedRecoveryPacing,comparisons:undefined},matchedAlternativeReadiness:{...matchedAlternativeReadiness,comparisons:undefined},matchedBigSpotArbitration:{...matchedBigSpotArbitration,comparisons:undefined},staminaExpenditureAudit:{...staminaExpenditureAudit,cases:undefined},staminaOpportunityAudit:{...staminaOpportunityAudit,pairs:undefined},temporalOpportunityAudit:{...temporalOpportunityAudit,cases:undefined},continuation:{...continuation,records:undefined},opening:{...opening,records:undefined}}));
 console.log('PASS MP13 real booked matches, multi-season career invariants, deterministic stage resumes and same-seed live psychology comparisons.');

@@ -50,8 +50,8 @@ function riskSource(source){
   "M.injury=2+(M.r()<.4?1:0);M.injuryPart=rnd(M,PARTS);"+event("{kind:'injury',source:'balcony_dive',id:'balcony_dive',side:'w',at:M.t,severity:M.injury,stamina:riskStaminaBefore}")+"decide(M,'injury');");
  replace("M.injury=1;M.injuryPart='jaw';",
   "M.injury=1;M.injuryPart='jaw';"+event("{kind:'injury',source:'stiff_fire',side:'w',at:M.t,severity:M.injury,stamina:M.wSt}"));
- replace("else{M.foeHurt=true;say(M,`${f.short} is bleeding from the nose.",
-  "else{if(!M.foeHurt){"+event("{kind:'injury',source:'stiff_fire',side:'f',at:M.t,severity:null,stamina:M.fSt}")+"}M.foeHurt=true;say(M,`${f.short} is bleeding from the nose.");
+ replace("else{M.foeHurt=true;M.foeInjuryPart??='nose';say(M,`${f.short} is bleeding from the nose.",
+  "else{if(!M.foeHurt){"+event("{kind:'injury',source:'stiff_fire',side:'f',at:M.t,severity:null,stamina:M.fSt}")+"}M.foeHurt=true;M.foeInjuryPart??='nose';say(M,`${f.short} is bleeding from the nose.");
  replace("M.injury++;say(M,","M.injury++;"+event("{kind:'worsening',source:'working_hurt',side:'w',at:M.t,severity:M.injury,stamina:M.wSt}")+"say(M,");
  // The generic graph spot counter is not a botch-risk roll. Keep its
  // increments as separate evidence so the entire counter still reconciles.
@@ -110,7 +110,7 @@ function routineMetrics(x,E,measure,restCount){
   stamina25:meanStamina(.25),stamina50:meanStamina(.5),stamina75:meanStamina(.75),endW:M.wSt,endF:M.fSt,
   lateOffence:late.length,lateHighCost:late.filter(e=>E.GRAPH.costOf(e.id)>=2.2).length,
   routineSpent:budget.writes.filter(w=>w.category==='routine'||w.category==='slow_tick').reduce((n,w)=>n+Math.max(0,-w.delta),0),
-  zeroEnd:Number(M.wSt<=1e-7)+Number(M.fSt<=1e-7),shortened:Number(!!fin.shortened),botches:fin.botches||0,spots:M.spots};
+  zeroEnd:Number(M.wSt<=1e-7)+Number(M.fSt<=1e-7),shortened:Number(!!fin.shortened),botches:fin.botches||0,spots:M.spots,decisions:x.decisions,outcomeChanges:x.outcomeChanges};
 }
 function summarizeRisk(pairs){
  const summarize=rows=>{
@@ -290,11 +290,17 @@ function run(seeds=[3,10],weeks=32,{spotOnly=false,productionOnly=false}={}){
    function drive(active,resume,settings=options,expectedPlan=immutable,traceActual=false){
     let M=E.create({...copy(settings),livePsychologyVersion:active?1:undefined}),matchResume=0,liveScores=[],calls=0;
     const trace=traceActual?continuation.trace(root,key,true):null;trace?.track(M);
-    const risk=[],priorRisk=root.__mp13Risk;
+    const risk=[],decisions=[],outcomeChanges=[],priorRisk=root.__mp13Risk;
     if(traceActual)root.__mp13Risk=(m,e)=>{if(m===M)risk.push(copy(e));};
     try{
     for(let n=0;n<10000&&!M.done;n++){
-     if(M.decision&&!M.queue.length){const opts=M.decision.options;E.resolve(M,pick(opts,i+seed+calls).id);}
+     const beforeOutcome=M.outcome;
+     if(M.decision&&!M.queue.length){
+      const opts=M.decision.options,chosen=pick(opts,i+seed+calls).id;
+      const entry=(traceActual||productionOnly)?{at:M.t,id:M.decision.id,choice:chosen,available:opts.map(o=>o.id),crowd:M.crowd,injury:M.injury,before:M.outcome}:null;
+      E.resolve(M,chosen);
+      if(entry)decisions.push({...entry,after:M.outcome});
+     }
      if(M.stage==='live'&&!M.decision&&calls<2&&M.t>=M.len*(calls?.65:.3)){
       const id=pick(callIds,i+calls);
       if(E.canCall(M,id)){E.call(M,id);calls++;}
@@ -308,6 +314,7 @@ function run(seeds=[3,10],weeks=32,{spotOnly=false,productionOnly=false}={}){
       // Mulberry state is a 32-bit bit pattern; restored seeds can be unsigned.
       assert.equal(M.r.getState()>>>0,restored.r.getState()>>>0,key+' resumed RNG bit pattern');assert.equal(M.wSt,restored.wSt,key+' resumed worker stamina');assert.equal(M.fSt,restored.fSt,key+' resumed opponent stamina');M=restored;trace?.track(M);matchResume=1;
      }else E.next(M);
+     if((traceActual||productionOnly)&&beforeOutcome!==M.outcome)outcomeChanges.push({at:M.t,before:beforeOutcome,after:M.outcome,decision:decisions.at(-1)||null,dqCall:M.dqCall??null,injury:M.injury,crowd:M.crowd});
     }
     assert.ok(M.done&&M.final,key+' completed real bout');
     if(settings.structureExecution)eq(M.o.sheet.structurePlan,expectedPlan,key+' original agreement unchanged');
@@ -321,7 +328,7 @@ function run(seeds=[3,10],weeks=32,{spotOnly=false,productionOnly=false}={}){
      assert.equal(risk.filter(e=>e.kind==='attempt'&&e.botched).length,M.botches,key+' risk botches reconcile');
      for(const side of ['w','f'])assert.equal(risk.filter(e=>e.kind==='injury'&&e.side===side).length,Number(side==='w'?!!M.injury:!!M.foeHurt),key+' actual injury onset reconciles '+side);
     }
-    return {M,fin:M.final,matchResume,liveScores,traceReport,risk};
+    return {M,fin:M.final,matchResume,liveScores,traceReport,risk,decisions,outcomeChanges};
     }finally{trace?.restore();if(traceActual){if(priorRisk===undefined)delete root.__mp13Risk;else root.__mp13Risk=priorRisk;}}
    }
    // Holdout careers settle the current quarter-drain policy, not the
@@ -344,7 +351,7 @@ function run(seeds=[3,10],weeks=32,{spotOnly=false,productionOnly=false}={}){
      // No source transforms, historical multipliers, risk instrumentation,
      // or counterfactuals. Set the same match feature versions as the UI.
      const settings={...options,sequenceRecoveryPacingVersion:1,sequenceAlternativeReadinessVersion:1,bigSpotArbitrationVersion:3};
-     const {M,fin,matchResume}=drive(true,i%5===0,settings,immutable);
+     const {M,fin,matchResume,outcomeChanges}=drive(true,i%5===0,settings,immutable);
      const seq=fin.structure.sequences||[],receipts=seq.map(s=>s.receipt).filter(Boolean);
      const calls=(fin.ringsideEvidence||[]).filter(e=>e.id==='big');
      assert.ok(range(M.wSt)&&range(M.fSt),key+' final stamina bounded');
@@ -355,7 +362,7 @@ function run(seeds=[3,10],weeks=32,{spotOnly=false,productionOnly=false}={}){
      assert.ok(completed<=opened&&opened<=seq.length,key+' sequence delivery reconciles');
      productionRows.push({seed,key,structure:choice.id,plan:approach,stars:fin.stars,crowd:fin.crowd,outcome:fin.outcome,
       signed:seq.length,opened,completed,playerInjury:Number(!!fin.injury),opponentInjury:Number(!!fin.foeHurt),
-      botches:fin.botches,spots:fin.spots,zeroEnd:Number(M.wSt===0||M.fSt===0),shortened:Number(!!fin.shortened),
+      botches:fin.botches,spots:fin.spots,zeroEnd:Number(M.wSt===0||M.fSt===0),shortened:Number(!!fin.shortened),outcomeChanges,
       accepted:calls.length,witnessed:calls.filter(e=>e.status==='witnessed').length,
       botched:calls.filter(e=>e.status==='botched').length,refunded:calls.filter(e=>e.status==='unavailable').length,
       stiff:fin.stiff||'none',roomResume,promoResume,matchResume});
@@ -548,7 +555,7 @@ function run(seeds=[3,10],weeks=32,{spotOnly=false,productionOnly=false}={}){
     sweepSpots(arms['0.25'],quarterRisk,routineOptions,x=>routineMetrics(x,E,measureArbitration,restCount));
     riskPairs.push({key,structure:choice.id,plan:approach,before:arbitrated.risk,after:quarterRisk});
     const fatigue=arms['1'].fatigueW;
-    routinePairs.push({key,structure:choice.id,plan:approach,fatigueBand:fatigue>=75?'high':fatigue>=25?'moderate':'low',arms});
+    routinePairs.push({key,seed:options.seed,bookedFinish:options.finish,workers:{w:w.id,f:f.id},structure:choice.id,plan:approach,fatigueBand:fatigue>=75?'high':fatigue>=25?'moderate':'low',arms});
    }
    for(const r of receipts){
     assert.equal(r.v,1);assert.ok(r.witnessed.length<=r.planned.length);
@@ -697,5 +704,5 @@ function run(seeds=[3,10],weeks=32,{spotOnly=false,productionOnly=false}={}){
     anyReady:temporalCases.filter(c=>c.anyReady).length,earlyVariantStages:stages,safetyCases,soleSafetyCases,cases:temporalCases};
   })(),continuation:{...continuation.summarise(continuationRecords),traceVerified:[...traceVerified]},opening:continuation.summariseOpenings(openingRecords),rows};
 }
-module.exports={run};
+module.exports={run,routineSource};
 if(require.main===module){const seeds=(process.argv[2]||'3,10,24,41').split(',').map(Number),weeks=Number(process.argv[3]||48);console.log(JSON.stringify(run(seeds,weeks),null,2));}
