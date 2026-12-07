@@ -779,6 +779,9 @@ function inCamp(w,when=abs()){return !!(w?.program?.type==='camp' && when>=abs()
 function availableAt(w,when=abs()){return !!(w && when>=abs() && (!w.injury||w.injury<=(when-abs())) && w.restWeek!==when && !bookedAt(w.id,when) && !inCamp(w,when))}
 // One opponent cannot be contracted twice on the same night, including as another player's opponent.
 function bookingConflict(wid,rid,when){
+ const circuit=root.OfficeTerritory?.circuitBusy(S,when);
+ const occupied=[wid,rid].find(id=>circuit?.has(id));
+ if(occupied)return (W(occupied)?.name||F(occupied)?.name||occupied)+' has already wrestled on the AI circuit this week.';
  const tag=(root.OfficeTagBookings?.reserved(S,when)||[]).find(id=>id===wid||id===rid);
  if(tag)return (W(tag)?.short||F(tag)?.short||tag)+' is committed to a tag match on this date.';
  const clash=[...S.card,...S.futureBookings].find(c=>c.eventAbs===when&&[wid,rid].some(id=>id===c.wid||id===c.rid));
@@ -1170,9 +1173,43 @@ function makeOffers(){
  const tagOffers=S.offers.filter(isTagOffer);
  S.offers=S.offers.filter(o=>!isTagOffer(o)&&o.rid&&opponentReady(S,o.rid,o.eventAbs)).sort((a,b)=>a.expiresAbs-b.expiresAbs||a.eventAbs-b.eventAbs).slice(0,11);
  S.offers.push(...tagOffers);
+ reconcileCircuitOffers();
  root.OfficeTagBookings?.makeOffers(S,rand);
 }
 
+// The circuit settles after the ordinary offer round. Keep signed matches
+// intact; retire only unsigned invitations that can no longer be fulfilled.
+// Replace routine offers without another RNG draw or changing negotiated terms.
+function reconcileCircuitOffers(){
+ const T=root.OfficeTerritory,now=abs(),busy=T?.circuitBusy(S,now);
+ if(!busy?.size)return 0;
+ const conflicted=o=>!isTagOffer(o)&&(o.programme?.beats?.length?o.programme.beats.some(b=>b.at===now&&(busy.has(b.rid)||busy.has(o.programme.wid))):o.eventAbs===now&&(busy.has(o.rid)||busy.has(o.wid)));
+ const kept=S.offers.filter(o=>!conflicted(o)),removed=S.offers.filter(conflicted);
+ if(!removed.length)return 0;
+ const used=new Set(kept.filter(o=>!isTagOffer(o)&&o.eventAbs===now).map(o=>o.rid));
+ for(const o of removed){
+  // A named, negotiated, championship or programme invitation is not
+  // interchangeable. Withdraw it rather than silently rewriting a promise.
+  if(o.talk||o.wid||o.title||o.programme||o.tag||o.stip||o.haggled){
+   if(o.programme&&S.territory?.programmes?.offered)S.territory.programmes.offered=S.territory.programmes.offered.filter(p=>p.id!==o.programme.id);
+   msg({from:'Your road agent',subject:'Booking invitation withdrawn',kind:'info',body:[(F(o.rid)?.name||'The opponent')+' has already worked this week. The unsigned '+(o.tag||'booking')+' is no longer available. No promoter trust penalty applies.']});
+   continue;
+  }
+  const p=P(o.pid);if(!p||!eligible(p)||o.expiresAbs<now)continue;
+  const div=D.divisionOf(o.rid);
+  const free=w=>w&&D.divisionOf(w)===div&&!W(w.id)&&T.contracted(S,w.id)&&opponentReady(S,w.id,now)&&!bookingConflict(null,w.id,now);
+  const ranked=T.promotionRank(o.pid,div).filter(free);
+  const spare=(D.ALL||D.FOES).filter(free);
+  const choices=[...ranked.filter(w=>w.slot===o.slot),...ranked,...spare];
+  const replacement=choices.find(w=>!used.has(w.id))||choices[0];
+  if(!replacement)continue;
+  used.add(replacement.id);
+  kept.push({...o,id:o.id+'-replacement',rid:replacement.id});
+ }
+ S.offers=kept.sort((a,b)=>a.expiresAbs-b.expiresAbs||a.eventAbs-b.eventAbs);
+ save();
+ return removed.length;
+}
 function genOffer(p,delay=0,requestedSlot){
  const ranks=S.rep<30?['opener','opener','mid','mid','feature']:S.rep<50?['opener','mid','mid','feature','feature','main']:['mid','feature','feature','main','main'];
  const established=root.OfficeTerritory?.promotionRank(p.id).find(w=>w.owned&&w.matches>0&&D.SLOTS[w.slot].rank>=2);
@@ -1206,6 +1243,7 @@ function meeting(oid,wid){
  // A tag offer is negotiated by the team it was made for, while both partners can work the date.
  if(tag&&(!w||w.id!==o.a||!offerCandidates(o).length))return {error:'Both partners must be free on the event date.'};
  if(!tag&&(!o||!w||!availableAt(w,o.eventAbs)))return {error:'Choose a wrestler available on the event date.'};
+ if(!tag){const busy=root.OfficeTerritory?.circuitBusy(S,o.eventAbs);if(busy?.has(o.rid)||busy?.has(wid))return {error:'The wrestler has already worked on the AI circuit this week.'};}
  if(o.wid&&o.wid!==wid)return {error:'This offer is reserved for another wrestler.'};
  if(!tag&&D.divisionOf(w)!==D.divisionOf(o.rid))return {error:`This is a ${D.DIVISIONS[D.divisionOf(o.rid)].name.toLowerCase()} match.`};
  if(o.talk&&o.talk.wid!==wid)return {error:`These negotiated terms belong to ${negotiatingParty(o.talk.wid)?.name||'another wrestler'}.`};
@@ -2051,5 +2089,5 @@ function applyRegisteredResult(c,fin){
  if(missing.length)throw new Error('Incomplete match settlement pipeline: '+missing.join(', '));
  return resultPipeline.apply(this,arguments);
 }
-root.OfficeGame={get S(){return S},set S(x){S=hydrate(x)},prepareCareerStatuses,reviewCareerStatuses,statusLabel,prepareCareerLedger,careerRecord,recordCareerBout,prepareTitleHistory,recordTitleHistory,titleLineage,wrestlerReigns,prepareCareerMilestones,addCareerMilestone,careerMilestones,prepareCareerTimeline,recordOwnershipSpell,wrestlerTimeline,prepareAnnualAwards,settleAnnualAwards,annualAwards,AWARD_NAMES,prepareHallOfFame,reviewHallOfFame,hallOfFame,HALL_CRITERIA,allTimeRecords,careerCommentary,rand,matchPreparation,defaultPlan,isTag,isTagOffer,participantsOf,sideMembers,historyOwnMember,ownMatchHistory,msg,msgFor,fresh,normaliseIdentity,suggestIdentity,IDENTITY_ARCHIVE,setIdentity,load,save,saveStatus,atomicSettlement,reportError,systemErrors,resultRecorded,importCareer,recoverNight,hasSave,wipe,sign,signingForecast,release,setTraining,setIntensity,setSession,sessionOptions,sessionTip,trainingForecast,trainingAdvice,trainingReview,rehearsed,micLevel,MIC_STYLES,SESSION_CAP,startProgram,cancelProgram,COACHES,hireCoach,fireCoach,coachWage,checkIn,INTENSITY,trainingCost,trainingBill,monthStatus,circuitStatus,CIRCUIT_TARGETS,meeting,talkMove,makeOffers,purse,book,unbook,applyResult:applyRegisteredResult,registerResultStage,resultStageOrder,answer,pending,endWeek,goalList,W,F,P,negotiatingParty,feud,leave,available,availableAt,bookingConflict,reconcileOwnership,inCamp,booked,bookedAt,wages,OVERHEAD,money,projected,overhead,abs,eligible,clamp,ageRoster,retireChance,scoutBand,scoutingDesk,assignScout,personalRecord,personnel,updatePersonnel,tagWorkloadMinutes,matchFatigue,trainingWeekPlan,ageWorker,opponentReady,offerCandidates,officeBrief};
+root.OfficeGame={get S(){return S},set S(x){S=hydrate(x)},prepareCareerStatuses,reviewCareerStatuses,statusLabel,prepareCareerLedger,careerRecord,recordCareerBout,prepareTitleHistory,recordTitleHistory,titleLineage,wrestlerReigns,prepareCareerMilestones,addCareerMilestone,careerMilestones,prepareCareerTimeline,recordOwnershipSpell,wrestlerTimeline,prepareAnnualAwards,settleAnnualAwards,annualAwards,AWARD_NAMES,prepareHallOfFame,reviewHallOfFame,hallOfFame,HALL_CRITERIA,allTimeRecords,careerCommentary,rand,matchPreparation,defaultPlan,isTag,isTagOffer,participantsOf,sideMembers,historyOwnMember,ownMatchHistory,msg,msgFor,fresh,normaliseIdentity,suggestIdentity,IDENTITY_ARCHIVE,setIdentity,load,save,saveStatus,atomicSettlement,reportError,systemErrors,resultRecorded,importCareer,recoverNight,hasSave,wipe,sign,signingForecast,release,setTraining,setIntensity,setSession,sessionOptions,sessionTip,trainingForecast,trainingAdvice,trainingReview,rehearsed,micLevel,MIC_STYLES,SESSION_CAP,startProgram,cancelProgram,COACHES,hireCoach,fireCoach,coachWage,checkIn,INTENSITY,trainingCost,trainingBill,monthStatus,circuitStatus,CIRCUIT_TARGETS,meeting,talkMove,makeOffers,reconcileCircuitOffers,purse,book,unbook,applyResult:applyRegisteredResult,registerResultStage,resultStageOrder,answer,pending,endWeek,goalList,W,F,P,negotiatingParty,feud,leave,available,availableAt,bookingConflict,reconcileOwnership,inCamp,booked,bookedAt,wages,OVERHEAD,money,projected,overhead,abs,eligible,clamp,ageRoster,retireChance,scoutBand,scoutingDesk,assignScout,personalRecord,personnel,updatePersonnel,tagWorkloadMinutes,matchFatigue,trainingWeekPlan,ageWorker,opponentReady,offerCandidates,officeBrief};
 })(typeof window!=='undefined'?window:globalThis);
