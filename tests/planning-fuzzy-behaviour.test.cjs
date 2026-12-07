@@ -8,7 +8,7 @@ vm.runInContext(fs.readFileSync(path.join(__dirname,'..','assets','js','planning
 const P=root.OfficePlanningFuzzy,M=P.behaviourModel;
 const plain=x=>JSON.parse(JSON.stringify(x)),eq=(a,b)=>assert.deepEqual(plain(a),plain(b));
 eq(M.outputs,['cooperation','assertiveness','caution','ambition','protectiveness','flexibility','mentorship','improvisation']);
-assert.equal(M.rules.length,79);
+assert.equal(M.rules.length,84);
 assert.ok(Object.isFrozen(M.rules)&&M.rules.every(Object.isFrozen));
 eq(M.evaluate({}).scores,{cooperation:null,assertiveness:null,caution:null,ambition:null,protectiveness:null,flexibility:null,mentorship:null,improvisation:null});
 const base={ego:50,professionalism:60,ringPsychology:50,ringAbility:65,consent:60,fatigue:45,safetyAbility:70,morale:55};
