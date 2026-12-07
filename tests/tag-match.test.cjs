@@ -460,3 +460,56 @@ console.log('PASS six full bouts: seeded save/resume, legal action provenance, f
  assert.deepEqual(json(E.coordination(E.restore(json(established)),'w')),json(E.coordination(established,'w')));
  console.log('PASS bounded chemistry and partnership experience, legacy behaviour, deterministic read-only snapshot');
 }
+
+
+// P12C: genuine earned opportunities, both branches of each ringside decision,
+// checkpoint/replay parity and no fabricated saves or automatic-tag override.
+{
+ const r=boot(),E=r.OfficeTagMatch,found=new Set(),kinds={
+  tag_partner_rescue:['tag_trust_kickout','tag_partner_save'],
+  tag_apron_interference:['tag_stay_legal','tag_cheap_shot'],
+  tag_counter_interference:['tag_allow_interference','tag_alert_referee']
+ };
+ for(let seed=1;seed<=80&&found.size<3;seed++){
+  const o=fixture(r,seed);o.minutes=16;o.finish='win_dirty';o.plan={game:'story',leash:'free',talk:'fire'};
+  const T=E.create(o);T.rivalDirty=true;
+  assert.ok(E.setRescueChoice(T,true)&&E.setInterferenceChoice(T,true)&&E.setCounterChoice(T,true));
+  for(let n=0;!T.done&&n<2500;n++){
+   if(!T.M.decision){E.next(T);continue;}
+   const id=T.M.decision.id,opts=kinds[id];
+   if(opts&&!found.has(id)){
+    const saved=json(T),a=E.restore(json(saved)),b=E.restore(json(saved));
+    assert.deepEqual(json(a.M.decision.options.map(x=>x.id)),opts);
+    assert.equal(E.tagControls(a).canSetInterventions,false);
+    assert.throws(()=>E.replay(a,['a',0]),/automatic tag setting/);
+    assert.equal(E.setRescueChoice(a,false),false);
+    assert.equal(E.resolve(a,'not-an-option'),false);
+    const actor=T.intervention.actor,at=T.events.length;
+    assert.ok(E.resolve(a,opts[0]));assert.ok(E.resolve(b,opts[1]));
+    assert.equal(E.resolve(b,opts[1]),false,'cannot resolve twice');
+    const replay=E.restore(json(b));E.next(a);E.next(b);E.replay(replay,['n']);
+    assert.deepEqual(json(replay.events),json(b.events),'accepted branch survives save/reload');
+    assert.deepEqual(json(replay.people),json(b.people));
+    const ae=a.events.slice(at),be=b.events.slice(at);
+    if(id==='tag_partner_rescue'){
+     assert.ok(!ae.some(e=>e.id==='partner_save'&&e.saver===actor));
+     assert.ok(be.some(e=>e.id==='partner_save'&&e.saver===actor));
+     assert.equal(b.people[actor].saves,(a.people[actor].saves||0)+1);
+     assert.equal(b.people[actor].stamina,a.people[actor].stamina-3);
+    }else if(id==='tag_apron_interference'){
+     assert.ok(!ae.some(e=>e.id==='illegal_interference'&&e.by===actor));
+     assert.ok(be.some(e=>e.id==='illegal_interference'&&e.by===actor));
+     assert.equal(b.people[actor].cheapShots,(a.people[actor].cheapShots||0)+1);
+    }else{
+     assert.ok(ae.some(e=>e.id==='illegal_interference'&&e.by===actor));
+     assert.ok(be.some(e=>['illegal_interference','tag_interference_prevented'].includes(e.id)&&e.by===actor));
+    }
+    found.add(id);
+   }
+   assert.ok(E.resolve(T,opts?opts[1]:T.M.decision.options[0].id));
+  }
+  assert.ok(T.done,'real intervention bout completed');
+ }
+ assert.equal(found.size,3,'all three genuine decision types exercised: '+[...found]);
+ console.log('P12C GENUINE INTERVENTIONS '+JSON.stringify([...found]));
+}
