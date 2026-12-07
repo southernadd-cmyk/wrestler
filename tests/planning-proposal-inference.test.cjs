@@ -10,7 +10,7 @@ const profile=(s={},side='w')=>({observation:{cid:'fixture',side,actorId:side===
 const move=(action,changes={})=>({action,legal:true,permitted:true,compatible:true,risk:false,cost:2,crowd:3,supportsFinish:false,familiar:false,...changes});
 const ev=(changes={})=>({v:1,eligible:true,cid:'fixture',objective:'payoff',actorId:'a',partnerId:'b',original:move('one'),proposed:move('two',changes)});
 const assess=(s={},changes={},side='w')=>F.inferProposal(profile(s,side),ev(changes));
-assert.equal(F.behaviourModel.rules.length,79);
+assert.equal(F.behaviourModel.rules.length,84);
 eq(F.proposalModel.outputs,['acceptance','reservations','counterproposal']);
 assert.equal(F.inferProposal(profile(),{v:1,eligible:false}),null);
 assert.equal(F.inferProposal({...profile(),observation:{...profile().observation,cid:'stale'}},ev()),null);
