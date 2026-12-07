@@ -158,7 +158,17 @@ function run(r,T){let n=0;while(!T.done&&n++<2500){r.OfficeTagMatch.next(T);if(T
   const rival=s.tagTeams.teams.find(x=>x.owner!=='player');
   s.feuds[t.id+':'+rival.id]={wid:t.id,rid:rival.id,format:'tag',heat:60,matches:2,closed:false,since:G.abs()};
   assert.equal(G.feud(t.id,rival.id).heat,60,'the team feud is found by the two team ids the negotiation uses');
-  assert.equal(G.W(t.id).name,t.name,'the team resolves to its negotiating profile');
+  assert.equal(G.W(t.id),undefined,'own team is not a wrestler');
+  assert.equal(G.W(rival.id),undefined,'rival team is not an owned wrestler');
+  assert.equal(G.negotiatingParty(t.id).name,t.name,'owned team has a negotiation profile');
+  assert.equal(G.negotiatingParty(rival.id),undefined,'rival cannot negotiate as an owned party');
+  const before=JSON.stringify(s);
+  for(const id of [t.id,rival.id]){
+   assert.ok(G.checkIn(id,'bonus').error,'team cannot receive an individual bonus');
+   assert.ok(G.setTraining(id,'rest'),'team cannot receive individual training');
+   G.release(id);
+  }
+  assert.equal(JSON.stringify(s),before,'invalid team management cannot change cash, focus, roster or market');
   assert.equal(G.F(rival.id).name,rival.name,'the opposing team resolves too');
  }
  console.log('PASS tag negotiation: team opens the meeting, booker names both teams, fee haggles ('+feeRaised+') and protected losses ('+protectedLoss+') through the shared layers, no tag stipulations yet');
