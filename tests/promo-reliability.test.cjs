@@ -25,7 +25,7 @@ if(process.platform!=='win32'){
   for(const changed of ['assets/js/promo-duel.js','assets/js/promo-bank-loader.js','assets/promo-banks/brick.test.json','scripts/build-promo-banks.cjs','assets/js/story.js','tests/_source.cjs','index.html','docs/promo-note.md']){
    const output=path.join(temp,'github-output');fs.writeFileSync(output,'');
    const fake='git(){ if [[ "$1" == cat-file ]]; then return 0; elif [[ "$1" == diff ]]; then printf "%s\\0" "$TEST_PATH"; else return 1; fi; }\n';
-   const result=spawnSync('bash',['-c',fake+code],{cwd:base,encoding:'utf8',env:{...process.env,EVENT_NAME:'pull_request',REF_TYPE:'branch',FULL_REFACTOR:'false',BASE_SHA:'a'.repeat(40),HEAD_SHA:'b'.repeat(40),RUNNER_TEMP:temp,GITHUB_OUTPUT:output,TEST_PATH:changed}});
+   const result=spawnSync('bash',['-c',fake+code],{cwd:base,encoding:'utf8',env:{...process.env,EVENT_NAME:'pull_request',REF_TYPE:'branch',FULL_REFACTOR:'false',FOCUSED_MF:'false',BASE_SHA:'a'.repeat(40),HEAD_SHA:'b'.repeat(40),RUNNER_TEMP:temp,GITHUB_OUTPUT:output,TEST_PATH:changed}});
    assert.equal(result.status,0,changed+': '+result.stderr);
    const selected=read(path.join(temp,'fast-suites.txt'),'utf8');
    if(changed.endsWith('.md'))assert.equal(selected,'','docs-only should remain fast');
