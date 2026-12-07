@@ -2235,7 +2235,10 @@ function tagSpots(c,d,ret){
  const P=TB.planFor(s(),c.id);if(!P){ret();return;}
  screen('Called spots',tagSpotSummary(P,d).join('\n')+'\nEach move is an intention, not a guarantee. Leave a phase open to call it live.',[
   ...TM.CALL_WINDOWS.map((w,i)=>a('phase-'+i,w.label,()=>tagSpotPhase(c,d,i,ret))),
-  back(()=>tagMeeting(c,d,true))]);
+  a('suggest','Review Dennis’s running order',()=>{
+   const proposed={...d,calledSpots:tagSuggestedCalls(P,d),sequences:[null,null,null]};
+   screen('Dennis: proposed running order',tagSpotSummary(P,proposed).join('\n')+'\nAccepting replaces the current called spots and removes their linked sequences. No match time passes.',[a('accept','Use suggested running order',()=>tagSpots(c,proposed,ret)),back(()=>tagSpots(c,d,ret))]);
+  }),back(()=>tagMeeting(c,d,true))]);
 }
 function tagSpotPhase(c,d,slot,ret){
  const P=TB.planFor(s(),c.id);if(!P){ret();return;}
