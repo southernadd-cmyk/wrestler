@@ -1990,12 +1990,12 @@ function tagTeams(returnTo=()=>desk('','tags',true)){
   ...(free.length>=2?[a('form','Form a new team',()=>tagForm(here))]:[]),
   ...(past.length?[a('past','Past partnerships — '+past.length,()=>peopleList('Past partnerships',past.map(t=>({id:t.id,label:t.name})),here,'No past partnerships.'))]:[]),back(returnTo)]);
 }
-function tagForm(ret,first=null){
+function tagForm(ret,first=null,parent=null){
  const free=s().roster.filter(w=>!TT.teamOf(s(),w.id)&&w.id!==first);
  paged(first?'Choose a partner for '+tagShort(first):'Choose the first wrestler',free,0,(w,returnToList)=>{
-  if(!first){tagForm(ret,w.id);return;}
+  if(!first){tagForm(ret,w.id,returnToList);return;}
   tagFormationReview(first,w.id,ret,returnToList);
- },first?()=>tagForm(ret):ret,w=>w.name+' — '+w.style);
+ },first?(parent||(()=>tagForm(ret))):ret,w=>w.name+' — '+w.style);
 }
 function tagFormationReview(first,second,ret,returnToList){
  const pair=[G.W(first),G.W(second)];
@@ -2016,7 +2016,7 @@ function tagScout(id,ret){
  const form=(q.form||'').split(' ').filter(Boolean).map(x=>({W:'win',L:'loss',D:'draw'}[x]||x)).join(', ');
  screen(q.name+' — scouting','Evidence: '+q.confidence+'. '+q.sample+' recent results; '+q.detailed+' detailed bouts. '+(form?'Latest first: '+form+'. ':'')+(Number.isFinite(q.average)?'Average '+ratingText(q.average)+'. ':'')+'Public results alone do not establish tactics.',[
   a('evidence','Tactical evidence',()=>reportPages('Tactical evidence',evidence.length?evidence:['No detailed tactical pattern has been witnessed.'],here)),
-  a('matches','Recent observations — '+q.sample,()=>q.observations.length?paged('Recent observations',q.observations,0,(o,r)=>screen('Against '+o.opponent,periodText(o.week)+'. '+({W:'Win',L:'Loss',D:'Draw'}[o.result]||o.result)+'. '+(Number.isFinite(o.stars)?ratingText(o.stars)+'. ':'')+(o.detail?'Detailed match evidence.':'Public result only.'),[a('opponent','Opponent team record',()=>person(o.opponentId,()=>tagScout(id,ret))),back(r)]),here,o=>o.opponent+' — '+({W:'Win',L:'Loss',D:'Draw'}[o.result]||o.result)):reportPages('Recent observations',['No recent results available.'],here)),
+  a('matches','Recent observations — '+q.sample,()=>q.observations.length?paged('Recent observations',q.observations,0,(o,r)=>{const show=()=>screen('Against '+o.opponent,periodText(o.week)+'. '+({W:'Win',L:'Loss',D:'Draw'}[o.result]||o.result)+'. '+(Number.isFinite(o.stars)?ratingText(o.stars)+'. ':'')+(o.detail?'Detailed match evidence.':'Public result only.'),[a('opponent','Opponent team record',()=>person(o.opponentId,show)),back(r)]);show();},here,o=>o.opponent+' — '+({W:'Win',L:'Loss',D:'Draw'}[o.result]||o.result)):reportPages('Recent observations',['No recent results available.'],here)),
   a('availability','Availability this week',()=>reportPages('Availability this week',[availability?.ready?'Both partners available.':'Team unavailable.',...(availability?.members||[]).map(w=>w.name+': '+(w.reasons.join('; ')||'Available')+'.')],here)),
   back(ret)]);
 }
