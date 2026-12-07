@@ -84,3 +84,26 @@ assert.match(pre,/a\('view','Narrow the settings or review'/);
 assert.match(pre,/a\('cat','Category: /);assert.match(pre,/\{restoreId:focus\}/,'focus stays on the control just pressed');assert.match(pre,/a\('sort','Order: /);
 assert.match(lift('afterScreen'),/effectText\(x\.tags\)/,'post-match options read their effects');
 console.log('PASS Switch promo: '+options+' duel options read as effects, '+swings+' crowd swings traced, '+opts.length+' vignette settings in '+cats.length+' categories, tag terms name the team');
+
+ // SW05: actual Switch menu functions, explicit paging, stable resume and no
+ // destructive skip without confirmation. Context includes both partners.
+ {
+  const c={id:'tag',aName:'Our Pair',bName:'Rivals'};
+  const st={stage:'talk',log:[{speaker:'Kit',line:'A first point.',swing:2}],team:{speaker:{id:'kit',name:'Kit',short:'Kit'},publicContext:{record:'2 wins',latest:'Won last week'}}};
+  const rows=Array.from({length:8},(_,i)=>({id:'choice-'+i,label:'Choice '+i,hint:'A response',tags:['Crowd ▲'],category:i<4?'a':'b',categoryName:i<4?'A':'B',score:i}));
+  let saved=null,view,load=null,writes=0,ends=0,night=0,confirmAction=null,confirmCancel=null;
+  const TP={menu:()=>rows,advice:()=> 'Choose a speaker.',view:()=>({name:'Interview',options:rows,log:st.log,meterWord:'Warm',help:'Respond',read:['A tactical read'],partnerDecision:{backed:false,pending:true}}),choose:(state,id)=>{if(id==='choice-7')return false;state.log.push({speaker:'Sol',line:id});return state;},result:()=>({reaction:'Reaction',hook:'Hook',reconciliation:{reason:'Reason'}})};
+  const ctx={out:{},s:()=>({}),TP,TB:{promoState:(s,id,state)=>{if(state){saved=state;writes++;}return saved;},promoDone:()=>ends++},tagNight:()=>night++,loadTagPromo:(c,id)=>load=id,reportPages:()=>{},desk:()=>{},confirm:(title,body,yes,fn,cancel)=>{confirmAction=fn;confirmCancel=cancel;},a:(id,label,run,hint)=>({id,label,run,hint}),back:run=>({id:'back',run}),screen:(title,body,options)=>{view={title,body,options};},...sw};
+  const names=['tagPromoHint','tagPromoStart','tagPromoLine','tagPromoContext','tagPromo','tagPromoFilters'];
+  vm.runInNewContext(names.map(lift).join('\n')+'\n'+names.map(n=>'out.'+n+'='+n+';').join('\n'),ctx);
+  const api=ctx.out,press=id=>view.options.find(o=>o.id===id).run();
+  api.tagPromoStart(c);assert.match(view.body,/Dennis/);assert.deepEqual(Array.from(view.options,o=>o.id),['choice-0','choice-1','choice-2','next','skip']);assert.ok(!bad.test(view.options[0].hint));
+  press('next');press('choice-4');assert.equal(load,'choice-4');assert.equal(writes,0);
+  api.tagPromo(c,st,0);assert.match(view.body,/Team record: 2 wins/);assert.match(api.tagPromoContext(TP.view(st),st).join(' '),/Response needed/);
+  press('next');press('choice-4');assert.equal(writes,1);assert.equal(st.log.at(-1).line,'choice-4');
+  press('skip');assert.equal(ends,0);confirmCancel();assert.equal(ends,0);
+  api.tagPromo(c,st,st.log.length,2);press('choice-7');assert.equal(writes,1);assert.equal(view.title,'Response unavailable');
+  api.tagPromoStart(c);assert.equal(view.title,'Interview','resume the saved state');
+  st.stage='done';api.tagPromo(c,st,0);assert.match(view.body,/Reaction/);assert.match(view.body,/Hook/);press('ring');assert.equal(ends,1);assert.equal(night,1);
+  console.log('PASS SW05 tag promo paging, context, resume, rejected choices and safe skip');
+ }
