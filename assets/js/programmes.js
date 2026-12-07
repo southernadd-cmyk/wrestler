@@ -226,7 +226,7 @@
      const occupied=champion&&[...s.card,...s.futureBookings].some(c=>
       c.id!==finalContract.id&&c.eventAbs===final.at&&(c.wid===champion||c.rid===champion));
      const eligible=champion&&champion!==prog.wid&&!G.W(champion)&&
-      T.titleValid(s,t,{...finalContract,rid:champion})&&T.contracted(s,champion)&&G.opponentReady(s,champion,final.at)&&!occupied;
+      T.titleValid(s,t,{...finalContract,rid:champion})&&T.contracted(s,champion)&&G.opponentReady(s,champion,final.at)&&!occupied&&!T.circuitBusy(s,final.at).has(champion);
      if(!eligible){
       close(s,prog,'cancelled','The championship changed hands and the promoter could not honour the announced title payoff.');
       G.msg({from:`${p.voice}, ${p.name}`,subject:'The title programme is cancelled',kind:'info',
