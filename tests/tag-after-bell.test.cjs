@@ -61,8 +61,13 @@ const bondOf=(r,a,b)=>r.OfficeBonds.score(a,b);
   const v=TA.view(G.S,c.id),d=bondOf(r,a,z)-bond0;
   if(v.stage==='reply'){
    G.save();G.load();assert.equal(TA.view(G.S,c.id).stage,'reply');
-   assert.ok(TA.choose(G.S,c.id,'handmic'));assert.equal(TA.choose(G.S,c.id,'handmic'),false);
-   assert.equal(G.S.history.find(h=>h.cid===c.id).after.story.kind,'challenge');
+   if(TA.view(G.S,c.id).options.some(o=>o.id==='handmic')){
+    assert.ok(TA.choose(G.S,c.id,'handmic'));assert.equal(TA.choose(G.S,c.id,'handmic'),false);
+    assert.equal(TA.view(G.S,c.id).stage,'mic');assert.ok(!TA.view(G.S,c.id).demand);
+    assert.ok(TA.choose(G.S,c.id,'micRematch'));
+    if(TA.view(G.S,c.id).stage==='follow')assert.ok(TA.choose(G.S,c.id,'partner_private'));
+    assert.equal(G.S.history.find(h=>h.cid===c.id).after.story.kind,'challenge');
+   }else assert.ok(TA.choose(G.S,c.id,'support'));
   }else if(v.stage==='postAngle'){
    G.save();G.load();assert.equal(TA.view(G.S,c.id).stage,'postAngle');
    assert.ok(TA.choose(G.S,c.id,'endAngle'));assert.equal(TA.choose(G.S,c.id,'endAngle'),false);
@@ -583,4 +588,64 @@ const bondOf=(r,a,b)=>r.OfficeBonds.score(a,b);
  assert.equal(TA.choose(G.S,c.id,'credit'),false);
  assert.deepEqual(json(h().after),receipt);
  console.log('PASS P8G terminal record, rollback, reload and terminal receipt recovery');
+}
+
+
+// P12D: compare equivalent choices from the SAME settled loss, not first/last
+// menu indexes. A healthy protected partner remains available for a speech,
+// a blamed partner can answer or stay silent, and treatment takes precedence.
+{
+ let protectedSpeech=0,blameSpeech=0,injuryExit=0;
+ for(const seed of [17,43,91,36,11,101]){
+  const b=booked(seed,{finish:'lose_clean',setup:(r,G,c)=>{for(const id of c.aMembers)G.W(id).ego=40;}});if(!b)continue;
+  const {r,G,TA,c}=b,res=play(b);if(res.winner!==c.b||!c.aMembers.includes(res.loser))continue;
+  const initial=json(G.S),fallen=res.loser,partner=c.aMembers.find(id=>id!==fallen);
+  // Only use genuine settled healthy bouts for this comparison.
+  if(c.participants.some(id=>res.condition[id].injury))continue;
+  const history=()=>G.S.history.find(h=>h.cid===c.id).after;
+  const view=()=>TA.view(G.S,c.id);
+  const finish=()=>{if(view().stage==='follow')assert.ok(TA.choose(G.S,c.id,'partner_private'));assert.equal(view().stage,'done');assert.equal(history().terminal,true);};
+  G.S=json(initial);TA.begin(G.S,c.id);if(view().stage!=='choose')continue;
+  assert.ok(TA.choose(G.S,c.id,'protect'));assert.equal(view().stage,'postAngle');
+  assert.ok(view().options.some(o=>o.id==='talk:'+fallen));
+  const checkpoint=json(G.S),trust=G.S.tagTeams.teams.find(t=>t.id===c.a).trust[fallen];
+  // Safe exit, respect, concession and public rematch all remain distinct.
+  for(const topic of ['micWalk','micRespect','micConcede','micRematch']){
+   G.S=json(checkpoint);assert.ok(TA.choose(G.S,c.id,'talk:'+fallen));
+   G.save();G.load();assert.equal(view().stage,'mic');
+   assert.ok(TA.choose(G.S,c.id,topic));finish();
+   assert.equal(history().angle,'protect');
+   assert.equal(history().talker,fallen);
+   if(topic==='micRematch')assert.equal(history().demand.id,'micRematch');
+   else assert.ok(!history().demand,'no unsolicited demand');
+   assert.equal(TA.choose(G.S,c.id,topic),false);
+   assert.ok(G.S.tagTeams.teams.find(t=>t.id===c.a).trust[fallen]>=trust-4);
+  }
+  protectedSpeech++;
+  G.S=json(initial);TA.begin(G.S,c.id);assert.ok(TA.choose(G.S,c.id,'blame'));
+  if(view().stage==='reply'){
+   const pending=json(G.S);
+   for(const topic of ['micWalk','micConcede','micDispute','micRematch']){
+    G.S=json(pending);assert.ok(TA.choose(G.S,c.id,'handmic'));assert.equal(view().stage,'mic');
+    assert.equal(history().terminal,false);assert.ok(!history().demand);
+    G.save();G.load();assert.ok(TA.choose(G.S,c.id,topic));finish();
+    assert.equal(history().angle,'blame');assert.equal(history().response,'handmic');
+    if(topic==='micRematch')assert.ok(history().demand);
+    else assert.ok(!history().demand);
+    assert.equal(TA.choose(G.S,c.id,topic),false);
+   }
+   blameSpeech++;
+  }
+  // Isolated adverse variation of the genuine receipt: an injured partner
+  // must not be offered as a speaker, and protection is a treatment exit.
+  G.S=json(initial);const rr=G.S.tagCircuit.results.find(x=>x.id===c.id);rr.condition[fallen].injury=1;
+  TA.begin(G.S,c.id);if(view().stage==='choose'){
+   assert.ok(!view().options.some(o=>o.id==='talk:'+fallen));
+   assert.ok(view().options.some(o=>o.id==='talk:'+partner));
+   assert.ok(TA.choose(G.S,c.id,'protect'));assert.equal(view().stage,'done');assert.ok(!history().mic);
+   injuryExit++;
+  }
+ }
+ assert.ok(protectedSpeech>=2&&blameSpeech>=2&&injuryExit>=2,'genuine aftermath paths covered');
+ console.log('P12D AFTERMATH '+JSON.stringify({protectedSpeech,blameSpeech,injuryExit}));
 }

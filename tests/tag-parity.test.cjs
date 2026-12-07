@@ -544,11 +544,12 @@ console.log('PASS tag results settle through the shared pipeline: purse, reputat
     // Finish the actual aftermath graph, rather than skipping it.
     if(tag){
      const A=r.OfficeTagAfter;A.begin(s,c.id);
-     for(let n=0;n<16;n++){const v=A.view(s,c.id);if(v.stage==='done')break;const o=choose(v.options);assert.ok(o,'tag aftermath choice');assert.ok(A.choose(s,c.id,o.id));totals.aftermath++;}
+     for(let n=0;n<16;n++){const v=A.view(s,c.id);if(v.stage==='done')break;const o=policy==='earn'&&v.stage==='choose'?v.options.find(o=>o.id==='none')||choose(v.options):choose(v.options);assert.ok(o,'tag aftermath choice');choices.push('after:'+v.stage+':'+o.id);assert.ok(A.choose(s,c.id,o.id));totals.aftermath++;}
      assert.equal(A.view(s,c.id).stage,'done');
     }else{
      const A=r.OfficeAfter,st=A.begin(c,fin);assert.ok(st);
-     for(let n=0;n<16&&st.stage!=='done';n++){const o=choose(A.view(st).options);assert.ok(o,'singles aftermath choice');
+     for(let n=0;n<16&&st.stage!=='done';n++){const options=A.view(st).options,wanted=st.stage==='angle'?'none':st.stage==='mic'?'walk':null;
+      const o=policy==='earn'&&wanted?options.find(o=>o.id===wanted)||choose(options):choose(options);assert.ok(o,'singles aftermath choice');choices.push('after:'+st.stage+':'+o.id);
       if(st.stage==='angle')A.choose(st,o.id);else if(st.stage==='follow')A.continueAngle(st,o.id);else A.speak(st,o.id);totals.aftermath++;}
      assert.equal(st.stage,'done');
     }
