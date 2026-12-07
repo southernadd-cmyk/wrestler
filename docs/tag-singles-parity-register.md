@@ -316,3 +316,16 @@ Use one controlled save for each paired case, same promoter, billing, style mix 
 P11A is documentation only. The remaining implementation gaps should be handled in focused PRs, followed by actual comparative human playtesting; no final quality certification yet.
 
 - P11A #1079 and P11B #1080 merged green at 625a1e7 and 9551606. P11C: actual untagged speech may trigger narrowly matched partner replies, while protected claims and promises remain excluded. Record bounded crowd impact and named partner contribution/heat credit in paid history; keep half-credit for wholly supportive participation and no credit for silence or dissent. Explicitly acknowledged or dismissed exchanges now affect partner morale and trust by +1 or −2 respectively, once at settlement. Existing tests require nonzero natural interjections and exercised actual supporting/dissenting career outcomes. No new workflow; CI and comparative audio/visual review pending. The exact frequency of spontaneous replies remains subject to playtesting.
+
+## P11D — Paired UI/UX and accessibility: planner first
+
+Baseline P11C merge `112e95d328c69b19c1d275507e329021fbb2347c`; green [CI 47780610803](https://github.com/southernadd-cmyk/wrestler/actions/runs/47780610803), Chromium job 146498533532. Actual paired planner log: 60 observations, zero clipped controls or horizontal overflow >2px. Representative scroll heights (px; singles/tag are different stories/controls, not identical tasks):
+
+| Stage | 320px singles / tag | 390px singles / tag | 1440px singles / tag |
+|---|---:|---:|---:|
+| Approach | 1816 / 2157 | 1769 / 2017 | 1037 / 1587 |
+| Finish and spots | 1690 / 4016 | 1405 / 3467 | 1037 / 2568 |
+| Negotiation | 1293 / 1253 | 1118 / 1085 | 827 / 862 |
+| Review | 868 / 1924 | 816 / 1800 | 827 / 1400 |
+
+Concrete issues from source and geometry: repeated preamble above every stage; opposition disclosure outside the arranged desk; focusing the stage heading without bringing it into view; negotiation DOM replacement discards the active choice. Fold secondary briefing/scouting into a native disclosure, retain match facts/sheet, bring chosen heading into view and focus the next negotiation choice. Add landscape to paired measurements and isolated real touch interaction with disclosure, stage rail and move picker, plus keyboard negotiation focus check. Existing suite only, no new workflows. CI pending; post-change measurements not yet known. The full planner remains longer because of legitimate four-person options and linked sequences; this is not a certification of visual equivalence. Existing suite exercises offer, fixtures, reload, promo, live, results, after-bell and training, but does not establish equivalent effort or screen reader experience. Paired actual visual captures, zoom/assistive technology, all other stage-level usability comparisons and audio/choreography review remain open. 
