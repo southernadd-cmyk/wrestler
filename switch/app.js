@@ -794,6 +794,7 @@ function teamRecord(id,ret){
  const belts=(window.OfficeTagCircuit?.PROMOTIONS||[]).filter(pid=>window.OfficeTagCircuit.title(s(),pid)?.holder===id).map(pid=>beltName(pid,'tags'));
  screen(team.name,(team.owner==='player'?'Your stable.':'Rival partnership. Read only.')+' '+(team.status==='split'?'Partnership ended.':team.status==='paused'?'On hold.':'Active partnership.')+' '+members.map(x=>x.label).join(' and ')+'. '+(r.wins||0)+' wins, '+(r.losses||0)+' losses, '+(r.matches||0)+' matches.'+(belts.length?' Holds '+belts.join(' and ')+'.':''),[
   a('members','Team members',()=>peopleList('Team members',members,here,'No members on file.')),
+  a('scout','Scouting dossier',()=>tagScout(id,here)),
   a('matches','Recent team matches — '+meetings.length,()=>paged('Recent team matches',meetings,0,matchReport,here,h=>h.name+' versus '+h.foe+' — '+ratingText(h.stars))),
   back(ret)]);
 }
@@ -1983,22 +1984,64 @@ const tagName=id=>G.W(id)?.name||G.F(id)?.name||D.findWrestler?.(id)?.name||id;
 const RHYTHM_WORDS={quick:'quick tags',normal:'normal tags',long:'long stints'};
 function tagOfferLabel(o){return 'Tag: '+o.aName+' versus '+o.bName+' · '+G.P(o.pid).name+' · '+(o.eventAbs===G.abs()?'this week':'in '+(o.eventAbs-G.abs())+' weeks')+(o.tag?' · '+o.tag:'');}
 function tagTeams(returnTo=()=>desk('','tags',true)){
- const mine=TT.list(s(),'player'),here=()=>tagTeams(returnTo),free=s().roster.filter(w=>!TT.teamOf(s(),w.id));
+ const mine=TT.list(s(),'player'),here=()=>tagTeams(returnTo),free=s().roster.filter(w=>!TT.teamOf(s(),w.id)),past=TT.list(s(),'player',true).filter(t=>t.status==='split');
  screen('Tag teams',mine.length?mine.length+(mine.length===1?' team.':' teams.')+' Choose one to review it.':'No tag teams yet. Pair two of your wrestlers to form one.',[
   ...mine.map(t=>a(t.id,t.name+' — '+t.members.map(tagShort).join(' and ')+(t.grievance?.status==='crisis'?' — crisis':t.status==='paused'?' — on hold':''),()=>tagTeam(t,here))),
-  ...(free.length>=2?[a('form','Form a new team',()=>tagForm(here))]:[]),back(returnTo)]);
+  ...(free.length>=2?[a('form','Form a new team',()=>tagForm(here))]:[]),
+  ...(past.length?[a('past','Past partnerships — '+past.length,()=>peopleList('Past partnerships',past.map(t=>({id:t.id,label:t.name})),here,'No past partnerships.'))]:[]),back(returnTo)]);
 }
-function tagForm(ret,first=null){
+function tagForm(ret,first=null,parent=null){
  const free=s().roster.filter(w=>!TT.teamOf(s(),w.id)&&w.id!==first);
- paged(first?'Choose a partner for '+tagShort(first):'Choose the first wrestler',free,0,w=>{
-  if(!first){tagForm(ret,w.id);return;}
-  const r=TT.create(s(),first,w.id,'');
-  if(r.error){screen('Team not formed',r.error,[back(ret)]);return;}
-  TB.makeOffers?.(s(),G.rand,{only:r.team.id});G.save();tagTeam(r.team,ret,'Partnership formed: '+r.team.name+'.');
- },ret,w=>w.name+' — '+w.style);
+ paged(first?'Choose a partner for '+tagShort(first):'Choose the first wrestler',free,0,(w,returnToList)=>{
+  if(!first){tagForm(ret,w.id,returnToList);return;}
+  tagFormationReview(first,w.id,ret,returnToList);
+ },first?(parent||(()=>tagForm(ret))):ret,w=>w.name+' — '+w.style);
+}
+function tagFormationReview(first,second,ret,returnToList){
+ const pair=[G.W(first),G.W(second)];
+ if(pair.some(w=>!w||TT.teamOf(s(),w.id))){screen('Partners unavailable','Choose two available, unteamed wrestlers.',[back(ret)]);return;}
+ const identity=TM.teamIdentity(pair),past=TT.list(s(),'player',true).find(t=>t.status==='split'&&t.members.includes(first)&&t.members.includes(second));
+ const lines=pair.map(w=>w.name+': '+w.style+', ring '+w.ring+', psychology '+w.psych+', safety '+w.safe+', microphone '+w.mic+', fatigue '+w.fatigue+', morale '+w.morale+(w.injury?', injured':'')+(w.program?.type==='camp'?', at camp':'')+'.');
+ lines.push('Team identity: '+identity.name+'. Preferred rhythm: '+RHYTHM_WORDS[identity.rhythm]+'. '+identity.focus+'.',past?'Reunion: their previous record is retained.':'Chemistry develops through working together.');
+ screen('Compare partners',lines.join('\n'),[
+  a('form','Form this partnership',()=>{const r=TT.create(s(),first,second,'');if(r.error){screen('Team not formed',r.error,[back(returnToList)]);return;}TB.makeOffers?.(s(),G.rand,{only:r.team.id});G.save();tagTeam(r.team,ret,'Partnership formed: '+r.team.name+'.');}),
+  back(returnToList)]);
+}
+function tagScout(id,ret){
+ const q=TB.scout(s(),id);
+ if(!q){screen('Scouting unavailable','No team dossier on file.',[back(ret)]);return;}
+ const here=()=>tagScout(id,ret),rateNames={tags:'Legal tags',hotTags:'Hot tags',cutoffsMade:'Cutoffs',isolations:'Isolations endured',tandems:'Double-team moves',saves:'Partner saves',refusals:'Refused tags',interference:'Illegal interference',legalInterference:'Legal interference'};
+ const evidence=[...Object.entries(q.rates||{}).filter(([,n])=>Number.isFinite(n)).map(([k,n])=>rateNames[k]+' per detailed bout: '+n+'.'),...(q.marks||[]).map(m=>m.text),...(q.signatures||[]).map(x=>'Witnessed trademark: '+x+'.'),...(q.detailed?Object.values(q.scored||{}).map(x=>x.name+': '+x.scored+' falls scored, '+x.took+' taken.'):[])];
+ const availability=TB.teamAvailability(s(),id);
+ const form=(q.form||'').split(' ').filter(Boolean).map(x=>({W:'win',L:'loss',D:'draw'}[x]||x)).join(', ');
+ screen(q.name+' — scouting','Evidence: '+q.confidence+'. '+q.sample+' recent results; '+q.detailed+' detailed bouts. '+(form?'Latest first: '+form+'. ':'')+(Number.isFinite(q.average)?'Average '+ratingText(q.average)+'. ':'')+'Public results alone do not establish tactics.',[
+  a('evidence','Tactical evidence',()=>reportPages('Tactical evidence',evidence.length?evidence:['No detailed tactical pattern has been witnessed.'],here)),
+  a('matches','Recent observations — '+q.sample,()=>q.observations.length?paged('Recent observations',q.observations,0,(o,r)=>{const show=()=>screen('Against '+o.opponent,periodText(o.week)+'. '+({W:'Win',L:'Loss',D:'Draw'}[o.result]||o.result)+'. '+(Number.isFinite(o.stars)?ratingText(o.stars)+'. ':'')+(o.detail?'Detailed match evidence.':'Public result only.'),[a('opponent','Opponent team record',()=>person(o.opponentId,show)),back(r)]);show();},here,o=>o.opponent+' — '+({W:'Win',L:'Loss',D:'Draw'}[o.result]||o.result)):reportPages('Recent observations',['No recent results available.'],here)),
+  a('availability','Availability this week',()=>reportPages('Availability this week',[availability?.ready?'Both partners available.':'Team unavailable.',...(availability?.members||[]).map(w=>w.name+': '+(w.reasons.join('; ')||'Available')+'.')],here)),
+  back(ret)]);
+}
+function tagPractice(id,ret,note=''){
+ const t=TT.get(s(),id);if(!t||t.owner!=='player'||t.status==='split'){ret();return;}
+ const p=TT.practiceStatus(s(),t),last=p.last;
+ const set=drill=>{const result=TT.setPractice(s(),id,drill);if(!result.error)G.save();tagPractice(id,ret,result.error||(drill==='none'?'Paired session cancelled.':'Scheduled '+TT.DRILLS[drill].name+'.'));};
+ const signed=n=>n>0?'increase of '+n:n<0?'decrease of '+Math.abs(n):'no change';
+ screen('Team practice with Dennis',[note,'One paired drill uses both weekly Dennis sessions, with no extra fee. Benefits apply after the week, not immediately.',p.chosen?'Scheduled: '+TT.DRILLS[p.chosen].name+'.':'No paired drill scheduled.',...p.members.map(w=>w.name+': fatigue '+w.fatigue+'.'),...p.reasons,last?'Last session: '+last.name+', '+last.status+'. '+(last.reason||'Chemistry: '+signed(last.chemistry)+'. '+Object.entries(last.trust||{}).map(([id,n])=>tagName(id)+' trust: '+signed(n)+'.').join(' ')):''].filter(Boolean).join('\n'),[
+  ...(!p.reasons.length?Object.entries(TT.DRILLS).filter(([key])=>key!==p.chosen).map(([key,d])=>a(key,d.name,()=>set(key),d.hint)):[]),
+  ...(p.chosen?[a('cancel-drill','Cancel paired session',()=>set('none'))]:[]),back(ret)]);
+}
+function tagDevelopment(id,ret){
+ const t=TT.get(s(),id);if(!t||t.owner!=='player'||t.status==='split'){ret();return;}
+ const here=()=>tagDevelopment(id,ret),tactics=TB.profile(s(),id)?.tactics,R=TT.rel(t);
+ const history=(t.history||[]).slice().reverse().map(h=>periodText(h.at)+': '+h.text);
+ const reasons=(R.reasons||[]).map(r=>periodText(r.at)+': '+r.text);
+ screen('Partnership development',t.name+'. '+(tactics?'Team identity: '+tactics.name+'. Preferred rhythm: '+RHYTHM_WORDS[tactics.rhythm]+'. '+(tactics.signature?'Trademark: '+tactics.signature.move+'.':'No trademark established.'):'No team identity recorded.'),[
+  a('practice','Team practice with Dennis',()=>tagPractice(id,here)),
+  a('chemistry','What changed chemistry and trust',()=>reportPages('Partnership changes',reasons.length?reasons:['No changes recorded yet.'],here)),
+  a('history','Partnership history',()=>reportPages('Partnership history',history.length?history:['No events recorded yet.'],here)),
+  a('scout','Scouting dossier',()=>tagScout(id,here)),back(ret)]);
 }
 function tagTeam(t,ret,note=''){
- t=TT.get(s(),t.id);if(!t){ret();return;}
+ t=TT.get(s(),t.id);if(!t){ret();return;}if(t.owner!=='player'||t.status==='split'){teamRecord(t.id,ret);return;}
  const R=TT.rel(t),[x,y]=t.members,here=()=>tagTeam(t,ret),g=t.grievance,crisis=g?.status==='crisis',offersNow=TB.offers(s(),t.id);
  const body=(note?note+'\n\n':'')+t.name+': '+tagName(x)+' and '+tagName(y)+'. '+(t.status==='paused'?'On hold. ':'')+t.record.wins+(t.record.wins===1?' win, ':' wins, ')+(t.record.losses||0)+((t.record.losses||0)===1?' loss.':' losses.')+'\n'+
   'Chemistry '+R.chemistry+'. '+tagShort(x)+' trusts '+tagShort(y)+' '+R.trust[x]+'; '+tagShort(y)+' trusts '+tagShort(x)+' '+R.trust[y]+'. Commitment: '+tagShort(x)+' '+R.commitment[x]+', '+tagShort(y)+' '+R.commitment[y]+'.'+
@@ -2010,6 +2053,7 @@ function tagTeam(t,ret,note=''){
  screen(t.name,body,[
   ...(crisis?[a('talk','Deal with the crisis: talk it through (one meeting)',()=>act('talk')),a('promise','Deal with the crisis: make a promise',()=>act('promise'))]:[]),
   ...(offersNow.length?[a('offers','Tag offers for this team — '+offersNow.length,()=>paged('Tag offers for '+t.name,offersNow,0,o=>tagOffer(o,here),here,tagOfferLabel))]:[]),
+  a('development','Partnership development',()=>tagDevelopment(t.id,here)),
   pauseOrResume,
   a('split','Split the team',()=>confirm('Split '+t.name+'?','Both stay in your stable and the team ends. Signed tag dates must be finished or cancelled first.','Split them',()=>{if(crisis){act('split');return;}const r=TT.split(s(),t.id);G.save();if(r.error){tagTeam(t,ret,r.error);return;}ret();},here)),
   back(ret)],{portrait:G.W(x)});
