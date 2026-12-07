@@ -1,10 +1,6 @@
 name: H1D standing balance diagnostic
-# Temporary, path-scoped evidence run. Not a routine PR or main check.
+# Historical comparison retained for explicit manual investigation only.
 on:
-  pull_request:
-    paths:
-      - 'tools/world-standing-diagnostic.cjs'
-      - '.github/workflows/standing-balance-diagnostic.yml'
   workflow_dispatch:
 permissions:
   contents: read
