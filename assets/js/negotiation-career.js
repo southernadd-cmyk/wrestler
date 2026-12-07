@@ -162,7 +162,7 @@
   const last=ledger().find(x=>x.pid===pid&&x.wid===wid&&
    ['fulfilled','broken','cancelled','promoter_cancelled','unfulfilled','expired','unavailable','walked','withdrawn'].includes(x.status));
   if(!last)return null;
-  const wrestler=G.W(wid)?.short||'Your wrestler';
+  const wrestler=G.negotiatingParty(wid)?.short||'Your wrestler';
   let line='',evidence='';
   if(last.status==='fulfilled'){
    const stars=Number.isFinite(last.stars)?last.stars.toFixed(2):null;
