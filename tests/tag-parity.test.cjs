@@ -615,7 +615,7 @@ console.log('PASS tag results settle through the shared pipeline: purse, reputat
 // Hotfix: reproduce actual ordinary cancellations and rest decisions against
 // signed contracts. No duplicate charges/notices after save and reload.
 {
- for(const mode of ['rival injury','release','rest','stale title','manual']){
+ for(const mode of ['rival injury','rival retirement','external transfer','player signing','release','rest','stale title','manual']){
   const r=boot(43),G=r.OfficeGame,B=r.OfficeTagBookings,s=G.S;
   G.sign('kit');G.sign('sol');const t=r.OfficeTagTeams.create(s,'kit','sol','Cancellation checks').team;
   B.makeOffers(s,G.rand,{only:t.id});
@@ -626,6 +626,21 @@ console.log('PASS tag results settle through the shared pipeline: purse, reputat
   const count=()=>G.S.inbox.filter(m=>m.subject==='Tag booking cancelled').length;
   const old=count();let cost=0;
   if(mode==='rival injury'){G.updatePersonnel(s,c.bMembers[1],{injury:20});}
+  if(mode==='rival retirement'){
+   const id=c.bMembers[1],reason=G.F(id).name+' retired';
+   G.reconcileOwnership(id,{outgoing:true,reason});
+   assert.equal(c.reason,reason);assert.equal(s.negotiationLedger.find(x=>x.cid===c.id).status,'promoter_cancelled');
+  }
+  if(mode==='external transfer'){
+   const reason='The opponent joined another promotion';
+   G.reconcileOwnership(c.bMembers[1],{reason});
+   assert.equal(c.reason,reason);assert.equal(s.negotiationLedger.find(x=>x.cid===c.id).status,'promoter_cancelled');
+  }
+  if(mode==='player signing'){
+   const reason='The booked opponent joined your stable';
+   G.reconcileOwnership(c.bMembers[1],{reason,playerCaused:true});cost=6;
+   assert.equal(c.reason,reason);assert.equal(s.negotiationLedger.find(x=>x.cid===c.id).status,'cancelled');
+  }
   if(mode==='release'){G.release(c.aMembers[1]);cost=6;}
   if(mode==='rest'){
    G.msg({from:'Your wrestler',subject:'Rest request',kind:'decision',dtype:'hurt',args:[c.aMembers[1]],options:[{id:'rest',label:'Rest this week'},{id:'work',label:'Work'}]});
