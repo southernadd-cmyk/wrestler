@@ -47,7 +47,7 @@ function career(seed,mode){
  const G=r.OfficeGame,D=r.OfficeData,B=r.OfficeTagBookings,TT=r.OfficeTagTeams,T=r.OfficeTerritory,E=r.OfficeMatch,TE=r.OfficeTagMatch;
  G.fresh();G.S.cash=100000;
  const ledger=bookingLedger(r,mode+' '+seed),must=(v,m)=>assert.ok(v,mode+' seed '+seed+' week '+G.abs()+': '+m);
- const counts={weeks:0,singles:0,tags:0,unitWeeks:0,offeredWeeks:0,workedUnitWeeks:0,forecasts:0,forecastDiffs:0,reloads:0};
+ const counts={weeks:0,singles:0,tags:0,unitWeeks:0,offeredWeeks:0,workedUnitWeeks:0,forecasts:0,forecastSkipped:0,forecastDiffs:0,reloads:0};
  const teams=[];
  function answer(){for(let n=0;n<50;n++){const q=G.pending()[0];if(!q)return;for(const o of q.options){G.answer(q.id,o.id);if(q.answer)break;}must(q.answer,'decision '+q.dtype);}}
  const men=()=>G.S.free.filter(w=>D.divisionOf(w)==='men'&&!w.injury).sort((a,b)=>a.fee-b.fee);
@@ -115,11 +115,22 @@ function career(seed,mode){
   // The circuit as forecast from a copy, against the week as it settles.
   const copy=json(s),next=week+1,busy=new Set(copy.futureBookings.filter(c=>c.eventAbs===next).map(c=>c.rid));
   const plan=T.circuitPlan(copy,T.prepare(copy),next,busy);
-  G.endWeek();counts.weeks++;must(G.abs()===next,'advanced');
+  // As world-soak does: compare only when the circuit was given the same
+  // reservations the forecast assumed, and not across a season break, where
+  // retirements, intakes and contracts legitimately change the world.
+  const Bk=r.OfficeBooking,decide=Bk.decide,ids=x=>JSON.stringify([...new Set(x)].sort());let committed=null;
+  Bk.decide=function(world,territory,when,reserved,...rest){if(world===G.S&&when===next&&reserved===undefined&&committed===null)committed=ids(world.card.map(c=>c.rid));return decide.call(this,world,territory,when,reserved,...rest);};
+  try{G.endWeek();}finally{Bk.decide=decide;}
+  counts.weeks++;must(G.abs()===next,'advanced');
   const lr=G.S.territory.lastResults,key=m=>m.pid+'|'+m.a+'|'+m.b;
-  counts.forecasts++;
-  if(JSON.stringify(lr.matches.map(key).sort())!==JSON.stringify(plan.bill.map(m=>D.PROMOS[m.i].id+'|'+m.a.id+'|'+m.b.id).sort())||
-     JSON.stringify((lr.tagMatches||[]).filter(m=>!m.player).map(m=>m.id).sort())!==JSON.stringify((plan.tags||[]).map(m=>m.id).sort()))counts.forecastDiffs++;
+  if(copy.week===16||committed!==ids(busy))counts.forecastSkipped++;
+  else{
+   counts.forecasts++;
+   const settled={bill:lr.matches.map(key).sort(),tags:(lr.tagMatches||[]).filter(m=>!m.player).map(m=>m.id).sort()};
+   const forecast={bill:plan.bill.map(m=>D.PROMOS[m.i].id+'|'+m.a.id+'|'+m.b.id).sort(),tags:(plan.tags||[]).map(m=>m.id).sort()};
+   if(JSON.stringify(settled)!==JSON.stringify(forecast)){counts.forecastDiffs++;
+    console.log('M1C FORECAST DIFF '+JSON.stringify({mode,seed,week:next,onlySettled:{bill:settled.bill.filter(x=>!forecast.bill.includes(x)),tags:settled.tags.filter(x=>!forecast.tags.includes(x))},onlyForecast:{bill:forecast.bill.filter(x=>!settled.bill.includes(x)),tags:forecast.tags.filter(x=>!settled.tags.includes(x))}}));}
+  }
   clean(check(r,G.S,mode+' '+seed+' '+next));
   clean(ledger.observe(G.S));
  }
@@ -141,5 +152,6 @@ for(const x of rows){
  assert.ok(c.offeredWeeks>=c.unitWeeks*.75,'booking opportunities for each unit '+JSON.stringify(c));
  assert.ok(c.workedUnitWeeks>=c.unitWeeks*.6,'units actually work '+JSON.stringify(c));
  assert.equal(c.forecastDiffs,0,'forecast and settled circuit agree '+JSON.stringify(c));
+ assert.ok(c.forecasts>=WEEKS*.75,'most weeks are forecast-checked, not skipped '+JSON.stringify(c));
 }
 if(!REPORT)console.log('PASS M1C careers: singles-only, tag-only and two-team careers of '+WEEKS+' weeks with zero incompatible bookings');
