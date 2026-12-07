@@ -110,7 +110,7 @@ function routineMetrics(x,E,measure,restCount){
   stamina25:meanStamina(.25),stamina50:meanStamina(.5),stamina75:meanStamina(.75),endW:M.wSt,endF:M.fSt,
   lateOffence:late.length,lateHighCost:late.filter(e=>E.GRAPH.costOf(e.id)>=2.2).length,
   routineSpent:budget.writes.filter(w=>w.category==='routine'||w.category==='slow_tick').reduce((n,w)=>n+Math.max(0,-w.delta),0),
-  zeroEnd:Number(M.wSt<=1e-7)+Number(M.fSt<=1e-7),shortened:Number(!!fin.shortened),botches:fin.botches||0,spots:M.spots};
+  zeroEnd:Number(M.wSt<=1e-7)+Number(M.fSt<=1e-7),shortened:Number(!!fin.shortened),botches:fin.botches||0,spots:M.spots,decisions:x.decisions,outcomeChanges:x.outcomeChanges};
 }
 function summarizeRisk(pairs){
  const summarize=rows=>{
@@ -290,11 +290,17 @@ function run(seeds=[3,10],weeks=32,{spotOnly=false,productionOnly=false}={}){
    function drive(active,resume,settings=options,expectedPlan=immutable,traceActual=false){
     let M=E.create({...copy(settings),livePsychologyVersion:active?1:undefined}),matchResume=0,liveScores=[],calls=0;
     const trace=traceActual?continuation.trace(root,key,true):null;trace?.track(M);
-    const risk=[],priorRisk=root.__mp13Risk;
+    const risk=[],decisions=[],outcomeChanges=[],priorRisk=root.__mp13Risk;
     if(traceActual)root.__mp13Risk=(m,e)=>{if(m===M)risk.push(copy(e));};
     try{
     for(let n=0;n<10000&&!M.done;n++){
-     if(M.decision&&!M.queue.length){const opts=M.decision.options;E.resolve(M,pick(opts,i+seed+calls).id);}
+     const beforeOutcome=M.outcome;
+     if(M.decision&&!M.queue.length){
+      const opts=M.decision.options,chosen=pick(opts,i+seed+calls).id;
+      const entry=traceActual?{at:M.t,id:M.decision.id,choice:chosen,available:opts.map(o=>o.id),crowd:M.crowd,injury:M.injury,before:M.outcome}:null;
+      E.resolve(M,chosen);
+      if(entry)decisions.push({...entry,after:M.outcome});
+     }
      if(M.stage==='live'&&!M.decision&&calls<2&&M.t>=M.len*(calls?.65:.3)){
       const id=pick(callIds,i+calls);
       if(E.canCall(M,id)){E.call(M,id);calls++;}
@@ -308,6 +314,7 @@ function run(seeds=[3,10],weeks=32,{spotOnly=false,productionOnly=false}={}){
       // Mulberry state is a 32-bit bit pattern; restored seeds can be unsigned.
       assert.equal(M.r.getState()>>>0,restored.r.getState()>>>0,key+' resumed RNG bit pattern');assert.equal(M.wSt,restored.wSt,key+' resumed worker stamina');assert.equal(M.fSt,restored.fSt,key+' resumed opponent stamina');M=restored;trace?.track(M);matchResume=1;
      }else E.next(M);
+     if(traceActual&&beforeOutcome!==M.outcome)outcomeChanges.push({at:M.t,before:beforeOutcome,after:M.outcome,decision:decisions.at(-1)||null,dqCall:M.dqCall??null,injury:M.injury,crowd:M.crowd});
     }
     assert.ok(M.done&&M.final,key+' completed real bout');
     if(settings.structureExecution)eq(M.o.sheet.structurePlan,expectedPlan,key+' original agreement unchanged');
@@ -321,7 +328,7 @@ function run(seeds=[3,10],weeks=32,{spotOnly=false,productionOnly=false}={}){
      assert.equal(risk.filter(e=>e.kind==='attempt'&&e.botched).length,M.botches,key+' risk botches reconcile');
      for(const side of ['w','f'])assert.equal(risk.filter(e=>e.kind==='injury'&&e.side===side).length,Number(side==='w'?!!M.injury:!!M.foeHurt),key+' actual injury onset reconciles '+side);
     }
-    return {M,fin:M.final,matchResume,liveScores,traceReport,risk};
+    return {M,fin:M.final,matchResume,liveScores,traceReport,risk,decisions,outcomeChanges};
     }finally{trace?.restore();if(traceActual){if(priorRisk===undefined)delete root.__mp13Risk;else root.__mp13Risk=priorRisk;}}
    }
    // Holdout careers settle the current quarter-drain policy, not the
@@ -548,7 +555,7 @@ function run(seeds=[3,10],weeks=32,{spotOnly=false,productionOnly=false}={}){
     sweepSpots(arms['0.25'],quarterRisk,routineOptions,x=>routineMetrics(x,E,measureArbitration,restCount));
     riskPairs.push({key,structure:choice.id,plan:approach,before:arbitrated.risk,after:quarterRisk});
     const fatigue=arms['1'].fatigueW;
-    routinePairs.push({key,structure:choice.id,plan:approach,fatigueBand:fatigue>=75?'high':fatigue>=25?'moderate':'low',arms});
+    routinePairs.push({key,seed:options.seed,bookedFinish:options.finish,workers:{w:w.id,f:f.id},structure:choice.id,plan:approach,fatigueBand:fatigue>=75?'high':fatigue>=25?'moderate':'low',arms});
    }
    for(const r of receipts){
     assert.equal(r.v,1);assert.ok(r.witnessed.length<=r.planned.length);
