@@ -1240,7 +1240,9 @@
   if(!T.finisher||!T.finishOpponent||M.stage!=='live')return null;
   const rescue=route==='reversal_finisher'&&(winningReversalRisk(T)||T.finishRescue===true);
   if(!rescue&&!protectedCastRoute(T)&&!dqCastRoute(T)&&!T.lateCastRescue&&!['finisher_reversed','submission_defeat','injury_gives'].includes(route))return null;
-  const start=M.len-(chairWinCast(T)?Math.min(300,M.len*.40):Math.min(rescue?300:240,M.len*.32));
+  const shortTights=route==='tights'&&M.len<=600;
+  // Give the named pair more runway in short bouts without bypassing legal tags.
+  const start=M.len-(chairWinCast(T)?Math.min(300,M.len*.40):shortTights?Math.min(300,M.len*.50):Math.min(rescue?300:240,M.len*.32));
   if(M.t<start||M.t>=M.len-35)return null;
   return {w:T.finisher,f:T.finishOpponent};
  }
