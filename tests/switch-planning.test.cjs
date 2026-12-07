@@ -96,7 +96,7 @@ console.log('PASS Switch planning: move cards, finish preparation and reasons, t
   const pending={id:'a',key:'fall:a',speaker:'A',line:'I object.',reason:'Consent required.',options:Array.from({length:5},(_,i)=>({id:'opt-'+i,label:'Response '+i}))};
   const TB={planFor:()=>P,meetingReview:(s,id,base,answers)=>{reviews.push({base,answers});return {plan:base,pending:answers.length?[]:[pending],transcript:[],agreements:[]};},signMeeting:(s,id,base,answers)=>{signed.push({base,answers});return {plan:base};}};
   const ctx={out:{},s:()=>state,TB,TM,D,G:{W:id=>workers.find(w=>w.id===id)},tagName:id=>workers.find(w=>w.id===id)?.name||id,guided:()=>!manual,desk:()=>{},tagScout:()=>{},tagNight:()=>night++,reportPages:()=>{},paged:()=>edits++,a:(id,label,run,hint)=>({id,label,run,hint}),back:run=>({id:'back',run}),screen:(title,body,options)=>{view={title,body,options};}};
-  const names=['tagRecommended','tagFinishRows','tagDraftEdit','tagObjectiveSpecs','tagPlanSummary','tagMeeting','tagAgree'];
+  const names=['tagRecommended','tagFinishRows','tagDraftEdit','tagObjectiveSpecs','tagSuggestedSpots','tagPlanSummary','tagMeeting','tagAgree'];
   vm.runInNewContext(app.match(/^const RHYTHM_WORDS=.*$/m)[0]+'\n'+names.map(lift).join('\n')+'\n'+names.map(n=>'out.'+n+'='+n+';').join('\n'),ctx);
   const api=ctx.out,press=id=>view.options.find(o=>o.id===id).run();
   const rec=api.tagRecommended(P);assert.equal(rec.draft.starter,'b');assert.equal(rec.draft.tags,'quick');assert.equal(rec.draft.speaker,'b');assert.equal(rec.draft.finisher,null);assert.equal(rec.draft.leash,undefined);assert.match(rec.reasons.join(' '),/need recovery/);
@@ -145,4 +145,47 @@ console.log('PASS Switch planning: move cards, finish preparation and reasons, t
   assert.match(lift('tagFinishPlan'),/tagFinishRows\(P,d\)/);
   assert.match(lift('tagFallPlan'),/OfficeStips\.normalizeFallPlan/);
   console.log('PASS SW04B real tag layouts, alternate objectives, target reset and legal finishing pairings');
+ }
+
+ // SW04C: actual repertoire, phase fitting, sequence validation and signed fixture.
+ {
+  const {root:r}=require('./_world.cjs').engine(43,null,{features:{tagTeams:true}}),G=r.OfficeGame,TB=r.OfficeTagBookings,TM=r.OfficeTagMatch;
+  G.fresh();G.S.cash=100000;
+  assert.equal(G.sign('kit'),null);assert.equal(G.sign('sol'),null);
+  const t=r.OfficeTagTeams.create(G.S,'kit','sol','Our Pair').team;
+  let offer;for(let i=0;i<10&&!offer;i++){TB.makeOffers(G.S,G.rand,{only:t.id});offer=TB.offers(G.S,t.id)[0];}
+  assert.ok(offer);const c=TB.book(G.S,offer.key).booking;while(G.abs()<c.week)G.endWeek();
+  const P=TB.planFor(G.S,c.id),ctx={out:{},TM,X:r.OfficeMatch,D:r.OfficeData,tagName:id=>r.OfficeTagCircuit.worker(G.S,id)?.name||id};
+  const names=['tagObjectiveSpecs','tagSpotAdvice','tagSuggestedSpots','tagSpotText','tagSequenceText','tagSpotEdit'];
+  vm.runInNewContext(names.map(lift).join('\n')+'\n'+names.map(n=>'out.'+n+'='+n+';').join('\n'),ctx);
+  const api=ctx.out,base={layout:'balanced',game:P.base.game,starter:c.aMembers[0],tags:'normal',finisher:null,speaker:null};
+  let total=0;
+  for(const layout of Object.keys(TM.LAYOUTS)){
+   const d={...base,layout},specs=api.tagObjectiveSpecs(P,d),calls=api.tagSuggestedSpots(P,d);
+   assert.equal(calls.length,3);assert.equal(new Set(calls.filter(Boolean)).size,calls.filter(Boolean).length);
+   for(let i=0;i<3;i++){
+    const recs=api.tagSpotAdvice(P,d,i);assert.ok(recs.length<=3);
+    for(const o of recs){assert.ok(TM.optionsForSlot(P.calledOptions,i).some(q=>q.key===o.key));assert.ok(TM.objectiveMoveFit(specs[i],o,P.members,P.rivals).fits);clean(api.tagSpotText(P,d,i,o));total++;}
+    if(calls[i])assert.ok(recs.some(o=>o.key===calls[i]));
+   }
+  }
+  assert.ok(total>0);
+  let chosen=null;
+  for(const o of TM.optionsForSlot(P.calledOptions,2).filter(o=>o.actor)){
+   const q=TM.sequenceCandidates(P.members,P.rivals,2,o.key)[0];if(q){chosen=q;break;}
+  }
+  assert.ok(chosen,'real validated linked sequence');
+  let d=api.tagSpotEdit(P,base,2,chosen.call,chosen);
+  assert.equal(d.calledSpots[2],chosen.call);assert.ok(d.sequences[2]?.eligible);clean(api.tagSequenceText(d.sequences[2]));
+  const invalid=api.tagSpotEdit(P,base,2,chosen.call,{...chosen,opponent:c.aMembers[0]});
+  assert.equal(invalid.sequences[2],null);
+  const cleared=api.tagSpotEdit(P,d,2,null);assert.equal(cleared.calledSpots[2],null);assert.equal(cleared.sequences[2],null);assert.equal(d.calledSpots[2],chosen.call);
+  const preview=TB.meetingReview(G.S,c.id,d,[]);assert.ok(!preview.error);assert.ok(preview.plan.sequences[2]?.eligible);assert.equal(c.plan,undefined);
+  let answers=[],m=preview;
+  while(m.pending.length&&answers.length<12){const o=m.pending[0],option=o.options.find(x=>x.id==='accept'||x.id==='open'||x.id==='drop'||x.id==='decline')||o.options.find(x=>x.id==='insist');assert.ok(option);answers.push({key:o.key,option:option.id});m=TB.meetingReview(G.S,c.id,d,answers);assert.ok(!m.error);}
+  assert.equal(m.pending.length,0);
+  const signed=TB.signMeeting(G.S,c.id,d,answers);assert.ok(!signed.error);assert.equal(signed.plan.calledSpots[2],chosen.call);assert.ok(signed.plan.sequences[2]?.eligible);
+  assert.match(lift('tagMeeting'),/a\('spots','Called spots and linked sequences'/);
+  assert.match(lift('tagSpotPhase'),/TM\.objectiveMoveFit/);assert.match(lift('tagSequencePlan'),/TM\.sequenceCandidates/);
+  console.log('PASS SW04C real repertoire recommendations, sequence validation, clearing and signing');
  }
