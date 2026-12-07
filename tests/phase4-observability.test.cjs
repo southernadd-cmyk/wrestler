@@ -50,6 +50,13 @@ assert.match(stakes,/Programme chapter 2/);
 assert.match(ui,/data-go="pyramid">Card ladder<\/button>/,
  'the inbox report must link to an existing route');
 assert.doesNotMatch(ui,/data-go="territory"/);
-assert.match(ui,/<button class="btn link" data-replay="\$\{i\}"/,
- 'match history needs a native keyboard-operable replay button');
+// The shared resultAction helper now covers singles and archived tag results.
+const action=ui.slice(ui.indexOf('function resultAction('),ui.indexOf('function renderResults('));
+const renderAction=vm.runInNewContext(action+'\nresultAction',context);
+assert.equal(renderAction({i:3}),'data-replay="3"');
+assert.equal(renderAction({i:null,r:{id:'tag-report'}}),'data-tag-report="tag-report"');
+const resultsUI=ui.slice(ui.indexOf('function renderResults('),ui.indexOf('function showHistoryReport('));
+assert.match(resultsUI,/<button class="btn link" \$\{resultAction\(x\)\} aria-label=/,'desktop match history keeps a native labelled report button');
+assert.match(resultsUI,/<button class="btn sm" \$\{resultAction\(x\)\}>Read match report<\/button>/,'phone match history keeps a native report button');
+assert.match(ui,/if\(d\.replay!==undefined\|\|d\.tagReport\)/,'both report actions reach the shared handler');
 console.log('PASS Phase 4: match identity, archive context, authoritative finish and inbox navigation');
