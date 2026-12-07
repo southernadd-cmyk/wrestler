@@ -577,8 +577,18 @@ console.log('PASS tag results settle through the shared pipeline: purse, reputat
  }
  // P12B: actual starting funds and affordable comparable contracts, not a
  // subsidised stable. Bankruptcy is a measured outcome, not a failed test.
+ const finance=[];
  for(const seed of [17,43,91]){
   const result=[career(seed,false,'earn',{normalBudget:true}),career(seed,true,'earn',{normalBudget:true})];
-  console.log('P12B FINANCE '+JSON.stringify(result.map(({rows,...a})=>({...a,weeks:rows.length,workedWeeks:rows.filter(x=>x.played.length).length,workerAppearances:a.totals.matches*(a.mode==='tag'?2:1),netPerWorkerWeek:Math.round(a.net/Math.max(1,rows.length*2)),weeklyNet:rows.map(x=>x.net)}))));
+  const measured=result.map(({rows,...a})=>({...a,weeks:rows.length,workedWeeks:rows.filter(x=>x.played.length).length,workerAppearances:a.totals.matches*(a.mode==='tag'?2:1),netPerWorkerWeek:Math.round(a.net/Math.max(1,rows.length*2)),weeklyNet:rows.map(x=>x.net)}));
+  finance.push(measured[1]);
+  console.log('P12B FINANCE '+JSON.stringify(measured));
  }
+ // The audited affordable tag-only career must be a viable alternative:
+ // no bankruptcy, positive median profit and materially better than the
+ // original £188 aggregate over these three arms. Do not require identical
+ // earnings to singles, which impose a different physical workload.
+ assert.ok(finance.every(a=>a.weeks===8&&a.outcome==='active'&&a.finalCash>0),'normal-budget tag careers survive');
+ assert.ok(finance.filter(a=>a.net>0).length>=2,'a majority of tag careers turn a profit: '+JSON.stringify(finance));
+ assert.ok(finance.reduce((n,a)=>n+a.net,0)>188*2,'material aggregate improvement over the P12B baseline: '+JSON.stringify(finance));
 }
