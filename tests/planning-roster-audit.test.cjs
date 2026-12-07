@@ -10,7 +10,7 @@ const {OfficeData:D,OfficeAcademy:A,OfficeGame:G,OfficeWorldV4:V,OfficeRoom:R,Of
 // Load the dormant model only in this audit. Production still uses legacy policy.
 vm.runInNewContext(fs.readFileSync(require('node:path').join(__dirname,'..','assets','js','planning-fuzzy.js'),'utf8'),{window:root,Math,JSON});
 const P=root.OfficePlanningFuzzy,model=P.behaviourModel,outputs=[...model.outputs];
-assert.equal(outputs.length,8);assert.equal(model.rules.length,79);
+assert.equal(outputs.length,8);assert.equal(model.rules.length,84);
 const clone=x=>JSON.parse(JSON.stringify(x));
 const inc=(o,k,n=1)=>o[k]=(o[k]||0)+n;
 const norm=s=>String(s).normalize('NFKC').toLowerCase().replace(/[“”‘’"'.,!?;:—–-]/g,' ').replace(/\s+/g,' ').trim();
@@ -304,7 +304,7 @@ for(const n of Object.values(stressCounts))assert.equal(n,200);
 for(const b of ownerBooking.values())for(const k of ['w|win','w|loss','f|win','f|loss'])assert.equal(b[k],1);
 for(const k of ['w|win','w|loss','f|win','f|loss'])assert.equal(bookingCoverage[k],200);
 const coveredRules=new Set([...Object.keys(ruleUse).filter(k=>ruleUse[k].count>0),...stressRules]);
-assert.equal(coveredRules.size,79,'combined coverage missing: '+model.rules.filter(r=>!coveredRules.has(r.id)).map(r=>r.id).join(', '));
+assert.equal(coveredRules.size,84,'combined coverage missing: '+model.rules.filter(r=>!coveredRules.has(r.id)).map(r=>r.id).join(', '));
 const stressResult={pairs:stressPairs,bookingCoverage,coveredRules:coveredRules.size,stressRules:[...stressRules],deltas:Object.fromEntries([...stressDeltas].map(([k,v])=>[k,stats(v)]))};
 console.log('MP3B stress coverage '+JSON.stringify(stressResult));
 const sep=separation();
