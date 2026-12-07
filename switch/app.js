@@ -2386,9 +2386,61 @@ function tagEngine(){const b=s()?.tagBookings;if(!b?.active)return null;if(typeo
 function tagSave(T){T.M.rState=T.M.r.getState();G.save();}
 // Who is in the ring and who is waiting: spoken and shown every time.
 function tagStatus(T){
- const L=side=>T.people[T.legal[side]],P=side=>TM.partner(T,side);
- return X.fmt(T.M.t)+'. Legal: '+L('w').worker.name+' for '+T.sides.w.name+', stamina '+Math.round(L('w').stamina)+'; '+L('f').worker.name+' for '+T.sides.f.name+', stamina '+Math.round(L('f').stamina)+
-  '. On the apron: '+P('w').worker.short+', stamina '+Math.round(P('w').stamina)+'; '+P('f').worker.short+', stamina '+Math.round(P('f').stamina)+'. Crowd '+Math.round(T.M.crowd)+'.';
+ const v=TM.liveCondition(T),controls=TM.tagControls(T),progress=TM.layoutProgress(T),m=T.M;
+ const words=t=>String(t||'').replaceAll(' → ',' to ').replaceAll(' · ','. ');
+ const members=team=>team.name+': '+team.members.map(p=>p.name+', '+(p.legal?'legal wrestler':'on apron')+', stamina '+p.stamina+' percent'+(p.injured?', injured'+(p.injuryPart?' '+p.injuryPart:''):'')).join('; ')+'.';
+ return [clockText(m,' of ')+'. '+liveRating(m)+'.',members(v.w),members(v.f),'Crowd '+Math.round(m.crowd)+' out of 100. Calls left '+m.calls+'.',words(v.controlText),words(v.pressureText),words(controls.tagStatus),words(progress.label),progress.objectiveDetail,words(v.callFeedback?.text)].filter(Boolean).join(' ');
+}
+function tagLayoutReview(T,ret){
+ const progress=TM.layoutProgress(T);
+ reportPages('Agreed tag layout',[progress.label,...progress.evidenceRows.map(r=>r.label+'. '+r.status+'. '+r.detail.replaceAll(' → ',' then ').replaceAll(' · ','. '))],ret);
+}
+function tagInterventions(T,ret){
+ const v=TM.tagControls(T),ready=!tagBroadcastState(T).pending.length&&v.canSetInterventions;
+ const here=()=>tagInterventions(T,ret);
+ const settings=[
+  {id:'auto',label:'Automatic tags',on:v.auto,apply:value=>{if(!TM.tagControls(T).canSetInterventions)return false;T.auto.w=value;return true;},hint:'Let the partners request their own exchanges.'},
+  {id:'interference',label:'Ask before apron interference',on:v.askInterference,apply:value=>TM.setInterferenceChoice(T,value),hint:'Choose whether to intervene when a genuine opening occurs.'},
+  {id:'rescue',label:'Ask before a partner save',on:v.askRescue,apply:value=>TM.setRescueChoice(T,value),hint:'Choose whether the partner breaks up a cover.'},
+  ...(!['nodq','anywhere'].includes(T.M.o.stip)?[{id:'counter',label:'Ask before countering interference',on:v.askCounter,apply:value=>TM.setCounterChoice(T,value),hint:'Choose whether to allow interference or alert the referee.'}]:[])
+ ];
+ screen('Ringside preferences',settings.map(q=>q.label+': '+(q.on?'On':'Off')).join('\n')+(!ready?'\nSettings are locked until the current decision or action is complete.':''),[
+  ...(ready?[a('edit','Change a preference',()=>paged('Ringside preferences',settings,0,row=>{
+   if(tagBroadcastState(T).pending.length||!TM.tagControls(T).canSetInterventions||!row.apply(!row.on)){screen('Preference unavailable','Resolve the current action first.',[back(here)]);return;}
+   tagSave(T);here();
+  },here,row=>row.label+': '+(row.on?'On — turn off':'Off — turn on')+'. '+row.hint))]:[]),back(ret)]);
+}
+// Advice is read-only and rate limited; it never performs a tag or changes
+// a booked outcome. Only the player's explicit selection makes a call.
+function tagAdvice(T){
+ const m=T.M,st=tagBroadcastState(T),v=TM.tagControls(T);
+ if(st.pending.length||m.stage!=='live'||T.done||m.decision||T.intervention||m.t<45||m.len-m.t<=20||((st.adviceCount||0)>=4)||m.t-(st.adviceAt??-Infinity)<65)return null;
+ const own=T.people[T.legal.w],mate=TM.partner(T,'w'),goal=TM.objectiveAdvice(T);
+ const seen=st.adviceSeen||{};
+ const propose=(id,title,body,actions)=>seen[id]!==undefined||!actions.length?null:{id,title,body,actions};
+ const candidates=[];
+ if(v.canTag&&!mate.injury&&mate.stamina>=35&&(own.injury||own.stamina<=35&&mate.stamina>=own.stamina+15))
+  candidates.push(propose('fresh','A fresh partner may help',own.worker.short+' is '+(own.injury?'working hurt':'low on stamina')+'. '+mate.worker.short+' is available for a tag. The exchange still needs a legal opening.',['tag',...(TM.canCall(T,'slow')?['slow']:[])]));
+ if(v.canTag&&goal?.tags.includes('w')&&!mate.injury&&mate.stamina>=35&&mate.stamina>=own.stamina-8&&TM.canApproach(T,'w'))
+  candidates.push(propose('rotation','The layout calls for a rotation','A legal exchange may help the current objective. It does not guarantee objective credit.',['tag']));
+ if(m.offScript&&TM.canCall(T,'sheet'))candidates.push(propose('layout','The team has gone off the layout',own.worker.short+' is calling the match differently. Ask for a witnessed return or trust their judgement.',['sheet']));
+ if(m.calls>0&&(own.stamina<=35||own.injury)&&TM.canCall(T,'slow'))candidates.push(propose('pace','Protect their energy',own.worker.short+' is struggling. Slowing the pace may help.',['slow']));
+ if(m.crowd<=35||m.crowdPeak-m.crowd>=12)candidates.push(propose('crowd','The crowd is cooling','Crowd reaction is '+Math.round(m.crowd)+' out of 100. Consider working the audience.',['crowd'].filter(id=>TM.canCall(T,id))));
+ return candidates.find(Boolean)||null;
+}
+function tagAdviceScreen(T,q){
+ const st=tagBroadcastState(T),v=TM.tagControls(T),ret=()=>tagMatch('',st.recent,true);
+ const allowed=id=>id==='tag'?TM.tagControls(T).canTag:TM.canCall(T,id);
+ const resume=id=>{
+  if(id&&(!allowed(id)||!(id==='tag'?TM.requestTag(T,'w'):TM.call(T,id)))){tagMatch('That instruction is no longer available.',st.recent,true);return;}
+  delete st.advicePending;tagSave(T);
+  if(id)tagMatch(id==='tag'?'Tag requested — waiting for a legal opening.':'Instruction sent. '+(TM.liveCondition(T).callFeedback?.text||''),st.recent,true);
+  else startTagBroadcast();
+ };
+ screen('Dennis: '+q.title,q.body+' Calls left '+T.M.calls+'.',[
+  a('continue','Let them wrestle',()=>resume(null),'No instruction will be issued.'),
+  ...q.actions.filter(allowed).map(id=>a(id,id==='tag'?'Call for a tag':X.CALLS[id].name,()=>resume(id),id==='tag'?v.from+' to '+v.to:X.CALLS[id].hint)),
+  a('pause','Pause / help',()=>pause(()=>tagAdviceScreen(T,q)))],{kicker:'LIVE FROM RINGSIDE · DENNIS',portrait:T.people[T.legal.w].worker});
 }
 // A tag engine step produces a frame, not one line. Save the unspoken
 // remainder so pausing or reloading cannot discard a multi-line frame.
@@ -2445,15 +2497,19 @@ function tagMatch(note='',commentary=[],played=false,page=0){
  }
  // Pending frame lines are delivered before offering a new engine action.
  const ready=!state.pending.length&&!T.done&&!T.M.decision;
- const calls=ready?Object.keys(X.CALLS).filter(id=>TM.canCall(T,id)):[],asked=T.requests.w||T.approach?.side==='w';
+ const controls=TM.tagControls(T),calls=ready?Object.keys(X.CALLS).filter(id=>TM.canCall(T,id)):[];
  const play=guided()&&V.getSettings().ttsEnabled;
+ if(ready&&play&&state.advicePending){tagAdviceScreen(T,state.advicePending);return;}
+ if(state.advicePending&&(!ready||!play)){delete state.advicePending;tagSave(T);}
  screen('At ringside · '+T.sides.w.name+' versus '+T.sides.f.name,shown,[
   ...(play?[a('broadcast','Continue live broadcast — '+broadcastName(),startTagBroadcast)]:[
    a('line','Read next commentary',()=>tagMatch('',tagFrames(T,1))),
    a('next','Continue — up to five commentary lines',()=>tagMatch('',tagFrames(T,5)))]),
-  ...(ready&&!asked?[a('tag','Call for a tag',()=>{if(TM.requestTag(T,'w')){tagSave(T);tagMatch('Tag requested. The legal wrestler must find an opening.');}else tagMatch('No tag can be made just now.');})]:[]),
-  ...(calls.length?[a('calls','Give a ringside instruction',()=>paged('Ringside instructions',calls.map(id=>({id,name:X.CALLS[id].name,hint:X.CALLS[id].hint})),0,row=>{if(TM.call(T,row.id)){tagSave(T);tagMatch(row.name+'.');}else tagMatch('That instruction is no longer available.');},here,row=>row.name+'. '+row.hint))]:[]),
-  ...(ready?[a('auto',T.auto.w?'Partners call their own tags: on':'Partners call their own tags: off',()=>{T.auto.w=!T.auto.w;tagSave(T);tagMatch(T.auto.w?'Your partners will tag when they need to.':'Only you call the tags now.');})]:[]),
+  ...(ready&&controls.canTag?[a('tag','Call for a tag',()=>{if(TM.requestTag(T,'w')){tagSave(T);tagMatch('Tag requested. The legal wrestler must find an opening.');}else tagMatch('No tag can be made just now.');},controls.from+' to '+controls.to)]:[]),
+  ...(ready&&controls.canHold?[a('hold','Hold in ring',()=>{if(TM.holdTag(T)){tagSave(T);tagMatch('Queued tag withdrawn. Automatic tags are off.');}else tagMatch('The exchange is already committed.');},'Withdraw the queued tag and switch off automatic tags.')]:[]),
+  ...(calls.length?[a('calls','Give a ringside instruction',()=>paged('Ringside instructions',calls.map(id=>({id,name:X.CALLS[id].name,hint:X.CALLS[id].hint})),0,row=>{if(TM.call(T,row.id)){tagSave(T);tagMatch(TM.liveCondition(T).callFeedback?.text.replaceAll(' → ',' to ').replaceAll(' · ','. ')||row.name+'.');}else tagMatch('That instruction is no longer available.');},here,row=>row.name+'. '+row.hint))]:[]),
+  ...(ready&&controls.canSetInterventions?[a('preferences','Ringside preferences',()=>tagInterventions(T,here))]:[]),
+  a('layout','Review agreed layout',()=>tagLayoutReview(T,here)),
   a('status','Read match status',()=>narrateMatch([{text:status}])),...replayOption,pauseChoice],opts);
 }
 // One presented line per speech completion. Only the current career and
@@ -2480,6 +2536,8 @@ function startTagBroadcast(){
     if(broadcastStopRequested){finish();return;}
     if(result?.reason!=='end'){finish();showNotice('Speech stopped. Replay commentary or continue.');return;}
     if(tagBroadcastBoundary(T)){finish();return;}
+    const q=tagAdvice(T);
+    if(q){const st=tagBroadcastState(T);st.adviceSeen??={};st.adviceSeen[q.id]=T.M.t;st.adviceCount=(st.adviceCount||0)+1;st.adviceAt=T.M.t;st.advicePending=q;tagSave(T);broadcastHeld.clear();tagAdviceScreen(T,q);return;}
     nextLine();
    }
   });
