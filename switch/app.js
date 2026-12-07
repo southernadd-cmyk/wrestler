@@ -2084,7 +2084,8 @@ function tagRecommended(P){
  const starter=ordered[0]?.id||c.aMembers[0],strained=workers.some(w=>w.injury||(w.fatigue||0)>=60);
  const rhythm=strained?'quick':P.identity?.rhythm||'normal';
  const speaker=workers.slice().sort((a,b)=>(b.mic||0)-(a.mic||0)||c.aMembers.indexOf(a.id)-c.aMembers.indexOf(b.id))[0]?.id||null;
- return {draft:{layout:'balanced',game:P.base.game,talk:'calm',starter,tags:P.styles.includes(rhythm)?rhythm:'normal',finisher:null,speaker},
+ const draft={layout:'balanced',game:P.base.game,talk:'calm',starter,tags:P.styles.includes(rhythm)?rhythm:'normal',finisher:null,speaker};
+ return {draft,
   reasons:[strained?'One or both partners need recovery. Start the healthier partner and aim for short stints.':'Start '+tagName(starter)+'; use the partnership’s preferred rhythm.', 'Use the open tag layout to leave room for both teams to work naturally.', 'Leave the fall performer open so the legal wrestler can finish the booked result.',speaker?'Let '+tagName(speaker)+' speak; they have the stronger microphone rating.':'Leave microphone responsibility open.','Give a calm safety reminder.']};
 }
 // Use the same static eligibility and objective descriptions as the regular edition.
@@ -2105,6 +2106,89 @@ function tagDraftEdit(P,d,patch){
 function tagObjectiveSpecs(P,d){
  const c=P.fixture;
  return TM.objectiveSpecs(d.layout,c.aMembers,c.bMembers,d.starter,d.objectiveTarget,d.objectives);
+}
+// Dennis uses the same phase/repertoire eligibility and objective fit as desktop.
+// Keep one recommendation per wrestler and the tandem group, rather than
+// requiring a switch player to scan the full move catalogue.
+function tagSpotAdvice(P,d,i){
+ const spec=tagObjectiveSpecs(P,d)[i],graph=X.GRAPH;
+ const rows=TM.optionsForSlot(P.calledOptions||[],i).filter(o=>TM.objectiveMoveFit(spec,o,P.members,P.rivals).fits&&!(o.actor&&graph.A[o.move]?.risk&&P.members.some(w=>w.id===o.actor&&(w.injury||(w.fatigue||0)>=60))));
+ const preferred=d.layout==='comeback'&&i===2?P.fixture.aMembers.find(m=>m!==d.starter):d.starter;
+ const rank=o=>{
+  if(!o.actor)return (o.key===P.identity?.signature?.key?10:0)+(o.style===P.identity?.focus?5:0)+(o.effect?.crowd||0)-.5*(o.effect?.cost||0);
+  const n=graph.A[o.move],w=P.members.find(w=>w.id===o.actor),cost=graph.costOf(o.move);
+  const signature=D.PROFILES?.[o.actor]?.signature?.includes(o.move)||w?.learned?.includes(o.move);
+  const control=['chain','ground','submission','corner','neck'].includes(o.family),fast=['strike','running','lucha','chain'].includes(o.family);
+  return (signature?4:0)+(n.focus||0)+(n.crowd||0)*(i===2?1.5:.5)-Math.max(0,cost)*.55-(n.risk?5:0)-(o.after>TM.CALL_WINDOWS[i].from?2:0)
+   +(d.layout==='isolate'&&control?6:0)+(d.layout==='sprint'&&fast?5:0)+(d.layout==='comeback'&&i===2&&fast?5:0)
+   +(o.kind==='reversal'?(d.layout==='struggle'||d.layout==='comeback'&&i===1?5:-6):0)
+   -(n.risk&&(w?.fatigue||0)>=40?12:0);
+ };
+ const pick=actor=>rows.filter(o=>o.actor===actor||!actor&&!o.actor).sort((a,b)=>rank(b)-rank(a)||a.key.localeCompare(b.key))[0];
+ const individual=[preferred,...P.fixture.aMembers.filter(m=>m!==preferred)].map(pick).filter(Boolean),tandem=pick(null);
+ return tandem?(d.layout==='tandem'?[tandem,...individual]:[...individual,tandem]):individual;
+}
+function tagSuggestedSpots(P,d){
+ const used=new Set();
+ return tagObjectiveSpecs(P,d).map((_,i)=>{const o=tagSpotAdvice(P,d,i).find(row=>!used.has(row.key));if(o)used.add(o.key);return o?.key||null;});
+}
+function tagSpotText(P,d,i,o){
+ const fit=TM.objectiveMoveFit(tagObjectiveSpecs(P,d)[i],o,P.members,P.rivals);
+ return o.label+'. '+(o.actor?(o.detail||''):'Both partners; needs a legal tag. Stamina cost '+o.effect.cost+' each. Opponent damage '+o.effect.damage+'. Referee warning possible.')+'. '+(fit.fits?'Dennis: ':'Objective warning: ')+fit.reason+'.';
+}
+function tagSequenceText(q){
+ const start=q.start;
+ return (q.from?tagName(q.from)+' hands over to '+tagName(q.to)+'. ':'')+q.actions.map(id=>TM.sequenceLabel(q,id)).join(', then ')+'. Against '+tagName(q.opponent)+'. Entry: '+start.position+', '+(start.control==='w'?'our wrestler':'opponent')+' in control'+(start.down?', '+(start.down==='w'?'our wrestler':'opponent')+' down':'')+'. Requires this legal pairing and live setup.';
+}
+function tagSpotEdit(P,d,i,call,sequence=null){
+ const calls=TM.CALL_WINDOWS.map((_,j)=>d.calledSpots?.[j]||null),sequences=TM.CALL_WINDOWS.map((_,j)=>d.sequences?.[j]||null);
+ if(call&&!TM.optionsForSlot(P.calledOptions||[],i).some(o=>o.key===call))return d;
+ calls[i]=call||null;sequences[i]=null;
+ if(call&&sequence&&sequence.call===call){const q=TM.sequenceEvidence(P.members,P.rivals,i,call,sequence);if(q.eligible)sequences[i]=q;}
+ return {...d,calledSpots:calls,sequences};
+}
+function tagCalledSpots(c,d){
+ const P=TB.planFor(s(),c.id);if(!P){desk('That tag match is no longer signed.');return;}
+ const here=()=>tagCalledSpots(c,d),label=i=>P.calledOptions.find(o=>o.key===d.calledSpots?.[i])?.label||'Leave open';
+ screen('Called spots',tagObjectiveSpecs(P,d).map((g,i)=>TM.CALL_WINDOWS[i].label+': '+g.label+'. Called move: '+label(i)+'.'+(d.sequences?.[i]?' Linked sequence: '+tagSequenceText(d.sequences[i]):'')).join('\n')+'\nCalls are intentions, not guaranteed landings.',[
+  ...TM.CALL_WINDOWS.map((phase,i)=>a('phase-'+i,phase.label,()=>tagSpotPhase(c,d,i))),
+  a('dennis','Review Dennis’s suggested running order',()=>{
+   const calls=tagSuggestedSpots(P,d);
+   const next={...d,calledSpots:calls,sequences:TM.CALL_WINDOWS.map(()=>null)};
+   screen('Dennis: suggested running order',TM.CALL_WINDOWS.map((phase,i)=>phase.label+': '+(calls[i]?tagSpotText(P,d,i,P.calledOptions.find(o=>o.key===calls[i])):'Leave open; call it live.')).join('\n')+'\nUsing this order replaces existing called moves and linked sequences.',[
+    a('use','Use this running order',()=>tagCalledSpots(c,next)),back(here)]);
+  }),back(()=>tagMeeting(c,d,true))]);
+}
+function tagSpotPhase(c,d,i){
+ const P=TB.planFor(s(),c.id);if(!P){desk('That tag match is no longer signed.');return;}
+ const here=()=>tagSpotPhase(c,d,i),spec=tagObjectiveSpecs(P,d)[i],all=TM.optionsForSlot(P.calledOptions||[],i);
+ const selected=all.find(o=>o.key===d.calledSpots?.[i]),recs=tagSpotAdvice(P,d,i);
+ const choose=(o,ret)=>{const next=tagSpotEdit(P,d,i,o.key);const fit=TM.objectiveMoveFit(spec,o,P.members,P.rivals);
+  if(fit.fits){tagSpotPhase(c,next,i);return;}
+  screen('Objective warning',tagSpotText(P,d,i,o)+' You can keep this call, but it may not help the objective.',[a('keep','Use this move anyway',()=>tagSpotPhase(c,next,i)),back(ret)]);
+ };
+ const browse=(title,rows,ret)=>paged(title,rows.map(o=>({...o,id:o.key})),0,choose,ret,o=>tagSpotText(P,d,i,o)+(o.key===selected?.key?' Selected.':''));
+ const groups=[...c.aMembers.map(id=>({id,label:tagName(id),rows:all.filter(o=>o.actor===id)})),{id:'tandem',label:'Double-team moves',rows:all.filter(o=>!o.actor)}];
+ screen(TM.CALL_WINDOWS[i].label,spec.label+'. '+spec.requires+'. Current call: '+(selected?tagSpotText(P,d,i,selected):'Leave open.')+(d.sequences?.[i]?' '+tagSequenceText(d.sequences[i]):'')+(recs.length?'':' Dennis recommends leaving this phase open: the objective needs a live opportunity.'),[
+  ...(recs.length?[a('advice','Dennis’s move recommendations',()=>browse('Dennis recommends',recs,here))]:[]),
+  a('browse','Browse moves by performer',()=>paged('Choose performer',groups,0,(group,ret)=>{
+   if(group.id==='tandem'){browse(group.label,group.rows,ret);return;}
+   const families=[...new Set(group.rows.map(o=>o.kind+' / '+o.family))].map((id,j)=>({id:'family-'+j,label:id,rows:group.rows.filter(o=>o.kind+' / '+o.family===id)}));
+   paged(group.label+' move types',families,0,(family,returnTo)=>browse(family.label,family.rows,returnTo),ret,f=>f.label+' — '+f.rows.length+' moves');
+  },here,g=>g.label+' — '+g.rows.length+' moves')),
+  ...(selected?[a('sequence','Plan a linked sequence',()=>tagSequencePlan(c,d,i)),a('open','Leave this phase open',()=>tagSpotPhase(c,tagSpotEdit(P,d,i,null),i))]:[]),
+  back(()=>tagCalledSpots(c,d))]);
+}
+function tagSequencePlan(c,d,i){
+ const P=TB.planFor(s(),c.id);if(!P){desk('That tag match is no longer signed.');return;}
+ const call=d.calledSpots?.[i],here=()=>tagSequencePlan(c,d,i);
+ const rows=call?TM.sequenceCandidates(P.members,P.rivals,i,call):[];
+ const saved=d.sequences?.[i],same=q=>saved&&q.opponent===saved.opponent&&q.from===saved.from&&q.actions.join('|')===saved.actions.join('|')&&JSON.stringify(q.start)===JSON.stringify(saved.start);
+ if(saved&&!rows.some(same)&&call){const q=TM.sequenceEvidence(P.members,P.rivals,i,call,saved);if(q.eligible)rows.push(q);}
+ const select=q=>tagSpotPhase(c,tagSpotEdit(P,d,i,call,q),i);
+ screen('Linked sequence',(saved?'Current: '+tagSequenceText(saved):'No linked sequence selected.')+' '+(rows.length?rows.length+' validated sequences. They still depend on the live legal pairing.':'No validated sequence for this call and phase.'),[
+  ...(rows.length?[a('choices','Browse validated sequences',()=>paged('Linked sequences',rows.map((q,j)=>({...q,id:'sequence-'+j})),0,select,here,q=>tagSequenceText(q)+(same(q)?' Selected.':'')))]:[]),
+  ...(saved?[a('clear','Remove linked sequence',()=>select(null))]:[]),back(()=>tagSpotPhase(c,d,i))]);
 }
 function tagStructure(c,d,ret,note=''){
  const P=TB.planFor(s(),c.id);if(!P){ret();return;}
@@ -2165,13 +2249,13 @@ function tagPlanSummary(P,d){
   'Backstage reminder: '+({none:'None',calm:'Work safely and stay calm',fire:'Fire them up'}[d.talk]||'None')+'.',
   'Opposing fall performer: '+(d.finishOpponent?tagName(d.finishOpponent):'Leave open')+'. Method: '+(d.finishRoute?(tagFinishRows(P,d).find(r=>r.id===d.finishRoute)?.label||'No longer available'):'Leave open')+'.',
   ...(d.objectiveTarget?['Isolation target: '+tagName(d.objectiveTarget)+'.']:[]),
-  ...tagObjectiveSpecs(P,d).map((g,i)=>TM.CALL_WINDOWS[i].label+': '+g.label+'.'),
+  ...tagObjectiveSpecs(P,d).map((g,i)=>TM.CALL_WINDOWS[i].label+': '+g.label+'. Called move: '+(P.calledOptions?.find(o=>o.key===d.calledSpots?.[i])?.label||'Leave open')+'.'+(d.sequences?.[i]?' '+tagSequenceText(d.sequences[i]):'')),
   ...(c.stip==='falls'?['Fall order: '+OfficeStips.FALL_PATTERNS[OfficeStips.normalizeFallPlan(d.fallPlan).pattern]+'.']:[])].join('\n');
 }
 function tagMeeting(c,draft=null,manual=false,note=''){
  const P=TB.planFor(s(),c.id);if(!P){desk('That tag match is no longer signed.');return;}
  c=P.fixture;if(P.current){tagNight(c);return;}
- const rec=tagRecommended(P),d=draft||rec.draft,here=()=>tagMeeting(c,d,manual),edit=()=>tagMeeting(c,d,true);
+ const rec=tagRecommended(P),d=draft||{...rec.draft,calledSpots:tagSuggestedSpots(P,rec.draft)},here=()=>tagMeeting(c,d,manual),edit=()=>tagMeeting(c,d,true);
  const exit=()=>desk('','',true);
  if(guided()&&!manual){
   screen('Dennis: suggested tag plan',tagPlanSummary(P,d)+'\nDennis: '+rec.reasons.join(' '),[
@@ -2190,6 +2274,7 @@ function tagMeeting(c,draft=null,manual=false,note=''){
  screen('Team meeting',(note?note+'\n':'')+tagPlanSummary(P,d)+'\nNo match time passes while planning.',[
   a('agree','Review and discuss this plan',()=>tagAgree(c,d)),
   a('structure','Layout, objectives and agreed finish',()=>tagStructure(c,d,here)),
+  a('spots','Called spots and linked sequences',()=>tagCalledSpots(c,d)),
   a('roles','Edit responsibilities and approach',()=>paged('Team planning choices',sections,0,(section,ret)=>paged(section.label,section.rows,0,row=>{const next=tagDraftEdit(P,d,{[section.id]:row.id==='open'?null:row.id});tagMeeting(c,next.draft,true,next.note);},ret,row=>row.label+(row.id===(d[section.id]??'open')?' — selected':'')+(row.hint?'. '+row.hint:'')),here,x=>x.label)),
   a('scout','Scout the opposing team',()=>tagScout(c.b,here)),back(exit)],{portrait:G.W(d.starter)});
 }
@@ -2198,7 +2283,7 @@ function tagMeeting(c,draft=null,manual=false,note=''){
 function tagAgree(c,d,answers=[],page=0){
  const base={...d,tacticalTalk:true,linkedTalk:true,voiceTalk:true};
  const P=TB.planFor(s(),c.id),m=P&&TB.meetingReview(s(),c.id,base,answers);
- const revise=()=>tagMeeting(c,m?.plan?{...base,...m.plan}:d,true);
+ const revise=()=>tagMeeting(c,m?.plan?{...base,...m.plan,calledSpots:m.plan.calledSpots||[],sequences:m.plan.sequences||[],finishRoute:m.plan.finishRoute||null}:d,true);
  if(!m||m.error){screen('Team discussion unavailable',m?.error||'The fixture is no longer signed.',[back(revise)]);return;}
  c=P.fixture;
  const here=()=>tagAgree(c,d,answers,page),o=m.pending[0],lines=m.transcript.map(x=>x.speaker+': '+(x.line||x.objection)+' You: '+x.response+'. '+x.speaker+': '+x.reply);
