@@ -44,7 +44,7 @@ function playTag(seed){
  assert.ok(fit.own[0].notes.some(n=>n.kind==='ambition'));
  assert.ok(fit.rival[0].notes.some(n=>n.kind==='safety'));
  assert.equal(fit.fee,B.teamFee(s,terms));
- assert.equal(fit.fee,Math.round(fit.own.reduce((n,q)=>n+q.feeBasis*.85,0)/10)*10);
+ assert.equal(fit.fee,Math.round(fit.own.reduce((n,q)=>n+q.feeBasis,0)/10)*10);
  assert.equal(fit.ladder.position,r.OfficeTagCircuit.rank(s,o.pid).find(q=>q.id===o.a).position);
  const other=B.offerFit(s,{...terms,slot:'opener'});
  assert.ok(!other.own[0].notes.some(n=>n.kind==='ambition'),'reassess actual negotiated terms');
