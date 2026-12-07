@@ -411,7 +411,7 @@
     if(e.target)return `Wants ${nameOf(e.target)}: ${e.met[e.target]||0} of 3 matches so far.`;
     const best=Object.entries(e.met).sort((x,y)=>y[1]-x[1])[0];
     return best?`Closest: ${best[1]} of 3 matches with ${shortOf(best[0])}.`:'No regular opponent yet.';}
-   case 'respect':return G.W(id)?`Best match so far: ${Math.max(0,...(G.S.history||[]).filter(h=>h.format==='tag'?h.members?.w?.includes(id):h.wid===id).map(h=>h.stars))} stars.` :`Best recorded match: ${who(id)?.best||0} stars.`;
+   case 'respect':return G.W(id)?`Best match so far: ${Math.max(0,...G.ownMatchHistory(G.S,id).map(h=>h.stars))} stars.` :`Best recorded match: ${who(id)?.best||0} stars.`;
    case 'stage':return onTV(id)?'Already on a television card. Needs a bigger spot there.':'Not on a television card yet.';
    case 'mentor':return `${e.count} of 3 good matches with younger wrestlers.`;
   }
