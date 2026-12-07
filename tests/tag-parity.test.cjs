@@ -642,7 +642,8 @@ console.log('PASS tag results settle through the shared pipeline: purse, reputat
 }
 
 // P12E: changing legal partner must not rewrite the rating of an archived
-// move or erase recent earned plan work. Isolate the accounting from RNG.
+// move. Pair-local tick quality must not reward a new pairing for old work.
+// Isolate the accounting from RNG.
 {
  const {r,live}=playTag(43),E=r.OfficeMatch,M=live.M,teams=M.o.teams;
  const [low,high]=teams[0].members;
@@ -656,7 +657,8 @@ console.log('PASS tag results settle through the shared pipeline: purse, reputat
  const read=()=>({execution:E._starParts(M).find(p=>p[0]==='showcase')?.[2],quality:E._earnedPlanQuality(M)});
  const before=read();assert.ok(before.execution>0&&before.quality>0);
  M.graph.archive=[event];M.graph.events=[];M.w=low;
- assert.deepEqual(read(),before,'a legal tag cannot change earlier move credit');
+ assert.equal(read().execution,before.execution,'a legal tag cannot change earlier move credit');
+ assert.equal(read().quality,0,'the new pairing has not yet performed its plan');
  M.graph.archive=[{...event,participants:{...event.participants,w:low.id}}];
- assert.ok(read().execution<before.execution&&read().quality<before.quality,'credit follows the actual performer');
+ assert.ok(read().execution<before.execution,'credit follows the actual performer');
 }
