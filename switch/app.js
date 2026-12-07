@@ -2087,6 +2087,74 @@ function tagRecommended(P){
  return {draft:{layout:'balanced',game:P.base.game,talk:'calm',starter,tags:P.styles.includes(rhythm)?rhythm:'normal',finisher:null,speaker},
   reasons:[strained?'One or both partners need recovery. Start the healthier partner and aim for short stints.':'Start '+tagName(starter)+'; use the partnership’s preferred rhythm.', 'Use the open tag layout to leave room for both teams to work naturally.', 'Leave the fall performer open so the legal wrestler can finish the booked result.',speaker?'Let '+tagName(speaker)+' speak; they have the stronger microphone rating.':'Leave microphone responsibility open.','Give a calm safety reminder.']};
 }
+// Use the same static eligibility and objective descriptions as the regular edition.
+function tagFinishRows(P,d){
+ return TM.finishOptions(P.fixture.finish,P.members,P.rivals,{finisher:d.finisher||null,opponent:d.finishOpponent||null,stip:P.fixture.stip});
+}
+function tagDraftEdit(P,d,patch){
+ const next={...d,...patch};let note='';
+ if(patch.layout&&patch.layout!==d.layout){
+  next.objectives=TM.cleanObjectives(next.layout,next.objectives);
+  next.objectiveTarget=TM.objectiveTarget(next.layout,next.objectiveTarget,P.fixture.bMembers);
+ }
+ if(next.finishRoute&&!tagFinishRows(P,next).some(r=>r.id===next.finishRoute)){
+  next.finishRoute=null;note='Previous finishing method cleared: it does not fit the chosen pairing. Choose another method or leave it open.';
+ }
+ return {draft:next,note};
+}
+function tagObjectiveSpecs(P,d){
+ const c=P.fixture;
+ return TM.objectiveSpecs(d.layout,c.aMembers,c.bMembers,d.starter,d.objectiveTarget,d.objectives);
+}
+function tagStructure(c,d,ret,note=''){
+ const P=TB.planFor(s(),c.id);if(!P){ret();return;}
+ const here=()=>tagStructure(c,d,ret,note),layout=TM.LAYOUTS[TM.cleanLayout(d.layout)];
+ const edit=patch=>{const next=tagDraftEdit(P,d,patch);tagStructure(c,next.draft,ret,next.note);};
+ const rows=P.layouts.map(id=>({id,label:TM.LAYOUTS[id].name,hint:TM.LAYOUTS[id].description}));
+ screen('Tag match structure',[note,'Layout: '+layout.name+'. '+layout.description,d.objectiveTarget?'Isolation target: '+tagName(d.objectiveTarget)+'.':'',...tagObjectiveSpecs(P,d).map((x,i)=>TM.CALL_WINDOWS[i].label+': '+x.label+'.')].filter(Boolean).join('\n'),[
+  a('layout','Choose match layout',()=>paged('Tag layouts',rows,0,row=>edit({layout:row.id}),here,row=>row.label+(row.id===d.layout?' — selected':'')+'. '+row.hint)),
+  ...(d.layout==='isolate'?[a('target','Choose isolation target',()=>paged('Isolation target',[{id:'open',label:'Either opponent'},...c.bMembers.map(id=>({id,label:tagName(id)}))],0,row=>edit({objectiveTarget:row.id==='open'?null:row.id}),here,row=>row.label+(row.id===(d.objectiveTarget||'open')?' — selected':'')))]:[]),
+  a('objectives','Edit dramatic objectives',()=>tagObjectives(c,d,ret)),
+  a('finish','Choose finishing method and opponent',()=>tagFinishPlan(c,d,ret)),
+  a('done','Return to match plan',()=>tagMeeting(c,d,true,note)),back(()=>tagMeeting(c,d,true,note))]);
+}
+function tagObjectives(c,d,ret){
+ const P=TB.planFor(s(),c.id);if(!P){ret();return;}
+ const specs=tagObjectiveSpecs(P,d),here=()=>tagObjectives(c,d,ret);
+ screen('Dramatic objectives',specs.map((g,i)=>TM.CALL_WINDOWS[i].label+' (minutes '+Math.round(TM.CALL_WINDOWS[i].from*c.minutes)+' to '+Math.round(TM.CALL_WINDOWS[i].to*c.minutes)+'): '+g.label+'.').join('\n'),[
+  ...specs.map((g,i)=>a('phase-'+i,TM.CALL_WINDOWS[i].label,()=>{
+   const rows=g.options.map(o=>{
+    const choices=TM.cleanObjectives(d.layout,d.objectives);choices[i]=o.value||null;
+    const spec=tagObjectiveSpecs(P,{...d,objectives:choices})[i];
+    return {...o,choices,hint:spec.requires+(spec.dependency?' '+spec.dependency:'')};
+   });
+   screen(TM.CALL_WINDOWS[i].label,'Currently: '+g.label+'. '+g.requires+(g.dependency?' '+g.dependency:'')+(g.target?' Target: '+tagName(g.target)+'.':''),[
+    ...rows.map(row=>a(row.id,row.label+(row.id===g.id?' — selected':''),()=>tagObjectives(c,{...d,objectives:row.choices},ret),row.hint)),back(here)]);
+  })),back(()=>tagStructure(c,d,ret))]);
+}
+function tagFinishPlan(c,d,ret,note=''){
+ const P=TB.planFor(s(),c.id);if(!P){ret();return;}
+ const here=()=>tagFinishPlan(c,d,ret,note),edit=patch=>{const next=tagDraftEdit(P,d,patch);tagFinishPlan(c,next.draft,ret,next.note);};
+ const routes=tagFinishRows(P,d),chosen=routes.find(r=>r.id===d.finishRoute);
+ const list=(title,ids,selected,apply)=>paged(title,[{id:'open',label:'Leave open'},...ids.map(id=>({id,label:tagName(id)}))],0,row=>apply(row.id==='open'?null:row.id),here,row=>row.label+(row.id===(selected||'open')?' — selected':''));
+ screen('Agreed finish',[note,'Booked result: '+(D.FINISHES[c.finish]?.name||c.finish)+'. The result cannot be changed here.',(P.winning?'Our scoring wrestler: ':'Our wrestler taking the fall: ')+(d.finisher?tagName(d.finisher):'Leave open')+'.',(P.winning?'Opposing wrestler taking the fall: ':'Opposing scoring wrestler: ')+(d.finishOpponent?tagName(d.finishOpponent):'Leave open')+'.','Method: '+(chosen?chosen.label+'. '+chosen.condition:'Leave open.')+' The legal pairing and in-ring conditions must still allow it.'].filter(Boolean).join('\n'),[
+  a('performer','Choose our fall performer',()=>list('Our fall performer',c.aMembers,d.finisher,id=>edit({finisher:id}))),
+  a('opponent','Choose opposing fall performer',()=>list('Opposing fall performer',c.bMembers,d.finishOpponent,id=>edit({finishOpponent:id}))),
+  a('method','Choose finishing method',()=>paged('Finishing methods',[{id:'open',label:'Leave open',condition:'Let the wrestlers choose an appropriate ending.'},...routes],0,row=>edit({finishRoute:row.id==='open'?null:row.id}),here,row=>row.label+(row.id===(d.finishRoute||'open')?' — selected':'')+'. '+row.condition+(row.pairs?.length?' Legal pairs: '+row.pairs.map(p=>tagName(p.w)+' versus '+tagName(p.f)).join('; ')+'.':''))),
+  ...(c.stip==='falls'?[a('falls','Sequence of falls',()=>tagFallPlan(c,d,ret))]:[]),
+  back(()=>tagStructure(c,d,ret,note))]);
+}
+function tagFallPlan(c,d,ret){
+ const falls=OfficeStips.normalizeFallPlan(d.fallPlan),here=()=>tagFallPlan(c,d,ret);
+ const select=(title,choices,selected,apply)=>paged(title,Object.entries(choices).map(([id,label])=>({id,label})),0,row=>apply(row.id),here,row=>row.label+(row.id===selected?' — selected':''));
+ const update=patch=>tagFallPlan(c,{...d,fallPlan:OfficeStips.normalizeFallPlan({...falls,...patch})},ret);
+ const method=i=>select('Fall '+(i+1)+' method',OfficeStips.FALL_METHODS,falls.methods[i],id=>{const methods=falls.methods.slice();methods[i]=id;update({methods});});
+ screen('Two out of three falls','The booked winner stays fixed. Order: '+OfficeStips.FALL_PATTERNS[falls.pattern]+'. First fall: '+OfficeStips.FALL_METHODS[falls.methods[0]]+'. '+(falls.pattern==='sweep'?'':'Second fall: '+OfficeStips.FALL_METHODS[falls.methods[1]]+'. ')+'The deciding fall follows the agreed finish.',[
+  a('pattern','Choose fall order',()=>select('Fall order',OfficeStips.FALL_PATTERNS,falls.pattern,id=>update({pattern:id}))),
+  a('first','First fall method',()=>method(0)),
+  ...(falls.pattern==='sweep'?[]:[a('second','Second fall method',()=>method(1))]),
+  back(()=>tagFinishPlan(c,d,ret))]);
+}
 function tagPlanSummary(P,d){
  const c=P.fixture,layout=TM.LAYOUTS[TM.cleanLayout(d.layout)];
  return [c.aName+' versus '+c.bName+'. Booked result: '+(D.FINISHES[c.finish]?.name||c.finish)+'. The promoter fixes the result; you decide how to get there.',
@@ -2094,9 +2162,13 @@ function tagPlanSummary(P,d){
   'Approach: '+(D.PLANS[d.game]?.name||d.game)+'.',
   'Starts: '+tagName(d.starter)+'. Rhythm: '+RHYTHM_WORDS[d.tags]+'.',
   (P.winning?'Scores the fall: ':'Takes the fall: ')+(d.finisher?tagName(d.finisher):'Leave open')+'. Microphone: '+(d.speaker?tagName(d.speaker):'Leave open')+'.',
-  'Backstage reminder: '+({none:'None',calm:'Work safely and stay calm',fire:'Fire them up'}[d.talk]||'None')+'.'].join('\n');
+  'Backstage reminder: '+({none:'None',calm:'Work safely and stay calm',fire:'Fire them up'}[d.talk]||'None')+'.',
+  'Opposing fall performer: '+(d.finishOpponent?tagName(d.finishOpponent):'Leave open')+'. Method: '+(d.finishRoute?(tagFinishRows(P,d).find(r=>r.id===d.finishRoute)?.label||'No longer available'):'Leave open')+'.',
+  ...(d.objectiveTarget?['Isolation target: '+tagName(d.objectiveTarget)+'.']:[]),
+  ...tagObjectiveSpecs(P,d).map((g,i)=>TM.CALL_WINDOWS[i].label+': '+g.label+'.'),
+  ...(c.stip==='falls'?['Fall order: '+OfficeStips.FALL_PATTERNS[OfficeStips.normalizeFallPlan(d.fallPlan).pattern]+'.']:[])].join('\n');
 }
-function tagMeeting(c,draft=null,manual=false){
+function tagMeeting(c,draft=null,manual=false,note=''){
  const P=TB.planFor(s(),c.id);if(!P){desk('That tag match is no longer signed.');return;}
  c=P.fixture;if(P.current){tagNight(c);return;}
  const rec=tagRecommended(P),d=draft||rec.draft,here=()=>tagMeeting(c,d,manual),edit=()=>tagMeeting(c,d,true);
@@ -2115,9 +2187,10 @@ function tagMeeting(c,draft=null,manual=false){
   {id:'game',label:'Wrestling approach',rows:P.games.map(id=>({id,label:D.PLANS[id]?.name||id,hint:id===P.base.game?'Dennis recommends this approach for the team.':''}))},
   {id:'talk',label:'Backstage reminder',rows:[{id:'none',label:'No reminder'},{id:'calm',label:'Work safely and stay calm'},{id:'fire',label:'Fire them up'}]}
  ];
- screen('Team meeting',tagPlanSummary(P,d)+'\nNo match time passes while planning.',[
+ screen('Team meeting',(note?note+'\n':'')+tagPlanSummary(P,d)+'\nNo match time passes while planning.',[
   a('agree','Review and discuss this plan',()=>tagAgree(c,d)),
-  a('roles','Edit responsibilities and approach',()=>paged('Team planning choices',sections,0,(section,ret)=>paged(section.label,section.rows,0,row=>tagMeeting(c,{...d,[section.id]:row.id==='open'?null:row.id},true),ret,row=>row.label+(row.id===(d[section.id]??'open')?' — selected':'')+(row.hint?'. '+row.hint:'')),here,x=>x.label)),
+  a('structure','Layout, objectives and agreed finish',()=>tagStructure(c,d,here)),
+  a('roles','Edit responsibilities and approach',()=>paged('Team planning choices',sections,0,(section,ret)=>paged(section.label,section.rows,0,row=>{const next=tagDraftEdit(P,d,{[section.id]:row.id==='open'?null:row.id});tagMeeting(c,next.draft,true,next.note);},ret,row=>row.label+(row.id===(d[section.id]??'open')?' — selected':'')+(row.hint?'. '+row.hint:'')),here,x=>x.label)),
   a('scout','Scout the opposing team',()=>tagScout(c.b,here)),back(exit)],{portrait:G.W(d.starter)});
 }
 // Reuse the real consent engine: a preview never changes trust or morale.
