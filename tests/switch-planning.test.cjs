@@ -170,6 +170,8 @@ console.log('PASS Switch planning: move cards, finish preparation and reasons, t
    }
   }
   assert.ok(total>0);
+  const tired={...P,members:P.members.map(w=>({...w,fatigue:75}))};
+  for(const layout of Object.keys(TM.LAYOUTS))for(let i=0;i<3;i++)assert.ok(api.tagSpotAdvice(tired,{...base,layout},i).every(o=>!o.actor||!r.OfficeMatch.GRAPH.A[o.move]?.risk),'Dennis does not recommend high-risk solo moves for exhausted wrestlers');
   let chosen=null;
   for(const o of TM.optionsForSlot(P.calledOptions,2).filter(o=>o.actor)){
    const q=TM.sequenceCandidates(P.members,P.rivals,2,o.key)[0];if(q){chosen=q;break;}
