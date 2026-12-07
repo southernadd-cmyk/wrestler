@@ -38,7 +38,7 @@ for(const w of st.roster){
  for(const x of [...sw.opponentRows(w.id),...sw.bondRows(w.id),...sw.feudRows(w.id,true)]){clean(x.label,'row');assert.ok(x.id,'a person to open');opponents.add(x.id);linked++;}
  clean(sw.memoryLines(w.id),'memory');assert.match(sw.memoryLines(w.id)[0],/^Trust in your judgement: \d+ out of 100\./);
  clean(sw.ambitionLines(w),'ambition');clean(sw.tagTeamText(w.id)||'','tag');
- for(const h of sw.meetingRows(w.id))assert.ok(h.wid===w.id||h.rid===w.id);
+ for(const h of sw.meetingRows(w.id))assert.ok(h.wid===w.id||h.rid===w.id||h.members?.w?.includes(w.id)||h.members?.f?.includes(w.id));
 }
 assert.ok(linked>=5,'people to open from the profiles ('+linked+')');
 // Anyone else on the circuit: contract, titles and rankings.
