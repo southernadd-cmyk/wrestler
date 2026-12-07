@@ -258,6 +258,7 @@ function run(r,T){let n=0;while(!T.done&&n++<2500){r.OfficeTagMatch.next(T);if(T
   // Find actual eligible rivals through the regular generator. Keep a
   // valid future offer if present, then force all ordinary rolls to miss.
   const now=G.abs();
+  B.makeOffers(s,()=>.1,{only:t.id});
   const future=B.offers(s,t.id).find(o=>o.eventAbs>now&&!o.tagProgramme);
   s.offers=s.offers.filter(o=>!B.isTagOffer(o)||o.id===future?.id);
   if(future)withFuture++;
@@ -289,5 +290,6 @@ function run(r,T){let n=0;while(!T.done&&n++<2500){r.OfficeTagMatch.next(T);if(T
   assert.deepEqual(check(r,s,'P12B fallback '+seed),[]);
  }
  assert.ok(checked>=3,'available current-week alternatives exercised: '+checked);
+ assert.ok(withFuture>0,'future offer coexistence exercised');
  console.log('P12B FALLBACK '+JSON.stringify({checked,unavailable,withFuture}));
 }
