@@ -82,7 +82,7 @@ function play(seed,weeks=48,hook=null,realBout=null,sourceTransform=null){
  if(hook)hook(root);
  const {OfficeData:D,OfficeGame:G,OfficeTerritory:T,OfficeApproaches:X,OfficeAfter:A,OfficeRingside:R}=root;
  const pick=n=>Math.floor(random()*n);
- const problems=[],stats={weeks:0,matches:0,programmes:0,approaches:0,joined:0,bids:0,sold:0,released:0,predicted:0,skipped:0,breaks:0,decisions:0,titleChanges:0,raids:0,struggling:0,afters:0,callouts:0,arcs:0,corners:0,stipAsks:0,stips:0,signings:0,mouths:0};
+ const problems=[],stats={weeks:0,matches:0,programmes:0,approaches:0,joined:0,bids:0,sold:0,released:0,predicted:0,skipped:0,breaks:0,predictionReservationChanges:0,predictionPostBookingChanges:0,predictionUnavailable:0,decisions:0,titleChanges:0,raids:0,struggling:0,afters:0,callouts:0,arcs:0,corners:0,stipAsks:0,stips:0,signings:0,mouths:0};
  G.fresh();const s=G.S;s.cash+=6000;
  const fin=()=>{const roll=random();return {stars:Math.round((1.5+random()*3)*4)/4,crowd:45+pick(40),crowdPeak:60+pick(35),outcome:roll<.02?'double':roll<.05?'nc':roll<.07?'dq':'booked',finishRoute:roll>=.05&&roll<.07?'dq_cheap':null,botches:pick(3),script:.6+random()*.4,
   adj:{purseMul:1,rep:0,trust:0,heat:0,morale:0},minutes:8+pick(14),plan:['brawl','story','technical','spots','safe'][pick(5)],stamina:20+pick(60),injury:random()<.05?1+pick(3):0,injuryPart:'shoulder',ignored:0,callsUsed:[],log:[]};};
@@ -151,16 +151,41 @@ function play(seed,weeks=48,hook=null,realBout=null,sourceTransform=null){
   const busy=new Set((copy.futureBookings||[]).filter(c=>c.eventAbs===next).map(c=>c.rid));
   let predicted=null;
   try{predicted=T.circuitBill(copy,T.prepare(copy),next,busy);}catch(e){problems.push(label+': prediction threw '+e.message);}
+  // Compare the reservation set actually supplied to the circuit booker,
+  // not the card after subsequent circuit injuries, raids or cancellations.
+  const B=root.OfficeBooking,decide=B?.decide;
+  const key=ids=>JSON.stringify([...new Set(ids)].sort());
+  let committed=null;
+  if(B&&decide)B.decide=function(world,territory,week,reserved,...args){
+   const live=world===s&&territory===s.territory&&week===next&&territory.week===next&&territory.lastResults?.week===next&&reserved===undefined;
+   if(live&&committed===null)committed={busy:key(world.card.map(c=>c.rid))};
+   const result=decide.call(this,world,territory,week,reserved,...args);
+   if(live&&committed&&!committed.bill)committed.bill=result.bill.map(m=>m.pid+'|'+m.a.id+'|'+m.b.id).sort();
+   return result;
+  };
   try{G.endWeek();}catch(e){problems.push(label+': endWeek threw '+e.message);break;}
+  finally{if(B&&decide)B.decide=decide;}
   stats.weeks++;
-  if(copy.week===16)stats.breaks++;
-  // A booking the week dropped (an injury in training, say) can't be predicted; skip those weeks.
-  const actualBusy=new Set(s.card.map(c=>c.rid));
-  if(predicted&&copy.week!==16&&[...busy].sort().join()===[...actualBusy].sort().join()){
-   stats.predicted++;
-   const played=s.territory.lastResults.matches.map(m=>m.a+'|'+m.b).sort().join();
-   if(played!==predicted.map(m=>m.a.id+'|'+m.b.id).sort().join())problems.push(label+': the start screen predicted a different circuit card');
-  }else stats.skipped++;
+  const played=(s.territory.lastResults?.matches||[]).map(m=>m.pid+'|'+m.a+'|'+m.b).sort();
+  const actualBusy=key(s.card.map(c=>c.rid));
+  if(!committed?.bill||s.territory.lastResults?.week!==next){
+   stats.predictionUnavailable++;
+   stats.skipped++;
+   problems.push(label+': missing committed circuit booking evidence');
+  }else{
+   if(JSON.stringify(played)!==JSON.stringify(committed.bill))problems.push(label+': committed circuit card differs from settled results');
+   if(actualBusy!==committed.busy)stats.predictionPostBookingChanges++;
+   if(copy.week===16){stats.breaks++;stats.skipped++;}
+   else if(key(busy)!==committed.busy){
+    // Training injuries, retirements or other intervening availability changes
+    // may invalidate the pre-week prediction. Keep these visible, not counted as passes.
+    stats.predictionReservationChanges++;stats.skipped++;
+    if(process.env.OFFICE_PREDICTION_DIAGNOSTICS==='1')console.log('PREDICTION RESERVATIONS '+JSON.stringify({seed,week:next,forecast:JSON.parse(key(busy)),atBooking:JSON.parse(committed.busy),after:JSON.parse(actualBusy)}));
+   }else if(predicted){
+    stats.predicted++;
+    if(JSON.stringify(played)!==JSON.stringify(predicted.map(m=>m.pid+'|'+m.a.id+'|'+m.b.id).sort()))problems.push(label+': the start screen predicted a different circuit card');
+   }else{stats.predictionUnavailable++;stats.skipped++;}
+  }
   problems.push(...check(root,s,`seed ${seed} week ${T.absWeek(s)}`));
   if(problems.length>20)break;
  }
