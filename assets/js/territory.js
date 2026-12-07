@@ -151,6 +151,14 @@ function promotionRank(pid,div,t=ensure(),s=G.S){
   return [{...w,...line,division:div,owned:!!owned,stable:stable?.name??null,champion:id===holder}];
  }).sort((a,b)=>b.score-a.score||b.wins-a.wins||a.name.localeCompare(b.name)));
 }
+// Settled AI bouts occupy the whole show date. Never treat a previous
+// week's retained results as reservations for the upcoming show.
+function circuitBusy(s,when){
+ const r=s?.territory?.lastResults;
+ if(r?.week!==when)return new Set();
+ return new Set([...(r.matches||[]).flatMap(m=>[m.a,m.b]),
+  ...(r.tagMatches||[]).flatMap(m=>m.participants||[])].filter(Boolean));
+}
 function opponents(pid,slot,div){
  const s=G.S,liveV4=s?.worldV4?.version===4;
  const fits=w=>!div||D.divisionOf(w)===div;
@@ -330,7 +338,7 @@ function evolve(){const s=G.S,t=ensure();if(!s||!t)return;
  t.reports.unshift({week,lines:reports});t.reports=t.reports.slice(0,12);G.save();
 }
 const originalEnd=G.endWeek;
-G.endWeek=function(...args){const x=originalEnd(...args);evolve();reconcileOrdinaryTitles();return x};
+G.endWeek=function(...args){const x=originalEnd(...args);evolve();reconcileOrdinaryTitles();if(G.S&&!G.S.over)G.reconcileCircuitOffers();return x};
 G.registerResultStage('territory',originalApply=>function(c,fin){
  if(G.resultRecorded(c))return [];
  const x=originalApply(c,fin),t=ensure();
@@ -400,5 +408,5 @@ function startBill(saved,rand=Math.random){
  const head=pick(show.filter(m=>m.title).length?show.filter(m=>m.title):show);
  return {head,under:show.filter(m=>m!==head&&m.pid===head.pid).concat(show.filter(m=>m!==head&&m.pid!==head.pid)).slice(0,2),saved:false};
 }
-root.OfficeTerritory={settleCircuitCondition,prepare,ensure,rank,promotionRank,opponents,stableFor,canPoach,poach,evolve,simulateCircuitMatch,title,titlesOf,titleMatch,titleValid,reconcileOrdinaryTitles,contracted,circuitBill,circuitPlan,absWeek,startBill,newCareerWorld,settleRetiredTitles};
+root.OfficeTerritory={circuitBusy,settleCircuitCondition,prepare,ensure,rank,promotionRank,opponents,stableFor,canPoach,poach,evolve,simulateCircuitMatch,title,titlesOf,titleMatch,titleValid,reconcileOrdinaryTitles,contracted,circuitBill,circuitPlan,absWeek,startBill,newCareerWorld,settleRetiredTitles};
 })(typeof window!=='undefined'?window:globalThis);
