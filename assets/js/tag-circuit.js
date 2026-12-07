@@ -299,8 +299,8 @@
    const stars=clamp(Math.round((2.6+(quality-65)/50+chem+(roll(s,week,m.id+'-quality')-.5)*.7)*4)/4,.5,5);
    const condition={},sideOf=id=>m.aMembers.includes(id)?'a':'b',safe=w=>Number.isFinite(w?.safe)?w.safe:60;
    for(const id of m.participants){
-    const w=worker(s,id),stamina=Math.round(clamp(100-(w.fatigue||0)*.7-m.minutes*1.6-(roll(s,week,m.id+id)-.5)*10));
-    const fatigueGain=G.matchFatigue(w,{minutes:m.minutes,plan:'story',evidence:{stamina:{w:stamina}}},'w');
+    const w=worker(s,id),stamina=Math.round(clamp(100-(w.fatigue||0)*.7-G.tagWorkMinutes(m.minutes*30,m.minutes*30)*1.6-(roll(s,week,m.id+id)-.5)*10));
+    const fatigueGain=G.matchFatigue(w,{minutes:G.tagWorkMinutes(m.minutes*30,m.minutes*30),plan:'story',evidence:{stamina:{w:stamina}}},'w');
     // The same rare-injury estimate and length as a singles circuit bout, measured
     // against the less safe of the two opponents.
     const opponents=(sideOf(id)==='a'?m.bMembers:m.aMembers).map(x=>worker(s,x));
