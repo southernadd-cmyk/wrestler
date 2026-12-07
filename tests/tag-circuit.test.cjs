@@ -90,3 +90,25 @@ for(const seed of [17,43,91]){
  assert.ok(!(s.territory.lastResults?.tagMatches||[]).length,'no tag bouts on the live circuit');
  console.log('PASS switch off: no tag modules, state or circuit bouts after four weeks');
 }
+
+// Hotfix: a temporary injury or pause must not strip the belts. A real
+// ownership departure still vacates the championship, with one inbox letter.
+{
+ const r=boot(43),G=r.OfficeGame,C=r.OfficeTagCircuit,T=r.OfficeTagTeams,s=G.S;
+ G.sign('kit');G.sign('sol');const t=T.create(s,'kit','sol','Our champions').team;
+ const pid='dock',old=C.title(s,pid),held={holder:t.id,since:G.abs(),lastDefended:G.abs(),defences:0};
+ s.tagCircuit.promotions[pid].title=held;
+ G.recordTitleHistory(s,pid,'tags',old,held,G.abs(),'match');
+ const w=G.W('kit');w.injury=8;
+ C.reconcile(s,G.abs()+5);assert.equal(C.title(s,pid).holder,t.id,'injury cannot strip tag belts');
+ w.injury=0;assert.ok(!T.pause(s,t.id).error);
+ C.reconcile(s,G.abs()+5);assert.equal(C.title(s,pid).holder,t.id,'paused team retains belts');
+ G.release('kit');assert.equal(C.title(s,pid),null);
+ assert.equal(G.titleLineage(s,pid,'tags').reigns.at(-1).endedBy,'partnership ended');
+ const msg=G.S.inbox.find(m=>m.subject==='Tag championship vacated');assert.ok(msg);
+ assert.match(msg.body.join(' '),/Our champions/);
+ G.save();G.load();C.reconcile(G.S);G.save();
+ assert.equal(G.S.inbox.filter(m=>m.id===msg.id).length,1);
+ assert.equal(G.S.inbox.filter(m=>m.subject==='Tag championship vacated').length,1);
+ console.log('PASS temporary injury/hold retains tag title; departure vacates with one inbox notice');
+}

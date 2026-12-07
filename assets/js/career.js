@@ -764,7 +764,7 @@ const sideMembers=(c,side)=>isTag(c)?c.sides[side].members.slice():[side==='w'?c
 function booked(wid){return S.card.some(c=>c.wid===wid)||(root.OfficeTagBookings?.reserved(S,abs())||[]).includes(wid)}
 function bookedAt(wid,when){return (when===abs()?booked(wid):S.futureBookings.some(c=>c.wid===wid&&c.eventAbs===when))||(root.OfficeTagBookings?.reserved(S,when)||[]).includes(wid)}
 function inCamp(w,when=abs()){return !!(w?.program?.type==='camp' && when>=abs() && when<abs()+w.program.left)}
-function availableAt(w,when=abs()){return !!(w && when>=abs() && (!w.injury||w.injury<=(when-abs())) && !bookedAt(w.id,when) && !inCamp(w,when))}
+function availableAt(w,when=abs()){return !!(w && when>=abs() && (!w.injury||w.injury<=(when-abs())) && w.restWeek!==when && !bookedAt(w.id,when) && !inCamp(w,when))}
 // One opponent cannot be contracted twice on the same night, including as another player's opponent.
 function bookingConflict(wid,rid,when){
  const tag=(root.OfficeTagBookings?.reserved(S,when)||[]).find(id=>id===wid||id===rid);
@@ -785,7 +785,8 @@ function wages(){return S.roster.reduce((t,w)=>t+w.wage,0)}
 const OVERHEAD=100;function overhead(count=S.roster.length){return 60+count*25}
 
 /* ---------- inbox ---------- */
-function msg(m){S.inbox.unshift({id:'m'+Math.floor(Math.random()*1e9).toString(36),week:S.week,season:S.season,read:false,answer:null,...m});{const mandatory=S.inbox.filter(m=>m.kind==='decision'&&!m.answer);const keep=new Set(mandatory);const recent=S.inbox.filter(m=>!keep.has(m)).slice(0,Math.max(0,60-mandatory.length));S.inbox=S.inbox.filter(m=>keep.has(m)||recent.includes(m));}}
+function msgFor(s,m){s.inbox.unshift({id:'m'+Math.floor(Math.random()*1e9).toString(36),week:s.week,season:s.season,read:false,answer:null,...m});{const mandatory=s.inbox.filter(m=>m.kind==='decision'&&!m.answer);const keep=new Set(mandatory);const recent=s.inbox.filter(m=>!keep.has(m)).slice(0,Math.max(0,60-mandatory.length));s.inbox=s.inbox.filter(m=>keep.has(m)||recent.includes(m));}}
+function msg(m){return msgFor(S,m);}
 function pending(){return S.inbox.filter(m=>m.kind==='decision'&&!m.answer)}
 
 /* ---------- contract ownership and booked opponents ----------
@@ -796,6 +797,7 @@ function pending(){return S.inbox.filter(m=>m.kind==='decision'&&!m.answer)}
 function reconcileOwnership(id,{outgoing=false,reason='Roster change'}={}){
  if(!S||!id)return {cancelled:0,offers:0};
  if(outgoing)root.OfficeBackstagePolitics?.pruneMentors(S,abs(),id);
+ root.OfficeTagBookings?.cancelForWorker(S,id,{reason:outgoing?reason:'A rival participant joined your stable'});
  const before=[...S.card,...S.futureBookings];
  // Programmes are indivisible: close each once, even when three contracted beats refer to this ID.
  root.OfficeProgrammes?.withdrawForTransfer?.(id,reason);
@@ -1444,7 +1446,7 @@ const DILEMMAS={
    {subject:'Not moving right',body:[`“I can still wrestle, but I am tired enough to make mistakes. Can we take a week?”`]},
    {subject:'A quiet week, please',body:[`“Another long drive and another match. I need a breather before something gives.”`]}]),
    options:[{id:'rest',label:'Rest this week',hint:'Training set to rest, fatigue −15 now. Any booking this week is pulled (booker trust −6).'},{id:'work',label:'You’re working',hint:'Morale +2. Their next match carries a much higher injury risk.'}]}),
-  resolve:(m,w,o)=>{if(o==='rest'){w.training='rest';w.fatigue=clamp(w.fatigue-15);const c=S.card.find(x=>x.wid===w.id);if(c){P(c.pid).trust=clamp(P(c.pid).trust-6);S.card=S.card.filter(x=>x!==c)}return `${w.short} is resting this week.`}
+  resolve:(m,w,o)=>{if(o==='rest'){w.training='rest';w.restWeek=abs();w.fatigue=clamp(w.fatigue-15);for(const c of S.card.filter(x=>x.wid===w.id))root.OfficeGame.unbook(c.id);root.OfficeTagBookings?.cancelForWorker(S,w.id,{when:abs(),reason:w.short+' is resting this week'});return `${w.short} is resting this week.`}
    w.flags.pushThrough=true;w.morale=clamp(w.morale+2);return `${w.short} nods. “Your call.”`}},
  injury:{resolve:(m,w,o)=>{
    if(!w.injury)return `${w.short} has already recovered. Nothing to decide.`;
@@ -2023,5 +2025,5 @@ function applyRegisteredResult(c,fin){
  if(missing.length)throw new Error('Incomplete match settlement pipeline: '+missing.join(', '));
  return resultPipeline.apply(this,arguments);
 }
-root.OfficeGame={get S(){return S},set S(x){S=hydrate(x)},prepareCareerStatuses,reviewCareerStatuses,statusLabel,prepareCareerLedger,careerRecord,recordCareerBout,prepareTitleHistory,recordTitleHistory,titleLineage,wrestlerReigns,prepareCareerMilestones,addCareerMilestone,careerMilestones,prepareCareerTimeline,recordOwnershipSpell,wrestlerTimeline,prepareAnnualAwards,settleAnnualAwards,annualAwards,AWARD_NAMES,prepareHallOfFame,reviewHallOfFame,hallOfFame,HALL_CRITERIA,allTimeRecords,careerCommentary,rand,matchPreparation,defaultPlan,isTag,isTagOffer,participantsOf,sideMembers,msg,fresh,normaliseIdentity,suggestIdentity,IDENTITY_ARCHIVE,setIdentity,load,save,saveStatus,atomicSettlement,reportError,systemErrors,resultRecorded,importCareer,recoverNight,hasSave,wipe,sign,signingForecast,release,setTraining,setIntensity,setSession,sessionOptions,sessionTip,trainingForecast,trainingAdvice,trainingReview,rehearsed,micLevel,MIC_STYLES,SESSION_CAP,startProgram,cancelProgram,COACHES,hireCoach,fireCoach,coachWage,checkIn,INTENSITY,trainingCost,trainingBill,monthStatus,circuitStatus,CIRCUIT_TARGETS,meeting,talkMove,makeOffers,purse,book,unbook,applyResult:applyRegisteredResult,registerResultStage,resultStageOrder,answer,pending,endWeek,goalList,W,F,P,negotiatingParty,feud,leave,available,availableAt,bookingConflict,reconcileOwnership,inCamp,booked,bookedAt,wages,OVERHEAD,money,projected,overhead,abs,eligible,clamp,ageRoster,retireChance,scoutBand,scoutingDesk,assignScout,personalRecord,personnel,updatePersonnel,matchFatigue,trainingWeekPlan,ageWorker,opponentReady,offerCandidates,officeBrief};
+root.OfficeGame={get S(){return S},set S(x){S=hydrate(x)},prepareCareerStatuses,reviewCareerStatuses,statusLabel,prepareCareerLedger,careerRecord,recordCareerBout,prepareTitleHistory,recordTitleHistory,titleLineage,wrestlerReigns,prepareCareerMilestones,addCareerMilestone,careerMilestones,prepareCareerTimeline,recordOwnershipSpell,wrestlerTimeline,prepareAnnualAwards,settleAnnualAwards,annualAwards,AWARD_NAMES,prepareHallOfFame,reviewHallOfFame,hallOfFame,HALL_CRITERIA,allTimeRecords,careerCommentary,rand,matchPreparation,defaultPlan,isTag,isTagOffer,participantsOf,sideMembers,msg,msgFor,fresh,normaliseIdentity,suggestIdentity,IDENTITY_ARCHIVE,setIdentity,load,save,saveStatus,atomicSettlement,reportError,systemErrors,resultRecorded,importCareer,recoverNight,hasSave,wipe,sign,signingForecast,release,setTraining,setIntensity,setSession,sessionOptions,sessionTip,trainingForecast,trainingAdvice,trainingReview,rehearsed,micLevel,MIC_STYLES,SESSION_CAP,startProgram,cancelProgram,COACHES,hireCoach,fireCoach,coachWage,checkIn,INTENSITY,trainingCost,trainingBill,monthStatus,circuitStatus,CIRCUIT_TARGETS,meeting,talkMove,makeOffers,purse,book,unbook,applyResult:applyRegisteredResult,registerResultStage,resultStageOrder,answer,pending,endWeek,goalList,W,F,P,negotiatingParty,feud,leave,available,availableAt,bookingConflict,reconcileOwnership,inCamp,booked,bookedAt,wages,OVERHEAD,money,projected,overhead,abs,eligible,clamp,ageRoster,retireChance,scoutBand,scoutingDesk,assignScout,personalRecord,personnel,updatePersonnel,matchFatigue,trainingWeekPlan,ageWorker,opponentReady,offerCandidates,officeBrief};
 })(typeof window!=='undefined'?window:globalThis);
