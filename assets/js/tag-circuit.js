@@ -139,6 +139,31 @@
   for(const id of root.OfficeTagBookings?.reserved(s,week)||[])ids.add(id);
   return ids;
  }
+ // Hold an announced player tournament opponent and a small rotating pool of
+ // genuine ordinary opponents before either AI circuit consumes the date.
+ // These are scheduling holds only, not signed player contracts.
+ function playerOfferHolds(s,t,week,busy){
+  const holds=new Set(),taken=reserved(s,t,week,busy),ownTeams=(s.tagTeams?.teams||[]).filter(x=>x.owner==='player'&&ready(s,x,week)&&x.members.every(id=>!taken.has(id)));
+  const hold=x=>{for(const id of x.members){holds.add(id);taken.add(id);}};
+  for(const own of ownTeams)for(const q of tournamentFor(s,own.id)){
+   if(q.week!==week)continue;
+   const rival=team(s,q.rival);
+   if(ready(s,rival,week)&&rival.members.every(id=>!taken.has(id)))hold(rival);
+  }
+  for(const own of ownTeams){
+   const pids=PROMOTIONS.filter(pid=>{const p=s.promoters.find(x=>x.id===pid);return p&&!(p.blacklist>0)&&(!G.eligible||G.eligible(p));});
+   if(!pids.length)continue;
+   const pid=pids[(week-1)%pids.length],rows=rank(s,pid),row=rows.find(x=>x.id===own.id);
+   if(!row)continue;
+   const tournamentIds=new Set(Object.values(s.tagCircuit?.tournaments||{}).filter(tn=>tn.week===week).flatMap(tn=>pairings(tn).flatMap(q=>q.pair)));
+   const options=rows.filter(x=>!tournamentIds.has(x.id)&&!x.owned&&!x.champion&&ready(s,team(s,x.id),week)&&x.members.every(id=>!taken.has(id))&&pids.some(p=>title(s,p)?.holder!==x.id));
+   const recent=(s.tagBookings?.fixtures||[]).filter(c=>c.a===own.id&&c.status!=='cancelled').sort((a,b)=>b.week-a.week).slice(0,2).map(c=>c.b);
+   options.sort((a,b)=>Number(recent.includes(a.id))-Number(recent.includes(b.id))||Math.abs(a.score-row.score)-Math.abs(b.score-row.score)||a.id.localeCompare(b.id));
+   // Keep two choices where possible, limiting the cost to the AI schedule.
+   for(const x of options.slice(0,2))hold(x);
+  }
+  return holds;
+ }
  function plan(s,t,week,busy){
   if(!s.tagCircuit)return [];
   const taken=reserved(s,t,week,busy),out=[];
@@ -352,7 +377,10 @@
  B.decide=function(s,t,week,busy){
   const copy=JSON.parse(JSON.stringify({...s,territory:t}));
   prepare(copy,week);
-  const tags=plan(copy,copy.territory,week,busy),taken=new Set(busy||(s.card||[]).map(c=>c.rid));
+  const taken=new Set(busy||(s.card||[]).map(c=>c.rid));
+  const holds=playerOfferHolds(copy,copy.territory,week,taken);
+  for(const id of holds)taken.add(id);
+  const tags=plan(copy,copy.territory,week,taken);
   for(const c of [...(s.card||[]),...(s.futureBookings||[])])if(c.eventAbs===week)for(const id of [c.wid,c.rid])if(id)taken.add(id);
   for(const id of root.OfficeTagBookings?.reserved(s,week)||[])taken.add(id);
   for(const m of tags)for(const id of m.participants)taken.add(id);
