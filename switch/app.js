@@ -4,7 +4,7 @@
 const G=window.OfficeGame,D=window.OfficeData,X=window.OfficeMatch,M=window.NarbeScanManager,V=window.NarbeVoiceManager;
 const $=id=>document.getElementById(id),a=(id,label,run,hint='',short=null)=>({id,label,run,hint,short}),money=G.money;
 const MATCH_KEY='the-office-switch-match-v1', PLAN_KEY='the-office-switch-planning-v1';
-let planning=null,planLoadToken=0,planSaveError='';
+let planning=null,planLoadToken=0,planSaveError='',tagPromoLoadToken=0;
 let items=[],input,active=null,identity=null,saveError='',refreshSettings=null,returnFromPause=null;
 const s=()=>G.S;
 const summary=()=>s()?'Season '+s().season+' · Week '+s().week+' · '+money(s().cash)+' · Reputation '+s().rep:'';
@@ -117,7 +117,7 @@ function restoreNavigation(key,choices,restoreId,fresh){
  return choices.some(x=>x.id===restoreId)?restoreId:null;
 }
 function screen(title,body,choices,{restoreId=null,fresh=true,portrait=null,announce=true,kicker='DENNIS · YOUR ASSISTANT',speechParts=null,onSpeechComplete=null,scene=null,pauseMenu=false}={}){
- if(fresh){stopNarration();input.cancel();refreshSettings=null;screenNotice='';}
+ if(fresh){tagPromoLoadToken++;stopNarration();input.cancel();refreshSettings=null;screenNotice='';}
  // Page identity and row IDs disambiguate identical titles. Portrait and
  // scene competitors distinguish screens belonging to different wrestlers.
  const page=String(body).match(/\bPage (\d+) of (\d+)/i)?.[0]||'';
@@ -125,7 +125,7 @@ function screen(title,body,choices,{restoreId=null,fresh=true,portrait=null,anno
  const repeat=()=>{if(V.getSettings().ttsEnabled){stopNarration();const parked=scan.getState().parked?[{text:'Parked. Press Enter to start scanning.'}]:[];const parts=speechParts?.length?speechParts:[{text:title+'. '+body}];const status=statusSpeech();narrateMatch([...parts,...(status?[{text:status}]:[]),...parked]);}else showNotice('Text to speech is off. Enable it in Settings to hear this information.');};
  // Every stationary choice screen has a tap-only route to communication.
  // Resume redraws the captured choices, never re-runs the action that opened them.
- if(!onSpeechComplete&&!pauseMenu&&title!=='Settings'&&!choices.some(x=>x.id==='pause'||/^Pause(?:\s|$)/i.test(x.label))){
+ if(!onSpeechComplete&&!pauseMenu&&title!=='Settings'&&!choices.some(x=>x.id==='pause'&&/^Pause(?: \/ (?:help|settings))?$/i.test(x.label))){
   const original=choices;
   choices=[...original,a('__pause','Pause / help',()=>pause(()=>screen(title,body,original,{restoreId:'__pause',portrait,announce:false,kicker,speechParts,scene})))];
  }
@@ -1984,7 +1984,7 @@ function tagTeam(t,ret,note=''){
   (R.reasons[0]?'\nLatest: '+R.reasons[0].text:'');
  const act=opt=>{const r=TG.address(s(),t.id,opt);tagTeam(t,ret,r.error||r.text);};
  const pauseOrResume=t.status==='paused'?a('resume','Resume the partnership',()=>{const r=TT.resume(s(),t.id);G.save();tagTeam(t,ret,r.error||'Back together.');})
-  :a('pause','Put the team on hold',()=>{if(crisis){act('pause');return;}const r=TT.pause(s(),t.id);G.save();tagTeam(t,ret,r.error||'The team is on hold.');});
+  :a('hold-team','Put the team on hold',()=>{if(crisis){act('pause');return;}const r=TT.pause(s(),t.id);G.save();tagTeam(t,ret,r.error||'The team is on hold.');});
  screen(t.name,body,[
   ...(crisis?[a('talk','Deal with the crisis: talk it through (one meeting)',()=>act('talk')),a('promise','Deal with the crisis: make a promise',()=>act('promise'))]:[]),
   ...(offersNow.length?[a('offers','Tag offers for this team — '+offersNow.length,()=>paged('Tag offers for '+t.name,offersNow,0,o=>tagOffer(o,here),here,tagOfferLabel))]:[]),
@@ -2033,14 +2033,30 @@ function tagAgree(c,d,insist=false){
 function tagPromoStart(c){
  const saved=TB.promoState(s(),c.id);if(saved)return tagPromo(c,saved,0);
  screen('Before the match',c.aName+' versus '+c.bName+'. Choose a segment.',[
-  ...TP.menu(c).map(o=>a(o.id,o.label+'. '+o.hint,()=>{
-   showNotice('Preparing the microphone…');
-   Promise.resolve(window.OfficePromoBanks?.load(TP.bankIds(c,o.id))||[]).catch(()=>[]).then(banks=>{
-    const [format,answerer]=o.id.split(':'),st=TP.begin(s(),c.id,{banks:banks||[],format,answerer});
-    TB.promoState(s(),c.id,st);tagPromo(c,st,0);
-   });
-  })),
+  ...TP.menu(c).map(o=>a(o.id,o.label+'. '+o.hint,()=>loadTagPromo(c,o.id))),
   a('skip','Skip the promo',()=>{TB.promoDone(s(),c.id,null);tagNight(c);})]);
+}
+// A bank request owns only its loading screen. Cancel, Pause, another screen,
+// or a different career invalidates it before any engine state is written.
+function loadTagPromo(c,option){
+ const career=s(),retry=()=>loadTagPromo(c,option),cancel=()=>tagPromoStart(c);
+ screen('Preparing the microphone','Loading the teams’ dialogue. No match time passes here.',[
+  a('cancel','Cancel',cancel),a('pause','Pause / help',()=>pause(retry))]);
+ const token=tagPromoLoadToken;
+ const current=()=>token===tagPromoLoadToken&&s()===career&&
+  career.tagBookings?.fixtures.some(x=>x.id===c.id&&x.status==='signed'&&!x.promo);
+ return Promise.resolve().then(()=>window.OfficePromoBanks?.load(TP.bankIds(c,option))||[]).catch(()=>[]).then(banks=>{
+  if(!current())return;
+  try{
+   const [format,answerer]=option.split(':'),st=TP.begin(career,c.id,{banks:banks||[],format,answerer});
+   if(!st)throw Error('Tag promo unavailable');
+   TB.promoState(career,c.id,st);tagPromo(c,st,0);
+  }catch(e){
+   console.error(e);
+   screen('Microphone unavailable','Retry or choose another segment. The match has not advanced.',[
+    a('retry','Retry',retry),a('cancel','Cancel',cancel),a('pause','Pause / help',()=>pause(retry))]);
+  }
+ });
 }
 function tagPromo(c,st,shown){
  const v=TP.view(st),fresh=v.log.slice(shown),said=e=>(e.speaker?e.speaker+': ':'')+e.line,parts=fresh.map(e=>({text:said(e)}));
