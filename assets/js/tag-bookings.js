@@ -1034,7 +1034,7 @@
    out.push({text:rule.name+': all four wrestlers gain up to '+rule.tired+' fatigue.',tone:-1});
    const fd=s.feuds?.[c.a+':'+c.b];if(fd&&!fd.closed&&r.outcome!=='nc'){fd.heat=clamp(fd.heat+5);}
   }
-  for(const id of c.participants){const w=C.worker(s,id),old=before[id];condition[id]={...r.condition[id],fatigue:w?.fatigue??null,fatigueGain:Number.isFinite(old.fatigue)&&Number.isFinite(w?.fatigue)?w.fatigue-old.fatigue:null,careerInjury:w?.injury??null,careerChanges:Object.fromEntries(['heat','morale'].filter(k=>Number.isFinite(old[k])&&Number.isFinite(w?.[k])).map(k=>[k,w[k]-old[k]]))};}
+  for(const id of c.participants){const w=C.worker(s,id),old=before[id];condition[id]={...r.condition[id],workloadMinutes:G.tagWorkloadMinutes(r.condition[id].activeSeconds,r.condition[id].restSeconds),fatigue:w?.fatigue??null,fatigueGain:Number.isFinite(old.fatigue)&&Number.isFinite(w?.fatigue)?w.fatigue-old.fatigue:null,careerInjury:w?.injury??null,careerChanges:Object.fromEntries(['heat','morale'].filter(k=>Number.isFinite(old[k])&&Number.isFinite(w?.[k])).map(k=>[k,w[k]-old[k]]))};}
   // The tag ladder, tag belts and team records are this division's own.
   const result=C.record(s,{...c,winner:r.winner,finish:r.finish,minutes:r.minutes,player:true},
    {status:'complete',stars:r.stars,crowd:r.crowd,condition,purse:h?.purse??0,route:r.route,stip:r.stip,finishLocation:r.finishLocation,...(r.fallScore?{fallScore:copy(r.fallScore),fallLedger:copy(r.fallLedger)}:{}),scorer:r.scorer,loser:r.loser,legalAtBell:r.legalAtBell,log:copy(e.log),events:copy(e.events),terminalDirty:['w','f'].includes(e.M.terminalDirty)?e.M.terminalDirty:null,...(r.tagLayout?{tagLayout:r.tagLayout}:{}),...(e.M.o.tagPlan?{layoutObjectives:copy(E.layoutObjectives(e,true))}:{}),...(r.performance?{performance:copy(r.performance),starParts:copy(r.starParts)}:{}),...(r.calledSpots?{calledSpots:copy(r.calledSpots)}:{}),...(r.sequences?{sequences:copy(r.sequences)}:{}),...(r.finishAgreement?{finishAgreement:copy(r.finishAgreement)}:{})});
@@ -1090,10 +1090,10 @@
  function resultOf(c,e){
   const r=e.final,base=copy(e.M.final||{}),legal=r.legalAtBell,members={};
   for(const id of c.participants){
-   const q=r.condition[id],minutes=(q.activeSeconds+q.restSeconds*.18)/60,ownSide=c.aMembers.includes(id);
+   const q=r.condition[id],minutes=G.tagWorkloadMinutes(q.activeSeconds,q.restSeconds),ownSide=c.aMembers.includes(id);
    members[id]=ownSide?
     {minutes,evidence:{...(base.evidence||{}),stamina:{w:q.stamina}},injury:q.injury||0,injuryPart:q.injuryPart||null,
-     workingHurt:id===legal.w&&!!base.workingHurt,resent:id===legal.w&&!!base.resent,refused:id===legal.w&&!!base.refused}:
+     workingHurt:!!e.people?.[id]?.workingHurt,resent:!!e.people?.[id]?.cooperation?.resent,refused:id===legal.w&&!!base.refused}:
     {minutes,evidence:{...(base.evidence||{}),stamina:{f:q.stamina},injured:{...(base.evidence?.injured||{}),f:q.injury?(q.injuryPart||'body'):false}},
      foeHurt:!!q.injury,foeInjuryPart:q.injuryPart||null};
   }

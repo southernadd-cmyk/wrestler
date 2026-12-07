@@ -897,8 +897,16 @@ function run(r,T){let n=0;while(!T.done&&n++<2500){r.OfficeTagMatch.next(T);if(T
      teams:[{id:swap?c.b:c.a,name:swap?c.bName:c.aName,chemistry:60,identity:true,members:json(ordered(ours,starter.id))},
       {id:swap?c.a:c.b,name:swap?c.aName:c.bName,chemistry:60,identity:true,members:json(theirs)}],
      plan:{game,leash:'script',talk:'none'},tagPlan:{layout:'balanced',tags:rhythm,finisher:own.id,finishOpponent:opp.id,finishRoute:route}});
-    const frames=[];let guard=0;
-    while(!T.done&&guard++<2500){const frame=E.next(T);if(frame?.kind==='finish')frames.push(frame);if(T.M.decision)E.resolve(T,T.M.decision.options[0].id);}
+    const frames=[],closingTrace=[];let guard=0;
+    while(!T.done&&guard++<2500){
+     const frame=E.next(T);
+     if(T.M.t>=T.M.len-Math.min(240,T.M.len*.5)){
+      const row={t:T.M.t,kind:frame?.kind,legal:{...T.legal},stamina:Object.fromEntries(Object.entries(T.people).map(([id,p])=>[id,Math.round(p.stamina)])),injuries:Object.fromEntries(Object.entries(T.people).map(([id,p])=>[id,p.injury])),requests:json(T.requests),approach:json(T.approach),isolation:json(T.isolation||null),control:T.M.story.control,position:T.M.story.position};
+      const prev=closingTrace.at(-1);
+      if(!prev||JSON.stringify(row.requests)!==JSON.stringify(prev.requests)||JSON.stringify(row.legal)!==JSON.stringify(prev.legal)||row.t-prev.t>=20||frame?.kind==='finish')closingTrace.push(row);
+     }
+     if(frame?.kind==='finish')frames.push(frame);if(T.M.decision)E.resolve(T,T.M.decision.options[0].id);
+    }
     assert.ok(T.done,'every held-out match reaches the result');
     const f=T.final,a=f.finishAgreement,row=stats[route]??={matches:0,pair:0,prepared:0,delivered:0,incidents:0},duration=lengths[minutes]??={matches:0,delivered:0},style=styles[own.style]??={matches:0,delivered:0};
     row.matches++;duration.matches++;style.matches++;finished++;
@@ -935,6 +943,7 @@ function run(r,T){let n=0;while(!T.done&&n++<2500){r.OfficeTagMatch.next(T);if(T
      if(line.finishPair)assert.deepEqual(json(line.finishPair),json(f.legalAtBell));
      if(line.namedMoveCue?.workerId){const cue=line.namedMoveCue;assert.equal(cue.workerId,f.legalAtBell[cue.side]);assert.equal(cue.opponentId,f.legalAtBell[cue.side==='w'?'f':'w']);}
     }
+    if(!a.delivered&&route==='tights')console.log('P5F tights closing trace '+JSON.stringify(closingTrace));
     console.log('P5F case '+JSON.stringify({seed,route,finish,minutes,rhythm,game,own:own.id,ownStyle:own.style,opp:opp.id,oppStyle:opp.style,actual:a.actual,pair:actualPair,actualCast:f.legalAtBell,delivered:a.delivered,outcome:f.outcome,metric:metric||null,value:metric?a.setup?.[metric]??null:null,closingTags:T.events.filter(e=>['tag_contact','tag_refused','tag_cutoff','tag_escape_opening'].includes(e.id)).slice(-5).map(e=>({id:e.id,t:e.t,side:e.side,from:e.from,to:e.to}))}));
    }
   }

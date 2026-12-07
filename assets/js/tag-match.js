@@ -1206,7 +1206,11 @@
  // These routes already have a valid terminal method. The principal
  // delivery failure is the wrong legal cast at the terminal beat.
  function protectedCastRoute(T){
-  return ['feet_on_ropes','rope_rollup','slow_count'].includes(T.M.o.tagPlan?.finishRoute);
+  const route=T.M.o.tagPlan?.finishRoute;
+  // Short tights bouts also need the agreed pinning pair assembled before
+  // the final minute. Treat this as preparation, never force a legal tag.
+  return ['feet_on_ropes','rope_rollup','slow_count'].includes(route)||
+   route==='tights'&&T.M.len<=600&&!!T.finisher&&!!T.finishOpponent;
  }
  // A booked disqualification has a real perpetrator and recipient, just
  // like a pin. Prepare the named legal pair without encouraging fouls
@@ -1236,7 +1240,9 @@
   if(!T.finisher||!T.finishOpponent||M.stage!=='live')return null;
   const rescue=route==='reversal_finisher'&&(winningReversalRisk(T)||T.finishRescue===true);
   if(!rescue&&!protectedCastRoute(T)&&!dqCastRoute(T)&&!T.lateCastRescue&&!['finisher_reversed','submission_defeat','injury_gives'].includes(route))return null;
-  const start=M.len-(chairWinCast(T)?Math.min(300,M.len*.40):Math.min(rescue?300:240,M.len*.32));
+  const shortTights=route==='tights'&&M.len<=600;
+  // Give the named pair more runway in short bouts without bypassing legal tags.
+  const start=M.len-(chairWinCast(T)?Math.min(300,M.len*.40):shortTights?Math.min(300,M.len*.50):Math.min(rescue?300:240,M.len*.32));
   if(M.t<start||M.t>=M.len-35)return null;
   return {w:T.finisher,f:T.finishOpponent};
  }

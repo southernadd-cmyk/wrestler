@@ -332,6 +332,17 @@ for(const stip of ['nodq','anywhere','falls']){
 {
  const {r,G,B,c,live}=playTag(43),s=G.S,expected=json(r.OfficeTagMatch.report(live));
  const fatigue=Object.fromEntries(c.participants.map(id=>[id,r.OfficeTagCircuit.worker(s,id).fatigue]));
+ const workload=B.resultOf(c,live);
+ for(const id of c.participants){
+  const q=live.final.condition[id],expected=(q.activeSeconds+.5*q.restSeconds)/60;
+  assert.equal(workload.members[id].minutes,expected,'actual workload '+id);
+  assert.equal(workload.members[id].evidence.stamina[c.aMembers.includes(id)?'w':'f'],q.stamina);
+ }
+ const expectedGain=Object.fromEntries(c.participants.map(id=>{
+  const w=r.OfficeTagCircuit.worker(s,id),side=c.aMembers.includes(id)?'w':'f';
+  const gain=G.matchFatigue(w,{...workload,...workload.members[id]},side);
+  return [id,Math.min(100,w.fatigue+gain)-w.fatigue];
+ }));
  const paid=G.atomicSettlement(()=>B.settle(s,c.id));
  const saved=B.results(s).find(q=>q.id===c.id).analysis;
  assert.equal(saved.fin.stars,expected.fin.stars);
@@ -342,6 +353,9 @@ for(const stip of ['nodq','anywhere','falls']){
  assert.deepEqual(json(saved.career.consequences.map(x=>x.text)),json(paid.consequences.map(x=>x.text)));
  for(const side of ['w','f'])for(const member of saved.tag.sides[side].members){
   assert.equal(member.fatigueGain,r.OfficeTagCircuit.worker(s,member.id).fatigue-fatigue[member.id]);
+  assert.equal(member.fatigueGain,expectedGain[member.id]);
+  assert.equal(member.workloadMinutes,workload.members[member.id].minutes);
+
   assert.equal(member.damage,live.final.condition[member.id].damage);
  }
  const snapshot=json(saved);
@@ -446,6 +460,9 @@ console.log('PASS tag results settle through the shared pipeline: purse, reputat
   const before=Object.fromEntries(Object.keys(G.S.worldV4?.personnel||{}).map(id=>[id,json(r.OfficeTagCircuit.worker(G.S,id)||{})]));
   G.endWeek();
   for(const m of G.S.territory.lastResults?.tagMatches||[])if(!m.player)for(const id of m.participants){
+   assert.equal(m.condition[id].workloadMinutes,m.minutes*.75,'AI tag workload uses the same apron weight');
+   assert.ok(Number.isFinite(m.condition[id].fatigueGain)&&m.condition[id].fatigueGain>=0);
+
    const was=before[id]||{},now=r.OfficeTagCircuit.worker(G.S,id);
    if(G.S.roster.some(w=>w.id===id))continue;
    assert.equal(now.matches,(was.matches||0)+1,'AI tag bout records a match for '+id);
@@ -707,3 +724,22 @@ console.log('PASS tag results settle through the shared pipeline: purse, reputat
  assert.ok(G.historyOwnMember({format:'tag',aMembers:['kit','sol']},'sol'));
  console.log('PASS actual featured tag match fulfils both promises and credits both individual histories and ranking form');
 }
+
+ // Workload comparison with matched plan, stamina and injury condition:
+ // a 20-minute singles wrestler works all 20; the equally rotating tag
+ // wrestler works the equivalent of 15. The apron isn't a free rest week.
+ {
+  const r=boot(43),G=r.OfficeGame,w={niggle:0},work=G.tagWorkloadMinutes;
+  assert.equal(work(1200,0),20);
+  assert.equal(work(600,600),15);
+  assert.equal(work(0,1200),10);
+  assert.equal(work(900,300),17.5);
+  const tired=m=>G.matchFatigue(w,{minutes:m,plan:'story',evidence:{stamina:{w:60}}});
+  assert.equal(tired(20),23);
+  assert.equal(tired(work(600,600)),17);
+  assert.equal(tired(work(0,1200)),12);
+  assert.ok(tired(work(900,300))>tired(work(300,900)));
+  assert.equal(tired(work(900,300))+tired(work(300,900)),34);
+  assert.equal(G.matchFatigue({niggle:2},{minutes:15,plan:'story',evidence:{stamina:{w:20}}}),32);
+  console.log('PASS matched workload: 20-minute singles +23, balanced tag +17, apron-only +12, individual legal time and injury costs preserved');
+ }
