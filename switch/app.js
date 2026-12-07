@@ -443,11 +443,12 @@ function desk(note='',restoreId=null,full=false){
  if(active){matchScreen(note);return;}
  if(TAGS&&s()?.tagBookings?.active){tagMatch(note);return;}
  if(planning&&planning.room&&s().card.some(c=>c.id===planning.cid)){if(planning.onMic)preMatch();else roomScreen();return;}
+ if(resumeTagAfter())return;
  if(s().switchWeekReview?.pending){weeklyReview();return;}
  if(s().over){screen('Career ended','Your career has ended. You can review the final balance or start again.',[a('new','Main menu',()=>mainMenu()),a('pause','Pause',()=>pause(()=>desk()))]);return;}
  if(guided()&&!full){guidedDesk(note);return;}
  const n=G.pending().length,b=G.officeBrief();
- const list=[a('inbox',n?'Inbox — '+n+' decisions waiting':'Inbox',()=>inbox()),a('stable',s().roster.length?'Manage your stable':'Sign your first wrestler',()=>stable()),...(TAGS?[a('tags','Tag teams',()=>tagTeams())]:[]),...(TAGS&&TA?TA.waiting(s()).map(x=>a('after-'+x.id,'After the bell: '+x.aName+' versus '+x.bName,()=>tagAfter(x.id))):[]),a('offers','Booking offers — '+(b.today.length+b.deadline.length)+' urgent',()=>offers()),a('week',s().card.length||tagPending().length?'Prepare for match night':'Advance the week',()=>advance()),a('more','More office options',()=>more()),...(guided()?[a('guide','Back to Guided office',()=>guidedDesk())]:[])];
+ const list=[a('inbox',n?'Inbox — '+n+' decisions waiting':'Inbox',()=>inbox()),a('stable',s().roster.length?'Manage your stable':'Sign your first wrestler',()=>stable()),...(TAGS?[a('tags','Tag teams',()=>tagTeams())]:[]),a('offers','Booking offers — '+(b.today.length+b.deadline.length)+' urgent',()=>offers()),a('week',s().card.length||tagPending().length?'Prepare for match night':'Advance the week',()=>advance()),a('more','More office options',()=>more()),...(guided()?[a('guide','Back to Guided office',()=>guidedDesk())]:[])];
  screen('Your desk',(note?note+'\n\n':'')+s().identity.stable+'. '+s().roster.length+' wrestlers under contract. '+s().card.length+' matches booked. '+n+' messages need a decision. '+money(b.after)+' projected bank balance after signed purses and costs.',list,{restoreId});
 }
 // The guide is a presentation of actual career decisions, not an autoplay manager.
@@ -547,6 +548,7 @@ function guidePlan(w,p,options){
  return options.find(x=>x.id==='plan_'+id)||options.find(x=>x.id==='plan_'+p.likes)||options[0];
 }
 function guidedDesk(note=''){
+ if(resumeTagAfter())return;
  const g=guideState(),seen=new Set(g.reviewed),b=G.officeBrief();
  const office=()=>desk('','',true),moreChoice=a('office','Full office / settings',office);
  const pending=G.pending()[0];
@@ -1261,6 +1263,7 @@ function negotiation(oid,wid,page=0,section='main',extra='',returnTo=offers){
  screen('Speaking with '+p.voice,body+(pages>1?' Responses page '+(i+1)+' of '+pages+'.':''),buttons,{kicker:'BOOKING OFFICE · '+p.name.toUpperCase()});
 }
 function advance(){
+ if(resumeTagAfter())return;
  if(G.pending().length){screen('Reply before continuing','There are decisions waiting in your inbox.',[a('inbox','Review inbox',inbox),back(()=>desk())]);return;}
  OfficeTerritory.reconcileOrdinaryTitles();
  if(!s().roster.length&&s().week===1){screen('Build your stable','Sign your first wrestler before continuing.',[a('scout','Find talent',scout),back(()=>desk())]);return;}
@@ -1281,6 +1284,7 @@ function restorePlanning(){
 const structureDescriptions={traditional:'Start strong, take the pressure, fight back and reach the finish.',classic_american:'Guided opening, pressure, comeback and payoff.',kings_road:'Technical exchanges, escalation, callback and finish build.',chickenshit_heel:'Avoid, get exposed, use a shortcut, then survive.',dominant_ace:'Take control, absorb a challenge and reassert dominance.'};
 function prepare(page=0,manual=false,restoreId=null){
  if(s()?.switchAfter||s()?.after?.autonomous){afterScreen();return;}
+ if(resumeTagAfter())return;
  if(planning?.room&&s().card.some(c=>c.id===planning.cid)){roomScreen();return;}
  if(TAGS&&tagPending().length){tagNight(tagPending()[0]);return;}
  const c=s().card.slice().sort((a,b)=>D.SLOTS[a.slot].rank-D.SLOTS[b.slot].rank)[0];
@@ -1957,6 +1961,7 @@ function careerProgress(){
 }
 function endWeek(){
  if(s()?.switchAfter||s()?.after?.autonomous){afterScreen();return;}
+ if(resumeTagAfter())return;
  if(s().card.length||active||G.pending().length||tagPending().length){desk('Finish booked matches and inbox decisions first.');return;}
  const period=G.abs(),season=s().season,week=s().week,preCash=s().cash,preRep=s().rep;
  const tagWeek=window.OfficeTagBookings?.week?.(s(),period),own=s().switchNight?.abs===period?s().switchNight:null;
@@ -2544,17 +2549,82 @@ function startTagBroadcast(){
  };
  nextLine();
 }
-function tagSettle(c){
- let out;try{out=G.atomicSettlement(()=>TB.settle(s(),c.id));}catch(e){screen('Result not recorded',e.message+' Your match is saved; try again.',[a('retry','Try again',()=>tagSettle(c)),back(()=>desk())]);return;}
- const r=out.result,line=(r.winner?(r.winner===r.a?r.aName:r.bName)+' win by '+r.finish:'No contest')+'. '+r.stars+' stars. '+money(r.purse)+' for the team.',cons=(out.consequences||[]).map(x=>x.text);
- screen('Full time',line+'\n'+cons.join('\n'),[...(TA?[a('after','After the bell',()=>tagAfter(c.id))]:[]),a('office','Back to the office',()=>desk())],{speechParts:[{text:line+' '+cons.slice(0,4).join(' ')}]});
+// Completed scenes need an explicit acknowledgement; an unplayed scene
+// must be resolved before the next match or week in either management mode.
+function pendingTagAfter(){
+ if(!TAGS||!TA||!s())return null;
+ const marked=s().switchTagAfter;
+ const exists=id=>s().tagBookings?.fixtures.some(c=>c.id===id&&c.status==='complete');
+ if(marked&&exists(marked.id))return marked.id;
+ return TA.waiting(s())[0]?.id||null;
 }
-// After the bell: the team's call, applied by the career, then everyone walks out.
-function tagAfter(id){
- const st=TA.begin(s(),id),v=st&&TA.view(s(),id);if(!v){desk();return;}
- const body=v.log.join('\n')+(v.cons.length?'\n\n'+v.cons.map(x=>x.text).join('\n'):'');
- if(v.stage!=='done'){screen(v.title,body+'\n\n'+v.ask,v.options.map(o=>a(o.id,o.label+'. '+o.hint+' ('+o.tags.join(', ')+')',()=>{TA.choose(s(),id,o.id);tagAfter(id);})),{speechParts:[{text:v.log.join(' ')+' '+v.ask}]});return;}
- screen(v.title,body,[a('office','Back to the office',()=>desk())],{speechParts:[{text:v.log.join(' ')+' '+v.cons.map(x=>x.text).join(' ')}]});
+function resumeTagAfter(){
+ const id=pendingTagAfter();if(!id)return false;
+ tagAfter(id);return true;
+}
+function tagSettle(c){
+ let out;try{out=G.atomicSettlement(()=>{
+  const result=TB.settle(s(),c.id);if(TA)s().switchTagAfter={id:c.id,review:true};G.save();return result;
+ });}catch(e){screen('Result not recorded',e.message+' Your match is saved; try again.',[a('retry','Try again',()=>tagSettle(c)),back(()=>desk())]);return;}
+ if(TA){tagAfterReview(c.id);return;}
+ const r=out.result,line=(r.winner?(r.winner===r.a?r.aName:r.bName)+' win by '+r.finish:'No contest')+'. '+ratingText(r.stars)+'. '+money(r.purse)+' for the team.';
+ screen('Full time',line+'\n'+(out.consequences||[]).map(x=>x.text).join('\n'),[a('office','Back to the office',()=>desk())]);
+}
+function tagAfterReview(id){
+ const r=s().tagCircuit?.results.find(x=>x.id===id),h=s().history.find(x=>x.cid===id);
+ const c=s().tagBookings.fixtures.find(x=>x.id===id);
+ if(!r||!c){screen('Match result unavailable','The saved result could not be located.',[back(()=>mainMenu())]);return;}
+ const line=(r.winner?(r.winner===r.a?r.aName:r.bName)+' won by '+String(r.finish||'').replaceAll('_',' '):'No contest')+'. '+ratingText(r.stars)+'. '+money(r.purse)+' for the team.';
+ const ret=()=>tagAfterReview(id);
+ screen('Full time',line+'\n'+(h?.consequences||[]).map(x=>typeof x==='string'?x:x.text).filter(Boolean).join('\n'),[
+  a('after','Continue to After the Bell',()=>{s().switchTagAfter={id,review:false};G.save();tagAfter(id);}),
+  ...(h?[a('report','Review match report',()=>matchReport(h,ret))]:[])],{kicker:'AFTER THE BELL'});
+}
+// Speaker attribution comes from the witnessed cue, not the current legal
+// wrestler or the first team member. Stage directions remain narration.
+function tagAfterSpeech(v,from=0){
+ return v.log.slice(from).map((line,i)=>{
+  const cue=v.cues.find(q=>q.index===from+i&&q.speaker),name=cue?tagName(cue.speaker):null;
+  return {text:name?name+': '+line.replace(/^[^:]+:\s*(?=[“"])/,''):line};
+ });
+}
+function tagAfterComplete(id,next){
+ const v=TA.view(s(),id);if(v?.stage!=='done'){tagAfter(id);return;}
+ if(s().switchTagAfter?.id===id){delete s().switchTagAfter;G.save();}
+ if(next){if(s().card.length||tagPending().length)prepare();else endWeek();}else desk();
+}
+function tagAfter(id,page=0,from=null,priorEffects=0){
+ if(s().switchTagAfter?.id===id&&s().switchTagAfter.review){tagAfterReview(id);return;}
+ let v;
+ try{
+  const st=TA.begin(s(),id);v=st&&TA.view(s(),id);
+  if(v&&s().switchTagAfter?.id!==id){s().switchTagAfter={id,review:false};G.save();}
+ }catch(e){console.error(e);screen('After the Bell unavailable','The match is saved. Retry the post-match scene.',[a('retry','Retry',()=>tagAfter(id)),a('pause','Pause / help',()=>pause(()=>tagAfter(id)))]);return;}
+ if(!v){screen('After the Bell unavailable','No post-match scene could be recovered. Your career is saved.',[back(()=>mainMenu())]);return;}
+ const here=()=>tagAfter(id,page,v.log.length,v.cons.length),done=v.stage==='done';
+ const effects=v.cons.map(x=>x.text),fresh=from===null?v.log.length>3?v.log.length-3:0:from;
+ const parts=[...tagAfterSpeech(v,fresh),...effects.slice(from===null?Math.max(0,effects.length-3):priorEffects).map(text=>({text})),...(v.ask?[{text:v.ask}]:[])];
+ const history=a('history','Review scene and conversation',()=>reportPages('After the Bell transcript',tagAfterSpeech(v).map(x=>x.text),here));
+ const consequences=a('effects','Review consequences',()=>reportPages('After the Bell consequences',effects.length?effects:['No recorded changes yet.'],here));
+ const h=s().history.find(x=>x.cid===id),report=h?[a('report','Review match result',()=>matchReport(h,here))]:[];
+ const body=[...v.log.slice(-3),...effects.slice(-3),v.ask].filter(Boolean).join('\n');
+ const opts={kicker:'AFTER THE BELL',portrait:v.cast.talker?G.W(v.cast.talker):null,speechParts:parts.length?parts:null};
+ if(done){
+  screen('After the Bell — complete',body,[a('next',s().card.length||tagPending().length?'Prepare next match':'Finish the week',()=>tagAfterComplete(id,true)),a('office','Back to the office',()=>tagAfterComplete(id,false)),history,consequences,...report],opts);return;
+ }
+ const rows=v.options||[],pages=Math.max(1,Math.ceil(rows.length/3)),i=Math.min(Math.max(0,page),pages-1);
+ const choose=o=>{
+  try{
+   const current=TA.view(s(),id);
+   if(!current||current.stage!==v.stage||current.log.length!==v.log.length||!current.options.some(x=>x.id===o.id)||!TA.choose(s(),id,o.id))throw Error('Choice unavailable');
+   tagAfter(id,0,v.log.length,v.cons.length);
+  }catch(e){console.error(e);screen('Post-match response unavailable','Retry without repeating the previous action.',[back(()=>tagAfter(id))]);}
+ };
+ const title=({choose:'The bell has gone',postAngle:'Who gets the microphone?',mic:'On the microphone',follow:'The argument is not over',reply:'Respond to your partner',refusal:'The refused tag'})[v.stage]||v.title;
+ screen(title,body+(pages>1?'\nPage '+(i+1)+' of '+pages+'.':''),[
+  ...rows.slice(i*3,i*3+3).map(o=>a(o.id,o.label,()=>choose(o),[o.hint,effectText(o.tags||[])].filter(Boolean).join(' '))),
+  ...(pages>1?[a('more','More responses',()=>tagAfter(id,(i+1)%pages,v.log.length,v.cons.length))]:[]),
+  history,consequences,...report],opts);
 }
 const duringNarration=(handler)=>e=>{
  const lock=narrationLock,k=e.code==='NumpadEnter'?'Enter':e.code;
