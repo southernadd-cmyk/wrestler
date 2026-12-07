@@ -764,7 +764,8 @@
   const T={version:1,cid:o.cid||null,M,people:{},sides:{w:{id:a.id,name:a.name,members:a.members.map(w=>w.id)},f:{id:b.id,name:b.name,members:b.members.map(w=>w.id)}},
    legal:{w:a.members[0].id,f:b.members[0].id},requests:{w:null,f:null},approach:null,auto:{w:true,f:true},serial:0,events:[],log:[],done:false,final:null,lastFrame:null};
   for(const [side,team] of [['w',a],['f',b]])for(const w of team.members){
-   T.people[w.id]={worker:clone(w),side,stamina:clamp(100-(w.fatigue||0)*.7),ceiling:clamp(100-(w.fatigue||0)*.7),
+   const stamina=E.startingStamina(w,side==='w'&&M.talk==='calm'?6:0);
+   T.people[w.id]={worker:clone(w),side,stamina,ceiling:stamina,
     injury:0,injuryPart:null,workingHurt:false,graph:{damage:0,targets:side==='w'?M.graph.targets.w:M.graph.targets.f},
     activeSeconds:0,restSeconds:0,tagsIn:0,tagsOut:0,enteredAt:0,location:w.id===T.legal[side]?'ring':'apron'};
   }
