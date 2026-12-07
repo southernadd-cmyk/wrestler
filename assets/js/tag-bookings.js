@@ -111,9 +111,10 @@
  const MAX_OFFERS=6;
  let openingWeek=false;
  function tagPurse(s,o,members){
-  // Each member's singles fee for this slot and finish, at 85%: a team earns more
-  // than one singles match but less than two separate ones.
-  return Math.round(members.reduce((n,id)=>n+(G.purse(o,C.worker(s,id))||0)*.85,0)/10)*10;
+  // Both wrestlers commit their whole show date. Pay each the comparable
+  // singles fee for the actual billing and finish, without a format penalty.
+  // Signed fixtures keep their agreed purse; only new/unsigned offers use this.
+  return Math.round(members.reduce((n,id)=>n+(G.purse(o,C.worker(s,id))||0),0)/10)*10;
  }
  // The fee for a tag offer as it stands, including any negotiated change.
  const teamFee=(s,o)=>Array.isArray(o.tagProgramme?.beats)?o.tagProgramme.beats.reduce((n,b)=>n+teamFee(s,{...o,...b,tagProgramme:null}),0):tagPurse(s,{pid:o.pid,slot:o.slot,finish:o.finish,boost:o.boost,bump:o.bump},o.aMembers);
@@ -443,7 +444,7 @@
        finish:keep?'win_clean':(rand()<.5?'lose_protected':'lose_clean')}));
      }
     }
-    if(!open(own.id,pid)&&rand()<.55)add(makeOffer(s,b,own,pid,0,rand));
+    if(!mine().some(o=>o.a===own.id&&o.pid===pid&&o.eventAbs===now)&&rand()<.55)add(makeOffer(s,b,own,pid,0,rand));
     if(rand()<.35)add(makeOffer(s,b,own,pid,2+Math.floor(rand()*2),rand));
    }
    // A programme is an alternative to ordinary dates, not an automatic booking.
