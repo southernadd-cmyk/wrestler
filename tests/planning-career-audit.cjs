@@ -704,5 +704,5 @@ function run(seeds=[3,10],weeks=32,{spotOnly=false,productionOnly=false}={}){
     anyReady:temporalCases.filter(c=>c.anyReady).length,earlyVariantStages:stages,safetyCases,soleSafetyCases,cases:temporalCases};
   })(),continuation:{...continuation.summarise(continuationRecords),traceVerified:[...traceVerified]},opening:continuation.summariseOpenings(openingRecords),rows};
 }
-module.exports={run};
+module.exports={run,routineSource};
 if(require.main===module){const seeds=(process.argv[2]||'3,10,24,41').split(',').map(Number),weeks=Number(process.argv[3]||48);console.log(JSON.stringify(run(seeds,weeks),null,2));}
