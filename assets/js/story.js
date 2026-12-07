@@ -941,10 +941,25 @@
     w.heat=clamp(w.heat+Math.max(0,Math.round((pr.quality-35)/14)));
     if(pr.v===2)w.morale=clamp(w.morale+(pr.moraleDelta||0));
    }
-   // A partner who backed the spokesperson all promo shares half the credit.
-   if(team?.partner){const pw=G.W(team.partner),said=(team.interjections||[]).filter(x=>x.side==='wp'&&x.id===team.partner),follow=team.interview?.follow,signing=team.signingReaction;
+   // Attribute credit to the named partner who actually spoke. Keep the
+   // existing half-credit rule; do not grant heat for silence or a disagreement.
+   let partnerCredit=null;
+   if(team?.partner&&c.sides.w.members.includes(team.partner)&&team.partner!==team.speaker){
+    const pw=G.W(team.partner),said=(team.interjections||[]).filter(x=>x.side==='wp'&&x.id===team.partner),follow=team.interview?.follow,signing=team.signingReaction,d=team.partnerDecision;
     const support=[...said.map(x=>x.backed),...(follow?.partner===team.partner&&follow.stance==='support'?[true]:follow?.partner===team.partner&&follow.stance==='disagree'?[false]:[]),...(signing?.partner===team.partner&&signing.answer==='signing-speak'?[!signing.friction]:[])];
-    if(pw&&support.length&&support.every(Boolean))pw.heat=clamp(pw.heat+Math.max(0,Math.round((pr.quality-35)/28)));}
+    const response=d?.partner===team.partner&&!d.pending?d:follow?.partner===team.partner&&!follow.pending?follow:null;
+    if(pw&&(support.length||response)){
+     const before=pw.heat,morale=pw.morale;
+     if(support.length&&support.every(Boolean))pw.heat=clamp(pw.heat+Math.max(0,Math.round((pr.quality-35)/28)));
+     const resolved=response?.resolution,delta=resolved==='unresolved'?-2:resolved==='acknowledged'?1:0;
+     if(delta)pw.morale=clamp(pw.morale+delta);
+     const t=root.OfficeTagTeams?.get(s,c.sides.w.teamId);
+     if(delta&&t)root.OfficeTagTeams.relate(s,t,{trust:{[pw.id]:delta}},pw.short+(delta>0?' felt heard during the promo.':' felt dismissed during the promo.'),c.id+':promo-response');
+     partnerCredit={id:pw.id,support:support.filter(x=>x===true).length,disagreement:support.filter(x=>x===false).length,heat:pw.heat-before,morale:pw.morale-morale,resolution:resolved||null};
+     const note=pw.short+': '+(partnerCredit.heat?'shared promo credit, heat +'+partnerCredit.heat+'.':support.length?'no shared heat credit.':'partner response recorded.')+(delta?' '+(delta>0?'Felt heard.':'Public disagreement left unresolved.')+' Morale '+(partnerCredit.morale>=0?'+':'')+partnerCredit.morale+'.':'');
+     h.notes.push(note);out.push({text:note,tone:delta<0?-1:partnerCredit.heat||delta>0?1:0});
+    }
+   }
    if(pr.v===2){
     const p=G.P(c.pid);
     if(p)p.trust=clamp(p.trust+(pr.trustDelta||0));
@@ -956,6 +971,7 @@
     if(!fd.closed){fd.heat=clamp(fd.heat+pr.heatDelta);fd.last=G.abs()}
    }
    h.promo={speaker:pr.speaker,opponent:pr.opponent,speech:pr.speech,reply:pr.reply,quality:pr.quality,style:pr.styleName,reaction:pr.reaction,dialogue:pr.dialogue||null,path:pr.path||[],claim:pr.claim||null,tactic:pr.tactic||null,argument:pr.argument||0,promise:pr.promise?{...pr.promise}:null,angle:pr.angle||null,case:pr.case||null};
+   if(team)h.promo.team={...team,...(partnerCredit?{partnerCredit}:{})};
    // A promise made in a segment (a solo promo's closing vow) is held to the same standard as a duel's.
    if(pr.v===2||(pr.v===3&&pr.promise?.type)){
     const promise=pr.promise?.type||'none';
