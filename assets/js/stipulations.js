@@ -49,7 +49,7 @@
    const kind=move.slice(9);
    if(o?.format==='tag'&&(!tagCompatible(o,kind)||o.tagProgramme?.beats))return {error:'This stipulation is not compatible with the tag booking.'};
    const found=G.meeting(oid,wid);if(found.error)return found;
-   const t=found.talk,w=G.W(wid),p=G.P(o.pid);
+   const t=found.talk,w=G.negotiatingParty(wid),p=G.P(o.pid);
    if(t.step!=='start')return {error:'Choose what you want to negotiate.'};
    if(!STIPS[kind])return {error:'Unknown stipulation.'};
    if(o.stip)return {error:'This match already has a stipulation.'};
@@ -76,7 +76,7 @@
   return {strength:Math.round(base+boost),need:Math.round(need)};
  }
  function argue(o,wid,arg){
-  const s=G.S,w=G.W(wid),p=G.P(o.pid),t=o.talk,kind=t.stip;
+  const s=G.S,w=G.negotiatingParty(wid),p=G.P(o.pid),t=o.talk,kind=t.stip;
   if(!['crowd','reliability','trade'].includes(arg))return {error:'Unknown argument.'};
   const {strength,need}=chance(o,w,kind,arg),fee=G.purse(o,w);
   t.log.push({who:'You',text:arg==='crowd'?`People will pay to see ${w.short} in a ${name(kind).toLowerCase()} match. Put it on the poster.`:
