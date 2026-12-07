@@ -1865,11 +1865,13 @@ function matchReport(h,ret){
  if(h.structure?.objectives?.length)details.push(...h.structure.objectives.map(x=>(x.label||x.name||'Dramatic objective')+': '+x.status+'.'));
  if(h.bookedFinish&&D.FINISHES[h.bookedFinish])details.push('Booked finish: '+D.FINISHES[h.bookedFinish].name+'.');
  const lines=[...new Set([...details,...notes])];
+ // A tag match's commentary is archived once, with its match report.
+ const commentary=h.log?.length?h.log:h.format==='tag'?window.OfficeTagBookings?.commentary?.(s(),h.cid)||[]:[];
  const show=()=>screen(review.title,review.lines.join('\n'),[
   ...(h.fullTime?.stats?.length?[a('stats','Full-time statistics',()=>reportPages('Full-time statistics',h.fullTime.stats,show))]:[]),
   ...(h.fullTime?.plan?.length?[a('plan','Planned against performed',()=>reportPages('Planned against performed',h.fullTime.plan,show))]:[]),
   ...(lines.length?[a('details','What changed after the match',()=>reportPages('Match consequences',lines,show))]:[]),
-  ...(h.log?.length?[a('history','Review commentary',()=>reportPages('Match commentary',h.log.map(x=>(D.BOOTH?.[x.who]?.short?D.BOOTH[x.who].short+': ':'')+x.text),show))]:[]),
+  ...(commentary.length?[a('history','Review commentary',()=>reportPages('Match commentary',commentary.map(x=>(D.BOOTH?.[x.who]?.short?D.BOOTH[x.who].short+': ':'')+x.text),show))]:[]),
   ...(h.rid&&(G.F(h.rid)||D.findWrestler?.(h.rid))?[a('opponent','Opponent record: '+(h.foe||personName(h.rid)),()=>person(h.rid,show))]:[]),back(ret)],{kicker:'AFTER THE BELL'});
  show();
 }
