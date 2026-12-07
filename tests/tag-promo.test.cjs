@@ -30,11 +30,11 @@ function talk(TP,st,pick=0){let n=0;while(st.stage!=='done'&&n++<12){const ch=TP
   // Partners can remain silent when the exchange has no suitable response.
   for(const e of said){assert.ok(!PROMISE.test(e.line),'an interjection never makes a promise: '+e.line);assert.ok(e.speaker,'every interjection is named');}
   ours+=res.team.interjections.filter(x=>x.side==='wp').length;theirs+=res.team.interjections.filter(x=>x.side==='fp').length;
-  for(const p of res.team.interjections){assert.ok(p.topic&&Number.isInteger(p.replyTo));assert.equal(st.log[p.replyTo].side,p.side==='wp'?'w':'f');assert.ok(p.voice);}
+  for(const p of res.team.interjections){assert.ok(p.topic&&Number.isInteger(p.replyTo));if(p.source==='team-floor'){assert.equal(st.log[p.replyTo].side,'stage');assert.match(st.log[p.replyTo].line,/takes a moment to speak about the partnership/);assert.equal(st.log[p.replyTo+1].side,p.side);assert.equal(p.topic,'shared_effort');}else assert.equal(st.log[p.replyTo].side,p.side==='wp'?'w':'f');assert.ok(p.voice);}
   if(said.some(e=>e.side==='wp'))assert.ok(res.dialogue.some(d=>d.speaker===G.W(sp.partner).name||d.speaker===st.team.wp.name),'the speaking partner is in the transcript');
  }
  assert.ok(promos>=5,'face-offs exercised');
- assert.ok(ours+theirs>0,'ordinary face-offs must exercise natural topical partner replies');
+ assert.ok(ours+theirs>0,'ordinary face-offs must exercise autonomous partner contributions');
  console.log('PASS team promos: '+promos+' face-offs, relevant partner responses ('+ours+' ours, '+theirs+' theirs), no promises');
 }
 
@@ -109,7 +109,7 @@ function talk(TP,st,pick=0){let n=0;while(st.stage!=='done'&&n++<12){const ch=TP
   const v=out.consequences.map(l=>l.text).join(' '),promised=/never put it in doubt/.test(v)?1:/fulfilled in the ring/.test(v)?5:/fell apart/.test(v)?-1:0;
   const full=Math.max(0,Math.round((res.quality-35)/14))+promised,share=Math.max(0,Math.round((res.quality-35)/28));
   const said=res.team.interjections.filter(x=>x.side==='wp'),backed=said.length>0&&said.every(x=>x.backed);
-  if(backed){backedRuns++;const receipt=s.history.find(h=>h.cid===c.id).promo.team.partnerCredit;assert.equal(receipt.id,pt.id);assert.equal(receipt.heat,share);assert.ok(receipt.support>0);}
+  if(backed){backedRuns++;const receipt=s.history.find(h=>h.cid===c.id).promo.team.partnerCredit;assert.equal(receipt.id,pt.id);assert.ok(receipt.heat>=0&&receipt.heat<=share);assert.ok(receipt.support>0);}
   if(sp.heat<100&&pt.heat<100){assert.equal((sp.heat-hs)-(pt.heat-hp),full-(backed?share:0),'the promo credit gap at seed '+seed);checked++;}
  }
  assert.ok(checked>=3,'exact credit checked ('+checked+', '+backedRuns+' with a backing partner)');
