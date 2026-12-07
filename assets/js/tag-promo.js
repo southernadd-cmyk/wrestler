@@ -165,10 +165,28 @@
  const TOPIC_ALIAS={audience:'crowd',cheers:'crowd',endurance_self:'endurance',progress:'status',legitimacy:'status',ground:'strategy',takedown:'strategy',strike:'strategy',air:'strategy',charge:'strategy',early:'pace',count:'end',proof:'study',home:'crowd'};
  function topicFor(entry,side){
   const claim=entry?.semantic?.claim;
-  if(claim){const key=TOPIC_ALIAS[claim]||claim;return TOPICS[key]?key:null;}
-  if(entry?.dialogueSlot?.protected)return null;
-  if(side!=='w'||entry?.dialogueSlot?.stage!=='open')return null;
-  return {people:'crowd',hometown:'crowd',proof:'study',numbers:'study'}[entry.dialogueSlot.action]||null;
+  if(!entry||entry.side!==side||PROMISE.test(entry.line||''))return null;
+  // "contextual-variant" protects the original authored wording from
+  // replacement, not a separate teammate's reply to its actual subject.
+  const protection=entry.dialogueSlot?.protected;
+  if(protection&&protection!=='contextual-variant')return null;
+  if(claim){const key=TOPIC_ALIAS[claim]||claim;if(TOPICS[key])return key;}
+  // Many authored lines have a reviewed dialogue slot but no semantic tag,
+  // especially the spokesperson's opening. Use a narrow thematic read of
+  // what was actually said, never attach a reply to an unspoken claim.
+  const slot=entry.dialogueSlot;
+  if(slot?.stage==='open'&&side==='w'){
+   const key={people:'crowd',hometown:'crowd',proof:'study',numbers:'study'}[slot.action];if(key)return key;
+  }
+  const line=entry.line||'';
+  if(/\b(?:crowd|fans|audience|cheering|cheers)\b/i.test(line))return 'crowd';
+  if(/\b(?:pace|tempo|speed|quick|slow)\b/i.test(line))return 'pace';
+  if(/\b(?:stamina|tired|exhausted|last the distance)\b/i.test(line))return 'endurance';
+  if(/\b(?:prepared|preparation|studied|scouted|training)\b/i.test(line))return 'study';
+  if(/\b(?:respect|credit)\b/i.test(line))return 'respect';
+  if(/\b(?:experience|years in the ring)\b/i.test(line))return 'experience';
+  if(/\b(?:team|partner|together|both of us)\b/i.test(line))return 'shared_effort';
+  return null;
  }
  // Full topical speech in established voice families. A bank line is eligible
  // only if its reviewed claim is the same and its wording is team-safe.
@@ -218,10 +236,12 @@
  function interject(st,side,stage,from=0){
   const who=st.team[side];if(!who||who.id===st.speaker?.id)return;
   const speaker=side==='wp'?st.team.speaker:st.team.theirSpeaker,main=side==='wp'?'w':'f';
-  let index=-1;
-  for(let i=st.log.length-1;i>=from;i--)if(st.log[i].side===main){index=i;break;}
+  let index=-1,topic=null;
+  for(let i=st.log.length-1;i>=from;i--)if(st.log[i].side===main){
+   const candidate=topicFor(st.log[i],main);
+   if(candidate){index=i;topic=candidate;break;}
+  }
   if(index<0)return;
-  const entry=st.log[index],topic=topicFor(entry,main);
   if(!topic||st.team.interjections.some(x=>x.replyTo===index&&x.side===side))return;
   const rel=st.team.relations?.[side]||{},mode=rel.mode||'new';
   const slot=Math.floor(hash(st.seed+'|slot|'+side)*3);
@@ -238,9 +258,28 @@
   if(st.team.used.includes(key)||PROMISE.test(text))return;
   st.team.used.push(key);
   const sign=side==='wp'?1:-1,swing=poor?-3*sign:(2+Math.round(who.mic/40)+(mode==='established'?1:0))*sign;
-  st.meter=clamp(st.meter+swing,-60,60);st.team.swing+=swing;
-  Mic().say(st,side,text,poor?'uneven':'strong',swing);
-  st.team.interjections.push({side,id:who.id,round:st.round,backed:!poor,swing,own:!!own&&!teamLine,...(own&&!teamLine?{authoredId:own.id}:{}),topic,replyTo:index,voice,partnership:mode});
+  const actual=partnerSwing(st,swing);
+  Mic().say(st,side,text,poor?'uneven':'strong',actual);
+  st.team.interjections.push({side,id:who.id,round:st.round,backed:!poor,swing:actual,own:!!own&&!teamLine,...(own&&!teamLine?{authoredId:own.id}:{}),topic,replyTo:index,voice,partnership:mode});
+ }
+ // A face-off is a four-person segment, not two singles promos. If no
+ // topical reply has occurred, give one willing partner their own brief
+ // turn before the closing words. This is a new subject, not a fabricated
+ // response to an unclassified or protected line.
+ function teamFloor(st){
+  if(st.team.format!=='faceoff'||Mic().ROUNDS[st.round]?.id!=='close'||st.team.interjections.length)return;
+  const candidates=['wp','fp'].map(side=>({side,who:st.team[side],rel:st.team.relations?.[side]||{},speaker:side==='wp'?st.team.speaker:st.team.theirSpeaker}))
+   .filter(x=>x.who&&x.who.id!==st.speaker?.id&&(x.who.mic>=35||x.rel.mode==='strained'));
+  if(!candidates.length)return;
+  const {side,who,rel,speaker}=candidates.sort((a,b)=>(b.who.mic+hash(st.seed+'|floor|'+b.side)*30)-(a.who.mic+hash(st.seed+'|floor|'+a.side)*30))[0];
+  const mode=rel.mode||'new',friction=mode==='strained'||(rel.trust??60)<30||bond(who.id,speaker.id)<=-20||(side==='wp'&&st.team.chosen&&who.ego>=75&&who.mic>speaker.mic);
+  const topic='shared_effort',base=partnershipReply(mode,topic,friction)||TOPICS[topic][friction?2:1];
+  const line=voiceDelivery(who,topic,friction,base,st.seed+'|floor|'+side),poor=friction||who.mic<40;
+  const cue=st.log.length;
+  Mic().say(st,'stage',who.short+' takes a moment to speak about the partnership.','stage',0);
+  const swing=partnerSwing(st,(side==='wp'?1:-1)*(poor?-2:2+Math.round(who.mic/40)));
+  Mic().say(st,side,line,poor?'uneven':'strong',swing);
+  st.team.interjections.push({side,id:who.id,round:st.round,backed:!poor,swing,topic,replyTo:cue,source:'team-floor',voice:who.voice,partnership:mode});
  }
  function interviewAnswers(st){
   const q=st.team.question,mate=st.team.wp.short,me=st.team.speaker.id;
@@ -388,7 +427,7 @@
   const round=Mic().ROUNDS[st.round]?.id,from=st.log.length;
   Mic().choose(st,id);
   // Partners speak between rounds; the final word belongs to the spokesperson.
-  if(st.stage!=='done'&&round){interject(st,'wp',round,from);interject(st,'fp',round,from);}
+  if(st.stage!=='done'&&round){interject(st,'wp',round,from);interject(st,'fp',round,from);teamFloor(st);}
   return st;
  }
  function result(st){

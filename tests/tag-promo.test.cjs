@@ -30,10 +30,11 @@ function talk(TP,st,pick=0){let n=0;while(st.stage!=='done'&&n++<12){const ch=TP
   // Partners can remain silent when the exchange has no suitable response.
   for(const e of said){assert.ok(!PROMISE.test(e.line),'an interjection never makes a promise: '+e.line);assert.ok(e.speaker,'every interjection is named');}
   ours+=res.team.interjections.filter(x=>x.side==='wp').length;theirs+=res.team.interjections.filter(x=>x.side==='fp').length;
-  for(const p of res.team.interjections){assert.ok(p.topic&&Number.isInteger(p.replyTo));assert.equal(st.log[p.replyTo].side,p.side==='wp'?'w':'f');assert.ok(p.voice);}
+  for(const p of res.team.interjections){assert.ok(p.topic&&Number.isInteger(p.replyTo));if(p.source==='team-floor'){assert.equal(st.log[p.replyTo].side,'stage');assert.match(st.log[p.replyTo].line,/takes a moment to speak about the partnership/);assert.equal(st.log[p.replyTo+1].side,p.side);assert.equal(p.topic,'shared_effort');}else assert.equal(st.log[p.replyTo].side,p.side==='wp'?'w':'f');assert.ok(p.voice);}
   if(said.some(e=>e.side==='wp'))assert.ok(res.dialogue.some(d=>d.speaker===G.W(sp.partner).name||d.speaker===st.team.wp.name),'the speaking partner is in the transcript');
  }
  assert.ok(promos>=5,'face-offs exercised');
+ assert.ok(ours+theirs>0,'ordinary face-offs must exercise autonomous partner contributions');
  console.log('PASS team promos: '+promos+' face-offs, relevant partner responses ('+ours+' ours, '+theirs+' theirs), no promises');
 }
 
@@ -95,7 +96,11 @@ function talk(TP,st,pick=0){let n=0;while(st.stage!=='done'&&n++<12){const ch=TP
   const b=booked(seed);if(!b)continue;const {r,G,B,TP,c}=b,s=G.S;
   for(const id of c.aMembers){const w=G.W(id);w.mic=72;w.heat=50;w.ego=40;}
   B.plan(s,c.id,{game:'story',leash:'script',talk:'none',starter:c.aMembers[0],tags:'normal',speaker:c.aMembers[0]});
-  const st=TP.begin(s,c.id,{banks:promoBanks(...TP.bankIds(c))}),res=talk(TP,st,0);
+  const st=TP.begin(s,c.id,{banks:promoBanks(...TP.bankIds(c))});
+  st.team.relations.wp={mode:'established',trust:85};
+  TP.choose(st,TP.choices(st)[0].id);
+  if(TP.choices(st).some(o=>o.id==='partner-handoff')){TP.choose(st,'partner-handoff');TP.choose(st,'partner-ack');}
+  const res=talk(TP,st,0);
   B.promoDone(s,c.id,res);const T=B.start(s,c.id);
   let n=0;while(!T.done&&n++<2500){r.OfficeTagMatch.next(T);if(T.M.decision)r.OfficeTagMatch.resolve(T,T.M.decision.options[0].id);}
   const sp=G.W(res.team.speaker),pt=G.W(res.team.partner),hs=sp.heat,hp=pt.heat;
@@ -104,10 +109,11 @@ function talk(TP,st,pick=0){let n=0;while(st.stage!=='done'&&n++<12){const ch=TP
   const v=out.consequences.map(l=>l.text).join(' '),promised=/never put it in doubt/.test(v)?1:/fulfilled in the ring/.test(v)?5:/fell apart/.test(v)?-1:0;
   const full=Math.max(0,Math.round((res.quality-35)/14))+promised,share=Math.max(0,Math.round((res.quality-35)/28));
   const said=res.team.interjections.filter(x=>x.side==='wp'),backed=said.length>0&&said.every(x=>x.backed);
-  if(backed)backedRuns++;
+  if(backed){backedRuns++;const receipt=s.history.find(h=>h.cid===c.id).promo.team.partnerCredit;assert.equal(receipt.id,pt.id);assert.ok(receipt.heat>=0&&receipt.heat<=share);assert.ok(receipt.support>0);}
   if(sp.heat<100&&pt.heat<100){assert.equal((sp.heat-hs)-(pt.heat-hp),full-(backed?share:0),'the promo credit gap at seed '+seed);checked++;}
  }
  assert.ok(checked>=3,'exact credit checked ('+checked+', '+backedRuns+' with a backing partner)');
+ assert.ok(backedRuns>0,'actually exercised supporting partner settlement');
  console.log('PASS promo credit: spokesperson full, backing partner half ('+checked+' checked, '+backedRuns+' backed)');
 }
 
@@ -332,6 +338,24 @@ function talk(TP,st,pick=0){let n=0;while(st.stage!=='done'&&n++<12){const ch=TP
  console.log('PASS P7D live partner offer, response effects, no extra round and deterministic restore ('+handoffs+' explicit handoffs)');
 }
 
+// P11C: public disagreement has a real, persistent consequence; no
+// shared heat for a dissenting partner, and a dismissed objection is recorded.
+{
+ const {r,G,B,TP,c}=booked(43),s=G.S,[a,b]=c.aMembers;
+ c.plan={speaker:a};G.W(a).mic=70;G.W(b).mic=80;G.W(b).ego=40;
+ const st=TP.begin(s,c.id);st.team.relations.wp={mode:'strained',trust:15};
+ TP.choose(st,TP.choices(st)[0].id);
+ TP.choose(st,'partner-handoff');assert.ok(st.team.partnerDecision.pending);assert.equal(st.team.partnerDecision.backed,false);
+ TP.choose(st,'partner-close');
+ const pr=talk(TP,st);assert.equal(pr.team.partnerDecision.resolution,'unresolved');
+ B.promoDone(s,c.id,pr);const T=B.start(s,c.id);
+ let n=0;while(!T.done&&n++<2500){r.OfficeTagMatch.next(T);if(T.M.decision)r.OfficeTagMatch.resolve(T,T.M.decision.options[0].id);}
+ assert.ok(T.done);
+ G.atomicSettlement(()=>B.settle(s,c.id));
+ const credit=s.history.find(h=>h.cid===c.id).promo.team.partnerCredit;
+ assert.equal(credit.id,b);assert.equal(credit.heat,0);assert.equal(credit.resolution,'unresolved');assert.ok(credit.morale<=0);assert.ok(credit.disagreement>0);
+ G.save();G.load();assert.deepEqual(json(G.S.history.find(h=>h.cid===c.id).promo.team.partnerCredit),json(credit));
+}
 // P7E: contextual solo grilling, consequential interview responses and
 // a tag partner decision that changes the real signing tension before the roll.
 {
