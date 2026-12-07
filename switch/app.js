@@ -2116,7 +2116,7 @@ function tagStructure(c,d,ret,note=''){
   ...(d.layout==='isolate'?[a('target','Choose isolation target',()=>paged('Isolation target',[{id:'open',label:'Either opponent'},...c.bMembers.map(id=>({id,label:tagName(id)}))],0,row=>edit({objectiveTarget:row.id==='open'?null:row.id}),here,row=>row.label+(row.id===(d.objectiveTarget||'open')?' — selected':'')))]:[]),
   a('objectives','Edit dramatic objectives',()=>tagObjectives(c,d,ret)),
   a('finish','Choose finishing method and opponent',()=>tagFinishPlan(c,d,ret)),
-  a('done','Return to match plan',()=>tagMeeting(c,d,true,note)),back(()=>tagMeeting(c,d,true,note))]);
+  back(()=>tagMeeting(c,d,true,note))]);
 }
 function tagObjectives(c,d,ret){
  const P=TB.planFor(s(),c.id);if(!P){ret();return;}
