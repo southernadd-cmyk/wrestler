@@ -233,7 +233,7 @@
  }
  const replies=[
   {id:'support',label:'Back the fallen partner',hint:'Stand beside them and take their answer seriously.',tags:['Trust ▲']},
-  {id:'settle',label:'Bring them back together',hint:'Take the microphone and give the team a quiet exit.',tags:['Morale ▲']},
+  {id:'settle',label:'Bring them back together',hint:'Bring the team backstage for a quiet conversation.',tags:['Morale ▲']},
   {id:'handmic',label:'Give them the microphone',hint:'Let the fallen partner decide what to say, or hand it back without a speech.',tags:['Post-match promo']}
  ];
  const copy=v=>JSON.parse(JSON.stringify(v));
@@ -452,7 +452,7 @@
  // The second partner reacts in their own right. Only refer to the speech
  // just made, and never create a second public promise or booking request.
  function partnerReaction(s,st,x,id){
-  const mate=x.mate(st.talker),p=root.OfficeTagTeams?.portrait?.(s,x.c.a,mate);
+  const mate=x.mate(st.talker),p=!x.injured(mate)&&root.OfficeTagTeams?.portrait?.(s,x.c.a,mate);
   if(!p)return null;
   const name=x.short(mate),speaker=x.short(st.talker),challenge=st.mic.kind==='challenge'&&id!=='micSlot';
   const tense=p.mode==='strained',guarded=p.mode==='uneasy'||p.mode==='reunited';
@@ -525,7 +525,7 @@
   if(st.stage==='mic')return micOptions(s,x,st);
   if(st.stage==='postAngle')return talkOptions(x,'endAngle');
   if(st.stage==='refusal')return refusalOptions(x,st.refusal);
-  const ids=x.won?[...(!x.hurt(x.ours)?['celebrate']:[]),...(x.scorer?['credit']:[])]:x.lost?[...(x.fallen?['protect','blame']:[])]:['challenge'];
+  const ids=x.won?[...(!x.hurt(x.ours)?['celebrate']:[]),...(x.scorer?['credit']:[])]:x.lost?[...(x.fallen?['protect','blame']:[])]:x.ours.some(id=>!x.injured(id))?['challenge']:[];
   if(!x.anyHurt)ids.push('staredown','beatdown','handshake');
   ids.push('none');
   const opts=ids.map(id=>({id,...ACTIONS[id],...(id==='handshake'?{label:x.short(handshakePair(x).from)+' offers '+x.short(handshakePair(x).to)+' a handshake'}:{}),tags:tags(s,x,id)}));
@@ -542,7 +542,7 @@
   if(id==='credit')return ['Partners’ bond ▲'+(x.saves(x.mate(x.scorer))?'▲':''),x.short(x.mate(x.scorer))+' morale ▲'];
   if(id==='staredown'){const q=angleRewards(s,x,id);return ['Team feud heat +'+q.feud,...(q.repeats?['Seen recently ×'+q.repeats]:[])];}
   if(id==='protect')return ['Partners’ bond ▲'+(x.injured(x.fallen)?'▲':''),x.short(x.fallen)+' morale ▲','Heat ▲'];
-  if(id==='challenge')return demandTags(demandPreview(s,x,{talker:x.ours[0]},'micRematch'));
+  if(id==='challenge')return demandTags(demandPreview(s,x,{talker:x.ours.find(id=>!x.injured(id))},'micRematch'));
   if(id==='blame'){const w=walkChance(x,x.mate(x.fallen));return ['Partners’ bond ▼▼',x.short(x.fallen)+' morale ▼',...(w?['Walk-out risk: '+pct(w)]:[])];}
   if(id==='beatdown'){const q=angleRewards(s,x,id);return ['Odds they were told: '+pct(beatdownChance(s,x)),'Worked: team feud +'+q.feud+', heat +'+q.heat+' each','Risk: real fight, £200 fine',...(q.repeats?['Seen recently ×'+q.repeats]:[])];}
   return ['Safe'];
@@ -662,7 +662,7 @@
     cue(st,'answerBlame',[x.fallen,m],{speaker:x.fallen});line(x.short(x.fallen)+': “'+answer+'”');st.stage='reply';
    }else if(walked)st.publicLine=x.short(x.fallen)+' walked out after '+x.short(m)+' blamed them for the loss.';
   }else if(id==='challenge'){
-   st.talker=x.ours[0];cue(st,'challenge',x.ours,{speaker:st.talker});line(x.c.aName+' take the microphone and demand a decision in another match against '+x.c.bName+'.');performDemand(s,st,x,'micRematch');
+   st.talker=x.ours.find(id=>!x.injured(id));cue(st,'challenge',x.ours,{speaker:st.talker});line(x.c.aName+' take the microphone and demand a decision in another match against '+x.c.bName+'.');performDemand(s,st,x,'micRematch');
   }else if(id==='beatdown'){
    const ok=hash(x.key+'|jump')<beatdownChance(s,x),them=x.theirs.map(f=>f.short).join(' and ');
    st.worked=ok;const q=angleRewards(s,x,id);st.freshness=q;
