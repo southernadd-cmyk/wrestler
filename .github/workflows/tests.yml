@@ -252,11 +252,9 @@ jobs:
             if [[ -n "$suite" ]]; then
               echo "::group::$suite"
               suite_start=$SECONDS
-              if [[ "$FOCUSED_MF" == "true" ]]; then
-                if ! node "$suite"; then failures+=("$suite"); fi
-              else
-                node "$suite"
-              fi
+              # Report every selected regression failure in one run. Do not
+              # stop at the first stale assertion during CI repair work.
+              if ! node "$suite"; then failures+=("$suite"); fi
               echo "Suite duration: $((SECONDS-suite_start))s"
               echo "::endgroup::"
             fi
