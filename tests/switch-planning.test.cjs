@@ -95,7 +95,7 @@ console.log('PASS Switch planning: move cards, finish preparation and reasons, t
   const TM={LAYOUTS:{balanced:{name:'Open tag match',description:'Natural exchanges.'}},cleanLayout:()=> 'balanced',objectiveSpecs:()=>[],CALL_WINDOWS:[]};
   const pending={id:'a',key:'fall:a',speaker:'A',line:'I object.',reason:'Consent required.',options:Array.from({length:5},(_,i)=>({id:'opt-'+i,label:'Response '+i}))};
   const TB={planFor:()=>P,meetingReview:(s,id,base,answers)=>{reviews.push({base,answers});return {plan:base,pending:answers.length?[]:[pending],transcript:[],agreements:[]};},signMeeting:(s,id,base,answers)=>{signed.push({base,answers});return {plan:base};}};
-  const ctx={out:{},s:()=>state,TB,TM,D,G:{W:id=>workers.find(w=>w.id===id)},tagName:id=>workers.find(w=>w.id===id)?.name||id,guided:()=>!manual,desk:()=>{},tagScout:()=>{},tagNight:()=>night++,reportPages:()=>{},paged:()=>edits++,a:(id,label,run,hint)=>({id,label,run,hint}),back:run=>({id:'back',run}),screen:(title,body,options)=>{view={title,body,options};}};
+  const ctx={out:{},s:()=>state,TB,TM,D,TA:null,G:{W:id=>workers.find(w=>w.id===id)},tagName:id=>workers.find(w=>w.id===id)?.name||id,guided:()=>!manual,desk:()=>{},tagScout:()=>{},tagNight:()=>night++,reportPages:()=>{},paged:()=>edits++,a:(id,label,run,hint)=>({id,label,run,hint}),back:run=>({id:'back',run}),screen:(title,body,options)=>{view={title,body,options};}};
   const names=['tagRecommended','tagFinishRows','tagDraftEdit','tagObjectiveSpecs','tagSuggestedSpots','tagPlanSummary','tagMeeting','tagAgree'];
   vm.runInNewContext(app.match(/^const RHYTHM_WORDS=.*$/m)[0]+'\n'+names.map(lift).join('\n')+'\n'+names.map(n=>'out.'+n+'='+n+';').join('\n'),ctx);
   const api=ctx.out,press=id=>view.options.find(o=>o.id===id).run();
