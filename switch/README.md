@@ -119,3 +119,22 @@ Partnership suspension is a gameplay action, not Pause / help. Stationary tag te
 ### SW10 — tag broadcast presentation
 
 The optional Broadcast picture now covers tag bouts with four-wrestler schematic still frames, witnessed exchange and intervention captions, and the actual result. All four portraits, legal/apron roles, stamina and layout progress remain supplementary to spoken information. Signed entrance stories are acknowledged before the bell and saved across reload. The picture remains off by default, inert, unanimated and hidden on short screens. This is the accessible still-frame presentation, not the desktop 3D television renderer; no extra inputs, time pressure or audio are introduced. Physical switch and platform scanning acceptance remain outstanding.
+
+### SW12 — Benny's Hub release audit (2026-12-07)
+
+Authority: [Benny's Hub ACCESSIBILITY.md](https://github.com/NARBEHOUSE/Narbehouse.github.io/blob/main/bennyshub/ACCESSIBILITY.md), reviewed file blob `a5acbd7bcbef6c0a9b4a698b49ade3dbfd11ad62`. This is an engineering audit, not a claim of device certification.
+
+| Specification | Evidence / disposition |
+| --- | --- |
+| §§1–3 Independence and schemes | Shared input bridge, native buttons, Auto Scan and Step; standalone defaults intentionally enable Auto Scan. Real one-switch and two-switch device use remains unverified. |
+| §4 Choice and mechanic classification | Office, booking, training, meeting, promos, live decision points, reports, settings and confirmations are stationary CHOICE. Guided continuous commentary advances the simulation between decisions, so it is an active broadcast with an explicit short-release pause route; no extra timing challenge or mandatory hold. |
+| §4 Parking, brake, speech wait, release, cancellation | Vendored scanner, existing Node regression tests and new focused Chromium journey. No new input mapping or guard. |
+| §4 Identity and Back | Stable choice IDs and existing navigation trail, paged choices and explicit return callbacks. Not every newly added nested branch has been traversed in a browser. |
+| §§5–6 Shared settings and Hub | Same-origin platform sharing is supported; cross-origin transport and real Hub communication speech remain unverified. Exit sends focusBackButton when embedded; standalone returns to menu. |
+| §7 Pause / help, confirmation, reset | Existing native Pause/help; reset now disarms on every other selected action, including Repeat information. No editor/one-way door. Help audio is tested through the voice mock, not a real communication speaker. |
+| §9 Visual and speech | 64px targets, visible outline, text settings and optional inert still pictures. Four-person tag cast and actual match result. Short speech descriptions and replay remain available. |
+| §10 Shipping | New Chromium journey is included in scheduled/manual browser audits and focused SW12 CI. Physical-switch acceptance is an explicit release blocker, even if automated CI passes. |
+
+**Acceptance still required:** a real player, using only Enter with Auto Scan, enters from the Hub; starts/continues a career; signs a wrestler/team and a booking; negotiates a plan, completes a promo and match, handles a mandatory intervention, reads the full-time report and completes After the Bell; reaches Pause, calls for help, changes settings, resumes after reload and returns to the Hub. Repeat with Space/Enter two-switch setup, slow release, accidental press, parked scan, brake and Wait for Speech. Test platform tap-based scanning (iOS Switch Control/Hook+), actual voice output, the communication speaker and hosted embedding separately. Do not call the audit complete until these checks have evidence.
+
+Relaxed career mode provides financial support; it is not a guarantee against every career-ending condition. No-fail mode and caregiver content editor are potential separate design tasks, not changes to existing gameplay in this audit. Full animated desktop BETA-VISION is intentionally not used by this edition.
