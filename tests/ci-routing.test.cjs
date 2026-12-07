@@ -80,6 +80,27 @@ try{
   cp.execFileSync('bash',['-c',bash],{cwd:dir,env:{...env,EVENT_NAME:event},encoding:'utf8'});
   assert.match(fs.readFileSync(out,'utf8'),/mode=full/);
  }
+ fs.writeFileSync(out,'');
+ cp.execFileSync('bash',['-c',bash],{cwd:dir,env:{...env,FULL_AUDIT:'true'},encoding:'utf8'});
+ assert.match(fs.readFileSync(out,'utf8'),/mode=full/);
+ // Exercise the real shard loop with synthetic Node suites, including the
+ // two special long audits. Every ordinary test must run once, and a
+ // failure must not prevent the remaining suites in its shard from running.
+ const full=workflow.slice(workflow.indexOf('      - name: Run assigned suites without early exit'),workflow.indexOf('  planning-career-audit:'));
+ const loop=full.slice(full.indexOf('        run: |\n')+'        run: |\n'.length).trimEnd().split('\n').map(l=>l.replace(/^          /,'')).join('\n');
+ const shardDir=path.join(dir,'shard-fixtures');
+ fs.mkdirSync(path.join(shardDir,'tests'),{recursive:true});
+ const expected=Array.from({length:24},(_,i)=>'case-'+String(i).padStart(2,'0')+'.test.cjs').concat('world-economy-balance.test.cjs');
+ const fixtures=expected.concat('planning-career-audit.test.cjs');
+ for(const file of fixtures)fs.writeFileSync(path.join(shardDir,'tests',file),"require('node:fs').appendFileSync('ran.txt', "+JSON.stringify(file+'\n')+");\n"+(file==='case-00.test.cjs'?'process.exitCode=1;\n':''));
+ for(const shard of ['0','1','2','3','4','5','economy']){
+  const result=cp.spawnSync('bash',['-c',loop],{cwd:shardDir,env:{...process.env,SHARD:shard},encoding:'utf8'});
+  assert.equal(result.status,shard==='0'?1:0,result.stdout+'\n'+result.stderr);
+ }
+ assert.deepEqual(fs.readFileSync(path.join(shardDir,'ran.txt'),'utf8').trim().split('\n').sort(),expected.sort());
+ assert.match(workflow,/needs: \[tests, full-simulation, planning-career-audit, browser\]/);
+ assert.match(workflow,/\[\[ "\$ROUTING" == success && "\$SIMULATION" == success && "\$PLANNING" == success && "\$BROWSER" == success \]\]/);
+ assert.match(workflow,/suites=\(.*tests\/tag-career-browser\.cjs\)/);
  assert.match(workflow,/planning-career-audit:\s*\n\s*name: Full planning career audit/);
  assert.match(workflow,/run: node tests\/planning-career-audit\.test\.cjs/);
  console.log('PASS CI routing: portrait, promo, finance and focused planning audit; full audit retained separately');
