@@ -1603,6 +1603,7 @@
    if(q.kind==='rescue'){
     const saver=partner(T,'w'),valid=M.stage==='live'&&M.t===q.at&&M.story.control==='f'&&saver.worker.id===q.actor&&legal(T,'w').worker.id===q.defender&&legal(T,'f').worker.id===q.victim&&saver.location==='apron'&&!saver.injury&&saver.stamina>=20;
     if(q.choice==='tag_partner_save'&&valid)executePartnerSave(T,'w',lines,events);
+    else if(q.choice==='tag_trust_kickout'&&valid)lines.push({t:E.fmt(M.t),kind:'story',text:saver.worker.short+' stays on the apron, trusting '+legal(T,'w').worker.short+' to kick out.'});
     observeComeback(T,lines,events);observeSequences(T,events,false,lines);
     return frame(T,'wrestling',lines,events);
    }
@@ -1718,7 +1719,7 @@
    T.intervention.choice=id;T.M.decision=null;saveRng(T);return true;
   }
   if(d.id==='tag_apron_interference'){
-   if(!T.intervention||!['tag_stay_legal','tag_cheap_shot'].includes(id))return false;
+   if(T.intervention?.kind!=='cheap'||!['tag_stay_legal','tag_cheap_shot'].includes(id))return false;
    T.intervention.choice=id;T.M.decision=null;saveRng(T);return true;
   }
   E.resolve(T.M,id);remember(T,'w');remember(T,'f');saveRng(T);return true;
@@ -1752,7 +1753,7 @@
   if(kind==='i'){if(!setInterferenceChoice(T,value))throw Error('An interference setting in the match record was not accepted.');return;}
   if(kind==='r'){if(!setRescueChoice(T,value))throw Error('A rescue setting in the match record was not accepted.');return;}
   if(kind==='x'){if(!setCounterChoice(T,value))throw Error('A counter setting in the match record was not accepted.');return;}
-  if(kind==='a'){T.auto.w=!!value;return;}
+  if(kind==='a'){if(!tagControls(T).canSetInterventions||![true,false,0,1].includes(value))throw Error('An automatic tag setting in the match record was not accepted.');T.auto.w=!!value;return;}
   throw Error('The match record has an unknown step.');
  }
  // What the broadcast reports at full time, and the career's check of it: the same
