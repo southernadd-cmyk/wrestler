@@ -78,7 +78,7 @@ console.log('PASS Switch broadcast: '+n+' engine lines framed ('+[...seen].join(
   const T={M:{t:0,decision:null},done:false,legal:{w:'a'},people:{a:{worker:{name:'A'}}}};
   const frames=[{lines:[{text:'First'},{text:'Second'},{text:'Third'}],events:[{id:'tag_contact'}]},{lines:[{text:'Decision line'}],decision:true},{lines:[{text:'Final line'},{text:'Final bell'}],done:true}];
   let at=0,saves=0,view,paused=0,replayed=0,notes=[],career={tagBookings:{active:{cid:'tag',engine:T},fixtures:[{id:'tag'}]}};
-  const ctx={out:{},TM:{next:t=>{const f=frames[at++];if(f.decision)t.M.decision={id:'decision'};if(f.done)t.done=true;return f;}},window:{OfficeBoothSpeech:{keepLine:()=>false}},broadcastLength:'condensed',broadcastStopRequested:false,broadcastHeld:new Set(),tagEngine:()=>T,s:()=>career,tagSave:()=>saves++,tagLiveScene:()=>({}),D:{BOOTH:{}},boothSpeech:{parts:lines=>lines},a:(id,label,run)=>({id,label,run}),requestBroadcastPause:()=>{ctx.broadcastStopRequested=true;},screen:(title,body,choices,opts)=>{view={title,body,choices,opts};},pause:fn=>{paused++;ctx.resume=fn;},tagMatch:()=>replayed++,showNotice:t=>notes.push(t)};
+  const ctx={out:{},TM:{next:t=>{const f=frames[at++];if(f.decision)t.M.decision={id:'decision'};if(f.done)t.done=true;return f;}},window:{OfficeBoothSpeech:{keepLine:()=>false}},broadcastLength:'condensed',broadcastStopRequested:false,broadcastHeld:new Set(),tagEngine:()=>T,s:()=>career,tagSave:()=>saves++,tagLiveScene:()=>({}),tagAdvice:()=>null,D:{BOOTH:{}},boothSpeech:{parts:lines=>lines},a:(id,label,run)=>({id,label,run}),requestBroadcastPause:()=>{ctx.broadcastStopRequested=true;},screen:(title,body,choices,opts)=>{view={title,body,choices,opts};},pause:fn=>{paused++;ctx.resume=fn;},tagMatch:()=>replayed++,showNotice:t=>notes.push(t)};
   const names=['tagBroadcastState','tagBroadcastBoundary','tagNextPresented','tagRememberLine','tagDisplay','startTagBroadcast'];
   vm.runInNewContext(names.map(lift).join('\n')+'\n'+names.map(n=>'out.'+n+'='+n+';').join('\n'),ctx);
   const api=ctx.out,complete=reason=>view.opts.onSpeechComplete({reason});
@@ -95,4 +95,32 @@ console.log('PASS Switch broadcast: '+n+' engine lines framed ('+[...seen].join(
   const snapshot=JSON.parse(JSON.stringify(T.switchBroadcast));assert.equal(snapshot.pending.length,0);assert.equal(snapshot.recent.at(-1).text,'Final bell');
   assert.match(lift('tagMatch'),/tagBroadcastBoundary\(T\)&&T\.M\.decision/);assert.match(lift('startTagBroadcast'),/tagRememberLine\(T,line\);tagSave\(T\)/);
   console.log('PASS SW06A saved multi-line frames, pause, decision, speech failure and final bell boundaries');
+ }
+
+ // SW06B: actual match controls, not a separate implementation of legality.
+ {
+  const {root:r}=require('./_world.cjs').engine(43,null,{features:{tagTeams:true}}),G=r.OfficeGame,TB=r.OfficeTagBookings,TM=r.OfficeTagMatch,X=r.OfficeMatch;
+  G.fresh();G.S.cash=100000;assert.equal(G.sign('kit'),null);assert.equal(G.sign('sol'),null);
+  const t=r.OfficeTagTeams.create(G.S,'kit','sol','Our Pair').team;
+  let offer;for(let i=0;i<10&&!offer;i++){TB.makeOffers(G.S,G.rand,{only:t.id});offer=TB.offers(G.S,t.id)[0];}
+  assert.ok(offer);const c=TB.book(G.S,offer.key).booking;while(G.abs()<c.week)G.endWeek();
+  const P=TB.planFor(G.S,c.id),plan=TB.plan(G.S,c.id,{layout:'balanced',game:P.base.game,starter:c.aMembers[0],tags:'normal',finisher:null},{insist:true});assert.ok(plan.plan);
+  const T=TB.start(G.S,c.id);let view,saves=0,rows;
+  const ctx={out:{},TM,X,clockText:(m,sep)=>X.fmt(m.t)+sep+X.fmt(m.len),liveRating:()=> 'Not yet rated',tagSave:()=>saves++,screen:(title,body,options)=>{view={title,body,options};},a:(id,label,run,hint)=>({id,label,run,hint}),back:run=>({id:'back',run}),paged:(title,items,page,choose)=>{rows={items,choose};},reportPages:()=>{}};
+  const names=['tagBroadcastState','tagStatus','tagInterventions','tagAdvice'];
+  vm.runInNewContext(names.map(lift).join('\n')+'\n'+names.map(n=>'out.'+n+'='+n+';').join('\n'),ctx);
+  const api=ctx.out,press=id=>view.options.find(o=>o.id===id).run();
+  assert.ok(!TM.tagControls(T).canTag,'no request before the bell');
+  api.tagInterventions(T,()=>{});press('edit');rows.choose(rows.items.find(o=>o.id==='rescue'));assert.equal(T.askRescue,true);assert.equal(saves,1);
+  press('edit');rows.choose(rows.items.find(o=>o.id==='interference'));assert.equal(T.askInterference,true);
+  T.M.decision={id:'test',options:[]};api.tagInterventions(T,()=>{});assert.ok(!view.options.some(o=>o.id==='edit'));assert.equal(api.tagAdvice(T),null);T.M.decision=null;
+  api.tagBroadcastState(T).pending.push({text:'Pending'});api.tagInterventions(T,()=>{});assert.ok(!view.options.some(o=>o.id==='edit'));api.tagBroadcastState(T).pending=[];
+  let n=0;while(T.M.stage!=='live'&&!T.done&&n++<100){if(T.M.decision)TM.resolve(T,T.M.decision.options[0].id);else TM.next(T);}
+  assert.ok(!T.done&&T.M.stage==='live');assert.ok(TM.tagControls(T).canTag);assert.ok(TM.requestTag(T,'w'));assert.ok(TM.tagControls(T).canHold);assert.ok(!TM.tagControls(T).canTag);assert.ok(TM.holdTag(T));assert.equal(T.auto.w,false);assert.equal(T.requests.w,null);
+  const status=api.tagStatus(T);for(const id of [...c.aMembers,...c.bMembers])assert.ok(status.includes(T.people[id].worker.name));assert.match(status,/objectives witnessed/);assert.ok(!/undefined|NaN/.test(status));
+  T.M.t=60;T.people[T.legal.w].stamina=25;TM.partner(T,'w').stamina=90;T.M.decision=null;
+  const q=api.tagAdvice(T);assert.equal(q?.id,'fresh');assert.ok(q.actions.includes('tag'));assert.equal(T.requests.w,null,'advice does not act on its own');
+  api.tagBroadcastState(T).adviceCount=4;assert.equal(api.tagAdvice(T),null);
+  assert.match(lift('tagMatch'),/controls\.canHold/);assert.match(lift('tagMatch'),/controls\.canSetInterventions/);
+  console.log('PASS SW06B real tag control guards, intervention settings, layout status and bounded advice');
  }
