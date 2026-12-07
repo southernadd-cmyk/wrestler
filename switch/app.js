@@ -648,9 +648,10 @@ function ringfaxRankings(ret,restoreId=null){
  screen('Championships and rankings','Choose a promotion. These are the current circuit records, not predictions.',promos.map(p=>a(p.id,p.name,()=>ringfaxDivision(p,ret))).concat(back(()=>ringfaxHome(ret))),{kicker:rfKicker,restoreId});
 }
 function ringfaxDivision(p,ret,restoreId=null){
- screen(p.name,'Choose a division.',D.DIVISION_ORDER.map(div=>a(div,D.DIVISIONS[div].name+' division',()=>ringfaxLadder(p,div,ret))).concat(back(()=>ringfaxRankings(ret,p.id))),{kicker:rfKicker,restoreId});
+ screen(p.name,'Choose a division.',D.DIVISION_ORDER.map(div=>a(div,D.DIVISIONS[div].name+' division',()=>ringfaxLadder(p,div,ret))).concat(window.OfficeTagCircuit?.enabled(p.id)?[a('tags','Open tag division',()=>tagPyramid(p,()=>ringfaxDivision(p,ret,'tags')))]:[],back(()=>ringfaxRankings(ret,p.id))),{kicker:rfKicker,restoreId});
 }
 function ringfaxRankData(state,pid,div){
+ if(div==='tags'){const q=tagPyramidData(state,pid);return {champion:q.champion,lines:q.rows.map(x=>x.label)};}
  const rows=window.OfficeTerritory.promotionRank(pid,div,state.territory,state);
  const holder=state.territory?.titles?.[pid]?.[div]?.holder;
  const name=holder?(rows.find(w=>w.id===holder)?.name||D.findWrestler?.(holder)?.name||holder):'Vacant';
@@ -901,10 +902,10 @@ function promotionText(p){
   businessText(p.id),dates+' signed '+plural(dates,'date')+' and '+offers+' '+plural(offers,'offer')+' with this promotion.'].filter(Boolean).join('\n');
 }
 function dateLines(pid){
- return [...s().card.map(c=>({...c,eventAbs:c.eventAbs??G.abs()})),...s().futureBookings].filter(c=>c.pid===pid).sort((x,y)=>x.eventAbs-y.eventAbs).map(c=>periodText(c.eventAbs)[0].toUpperCase()+periodText(c.eventAbs).slice(1)+': '+personName(c.wid)+' v '+personName(c.rid)+', '+money(c.purse)+'.');
+ return [...s().card.map(c=>({...c,eventAbs:c.eventAbs??G.abs()})),...s().futureBookings,...(s().tagBookings?.fixtures||[]).filter(c=>c.status==='signed').map(c=>({...c,eventAbs:c.week,format:'tag'}))].filter(c=>c.pid===pid).sort((x,y)=>x.eventAbs-y.eventAbs).map(c=>periodText(c.eventAbs)[0].toUpperCase()+periodText(c.eventAbs).slice(1)+': '+(c.format==='tag'?'Tag: '+c.aName+' v '+c.bName:personName(c.wid)+' v '+personName(c.rid))+', '+money(c.purse)+'.');
 }
 function championRows(pid){
- return D.DIVISION_ORDER.map(div=>{const held=OfficeTerritory.title(pid,div);return {id:held?.holder||'vacant-'+div,holder:held?.holder||null,label:beltName(pid,div)+': '+(held?.holder?personName(held.holder)+', '+(held.defences||0)+' '+plural(held.defences||0,'defence'):'vacant')};});
+ return [...D.DIVISION_ORDER,...(window.OfficeTagCircuit?.enabled(pid)?['tags']:[])].map(div=>{const held=div==='tags'?window.OfficeTagCircuit.title(s(),pid):OfficeTerritory.title(pid,div);return {id:held?.holder||'vacant-'+div,holder:held?.holder||null,label:beltName(pid,div)+': '+(held?.holder?personName(held.holder)+', '+(held.defences||0)+' '+plural(held.defences||0,'defence'):'vacant')};});
 }
 function lineageLines(pid,div){
  const h=G.titleLineage(s(),pid,div);
@@ -944,7 +945,12 @@ function sheetSections(pid){
   ended:v.done.length?v.done.map(x=>x.typeName+': '+(x.text||x.status).replace(/\.$/,'')+(x.ended?' ('+periodText(x.ended)+')':'')+'.'):['No storyline has finished here yet.']};
 }
 function rivalryLines(f){
- const w=personName(f.wid),o=personName(f.rid),p=window.OfficeRivalry?.profile?.(f.wid,f.rid),ready=f.heat>=70&&f.matches>=2&&!f.closed;
+ const w=personName(f.wid),o=personName(f.rid);
+ if(window.OfficeTagTeams?.get(s(),f.wid)&&window.OfficeTagTeams?.get(s(),f.rid)){
+  const results=[...new Map([...(s().tagCircuit?.results||[]),...(s().tagBookings?.results||[])].filter(m=>[m.a,m.b].includes(f.wid)&&[m.a,m.b].includes(f.rid)).map(m=>[m.id,m])).values()].sort((a,b)=>b.week-a.week);
+  return [w+' v '+o+'. Heat '+Math.round(f.heat)+'. '+(f.closed?'Finished':f.heat>=70&&f.matches>=2?'Ready for the blow-off':'Building')+'.',results.length?'Recorded head to head: '+w+' '+results.filter(m=>m.winner===f.wid).length+', '+o+' '+results.filter(m=>m.winner===f.rid).length+', '+results.filter(m=>!m.winner).length+' no decision.':'No recorded matches yet.',...results.slice(0,3).map(tagCircuitResultLine),f.angle||'The score will be settled in the ring.'];
+ }
+ const p=window.OfficeRivalry?.profile?.(f.wid,f.rid),ready=f.heat>=70&&f.matches>=2&&!f.closed;
  const out=[w+' v '+o+'. Heat '+Math.round(f.heat)+'. '+(f.closed?'Finished':ready?'Ready for the blow-off':'Building')+'. '+(f.segments||0)+' '+plural(f.segments||0,'promo')+'.'];
  if(p?.meetings){const r=p.record||{},draw=Math.max(0,(r.meetings||0)-(r.w||0)-(r.f||0));out.push('Head to head: '+w+' '+(r.w||0)+', '+o+' '+(r.f||0)+(draw?', '+draw+' no decision':'')+'.');
   const m=p.last;if(m)out.push('Last match: '+(m.outcome==='nc'?'no contest':m.outcome==='dq'?(m.winner==='w'?'opponent disqualified':'your wrestler disqualified'):m.outcome==='double'?'finish broken':m.winner==='w'?w+' won':m.winner==='f'?o+' won':'no decision')+(Number.isFinite(m.abs)&&m.abs>0?', '+periodText(m.abs):'')+'.');
@@ -971,14 +977,63 @@ function circuit(ret){
 }
 function promotionRecord(p,ret){
  p=s().promoters.find(x=>x.id===p.id)||p;
- const here=()=>promotionRecord(p,ret),dates=dateLines(p.id),divs=[...D.DIVISION_ORDER,...(s().titleHistory?.belts?.[p.id+':tags']?['tags']:[])];
+ const here=()=>promotionRecord(p,ret),dates=dateLines(p.id),divs=[...D.DIVISION_ORDER,...(window.OfficeTagCircuit?.enabled(p.id)||s().titleHistory?.belts?.[p.id+':tags']?['tags']:[])];
  screen(p.name+' — promotion record',promotionText(p),[
   a('dates','Signed dates — '+dates.length,()=>reportPages('Signed dates',dates.length?dates:['No dates signed with this promoter.'],here)),
   a('champions','Current champions',()=>peopleList('Current champions',championRows(p.id).filter(x=>x.holder),here,'Every championship here is vacant.')),
   a('lineages','Championship lineages',()=>paged('Championship lineages',divs.map(div=>({id:div,name:beltName(p.id,div)+' — '+G.titleLineage(s(),p.id,div).reigns.length+' '+plural(G.titleLineage(s(),p.id,div).reigns.length,'reign')})),0,(x,r)=>reportPages(beltName(p.id,x.id),lineageLines(p.id,x.id),r),here)),
   a('records','All-time promotion records',()=>reportPages('All-time records — '+p.name,allTimeLines({pid:p.id}),here)),
-  a('sheet','Booking sheet',()=>bookingSheet(p,here)),
+  a('sheet','Booking sheet and tag division',()=>promotionBookingMenu(p,here)),
   back(ret)],{portrait:null});
+}
+function promotionBookingMenu(p,ret){
+ if(!window.OfficeTagCircuit?.enabled(p.id)){bookingSheet(p,ret);return;}
+ const here=()=>promotionBookingMenu(p,ret);
+ screen(p.name,'Choose singles booking information or the open tag division.',[a('singles','Singles booking sheet',()=>bookingSheet(p,here)),a('tags','Tag championships and pyramid',()=>tagPyramid(p,here)),back(ret)]);
+}
+// A promotion-specific public view. The same standings, championship and
+// forecast as the desktop, with no private rival data or invented results.
+function tagPyramidData(state,pid){
+ const C=window.OfficeTagCircuit,rows=C?.rank(state,pid)||[],held=C?.title(state,pid),name=id=>window.OfficeTagTeams?.get(state,id)?.name||'Team unavailable';
+ const champion=held?.holder?name(held.holder):'Vacant';
+ return {champion,holder:held?.holder||null,belt:C?.belt(pid)?.name||'Tag Team Championship',defences:held?.defences||0,since:held?.since||null,
+  rows:rows.map(t=>({id:t.id,slot:t.slot,label:t.position+'. '+t.name+' — '+(D.SLOTS[t.slot]?.name||t.slot)+', '+Math.round(t.score)+' points, '+t.wins+' wins, '+t.losses+' losses, '+(t.draws||0)+' draws'+(t.champion?', champions':'')+(t.owned?', your stable':'')+(t.status==='paused'?', on hold':!t.ready?', unavailable':'')+'. '+t.members.map(id=>C.worker(state,id)?.name||id).join(' and ')}))};
+}
+function tagTournamentLines(state,pid){
+ const C=window.OfficeTagCircuit,t=state.tagCircuit?.tournaments?.[pid],name=id=>window.OfficeTagTeams?.get(state,id)?.name||'To be decided';
+ if(!t||t.status==='pending'&&!t.seeds)return C?.LAUNCH?.has(pid)?['The first champions will be crowned in a four-team tournament when four teams are ready.']:['No launch tournament is recorded.'];
+ const out=[t.status==='done'?'Launch tournament completed.':'Launch tournament: '+(t.status==='semis'?'semi-finals':t.status==='final'?'final':'awaiting teams')+(t.week?' in '+periodText(t.week):'')+'.'];
+ for(const [i,pair] of (t.semis||[]).entries()){const w=t.winners?.[i],how=t.log?.find(l=>l.round==='semis'&&l.slot===i)?.how;out.push('Semi-final '+(i+1)+': '+pair.map(name).join(' versus ')+(w?'. '+name(w)+' advanced'+(how==='walkover'?' by walkover':''):'')+'.');}
+ if(t.final)out.push('Final: '+t.final.map(name).join(' versus ')+(t.champion?'. '+name(t.champion)+' became first champions'+(t.log?.find(l=>l.round==='final')?.how==='walkover'?' by walkover':''):'')+'.');
+ return out;
+}
+function tagCircuitResultLine(m){
+ return periodText(m.week)+': '+m.aName+' versus '+m.bName+'. '+(m.winner?(m.winner===m.a?m.aName:m.bName)+' won by '+String(m.finish||'unrecorded finish').replaceAll('_',' '):'No decision')+'. '+ratingText(m.stars)+'.'+(m.titleChanged?' New champions.':m.title?' Championship defence.':'');
+}
+function tagCardLines(state,pid){
+ const week=(state.season-1)*16+state.week,C=window.OfficeTagCircuit,own=(state.tagBookings?.fixtures||[]).filter(c=>c.status==='signed'&&c.pid===pid&&c.week===week),forecast=(C?.forecast(state,week)||[]).filter(c=>c.pid===pid);
+ return [...own.map(c=>'Signed: '+c.aName+' versus '+c.bName+', '+c.minutes+' minutes'+(c.title?', title match':'')+'.'),...forecast.filter(c=>!own.some(q=>q.id===c.id)).map(c=>'Forecast: '+c.aName+' versus '+c.bName+', '+c.minutes+' minutes'+(c.title?', title match':'')+'.')];
+}
+function tagCircuitResults(pid,ret){
+ const rows=(s().tagCircuit?.results||[]).filter(m=>m.pid===pid).slice(0,12);
+ if(!rows.length){screen('Recent tag results','No recorded tag results yet.',[back(ret)]);return;}
+ paged('Recent tag results',rows,0,(m,parent)=>{
+  const h=s().history.find(x=>x.cid===m.id);if(h){matchReport(h,parent);return;}
+  const here=()=>screen('Circuit tag result',tagCircuitResultLine(m)+' Public result only; no played-match commentary available.',[a('home',m.aName,()=>person(m.a,here)),a('away',m.bName,()=>person(m.b,here)),back(parent)]);here();
+ },ret,tagCircuitResultLine);
+}
+function tagPyramid(p,ret){
+ const q=tagPyramidData(s(),p.id),here=()=>tagPyramid(p,ret),rank=()=>peopleList('Tag pyramid — '+p.name,q.rows,here,'No teams ranked yet.');
+ screen(p.name+' — open tag division',q.belt+'. Champion: '+q.champion+'. '+(q.holder?q.defences+' defences'+(q.since?', since '+periodText(q.since):'')+'. ':'')+q.rows.length+' ranked teams. Separate from singles standings.',[
+  ...(q.holder?[a('champion','Champion team record',()=>person(q.holder,here))]:[]),
+  a('rankings','Promotion pyramid and rankings',rank),
+  a('results','Recent tag results',()=>tagCircuitResults(p.id,here)),
+  a('card','Tag booking sheet',()=>reportPages('Tag card — '+periodText(G.abs()),tagCardLines(s(),p.id).length?tagCardLines(s(),p.id):['No tag bouts scheduled.'],here)),
+  a('history','Championship history and tournament',()=>tagChampionshipHistory(p,here)),back(ret)],{kicker:rfKicker});
+}
+function tagChampionshipHistory(p,ret){
+ const here=()=>tagChampionshipHistory(p,ret);
+ screen(p.name+' — tag championship history','Confirmed reigns and launch tournament records.',[a('lineage','Championship lineage',()=>reportPages(beltName(p.id,'tags'),lineageLines(p.id,'tags'),here)),a('tournament','Launch tournament',()=>reportPages('Launch tournament',tagTournamentLines(s(),p.id),here)),back(ret)]);
 }
 function bookingSheet(p,ret){
  const here=()=>bookingSheet(p,ret),x=sheetSections(p.id);
