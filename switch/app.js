@@ -2075,25 +2075,69 @@ function tagNight(c){
  if(!c.promo&&TP){tagPromoStart(c);return;}
  tagStart(c);
 }
-// The team meeting: each press cycles one choice; Dennis's plan is the starting point.
-function tagMeeting(c,draft=null){
- const P=TB.planFor(s(),c.id);if(!P){desk('That tag match is no longer signed.');return;}
- const [x,y]=c.aMembers,d=draft||{game:P.base.game,leash:'script',talk:'none',starter:x,tags:'normal',finisher:null};
- const set=(k,v)=>tagMeeting(c,{...d,[k]:v});
- screen('Team meeting',c.aName+' versus '+c.bName+'. Booked finish: '+(D.FINISHES[c.finish]?.name||c.finish)+'.\n'+
-  (P.rival?'Across the ring: '+P.rival.manager+' sends '+c.bName+' out with '+P.rival.word+'. '+tagShort(P.rival.starter)+' starts for them.\n':'')+
-  'Your plan: '+tagShort(d.starter)+' starts, '+RHYTHM_WORDS[d.tags]+(d.finisher?', and '+tagShort(d.finisher)+(P.winning?' scores the fall.':' takes the fall.'):', and whoever is legal at the end finishes it.'),[
-  a('agree','Agree this plan',()=>tagAgree(c,d)),
-  a('starter','Who starts: '+tagShort(d.starter),()=>set('starter',d.starter===x?y:x)),
-  a('tags','Tag rhythm: '+RHYTHM_WORDS[d.tags],()=>set('tags',{quick:'normal',normal:'long',long:'quick'}[d.tags])),
-  a('finisher',(P.winning?'Who scores: ':'Who takes the fall: ')+(d.finisher?tagShort(d.finisher):'no preference'),()=>set('finisher',!d.finisher?x:d.finisher===x?y:null)),
-  back(()=>desk('','',true))],{portrait:G.W(d.starter)});
+// Dennis recommends a draft from the team's actual condition and identity.
+// No hidden opponent instructions, forced fall performer or automatic signature.
+function tagRecommended(P){
+ const c=P.fixture,workers=P.members||[];
+ const condition=w=>(w.injury?1000:0)+(w.fatigue||0);
+ const ordered=workers.slice().sort((a,b)=>condition(a)-condition(b)||c.aMembers.indexOf(a.id)-c.aMembers.indexOf(b.id));
+ const starter=ordered[0]?.id||c.aMembers[0],strained=workers.some(w=>w.injury||(w.fatigue||0)>=60);
+ const rhythm=strained?'quick':P.identity?.rhythm||'normal';
+ const speaker=workers.slice().sort((a,b)=>(b.mic||0)-(a.mic||0)||c.aMembers.indexOf(a.id)-c.aMembers.indexOf(b.id))[0]?.id||null;
+ return {draft:{layout:'balanced',game:P.base.game,talk:'calm',starter,tags:P.styles.includes(rhythm)?rhythm:'normal',finisher:null,speaker},
+  reasons:[strained?'One or both partners need recovery. Start the healthier partner and aim for short stints.':'Start '+tagName(starter)+'; use the partnership’s preferred rhythm.', 'Use the open tag layout to leave room for both teams to work naturally.', 'Leave the fall performer open so the legal wrestler can finish the booked result.',speaker?'Let '+tagName(speaker)+' speak; they have the stronger microphone rating.':'Leave microphone responsibility open.','Give a calm safety reminder.']};
 }
-function tagAgree(c,d,insist=false){
- const r=TB.plan(s(),c.id,d,{insist});
- if(r.error){desk(r.error);return;}
- if(r.objections){screen('Objections',r.objections.map(o=>o.reason).join(' ')+'\nInsisting costs each of them 4 morale, and they work the match resentful.',[a('insist','Insist',()=>tagAgree(c,d,true)),a('change','Change the plan',()=>tagMeeting(c,d))]);return;}
- tagNight(c);
+function tagPlanSummary(P,d){
+ const c=P.fixture,layout=TM.LAYOUTS[TM.cleanLayout(d.layout)];
+ return [c.aName+' versus '+c.bName+'. Booked result: '+(D.FINISHES[c.finish]?.name||c.finish)+'. The promoter fixes the result; you decide how to get there.',
+  'Layout: '+layout.name+'. '+layout.description,
+  'Approach: '+(D.PLANS[d.game]?.name||d.game)+'.',
+  'Starts: '+tagName(d.starter)+'. Rhythm: '+RHYTHM_WORDS[d.tags]+'.',
+  (P.winning?'Scores the fall: ':'Takes the fall: ')+(d.finisher?tagName(d.finisher):'Leave open')+'. Microphone: '+(d.speaker?tagName(d.speaker):'Leave open')+'.',
+  'Backstage reminder: '+({none:'None',calm:'Work safely and stay calm',fire:'Fire them up'}[d.talk]||'None')+'.'].join('\n');
+}
+function tagMeeting(c,draft=null,manual=false){
+ const P=TB.planFor(s(),c.id);if(!P){desk('That tag match is no longer signed.');return;}
+ c=P.fixture;if(P.current){tagNight(c);return;}
+ const rec=tagRecommended(P),d=draft||rec.draft,here=()=>tagMeeting(c,d,manual),edit=()=>tagMeeting(c,d,true);
+ const exit=()=>desk('','',true);
+ if(guided()&&!manual){
+  screen('Dennis: suggested tag plan',tagPlanSummary(P,d)+'\nDennis: '+rec.reasons.join(' '),[
+   a('agree','Review and discuss this plan',()=>tagAgree(c,d)),
+   a('custom','Plan the details myself',edit),
+   a('scout','Scout the opposing team',()=>tagScout(c.b,here)),back(exit)],{portrait:G.W(d.starter)});return;
+ }
+ const sections=[
+  {id:'starter',label:'Opening wrestler',rows:c.aMembers.map(id=>({id,label:tagName(id),hint:'Fatigue '+(G.W(id)?.fatigue??0)}))},
+  {id:'tags',label:'Tag rhythm',rows:P.styles.map(id=>({id,label:RHYTHM_WORDS[id],hint:({quick:'Short stints and regular exchanges.',normal:'Balanced rotations.',long:'Longer legal stints.'})[id]}))},
+  {id:'finisher',label:P.winning?'Who scores the fall':'Who takes the fall',rows:[{id:'open',label:'Leave open'},...c.aMembers.map(id=>({id,label:tagName(id)}))]},
+  {id:'speaker',label:'Microphone responsibility',rows:[{id:'open',label:'Leave open'},...c.aMembers.map(id=>({id,label:tagName(id),hint:'Microphone '+(G.W(id)?.mic??0)}))]},
+  {id:'game',label:'Wrestling approach',rows:P.games.map(id=>({id,label:D.PLANS[id]?.name||id,hint:id===P.base.game?'Dennis recommends this approach for the team.':''}))},
+  {id:'talk',label:'Backstage reminder',rows:[{id:'none',label:'No reminder'},{id:'calm',label:'Work safely and stay calm'},{id:'fire',label:'Fire them up'}]}
+ ];
+ screen('Team meeting',tagPlanSummary(P,d)+'\nNo match time passes while planning.',[
+  a('agree','Review and discuss this plan',()=>tagAgree(c,d)),
+  a('roles','Edit responsibilities and approach',()=>paged('Team planning choices',sections,0,(section,ret)=>paged(section.label,section.rows,0,row=>tagMeeting(c,{...d,[section.id]:row.id==='open'?null:row.id},true),ret,row=>row.label+(row.id===(d[section.id]??'open')?' — selected':'')+(row.hint?'. '+row.hint:'')),here,x=>x.label)),
+  a('scout','Scout the opposing team',()=>tagScout(c.b,here)),back(exit)],{portrait:G.W(d.starter)});
+}
+// Reuse the real consent engine: a preview never changes trust or morale.
+// Each response is an explicit choice; only final signing commits the plan.
+function tagAgree(c,d,answers=[],page=0){
+ const base={...d,tacticalTalk:true,linkedTalk:true,voiceTalk:true};
+ const P=TB.planFor(s(),c.id),m=P&&TB.meetingReview(s(),c.id,base,answers);
+ const revise=()=>tagMeeting(c,m?.plan?{...base,...m.plan}:d,true);
+ if(!m||m.error){screen('Team discussion unavailable',m?.error||'The fixture is no longer signed.',[back(revise)]);return;}
+ c=P.fixture;
+ const here=()=>tagAgree(c,d,answers,page),o=m.pending[0],lines=m.transcript.map(x=>x.speaker+': '+(x.line||x.objection)+' You: '+x.response+'. '+x.speaker+': '+x.reply);
+ const history=a('history','Review discussion',()=>reportPages('Team discussion',lines.length?lines:['No responses yet.'],here));
+ if(!o){screen('Dennis: final tag agreement',tagPlanSummary(P,m.plan)+'\nDiscussion complete. Sign only when you are satisfied.',[
+  a('sign','Sign negotiated plan',()=>{const r=TB.signMeeting(s(),c.id,base,answers);if(r.error){screen('Plan not signed',r.error,[back(here)]);return;}tagNight(c);}),history,back(revise)]);return;}
+ const pages=Math.max(1,Math.ceil(o.options.length/3)),i=Math.max(0,Math.min(page,pages-1));
+ const hint=x=>[x.deal?'Ask the other partner to confirm both concessions.':x.id==='confirm'?'Confirm both terms; trust can improve at signing.':x.id==='insist'?'Costs 4 morale and 3 trust if still overruled at signing.':x.id==='decline'?'No morale or trust penalty.':x.id==='drop'?'The refused turn cannot be forced.':'',x.detail||''].filter(Boolean).join(' ');
+ screen(o.speaker+' — team discussion',[lines.at(-1),o.line||o.reason,o.line?'Dennis: '+o.reason:'',pages>1?'Page '+(i+1)+' of '+pages+'.':''].filter(Boolean).join('\n'),[
+  ...o.options.slice(i*3,i*3+3).map(x=>a(x.id,x.label,()=>tagAgree(c,d,[...answers,{key:o.key,option:x.id}],0),hint(x))),
+  ...(pages>1?[a('next','Next page',()=>tagAgree(c,d,answers,(i+1)%pages))]:[]),
+  history,back(revise)],{portrait:G.W(o.id)});
 }
 // The face-off before the bell: the singles duel, both partners in the ring.
 function tagPromoStart(c){
