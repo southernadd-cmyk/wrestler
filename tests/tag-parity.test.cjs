@@ -653,3 +653,42 @@ console.log('PASS tag results settle through the shared pipeline: purse, reputat
  }
  console.log('PASS tag cancellation responsibility: rival injury, player release, rest, stale title, manual and repeat saves');
 }
+
+// Hotfix: both partners receive the same featured-match promise and form
+// credit from one real settled result, regardless of the final legal pair.
+{
+ const r=boot(43),G=r.OfficeGame,B=r.OfficeTagBookings,s=G.S;
+ assert.equal(G.sign('kit'),null);assert.equal(G.sign('sol'),null);
+ const t=r.OfficeTagTeams.create(s,'kit','sol','Shared credit').team;
+ B.makeOffers(s,G.rand,{only:t.id});
+ const o=B.offers(s,t.id).find(o=>o.week===G.abs()&&!o.tagProgramme);
+ assert.ok(o,'current tag offer');const actual=s.offers.find(x=>x.id===o.id);
+ actual.slot='feature';actual.minutes=r.OfficeData.SLOTS.feature.mins;
+ const c=B.book(s,o.id).booking;assert.ok(c);assert.equal(c.slot,'feature');
+ for(const id of c.aMembers)assert.ok(!G.checkIn(id,'promise').error,'promise signed with '+id);
+ assert.ok(c.aMembers.every(id=>G.W(id).promise.status==='open'));
+ const kept=s.business.kept,broken=s.business.broken;
+ run(r,B.start(s,c.id));G.atomicSettlement(()=>B.settle(s,c.id));
+ const h=s.history.find(x=>x.cid===c.id);assert.ok(h&&h.format==='tag');
+ const finalLegal=h.wid,partner=c.aMembers.find(id=>id!==finalLegal);
+ assert.ok(partner,'a different wrestler was on the apron at the bell');
+ for(const id of c.aMembers){
+  assert.equal(G.ownMatchHistory(s,id).filter(x=>x.cid===c.id).length,1);
+  assert.ok(G.historyOwnMember(h,id));
+ }
+ for(const id of c.bMembers)assert.ok(!G.historyOwnMember(h,id),'opposition never receives own-side promise credit');
+ const rank=()=>Object.fromEntries(r.OfficeTerritory.rank().map(x=>[x.id,x.score]));
+ const withMatch=rank(),history=s.history;s.history=history.filter(x=>x.cid!==c.id);
+ const withoutMatch=rank();s.history=history;
+ const form=(h.outcome==='nc'?0:(h.finish||'').startsWith('win')?8:-5)+(h.stars>=3?Math.round(h.stars*2):0);
+ for(const id of c.aMembers)assert.equal(withMatch[id]-withoutMatch[id],form,'same ranking form contribution for '+id);
+ G.save();G.load();
+ for(const id of c.aMembers)assert.equal(G.ownMatchHistory(G.S,id).filter(x=>x.cid===c.id).length,1,'history survives reload');
+ G.endWeek();
+ for(const id of c.aMembers)assert.equal(G.W(id).promise.status,'kept','fulfilled featured promise for '+id);
+ assert.equal(G.S.business.kept,kept+2);assert.equal(G.S.business.broken,broken);
+ assert.equal(G.S.inbox.filter(m=>m.subject==='You kept your word').length,2);
+ assert.ok(G.historyOwnMember({wid:'kit'},'kit'));assert.ok(!G.historyOwnMember({wid:'kit'},'sol'));
+ assert.ok(G.historyOwnMember({format:'tag',aMembers:['kit','sol']},'sol'));
+ console.log('PASS actual featured tag match fulfils both promises and credits both individual histories and ranking form');
+}
