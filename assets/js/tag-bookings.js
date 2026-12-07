@@ -572,12 +572,12 @@
   const result=cancelDates(s,c,'Withdrawn by the manager',{cost:c.tagProgramme?15:6,manager:true,manual:true});
   G.save();return result;
  }
- function cancelForWorker(s,id,{when=null,reason='A wrestler left the stable'}={}){
+ function cancelForWorker(s,id,{when=null,reason='A wrestler left the stable',playerCaused=s?.roster?.some(w=>w.id===id)}={}){
   if(!s?.tagBookings)return 0;
   let count=0;
   for(const c of s.tagBookings.fixtures.filter(c=>c.status==='signed'&&c.participants.includes(id)&&(when===null||c.week===when))){
    if(c.status!=='signed'||s.tagBookings.active?.cid===c.id)continue;
-   count+=cancelDates(s,c,reason,{cost:6,manager:true}).cancelled||0;
+   count+=cancelDates(s,c,reason,{cost:playerCaused?6:0,manager:!!playerCaused}).cancelled||0;
   }
   return count;
  }
