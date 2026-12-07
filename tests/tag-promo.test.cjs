@@ -283,7 +283,9 @@ function talk(TP,st,pick=0){let n=0;while(st.stage!=='done'&&n++<12){const ch=TP
  const {G,TP,c}=booked(43),[a,b]=c.aMembers;
  c.plan={speaker:a};G.W(a).mic=30;G.W(b).mic=85;
  assert.match(TP.advice(c),/stronger microphone option/);
- G.S.history.unshift({promo:{format:'vignette',team:{speaker:b}}},{promo:{format:'solo',team:{speaker:a}}},{promo:{format:'vignette',team:{speaker:b}}});
+ // History rows in the shape settlement writes: the segment's style name, and
+ // the team spokesperson (a tag result's wid is only the wrestler legal at the bell).
+ G.S.history.unshift({format:'tag',wid:a,promo:{style:'Pre-taped vignette',team:{speaker:b}}},{format:'tag',wid:b,promo:{style:'Solo promo',team:{speaker:a}}},{format:'tag',wid:a,promo:{style:'Pre-taped vignette',team:{speaker:b}}});
  const options=TP.menu(c),find=id=>options.find(o=>o.id===id);
  assert.ok(find('vignette:'+b).tags.some(x=>x.includes('Seen it lately')));
  assert.ok(!find('vignette').tags.some(x=>x.includes('Seen it lately')));

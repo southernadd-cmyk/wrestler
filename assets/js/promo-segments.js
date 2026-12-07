@@ -78,12 +78,15 @@
  };
  // Freshness: the crowd tires of the same trick. Of the wrestler's last few segments, how many were this kind?
  // Read from match history (no new save data). Each repeat costs quality, crowd and feud heat in the result.
+ // A segment belongs to whoever delivered it: a team promo names its spokesperson,
+ // and a tag result's wid is only the wrestler legal at the bell. Singles and tag
+ // segments share one personal history, compared by the recorded style name.
  const FRESH_WINDOW=3;
+ const deliveredBy=x=>x.promo?.team?.speaker||(x.format==='tag'?null:x.wid);
  function staleness(type,w,c){
   const name=ENGINES[type]?.name;if(!name||!w)return 0;
   const history=G?.S?.history||[];
-  if(c?.tagTeamPromo)return history.filter(x=>x.promo?.team?.speaker===w.id).slice(0,FRESH_WINDOW).filter(x=>x.promo.format===type).length;
-  return history.filter(x=>x.wid===w.id&&x.promo).slice(0,FRESH_WINDOW).filter(x=>x.promo.style===name).length;
+  return history.filter(x=>x.promo&&deliveredBy(x)===w.id).slice(0,FRESH_WINDOW).filter(x=>x.promo.style===name).length;
  }
  const staleTag=n=>n>=2?'Seen it lately ▼▼':n===1?'Seen it lately ▼':null;
  function menu(c,w,f,p){
