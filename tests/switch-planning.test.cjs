@@ -92,11 +92,11 @@ console.log('PASS Switch planning: move cards, finish preparation and reasons, t
   const P={fixture:c,members:workers,base:{game:'story',leash:'free'},identity:{rhythm:'long'},styles:['quick','normal','long'],games:['story'],winning:true,rival:{starter:'SECRET'}};
   const state={},signed=[],reviews=[];let view,night=0,edits=0,manual=false;
   const D={FINISHES:{win_clean:{name:'Clean win'}},PLANS:{story:{name:'Tell a story'}}};
-  const TM={LAYOUTS:{balanced:{name:'Open tag match',description:'Natural exchanges.'}},cleanLayout:()=> 'balanced'};
+  const TM={LAYOUTS:{balanced:{name:'Open tag match',description:'Natural exchanges.'}},cleanLayout:()=> 'balanced',objectiveSpecs:()=>[],CALL_WINDOWS:[]};
   const pending={id:'a',key:'fall:a',speaker:'A',line:'I object.',reason:'Consent required.',options:Array.from({length:5},(_,i)=>({id:'opt-'+i,label:'Response '+i}))};
   const TB={planFor:()=>P,meetingReview:(s,id,base,answers)=>{reviews.push({base,answers});return {plan:base,pending:answers.length?[]:[pending],transcript:[],agreements:[]};},signMeeting:(s,id,base,answers)=>{signed.push({base,answers});return {plan:base};}};
   const ctx={out:{},s:()=>state,TB,TM,D,G:{W:id=>workers.find(w=>w.id===id)},tagName:id=>workers.find(w=>w.id===id)?.name||id,guided:()=>!manual,desk:()=>{},tagScout:()=>{},tagNight:()=>night++,reportPages:()=>{},paged:()=>edits++,a:(id,label,run,hint)=>({id,label,run,hint}),back:run=>({id:'back',run}),screen:(title,body,options)=>{view={title,body,options};}};
-  const names=['tagRecommended','tagPlanSummary','tagMeeting','tagAgree'];
+  const names=['tagRecommended','tagFinishRows','tagDraftEdit','tagObjectiveSpecs','tagPlanSummary','tagMeeting','tagAgree'];
   vm.runInNewContext(app.match(/^const RHYTHM_WORDS=.*$/m)[0]+'\n'+names.map(lift).join('\n')+'\n'+names.map(n=>'out.'+n+'='+n+';').join('\n'),ctx);
   const api=ctx.out,press=id=>view.options.find(o=>o.id===id).run();
   const rec=api.tagRecommended(P);assert.equal(rec.draft.starter,'b');assert.equal(rec.draft.tags,'quick');assert.equal(rec.draft.speaker,'b');assert.equal(rec.draft.finisher,null);assert.equal(rec.draft.leash,undefined);assert.match(rec.reasons.join(' '),/need recovery/);
@@ -108,4 +108,41 @@ console.log('PASS Switch planning: move cards, finish preparation and reasons, t
   assert.match(view.title,/final tag agreement/);assert.equal(signed.length,0);assert.equal(night,0);
   press('sign');assert.equal(signed.length,1);assert.equal(night,1);assert.equal(signed[0].answers[0].option,'opt-4');assert.equal(signed[0].base.voiceTalk,true);assert.equal(signed[0].base.linkedTalk,true);assert.equal(signed[0].base.tacticalTalk,true);
   console.log('PASS SW04A condition-aware recommendation, manual controls, consent pagination and explicit signing');
+ }
+
+ // SW04B: use the actual tag engine, not a separate copy of its rule tables.
+ {
+  const {root:r}=require('./_world.cjs').engine(43,null,{features:{tagTeams:true}});r.OfficeGame.fresh();
+  const s=r.OfficeGame.S,TM=r.OfficeTagMatch,T=r.OfficeTagTeams,C=r.OfficeTagCircuit;
+  const teams=s.tagTeams.teams.filter(t=>t.status==='active');assert.ok(teams.length>=2);
+  const [a,b]=teams,fixture={id:'test',aName:a.name,bName:b.name,aMembers:a.members,bMembers:b.members,finish:'win_clean',minutes:12};
+  const P={fixture,members:a.members.map(id=>C.worker(s,id)),rivals:b.members.map(id=>C.worker(s,id)),winning:true};
+  const ctx={out:{},TM,tagName:id=>C.worker(s,id)?.name||id};
+  const names=['tagFinishRows','tagDraftEdit','tagObjectiveSpecs'];
+  vm.runInNewContext(names.map(lift).join('\n')+'\n'+names.map(n=>'out.'+n+'='+n+';').join('\n'),ctx);
+  const api=ctx.out,base={layout:'isolate',starter:a.members[0],objectiveTarget:b.members[0],finisher:null,finishOpponent:null};
+  for(const layout of Object.keys(TM.LAYOUTS)){
+   const d={...base,layout},specs=api.tagObjectiveSpecs(P,d);assert.equal(specs.length,3);
+   for(const [i,spec] of specs.entries()){
+    assert.equal(spec.options.length,2);assert.ok(spec.requires);assert.ok(spec.label);clean(spec.requires);
+    const choices=TM.cleanObjectives(layout,null);choices[i]=spec.options[1].value;
+    const changed=api.tagObjectiveSpecs(P,{...d,objectives:choices})[i];assert.equal(changed.id,spec.options[1].id);assert.equal(changed.alternate,true);
+   }
+  }
+  const alt=api.tagObjectiveSpecs(P,base)[0].options[1].value;
+  const reset=api.tagDraftEdit(P,{...base,objectives:[alt,null,null]},{layout:'balanced'}).draft;
+  assert.equal(reset.objectiveTarget,null);assert.deepEqual(Array.from(reset.objectives),[null,null,null]);
+  let count=0;
+  for(const finisher of a.members)for(const opponent of b.members){
+   const d={...base,finisher,finishOpponent:opponent},options=api.tagFinishRows(P,d);
+   for(const option of options){assert.ok(option.condition);assert.ok(option.pairs.every(p=>p.w===finisher&&p.f===opponent));count++;}
+  }
+  assert.ok(count>0,'eligible finish pairings');
+  const incompatible=api.tagDraftEdit(P,{...base,finishRoute:'invalid-route'},{finisher:a.members[1]});
+  assert.equal(incompatible.draft.finishRoute,null);assert.match(incompatible.note,/cleared/);
+  assert.equal(fixture.finish,'win_clean','booked result unchanged');
+  assert.match(lift('tagMeeting'),/a\('structure','Layout, objectives and agreed finish'/);
+  assert.match(lift('tagFinishPlan'),/tagFinishRows\(P,d\)/);
+  assert.match(lift('tagFallPlan'),/OfficeStips\.normalizeFallPlan/);
+  console.log('PASS SW04B real tag layouts, alternate objectives, target reset and legal finishing pairings');
  }
