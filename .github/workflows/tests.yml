@@ -123,6 +123,7 @@ jobs:
                   continue ;;
                 assets/js/ui.js)
                   add tests/ui-accessibility.test.cjs
+                  add tests/training-desk-ui.test.cjs
                   ui_suites="$(bash scripts/ci-ui-suites.sh "$BASE_SHA" "$HEAD_SHA")"
                   while IFS= read -r suite; do
                     [[ -z "$suite" ]] || add "$suite"
