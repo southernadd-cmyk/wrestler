@@ -57,3 +57,55 @@ assert.match(vendor,/MIT License/,'attribution kept');
 // The record exists and is honest about what is untested.
 assert.match(readme,/## Accessibility record/);assert.match(readme,/\*\*Not tested:\*\* a physical switch interface/);
 console.log('PASS Switch accessibility contract: settings, pause, help, exit, keys, targets and the vendored scan bundle');
+
+
+ // SW01: a gameplay "pause" is not the emergency menu.
+ assert.match(fn('tagTeam'),/a\('hold-team','Put the team on hold'/);
+ const pausePredicate=fn('screen').match(/choices\.some\((x=>x\.id==='pause'&&\/[^\n]+?\/i\.test\(x\.label\))\)/);
+ assert.ok(pausePredicate,'only the actual Pause action suppresses the fallback');
+ const vm=require('node:vm'),isPause=vm.runInNewContext(pausePredicate[1]);
+ assert.equal(isPause({id:'pause',label:'Put the team on hold'}),false);
+ assert.equal(isPause({id:'pause',label:'Pause / help'}),true);
+ assert.equal(isPause({id:'pause',label:'Pause / settings'}),true);
+ assert.equal(isPause({id:'pause',label:'Pause'}),true);
+ assert.match(fn('screen'),/if\(fresh\)\{tagPromoLoadToken\+\+;/,'fresh navigation invalidates pending tag dialogue');
+ 
+ // Exercise the actual asynchronous loading function with controlled bank completion.
+ async function checkTagPromoNavigation(){
+  const c={id:'tag1',status:'signed'},career={tagBookings:{fixtures:[c]}};
+  const loads=[],writes=[],begins=[],shown=[];
+  let currentCareer=career,menu,resume,throwBegin=false;
+  const sandbox={console:{error(){}},s:()=>currentCareer,a:(id,label,run)=>({id,label,run}),
+   screen:(title,body,choices)=>{sandbox.tagPromoLoadToken++;menu={title,choices};},
+   pause:ret=>{sandbox.tagPromoLoadToken++;resume=ret;menu={title:'Pause',choices:[]};},
+   tagPromoStart:()=>{sandbox.tagPromoLoadToken++;menu={title:'Before the match',choices:[]};},
+   tagPromo:(fixture,st)=>shown.push(st),
+   TP:{bankIds:(fixture,id)=>[id],begin:(state,id,o)=>{begins.push(o);if(throwBegin)throw Error('test');return {format:o.format};}},
+   TB:{promoState:(state,id,st)=>writes.push(st)},
+   window:{OfficePromoBanks:{load:ids=>new Promise(resolve=>loads.push({ids,resolve}))}},
+   tagPromoLoadToken:0};
+  const load=vm.runInNewContext(fn('loadTagPromo')+'\nloadTagPromo',sandbox);
+  const press=id=>menu.choices.find(x=>x.id===id).run();
+  const first=load(c,'faceoff:one');await Promise.resolve();
+  press('cancel');loads[0].resolve([]);await first;
+  assert.equal(menu.title,'Before the match');assert.equal(writes.length,0);assert.equal(begins.length,0);
+  const second=load(c,'faceoff:two');await Promise.resolve();
+  press('pause');loads[1].resolve([]);await second;
+  assert.equal(menu.title,'Pause');assert.equal(writes.length,0);
+  const third=resume();await Promise.resolve();loads[2].resolve(['dialogue']);await third;
+  assert.equal(writes.length,1);assert.equal(shown.length,1);assert.equal(begins[0].answerer,'two');
+  const stale=load(c,'faceoff:one');await Promise.resolve();
+  const latest=load(c,'solo:two');await Promise.resolve();
+  loads[3].resolve([]);await stale;assert.equal(writes.length,1);
+  loads[4].resolve([]);await latest;assert.equal(writes.length,2);assert.equal(shown[1].format,'solo');
+  const changed=load(c,'solo:one');await Promise.resolve();
+  currentCareer={tagBookings:{fixtures:[{...c}]}};
+  loads[5].resolve([]);await changed;assert.equal(writes.length,2);
+  currentCareer=career;throwBegin=true;
+  const failed=load(c,'solo:one');await Promise.resolve();loads[6].resolve([]);await failed;
+  assert.equal(menu.title,'Microphone unavailable');assert.equal(writes.length,2);
+  throwBegin=false;const retried=press('retry');await Promise.resolve();loads[7].resolve([]);await retried;
+  assert.equal(writes.length,3);
+  console.log('PASS SW01 tag promo cancellation, pause/resume, stale requests, career changes and retry');
+ }
+ checkTagPromoNavigation().catch(e=>{console.error(e);process.exitCode=1;});
