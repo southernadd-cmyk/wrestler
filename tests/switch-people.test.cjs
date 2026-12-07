@@ -38,7 +38,7 @@ for(const w of st.roster){
  for(const x of [...sw.opponentRows(w.id),...sw.bondRows(w.id),...sw.feudRows(w.id,true)]){clean(x.label,'row');assert.ok(x.id,'a person to open');opponents.add(x.id);linked++;}
  clean(sw.memoryLines(w.id),'memory');assert.match(sw.memoryLines(w.id)[0],/^Trust in your judgement: \d+ out of 100\./);
  clean(sw.ambitionLines(w),'ambition');clean(sw.tagTeamText(w.id)||'','tag');
- for(const h of sw.meetingRows(w.id))assert.ok(h.wid===w.id||h.rid===w.id);
+ for(const h of sw.meetingRows(w.id))assert.ok(h.wid===w.id||h.rid===w.id||h.members?.w?.includes(w.id)||h.members?.f?.includes(w.id));
 }
 assert.ok(linked>=5,'people to open from the profiles ('+linked+')');
 // Anyone else on the circuit: contract, titles and rankings.
@@ -63,7 +63,41 @@ const prof=lift('profile');
 for(const id of ['skills','relations','history','train','meeting','contract'])assert.match(prof,new RegExp("a\\('"+id+"'"));
 assert.match(lift('matchReport'),/a\('opponent','Opponent record: '/);
 assert.match(lift('person'),/if\(w\)profile\(w,ret\);else wrestlerRecord\(id,ret\);/,'your own wrestlers open their profile, anyone else their record');
+assert.match(lift('person'),/if\(team\)\{teamRecord\(id,ret\);return;\}/,'teams route before wrestler lookup');
 for(const f of ['careerRecord','wrestlerRecord','relationships']){const n=(lift(f).match(/\ba\('[a-z]+'/g)||[]).length;assert.ok(n<=5,f+' offers at most five choices before Back ('+n+')');}
 assert.match(lift('lockerRoom'),/paged\('Locker room',sections,0,open,ret/,'the locker room pages three sections at a time');
 assert.ok(!/workerHistory/.test(app),'the old one-page history is gone');
 console.log('PASS Switch people: '+st.roster.length+' profiles, '+others+' other records, '+sections.length+' locker-room sections, '+linked+' linked people');
+
+ // SW02: exercise real navigation functions with a mixed tag/singles history.
+ {
+  const records={home:{id:'home',name:'Home Team',owner:'player',status:'active',members:['a','b'],record:{wins:1,matches:1}},away:{id:'away',name:'Away Team',owner:'rival',status:'active',members:['c','d'],record:{losses:1,matches:1}}};
+  const workers=Object.fromEntries(['a','b','c','d'].map(id=>[id,{id,name:'Wrestler '+id}]));
+  const tag={cid:'tag1',format:'tag',teamIds:['home','away'],members:{w:['a','b'],f:['c','d']},wid:'a',rid:'c',name:'Home Team',foe:'Away Team',stars:4};
+  const single={cid:'single1',wid:'a',rid:'c'};
+  const state={history:[tag,single]},calls=[],choices=[];
+  let view=null;
+  const ctx={s:()=>state,window:{OfficeTagTeams:{get:(s,id)=>records[id]},OfficeTagCircuit:{PROMOTIONS:[]}},
+   G:{W:id=>['a','b'].includes(id)?workers[id]:null,F:id=>workers[id]},D:{findWrestler:id=>workers[id]},
+   a:(id,label,run)=>({id,label,run}),back:run=>({id:'back',run}),screen:(title,body,options)=>{view={title,body,options};},
+   profile:(w,ret)=>{calls.push(['profile',w.id]);ret();},wrestlerRecord:(id,ret)=>{calls.push(['record',id]);ret();},
+   paged:(title,rows,page,open,ret,describe)=>{view={title,rows,open,ret,describe};},
+   matchReport:()=>{},ratingText:n=>n+' stars',beltName:()=>'',out:{}};
+  const functions=['personName','meetingRows','person','teamRecord','matchParticipantRows','peopleList'];
+  vm.runInNewContext(functions.map(lift).join('\n')+'\n'+functions.map(n=>'out.'+n+'='+n+';').join('\n'),ctx);
+  const api=ctx.out,ret=()=>calls.push(['back']);
+  assert.equal(api.personName('away'),'Away Team');
+  for(const id of ['home','away','b','d'])assert.deepEqual(Array.from(api.meetingRows(id),h=>h.cid),['tag1']);
+  assert.deepEqual(Array.from(api.meetingRows('a'),h=>h.cid),['tag1','single1']);
+  assert.deepEqual(Array.from(api.matchParticipantRows(tag),x=>x.id),['home','a','b','away','c','d']);
+  api.person('away',ret);assert.equal(view.title,'Away Team');assert.match(view.body,/Read only/);
+  assert.deepEqual(Array.from(view.options,x=>x.id),['members','matches','back']);
+  const teamBack=view.options.find(x=>x.id==='back').run;
+  view.options.find(x=>x.id==='members').run();assert.equal(view.title,'Team members');
+  const list=view;list.open(list.rows[1],()=>{view=list;});assert.equal(view.title,'Team members');
+  assert.deepEqual(calls.pop(),['record','d']);list.ret();assert.equal(view.title,'Away Team');teamBack();
+  assert.deepEqual(calls.pop(),['back']);
+  api.person('a',ret);assert.deepEqual(calls.splice(0),[['profile','a'],['back']]);
+  assert.equal(JSON.stringify(state.history),JSON.stringify([tag,single]),'record browsing does not change match history');
+  console.log('PASS SW02 team records, all four participants, read-only navigation and parent return');
+ }
