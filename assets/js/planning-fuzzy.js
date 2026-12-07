@@ -46,7 +46,8 @@
   const pair=career?.bonds?.pairs?.[[id,rid].sort().join('|')];
   // Personal regard and shared bonds are not professional trust.
   const regard=finite(memory?.rivals?.[id+':'+rid]);
-  const history=Array.isArray(career?.history)?career.history.filter(h=>h&&((h.wid===id&&h.rid===rid)||(h.wid===rid&&h.rid===id))&&prior({...h,abs:Number.isFinite(h.season)&&Number.isFinite(h.week)?(h.season-1)*16+h.week:null},room)):null;
+  // Singles meetings only: a tag result names the pair legal at the bell.
+  const history=Array.isArray(career?.history)?career.history.filter(h=>h&&h.format!=='tag'&&((h.wid===id&&h.rid===rid)||(h.wid===rid&&h.rid===id))&&prior({...h,abs:Number.isFinite(h.season)&&Number.isFinite(h.week)?(h.season-1)*16+h.week:null},room)):null;
   const ledgers=Object.values(career?.rivalries||{}).filter(l=>l&&((l.w===id&&l.f===rid)||(l.w===rid&&l.f===id)));
   const meetings=new Map(),talks=new Map();
   for(const ledger of ledgers){

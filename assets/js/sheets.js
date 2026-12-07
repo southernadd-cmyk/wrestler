@@ -317,7 +317,9 @@
  // alone never justify a quarrel; without history, wrestlers can agree naturally.
  function careerContext(c,w,f){
   const G=root.OfficeGame,career=G?.S;
-  const past=(career?.history||[]).filter(x=>x.wid===w.id&&x.rid===f.id);
+  // Singles meetings only. A tag result stores the pair legal at the bell in
+  // wid/rid; personal memories (below) carry any cross-format familiarity.
+  const past=(career?.history||[]).filter(x=>x.format!=='tag'&&x.wid===w.id&&x.rid===f.id);
   const memories=career?(root.OfficeMemory?.view(w.id).entries||[]).filter(x=>x.against===f.id):[];
   return {matches:past.length,losses:past.filter(x=>(x.finish||'').startsWith('lose')).length,
    chemistry:memories.some(x=>x.kind==='chemistry'),

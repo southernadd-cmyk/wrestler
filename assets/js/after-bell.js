@@ -724,7 +724,8 @@
  function latestStory(s,wid,rid,pid){
   // History is newest first; do not resurrect an older angle after a more
   // recent completed encounter with the same pair/promotion.
-  const h=(s?.history||[]).find(h=>h.wid===wid&&(!rid||h.rid===rid)&&(!pid||h.pid===pid));
+  // Singles encounters only: a tag result names the pair legal at the bell.
+  const h=(s?.history||[]).find(h=>h.format!=='tag'&&h.wid===wid&&(!rid||h.rid===rid)&&(!pid||h.pid===pid));
   const story=h?.after?.story;
   return story?.v===1&&story.cid===h.cid?story:null;
  }

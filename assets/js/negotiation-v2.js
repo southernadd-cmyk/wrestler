@@ -13,7 +13,10 @@
  const tagMinutes=(o,slot,stip=o.stip)=>D.SLOTS[slot].mins+(o.tag==='Blow-off'?5:0)+(stip==='falls'?5:0);
  const tagWorkers=(s,o)=>o.format==='tag'?(o.aMembers||[]).map(id=>root.OfficeTagCircuit?.worker(s,id)).filter(Boolean):[];
  const tagPast=(s,o)=>o.format==='tag'?(s.history||[]).filter(h=>h.format==='tag'&&h.pid===o.pid&&h.teamIds?.[0]===o.a):[];
- const lastBooking=(s,o,w)=>o.format==='tag'?tagPast(s,o)[0]:(s.history||[]).find(h=>h.pid===o.pid&&h.wid===w.id);
+ // A singles booking reads singles history only: a tag result stores the pair
+ // legal at the bell in wid/rid. Any tag appearance is named as one, separately.
+ const lastBooking=(s,o,w)=>o.format==='tag'?tagPast(s,o)[0]:(s.history||[]).find(h=>h.format!=='tag'&&h.pid===o.pid&&h.wid===w.id);
+ const lastTagAppearance=(s,o,w)=>o.format==='tag'?null:(s.history||[]).find(h=>h.format==='tag'&&h.pid===o.pid&&G.historyOwnMember(h,w.id));
   const round=n=>+n.toFixed(4);
  // Promoters disagree about WHAT constitutes a good business case. Profiles
  // affect outcomes, offers, hardball tolerance and how they speak; they do not
@@ -72,7 +75,7 @@
   const now=(s.season-1)*16+s.week,past=s.history||[];
   const recent=h=>h&&Number.isFinite(h.season)&&Number.isFinite(h.week)&&now-((h.season-1)*16+h.week)>=0&&now-((h.season-1)*16+h.week)<=6;
   const last=lastBooking(s,o,w);
-  const pair=past.find(h=>h.pid===o.pid&&h.wid===w.id&&h.rid===o.rid);
+  const pair=past.find(h=>h.format!=='tag'&&h.pid===o.pid&&h.wid===w.id&&h.rid===o.rid);
   const story=recent(pair)&&pair.after?.story?.v===1&&pair.after.story.cid===pair.cid&&pair.after.story.wid===w.id&&pair.after.story.rid===o.rid&&pair.after.story.pid===o.pid?pair.after.story:null;
   const zero={delta:0,text:'',cid:null};
   if(o.format==='tag'){
@@ -101,10 +104,11 @@
   return zero;
  };
  const introLine=(p,w,o)=>{
-  const past=lastBooking(G.S,o,w);
+  const past=lastBooking(G.S,o,w),tagged=!past&&lastTagAppearance(G.S,o,w);
   const realMemory=root.OfficeNegotiationCareer?.memory?.(p.id,w.id);
   const remembered=realMemory?.line?' '+realMemory.line:past&&Number.isFinite(past.stars)?
-    ' I remember your last match on my show: '+past.stars+' stars.':'';
+    ' I remember your last match on my show: '+past.stars+' stars.':tagged&&Number.isFinite(tagged.stars)?
+    ' I have only seen you here in a tag match: '+tagged.stars+' stars.':'';
   const lines={
    aggressive:"If I'm moving anyone on my card, I need a fighter who brings the crowd with them.",
    showman:"Give me something people will talk about after the show, not just a name on the poster.",
@@ -147,7 +151,7 @@
     (kind==='agreed'?' Accept these terms and then sign.':kind==='counter'?' Take this or make one final push.':'');
  };
  const read=(o,w)=>{
-  const p=G.P(o.pid),v=profile(p),past=lastBooking(G.S,o,w);
+  const p=G.P(o.pid),v=profile(p),past=lastBooking(G.S,o,w),tagged=!past&&lastTagAppearance(G.S,o,w);
   const realMemory=root.OfficeNegotiationCareer?.memory?.(p.id,w.id);
   const story=root.OfficeAfter?.latestStory?.(G.S,w.id,o.rid,p.id);
   return {
@@ -157,6 +161,8 @@
    evidence:story?.text||realMemory?.evidence||(
     past&&Number.isFinite(past.stars)?
      'Past booking: '+w.short+' earned '+past.stars+' stars on '+p.name+'.':
+    tagged&&Number.isFinite(tagged.stars)?
+     'No singles booking yet on '+p.name+'. '+w.short+' worked a '+tagged.stars+'-star tag match there.':
      'No completed booking with this '+(o.format==='tag'?'team':'wrestler')+' recorded for '+p.name+'.')
   };
  };
