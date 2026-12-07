@@ -70,3 +70,29 @@ assert.match(css,/@media\(max-height:600px\)\{#broadcastPicture\{display:none\}\
 assert.match(lift('renderPresentation'),/showNotice\('Broadcast picture unavailable\. Commentary continues\.'\)/,'a failure hides the picture and says so');
 assert.match(readme,/### Broadcast picture and entrances \(S3\)/);
 console.log('PASS Switch broadcast: '+n+' engine lines framed ('+[...seen].join(', ')+'), entrance story before the bell, picture off by default and never focusable');
+
+ // SW06A: a frame can have several lines, including the line that opens
+ // a mandatory decision. The presentation must consume that frame before
+ // offering the decision and must not generate another on a pause.
+ {
+  const T={M:{t:0,decision:null},done:false,legal:{w:'a'},people:{a:{worker:{name:'A'}}}};
+  const frames=[{lines:[{text:'First'},{text:'Second'},{text:'Third'}],events:[{id:'tag_contact'}]},{lines:[{text:'Decision line'}],decision:true},{lines:[{text:'Final line'},{text:'Final bell'}],done:true}];
+  let at=0,saves=0,view,paused=0,replayed=0,notes=[],career={tagBookings:{active:{cid:'tag',engine:T},fixtures:[{id:'tag'}]}};
+  const ctx={out:{},TM:{next:t=>{const f=frames[at++];if(f.decision)t.M.decision={id:'decision'};if(f.done)t.done=true;return f;}},window:{OfficeBoothSpeech:{keepLine:()=>false}},broadcastLength:'condensed',broadcastStopRequested:false,broadcastHeld:new Set(),tagEngine:()=>T,s:()=>career,tagSave:()=>saves++,tagLiveScene:()=>({}),D:{BOOTH:{}},boothSpeech:{parts:lines=>lines},a:(id,label,run)=>({id,label,run}),requestBroadcastPause:()=>{ctx.broadcastStopRequested=true;},screen:(title,body,choices,opts)=>{view={title,body,choices,opts};},pause:fn=>{paused++;ctx.resume=fn;},tagMatch:()=>replayed++,showNotice:t=>notes.push(t)};
+  const names=['tagBroadcastState','tagBroadcastBoundary','tagNextPresented','tagRememberLine','tagDisplay','startTagBroadcast'];
+  vm.runInNewContext(names.map(lift).join('\n')+'\n'+names.map(n=>'out.'+n+'='+n+';').join('\n'),ctx);
+  const api=ctx.out,complete=reason=>view.opts.onSpeechComplete({reason});
+  api.startTagBroadcast();assert.equal(at,1);assert.equal(saves,1);assert.deepEqual(Array.from(T.switchBroadcast.pending,x=>x.text),['Second','Third']);
+  view.choices[0].run();complete('cancelled');assert.equal(paused,1);assert.equal(at,1);assert.equal(saves,1);
+  ctx.resume();assert.equal(replayed,1);api.startTagBroadcast();assert.equal(at,1);assert.equal(view.opts.speechParts[0].text,'Second');
+  complete('end');assert.equal(at,1);assert.equal(view.opts.speechParts[0].text,'Third');
+  complete('end');assert.equal(at,2);assert.equal(view.opts.speechParts[0].text,'Decision line');
+  complete('end');assert.equal(at,2);assert.ok(api.tagBroadcastBoundary(T));assert.equal(replayed,2);
+  T.M.decision=null;api.startTagBroadcast();assert.equal(at,3);assert.equal(view.opts.speechParts[0].text,'Final line');
+  complete('error');assert.equal(at,3);assert.equal(notes.length,1);assert.equal(T.switchBroadcast.pending[0].text,'Final bell');
+  api.startTagBroadcast();assert.equal(at,3);assert.equal(view.opts.speechParts[0].text,'Final bell');
+  complete('end');assert.ok(api.tagBroadcastBoundary(T));assert.equal(at,3);
+  const snapshot=JSON.parse(JSON.stringify(T.switchBroadcast));assert.equal(snapshot.pending.length,0);assert.equal(snapshot.recent.at(-1).text,'Final bell');
+  assert.match(lift('tagMatch'),/tagBroadcastBoundary\(T\)&&T\.M\.decision/);assert.match(lift('startTagBroadcast'),/tagRememberLine\(T,line\);tagSave\(T\)/);
+  console.log('PASS SW06A saved multi-line frames, pause, decision, speech failure and final bell boundaries');
+ }
