@@ -1206,7 +1206,11 @@
  // These routes already have a valid terminal method. The principal
  // delivery failure is the wrong legal cast at the terminal beat.
  function protectedCastRoute(T){
-  return ['feet_on_ropes','rope_rollup','slow_count'].includes(T.M.o.tagPlan?.finishRoute);
+  const route=T.M.o.tagPlan?.finishRoute;
+  // Short tights bouts also need the agreed pinning pair assembled before
+  // the final minute. Treat this as preparation, never force a legal tag.
+  return ['feet_on_ropes','rope_rollup','slow_count'].includes(route)||
+   route==='tights'&&T.M.len<=600&&!!T.finisher&&!!T.finishOpponent;
  }
  // A booked disqualification has a real perpetrator and recipient, just
  // like a pin. Prepare the named legal pair without encouraging fouls
