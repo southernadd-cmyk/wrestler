@@ -779,7 +779,7 @@ function inCamp(w,when=abs()){return !!(w?.program?.type==='camp' && when>=abs()
 function availableAt(w,when=abs()){return !!(w && when>=abs() && (!w.injury||w.injury<=(when-abs())) && w.restWeek!==when && !bookedAt(w.id,when) && !inCamp(w,when))}
 // One opponent cannot be contracted twice on the same night, including as another player's opponent.
 function bookingConflict(wid,rid,when){
- const circuit=root.OfficeTerritory?.circuitBusy(S,when);
+ const circuit=root.OfficeTerritory?.circuitBusy?.(S,when);
  const occupied=[wid,rid].find(id=>circuit?.has(id));
  if(occupied)return (W(occupied)?.name||F(occupied)?.name||occupied)+' has already wrestled on the AI circuit this week.';
  const tag=(root.OfficeTagBookings?.reserved(S,when)||[]).find(id=>id===wid||id===rid);
@@ -1181,7 +1181,7 @@ function makeOffers(){
 // intact; retire only unsigned invitations that can no longer be fulfilled.
 // Replace routine offers without another RNG draw or changing negotiated terms.
 function reconcileCircuitOffers(){
- const T=root.OfficeTerritory,now=abs(),busy=T?.circuitBusy(S,now);
+ const T=root.OfficeTerritory,now=abs(),busy=T?.circuitBusy?.(S,now);
  if(!busy?.size)return 0;
  const conflicted=o=>!isTagOffer(o)&&(o.programme?.beats?.length?o.programme.beats.some(b=>b.at===now&&(busy.has(b.rid)||busy.has(o.programme.wid))):o.eventAbs===now&&(busy.has(o.rid)||busy.has(o.wid)));
  const kept=S.offers.filter(o=>!conflicted(o)),removed=S.offers.filter(conflicted);
@@ -1243,7 +1243,7 @@ function meeting(oid,wid){
  // A tag offer is negotiated by the team it was made for, while both partners can work the date.
  if(tag&&(!w||w.id!==o.a||!offerCandidates(o).length))return {error:'Both partners must be free on the event date.'};
  if(!tag&&(!o||!w||!availableAt(w,o.eventAbs)))return {error:'Choose a wrestler available on the event date.'};
- if(!tag){const busy=root.OfficeTerritory?.circuitBusy(S,o.eventAbs);if(busy?.has(o.rid)||busy?.has(wid))return {error:'The wrestler has already worked on the AI circuit this week.'};}
+ if(!tag){const busy=root.OfficeTerritory?.circuitBusy?.(S,o.eventAbs);if(busy?.has(o.rid)||busy?.has(wid))return {error:'The wrestler has already worked on the AI circuit this week.'};}
  if(o.wid&&o.wid!==wid)return {error:'This offer is reserved for another wrestler.'};
  if(!tag&&D.divisionOf(w)!==D.divisionOf(o.rid))return {error:`This is a ${D.DIVISIONS[D.divisionOf(o.rid)].name.toLowerCase()} match.`};
  if(o.talk&&o.talk.wid!==wid)return {error:`These negotiated terms belong to ${negotiatingParty(o.talk.wid)?.name||'another wrestler'}.`};
