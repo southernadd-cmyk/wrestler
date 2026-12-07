@@ -337,3 +337,44 @@ P11D #1082 merged green at e39cdd6 (CI 47784117580). The existing TP16 browser r
 ## P11F — Paired active career comparison
 
 P11E #1083 merged green at 35fafde (CI 47785800201). The existing two-season tag balance audit uses sampled singles results, so its income and progression comparison cannot establish live gameplay parity. Extend the existing tag parity suite with four eight-week careers: same seed (43), same two starting wrestlers and same starting cash, singles-only versus tag-only under two contrasting management policies (development/safer pacing and earnings/crowd emphasis). The starting cash is intentionally generous to isolate systems, not a proof of financial balance. Generated offers only; accept available dates, choose actual training, team practice, promo dialogue, starter, live calls, offered decisions and aftermath; settle real bouts, verify no duplicate payment, save/reload and advance each week. Log actual matches, decisions, opponents, net cash, reputation, trust, wrestler condition and partnership progression. Opportunity differences, opponents, RNG divergence and two singles bookings versus one team booking are recorded rather than normalized away. CI pending; no new workflow. This tests active engine-level career decisions, not human usability, full agents-room negotiation, actual audio/visual quality, or exhaustive long-career parity. Review measured output before declaring P11 complete; P11D/P11E human presentation gates remain open.
+
+## P12A — Actual P11F results and corrective priorities
+
+Baseline P11F #1084 merged at e03ae28. Read actual Node 22 job [146524601261](https://github.com/southernadd-cmyk/wrestler/actions/runs/47788501667/job/146524601261), which printed two complete P11F PAIRED REAL CAREERS records. Chromium job 146524601718 also passed; that is not evidence of human viewing or listening. This is a documentation/source review, no production changes or new workflows.
+
+| Eight-week arm, seed 43 | Singles develop | Tag develop | Singles earn | Tag earn |
+|---|---:|---:|---:|---:|
+| Actual matches | 16 | 4 | 16 | 7 |
+| Weeks with work | 8 | 4 | 8 | 7 |
+| Owned wrestler appearances | 16 | 8 | 16 | 14 |
+| Distinct opposing workers / teams | 13 | 4 | 9 | 4 |
+| Net cash change (£) | +640 | -1750 | +2440 | +310 |
+| Mean stars | 1.55 | 2.19 | 2.33 | 3.00 |
+| Final reputation | 14 | 23 | 20 | 29 |
+| Promo choices total | 48 | 15 | 48 | 40 |
+| Promo choices per bout | 3.00 | 3.75 | 3.00 | 5.71 |
+| Reactive match decisions | 2 | 0 | 7 | 0 |
+| Ringside calls | 16 | 4 | 16 | 7 |
+| Manual tag requests accepted | n/a | 4 | n/a | 7 |
+| Aftermath choices per bout | 2 | 2 | 2 | 1 |
+| Final fatigue (Kit / Sol) | 69 / 58 | 0 / 0 | 57 / 89 | 1 / 1 |
+| Final injuries (Kit / Sol) | 0 / 0 | 0 / 0 | 0 / 0 | 0 / 0 |
+| Weekly reloads | 8 | 8 | 8 | 8 |
+| Final partnership chemistry | n/a | 56 | n/a | 61 |
+| Final partnership directional trust (Kit / Sol) | n/a | 79 / 63 | n/a | 66 / 66 |
+
+All 43 actual bouts completed and paid history deduplicated. Each tag bout uses two owned workers; do not compare 16 singles bouts with 16 tags as an equal workload. The earnings policy came close to full weekly team work (7/8); the development policy worked every other week. Tag promos offered more choices per bout, and team practice and actual aftermath affected chemistry/trust. The development tag run repeatedly chose timing drills and supportive aftermath. No claim that more choices inherently mean better gameplay.
+
+### Concrete source findings and priorities
+
+1. **High — access to tag work and financial trade-offs.** In career.js, makeOffers generates immediate singles offers per eligible promoter and a minimum today count. In tag-bookings.js, makeOffers generates immediate tag offers at a 55% roll per promotion only if no offer is already open there, with 35% future offers, a six-offer global tag cap, and no equivalent immediate-work fallback. makeOffer correctly checks all four participants and circuit reservations. teamFee pays 85% of each member's comparable singles fee; the difference is intentional, not automatically a bug. Investigate whether future open offers crowd out safe current dates, and distinguish absence of eligible rivals from random generation, policy selection, cancellation and cap effects. Test several seeds and realistic starting cash, mixed booking policy as well as exclusive tag work, and net per worker-week; do not force extra fixtures or change pay solely from this seed. Candidate P12C fix: bounded current-week fallback only when eligible team and rival are genuinely available, no signed date conflict and no viable current work; keep programme/championship priority and booking caps.
+2. **High — reactive control audit hole, not confirmed missing feature.** tag-match.js create does not enable askRescue, askCounter or askInterference by default; partnerSave/interfere gate interactive prompts on those flags and event eligibility. P11F never toggles these controls, requests only one tag per bout and calls once; zero reactive decisions therefore does not prove no tag decisions are possible. Test explicit intervention settings, manual/automatic comparison and actual accepted/refused saves, counters and cheap shots. Record opportunity IDs, displayed choices, result/condition receipts and their carry-through; separate common engine decisions from team-specific ones. Review player discoverability in P12B/D. Do not force extra prompts merely to equal counts.
+3. **Medium — aftermath effort is policy-dependent.** Tag options end in 'none', which can finish a scene directly; singles angle 'none' leads to a microphone stage. P11F picks first/last displayed choices, not equivalent semantic intent. The 1 vs 2 choices per earnings bout mostly reflects exit behavior; compare named equivalent actions, optional mic use and consequence receipts rather than force a microphone. Include real opposing outcomes, injury care, partner protection/blame and a public demand.
+4. **Medium — workload and fatigue confound.** Tag settlement resultOf uses active seconds plus 18% apron seconds as worker minutes; singles pays full bout fatigue. Tag careers worked fewer weeks and rest recovered fatigue between bouts. Very low final fatigue deserves a matched workload/active-stint comparison before adjusting the intentional sharing of physical burden. Tag rating advantage (0.64/0.67 stars here) is also confounded by opponent/plan/duration selection; no rating recalibration from this sample.
+5. **Measurement limits.** One seed, two bundled policies, artificial £100k starting cash, no full interactive planner negotiation, no programme acceptance in P11F, no explicit contract/event cancellation reason tally and no equal-opponent matching. The booking counter misses other sources of signed work (15 counted vs 16 completed in singles develop); do not use it as a completion-rate denominator without tracing provenance. Follow-up should record every signed fixture, accepted/failed offer and due/cancelled/settled result. Team/individual opponent counts use different units. No injuries were exercised. These are observed outcomes, not a balanced experiment or subjective parity proof.
+
+### P12 completion sequence
+
+- P12B: actual paired presentation assessment at normal and 2x playback; compare entrances, graph/tag-only contact, distinct voices and crowd cues, final result and aftermath. Capture or watch footage with audio; automated DOM and numerical tests do not certify the experience. If human/audio playback unavailable, explicitly retain the gate.
+- P12C: prioritize confirmed booking-access asymmetry; improve measurement and exercise the existing intervention settings before deciding whether engine or UI changes are needed. Rerun multiple seeds and compare equivalent workload, actual cash, choice outcomes and fatigue. No new workflow unless separately agreed.
+- P12D: paired active end-to-end careers using explicit equivalent intentions, negotiated/programme decisions and both favorable/adverse situations; phone/desktop/touch/keyboard and human visual/audio sign-off. Close only evidenced findings; remaining limitations stay listed.
