@@ -3,7 +3,7 @@
 // decisions and settlements in a single shared career, not paired simulations.
 // Large opening cash isolates state integrity from the separate economic audit.
 const assert=require('node:assert/strict');
-const {engine,check}=require('./_world.cjs');
+const {engine,check,bookingLedger}=require('./_world.cjs');
 const {promoBanks}=require('./_source.cjs');
 const json=x=>JSON.parse(JSON.stringify(x));
 const absolute=h=>(h.season-1)*16+h.week;
@@ -14,6 +14,8 @@ function run(seed){
  G.fresh();G.S.cash=100000;
  const counts={weeks:0,singles:0,tags:0,mixedShows:0,reloads:0,decisions:0,negotiations:0,releases:0,formations:0,aftermath:0,aiTags:0};
  let tagId=null;
+ // M1C: every show date across formats, including this week's own results.
+ const ledger=bookingLedger(r,'mixed career '+seed);
  const seen=new Set(),must=(v,m)=>assert.ok(v,'seed '+seed+' week '+G.abs()+': '+m);
  function answer(){
   for(let n=0;n<50;n++){
@@ -26,6 +28,7 @@ function run(seed){
  }
  function verify(s){
   assert.deepEqual(check(r,s,'mixed career '+seed+' '+G.abs()),[]);
+  assert.deepEqual(ledger.observe(s),[]);
   const teams=s.tagTeams.teams.filter(t=>['active','paused'].includes(t.status)),teamMembers=new Set();
   for(const t of teams)for(const id of t.members){
    must(!teamMembers.has(id),'worker is in two active partnerships '+id);teamMembers.add(id);
@@ -139,6 +142,7 @@ function run(seed){
    assert.equal(s.history.filter(h=>h.cid===c.id).length,1);
   }
   if(singles&&tags)counts.mixedShows++;
+  assert.deepEqual(ledger.observe(s),[],'match night agrees with the circuit');
   answer();must(G.save()!==false,'save failed');
   const history=s.history.map(h=>h.cid),cash=s.cash;
   must(G.load(),'load failed');s=G.S;assert.deepEqual(json(s.history.map(h=>h.cid)),json(history));assert.equal(s.cash,cash);counts.reloads++;
@@ -148,6 +152,6 @@ function run(seed){
  assert.equal(counts.weeks,48);assert.equal(counts.reloads,48);
  must(counts.singles>=8&&counts.tags>=8&&counts.mixedShows>=3,'both formats must actually play together '+JSON.stringify(counts));
  must(counts.releases>=3&&counts.formations>=2&&counts.decisions>0&&counts.negotiations>0&&counts.aftermath>0&&counts.aiTags>0,'integration paths must be exercised '+JSON.stringify(counts));
- return counts;
+ return {...counts,ledger:ledger.stats};
 }
 for(const seed of [43,91])console.log('MIXED CAREER '+seed+' '+JSON.stringify(run(seed)));

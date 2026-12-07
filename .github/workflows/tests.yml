@@ -77,6 +77,7 @@ jobs:
             add tests/tag-engine.test.cjs
             add tests/tag-offers.test.cjs
             add tests/tag-singles-circuit-conflict.test.cjs
+            add tests/booking-conflict-audit.test.cjs
             add tests/tag-plan.test.cjs
             add tests/tag-promo.test.cjs
             add tests/tag-commentary.test.cjs
@@ -130,7 +131,18 @@ jobs:
                   while IFS= read -r suite; do
                     [[ -z "$suite" ]] || add "$suite"
                   done <<< "$ui_suites" ;;
-                assets/js/after-bell.js|assets/js/programme-arcs.js|assets/js/relationships.js|tests/_world.cjs)
+                tests/_world.cjs)
+                  # The shared career checker and M1C booking ledger.
+                  add tests/world-soak.test.cjs
+                  add tests/tag-mixed-career.test.cjs
+                  add tests/booking-conflict-audit.test.cjs
+                  add tests/after-bell.test.cjs
+                  add tests/after-bell-choice.test.cjs
+                  add tests/match-consequence-integrity.test.cjs
+                  add tests/programme-arcs.test.cjs
+                  add tests/simulation-consistency.test.cjs
+                  add tests/ui-accessibility.test.cjs ;;
+                assets/js/after-bell.js|assets/js/programme-arcs.js|assets/js/relationships.js)
                   add tests/after-bell.test.cjs
                   add tests/after-bell-choice.test.cjs
                   add tests/match-consequence-integrity.test.cjs
@@ -181,6 +193,7 @@ jobs:
                   add tests/save-integrity.test.cjs ;;
                 assets/js/*negotiat*.js|assets/js/*book*.js|assets/js/*territory*.js)
                   add tests/singles-circuit-conflict.test.cjs
+                  add tests/booking-conflict-audit.test.cjs
                   add tests/booking-office.test.cjs
                   add tests/negotiations-v2.test.cjs
                   add_tag ;;
@@ -188,6 +201,7 @@ jobs:
                   add tests/training-intelligence.test.cjs ;;
                 assets/js/*career*.js|assets/js/*save*.js|assets/js/*injur*.js)
                   add tests/singles-circuit-conflict.test.cjs
+                  add tests/booking-conflict-audit.test.cjs
                   add tests/save-integrity.test.cjs
                   add tests/roster.test.cjs
                   add tests/academy-intake.test.cjs
