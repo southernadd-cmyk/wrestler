@@ -43,8 +43,12 @@
   const c=state(s);
   for(const pid of PROMOTIONS){const h=c.promotions[pid].title;if(!h.holder)continue;
    const t=team(s,h.holder);
-   if(!valid(s,t))changeTitle(s,pid,null,week,'partnership ended');
-   else if(!ready(s,t,week)&&week-(h.lastDefended??h.since)>=4)changeTitle(s,pid,null,week,'unable to defend');
+   // Like singles champions, a temporarily unavailable champion retains
+   // the title. A dissolved partnership cannot hold a team title.
+   if(!valid(s,t)){
+    changeTitle(s,pid,null,week,'partnership ended');
+    if(t?.owner==='player')G.msgFor(s,{from:'Your road agent',subject:'Tag championship vacated',kind:'info',body:[t.name+' no longer hold the '+belt(pid).name+'.','The partnership ended. Both members must remain a registered team to hold the belts.']});
+   }
   }
  }
  function rank(s,pid){
