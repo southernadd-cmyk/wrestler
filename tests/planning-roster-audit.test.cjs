@@ -75,8 +75,12 @@ function stress(st,spec,w,f){
  const broken=evaluate({},counter(false)),kept=evaluate({},counter(true));
  assert.equal(broken.cues['history.publicCounterBroken'],1);
  assert.equal(kept.cues['history.publicCounterKept'],1);
- assert.ok(broken.scores.ambition>control.scores.ambition);
- assert.ok(kept.scores.improvisation>control.scores.improvisation);
+ // A weighted fuzzy rule pulls towards its consequent; it need not
+ // raise a worker who is already above that value.
+ for(const [observed,out,target,ruleId] of [[broken,'ambition',80,'ambition_public_counter_unfulfilled'],[kept,'improvisation',85,'improvisation_public_counter_delivered']]){
+  assert.ok(observed.fired[out].some(r=>r.id===ruleId),'settled claim actually fires its rule');
+  assert.ok(Math.abs(observed.scores[out]-target)<=Math.abs(control.scores[out]-target)+1e-10);
+ }
  // Numeric model probes for the three trust grades; not claimed as live
  // professional history. Keep each grade in the full rule-coverage gate.
  const trustScores=[0,50,100].map(professionalTrust=>model.evaluate({...control.observation.values,professionalTrust},control.cues));
