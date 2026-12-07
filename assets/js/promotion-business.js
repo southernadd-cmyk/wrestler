@@ -119,10 +119,12 @@
   const titled=new Set(D.PROMOS.flatMap(p=>D.DIVISION_ORDER.map(d=>t.titles?.[p.id]?.[d]?.holder)).filter(Boolean));
   const cast=new Set([...Object.values(t.booking?.promos||{}).flatMap(x=>x.live.flatMap(y=>[y.a,y.b])),...(root.OfficeProgrammes?.claims(s,t).cast||[])]);
   const owned=new Set(s.roster.map(w=>w.id));
+  const signed=new Set([...(s.card||[]),...(s.futureBookings||[])].flatMap(c=>[c.wid,c.rid]));
+  for(const c of s.tagBookings?.fixtures||[])if(c.status==='signed')for(const id of c.participants)signed.add(id);
   const target=D.PROMOS.filter(p=>p!==raider).flatMap(p=>Object.entries(t.cards[p.id]||{}).map(([id,row])=>({id,row,from:p})))
    .filter(x=>!owned.has(x.id)&&!titled.has(x.id)&&!cast.has(x.id)&&T.contracted(s,x.id)&&
     mayRaid(t,raider,x.id)&&topPromotion(t,x.id)?.id===x.from.id&&
-    ![...(s.card||[]),...(s.futureBookings||[])].some(c=>c.rid===x.id||c.wid===x.id)&&
+    !signed.has(x.id)&&
     !t.cards[raider.id]?.[x.id]&&!(wk-(b.raided[x.id]??-99)<RAID_SHIELD)&&wk-(b[x.from.id].lastRaided??-99)>=12)
    .filter(x=>Object.keys(t.cards[x.from.id]).filter(id=>D.divisionOf(id)===D.divisionOf(x.id)).length>6)
    .map(x=>({...x,v:(D.findWrestler(x.id)?.heat||50)+x.row.score*.5}))

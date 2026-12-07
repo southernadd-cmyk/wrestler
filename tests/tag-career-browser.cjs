@@ -1241,11 +1241,12 @@ async function run(){
    const G=window.OfficeGame,h=G.S.history.find(x=>x.cid===cid);
    return {own:h.teamIds[0],rival:h.teamIds[1]};
   },id);
-  await page.evaluate(()=>window.OfficeUI.go('feuds'));
+  await page.setViewportSize({width:1440,height:900});
+  await page.locator('[data-go="rivalries"]').filter({visible:true}).first().click();
   const feudRow=page.locator('tr').filter({has:page.locator('[data-record="t:'+rivalry.own+'"]')}).filter({has:page.locator('[data-record="t:'+rivalry.rival+'"]')}).first();
   await feudRow.waitFor({state:'visible'});
   assert.doesNotMatch(await feudRow.innerText(),/No recorded matches/);
-  assert.match(await feudRow.innerText(),/\\d+ W · \\d+ L/);
+  assert.match(await feudRow.innerText(),/\d+ W · \d+ L/);
   await feudRow.locator('[data-record="t:'+rivalry.rival+'"]').click();
   const rivalRecord=page.locator('[data-rival-team-inspector="'+rivalry.rival+'"]');
   await rivalRecord.waitFor({state:'visible'});

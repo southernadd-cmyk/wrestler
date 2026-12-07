@@ -806,17 +806,24 @@ function pending(){return S.inbox.filter(m=>m.kind==='decision'&&!m.answer)}
    or leave a programme holding dates for somebody who is no longer on that side of the deal.
    Signed contracts use the usual cancellation machinery, including one programme withdrawal;
    unsigned offers are removed without a promoter penalty. */
-function reconcileOwnership(id,{outgoing=false,reason='Roster change'}={}){
+function reconcileOwnership(id,{outgoing=false,reason='Roster change',playerCaused=!!W(id)}={}){
  if(!S||!id)return {cancelled:0,offers:0};
  if(outgoing)root.OfficeBackstagePolitics?.pruneMentors(S,abs(),id);
- root.OfficeTagBookings?.cancelForWorker(S,id,{reason:outgoing?reason:'A rival participant joined your stable'});
+ root.OfficeTagBookings?.cancelForWorker(S,id,{reason,playerCaused});
  const before=[...S.card,...S.futureBookings];
  // Programmes are indivisible: close each once, even when three contracted beats refer to this ID.
- root.OfficeProgrammes?.withdrawForTransfer?.(id,reason);
+ root.OfficeProgrammes?.withdrawForTransfer?.(id,reason,{playerCaused});
  for(const c of before){
   if(c.rid!==id&&c.wid!==id)continue;
   if(![...S.card,...S.futureBookings].some(x=>x.id===c.id))continue;
-  root.OfficeGame?.unbook?.(c.id);
+  if(playerCaused)root.OfficeGame?.unbook?.(c.id);
+  else{
+   S.card=S.card.filter(x=>x.id!==c.id);
+   S.futureBookings=S.futureBookings.filter(x=>x.id!==c.id);
+   root.OfficeRingfax?.voidPrediction?.(S,c.id);
+   msg({from:'Your road agent',subject:'Booking cancelled by the promoter',kind:'info',body:[`${F(c.rid)?.name||'Your opponent'} · ${P(c.pid)?.name||'Promoter'} · week ${c.eventAbs}`,reason+'. No promoter trust penalty.']});
+   root.OfficeNegotiationCareer?.promoterCancelled?.(c.id,reason);
+  }
  }
  const removed=S.offers.filter(o=>(outgoing&&o.wid===id)||o.rid===id||(isTagOffer(o)&&o.participants?.includes(id))||
   (o.programme?.beats||[]).some(b=>b.rid===id)||(outgoing&&o.programme?.wid===id));
@@ -848,7 +855,7 @@ function sign(id){
  if(!w)return 'Not available.';
  if(S.roster.length>=5)return 'Your locker room is full (five contracts).';
  if(S.cash<w.fee)return `You need ${money(w.fee)} to sign ${w.name}.`;
- reconcileOwnership(id,{reason:'The booked opponent joined your stable'});
+ reconcileOwnership(id,{reason:'The booked opponent joined your stable',playerCaused:true});
  if(S.scoutAssignment?.wid===id)delete S.scoutAssignment;
  S.cash-=w.fee;S.free=S.free.filter(x=>x.id!==id);
  S.roster.push({...w,trend:[],prepHistory:[],learned:[],learning:null,micWork:{},progress:{},startSkills:{ring:w.ring,mic:w.mic,psych:w.psych,safe:w.safe},injury:0,matches:0,wins:0,starSum:0,best:0,wear:{},niggle:0,nigglePart:null,relapse:null,ceiling:w.ceiling??clamp(Math.max(w.ring,w.mic,w.psych)+12,0,95),

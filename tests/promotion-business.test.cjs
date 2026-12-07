@@ -109,3 +109,30 @@ const play=(s,n)=>{for(let i=0;i<n;i++){for(const m of G.pending())G.answer(m.id
  assert.ok(G.purse(o,G.W('rex'))>before,'and pays more for the same match');
  console.log('PASS a hot promotion pays better');
 }
+
+// A signed tag fixture protects all four participants from promotion raids.
+// Compare the identical starting world with and without a reserved rival.
+{
+ const {engine}=require('./_world.cjs');
+ function setup(){
+  const {root:r}=engine(43,null,{features:{tagTeams:true}}),G=r.OfficeGame;
+  G.fresh();const s=G.S,t=s.territory,b=r.OfficeBusiness.state(t);
+  for(const p of r.OfficeData.PROMOS)Object.assign(b[p.id],{money:3000,buzz:20,momentum:0});
+  Object.assign(b.union,{money:40000,buzz:100,momentum:2});
+  return {r,G,s,t,b};
+ }
+ const a=setup(),reports=[];
+ a.r.OfficeBusiness.raid(a.s,a.t,a.b,a.G.abs(),reports);
+ const line=reports.find(x=>/exclusive deal/.test(x));assert.ok(line,'baseline raid occurs');
+ const target=a.r.OfficeData.ALL.find(w=>line.includes(w.name));assert.ok(target);
+ const q=setup(),calls=[],original=q.G.reconcileOwnership;
+ // Inject a calendar reservation to isolate the raid selector; real tag booking
+ // and cancellation paths are covered by tag-parity and mixed-career tests.
+ q.s.tagBookings??={fixtures:[]};
+ q.s.tagBookings.fixtures.push({id:'raid-protected-fixture',status:'signed',participants:[target.id]});
+ q.G.reconcileOwnership=(id,...args)=>{calls.push(id);return null;};
+ q.r.OfficeBusiness.raid(q.s,q.t,q.b,q.G.abs(),[]);
+ assert.ok(!calls.includes(target.id),'the committed wrestler cannot be raided');
+ q.G.reconcileOwnership=original;
+ console.log('PASS promotion raids respect signed tag reservations');
+}
