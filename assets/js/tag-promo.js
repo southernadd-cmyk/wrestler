@@ -165,9 +165,12 @@
  const TOPIC_ALIAS={audience:'crowd',cheers:'crowd',endurance_self:'endurance',progress:'status',legitimacy:'status',ground:'strategy',takedown:'strategy',strike:'strategy',air:'strategy',charge:'strategy',early:'pace',count:'end',proof:'study',home:'crowd'};
  function topicFor(entry,side){
   const claim=entry?.semantic?.claim;
-  if(entry?.dialogueSlot?.protected)return null;
-  if(claim){const key=TOPIC_ALIAS[claim]||claim;if(TOPICS[key])return key;}
   if(!entry||entry.side!==side||PROMISE.test(entry.line||''))return null;
+  // "contextual-variant" protects the original authored wording from
+  // replacement, not a separate teammate's reply to its actual subject.
+  const protection=entry.dialogueSlot?.protected;
+  if(protection&&protection!=='contextual-variant')return null;
+  if(claim){const key=TOPIC_ALIAS[claim]||claim;if(TOPICS[key])return key;}
   // Many authored lines have a reviewed dialogue slot but no semantic tag,
   // especially the spokesperson's opening. Use a narrow thematic read of
   // what was actually said, never attach a reply to an unspoken claim.
@@ -233,10 +236,12 @@
  function interject(st,side,stage,from=0){
   const who=st.team[side];if(!who||who.id===st.speaker?.id)return;
   const speaker=side==='wp'?st.team.speaker:st.team.theirSpeaker,main=side==='wp'?'w':'f';
-  let index=-1;
-  for(let i=st.log.length-1;i>=from;i--)if(st.log[i].side===main){index=i;break;}
+  let index=-1,topic=null;
+  for(let i=st.log.length-1;i>=from;i--)if(st.log[i].side===main){
+   const candidate=topicFor(st.log[i],main);
+   if(candidate){index=i;topic=candidate;break;}
+  }
   if(index<0)return;
-  const entry=st.log[index],topic=topicFor(entry,main);
   if(!topic||st.team.interjections.some(x=>x.replyTo===index&&x.side===side))return;
   const rel=st.team.relations?.[side]||{},mode=rel.mode||'new';
   const slot=Math.floor(hash(st.seed+'|slot|'+side)*3);
