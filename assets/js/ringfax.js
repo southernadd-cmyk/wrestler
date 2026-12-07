@@ -1874,11 +1874,13 @@
      '</span><span>'+escape(a)+'</span></button>';
    }).join('')+'</div>':'';
   const seenRecords=new Set();
-  const refs=(s?.history||[]).filter(h=>{
-   if(!h?.cid||!h?.wid||seenRecords.has(h.wid))return false;
-   seenRecords.add(h.wid);return true;
+  const refs=(s?.history||[]).flatMap(h=>{
+   if(!h?.cid)return [];
+   const tag=h.format==='tag'&&h.teamIds?.[0],id=tag?h.teamIds[0]:h.wid,kind=tag?'t':'w';
+   if(!id||seenRecords.has(kind+':'+id))return [];
+   seenRecords.add(kind+':'+id);return [{id,kind,name:h.name}];
   }).slice(0,2).map(h=>
-   '<button class="btn sm" type="button" data-record="w:'+escape(h.wid)+'">Open '+escape(h.name||'wrestler')+' record</button>').join('');
+   '<button class="btn sm" type="button" data-record="'+h.kind+':'+escape(h.id)+'">Open '+escape(h.name||'wrestler')+' record</button>').join('');
   const srText=escape('Page '+v.page+', '+v.title+', subpage '+(v.sub+1)+' of '+v.subpages+'. '+
    v.rows.slice(6,23).map(r=>r.text.trim()).filter(Boolean).join(' '));
   return '<section class="rf-wrap'+(C.page===777?' rf-quiz-active':art?' rf-ascii-active':'')+'" aria-label="Ringfax wrestling teletext">'+
