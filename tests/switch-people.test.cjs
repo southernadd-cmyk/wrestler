@@ -91,7 +91,7 @@ console.log('PASS Switch people: '+st.roster.length+' profiles, '+others+' other
   assert.deepEqual(Array.from(api.meetingRows('a'),h=>h.cid),['tag1','single1']);
   assert.deepEqual(Array.from(api.matchParticipantRows(tag),x=>x.id),['home','a','b','away','c','d']);
   api.person('away',ret);assert.equal(view.title,'Away Team');assert.match(view.body,/Read only/);
-  assert.deepEqual(Array.from(view.options,x=>x.id),['members','matches','back']);
+  assert.deepEqual(Array.from(view.options,x=>x.id),['members','scout','matches','back']);
   const teamBack=view.options.find(x=>x.id==='back').run;
   view.options.find(x=>x.id==='members').run();assert.equal(view.title,'Team members');
   const list=view;list.open(list.rows[1],()=>{view=list;});assert.equal(view.title,'Team members');
@@ -100,4 +100,24 @@ console.log('PASS Switch people: '+st.roster.length+' profiles, '+others+' other
   api.person('a',ret);assert.deepEqual(calls.splice(0),[['profile','a'],['back']]);
   assert.equal(JSON.stringify(state.history),JSON.stringify([tag,single]),'record browsing does not change match history');
   console.log('PASS SW02 team records, all four participants, read-only navigation and parent return');
+ }
+
+ // SW03: practice menu reads engine eligibility, schedules both slots through
+ // the existing engine API, and does not manufacture an immediate benefit.
+ {
+  const team={id:'tt-1',owner:'player',status:'active',name:'Pair',members:['one','two']};
+  const state={};let chosen=null,blocked=false,view,saveCount=0,backCount=0;
+  const DRILLS={timing:{name:'Tag timing and handovers',hint:'Chemistry +2; fatigue +3 each.'},trust:{name:'Communication and safe saves',hint:'Trust +2 each; fatigue +1 each.'}};
+  const changes=[];
+  const TT={get:()=>team,DRILLS,practiceStatus:()=>({chosen,reasons:blocked?['One needs recovery.']:[],members:[{name:'One',fatigue:blocked?65:10},{name:'Two',fatigue:12}],last:null}),setPractice:(s,id,key)=>{assert.equal(s,state);assert.equal(id,team.id);changes.push(key);chosen=key==='none'?null:key;return {team};}};
+  const ctx={s:()=>state,TT,G:{save:()=>saveCount++},a:(id,label,run,hint)=>({id,label,run,hint}),back:run=>({id:'back',run}),screen:(title,body,options)=>{view={title,body,options};},tagName:id=>id};
+  const practice=vm.runInNewContext(lift('tagPractice')+'\ntagPractice',ctx),ret=()=>backCount++;
+  practice(team.id,ret);assert.match(view.body,/both weekly Dennis sessions/);assert.match(view.body,/after the week/);
+  assert.equal(changes.length,0);assert.equal(saveCount,0);
+  view.options.find(x=>x.id==='timing').run();assert.equal(chosen,'timing');assert.equal(saveCount,1);assert.match(view.body,/Scheduled: Tag timing/);
+  blocked=true;practice(team.id,ret);assert.deepEqual(Array.from(view.options,x=>x.id),['cancel-drill','back']);assert.match(view.body,/needs recovery/);
+  view.options.find(x=>x.id==='cancel-drill').run();assert.equal(chosen,null);assert.equal(saveCount,2);
+  view.options.find(x=>x.id==='back').run();assert.equal(backCount,1);
+  team.owner='rival';practice(team.id,ret);assert.equal(backCount,2);assert.deepEqual(changes,['timing','none']);
+  console.log('PASS SW03 paired practice choices, availability, cancellation and ownership guard');
  }
