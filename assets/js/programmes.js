@@ -318,10 +318,19 @@
  function totalPurse(o,w){return (o.programme?.beats||[]).reduce((n,b)=>n+G.purse({pid:o.pid,slot:b.slot,finish:b.finish,boost:o.boost},w),0);}
  // A wrestler changing ownership may invalidate several dates in one signed programme.
  // Close the whole contract once, rather than charging once per remaining fixture.
- function withdrawForTransfer(id,why='Roster change'){
+ function withdrawForTransfer(id,why='Roster change',{playerCaused=true}={}){
   const s=G.S,st=state(s?.territory);if(!s||!st)return 0;
   const affected=st.live.filter(p=>p.wid===id||p.beats.some(b=>!b.done&&!b.missed&&b.rid===id));
-  for(const p of affected)walk(s,p,why);
+  for(const p of affected){
+   if(playerCaused)walk(s,p,why);
+   else{
+    const pending=p.beats.filter(b=>!b.done&&!b.missed&&b.cid);
+    close(s,p,'collapsed',why+'. No promoter trust penalty.');
+    for(const b of pending)root.OfficeRingfax?.voidPrediction?.(s,b.cid);
+    G.msg({from:'Your road agent',subject:'Programme cancelled by the promoter',kind:'info',body:[name(p.wid)+' · '+(G.P(p.pid)?.name||'Promoter'),why+'. Remaining dates released. No promoter trust penalty.']});
+    for(const b of pending)root.OfficeNegotiationCareer?.promoterCancelled?.(b.cid,why);
+   }
+  }
   return affected.length;
  }
  root.OfficeProgrammes={state,claims,offer,view,totalPurse,TYPE_NAME,STYLE,weekly,withdrawForTransfer};
