@@ -764,7 +764,8 @@
   const T={version:1,cid:o.cid||null,M,people:{},sides:{w:{id:a.id,name:a.name,members:a.members.map(w=>w.id)},f:{id:b.id,name:b.name,members:b.members.map(w=>w.id)}},
    legal:{w:a.members[0].id,f:b.members[0].id},requests:{w:null,f:null},approach:null,auto:{w:true,f:true},serial:0,events:[],log:[],done:false,final:null,lastFrame:null};
   for(const [side,team] of [['w',a],['f',b]])for(const w of team.members){
-   T.people[w.id]={worker:clone(w),side,stamina:clamp(100-(w.fatigue||0)*.7),ceiling:clamp(100-(w.fatigue||0)*.7),
+   const stamina=E.startingStamina(w,side==='w'&&M.talk==='calm'?6:0);
+   T.people[w.id]={worker:clone(w),side,stamina,ceiling:stamina,
     injury:0,injuryPart:null,workingHurt:false,graph:{damage:0,targets:side==='w'?M.graph.targets.w:M.graph.targets.f},
     activeSeconds:0,restSeconds:0,tagsIn:0,tagsOut:0,enteredAt:0,location:w.id===T.legal[side]?'ring':'apron'};
   }
@@ -1559,7 +1560,7 @@
    // (never a pinfall that could move the belts), whichever route delivered it.
    finish:M.outcome==='nc'?'nc':M.outcome==='dq'||root.OfficeOutcome?.interpret({finish:M.o.finish},{outcome:M.outcome}).disqualification?'dq':/countout|count_out/.test(M.finishRoute||'')?'countout':((M.o.stip&&M.graph?.outcome?.method?.includes('submission'))||/^(sub_|submission)|limb_finish|nd_crossface/.test(M.finishRoute||'')||((side==='w'?M.w:M.f)?.sub&&M.finishReceipt?.finisher===side))?'submission':'pinfall',
    route:M.finishRoute,stip:M.o.stip||null,finishLocation:M.graph?.outcome?.finishLocation||null,...(M.o.stip==='falls'?{fallScore:clone(M.stipScore),fallLedger:clone(M.fallLedger||[])}:{}),legalAtBell:{...T.legal},scorer:side?T.legal[side]:null,loser:side?T.legal[other(side)]:null,
-   condition:Object.fromEntries(Object.entries(T.people).map(([id,p])=>[id,{stamina:Math.round(p.stamina),damage:p.graph.damage||0,injury:p.injury,injuryPart:p.injuryPart,activeSeconds:p.activeSeconds,restSeconds:p.restSeconds,tagsIn:p.tagsIn,tagsOut:p.tagsOut,saves:p.saves||0,warnings:p.warnings||0,cheapShots:p.cheapShots||0}])),
+   condition:Object.fromEntries(Object.entries(T.people).map(([id,p])=>[id,{stamina:Math.round(p.stamina),damage:p.graph.damage||0,injury:p.injury,injuryPart:p.injuryPart,workingHurt:!!p.workingHurt,activeSeconds:p.activeSeconds,restSeconds:p.restSeconds,tagsIn:p.tagsIn,tagsOut:p.tagsOut,saves:p.saves||0,warnings:p.warnings||0,cheapShots:p.cheapShots||0}])),
    callsUsed:clone(M.callsUsed),events:clone(T.events),log:clone(T.log),purseMul:M.adj.purseMul,
    // Whether the agreed finisher was the one who scored (a win) or took the fall (a loss).
    finisherPlanned:T.finisher||null,finisherDelivered:T.finisher&&side?(side==='w'?T.legal.w===T.finisher:T.legal.w===T.finisher):null};

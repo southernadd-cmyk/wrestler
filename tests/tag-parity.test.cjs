@@ -593,3 +593,86 @@ console.log('PASS tag results settle through the shared pipeline: purse, reputat
  assert.ok(finance.filter(a=>a.net>0).length>=2,'a majority of tag careers turn a profit: '+JSON.stringify(finance));
  assert.ok(finance.reduce((n,a)=>n+a.net,0)>188*2,'material aggregate improvement over the P12B baseline: '+JSON.stringify(finance));
 }
+
+
+// P12E — measured condition accounting and a matched-cast ratings comparison.
+// No equal-stars or equal-fatigue assumption: compare active time, apron time,
+// condition and the itemised shared rating before changing the rating scale.
+{
+ const audit=[];
+ for(const seed of [17,43,91,36,11,101]){
+  const {r,G,B,c,live:T}=playTag(seed),E=r.OfficeMatch,TE=r.OfficeTagMatch;
+  assert.ok(T.done);
+  const result=B.resultOf(c,T),condition=T.final.condition;
+  for(const side of ['w','f']){
+   const ids=T.sides[side].members;
+   const active=ids.reduce((n,id)=>n+condition[id].activeSeconds,0);
+   const apron=ids.reduce((n,id)=>n+condition[id].restSeconds,0);
+   assert.equal(active,apron,'one active wrestler and one apron partner throughout measured time');
+   assert.ok(active>0);
+   for(const id of ids){
+    const q=condition[id],m=result.members[id];
+    assert.equal(m.minutes,G.tagWorkMinutes(q.activeSeconds,q.restSeconds));
+    assert.ok(m.minutes>=q.activeSeconds/60);
+    assert.ok(m.minutes<=(q.activeSeconds+q.restSeconds)/60);
+    assert.equal(G.matchFatigue(T.people[id].worker,{...result,...m},side),
+      G.matchFatigue(T.people[id].worker,{...result,...m,minutes:(q.activeSeconds+.5*q.restSeconds)/60},side));
+   }
+  }
+  const o=T.M.o,original=JSON.parse(JSON.stringify(o));
+  // The same starting legal cast, venue, plan, contracted duration and seed.
+  // Compare a full singles match, and one with a shorter active-time exposure.
+  const [a,b]=o.teams,solo=minutes=>{
+   const M=E.create({...original,cid:'p12e-single-'+seed,w:json(a.members[0]),f:json(b.members[0]),minutes});
+   for(let n=0;!M.done&&n<3000;n++){if(M.decision)E.resolve(M,M.decision.options[0].id);else E.next(M);}
+   assert.ok(M.done);return M.final;
+  };
+  const q=condition[a.members[0].id],full=solo(o.minutes),short=solo(Math.max(3,Math.round(q.activeSeconds/60)));
+  const parts=f=>Object.fromEntries((f.starParts||[]).map(([k,l,v])=>[k,v]));
+  audit.push({seed,tag:{stars:T.final.stars,parts:parts(T.final),condition:json(condition)},singles:{stars:full.stars,parts:parts(full),minutes:full.minutes,stamina:full.stamina},short:{stars:short.stars,parts:parts(short),minutes:short.minutes,stamina:short.stamina}});
+  // Real save/reload and settlement: match fatigue uses the worker's own
+  // evidence, not the last legal wrestler or the full team duration.
+  const before=Object.fromEntries(c.aMembers.map(id=>[id,G.W(id).fatigue]));
+  const expected=Object.fromEntries(c.aMembers.map(id=>[id,G.clamp(before[id]+G.matchFatigue(G.W(id),{...result,...result.members[id]}))]));
+  G.atomicSettlement(()=>B.settle(G.S,c.id));
+  if(!c.stip)for(const id of c.aMembers)assert.equal(G.W(id).fatigue,expected[id],'actual workload charged once');
+  const paid=G.S.cash;G.save();G.load();assert.ok(B.settle(G.S,c.id).already);assert.equal(G.S.cash,paid);
+ }
+ assert.equal(audit.length,6);
+ // Workload sanity: equal active exposure, shared apron charge, and a real
+ // full-time singles comparison. The same estimate drives AI tag settlement.
+ const r=boot(43),G=r.OfficeGame;
+ assert.equal(G.tagWorkMinutes(600,0),10);
+ assert.equal(G.tagWorkMinutes(300,300),7.5);
+ assert.equal(G.tagWorkMinutes(0,600),5);
+ const w={niggle:0};
+ assert.ok(G.matchFatigue(w,{minutes:7.5,plan:'story'})<G.matchFatigue(w,{minutes:10,plan:'story'}));
+ assert.ok(G.matchFatigue(w,{minutes:7.5,plan:'story'})>G.matchFatigue(w,{minutes:5.9,plan:'story'}));
+ console.log('P12E MATCHED CONDITION '+JSON.stringify(audit));
+}
+// Injury aggravation belongs to the worker who worked hurt, even if a
+// different legal wrestler finishes. Use an isolated adverse result variant
+// of a completed real bout; no claim that the injury occurred naturally.
+{
+ const {r,G,B,c,live:T}=playTag(43),id=c.aMembers.find(id=>id!==T.final.legalAtBell.w);
+ const q=T.final.condition[id];q.injury=1;q.injuryPart='knee';q.workingHurt=true;
+ T.people[id].workingHurt=true;
+ const w=G.W(id),prior=w.wear?.knee||0;
+ const fin=B.resultOf(c,T);
+ assert.equal(fin.members[id].workingHurt,true);
+ assert.equal(fin.members[id].injury,1);
+ G.atomicSettlement(()=>B.settle(G.S,c.id));
+ assert.equal(G.W(id).injury,2+Math.min(2,prior));
+ assert.ok(G.S.inbox.some(m=>m.dtype==='injury'&&m.args?.[0]===id));
+ G.save();G.load();assert.ok(B.settle(G.S,c.id).already);
+}
+// Starting stamina includes the shared calm preparation for both partners.
+{
+ const {r,live:T}=playTag(17),E=r.OfficeMatch,TE=r.OfficeTagMatch,o=json(T.M.o);
+ o.plan={game:'story',leash:'script',talk:'calm'};
+ for(const team of o.teams)for(const w of team.members)w.fatigue=40;
+ const tag=TE.create(o);
+ const solo=E.create({...o,w:o.teams[0].members[0],f:o.teams[1].members[0]});
+ assert.equal(tag.M.wSt,solo.wSt);
+ for(const id of tag.sides.w.members)assert.equal(tag.people[id].stamina,E.startingStamina({fatigue:40},6));
+}
