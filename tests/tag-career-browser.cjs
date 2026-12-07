@@ -192,6 +192,13 @@ async function run(){
   try{await page.locator('#modal [data-dlg="identity-save"]').click();}
   finally{await page.evaluate(()=>{Date.now=window.__auditDateNow;delete window.__auditDateNow;});}
   await page.locator('#app').waitFor({state:'visible'});
+  // Training is a normal live-game screen, including with no signed wrestlers.
+  await page.evaluate(()=>window.OfficeUI.go('training'));
+  await page.locator('[data-trainpane="development"]').waitFor({state:'visible'});
+  await page.locator('[data-trainpane="coaches"]').click();
+  await page.locator('[data-trainpane="reports"]').click();
+  await page.locator('[data-trainpane="development"]').click();
+  assert.deepEqual(errors,[],'fresh career Training must render and switch panes');
   const initial=await page.evaluate(()=>{
    const G=window.OfficeGame,B=window.OfficeTagBookings,s=G.S;
    s.cash=100000; if(s.careerSeed!==43)throw Error('Unexpected career seed '+s.careerSeed);s.seed=43;
@@ -202,6 +209,12 @@ async function run(){
    const o=B.offers(s,t.id).find(o=>!o.title&&window.OfficeTagCircuit.title(s,o.pid)?.holder&&window.OfficeTagCircuit.title(s,o.pid).holder!==o.b);if(!o)throw Error('No non-title offer in a division with an established champion');
    G.save();window.OfficeUI.go('tagteams');return {team:t.id,key:o.key};
   });
+  await page.evaluate(()=>window.OfficeUI.go('training'));
+  await page.locator('[data-trainpane="teams"]').click();
+  await page.locator('[data-team-practice]').first().waitFor({state:'visible'});
+  await page.locator('[data-trainpane="development"]').click();
+  assert.deepEqual(errors,[],'tag team Training must render without browser errors');
+  await page.evaluate(()=>window.OfficeUI.go('tagteams'));
   assert.equal(await page.locator('.s-tagteams [data-team-inspector]').count(),1,'only the selected team has a management panel');
   assert.ok(await page.locator('.s-tagteams .tt-team-list').isVisible(),'desktop team table');
   assert.ok(await page.locator('.s-tagteams [data-team-inspector]').getByText('Team identity',{exact:true}).isVisible(),'actual tactical identity in inspector');
