@@ -110,7 +110,9 @@
   return [...pending(s,when).flatMap(c=>c.participants),...(s.tagCircuit?.results||[]).filter(r=>r.player&&r.week===when).flatMap(r=>r.participants)];
  }
  function busy(s,when,exclude=null){
-  const ids=new Set();
+  // The territory settles singles and AI tags before the player can accept
+  // this week's tag invitations. Use the same date-scoped occupancy as singles.
+  const ids=new Set(root.OfficeTerritory?.circuitBusy?.(s,when)||[]);
   for(const c of [...s.card,...s.futureBookings])if(c.eventAbs===when)for(const id of [c.wid,c.rid])ids.add(id);
   for(const c of pending(s,when))if(c.id!==exclude)for(const id of c.participants)ids.add(id);
   for(const h of s.history||[])if((h.season-1)*16+h.week===when){ids.add(h.wid);ids.add(h.rid);}
