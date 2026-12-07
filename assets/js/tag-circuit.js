@@ -28,6 +28,25 @@
   for(const pid of PROMOTIONS)c.promotions[pid]??={standings:{},title:{holder:null,since:null,defences:0,lastDefended:null}};
   return c;
  }
+ // Your tag matches are archived in full in tagBookings.results (the match
+ // report's analysis and commentary). This public archive needs the full tape
+ // only for the week the match is played: result screen, after-bell, resume.
+ // Afterwards it keeps the result, the people and the witnessed evidence that
+ // scouting, promos and after-bell context read later.
+ const DETAIL=['log','layoutObjectives'];
+ const EVIDENCE=new Set(['tag_refused','tag_contact','double_team','illegal_interference','cheap_shot']);
+ const detailed=r=>DETAIL.some(k=>r[k]!==undefined)||(Array.isArray(r.events)&&r.events.some(e=>!EVIDENCE.has(e?.id)));
+ function lean(r){
+  const x={...r};for(const k of DETAIL)delete x[k];
+  if(Array.isArray(x.events))x.events=x.events.filter(e=>EVIDENCE.has(e?.id));
+  return x;
+ }
+ function compactArchive(s,now=abs(s)){
+  const c=s.tagCircuit;if(!Array.isArray(c?.results))return 0;
+  let n=0;
+  c.results=c.results.map(r=>r?.player&&r.week<now&&detailed(r)?(n++,lean(r)):r);
+  return n;
+ }
  function belt(pid){const p=D.PROMOS.find(p=>p.id===pid);return p?{pid,div:'tags',name:p.name+' Tag Team Championship',short:p.name+' tag title',img:'assets/belts/'+ART[pid]+'-tag.webp'}:null;}
  function title(s,pid){const h=s.tagCircuit?.promotions[pid]?.title;return h&&valid(s,team(s,h.holder))?h:null;}
  function changeTitle(s,pid,id,week,how){
@@ -71,7 +90,7 @@
  }
  function prepare(s,week=abs(s),notes=null){
   if(!s.worldV4||!s.territory)return null;
-  T.reconcile(s);const c=state(s);reconcile(s,week);
+  T.reconcile(s);const c=state(s);reconcile(s,week);compactArchive(s,Math.min(week,abs(s)));
   for(const stable of s.territory.teams){
    const existing=T.list(s,stable.id),review=c.review[stable.id];
    const target=stable.roster.length>=8&&week>=c.introducedAt+4?2:1;
@@ -283,7 +302,8 @@
    if(crowned)titleChanged=true;
    const result={...m,...details,title:!!titleMatch||crowned,titleChanged};
    c.results.unshift(result);c.results=c.results.slice(0,48);c.settled.push(m.id);c.settled=c.settled.slice(-512);
-   if(s.territory.lastResults?.week===week){s.territory.lastResults.tagMatches??=[];s.territory.lastResults.tagMatches.push(result);}
+   // The weekly circuit card reads results, people and stars, not the tape.
+   if(s.territory.lastResults?.week===week){s.territory.lastResults.tagMatches??=[];s.territory.lastResults.tagMatches.push(result.player?lean(result):result);}
   return result;
  }
  function settle(s,week,matches,reports){
@@ -324,7 +344,7 @@
    reports.push(name+': '+(m.winner?winner.name+' defeated '+loser.name+' by '+m.finish:a.name+' v '+b.name+' ended without a decision')+(titleChanged?' to win the '+belt(m.pid).name:titleMatch?' in a tag title defence':' in the tag division')+'.');
   }
  }
- root.OfficeTagCircuit={PROMOTIONS,LAUNCH,tournamentFor,enabled:pid=>PROMOTIONS.includes(pid),prepare,restore,reconcile,rank,belt,title,forecast,plan,settle,record,worker};
+ root.OfficeTagCircuit={PROMOTIONS,LAUNCH,tournamentFor,enabled:pid=>PROMOTIONS.includes(pid),prepare,restore,reconcile,rank,belt,title,forecast,plan,settle,record,worker,compactArchive};
  const decide=B.decide;
  B.decide=function(s,t,week,busy){
   const copy=JSON.parse(JSON.stringify({...s,territory:t}));
