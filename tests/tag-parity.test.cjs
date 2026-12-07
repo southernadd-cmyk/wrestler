@@ -460,9 +460,12 @@ console.log('PASS tag results settle through the shared pipeline: purse, reputat
 // Different opponents and random-stream divergence are legitimate outcomes.
 {
  const {promoBanks}=require('./_source.cjs');
- function career(seed,tag,policy){
+ function career(seed,tag,policy,{normalBudget=false}={}){
   const r=boot(seed),G=r.OfficeGame,D=r.OfficeData,B=r.OfficeTagBookings,TT=r.OfficeTagTeams,E=r.OfficeMatch,TE=r.OfficeTagMatch;
-  const ids=['kit','sol'];for(const id of ids)assert.equal(G.sign(id),null);
+  if(normalBudget){G.fresh();}
+  const openingCash=G.S.cash;
+  const ids=normalBudget?G.S.free.filter(w=>D.divisionOf(w)==='men'&&!w.injury).sort((a,b)=>(a.fee+4*a.wage)-(b.fee+4*b.wage)||a.id.localeCompare(b.id)).slice(0,2).map(w=>w.id):['kit','sol'];
+  for(const id of ids)assert.equal(G.sign(id),null);
   const team=tag?TT.create(G.S,...ids,'Paired career audit').team.id:null;
   const start=G.S.cash,rows=[],totals={booked:0,matches:0,promoChoices:0,calls:0,tagRequests:0,decisions:0,aftermath:0,training:0,reloads:0,inbox:0},opponents=new Set();
   const choose=opts=>opts[policy==='develop'?0:opts.length-1];
@@ -472,6 +475,7 @@ console.log('PASS tag results settle through the shared pipeline: purse, reputat
   }assert.fail('inbox did not clear');};
   for(let wk=0;wk<8;wk++){
    const s=G.S,week=G.abs(),before=s.cash,played=[],choices=[];
+   if(normalBudget&&s.over)break;
    assert.ok(!s.over,'career ended unexpectedly');
    answer();
    // Select training/rest using actual availability; tag timing spends both slots.
@@ -561,12 +565,18 @@ console.log('PASS tag results settle through the shared pipeline: purse, reputat
     workers:ids.map(id=>{const w=G.W(id);return w?{id,heat:w.heat,morale:w.morale,fatigue:w.fatigue,injury:w.injury||0}:null;}),
     partnership:tag?json(TT.get(G.S,team)||null):null});
   }
-  assert.ok(totals.matches>=2,'at least two real bouts per career arm '+JSON.stringify({tag,policy,totals}));
-  assert.ok(totals.promoChoices>0&&totals.calls>0&&totals.aftermath>0&&totals.training>0);
-  return {seed,mode:tag?'tag':'singles',policy,totals,opponents:opponents.size,net:G.S.cash-start,rep:G.S.rep,rows};
+  if(!normalBudget){assert.ok(totals.matches>=2,'at least two real bouts per career arm '+JSON.stringify({tag,policy,totals}));
+   assert.ok(totals.promoChoices>0&&totals.calls>0&&totals.aftermath>0&&totals.training>0);}
+  return {seed,mode:tag?'tag':'singles',policy,totals,opponents:opponents.size,net:G.S.cash-start,rep:G.S.rep,openingCash,afterSigning:start,finalCash:G.S.cash,workers:ids,outcome:G.S.over?.reason||'active',rows};
  }
  for(const policy of ['develop','earn']){
   const results=[career(43,false,policy),career(43,true,policy)];
   console.log('P11F PAIRED REAL CAREERS '+JSON.stringify(results));
+ }
+ // P12B: actual starting funds and affordable comparable contracts, not a
+ // subsidised stable. Bankruptcy is a measured outcome, not a failed test.
+ for(const seed of [17,43,91]){
+  const result=[career(seed,false,'earn',{normalBudget:true}),career(seed,true,'earn',{normalBudget:true})];
+  console.log('P12B FINANCE '+JSON.stringify(result.map(({rows,...a})=>({...a,weeks:rows.length,workedWeeks:rows.filter(x=>x.played.length).length,workerAppearances:a.totals.matches*(a.mode==='tag'?2:1),netPerWorkerWeek:Math.round(a.net/Math.max(1,rows.length*2)),weeklyNet:rows.map(x=>x.net)}))));
  }
 }
