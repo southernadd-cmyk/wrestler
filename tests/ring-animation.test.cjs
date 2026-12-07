@@ -705,3 +705,33 @@ for(const kind of ['leveragePin','leverageHold','footBreak'])for(const face of [
   }
   console.log('P4EC receipt-bound tag visual cast checks passed');
  }
+
+// P11E: audio plans follow the actual authored contact/landing clock, not
+// the later commentary line. Refusals and blocked approaches are silent.
+{
+ const S=context.window.OfficeTagSound,T=context.window.OfficeTagTandem,C=context.window.OfficeTagContact,I=context.window.OfficeTagInterruption;
+ const plain=x=>JSON.parse(JSON.stringify(x));
+ for(const [move,track] of Object.entries(T.tracks)){
+  const cues=S.cues('tandem',move);assert.ok(cues.length>0,move+' has authored sounds');
+  let prev=-1;for(const c of cues){
+   assert.ok(c.raw>prev&&c.raw<=1,move+' unique ordered cues');prev=c.raw;
+   assert.ok(track.some(k=>k[0]===c.raw),move+' cue on actual authored key');
+   assert.ok(['ring_strike','ring_landing','rope_twang'].includes(c.broadcast.sound));
+   assert.ok(c.broadcast.strength>0&&c.broadcast.strength<=1);
+  }
+ }
+ assert.equal(S.cues('tandem','unknown').length,0);
+ for(const kind of ['refused','cutoff','escape','handover','prevented'])assert.equal(S.cues(kind).length,0,kind+' must not invent impact');
+ assert.equal(S.cues('slap')[0].raw,.60);
+ assert.ok(C.weight(.60,false)>.99);assert.equal(C.weight(.60,true),0);
+ assert.equal(S.cues('cheap')[0].raw,.45);assert.ok(I.weight(.45)>.99);
+ assert.deepEqual(plain(S.cues('save').map(c=>c.raw)),[.45,.78]);
+ const clip={duration:1400,cues:S.cues('tandem','a double dropkick')},actor={start:100,duration:700,tandemTrack:[{}]},calls=[];
+ const sfx={tickImpactEffects:(...args)=>calls.push(args)};
+ S.tick(sfx,clip,actor,464,2,true);S.tick(sfx,clip,actor,646,2,false);
+ assert.equal(calls.length,2);assert.equal(calls[0][0],clip);assert.equal(calls[0][1],clip.cues);
+ assert.ok(Math.abs(calls[0][2]-.52)<1e-9);assert.equal(calls[0][3],2);assert.equal(calls[0][4],true);
+ assert.ok(Math.abs(calls[1][2]-.78)<1e-9);assert.equal(calls[1][4],false);
+ S.tick(sfx,clip,{...actor,tandemTrack:null},700,2,true);assert.equal(calls.length,2,'retired track is silent');
+ console.log('PASS P11E authored tag contact audio: all eight tandems, slap, save and interference; refusals silent; shared scheduler at 2x and pause');
+}

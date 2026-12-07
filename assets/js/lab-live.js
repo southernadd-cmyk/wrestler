@@ -113,6 +113,28 @@ function tagTandemScene(side,move,p){
   const [x,y,z,pose,face]=poses[j];return {t,x:cx+x*sign,y:cy+y*sign,z,pose:'tag:'+pose,face:face*sign};
  }));
 }
+// Use the same restrained, one-shot audio scheduler as singles. Times follow
+// the authored contacts and landings; simultaneous contacts are one sound.
+const tagTandemSoundTimes={
+ 'a perfectly timed double suplex':[[.79,'ring_landing',.94]],
+ 'a double hip toss that lands in unison':[[.76,'ring_landing',.78]],
+ 'a double clothesline that turns the opponent inside out':[[.58,'ring_strike',.83],[.82,'ring_landing',.8]],
+ 'stereo forearms that drop the opponent in the corner':[[.24,'ring_strike',.58],[.47,'ring_strike',.58],[.68,'ring_strike',.77],[1,'ring_landing',.48]],
+ 'a double dropkick':[[.52,'ring_strike',.82],[.78,'ring_landing',.84]],
+ 'a springboard-assisted cutter':[[.24,'rope_twang',.55],[.78,'ring_landing',.92]],
+ 'a double shoulder block':[[.60,'ring_strike',.82],[.82,'ring_landing',.75]],
+ 'a double-team neckbreaker':[[.79,'ring_landing',.88]]
+};
+function tagSoundCues(kind,move){
+ const times=kind==='tandem'?tagTandemSoundTimes[move]||[]:kind==='slap'?[[.60,'ring_strike',.24]]:kind==='save'?[[.45,'ring_strike',.52],[.78,'ring_landing',.53]]:kind==='cheap'?[[.45,'ring_strike',.6]]:[];
+ return times.map(([raw,sound,strength])=>({raw,broadcast:{sound,strength}}));
+}
+function tickTagSound(sfx,clip,actor,clock,speed,playing){
+ if(!clip||!actor?.tandemTrack||!(actor.duration>0))return;
+ const progress=Math.max(0,Math.min(1,(clock-actor.start)/actor.duration));
+ sfx.tickImpactEffects(clip,clip.cues,progress,speed,playing);
+}
+window.OfficeTagSound={cues:tagSoundCues,tick:tickTagSound};
 window.OfficeTagTandem={tracks:tagTandemTracks,duration:tagTandemDuration,contacts:tagTandemContacts,weight:tandemContactWeight,apply:applyTandemContacts,scene:tagTandemScene};
 // Isolated, explicitly staged presentation fixtures. These are the very
 // same frame kinds consumed by the production broadcast dispatcher.
@@ -1896,7 +1918,7 @@ function tagHands(side,hot,refused){
  const contact=tagReachPosition(side,hot?'tagLunge':'offer');
  const {outgoing,incoming,duration}=tagSlapTracks(side,[out.x,out.y],[inn.x,inn.y],contact,hot,refused);
  playTagTrack(out,outgoing,duration,now);playTagTrack(inn,incoming,duration,now);
- tagSlap={out,inn,refused:!!refused};
+ tagSlap={out,inn,refused:!!refused,duration,cues:tagSoundCues(refused?'refused':'slap')};
  phase(refused?'Tag refused':hot?'Hot tag':'Tag at the corner');return duration;
 }
 // A legal opponent physically blocks the escape lane. The apron partner
@@ -1980,7 +2002,7 @@ function tagHit(side,{both=false,drop=false,reach=false}={}){
   const {q,seen}=pending;tagPendingInterruption=null;
   const tracks=tagInterruptionTracks(q);
   const now=tagClock();playTagTrack(a,tracks.attacker,tracks.duration,now);playTagTrack(foe,tracks.target,tracks.duration,now);
-  tagInterruption={attacker:a,target:foe};
+  tagInterruption={attacker:a,target:foe,duration:tracks.duration,cues:tagSoundCues(q.save?'save':'cheap')};
   if(q.save){move('ref',world.ref.tx,world.ref.ty,'separate',450);phase('Cover broken by partner');}
   else phase(seen?'Apron interference witnessed':'Unseen apron interference');
   return tracks.duration;
@@ -2037,7 +2059,7 @@ function tagTandem(side,moveName){
  if(!scene)return tagHit(side,{both:true,drop:true});
  const ms=tagTandemDuration(moveName);
  const now=tagClock();for(const {key,keys} of scene)playTagTrack(world[key],keys,ms,now);
- tagActiveTandem={move:moveName,actors:scene.map(({key})=>world[key])};
+ tagActiveTandem={move:moveName,actors:scene.map(({key})=>world[key]),duration:ms,cues:tagSoundCues('tandem',moveName)};
  phase(moveName.replace(/^a /,''));
  return ms;
 }
@@ -3694,6 +3716,12 @@ function draw(now){
  const alarm=['entrance','live'].includes(mode)&&['w','f'].some(side=>{const q=M?.entranceScripts?.[side],a=world[side];return q?.kind==='fire_doors'&&q.ok===false&&(mode==='live'||a.visible&&(skipEntrance||(clock-a.start)/Math.max(1,a.duration)>=.23));});
  sfx.tickEntranceEffects({side:soundSide,script:soundScript,progress:soundProgress,alarm,clock,speed:Number($('speed').value),playing:active&&!paused&&!waiting&&!document.hidden});
  if(graphFrame&&rigAnim.impacts?.some(c=>c.broadcast))sfx.tickImpactEffects(rigAnim,rigAnim.impacts.map(c=>({...c,raw:rig.cuePlaybackTime(rigAnim,c.t)})),rigProgress(clock),Number($('speed').value),active&&!paused&&!waiting&&!document.hidden&&!betaSeeking);
+ // Sample at the same actor clock as the tag choreography, including muted,
+ // paused or seeking frames so old impacts cannot play on resume.
+ const tagSoundPlaying=active&&!paused&&!waiting&&!document.hidden&&!betaSeeking,tagSoundSpeed=Number($('speed').value);
+ tickTagSound(sfx,tagSlap,tagSlap?.out,clock,tagSoundSpeed,tagSoundPlaying);
+ tickTagSound(sfx,tagInterruption,tagInterruption?.attacker,clock,tagSoundSpeed,tagSoundPlaying);
+ tickTagSound(sfx,tagActiveTandem,tagActiveTandem?.actors[0],clock,tagSoundSpeed,tagSoundPlaying);
  if(active&&!paused&&!waiting&&sfx.enabled)sfx.mixCrowd(crowdMix(audience,mood,clock),clock);
  const arr=Object.values(world).sort((a,b)=>a.y-b.y);
  const behind=a=>a.y<ring.t,inside=a=>a.y>=ring.t&&a.y<=ring.b+4&&a.x>=ring.l-8&&a.x<=ring.r+8;
