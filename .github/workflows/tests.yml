@@ -35,6 +35,7 @@ jobs:
           EVENT_NAME: ${{ github.event_name }}
           REF_TYPE: ${{ github.ref_type }}
           FULL_REFACTOR: ${{ github.event_name == 'pull_request' && startsWith(github.head_ref, 'graph-refactor/') }}
+          FULL_AUDIT: ${{ github.event_name == 'pull_request' && startsWith(github.head_ref, 'full-audit/') }}
           FOCUSED_MF: ${{ github.event_name == 'pull_request' && github.head_ref == 'mf/finish-expansion' }}
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
@@ -91,7 +92,7 @@ jobs:
             add tests/tag-mixed-career.test.cjs
             add tests/tag-save-size.test.cjs
           }
-          if [[ "$EVENT_NAME" == "workflow_dispatch" || "$EVENT_NAME" == "schedule" || "$REF_TYPE" == "tag" || "$FULL_REFACTOR" == "true" ]]; then
+          if [[ "$EVENT_NAME" == "workflow_dispatch" || "$EVENT_NAME" == "schedule" || "$REF_TYPE" == "tag" || "$FULL_REFACTOR" == "true" || "${FULL_AUDIT:-false}" == "true" ]]; then
             echo "mode=full" >> "$GITHUB_OUTPUT"
             exit 0
           fi
@@ -173,6 +174,10 @@ jobs:
                   add tests/planning-career-instrumentation.test.cjs
                   add tests/switch-match-night.test.cjs
                   add_tag ;;
+                assets/js/living-world.js)
+                  add tests/world-v4.test.cjs
+                  add tests/academy-intake.test.cjs
+                  add tests/save-integrity.test.cjs ;;
                 assets/js/*negotiat*.js|assets/js/*book*.js|assets/js/*territory*.js)
                   add tests/booking-office.test.cjs
                   add tests/negotiations-v2.test.cjs
@@ -293,21 +298,49 @@ jobs:
         env:
           GRAPH_REFACTOR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: node tests/graph-refactor-parity.cjs
-      - name: Full simulation suite (scheduled, tagged, manual or integration audit)
-        if: steps.select.outputs.mode == 'full'
+  full-simulation:
+    name: Full simulation (${{ matrix.shard }})
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' || github.ref_type == 'tag' || (github.event_name == 'pull_request' && (startsWith(github.head_ref, 'graph-refactor/') || startsWith(github.head_ref, 'full-audit/'))) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5, economy]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Run assigned suites without early exit
         shell: bash
+        env:
+          SHARD: ${{ matrix.shard }}
         run: |
           set -euo pipefail
-          # An audit must report all failures, not stop at the first stale assertion.
-          # Keep the same release gate: any failed suite makes this job red.
           failures=()
+          index=0
+          count=0
           for suite in tests/*.test.cjs; do
-            # Covered concurrently by planning-career-audit below on every full run.
+            # The planning audit has its own mandatory parallel job.
             [[ "$suite" == tests/planning-career-audit.test.cjs ]] && continue
+            if [[ "$suite" == tests/world-economy-balance.test.cjs ]]; then
+              [[ "$SHARD" == economy ]] || continue
+            else
+              [[ "$SHARD" == economy ]] && continue
+              selected=$((index % 6))
+              index=$((index+1))
+              [[ "$selected" == "$SHARD" ]] || continue
+            fi
+            count=$((count+1))
             echo "::group::$suite"
+            suite_start=$SECONDS
             if ! node "$suite"; then failures+=("$suite"); fi
+            echo "Suite duration: $((SECONDS-suite_start))s"
             echo "::endgroup::"
           done
+          echo "Full shard $SHARD: $count suites"
+          (( count > 0 ))
           if (( ${#failures[@]} )); then
             printf 'Failed simulation suites:\n'
             printf ' - %s\n' "${failures[@]}"
@@ -316,7 +349,7 @@ jobs:
 
   planning-career-audit:
     name: Full planning career audit (Node 22)
-    if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' || github.ref_type == 'tag' || (github.event_name == 'pull_request' && startsWith(github.head_ref, 'graph-refactor/'))
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' || github.ref_type == 'tag' || (github.event_name == 'pull_request' && (startsWith(github.head_ref, 'graph-refactor/') || startsWith(github.head_ref, 'full-audit/'))) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -329,7 +362,7 @@ jobs:
 
   browser:
     name: Browser journeys (Chromium)
-    if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' || github.ref_type == 'tag' || (github.event_name == 'pull_request' && (startsWith(github.head_ref, 'browser-audit/') || startsWith(github.head_ref, 'graph-refactor/') || github.head_ref == 'mf/finish-expansion'))
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' || github.ref_type == 'tag' || (github.event_name == 'pull_request' && (startsWith(github.head_ref, 'browser-audit/') || startsWith(github.head_ref, 'graph-refactor/') || startsWith(github.head_ref, 'full-audit/') || github.head_ref == 'mf/finish-expansion'))
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -382,7 +415,7 @@ jobs:
             exit 0
           fi
           failures=()
-          suites=(tests/browser-smoke.cjs tests/graph-lab-browser.cjs tests/fuzzy-lab-browser.cjs tests/ringfax-browser.cjs tests/promo-browser.cjs tests/switch-accessibility-browser.cjs)
+          suites=(tests/browser-smoke.cjs tests/graph-lab-browser.cjs tests/fuzzy-lab-browser.cjs tests/ringfax-browser.cjs tests/promo-browser.cjs tests/switch-accessibility-browser.cjs tests/tag-career-browser.cjs)
           if [[ "$FOCUSED_MF" == "true" ]]; then
             suites=(tests/browser-smoke.cjs)
           fi
@@ -405,3 +438,21 @@ jobs:
           path: tag-visual-audit/*.png
           if-no-files-found: warn
           retention-days: 7
+
+  full-gate:
+    name: Full regression gate
+    if: ${{ always() && (github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' || github.ref_type == 'tag' || (github.event_name == 'pull_request' && (startsWith(github.head_ref, 'graph-refactor/') || startsWith(github.head_ref, 'full-audit/')))) }}
+    needs: [tests, full-simulation, planning-career-audit, browser]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - name: Require all full-audit jobs to pass
+        env:
+          ROUTING: ${{ needs.tests.result }}
+          SIMULATION: ${{ needs.full-simulation.result }}
+          PLANNING: ${{ needs.planning-career-audit.result }}
+          BROWSER: ${{ needs.browser.result }}
+        run: |
+          set -euo pipefail
+          printf 'routing=%s simulation=%s planning=%s browser=%s\n' "$ROUTING" "$SIMULATION" "$PLANNING" "$BROWSER"
+          [[ "$ROUTING" == success && "$SIMULATION" == success && "$PLANNING" == success && "$BROWSER" == success ]]
