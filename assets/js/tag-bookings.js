@@ -1027,10 +1027,10 @@
  function resultOf(c,e){
   const r=e.final,base=copy(e.M.final||{}),legal=r.legalAtBell,members={};
   for(const id of c.participants){
-   const q=r.condition[id],minutes=(q.activeSeconds+q.restSeconds*.18)/60,ownSide=c.aMembers.includes(id);
+   const q=r.condition[id],minutes=G.tagWorkMinutes(q.activeSeconds,q.restSeconds),ownSide=c.aMembers.includes(id);
    members[id]=ownSide?
     {minutes,evidence:{...(base.evidence||{}),stamina:{w:q.stamina}},injury:q.injury||0,injuryPart:q.injuryPart||null,
-     workingHurt:id===legal.w&&!!base.workingHurt,resent:id===legal.w&&!!base.resent,refused:id===legal.w&&!!base.refused}:
+     workingHurt:!!(q.workingHurt??e.people?.[id]?.workingHurt??(id===legal.w&&base.workingHurt)),resent:id===legal.w&&!!base.resent,refused:id===legal.w&&!!base.refused}:
     {minutes,evidence:{...(base.evidence||{}),stamina:{f:q.stamina},injured:{...(base.evidence?.injured||{}),f:q.injury?(q.injuryPart||'body'):false}},
      foeHurt:!!q.injury,foeInjuryPart:q.injuryPart||null};
   }
