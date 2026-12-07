@@ -89,6 +89,7 @@ jobs:
             add tests/tag-live-switch.test.cjs
             add tests/tag-ringfax.test.cjs
             add tests/tag-mixed-career.test.cjs
+            add tests/tag-save-size.test.cjs
           }
           if [[ "$EVENT_NAME" == "workflow_dispatch" || "$EVENT_NAME" == "schedule" || "$REF_TYPE" == "tag" || "$FULL_REFACTOR" == "true" ]]; then
             echo "mode=full" >> "$GITHUB_OUTPUT"

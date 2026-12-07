@@ -14,7 +14,7 @@
   const b=s.tagBookings;
   if(b.version!==1||!Array.isArray(b.fixtures))throw Error('Unsupported tag booking save.');
   b.results??=(s.tagCircuit?.results||[]).filter(r=>r.player).map(compact).slice(0,40);
-  for(const r of b.results)ledger(s,r);
+  for(const r of b.results){ledger(s,r);commentaryOnce(s,r);}
   if(Array.isArray(b.offers)){
    for(const o of b.offers)if(!s.offers.some(x=>x.id===o.id))s.offers.push(asListed(o));
    delete b.offers;
@@ -85,6 +85,19 @@
   return {matches:rows.length,wins:rows.filter(r=>r.winner===own).length,losses:rows.filter(r=>r.winner===rival).length,draws:rows.filter(r=>r.winner==null).length,last:rows[0]||null};
  }
  const played=s=>(s.tagTeams?.teams||[]).filter(t=>t.owner==='player').reduce((n,t)=>n+(t.record.matches||0),0);
+ // Commentary lives once, in the archived report (analysis.fin.log), which the
+ // match report renders. Archives without an analysis keep their own log.
+ const reportLog=r=>Array.isArray(r?.analysis?.fin?.log)&&r.analysis.fin.log.length?r.analysis.fin.log:null;
+ function commentaryOnce(s,r){
+  if(!reportLog(r))return;
+  delete r.log;
+  const h=(s.history||[]).find(h=>h.cid===r.id&&h.format==='tag');
+  if(h)delete h.log;
+ }
+ function commentary(s,id){
+  const r=results(s).find(r=>r.id===id);
+  return reportLog(r)||r?.log||(s.history||[]).find(h=>h.cid===id)?.log||[];
+ }
  function compact(r){const {events,...rest}=copy(r);if(Array.isArray(events))rest.scoutTape=events.filter(e=>e.id==='tag_contact'||e.id==='double_team').map(({id,side,from,to,refereeSaw,by,signature,move})=>({id,side,from,to,refereeSaw,by,signature,move}));rest.log=(rest.log||[]).slice(-90);return rest;}
  function ledger(s,r){
   s.seasonResults??=[];
@@ -1046,6 +1059,9 @@
   for(const side of ['w','f'])for(const member of analysis.tag.sides[side].members)Object.assign(member,condition[member.id]);
   analysis.career={purse:result.purse,titleChanged:!!result.titleChanged,consequences:out.map(l=>({text:l.text,tone:l.tone}))};
   archived.analysis=copy(analysis);
+  // The report's own commentary (analysis.fin.log) is the one archived copy;
+  // the archive and the shared history entry do not keep a second and third.
+  commentaryOnce(s,archived);
   weekOf(s,b).results.push({name:c.aName,foe:c.bName,stars:r.stars,cid:c.id,wid:hist?.wid||null,rid:hist?.rid||null,pid:c.pid,
    season:s.season,week:s.week,actualOutcome:r.outcome,bookedFinish:c.finish,format:'tag',consequences:(out||[]).map(o=>o.text)});
   c.status='complete';b.active=null;
@@ -1097,5 +1113,5 @@
   if(G.S&&!G.S.over){for(const p of G.S.tagBookings?.programmes||[])if(p.noticePending){delete p.noticePending;G.msg({from:'The Office',subject:programmeName(p.type)+' cancelled',kind:'info',body:[p.aName+' v '+p.bName,p.reason]});}makeOffers(G.S,G.rand);G.save?.();}
   return x;
  };
- root.OfficeTagBookings={state,pending,reserved,offers,makeOffers,candidates,teamFee,isTagOffer,profile,scout,rivalryRecord,offerAvailability,programmeAvailability,makeProgramme,programmeView,titleProtection,offerFit,teamAvailability,planFor,plan,meetingVoice,tacticalSuggestions,meetingReview,signMeeting,rematchRequest,challengeTargets,challengeRequest,publicRequest,promoState,promoDone,book,cancel,cancelForWorker,reconcile,start,settle,mutationError,results,played,week,resultOf};
+ root.OfficeTagBookings={state,pending,reserved,offers,makeOffers,candidates,teamFee,isTagOffer,profile,scout,rivalryRecord,commentary,offerAvailability,programmeAvailability,makeProgramme,programmeView,titleProtection,offerFit,teamAvailability,planFor,plan,meetingVoice,tacticalSuggestions,meetingReview,signMeeting,rematchRequest,challengeTargets,challengeRequest,publicRequest,promoState,promoDone,book,cancel,cancelForWorker,reconcile,start,settle,mutationError,results,played,week,resultOf};
 })(typeof window!=='undefined'?window:globalThis);
