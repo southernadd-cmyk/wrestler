@@ -47,6 +47,13 @@ function setup({stored,unsupported=false,storageFails=false,namespace,blocked=fa
  for(const opts of [{unsupported:true},{blocked:true,suspended:true},{failGraph:true}]){t=setup(opts);t.press();await t.flush();assert.equal(t.starts().length,0,'audio failure is harmless');}
  t=setup({storageFails:true});t.press({isToggle:true});assert.equal(t.window.OfficeMenuSfx.enabled,false);t.press({isToggle:true});t.press();await t.flush();assert.equal(t.starts().length,3,'storage failure leaves session toggle usable');
  t=setup({suspended:true});t.press();await t.flush();assert.equal(t.starts().length,3);assert.ok(t.log.some(x=>x[0]==='resume'),'trusted activation unlocks audio');
+ for(const [id,count] of [['ticket',17],['sign',7],['book',4],['week',6],['deny',4]]){
+  t=setup();t.press();t.window.OfficeMenuSfx.playMoment(id);await t.flush();
+  assert.equal(t.starts().length,count,id+' replaces ordinary click with its own sound');
+ }
+ t=setup();t.press();t.window.OfficeMenuSfx.playMoment('sign');t.press({isToggle:true});await t.flush();assert.equal(t.starts().length,0,'mute cancels pending signing sound');
+ t=setup();t.press();t.window.OfficeMenuSfx.playMoment('ticket');t.tv.hidden=false;await t.flush();assert.equal(t.starts().length,0,'career load restoring match suppresses ticket');
+ t=setup({unsupported:true});t.window.OfficeMenuSfx.playMoment('book');await t.flush();assert.equal(t.starts().length,0);
  const html=fs.readFileSync(path.join(__dirname,'..','index.html'),'utf8'),ui=fs.readFileSync(path.join(__dirname,'..','assets','js','ui.js'),'utf8');
  assert.ok(html.includes('data-menu-sfx-toggle')&&html.indexOf('office-menu-sfx.js')<html.indexOf('assets/js/ui.js'));
  assert.ok(ui.includes('data-menu-sfx-toggle')&&ui.includes('window.OfficeMenuSfx?'));
