@@ -1311,7 +1311,7 @@ function renderGame(){
   <p>A simulation extension reported a problem. Export your career before continuing and include these details in a bug report.</p>
   <ul class="cons">${diagnostics.map(e=>`<li><b>${esc(e.source)}</b> · S${e.season} W${e.week}${e.count>1?' (repeated '+e.count+' times)':''}<small class="feud-last">${esc(e.message)}</small></li>`).join('')}</ul></section>`:'';
  paint('s-split even',
-  win('Save and load',`<p class="lede">Your career saves automatically in this browser after every action. Export a save file to move it to another device or browser.</p><p class="${saved.ok===false?'bad':'dim'}" role="status">${esc(status)}</p><div class="row"><button class="btn" data-act="export">Export save</button><button class="btn" data-act="import">Import save</button></div>${diagnostic}<h3 class="section-h" style="margin-top:20px">Public beta feedback</h3><p class="dim">Tell us about your experience or report a problem. Nothing is sent automatically.</p><a class="btn" href="feedback.html" target="_blank" rel="noopener noreferrer">Give feedback / report a bug</a><h3 class="section-h" style="margin-top:20px">Match display</h3><label class="field" for="match-display">Match interface <select id="match-display" data-match-display><option value="beta" ${matchDisplay==='beta'?'selected':''}>BETA-VISION (default)</option><option value="original" ${matchDisplay==='original'?'selected':''}>Original commentary screen</option></select></label><p class="dim">Applies to future matches on this browser. Your career, match engine and saved results are unchanged. The original commentary screen is available as a fallback.</p><h3 class="section-h" style="margin-top:20px">Start over</h3><p class="dim">Overwrites the current career.</p><button class="btn red" data-act="newgame">Start a new career</button>`)+
+  win('Save and load',`<p class="lede">Your career saves automatically in this browser after every action. Export a save file to move it to another device or browser.</p><p class="${saved.ok===false?'bad':'dim'}" role="status">${esc(status)}</p><div class="row"><button class="btn" data-act="export">Export save</button><button class="btn" data-act="import">Import save</button></div>${diagnostic}<h3 class="section-h" style="margin-top:20px">Public beta feedback</h3><p class="dim">Tell us about your experience or report a problem. Nothing is sent automatically.</p><a class="btn" href="feedback.html" target="_blank" rel="noopener noreferrer">Give feedback / report a bug</a><h3 class="section-h" style="margin-top:20px">Match display</h3><label class="field" for="match-display">Match interface <select id="match-display" data-match-display><option value="beta" ${matchDisplay==='beta'?'selected':''}>BETA-VISION (default)</option><option value="original" ${matchDisplay==='original'?'selected':''}>Original commentary screen</option></select></label><p class="dim">Applies to future matches on this browser. Your career, match engine and saved results are unchanged. The original commentary screen is available as a fallback.</p>${window.OfficeMenuSfx?`<h3 class="section-h" style="margin-top:20px">Menu sound</h3><button class="btn" type="button" data-menu-sfx-toggle aria-pressed="${window.OfficeMenuSfx.enabled}">Office sounds: ${window.OfficeMenuSfx.enabled?'on':'off'}</button><p class="dim">Quiet menu clicks, ticket tear, contract signing and booking stamps. Match night sound is unchanged.</p>`:''}<h3 class="section-h" style="margin-top:20px">Start over</h3><p class="dim">Overwrites the current career.</p><button class="btn red" data-act="newgame">Start a new career</button>`)+
   win('Manager profile',identityCard()+`<h3 class="section-h" style="margin-top:14px">How a week works</h3><ol style="margin:0;padding-left:1.3em;display:grid;gap:8px"><li>Read the inbox. Some messages need a decision before you can continue.</li><li>Set training for each wrestler. Rest anyone who is tired.</li><li>Book wrestlers onto offers. Promoters set the finish; negotiate the fee, billing or a protected loss using a management meeting.</li><li>Press Continue. Choose the match plan and your wrestler’s promo approach, hear both wrestlers speak, then work the match with up to three calls from ringside.</li><li>Wages and costs are paid, and the next week’s offers arrive.</li></ol><p class="dim" style="margin-top:12px">At ringside, Space pauses and keys 1 to 6 make calls.</p>`,{h:'h3'})
  );
 }
@@ -1489,7 +1489,7 @@ function proceed(){
  if(route.s==='tagmatch')window.OfficeTagMatchUI?.dismissSummary(route.id);
  if(resumeNight()||resumeTagMatch())return;
  OfficeTerritory.reconcileOrdinaryTitles();
- if(G.pending().length){inboxFilter='action';openMsg=G.pending()[0].id;go('inbox',phoneLayout()?openMsg:null);toast('Reply to the messages marked in red first.');return}
+ if(G.pending().length){inboxFilter='action';openMsg=G.pending()[0].id;go('inbox',phoneLayout()?openMsg:null);window.OfficeMenuSfx?.playMoment('deny');toast('Reply to the messages marked in red first.');return}
  const bookings=nightCard();
  if(bookings.length){
   const week=G.officeBrief();
@@ -1498,7 +1498,7 @@ function proceed(){
   }
   startNight();return;
  }
- if(!s.roster.length&&s.week===1){go('scouting');toast('Sign a wrestler first.');return}
+ if(!s.roster.length&&s.week===1){go('scouting');window.OfficeMenuSfx?.playMoment('deny');toast('Sign a wrestler first.');return}
  // An empty week costs real money and an opportunity. Show the consequences before advancing.
  const cost=G.wages()+G.overhead()+G.trainingBill();
  const week=G.officeBrief(),outstanding=week.today.length+week.deadline.length;
@@ -2502,7 +2502,7 @@ function endNight(){
  clearTimeout(night?.timer);$('#tv').hidden=true;$('#tv').innerHTML='';document.body.style.overflow='';closeTVFocus();
  if(G.saveStatus().ok)clearNight();night={speed};
  if(S().over){render();return gameOver()}
- openMsg=null;past=[];ahead=[];route={s:'desk',id:null};render(true);toast(`Week ${S().week}. ${S().offers.length} ${plural(S().offers.length,'offer')} on the table.`);
+ openMsg=null;past=[];ahead=[];route={s:'desk',id:null};render(true);window.OfficeMenuSfx?.playMoment('week');toast(`Week ${S().week}. ${S().offers.length} ${plural(S().offers.length,'offer')} on the table.`);
 }
 
 /* ======================= EVENTS ======================= */
@@ -2594,7 +2594,7 @@ document.addEventListener('click',e=>{
  if(d.book){
   const when=S().offers.find(o=>o.id===d.book)?.eventAbs,err=G.book(d.book,pick[d.book]);
   if(err){render();return toast(err)}
-  refreshList('offers');return toast(when>G.abs()?`Signed for ${weekLabel(when)}. Purse paid after the match.`:'Booked on this week’s card.');
+  refreshList('offers');window.OfficeMenuSfx?.playMoment('book');return toast(when>G.abs()?`Signed for ${weekLabel(when)}. Purse paid after the match.`:'Booked on this week’s card.');
  }
  if(d.approach){const res=window.OfficeApproaches.approach(d.approach);render();toast(res.error||res.text);return}
  if(d.fixtureTagCancel){const c=S().tagBookings?.fixtures.find(c=>c.id===d.fixtureTagCancel);if(c?.tagProgramme&&!window.confirm('Withdraw all remaining programme dates? Promoter trust −15.'))return;const r=window.OfficeTagBookings.cancel(S(),d.fixtureTagCancel);render();toast(r.error||'Tag booking cancelled. Promoter trust −'+(r.trustCost||6)+'.');return}
@@ -2614,7 +2614,7 @@ document.addEventListener('click',e=>{
   // A lost booking needs a record the player can read, not a toast that vanishes as the meeting closes.
   const said=(res.talk?.log||[]).filter(x=>x.who!=='You').at(-1);
   dialog('Booking withdrawn',`${said?.text?`<p><b>${esc(said.who)}:</b> “${esc(said.text)}”</p>`:''}<p>${esc(res.detail||'The booking has been withdrawn.')}</p>`,[['Back to offers','close']]);return}renderMeeting(d.oid,d.wid);return}
- if(d.talkbook){const o=S().offers.find(o=>o.id===d.talkbook);const when=o?.eventAbs;if(d.revert){const res=G.talkMove(d.talkbook,d.wid,'revert');if(res.error)return toast(res.error)}const err=G.book(d.talkbook,d.wid);if(err)return toast(err);$('#modal').close();refreshList('offers');toast(when>G.abs()?`Future booking confirmed for ${weekLabel(when)}.`:`Contract signed for ${money(G.purse(o,G.negotiatingParty(d.wid)))}.`);return}
+ if(d.talkbook){const o=S().offers.find(o=>o.id===d.talkbook);const when=o?.eventAbs;if(d.revert){const res=G.talkMove(d.talkbook,d.wid,'revert');if(res.error)return toast(res.error)}const err=G.book(d.talkbook,d.wid);if(err)return toast(err);$('#modal').close();refreshList('offers');window.OfficeMenuSfx?.playMoment('book');toast(when>G.abs()?`Future booking confirmed for ${weekLabel(when)}.`:`Contract signed for ${money(G.purse(o,G.negotiatingParty(d.wid)))}.`);return}
  if(d.replay!==undefined||d.tagReport){const rows=resultRows(S());showHistoryReport(d.tagReport?rows.find(x=>x.r?.id===d.tagReport):rows.find(x=>x.i===+d.replay));return}
  if(d.act==='export'){const blob=new Blob([JSON.stringify(S())],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=`the-office-s${S().season}w${S().week}.json`;a.click();return}
  if(d.act==='import'){const i=document.createElement('input');i.type='file';i.accept='.json,application/json';i.onchange=()=>{const f=i.files[0];if(!f)return;f.text().then(t=>{try{const x=JSON.parse(t);if(!G.importCareer(x))throw 0;clearNight();night=null;G.save();startApp('desk');if(!resumeSavedMatch())toast('Save loaded.')}catch(err){toast('That file isn’t a valid save from v2 to v2.3.')}})};i.click();return}
@@ -2645,12 +2645,12 @@ document.addEventListener('click',e=>{
   try{G.atomicSettlement(()=>{G.endWeek();if(tagWeek?.results.length)G.msg(OfficeNightReport.build(tagWeek.before,S(),tagWeek.results.map(r=>({...r,label:starsText(r.stars)||'DUD'}))));});}catch(error){console.error('Weekly settlement rolled back',error);toast('Week settlement failed. Nothing was charged. Please retry.');return;}
   if(S().over)return gameOver();
   openMsg=null;past=[];ahead=[];route={s:'desk',id:null};render(true);
-  toast(`Week ${S().week}. ${S().offers.length} ${plural(S().offers.length,'offer')} on the table.`);
+  window.OfficeMenuSfx?.playMoment('week');toast(`Week ${S().week}. ${S().offers.length} ${plural(S().offers.length,'offer')} on the table.`);
   return;
  }
- if(d.dlg){const m=$('#modal');m.close();if(d.dlg.startsWith('sign:')){const id=d.dlg.slice(5),err=G.sign(id);if(err){render();return toast(err)}const w=G.W(id);selFree=null;refreshList('scouting');return toast(`${w.name} signed. Wages ${money(w.wage)} a week.`)}if(d.dlg.startsWith('raise:')){const r=window.OfficeAmbitions?.giveRaise?.(d.dlg.slice(6));render();toast(r?.error||r?.text||'Wage review unavailable.');return}if(d.dlg.startsWith('withdraw:')){const said=G.unbook(d.dlg.slice(9));render();toast(said||'Programme withdrawn.');return}if(d.dlg.startsWith('release:')){const w=G.W(d.dlg.slice(8));G.release(w.id);past=past.filter(r=>r.id!==w.id);ahead=[];route={s:'squad',id:null};render(true);toast(`${w.name} released.`)}return}
- if(d.title==='new'){newCareerApproved=false;identitySetup('new');return}
- if(d.title==='load'){if(!G.load())return toast('No saved career found.');startApp('desk');if(resumeSavedMatch())toast('Match restored at your saved checkpoint.');return}
+ if(d.dlg){const m=$('#modal');m.close();if(d.dlg.startsWith('sign:')){const id=d.dlg.slice(5),err=G.sign(id);if(err){render();return toast(err)}const w=G.W(id);selFree=null;refreshList('scouting');window.OfficeMenuSfx?.playMoment('sign');return toast(`${w.name} signed. Wages ${money(w.wage)} a week.`)}if(d.dlg.startsWith('raise:')){const r=window.OfficeAmbitions?.giveRaise?.(d.dlg.slice(6));render();toast(r?.error||r?.text||'Wage review unavailable.');return}if(d.dlg.startsWith('withdraw:')){const said=G.unbook(d.dlg.slice(9));render();toast(said||'Programme withdrawn.');return}if(d.dlg.startsWith('release:')){const w=G.W(d.dlg.slice(8));G.release(w.id);past=past.filter(r=>r.id!==w.id);ahead=[];route={s:'squad',id:null};render(true);toast(`${w.name} released.`)}return}
+ if(d.title==='new'){window.OfficeMenuSfx?.playMoment('ticket');newCareerApproved=false;identitySetup('new');return}
+ if(d.title==='load'){if(!G.load())return toast('No saved career found.');window.OfficeMenuSfx?.playMoment('ticket');startApp('desk');if(resumeSavedMatch())toast('Match restored at your saved checkpoint.');return}
  if(d.title==='help'){howToPlay();return}
  if(d.plan){night.plan[d.plan]=d.val;if(d.plan==='game'){night.plan.sheet=null;night.plan.focus=null;night.plan.confirmed=false;}t.parentElement.querySelectorAll('.opt').forEach(b=>b.setAttribute('aria-pressed',b===t));persistNight();return}
  if(d.structure||d.structurelead){
