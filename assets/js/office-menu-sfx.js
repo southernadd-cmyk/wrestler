@@ -4,7 +4,7 @@
  const key=root.OfficePreviewNamespace==='tagteams'?'office-tagteams-menu-clicks':'office-menu-clicks';
  let enabled=true,ac=null,master=null,noise=null,last=-Infinity,generation=0;
  try{enabled=root.localStorage.getItem(key)!=='off';}catch(_){}
- const selector='button,a[href],[role="button"],[role="tab"],summary,tr.pick,[data-go]';
+ const selector='button,a[href],[role="button"],[role="tab"],summary,tr.pick,[data-go],[data-openw],[data-selo],[data-self],[data-replay],[data-tag-report]';
  const excluded='#tv,[data-menu-sfx-toggle],input,select,textarea,option,[contenteditable],[aria-disabled="true"],[inert]';
  const nav='#nav,.nav,.phone-tabs,.phone-sections,.histnav,#tick,[role="tablist"]';
  const voices=new Set();
@@ -16,7 +16,7 @@
   if(!officeActive()||!target?.closest||target.closest(excluded))return null;
   const el=target.closest(selector);
   if(!el||el.disabled||el.closest(excluded)||!el.closest('#app,#title,#modal'))return null;
-  return el.closest(nav)||el.matches('[data-go],tr.pick,[role="tab"]')?'tick':'click';
+  return el.closest(nav)||el.matches('[data-go],tr.pick,[role="tab"],[data-openw],[data-selo],[data-self],[data-tag-report]')?'tick':'click';
  }
  function paint(){
   doc.querySelectorAll('[data-menu-sfx-toggle]').forEach(b=>{
