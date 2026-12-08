@@ -111,6 +111,19 @@ async function coldWarm(browser,viewport){
    assert.ok(geometry.split&&geometry.decision>=geometry.win*.43&&geometry.decision<=geometry.win*.53,'scoreboard above side-by-side transcript and choices '+JSON.stringify(geometry));
    assert.ok(geometry.paneFits&&geometry.scrollable&&geometry.buttons>0&&geometry.accessible,'all promo choices accessible within the scrollable decision pane '+JSON.stringify(geometry));
    assert.ok(geometry.horizontal<=2,'decision pane must not overflow horizontally '+JSON.stringify(geometry));
+   // QA1: every visible column heading sits over the column it names. Hiding
+   // the row number cell but not its heading shifted Line/Risk/Promise one place.
+   const columns=await page.evaluate(()=>[...document.querySelectorAll('.s-promo .decide2 .desk-table .grid')].map(t=>{
+    const shown=cells=>[...cells].filter(c=>getComputedStyle(c).display!=='none'&&c.getBoundingClientRect().width>0);
+    const head=shown(t.tHead.rows[0].cells).map(c=>Math.round(c.getBoundingClientRect().left));
+    return {head:head.length,rows:[...t.tBodies[0].rows].map(r=>{const c=shown(r.cells);return {n:c.length,left:c.map(x=>Math.round(x.getBoundingClientRect().left)),labels:c.map(x=>x.dataset.label||'')};}),headLeft:head,headText:shown(t.tHead.rows[0].cells).map(c=>c.textContent.trim())};
+   }));
+   assert.ok(columns.length>0,'promo choice table rendered');
+   for(const c of columns)for(const r of c.rows){
+    assert.equal(r.n,c.head,'promo heading count matches visible cells '+JSON.stringify(c));
+    assert.deepEqual(r.left.map((x,i)=>Math.abs(x-c.headLeft[i])<=2),r.left.map(()=>true),'promo headings align with their columns '+JSON.stringify(c));
+    r.labels.forEach((l,i)=>{if(l)assert.equal(c.headText[i],l,'heading names its column '+JSON.stringify(c));});
+   }
   }
   assert.deepEqual([...requests].sort(),['rex','silas']);
   assert.ok(bytes.rex>0&&bytes.silas>0);

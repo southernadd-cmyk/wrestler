@@ -243,7 +243,7 @@
  #tv .s-promo.broadcast-redesign .desk-table .grid tbody{display:table-row-group}
  #tv .s-promo.broadcast-redesign .desk-table .grid tbody>tr{display:table-row}
  #tv .s-promo.broadcast-redesign .desk-table .grid tbody>tr>td{display:table-cell}
- #tv .s-promo.broadcast-redesign .desk-table .grid .desk-index{display:none}
+ #tv .s-promo.broadcast-redesign .desk-table .grid :is(.desk-index,thead th:first-child){display:none}
  #tv .s-promo.broadcast-redesign .desk-table .grid .desk-response{width:100%;padding:6px}
  #tv .s-promo.broadcast-redesign .desk-table .row-pick.decision-option{display:block;width:100%;height:auto;min-height:48px;padding:7px;text-align:left}
  #tv .s-promo.broadcast-redesign .desk-table .row-pick b{font-size:20px}
