@@ -20,6 +20,7 @@
  }
  function paint(){
   doc.querySelectorAll('[data-menu-sfx-toggle]').forEach(b=>{
+   b.hidden=false;
    b.textContent='Menu clicks: '+(enabled?'on':'off');
    b.setAttribute('aria-pressed',String(enabled));
   });
