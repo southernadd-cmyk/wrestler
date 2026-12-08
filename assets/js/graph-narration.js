@@ -106,7 +106,10 @@ function install($d,A){
    '{A} reaches for inside control as {D} squares up in the lock-up.',
    '{A} drives into a collar-and-elbow, with {D} pushing back.',
    '{D} absorbs the pressure of {A}’s tie-up without being taken down.',
-   '{A} secures a collar-and-elbow hold while {D} holds their ground.'
+   '{A} secures a collar-and-elbow hold while {D} holds their ground.',
+   '{A} and {D} tie up collar-and-elbow. {A} leans in and {D} holds the centre.',
+   '{A} takes the collar while {D} searches for inside wrist position.',
+   '{D} lowers their base in the lock-up as {A} tries to turn them.'
   ],
   gd_rib_stomp:[
    '{A} drives a stomp into the grounded {D}’s ribs.',
@@ -227,11 +230,6 @@ function install($d,A){
   // Phase 4: avoid ten identical lock-ups, wrist counters, rope runs or
   // clotheslines in one match. Every variant keeps the same actors, outcome,
   // body part and action; only the commentary angle changes.
-  lockup:[
-   '{A} and {D} tie up collar-and-elbow. {A} leans in and {D} holds the centre.',
-   '{A} takes the collar while {D} searches for inside wrist position.',
-   'Another lock-up. {D} lowers their base as {A} tries to turn them.',
-  ],
   wristlock:[
 '{A} catches a wrist and turns {D} towards the trapped shoulder.',
 '{A} keeps hold of {D}’s hand and rotates the wrist to take control.',
@@ -270,6 +268,9 @@ function install($d,A){
   rope_rebound:[
    '{A} rebounds sharply and checks {D}’s position on the way back.',
    '{D} adjusts their feet as {A} comes off the ropes for another pass.',
+   '{A} bounces off the ropes and comes back at {D} on the rebound.',
+   '{A} runs the ropes, keeping {D} turning to follow.',
+   '{D} sets their feet as {A} rebounds off the far ropes.'
   ],
   clothesline:[
    '{A} swings through with a clothesline, knocking {D} onto the canvas.',
@@ -355,11 +356,6 @@ function install($d,A){
    '{A} takes an illegal shot while the referee is distracted; {D} is caught off guard.',
    'The referee misses a quick strike from {A} as {D} tries to defend.',
    '{A} sneaks in a cheap forearm on the break; {D} protests.'
-  ],
-  rope_rebound:[
-   '{A} sends {D} to the ropes and prepares to meet them on the rebound.',
-   '{D} runs the ropes under pressure from {A}.',
-   '{A} sets their feet as {D} rebounds off the far ropes.'
   ],
   catch_breath:[
    '{A} backs away, conserving energy while {D} gets up.',
