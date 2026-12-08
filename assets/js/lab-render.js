@@ -2437,7 +2437,7 @@ function groundChoreo(anim){
    const d1=crawl(victim,.20,'crawlReach'),d2=crawl(victim,.43,'crawlPull'),d3=crawl(victim,.66,'crawlReach'),d4=crawl(victim,.92,'crawlPull'),d5=crawl(victim,.92,'crawlReach');
    seq=[frame(.17,drag(d1),d1,grip,'Stretch toward bottom rope'),frame(.34,drag(d2),d2,grip,'Pull body forward'),frame(.52,drag(d3),d3,grip,'Reach again under pressure'),frame(.69,drag(d4),d4,grip,'Drag hips to rope'),frame(.86,drag(d5),d5,grip,'Reach bottom rope'),frame(1,drag(d5),d5,grip,'Still grounded at rope')];anim.duration=1950;
   }
- }else if(n.id==='stand_reset'||n.id==='dramatic_sell'||n.id==='submission_roll'){
+ }else if(n.id==='stand_reset'||n.id==='dramatic_sell'){
   const rolled=atPose(victim,'sideDown',dir*5,1),planted=atPose(victim,'plantHand',dir*8,2),k=kneel(planted),up=atPose(k,'sell');
   const a=matPose(first)?kneel(first):retreat;
   const finalA=matPose(first)?atPose(a,'guard'):retreat;
@@ -2446,14 +2446,6 @@ function groundChoreo(anim){
   // If the preceding event already left both upright, do not invent a fall.
   if(!matPose(second)&&n.id!=='submission_roll'&&n.id!=='dramatic_sell')seq=null;
   else anim.duration=1550;
- }else if(n.id==='mat_scramble'||n.id==='grounded_switch'){
-  const flip=n.reverse,down=atPose(victim,'sideDown'),a1=atPose(lowA,'plantHand',dir*3,2),d1=atPose(down,'crawlPull',-dir*4,1);
-  seq=[frame(.23,a1,d1,holdGrip,'Shift hips'),frame(.52,atPose(a1,'sideDown',dir*8,1),atPose(d1,'halfKneel',-dir*5,-2),'','Roll through leverage',flip?'d':'a'),frame(.80,flip?atPose(a1,'prone'):atPose(lowA,'kneel'),flip?atPose(d1,'kneel'):atPose(victim,'prone'),holdGrip,'Settle into mat control',flip?'d':'a')];
-  seq.push({...seq.at(-1),t:1,a:copy(seq.at(-1).a),d:copy(seq.at(-1).d)});anim.duration=1450;
- }else if(n.id==='mat_hold'||n.id==='target_hold'||n.id==='submission_set'){
-  const g=holdGrip||'ground-back',anchor=atPose(victim,'prone');
-  seq=[frame(.24,lowA,anchor,g,'Settle weight'),frame(.55,atPose(lowA,'lowStrike',dir*6,1),atPose(anchor,'crawlPull'),g,'Apply pressure'),frame(.84,atPose(lowA,'pin',dir*5,1),anchor,g,'Maintain mat control')];
-  seq.push({...seq.at(-1),t:1,a:copy(seq.at(-1).a),d:copy(seq.at(-1).d)});anim.duration=1450;
  }else if(stompProfiles[anim.desc.clip]&&matAttack){
   seq=stompFrames(anim.desc.clip,victim,dir);
   for(const q of seq){fixed(q.a);q.d.x=victim.x;q.d.y=victim.y;}
@@ -2735,9 +2727,6 @@ function outsideChoreo(anim,event=null,lead=anim.lead){
    seq=[Ff(.18,A(151,y,'grab'),D(184,y,'guard'),'upper-body','Drive opponent towards ropes'),Ff(.37,A(176,y,'grab'),D(195,y,'crouch',3),'upper-body','Load opponent against top strand'),Ff(.53,A(184,y,'lift'),D(211,y,'tuck',24,25),'upper-body','Heave over top rope'),Ff(.70,A(188,y,'spread'),at(airOffset,airDepth,'fall',-side,21,65*side),'','Let go clear of apron'),Ff(.84,A(170,y,'guard'),floor,'','Landing on ringside floor')];dur=1850;
   }
   Object.assign(finishA,seq.at(-1).a);Object.assign(finishD,seq.at(-1).d);
- }else if(id==='floor_regroup'){
-  const y=depth;
-  seq=[Ff(.20,A(115,y,'guard'),D(184,y,'sideDown'),'','Roll to the ropes'),Ff(.46,A(151,y,'guard'),D(205,y,'tuck',1),'','Slide beneath bottom rope'),Ff(.72,A(155,y,'guard'),D(245,y,'halfKneel'),'','Lower to floor')];Object.assign(finishA,seq.at(-1).a);Object.assign(finishD,seq.at(-1).d);dur=1650;
  }else if(id==='roll_inside'||id==='os_count_tease'||(!isOutside&&loc.a==='ring'&&loc.d==='ring')){
   const y=depth,tease=id==='os_count_tease';
   const returning=(which,t)=>{
@@ -2756,10 +2745,6 @@ function outsideChoreo(anim,event=null,lead=anim.lead){
    // Continue the real following in-ring move, not replace it.
    seq=seq.map(q=>({...q,t:q.t*.52}));seq.push(...old.map(q=>({...q,a:copy(q.a),d:copy(q.d),t:.52+q.t*.48})));anim.seq=[start,...seq];anim.outsideEnd=true;anim.duration=anim.desc.duration+1250;return anim;
   }
- }else if(id==='apron_stand'){
-  seq=[Ff(.23,A(250,depth,'grab'),D(272,depth,'guard'),'upper-body','Lead opponent to apron'),Ff(.49,A(225,depth,'plantHand'),D(243,depth+12,'grab'),'','Hands on apron'),Ff(.76,A(213,depth,'halfKneel'),D(253,depth+12,'guard'),'','Step onto apron')];dur=1700;
- }else if(id==='ramp_approach'){
-  seq=[Ff(.24,A(252,205,'grab'),D(278,217,'guard'),'upper-body','Steer along ringside aisle'),Ff(.49,A(252,113,'grab'),D(278,125,'guard'),'upper-body','Turn behind the ring'),Ff(.77,arenaRoot(466,88,'grab',1),arenaRoot(503,111,'sell',-1),'upper-body','Reach entrance ramp')];dur=2100;
  }else if(n.family==='dive'){
   const apron=/apron_senton|cannonball/.test(id),asai=id==='dv_asai',back=id==='dv_moonsault'||asai,spec=flightSpecs[id],launch=apron||asai?213:150;
   const [flight,spin,impact,land,standing,height]=spec,poses=airSilhouettes[id]||[flight,flight,impact],peak=(/suicide/.test(id)?13:29)*height;
@@ -2778,7 +2763,7 @@ function outsideChoreo(anim,event=null,lead=anim.lead){
    Ff(.73,A(258,depth,impact,7,spin),D(270,depth,'fall',2),'body','Collide at ringside'),
    {...Ff(.9,A(257,depth-8,land),D(286,depth+8,'flat'),'','Floor landing'),aerialImpact:{kind:'landing',victim:'d',power:id==='dv_suicide'?.82:.94}}];
   Object.assign(finishA,seq.at(-1).a);Object.assign(finishD,seq.at(-1).d);dur=1800;
- }else if(/barricade/.test(id)||id==='floor_counter'){
+ }else if(/barricade/.test(id)){
   const spear=id==='os_barricade_spear',owner=rev?'d':'a',pusher=rev?D:A,target=rev?A:D;
   const pairAt=(t,p,q,g,stage)=>Ff(t,rev?q:p,rev?p:q,g,stage,owner);
   seq=[pairAt(.20,pusher(249,depth-8,spear?'run':'grab'),target(275,depth+4,'guard'),'','Line up at barricade'),
