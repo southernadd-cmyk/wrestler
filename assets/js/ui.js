@@ -1534,7 +1534,7 @@ function resumeTagMatch(){
  if(!id)return false;
  // Migrate old standalone tag checkpoints without restarting the current bout.
  // Keep that bout first; only the as-yet-unplayed bookings are reordered.
- night={period:G.abs(),queue:[id,...nightCard().filter(c=>c.id!==id).map(c=>c.id)],i:0,speed:night?.speed||'normal',results:[],before:window.OfficeTagBookings?.week(S(),G.abs())?.before||OfficeNightReport.capture(S()),stage:'tag'};
+ night={period:G.abs(),queue:[id,...nightCard().filter(c=>c.id!==id).map(c=>c.id)],i:0,speed:night?.speed||'slow',results:[],before:window.OfficeTagBookings?.week(S(),G.abs())?.before||OfficeNightReport.capture(S()),stage:'tag'};
  persistNight();prep();return true;
 }
 function resumeSavedMatch(){return resumeNight()||resumeTagMatch();}
@@ -1566,7 +1566,7 @@ const SPEED={slow:{line:2600,pause:1100},normal:{line:1500,pause:750},fast:{line
 function nightCard(){return [...S().card.filter(c=>c.eventAbs===G.abs()),...(window.OfficeTagBookings?.pending(S())||[])].sort((a,b)=>D.SLOTS[a.slot].rank-D.SLOTS[b.slot].rank);}
 function startNight(){
  if((S().after?.autonomous||S().after?.resumeScene?.period===G.abs())&&resumeNight())return;
- night={period:G.abs(),queue:nightCard().map(c=>c.id),i:0,speed:night?.speed||'normal',results:[],before:OfficeNightReport.capture(S())};
+ night={period:G.abs(),queue:nightCard().map(c=>c.id),i:0,speed:night?.speed||'slow',results:[],before:OfficeNightReport.capture(S())};
  openTV();night.stage='prep';prep();persistNight();
 }
 function tagNightInfo(id){
@@ -2244,7 +2244,7 @@ function paintLive(){
    <div><dt>Running order</dt><dd>${Mx.structureReport(night.M)?'Four objectives tracked live':P.sheet?.signed?'Agreed beats tracked live':P.leash==='free'?'Called in the ring':'No signed running order'}</dd></div></dl>
    <p>Plans are instructions, not guaranteed results. Watch the match layout and calls as the bout unfolds.</p>
   </details>`;
- const bench=`<div class="ringside-status"><div class="gauge"><label>Atmosphere <b id="lCrowd">0</b></label><div class="gbar" role="progressbar" aria-label="Atmosphere" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i id="lCrowdBar"></i></div></div><div class="gauge"><label>Layout progress <b id="lSheet">–</b></label></div></div><div class="ringside-command"><div class="callsleft">Calls left <span id="lCalls">●●●</span></div><div class="calls">${callBtns}</div><div class="callhint well" id="lHint">Your calls go to the wrestler. They don’t always listen.</div></div><h3 class="section-h">Commentary speed</h3><div class="speed" role="group" aria-label="Commentary speed"><button class="btn" data-pause>Pause</button>${['slow','normal','fast','skip'].map(s=>`<button class="btn" data-speed="${s}" aria-pressed="${night.speed===s}">${{slow:'Slow',normal:'Normal',fast:'Fast',skip:'To the end'}[s]}</button>`).join('')}</div>${livePlan}`;
+ const bench=`<div class="ringside-status"><div class="gauge"><label>Atmosphere <b id="lCrowd">0</b></label><div class="gbar" role="progressbar" aria-label="Atmosphere" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i id="lCrowdBar"></i></div></div><div class="gauge"><label>Layout progress <b id="lSheet">–</b></label></div></div><div class="ringside-command"><div class="callsleft">Calls left <span id="lCalls">●●●</span></div><div class="calls">${callBtns}</div><div class="callhint well" id="lHint">Your calls go to the wrestler. They don’t always listen.</div></div><h3 class="section-h">Commentary speed</h3><div class="speed" role="group" aria-label="Commentary speed"><button class="btn" data-pause>Pause</button>${['slow','normal','fast','skip'].map(s=>`<button class="btn" data-speed="${s}" aria-pressed="${night.speed===s}">${{slow:'Normal',normal:'Fast',fast:'Very Fast',skip:'To the end'}[s]}</button>`).join('')}</div>${livePlan}`;
  $('#tv').innerHTML=`${strip(c)}<header class="score"><div class="side you">${face('wrestler',w.id,w.name,'portrait x2')}<h2>${esc(w.short)}</h2><div class="stam" id="sY" role="progressbar" aria-label="${esc(w.short)} stamina" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"><i></i></div></div><div class="mid"><div class="live-stars" id="lStars" aria-label="Live rating">–</div><div class="clock" id="lClock">00:00</div><div class="phase" id="lPhase">Entrances</div></div><div class="side them">${face('wrestler',f.id,f.name,'portrait x2')}<h2>${esc(f.short)}</h2><div class="stam" id="sT" role="progressbar" aria-label="${esc(f.short)} stamina" aria-valuemin="0" aria-valuemax="100" aria-valuenow="92"><i></i></div></div></header><div class="mom" role="meter" aria-label="Momentum: positive favours ${esc(w.short)}, negative favours ${esc(f.short)}" aria-valuemin="-100" aria-valuemax="100" aria-valuenow="0"><i id="lMom" style="width:50%"></i></div><div class="plan-strip" id="lPlan" hidden></div>
  <div class="stage screen s-live">${win('Live commentary',`<div class="feed well"><div class="sr" id="lAnnounce" role="status"></div><div class="now" id="lNow"><span class="t"></span><span class="tx"></span></div><div class="commentary-views" role="group" aria-label="Commentary history">
    <span>Commentary archive</span><button data-commentary-view="all" aria-pressed="true">All lines</button><button data-commentary-view="key" aria-pressed="false">Key moments</button>
@@ -2491,7 +2491,7 @@ function endNight(){
  // Combine both match types exactly once, in the actual show order.
  const tagWeek=window.OfficeTagBookings?.week(S(),G.abs());
  const byId=new Map([...(night?.results||[]),...(tagWeek?.results||[])].map(r=>[r.cid,r]));
- const res=[...byId.values()].sort((a,b)=>{const rank=id=>{const i=night.queue.indexOf(id);return i<0?-1:i;};return rank(a.cid)-rank(b.cid);}),before=night?.before||tagWeek?.before||null,speed=night?.speed||'normal';
+ const res=[...byId.values()].sort((a,b)=>{const rank=id=>{const i=night.queue.indexOf(id);return i<0?-1:i;};return rank(a.cid)-rank(b.cid);}),before=night?.before||tagWeek?.before||null,speed=night?.speed||'slow';
  night.settling=true;
  // Weekly finance, world updates and the recap form one career commit.
  try{G.atomicSettlement(()=>{

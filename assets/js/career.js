@@ -215,7 +215,7 @@ function recoverNight(saved){
   const queue=[...prefix,...(valid?saved.queue.filter(id=>ids.includes(id)):ids),...ids.filter(id=>!valid||!saved.queue.includes(id))];
   const beta=valid&&saved.beta?.cid===active.cid?{...saved.beta,finalCheckpoint:saved.beta.finalCheckpoint||(saved.M?.done?saved.M:null)}:null;
   return {...(valid?saved:{}),beta,queue:[...new Set(queue)],i:prefix.length,stage:'after',after:JSON.parse(JSON.stringify(active)),afterReady:null,M:null,
-   results:resultsFor(prefix,valid?saved.results||[]:[]),speed:valid?saved.speed||'normal':'normal',careerSeed:S.careerSeed,period:now};
+   results:resultsFor(prefix,valid?saved.results||[]:[]),speed:valid?saved.speed||'slow':'slow',careerSeed:S.careerSeed,period:now};
  }
  if(!valid)return null;
  const current=saved.queue[saved.i];
