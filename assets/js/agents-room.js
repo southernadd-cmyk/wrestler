@@ -1301,6 +1301,9 @@
     hint:'The move is physically possible, but the performer is unhappy.',tags:[nameOf(st,issue.by)+' ▼'],
     run(st){
      st.mood[issue.by]-=4;
+     // The player insisted on this call: it is now theirs, so a later finish
+     // change keeps it while it remains a legal move for the objective (QA1).
+     if(st.structureBoard?.[issue.id])st.structureBoard[issue.id].chosen=true;
      (st.structureObjections??=[]).push({objective:issue.id,reason:'safety',
       from:issue.original.action,to:issue.original.action,decision:'keep'});
      log(st,issue.by,'“I’ll work it. I still think it’s a bad idea.”','objection');
@@ -1432,6 +1435,8 @@
     tags:[name+' ▼','Keeps original call'],
     run(st){
      applyReaction('keep');t.decision='keep';
+     // Kept over an objection: the player's call, protected like a chosen spot (QA1).
+     if(st.structureBoard?.[t.objective])st.structureBoard[t.objective].chosen=true;
      log(st,side,'“Fine. But I wanted it noted.”','objection');
      log(st,'agent','Kept the call; the reservation remains on the record.');
     }}];

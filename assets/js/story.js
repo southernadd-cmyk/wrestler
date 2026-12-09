@@ -62,8 +62,9 @@
   ]
  };
  // The promo's career effects in the same words as the other consequence lines.
- function promoEffects(heat,w,trust,p){
-  return (heat&&w?', '+w.short+' heat '+(heat>0?'+':'')+heat:'')+(trust&&p?', '+p.name+' trust '+(trust>0?'+':'')+trust:'');
+ function promoEffects(heat,w,trust,p,rep){
+  const n=x=>(x>0?'+':'')+x;
+  return (heat&&w?', '+w.short+' heat '+n(heat):'')+(trust&&p?', '+p.name+' trust '+n(trust):'')+(rep?', reputation '+n(rep):'');
  }
  function hash(s){let h=2166136261>>>0;for(const c of String(s)){h=Math.imul(h^c.charCodeAt(0),16777619)>>>0;}h^=h>>>16;h=Math.imul(h,0x7feb352d);h^=h>>>15;h=Math.imul(h,0x846ca68b);return (h^(h>>>16))>>>0}
  function choose(arr,s){return arr[hash(s)%arr.length]}
@@ -943,7 +944,7 @@
    const team=G.isTag?.(c)&&pr.team?pr.team:null;
    const fd=team?s.feuds[c.sides.w.teamId+':'+c.sides.f.teamId]:s.feuds[c.wid+':'+c.rid],w=G.W(team?team.speaker:c.wid);
    // QA1: report the promo's actual heat and trust changes, not just its score.
-   const promoHeat0=w?w.heat:0;
+   const promoHeat0=w?w.heat:0,promoRep0=s.rep;
    if(w){
     w.heat=clamp(w.heat+Math.max(0,Math.round((pr.quality-35)/14)));
     if(pr.v===2)w.morale=clamp(w.morale+(pr.moraleDelta||0));
@@ -999,7 +1000,7 @@
     h.notes.push(mood);out.push({text:mood,tone:Math.sign(pr.trustDelta||0)});
     }
    }
-   const msg=pr.format==='signing'?pr.speaker+' and '+pr.opponent+' signed the contract'+(pr.brawl?', and it ended in a brawl':'')+': '+pr.quality+'/100'+(fd?.closed?'.':', signing heat +'+(pr.signingHeat??pr.heatDelta)+' (applied at the signing).'):pr.speaker+' spoke before the match: '+(pr.v===2?pr.path.map(x=>x.id).join(' → '):'promo '+pr.quality+'/100')+', rivalry '+(fd?.closed?'concluded':'+'+pr.heatDelta)+promoEffects(w?w.heat-promoHeat0:0,w,pr.trustDelta,G.P(c.pid))+'.';
+   const msg=pr.format==='signing'?pr.speaker+' and '+pr.opponent+' signed the contract'+(pr.brawl?', and it ended in a brawl':'')+': '+pr.quality+'/100'+(fd?.closed?'.':', signing heat +'+(pr.signingHeat??pr.heatDelta)+' (applied at the signing).'):pr.speaker+' spoke before the match: '+(pr.v===2?pr.path.map(x=>x.id).join(' → '):'promo '+pr.quality+'/100')+', rivalry '+(fd?.closed?'concluded':'+'+pr.heatDelta)+promoEffects(w?w.heat-promoHeat0:0,w,pr.trustDelta,G.P(c.pid),s.rep-promoRep0)+'.';
    h.notes.push(msg);out.push({text:msg,tone:pr.quality>=55?1:0});
   }
   G.save();return out;
