@@ -62,7 +62,7 @@ function create(s,person,season){
   pro:between(seed,id,'pro',48,92),loyal:between(seed,id,'loyal',38,85),
   heat:between(seed,id,'heat',20,36),morale:70,fatigue:0,
   fee:between(seed,id,'fee',440,720),wage:between(seed,id,'wage',105,155),
-  sub:style==='Technical',finisher:short+' '+{Technical:'Lock',Brawl:'Breaker',Story:'Turn',Spectacle:'Flight'}[style],
+  sub:style==='Technical',finisher:person.finisher||short+' '+{Technical:'Lock',Brawl:'Breaker',Story:'Turn',Spectacle:'Flight'}[style],
   ambition:ambition[between(seed,id,'ambition',0,ambition.length-1)],
   voice:tones[between(seed,id,'voice',0,tones.length-1)],
   roomVoice:voices[between(seed,id,'room-voice',0,voices.length-1)],
