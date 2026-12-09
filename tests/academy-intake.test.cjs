@@ -17,6 +17,16 @@ assert.equal(new Set(A.REGISTER.map(w=>w.id)).size,120);
 assert.equal(new Set(A.REGISTER.map(w=>w.name)).size,120);
 assert.equal(A.REGISTER.filter(w=>w.division==='women').length,60);
 assert.ok(A.REGISTER.every(w=>w.entry_age>=18&&w.entry_age<=26&&root.OfficeAgePortraitCells[w.id]));
+// Every worker who can enter a career has a named finisher, including the
+// entire reserve; names must not collide when surnames and styles repeat.
+const fullCast=[...D.ALL,...A.preview(47)];
+assert.equal(fullCast.length,200);
+for(const worker of fullCast){
+ assert.ok(typeof worker.finisher==='string'&&worker.finisher.trim(),worker.name+' has a named finisher');
+ assert.doesNotMatch(worker.finisher,/^(?:finisher|special|signature|unknown|none|tbd)$/i,worker.name+' has a real move name');
+}
+assert.equal(new Set(fullCast.map(w=>w.finisher)).size,fullCast.length,'each wrestler has a distinct finisher name');
+assert.deepEqual(A.preview(48).map(w=>w.finisher),A.preview(47).map(w=>w.finisher),'academy finishers do not change with career seed');
 
 G.fresh();let s=G.S;s.cash=100000;
 const original=JSON.stringify(D.ALL),seed=s.careerSeed;
