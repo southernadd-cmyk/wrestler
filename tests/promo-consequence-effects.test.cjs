@@ -2,7 +2,8 @@
 // QA1 D3: the "spoke before the match" consequence line must state the career
 // effects the promo actually applied. The promo raised the speaker's heat and
 // (for segments and duels) moved promoter trust, but the line only gave the
-// score and rivalry heat, so the match report did not add up.
+// score and rivalry heat, so the match report did not add up. D5 (QA1 repeat):
+// a face-to-face promo's reputation change was also unstated.
 const assert=require('node:assert/strict'),vm=require('node:vm');
 const {script,promoBanks}=require('./_source.cjs');
 const cut=script.indexOf('/* THE OFFICE — interface v3');
@@ -22,7 +23,7 @@ function bout(k,promo){
 const listed=(notes,re)=>notes.reduce((a,t)=>{const m=t.match(re);return a+(m?+m[1]:0);},0);
 function check(label,promo){
  const s=G.S,k=contract();s.card=[k];
- const w=G.W('rex'),p=G.P('crown'),heat0=w.heat,trust0=p.trust;
+ const w=G.W('rex'),p=G.P('crown'),heat0=w.heat,trust0=p.trust,rep0=s.rep;
  const fin=bout(k,promo);
  // Segment trust is applied when the segment ends, before settlement.
  const preTrust=promo.v===3?promo.trustDelta||0:0;
@@ -34,9 +35,12 @@ function check(label,promo){
  assert.equal(heatOther+heatPromo,w.heat-heat0,label+': listed heat changes add up ('+(w.heat-heat0)+' applied) '+JSON.stringify(h.notes));
  // trust0 was read after the segment had already applied its own trust change.
  assert.equal(trustOther+trustPromo,p.trust-trust0+preTrust,label+': listed trust changes add up '+JSON.stringify(h.notes));
- return {line,heatPromo,trustPromo};
+ // Reputation: the other lines say "Reputation +n."; the promo line says "reputation +n".
+ const repOther=listed(h.notes.filter(t=>t!==line),/Reputation ([+-]?\d+)/),repPromo=listed([line],/reputation ([+-]?\d+)/);
+ assert.equal(repOther+repPromo,s.rep-rep0,label+': listed reputation changes add up ('+(s.rep-rep0)+' applied) '+JSON.stringify(h.notes));
+ return {line,heatPromo,trustPromo,repPromo};
 }
-const seen={heat:0,trust:0};
+const seen={heat:0,trust:0,rep:0};
 // Segment promos (v3): solo, interview, vignette with every first choice.
 for(const type of ['solo','grilling','vignette'])for(let i=0;i<4;i++){
  career();const k=contract();
@@ -45,5 +49,14 @@ for(const type of ['solo','grilling','vignette'])for(let i=0;i<4;i++){
  const pr=SG.result(st);if(!pr)continue;
  const r=check(type+' '+i,pr);if(r.heatPromo)seen.heat++;if(r.trustPromo)seen.trust++;
 }
+// Face-to-face promos (v2) settle trust and reputation at the bell.
+for(let i=0;i<16;i++){
+ career();const k=contract();
+ const st=Mic.begin(k,G.W('rex'),G.F('silas'),null,null,G.P('crown'),{});
+ for(let j=0;j<30&&st.stage!=='done';j++){const ch=Mic.choices(st);Mic.choose(st,ch[(i*3+j)%ch.length].id);}
+ const pr=Mic.result(st);if(!pr)continue;
+ const r=check('duel '+i,pr);if(r.heatPromo)seen.heat++;if(r.trustPromo)seen.trust++;if(r.repPromo)seen.rep++;
+}
+assert.ok(seen.rep>=2,'promo reputation is reported '+JSON.stringify(seen));
 assert.ok(seen.heat>=3,'promo heat is reported '+JSON.stringify(seen));
-console.log('PASS QA1 D3: promo heat and trust changes appear in the consequence line ('+JSON.stringify(seen)+').');
+console.log('PASS QA1 D3/D5: promo heat, trust and reputation changes appear in the consequence line ('+JSON.stringify(seen)+').');
