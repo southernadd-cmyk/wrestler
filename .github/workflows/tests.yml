@@ -122,6 +122,8 @@ jobs:
                   continue ;;
                 .github/workflows/tests.yml|scripts/ci-ui-suites.sh)
                   add tests/ci-routing.test.cjs ;;
+                scripts/ci-switch-browser.cjs)
+                  add tests/ci-routing.test.cjs ;;
                 .github/workflows/*)
                   continue ;;
                 assets/js/ui.js)
@@ -164,7 +166,8 @@ jobs:
                   add_promo
                   add tests/ui-accessibility.test.cjs ;;
                 ring-animation-lab.html|assets/js/lab-*.js|tests/ring-animation.test.cjs)
-                  add tests/ring-animation.test.cjs ;;
+                  add tests/ring-animation.test.cjs
+                  add tests/switch-beta-display.test.cjs ;;
                 assets/js/ringfax.js|assets/css/ringfax.css|tests/ringfax-*.cjs)
                   add tests/ringfax-phase0-baseline.test.cjs
                   add tests/ringfax-phase1.test.cjs ;;
@@ -219,6 +222,7 @@ jobs:
                   add tests/ui-accessibility.test.cjs ;;
                 switch/*)
                   add tests/switch-match-night.test.cjs
+                  add tests/switch-beta-display.test.cjs
                   add tests/switch-speech-repeat.test.cjs
                   add tests/switch-first-launch.test.cjs
                   add tests/switch-accessibility.test.cjs
@@ -379,21 +383,43 @@ jobs:
 
   browser:
     name: Browser journeys (Chromium)
-    if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' || github.ref_type == 'tag' || (github.event_name == 'pull_request' && (startsWith(github.head_ref, 'browser-audit/') || startsWith(github.head_ref, 'graph-refactor/') || startsWith(github.head_ref, 'full-audit/') || github.head_ref == 'mf/finish-expansion'))
+    if: github.event_name == 'pull_request' || github.event_name == 'push' || github.event_name == 'workflow_dispatch' || github.event_name == 'schedule'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Route Switch browser coverage by changed files
+        id: browser-route
+        shell: bash
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          EXPLICIT_AUDIT: ${{ github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' || github.ref_type == 'tag' || (github.event_name == 'pull_request' && (startsWith(github.head_ref, 'browser-audit/') || startsWith(github.head_ref, 'graph-refactor/') || startsWith(github.head_ref, 'full-audit/') || github.head_ref == 'mf/finish-expansion')) }}
+        run: |
+          set -euo pipefail
+          switch="$(node scripts/ci-switch-browser.cjs "$BASE_SHA" "$HEAD_SHA")"
+          echo "switch=$switch" >> "$GITHUB_OUTPUT"
+          if [[ "$switch" == true || "$EXPLICIT_AUDIT" == true ]]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          fi
       - name: Install Chromium for full audit
+        if: steps.browser-route.outputs.run == 'true'
         run: |
           npm install --no-save --no-package-lock --ignore-scripts playwright@1.58.2
           npx playwright install --with-deps chromium
       - name: Run browser journeys (focused for opt-in layout PRs)
+        if: steps.browser-route.outputs.run == 'true'
         shell: bash
         env:
+          SWITCH_CHANGED: ${{ steps.browser-route.outputs.switch }}
+          EXPLICIT_AUDIT: ${{ github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' || github.ref_type == 'tag' || (github.event_name == 'pull_request' && (startsWith(github.head_ref, 'browser-audit/') || startsWith(github.head_ref, 'graph-refactor/') || startsWith(github.head_ref, 'full-audit/') || github.head_ref == 'mf/finish-expansion')) }}
           FOCUSED_MF: ${{ github.event_name == 'pull_request' && github.head_ref == 'mf/finish-expansion' }}
           FOCUSED_LAYOUT: ${{ github.event_name == 'pull_request' && startsWith(github.head_ref, 'browser-audit/') }}
           FOCUSED_PROMO: ${{ github.event_name == 'pull_request' && startsWith(github.head_ref, 'browser-audit/promo-') }}
@@ -410,6 +436,14 @@ jobs:
             curl -fsS http://127.0.0.1:8765/ >/dev/null && break
             sleep 1
           done
+          if [[ "$EXPLICIT_AUDIT" != "true" ]]; then
+            node tests/switch-accessibility-browser.cjs
+            exit 0
+          fi
+          # Focused non-Switch audits must not hide changes to shared runtime.
+          if [[ "$SWITCH_CHANGED" == true && "$FOCUSED_SWITCH" != true && ( "$FOCUSED_LAYOUT" == true || "$FOCUSED_MF" == true ) ]]; then
+            node tests/switch-accessibility-browser.cjs
+          fi
           if [[ "$FOCUSED_SWITCH" == "true" ]]; then
             node tests/switch-accessibility-browser.cjs
             exit 0
