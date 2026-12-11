@@ -109,3 +109,26 @@ console.log('PASS Switch accessibility contract: settings, pause, help, exit, ke
   console.log('PASS SW01 tag promo cancellation, pause/resume, stale requests, career changes and retry');
  }
  checkTagPromoNavigation().catch(e=>{console.error(e);process.exitCode=1;});
+
+
+// SWA02: the required upstream iOS first-gesture unlock is present before app code.
+// Real module, controlled speech engine: verifies the unlock runs only once.
+{
+ const html=read('switch/index.html'),unlock=read('switch/vendor/ios-audio-fix.js');
+ assert.ok(html.indexOf('src="switch/vendor/ios-audio-fix.js"')>=0);
+ assert.ok(html.indexOf('src="switch/vendor/ios-audio-fix.js"')<html.indexOf('src="switch/app.js"'));
+ assert.match(unlock,/MIT License/);
+ const events=new Map(),spoken=[];
+ function Utterance(text){this.text=text;}
+ const window={speechSynthesis:{speaking:false,speak:u=>spoken.push(u)}};
+ const document={addEventListener:(type,fn)=>events.set(type,fn),removeEventListener:(type,fn)=>{if(events.get(type)===fn)events.delete(type);}};
+ const context={window,document,SpeechSynthesisUtterance:Utterance};
+ require('node:vm').runInNewContext(unlock,context);
+ assert.ok(events.has('keydown')&&events.has('touchstart')&&events.has('click'));
+ events.get('keydown')();
+ assert.equal(spoken.length,1);assert.equal(spoken[0].volume,0);
+ assert.equal(events.size,0);
+ require('node:vm').runInNewContext(unlock,context);
+ assert.equal(events.size,0,'module is idempotent');
+ console.log('PASS SWA02 mobile first-interaction speech unlock');
+}
