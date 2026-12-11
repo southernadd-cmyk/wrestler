@@ -3,6 +3,8 @@
 (function(root){'use strict';
 function create(host,onError){
  let owner=null,frame=null,ready=false,booted=false,production=null,pending=[],staged=[],sentEvents=new Set(),tagKeys=new WeakMap(),serial=0,timeout=null,failed=false,current=null,playSerial=0,flushSerial=0;
+ let quality='high';
+ function setQuality(value){if(!['high','standard','low'].includes(value)||quality===value)return;quality=value;if(ready)send('switch-quality',{quality});}
  const copy=x=>JSON.parse(JSON.stringify(x));
  const snapshot=(m,t)=>copy(t?{...t,M:{...m,rState:m.r.getState()}}:{...m,rState:m.r.getState()});
  const send=(action,extra={})=>frame?.contentWindow?.postMessage({type:'beta-command',action,...extra},location.origin);
@@ -45,12 +47,12 @@ function create(host,onError){
  function pause(){flushSerial++;if(booted)send('switch-pause');finish();staged=[];}
  root.addEventListener('message',e=>{
   if(e.source!==frame?.contentWindow||e.origin!==location.origin)return;
-  if(e.data?.type==='beta-ready'&&!ready){ready=true;send('switch-init',{production});}
+  if(e.data?.type==='beta-ready'&&!ready){ready=true;send('switch-init',{production,quality});}
   else if(e.data?.type==='switch-display-ready'){booted=true;clearTimeout(timeout);dispatch();}
   else if(e.data?.type==='switch-display-done'&&current?.id===e.data.requestId)finish();
   else if(e.data?.type==='beta-error')fail();
  });
- return {prepare,record,show,speak,flush,pause,reset};
+ return {prepare,record,show,speak,flush,pause,reset,setQuality};
 }
 root.OfficeSwitchBeta={create};
 })(window);
