@@ -182,3 +182,50 @@ console.log('PASS Switch match night: status "'+live.slice(0,60)+'…", '+report
   G.atomicSettlement(()=>TB.settle(G.S,c.id));const settled=JSON.stringify({cash:G.S.cash,history:G.S.history,roster:G.S.roster});G.load();assert.ok(TB.settle(G.S,c.id).already);assert.equal(JSON.stringify({cash:G.S.cash,history:G.S.history,roster:G.S.roster}),settled,'repeated settlement cannot pay twice');
   console.log('PASS SW11 live tag reload, pending speech and idempotent result settlement');
  }
+
+
+// SWA06: real career settlement across both editions, and the empty-roster
+// recovery route. A failed business objective is not a terminal career failure.
+{
+ const {engine}=require('./_world.cjs');
+ const make=(edition,relaxed)=>{const {root:r}=engine(63,src=>edition==='switch'?"window.OfficeCareerEdition='switch';\n"+src:src,{features:{tagTeams:true}});const G=r.OfficeGame;G.fresh();if(relaxed)G.S.switchDifficulty='relaxed';return G;};
+ const relaxed=make('switch',true);
+ const first=relaxed.S.free.slice().sort((a,b)=>a.fee-b.fee)[0];assert.ok(first);
+ assert.equal(relaxed.sign(first.id),null);relaxed.release(first.id);
+ assert.equal(relaxed.S.roster.length,0);
+ relaxed.S.cash=-10000;
+ const before=relaxed.abs();
+ relaxed.atomicSettlement(()=>relaxed.endWeek());
+ assert.equal(relaxed.abs(),before+1);
+ assert.equal(relaxed.S.over,null,'Relaxed avoids bankruptcy');
+ assert.ok(relaxed.S.cash>=750);
+ assert.ok(relaxed.S.books.at(-1).switchSupport>10000,'support is separately recorded');
+ assert.ok(relaxed.S.inbox.some(m=>m.body?.some?.(line=>String(line).includes('Relaxed career support'))));
+ relaxed.save();relaxed.load();assert.equal(relaxed.S.switchDifficulty,'relaxed');assert.equal(relaxed.S.over,null);
+ for(let i=0;i<5;i++){relaxed.S.cash=-10000;relaxed.atomicSettlement(()=>relaxed.endWeek());assert.equal(relaxed.S.over,null);assert.ok(relaxed.S.cash>=750);}
+ const recruit=relaxed.S.free.find(w=>relaxed.signingForecast(w.id)?.affordable);
+ assert.ok(recruit,'a solvent empty stable can recruit again');
+ assert.equal(relaxed.sign(recruit.id),null);assert.equal(relaxed.S.roster.length,1);
+ delete relaxed.S.switchDifficulty;relaxed.S.cash=-10000;relaxed.atomicSettlement(()=>relaxed.endWeek());
+ assert.equal(relaxed.S.over?.reason,'bankrupt','returning to Standard restores risk');
+ for(const [edition,flag] of [['switch',false],['desktop',true]]){
+  const G=make(edition,flag);G.S.cash=-10000;G.atomicSettlement(()=>G.endWeek());
+  assert.equal(G.S.over?.reason,'bankrupt');assert.ok(!G.S.books.at(-1).switchSupport,'no safety net in Standard or desktop');
+ }
+ console.log('PASS SWA06 real relaxed settlement, release/recruit recovery, persistence, Standard and desktop isolation');
+}
+{
+ const state={roster:[],week:1,card:[],switchDifficulty:'relaxed',switchGuide:{reviewed:[]}},routes=[];
+ const ctx={s:()=>state,active:null,planning:null,resumeTagAfter:()=>false,G:{pending:()=>[],officeBrief:()=>({today:[],deadline:[],after:-60})},
+  OfficeTerritory:{reconcileOrdinaryTitles(){}},tagPending:()=>[],guideState:()=>state.switchGuide,guideRecruitOptions:()=>[],
+  a:(id,label,run)=>({id,label,run}),screen:(title,body,choices)=>routes.push({title,choices}),
+  confirm:(title,body,label,run)=>routes.push({title,run}),endWeek:()=>routes.push({title:'settled'}),desk(){},scout(){},back:()=>({id:'back'}),afterScreen(){},money:n=>'£'+n};
+ const api=vm.runInNewContext(lift('advance')+'\n'+lift('guidedDesk')+'\n({advance,guidedDesk})',ctx);
+ api.guidedDesk();assert.equal(routes.at(-1).title,'Dennis: build your stable');
+ routes.at(-1).choices.find(x=>x.id==='wait').run();assert.equal(routes.at(-1).title,'Advance without a match?');
+ routes.at(-1).run();assert.equal(routes.at(-1).title,'settled');
+ delete state.switchDifficulty;
+ api.guidedDesk();assert.ok(!routes.at(-1).choices.some(x=>x.id==='wait'));
+ api.advance();assert.equal(routes.at(-1).title,'Build your stable','Standard first-week rule unchanged');
+ console.log('PASS SWA06 guided and full-office empty roster recovery navigation');
+}

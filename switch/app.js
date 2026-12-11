@@ -294,7 +294,7 @@ function startCareer(difficulty){
 }
 function identityScreen(){screen('Meet the new boss',identity.manager+' · '+identity.stable+'. Choose your career challenge, or suggest another identity.',[
  a('start','Start standard career',()=>startCareer('standard'),'The original challenge. Financial failure can end the career.'),
- a('relaxed','Start relaxed career',()=>startCareer('relaxed'),'No bankruptcy. Weekly support restores the bank to at least £750. All wrestling and other consequences remain.'),
+ a('relaxed','Start relaxed career',()=>startCareer('relaxed'),'No bankruptcy. Weekly support restores the bank to at least £750. You can wait a week without a roster. All wrestling and other consequences remain.'),
  a('another','Suggest another identity',()=>{identity=G.suggestIdentity();identityScreen();}),back(()=>mainMenu('new'))]);}
 // Short, optional onboarding. No save is created or replaced until Start career.
 const INTRO=[
@@ -489,7 +489,7 @@ function difficultyScreen(ret){
   if(difficultyName().toLowerCase()===mode){ret();return;}
   confirm('Change career difficulty?',mode==='relaxed'?'Future weekly settlements restore the bank to at least £750. Match results, wages, injuries and other consequences do not change.':'Financial support stops from the next settlement. Bankruptcy is possible again. Previous support is not reversed.',mode==='relaxed'?'Use relaxed mode':'Use standard mode',()=>{if(mode==='relaxed')s().switchDifficulty='relaxed';else delete s().switchDifficulty;G.save();ret();},()=>difficultyScreen(ret));
  };
- screen('Career difficulty','Current: '+current+'. Standard uses the original financial rules. Relaxed keeps the career going with a minimum £750 balance after weekly settlement. Spending is still limited by available cash; no matches, training or contracts are automatically decided.',[
+ screen('Career difficulty','Current: '+current+'. Standard uses the original financial rules. Relaxed keeps the career going with a minimum £750 balance after weekly settlement. You can wait a week without a roster to recover. Spending is still limited by available cash; no matches, training or contracts are automatically decided.',[
  a('standard','Standard'+(current==='Standard'?' — selected':''),()=>choose('standard')),
  a('relaxed','Relaxed'+(current==='Relaxed'?' — selected':''),()=>choose('relaxed')),back(ret)]);
 }
@@ -592,7 +592,7 @@ function guidedDesk(note=''){
  if(!s().roster.length){
   const choices=guideRecruitOptions(s(),true).slice(0,3);
   screen('Dennis: build your stable',(note?note+'\n':'')+'We need wrestlers before we can book a show. I have compared estimated skills, signing fees and wages. '+(choices.length?'Review a suggested recruit or browse all free agents.':'No affordable recruits are available right now.'),[
-   ...choices.map(({w,f})=>a(w.id,w.name+' — '+w.style+', '+money(w.fee),()=>signProfile(w,()=>guidedDesk()),money(w.wage)+' weekly wage. '+money(f.afterWeek)+' left after estimated weekly costs.')),a('scout','Browse all free agents',()=>scout(()=>guidedDesk())),moreChoice]);return;
+   ...choices.map(({w,f})=>a(w.id,w.name+' — '+w.style+', '+money(w.fee),()=>signProfile(w,()=>guidedDesk()),money(w.wage)+' weekly wage. '+money(f.afterWeek)+' left after estimated weekly costs.')),a('scout','Browse all free agents',()=>scout(()=>guidedDesk())),...(s().switchDifficulty==='relaxed'?[a('wait','Wait until next week',advance,'No roster required in Relaxed. Weekly support still applies.')]:[]),moreChoice]);return;
  }
  const urgent=s().roster.flatMap(w=>guideTrainingAdvice(w).filter(x=>x.priority==='urgent'&&!seen.has('training:'+w.id+':'+x.title)).map(x=>({w,x})))[0];
  if(urgent){
@@ -1349,7 +1349,7 @@ function advance(){
  if(resumeTagAfter())return;
  if(G.pending().length){screen('Reply before continuing','There are decisions waiting in your inbox.',[a('inbox','Review inbox',inbox),back(()=>desk())]);return;}
  OfficeTerritory.reconcileOrdinaryTitles();
- if(!s().roster.length&&s().week===1){screen('Build your stable','Sign your first wrestler before continuing.',[a('scout','Find talent',scout),back(()=>desk())]);return;}
+ if(!s().roster.length&&s().week===1&&s().switchDifficulty!=='relaxed'){screen('Build your stable','Sign your first wrestler before continuing.',[a('scout','Find talent',scout),back(()=>desk())]);return;}
  const b=G.officeBrief();
  const nights=s().card.length+tagPending().length;
  confirm(nights?'Start match night?':'Advance without a match?',nights+' booked matches. '+b.today.length+' bookable offers this week and '+b.deadline.length+' future offers expiring. Projected bank after costs '+money(b.after)+'.',nights?'Start match night':'Advance week',()=>nights?prepare():endWeek(),()=>desk());
