@@ -74,6 +74,7 @@ body.beta-feed #shellStatus{position:absolute;z-index:2;top:0;left:0;right:0}
 @media(min-width:851px){#lab:has(#poseEditor[open]) .view{position:sticky;top:8px;align-self:start}}
 #lab:has(#poseEditor[open]) .view .arena canvas{max-width:480px}
 @media(max-width:420px){#poseEditor .editor-fields{grid-template-columns:1fr}}
+body.switch-display #betaSkipEntrance,body.switch-display #betaAudioGate{display:none!important}
 </style></head><body><div id="shell" hidden><nav aria-label="Animation lab views" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;background:#101b37;padding:6px 12px"><a style="color:#f1ce76" href="ring-animation-lab.html">Transition inspector</a><span aria-hidden="true">|</span><a id="singlesLink" style="color:#f1ce76" href="ring-animation-lab.html?view=match">Live singles match</a><span aria-hidden="true">|</span><a id="tagLink" style="color:#f1ce76" href="ring-animation-lab.html?view=match&amp;tag=1">Live tag match</a><span aria-hidden="true">|</span><a id="tagReviewLink" style="color:#f1ce76" href="ring-animation-lab.html?view=match&amp;tag=1&amp;tagReview=tag">Tag animation review</a></nav><p id="shellStatus" role="status" aria-live="polite" style="padding:12px;margin:0;color:#f1ce76">Loading match engine…</p><iframe id="frame" style="height:calc(100dvh - 34px)" title="Isolated animation laboratory" sandbox="allow-scripts" allow="autoplay *"></iframe></div><div id="lab" hidden><header>THE OFFICE <small>ANIMATION LAB / V3</small></header><main>
 <div id="error" class="err" role="alert"></div><div class="layout"><section class="panel"><h2>Graph transition inspector</h2><div class="pad">
 <div class="audit" id="audit"><div><small>Graph nodes</small><b id="nodeCount">—</b></div><div><small>Authored edges</small><b id="edgeCount">—</b></div><div><small>Custom clip nodes</small><b id="customCount">—</b></div><div><small>Shared clip nodes</small><b id="sharedCount">—</b></div><div><small>Composed edges</small><b id="coveredCount">—</b></div><div><small>Unmapped edges</small><b id="missingCount">—</b></div></div>
@@ -122,6 +123,7 @@ body.beta-feed #shellStatus{position:absolute;z-index:2;top:0;left:0;right:0}
 const $=id=>document.getElementById(id);
 const params=new URL(location.href).searchParams,live=params.get('view')==='match',beta=live&&params.get('beta')==='1';
 if(beta)document.body.classList.add('beta-feed');
+const switchDisplay=beta&&params.get('switchDisplay')==='1';if(switchDisplay)document.body.classList.add('switch-display');
 const crtStorageKey='office.beta.crt';
 function storedCRT(){try{return localStorage.getItem(crtStorageKey)==='0'?'0':'1';}catch(_){return '1';}}
 const settingKeys=['tag','tagReview','tagReviewSide','w','f','wp','fp','promotion','plan','finish','slot','feudHeat','seed','minutes','beltPreview','stuntPreview','stuntResult','stuntSide','entranceIncident','managerPortrait','agePreview','cameraView','cornerJob','rivalCorner','auto','speed','sfx'];
@@ -139,7 +141,7 @@ if(params.get('frame')!=='1'){
   const d=e.data;if(e.source!==frame.contentWindow||e.origin!=='null'||!d)return;
   if(d.type==='ring-crt'&&typeof d.on==='boolean'){try{localStorage.setItem(crtStorageKey,d.on?'1':'0');}catch(_){}const url=new URL(location.href);if(url.searchParams.has('crt')&&!beta){url.searchParams.set('crt',d.on?'1':'0');try{history.replaceState(null,'',url);}catch(_){}}return;}
   if(d.type==='ring-ready'){$('shellStatus').hidden=true;if(beta&&window.parent!==window)window.parent.postMessage({type:'beta-ready'},location.origin);return;}
-  if(beta&&(d.type==='beta-state'||d.type==='beta-career-event'||d.type==='beta-career-checkpoint')){if(window.parent!==window)window.parent.postMessage(d,location.origin);return;}
+  if(beta&&(d.type==='beta-state'||d.type==='beta-career-event'||d.type==='beta-career-checkpoint'||d.type==='switch-display-ready'||d.type==='switch-display-done')){if(window.parent!==window)window.parent.postMessage(d,location.origin);return;}
   if(d.type==='ring-error'){if(beta&&window.parent!==window){window.parent.postMessage({type:'beta-error',message:d.message},location.origin);$('shellStatus').hidden=true;return;}$('shellStatus').hidden=false;$('shellStatus').textContent='Ring view could not load: '+String(d.message||'Unknown error').slice(0,300);return;}
   if(live&&!beta&&d.type==='ring-settings'&&d.settings&&typeof d.settings==='object'){
    const url=new URL(location.href);
@@ -153,7 +155,7 @@ if(params.get('frame')!=='1'){
  });
  $('shellStatus').textContent=live?'Loading match engine…':'Loading transition inspector…';
  const url=new URL('ring-animation-lab.html',location.href);url.searchParams.set('frame','1');url.searchParams.set('rev','tag-entrance-events-1');
- if(live){url.searchParams.set('view','match');if(beta)url.searchParams.set('beta','1');for(const key of settingKeys){const value=params.get(key);if(value!==null&&value.length<=80)url.searchParams.set(key,value);}}
+ if(live){url.searchParams.set('view','match');if(beta)url.searchParams.set('beta','1');if(switchDisplay)url.searchParams.set('switchDisplay','1');for(const key of settingKeys){const value=params.get(key);if(value!==null&&value.length<=80)url.searchParams.set(key,value);}}
  const crt=params.get('crt');url.searchParams.set('crt',crt==='0'||crt==='1'?crt:storedCRT());
  frame.src=url.href;return
 }
@@ -162,7 +164,7 @@ if(live){$('lab').replaceChildren($('matchTemplate').content.cloneNode(true));$(
 if(window.parent===window||window.origin!=='null'){$('error').textContent='Open the lab without the frame parameter.';return}
 const files=live?["ring-entrance-music","ring-entrance-incidents","portrait-age-map","portraits","data","roster-registry","promo-identity","psychology-fuzzy","planning-fuzzy","promo-fuzzy","promo-director","promo-dialogue","promo-semantics","promo-rookie-claims","promo-bank-manifest","promo-bank-loader","planning-dialogue","academy-register","academy","technique-registry","technique-backgrounds","match-catalog","graph-narration","match-graph","match-commentary","match-engine","career","territory","living-world","story","memory","sheets","agents-room","promo-duel","relationships","rivalry","ambitions","booking-office","rival-managers","promotion-business","programmes","approaches","after-bell","ringside","rival-corner","disqualify","stipulations","negotiation-v2","signing","promo-segments","mouthpiece","programme-arcs","outcome","night-report","negotiation-career","ringfax"]:["portraits","data","roster-registry","promo-identity","psychology-fuzzy","promo-dialogue","planning-dialogue","technique-registry","technique-backgrounds","match-catalog","graph-narration","match-graph","match-commentary","match-engine"];
 const fail=e=>{const el=$('error');el.hidden=false;el.textContent=String(e?.stack||e);window.parent.postMessage({type:'ring-error',message:String(e?.message||e)},'*');};
-function load(n){return new Promise((ok,no)=>{const script=document.createElement('script');script.async=false;script.src='assets/js/'+n+'.js'+(n==='lab-render'?'?v=bv-reviewed-rear-heads-1':n==='lab-live'?'?v=tp14e-handover':n==='tag-match'?'?v=tp15-commentary':n==='match-graph'?'?v=tag-psychology-5d':n==='match-engine'?'?v=ui12-tag-ringside':n==='agents-room'?'?v=tag-entrance-events-1':n.startsWith('lab-')||['match-engine','match-commentary','agents-room','stipulations'].includes(n)?'?v=bv-ma37-aerial-signatures-1':'');script.onload=ok;script.onerror=()=>no(Error('Failed to load '+n));document.head.append(script)})}
+function load(n){return new Promise((ok,no)=>{const script=document.createElement('script');script.async=false;script.src='assets/js/'+n+'.js'+(n==='lab-render'?'?v=bv-reviewed-rear-heads-1':n==='lab-live'?'?v=switch-display-1':n==='tag-match'?'?v=tp15-commentary':n==='match-graph'?'?v=tag-psychology-5d':n==='match-engine'?'?v=ui12-tag-ringside':n==='agents-room'?'?v=tag-entrance-events-1':n.startsWith('lab-')||['match-engine','match-commentary','agents-room','stipulations'].includes(n)?'?v=bv-ma37-aerial-signatures-1':'');script.onload=ok;script.onerror=()=>no(Error('Failed to load '+n));document.head.append(script)})}
 // Dynamically inserted classic scripts with async=false execute in insertion
 // order, even if later downloads finish first. Start all requests together
 // rather than imposing a network round trip on each engine dependency.

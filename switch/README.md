@@ -8,6 +8,10 @@ The Switch catch-up (phases S1–S6) is complete: every desktop screen a manager
 
 Review: verify both entry points still load, ordinary save is never touched by a Switch Edition career, start a career, sign and book a wrestler, play through a match (including mandatory decisions), reload during a match, settle once, advance a week, verify pause/exit and shared scanning preferences. Do not add full regression jobs solely for the new UI.
 
+## BETA-VISION (Switch Edition, development)
+
+The default match presentation is the existing animated ring view, driven by the actual singles and tag commentary rather than a second simulation. The passive iframe is outside the choice scan, is muted, and supports OS reduced motion. Settings → BETA-VISION turns the view off. The regular edition is unchanged. Browser timing, pause/reload, tag choreography, short-window geometry and physical switch testing must be verified before release.
+
 ## Commentary voices
 Gloria (play-by-play), Vic (colour), and Ravi (production) are assigned distinct installed English speech voices whenever at least three are available, with preferred British/Indian voices where available. On limited devices, rate and pitch distinguish speakers. The player's saved NARBE menu voice is not changed. Commentary is queued as individual speaker turns using shared voice tickets and the scanner's existing Wait for Speech setting; manual navigation or disabled speech can interrupt it. The vendored manager has one documented per-utterance voice override. No prerecorded or cloud voices are required.
 
