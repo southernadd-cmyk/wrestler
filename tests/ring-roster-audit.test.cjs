@@ -2,7 +2,7 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
 const root=path.join(__dirname,'..'),js=path.join(root,'assets','js');
 const calls=[];
-const ctx=new Proxy({createImageData:(w,h)=>({data:new Uint8ClampedArray(w*h*4)}),drawImage:()=>calls.push('portrait'),ellipse:()=>calls.push('ellipse')},{get:(o,k)=>k in o?o[k]:()=>{},set:(o,k,v)=>(o[k]=v,true)});
+const ctx=new Proxy({createImageData:(w,h)=>({data:new Uint8ClampedArray(w*h*4)}),drawImage:()=>calls.push('portrait'),ellipse:()=>calls.push('ellipse'),fill:()=>calls.push('fill')},{get:(o,k)=>k in o?o[k]:()=>{},set:(o,k,v)=>(o[k]=v,true)});
 const canvas=()=>({getContext:()=>ctx,width:480,height:272});
 const context=vm.createContext({window:{},document:{getElementById:canvas,createElement:canvas},console});
 const html=fs.readFileSync(path.join(root,'ring-roster-audit.html'),'utf8');
@@ -26,7 +26,8 @@ for(const worker of workers)for(const band of ['young','middle','old']){
   sk.r={...sk.r,actorView:view};calls.length=0;
   rig.wrestler(sk,'w',look,null,{shadow:false});
   assert.equal(calls.includes('portrait'),view==='front',worker.id+' '+band+' '+view+' painter');
-  assert.ok(calls.includes('ellipse'),worker.id+' '+band+' '+view+' missing drawing');
+  assert.ok(calls.includes('fill'),worker.id+' '+band+' '+view+' missing body drawing');
+  if(view==='back')assert.ok(calls.includes('ellipse'),worker.id+' '+band+' missing rear head drawing');
  }
 }
 assert.equal(paths.size,600,'each identity has three distinct portrait cells');
