@@ -109,3 +109,52 @@ console.log('PASS Switch accessibility contract: settings, pause, help, exit, ke
   console.log('PASS SW01 tag promo cancellation, pause/resume, stale requests, career changes and retry');
  }
  checkTagPromoNavigation().catch(e=>{console.error(e);process.exitCode=1;});
+
+
+// SWA02: the required upstream iOS first-gesture unlock is present before app code.
+// Real module, controlled speech engine: verifies the unlock runs only once.
+{
+ const html=read('switch/index.html'),unlock=read('switch/vendor/ios-audio-fix.js');
+ assert.ok(html.indexOf('src="switch/vendor/ios-audio-fix.js"')>=0);
+ assert.ok(html.indexOf('src="switch/vendor/ios-audio-fix.js"')<html.indexOf('src="switch/app.js"'));
+ assert.match(unlock,/MIT License/);
+ const events=new Map(),spoken=[];
+ function Utterance(text){this.text=text;}
+ const window={speechSynthesis:{speaking:false,speak:u=>spoken.push(u)}};
+ const document={addEventListener:(type,fn)=>events.set(type,fn),removeEventListener:(type,fn)=>{if(events.get(type)===fn)events.delete(type);}};
+ const context={window,document,SpeechSynthesisUtterance:Utterance};
+ require('node:vm').runInNewContext(unlock,context);
+ assert.ok(events.has('keydown')&&events.has('touchstart')&&events.has('click'));
+ events.get('keydown')();
+ assert.equal(spoken.length,1);assert.equal(spoken[0].volume,0);
+ assert.equal(events.size,0);
+ require('node:vm').runInNewContext(unlock,context);
+ assert.equal(events.size,0,'module is idempotent');
+ console.log('PASS SWA02 mobile first-interaction speech unlock');
+}
+
+
+// SWA02: actual Help routing, with a simulated same-origin speaker and local fallback.
+async function checkHelpRouting(){
+ for(const mode of ['hub-speaker','hub-voice','external','standalone','speaker-error']){
+  const calls=[],notices=[],holds=[],ticket={finished:Promise.resolve({reason:mode==='speaker-error'?'error':'end'})};
+  const V={speak:(message,options)=>{calls.push({type:'local',message,options});return ticket;}};
+  const window={location:{origin:'https://game.example'}};
+  const service={help:(fallback,message)=>{calls.push({type:'hub',message});return mode==='hub-voice'?fallback():ticket;}};
+  if(mode==='standalone')window.parent=window;
+  else if(mode==='external')window.parent=Object.defineProperty({},'location',{get(){throw Error('cross origin');}});
+  else window.parent={location:window.location,NarbeCommunicationSpeech:service};
+  const context={window,V,items:[],scan:{holdForSpeech:t=>holds.push(t)},showNotice:n=>notices.push(n),setTimeout:()=>1,clearTimeout(){}};
+  require('node:vm').runInNewContext(fn('requestHelp')+'\nlet helpTicket=null,helpNoticeTimer=null;requestHelp();',context);
+  // Promise.resolve in the VM assimilates a host-realm ticket asynchronously.
+  // Wait for the microtask checkpoint rather than assuming one Promise turn.
+  await new Promise(setImmediate);
+  assert.deepEqual(calls.map(c=>c.type),mode==='hub-voice'?['hub','local']:['hub-speaker','speaker-error'].includes(mode)?['hub']:['local']);
+  assert.ok(calls.every(c=>c.message==='I need help, please! I need help, please!'));
+  for(const c of calls.filter(c=>c.type==='local'))assert.equal(c.options.force,true);
+  assert.equal(holds[0],ticket);
+  assert.match(notices.at(-1),mode==='speaker-error'?/could not be confirmed/:/message spoken/);
+ }
+ console.log('PASS SWA02 Help transport, forced local fallback and failure reporting');
+}
+checkHelpRouting().catch(e=>{console.error(e);process.exitCode=1;});
