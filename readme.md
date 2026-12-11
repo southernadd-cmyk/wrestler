@@ -28,6 +28,8 @@
 
 **The Office** is a free, browser-based **British wrestling management game**. You run a small stable on a fictional independent circuit: sign talent, deal with bookers, prepare matches, handle the microphone and live with the consequences. The promoters choose the booked results. Your decisions determine how the work goes — and whether anyone wants to book you again.
 
+**Accessibility — Switch Edition:** [Play the accessible Switch Edition](https://southernadd-cmyk.github.io/wrestler/switch/). Physical accessibility switch devices were connected and confirmed working by the developer on 11 December 2026. See the [Switch Edition accessibility and testing record](switch/README.md) for details.
+
 **Your first week, in five moves:**
 
 1. **Sign a wrestler.** Start a **New career** and open **Roster → Free agents**. You've got **£2,250** and room for **five contracts**. Look beyond ring skill: wages, personality, microphone work and condition all matter.
