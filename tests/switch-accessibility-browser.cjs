@@ -8,8 +8,18 @@ const url=new URL('switch/',process.env.OFFICE_BROWSER_URL||'http://127.0.0.1:87
  const browser=await chromium.launch({headless:true});
  try{
  const page=await browser.newPage({viewport:{width:768,height:1024}});
- const errors=[];page.on('pageerror',e=>errors.push(e.message));
+ const errors=[],missing=[];page.on('pageerror',e=>errors.push(e.message));
+ page.on('response',r=>{if(r.status()>=400&&new URL(r.url()).origin===new URL(url).origin)missing.push(r.status()+' '+r.url());});
+ // Exercise the local package without relying on an external font/CDN.
+ // A system font fallback is acceptable; actual offline distribution is a separate check.
+ await page.route('**/*',route=>new URL(route.request().url()).origin===new URL(url).origin?route.continue():route.abort());
  await page.addInitScript(()=>{
+  if(window!==window.top)return;
+  window.switchBetaMessages=[];
+  window.addEventListener('message',e=>{
+   const frame=document.querySelector('#broadcastPicture iframe');
+   if(frame&&e.source===frame.contentWindow&&e.origin===location.origin&&['switch-display-ready','switch-display-done','beta-error'].includes(e.data?.type))window.switchBetaMessages.push(e.data.type);
+  });
   if(!localStorage.getItem('narbe-scan-settings'))localStorage.setItem('narbe-scan-settings',JSON.stringify({autoScan:true,scanSpeedIndex:0,inputSensitivityIndex:0,parking:'chosen',spaceBrake:true,waitForSpeech:false}));
   if(!localStorage.getItem('narbe-voice-settings'))localStorage.setItem('narbe-voice-settings',JSON.stringify({ttsEnabled:false}));
  });
@@ -37,8 +47,11 @@ const url=new URL('switch/',process.env.OFFICE_BROWSER_URL||'http://127.0.0.1:87
   }
   throw Error('Could not scan to '+id);
  };
- await stepSelect('settings');await title('Settings');await stepSelect('picture');
- assert.match(await choice('picture').innerText(),/On/);
+ await stepSelect('settings');await title('Settings');
+ assert.match(await choice('picture').innerText(),/BETA-VISION: On/,'animated presentation is on for a fresh profile');
+ await stepSelect('picture');assert.match(await choice('picture').innerText(),/BETA-VISION: Off/);
+ await stepSelect('picture');assert.match(await choice('picture').innerText(),/BETA-VISION: On/);
+ assert.equal(await page.evaluate(()=>localStorage.getItem('the-office-switch-beta-vision')),'on');
  await stepSelect('back');await title('Main menu');
  // A real signed, planned tag bout (setup uses shared APIs, never fabricated result data).
  const cid=await page.evaluate(()=>{
@@ -57,6 +70,15 @@ const url=new URL('switch/',process.env.OFFICE_BROWSER_URL||'http://127.0.0.1:87
  await page.waitForFunction(()=>document.getElementById('heading').textContent.startsWith('At ringside'));
  assert.equal(await page.locator('.tagCast .competitor').count(),4);
  assert.equal(await page.locator('#broadcastPicture').getAttribute('inert'),'');
+ assert.equal(await page.locator('#broadcastPicture').getAttribute('aria-hidden'),'true');
+ const ring=page.locator('#broadcastPicture iframe');
+ await ring.waitFor({state:'visible',timeout:20000});
+ assert.equal(await ring.getAttribute('tabindex'),'-1');
+ assert.match(await ring.getAttribute('src'),/switchDisplay=1/);
+ await page.waitForFunction(()=>window.switchBetaMessages.includes('switch-display-ready')||window.switchBetaMessages.includes('beta-error'),null,{timeout:25000});
+ assert.ok((await page.evaluate(()=>window.switchBetaMessages)).includes('switch-display-ready'),'actual animated ring renderer initialized');
+ assert.equal(await page.locator('#broadcastPicture[data-beta-failed=true]').count(),0);
+ await page.frameLocator('#broadcastPicture iframe').frameLocator('#frame').locator('canvas#arena:visible').waitFor({timeout:20000});
  for(const size of [{width:375,height:667},{width:768,height:1024},{width:1280,height:480}]){
   await page.setViewportSize(size);
   const layout=await page.evaluate(()=>({width:document.documentElement.scrollWidth,viewport:innerWidth,heights:[...document.querySelectorAll('#choices button')].map(e=>e.getBoundingClientRect().height)}));
@@ -71,7 +93,11 @@ const url=new URL('switch/',process.env.OFFICE_BROWSER_URL||'http://127.0.0.1:87
  assert.ok(await page.evaluate(()=>window.OfficeGame.hasSave()));
  await stepSelect('back');await title('Pause');await stepSelect('continue');
  await page.waitForFunction(()=>document.getElementById('heading').textContent.startsWith('At ringside'));
+ await page.setViewportSize({width:1280,height:800});
  await stepSelect('line');
+ await page.waitForFunction(()=>window.switchBetaMessages.includes('switch-display-done')||window.switchBetaMessages.includes('beta-error'),null,{timeout:30000});
+ assert.ok((await page.evaluate(()=>window.switchBetaMessages)).includes('switch-display-done'),'renderer acknowledged a real commentary line');
+ assert.ok(!(await page.evaluate(()=>window.switchBetaMessages)).includes('beta-error'),'no renderer error');
  const saved=await page.evaluate(()=>{const t=window.OfficeGame.S.tagBookings.active.engine;return {cid:t.cid,t:t.M.t,legal:t.legal,pending:t.switchBroadcast.pending.length};});
  assert.equal(saved.cid,cid);
  await page.reload();await title('Main menu');await stepSelect('continue');
@@ -82,6 +108,7 @@ const url=new URL('switch/',process.env.OFFICE_BROWSER_URL||'http://127.0.0.1:87
  assert.equal(await page.locator('#choices button').first().getAttribute('data-choice'),'cancel');
  await stepSelect('confirm');await title('Main menu');assert.ok(await page.evaluate(()=>window.OfficeGame.hasSave()));
  assert.deepEqual(errors,[],'no browser exceptions');
- console.log('PASS SW12 Chromium: Enter-only parking and settings, two-switch navigation, pointer confirmation, four-worker layout, reset guard, live reload and confirmed exit.');
+ assert.deepEqual(missing,[],'no missing same-origin resources');
+ console.log('PASS SW12 Chromium: Enter-only parking and settings, two-switch navigation, pointer confirmation, four-worker layout, reset guard, live BETA-VISION handshake and commentary, reload and confirmed exit.');
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});
