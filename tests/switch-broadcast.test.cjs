@@ -60,16 +60,16 @@ assert.match(start,/const story=entranceStory\(match\);if\(story\.length\)entran
 assert.match(lift('entrancesScreen'),/a\('bell','Go to ringside',ring/,'the entrances screen waits for a choice');
 
 // Off by default; a setting among the game's own options; never a choice or a focus stop.
-assert.match(app,/let broadcastPicture=false,.*localStorage\.getItem\(PICTURE_KEY\)==='on'/,'off unless chosen');
-assert.match(lift('settings'),/a\('picture','Broadcast picture: '\+\(broadcastPicture\?'On':'Off'\)/);
+assert.match(app,/let broadcastPicture=true,.*localStorage\.getItem\(PICTURE_KEY\)!=='off'/,'BETA-VISION is on unless turned off');
+assert.match(lift('settings'),/a\('picture','BETA-VISION: '\+\(broadcastPicture\?'On':'Off'\)/);
 assert.match(html,/<div id="broadcastPicture" aria-hidden="true" inert hidden><\/div>/,'hidden from assistive technology and inert');
 assert.ok(!/broadcastPicture[^;]*\ba\(/.test(lift('renderPresentation')),'the picture never adds a choice');
 const rules=css.match(/#broadcastPicture[^{]*\{[^}]*\}/g).join('\n');
-assert.match(rules,/pointer-events:none/);assert.ok(!/animation|transition/.test(rules),'no animation');
-assert.match(css,/@media\(max-height:600px\)\{#broadcastPicture\{display:none\}\}/,'hidden when the choices need the room');
+assert.match(rules,/pointer-events:none/);assert.ok(!/animation|transition/.test(rules),'no CSS flashing or transitions');
+assert.match(css,/#broadcastPicture iframe\{[^}]*aspect-ratio:30 \/ 17/,'large responsive ring view');
 assert.match(lift('renderPresentation'),/showNotice\('Broadcast picture unavailable\. Commentary continues\.'\)/,'a failure hides the picture and says so');
 assert.match(readme,/### Broadcast picture and entrances \(S3\)/);
-console.log('PASS Switch broadcast: '+n+' engine lines framed ('+[...seen].join(', ')+'), entrance story before the bell, picture off by default and never focusable');
+console.log('PASS Switch broadcast: '+n+' engine lines framed ('+[...seen].join(', ')+'), entrance story before the bell, BETA-VISION on by default and never focusable');
 
  // SW06A: a frame can have several lines, including the line that opens
  // a mandatory decision. The presentation must consume that frame before

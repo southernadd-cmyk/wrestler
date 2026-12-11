@@ -314,7 +314,8 @@ const motionQuery=window.matchMedia?.('(prefers-reduced-motion: reduce)'),reduce
 let drawRequest=null,timerDue=0,resumeDelay=50,hiddenResume=false,skipEntrance=false;
 let broadcastView=null,broadcastAt=null;
 const broadcastFuture={};
-const beta=new URL(location.href).searchParams.get('beta')==='1';let betaChoice=null,betaLast='',betaMoment='match',betaLines=[],betaSeeking=false,betaChoiceSerial=0,betaProduction=false,betaFinalReport=null,betaCareerPlay=false,betaJournal=[];
+const beta=new URL(location.href).searchParams.get('beta')==='1';
+const switchDisplay=beta&&new URL(location.href).searchParams.get('switchDisplay')==='1';let betaChoice=null,betaLast='',betaMoment='match',betaLines=[],betaSeeking=false,betaChoiceSerial=0,betaProduction=false,betaFinalReport=null,betaCareerPlay=false,betaJournal=[];
 
 const D=window.OfficeData,E=window.OfficeMatch,G=window.OfficeGame,A=window.OfficeAfter;
 // Tag matches: the legal pair are world.w and world.f, as in singles; each partner waits on
@@ -1600,7 +1601,10 @@ function setupTagActors(){
 // One tag frame: its team entrances, tag beats, graph events and commentary, in order.
 function enqueueTag(){
  if(betaCareerPlay)betaJournal.push(['n']);
- const f=TagE.next(T),condition=conditionSnapshot(M);
+ const f=TagE.next(T);queueTagFrame(f);
+}
+function queueTagFrame(f){
+ const condition=conditionSnapshot(M);
  if(!f){if(T.done)buffer.push(...(beta&&betaMoment==='match'?[{kind:'debrief'}]:[{kind:'exitF'},{kind:'exitW'},{kind:'complete'}]));return;}
  if(f.kind==='entrance'){
   // The same entrance line starts both team members; environment and bell cues
@@ -1675,6 +1679,7 @@ function restoreTagPresentation(production){
   if(production.afterState){tagAfterReceive(production.afterState,null);resumeDelay=50;if(paused)setPaused(false);else schedule(50);}
   return;
  }
+ if(switchDisplay){requestDraw();return;}
  if(T.done&&!production.committed)buffer.push({kind:'debrief'});
  else if(M.decision){buffer.push({kind:'decision'});process();}
  requestDraw();betaPublish();
@@ -2248,7 +2253,7 @@ function debrief(){
  betaFinalReport=betaReport();mode='debrief';phase('Full time');setPaused(true);betaPublish();requestDraw();
 }
 function betaPublish(){
- if(!beta)return;
+ if(!beta||switchDisplay)return;
  if(betaSkip)betaSkip.hidden=!(active&&mode==='entrance'&&betaMoment==='match'&&!$('skipEntrances').disabled);
  if(!M)return;
  const rows=betaLines;
@@ -2265,6 +2270,12 @@ if(beta)window.addEventListener('message',e=>{
  if(e.source!==window.parent||e.origin==='null'||e.data?.type!=='beta-command')return;
  const d=e.data;
  try{
+  if(switchDisplay){
+   if(d.action==='switch-init'&&!active){$('sfx').checked=false;$('speed').value='.5';applyCRT(false);start(d.production);}
+   else if(d.action==='switch-pause'&&active)setPaused(true);
+   else if(d.action==='switch-line'&&active)presentSwitchLine(d);
+   return;
+  }
   if(d.action==='start'&&!active&&!audioPending){betaMoment=d.moment==='after'?'after':'match';$('auto').checked=betaMoment==='after';$('sfx').checked=d.sound!==false;if(typeof d.crt==='boolean')applyCRT(d.crt);start(d.production||null);}
   else if(audioPending)return;
   else if(d.action==='sound'){if(!d.on)betaSound(false);else betaSound(true);}
@@ -2292,7 +2303,7 @@ if(beta)window.addEventListener('message',e=>{
 function finishRun(){for(const a of Object.values(world))if(a.side.startsWith('security')||a.apron)a.visible=false;$('skipEntrances').disabled=true;sfx.stopTheme();sfx.run(false);active=false;paused=false;mode='complete';speech=null;world.w.visible=false;world.f.visible=false;phase('Complete');setStatus('Both wrestlers have left the arena','Match complete • '+M.final.stars.toFixed(2)+' / 5 • '+(M.final.finishRoute||M.final.outcome));$('pause').disabled=true;$('step').disabled=true;$('start').disabled=false;clearDecision();}
 function process(){
  if(!active||waiting||mode==='career-wait'||mode==='debrief')return 0;
- if(!buffer.length){if(reviewing){active=false;sfx.run(false);$('start').disabled=false;$('pause').disabled=true;$('step').disabled=true;phase('Review complete');setStatus('Scenario complete','Play / replay scenario to repeat the same staged action. No career result.');return 0;}if(mode==='after')enqueueAfter();else enqueueEngine();}
+ if(!buffer.length){if(switchDisplay)return 0;if(reviewing){active=false;sfx.run(false);$('start').disabled=false;$('pause').disabled=true;$('step').disabled=true;phase('Review complete');setStatus('Scenario complete','Play / replay scenario to repeat the same staged action. No career result.');return 0;}if(mode==='after')enqueueAfter();else enqueueEngine();}
  const frame=buffer.shift();if(!frame)return 100;
  switch(frame.kind){
  case 'event':eventFrame(frame.e);return rigAnim?rigAnim.duration:690;
@@ -2396,8 +2407,37 @@ function restoreBetaPresentation(production){
  stats(stamp(M.t));if(shown.length)setStatus(shown.at(-1).text,'Restored match checkpoint');
  if(production.committed){if(production.afterState){afterStart(production.afterState);resumeDelay=50;if(paused)setPaused(false);else schedule(50);}else debrief();return;}
  if(!paused)setPaused(true);
- if(M.decision&&!M.queue.length)process();
+ if(!switchDisplay&&M.decision&&!M.queue.length)process();
  requestDraw();betaPublish();
+}
+// A Switch Edition feed is a read-only projection. The parent supplies its
+// authoritative checkpoint and the exact narrated line; process() cannot
+// refill the visual buffer from either match engine in this mode.
+let switchTagFrameKey=null,switchTagRemainder=[];
+function presentSwitchLine(d){
+ clearTimeout(timer);timerDue=0;buffer=[];waiting=false;
+ if(d.tag){T=TagE.restore(d.checkpoint);M=T.M;}else M=E.restore(d.checkpoint);
+ const line=d.line,condition=conditionSnapshot(M);
+ if(!line?.text)return;
+ if(d.tag&&d.frame){
+  if(switchTagFrameKey!==d.frameKey){
+   switchTagFrameKey=d.frameKey;queueTagFrame(d.frame);
+   switchTagRemainder=buffer.filter(f=>!['decision','debrief','afterStart','complete'].includes(f.kind));buffer=[];
+  }
+  const i=switchTagRemainder.findIndex(f=>f.kind==='line'&&f.l.text===line.text&&f.l.who===line.who);
+  if(i>=0)buffer=switchTagRemainder.splice(0,i+1);
+  // Discard commentary that the Switch's condensed broadcast did not select.
+  buffer=buffer.filter(f=>f.kind!=='line'||f.l.text===line.text&&f.l.who===line.who);
+ }else{
+  for(const e of d.events||[])if(!e.id.startsWith('outcome_'))buffer.push({kind:'event',e:{...e,visualCondition:condition,visualCrowd:M.crowd}});
+ }
+ if(!buffer.some(f=>f.kind==='line'))buffer.push({kind:'line',l:line,condition,crowd:M.crowd});
+ if(reducedMotion()){
+  if(!paused)setPaused(true);
+  while(buffer.length){process();if(rigAnim)rigPausedAt=rigStart+rigDuration;settleEntranceActors();}
+  requestDraw();return;
+ }
+ if(paused)setPaused(false);else schedule(30);
 }
 function start(production=null){
  T=null;reviewing=reviewSelection();
@@ -2423,7 +2463,7 @@ function start(production=null){
   c=contract;({w,f,p,seed}=o);
   // Exactly the production create() options, including all negotiated
   // execution-version flags. No lab defaults or synthetic promo are applied.
-  if(betaCareerPlay)M=E.restore(production.checkpoint);else{M=E.create(o);window.OfficeRivalCorner?.attach(M,c);}
+  if(betaCareerPlay||switchDisplay)M=E.restore(production.checkpoint);else{M=E.create(o);window.OfficeRivalCorner?.attach(M,c);}
  }else{
  G.fresh({manager:'Ring Lab',stable:'Test Stable',portrait:Number($('managerPortrait').value)});
  w={...D.TALENT.find(x=>x.id===$('worker').value)};G.S.roster.push(w);
@@ -2482,12 +2522,12 @@ function start(production=null){
   const label=tagReviewOptions.find(x=>x[0]===id)[1];setStatus(label,'Presentation-only • '+(side==='w'?'your team':'opposing team'));log('','REVIEW · '+label,'event');stats('02:00');
   if(!paused)schedule(50);requestDraw();loadCrowdPortraits(audience,current,G.S);
  };
- const beginPlayback=()=>{if(gen!==current||active)return;if(reviewing){beginReview();return;}audioPending=false;if(betaAudioGate)betaAudioGate.hidden=true;active=true;paused=reducedMotion()||document.hidden;hiddenResume=document.hidden&&!reducedMotion();rigPausedAt=paused?performance.now():null;resumeDelay=50;sfx.run(!paused);$('pause').textContent=paused?'Resume':'Pause';$('pause').disabled=false;$('step').disabled=false;$('skipEntrances').disabled=false;if(betaCareerPlay&&(production.resume||production.committed)){restoreBetaPresentation(production);}else if(beta&&betaMoment==='after'){skipEntrances();betaSeek(true);}else if(paused)setStatus('Ready for the entrances','Paused — use Step or Resume to begin.');else schedule(50);requestDraw();loadCrowdPortraits(audience,current,G.S);betaPublish();};
+ const beginPlayback=()=>{if(gen!==current||active)return;if(switchDisplay){active=true;paused=true;rigPausedAt=performance.now();sfx.run(false);restoreBetaPresentation(production);buffer=[];waiting=false;window.parent.postMessage({type:'switch-display-ready'},'*');requestDraw();return;}if(reviewing){beginReview();return;}audioPending=false;if(betaAudioGate)betaAudioGate.hidden=true;active=true;paused=reducedMotion()||document.hidden;hiddenResume=document.hidden&&!reducedMotion();rigPausedAt=paused?performance.now():null;resumeDelay=50;sfx.run(!paused);$('pause').textContent=paused?'Resume':'Pause';$('pause').disabled=false;$('step').disabled=false;$('skipEntrances').disabled=false;if(betaCareerPlay&&(production.resume||production.committed)){restoreBetaPresentation(production);}else if(beta&&betaMoment==='after'){skipEntrances();betaSeek(true);}else if(paused)setStatus('Ready for the entrances','Paused — use Step or Resume to begin.');else schedule(50);requestDraw();loadCrowdPortraits(audience,current,G.S);betaPublish();};
  Promise.all(skinReady).then(()=>{
   if(gen!==current)return;
   applyMatchGear();
   if(reviewing){beginPlayback();return;}
-  if(!betaAudioGate||betaMoment!=='match'||production?.committed||!sfxToggle.checked){beginPlayback();return;}
+  if(switchDisplay||!betaAudioGate||betaMoment!=='match'||production?.committed||!sfxToggle.checked){beginPlayback();return;}
   // The trusted click must occur here, in the sandbox which owns the media.
   // Do not advance the engine or let remote transport commands skip this gate.
   audioPending=true;betaAudioGate.hidden=false;

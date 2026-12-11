@@ -74,12 +74,12 @@ function createBoothSpeech(V){
    return label+value+(value===1?' star':' stars')+' out of 5';
   });
  function speak(text){cancel();return V.speak(spokenText(text));}
- function sequence(parts){
+ function sequence(parts,beforePart=null){
   cancel();
   const voices=cast();
   // Keep native utterances short enough for browser engines, especially at
   // slower speech rates. Split on whitespace, retaining each role's voice.
-  const queue=parts.flatMap(part=>{const rate=options(part.who,voices).rate||V.getSettings().rate||1,limit=Math.max(24,Math.floor(125*Math.min(1,rate)));const words=spokenText(part.text).trim().split(/\s+/),chunks=[];let current='';for(const word of words){if(current&&current.length+1+word.length>limit){chunks.push(current);current='';}current+=(current?' ':'')+word;}if(current)chunks.push(current);return chunks.map(text=>({who:part.who,text}));});
+  const queue=parts.flatMap(part=>{const rate=options(part.who,voices).rate||V.getSettings().rate||1,limit=Math.max(24,Math.floor(125*Math.min(1,rate)));const words=spokenText(part.text).trim().split(/\s+/),chunks=[];let current='';for(const word of words){if(current&&current.length+1+word.length>limit){chunks.push(current);current='';}current+=(current?' ':'')+word;}if(current)chunks.push(current);return chunks.map((text,i)=>({who:part.who,text,first:i===0,original:part}));});
   let resolveStart,resolveFinish,current=null,done=false,didStart=false,index=0;
   const started=new Promise(r=>resolveStart=r),finished=new Promise(r=>resolveFinish=r);
   function end(reason){
@@ -93,6 +93,7 @@ function createBoothSpeech(V){
    if(index>=queue.length){end('end');return;}
    const part=queue[index++];if(!part.text){next();return;}
    try{
+    if(part.first)beforePart?.(part.original);
     current=V.speak(part.text,{...options(part.who,voices),completeUtterance:true});
     current.started.then(value=>{if(!done&&value){didStart=true;resolveStart(true);}},()=>{});
     current.finished.then(result=>{

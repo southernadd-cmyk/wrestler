@@ -31,7 +31,7 @@ function highlight(item,state){
 const boothSpeech=window.OfficeBoothSpeech.create(V);
 let narrationLock=null,broadcastStopRequested=false;
 const broadcastHeld=new Set();
-function requestBroadcastPause(){broadcastStopRequested=true;$('controls').textContent='Pausing broadcast…';if(narrationLock?.continuous)narrationLock.ticket?.cancel();}
+function requestBroadcastPause(){betaDisplay?.pause();broadcastStopRequested=true;$('controls').textContent='Pausing broadcast…';if(narrationLock?.continuous)narrationLock.ticket?.cancel();}
 const MODE_KEY='the-office-switch-management-mode';
 let managementMode='guided';try{if(localStorage.getItem(MODE_KEY)==='full')managementMode='full';}catch(_){}
 const guided=()=>managementMode==='guided';
@@ -40,9 +40,10 @@ let broadcastLength='condensed';try{const saved=localStorage.getItem(BROADCAST_K
 const broadcastName=()=>broadcastLength[0].toUpperCase()+broadcastLength.slice(1);
 // The broadcast picture (S3): an optional still of the match, off unless chosen. It is
 // decoration only: never a choice, never focusable, and everything it shows is spoken.
-const PICTURE_KEY='the-office-switch-broadcast-picture';
-let broadcastPicture=false,pictureFailed=false,pictureLine=null;try{broadcastPicture=localStorage.getItem(PICTURE_KEY)==='on';}catch(_){}
-function toggleBroadcastPicture(){broadcastPicture=!broadcastPicture;pictureFailed=false;try{localStorage.setItem(PICTURE_KEY,broadcastPicture?'on':'off');}catch(_){}}
+const PICTURE_KEY='the-office-switch-beta-vision';
+let broadcastPicture=true,pictureFailed=false,pictureLine=null;try{broadcastPicture=localStorage.getItem(PICTURE_KEY)!=='off';}catch(_){}
+const betaDisplay=window.OfficeSwitchBeta?.create($('broadcastPicture'),()=>showNotice('BETA-VISION unavailable. Commentary continues.'));
+function toggleBroadcastPicture(){broadcastPicture=!broadcastPicture;pictureFailed=false;betaDisplay?.reset();try{localStorage.setItem(PICTURE_KEY,broadcastPicture?'on':'off');}catch(_){}}
 function cycleBroadcastLength(){
  broadcastLength=BROADCAST_MODES[(BROADCAST_MODES.indexOf(broadcastLength)+1)%BROADCAST_MODES.length];
  try{localStorage.setItem(BROADCAST_KEY,broadcastLength);}catch(_){}
@@ -52,6 +53,7 @@ function broadcastCursor(run){return run.broadcastCursor??={};}
 // the UI responsive and never pass a decision or an available guided prompt.
 function nextPresented(run,withAdvice=false){
  const m=run.M,cursor=broadcastCursor(run);
+ if(typeof betaDisplay!=='undefined'&&broadcastPicture)betaDisplay?.prepare(run,m,null,s().card.find(x=>x.id===run.cid),s());
  for(let i=0;i<40;i++){
   if(!m.queue.length&&(m.done||m.decision))return null;
   const line=X.next(m);
@@ -59,7 +61,7 @@ function nextPresented(run,withAdvice=false){
   pictureLine={m,line};
   const keep=window.OfficeBoothSpeech.keepLine(broadcastLength,line,m,cursor);
   const boundary=!m.queue.length&&(m.done||m.decision);
-  if(keep||boundary||(withAdvice&&contextualAdvice(m,X.canCall))||i===39)return line;
+  if(keep||boundary||(withAdvice&&contextualAdvice(m,X.canCall))||i===39){if(typeof betaDisplay!=='undefined'&&broadcastPicture)betaDisplay?.record(m,null,line);return line;}
  }
  return null;
 }
@@ -83,7 +85,7 @@ function narrateMatch(parts,onComplete=null,{skippable=!onComplete}={}){
    showNotice('Speech could not finish. The current text remains visible; use Repeat information or the available replay controls to try again.');
   }
  };
- lock.ticket=boothSpeech.sequence(parts);
+ lock.ticket=boothSpeech.sequence(parts,part=>betaDisplay?.speak(part));
  lock.ticket.finished.then(finish,()=>finish({reason:'error'}));
 }
 input=window.OfficeChoiceInput.create({scan,manager:M,holdThreshold:600});
@@ -185,7 +187,7 @@ function renderPresentation(title,body,portrait,scene,kicker){
   if(stage==='ring')liveCard={w:scene.w.id,f:scene.f.id,venue:scene.venue,fact:scene.fact,wSt:Number.isFinite(scene.wSt),fSt:Number.isFinite(scene.fSt)};
  }
  const picture=$('broadcastPicture');
- try{picture.hidden=!(broadcastPicture&&scene?.picture);if(picture.hidden)picture.replaceChildren();else drawPicture(picture,scene.picture);}
+ try{picture.hidden=!(broadcastPicture&&scene?.picture);if(betaDisplay){if(picture.hidden)betaDisplay.pause();else{const T=scene.teams?tagEngine():null,m=T?.M||active?.M,c=T?s()?.tagBookings?.fixtures?.find(x=>x.id===s().tagBookings.active?.cid):s()?.card?.find(x=>x.id===active?.cid);if(m&&c){betaDisplay.prepare(T||active,m,T,c,s());betaDisplay.show();if(!V.getSettings().ttsEnabled)betaDisplay.flush();}}}else if(!picture.hidden)drawPicture(picture,scene.picture);}
  catch(e){console.error(e);picture.hidden=true;picture.replaceChildren();if(!pictureFailed){pictureFailed=true;showNotice('Broadcast picture unavailable. Commentary continues.');}}
  $('portrait').hidden=!portrait||!card.hidden;
  if(!$('portrait').hidden){$('face').hidden=false;$('face').src=portrait.id==='dennis'?'assets/portraits/dennis.png':faceUrl(portrait);$('face').alt=portrait.name;}
@@ -448,7 +450,7 @@ function settings(returnTo,fresh=true,restoreId=null){
  a('tts','Text to Speech: '+(V.getSettings().ttsEnabled?'On':'Off'),()=>{V.toggleTTS();settings(returnTo,false);}),
  a('voice','Voice: '+V.getVoiceDisplayName(V.getCurrentVoice()),()=>{V.cycleVoice();settings(returnTo,false);}),
  a('broadcast-length','Broadcast length: '+broadcastName(),()=>{cycleBroadcastLength();settings(returnTo,false);},'Condensed or Highlights shortens the commentary, not the match. Full plays every line.'),
- a('picture','Broadcast picture: '+(broadcastPicture?'On':'Off'),()=>{toggleBroadcastPicture();settings(returnTo,false);},'A still picture of the match beside the commentary. It is never selected, and the commentary says everything it shows.'),
+ a('picture','BETA-VISION: '+(broadcastPicture?'On':'Off'),()=>{toggleBroadcastPicture();settings(returnTo,false);},'Animated ring footage follows the actual match commentary. Turn it off for commentary only.'),
  a('appearance','Appearance',()=>appearance(()=>settings(returnTo,true,'appearance'))),
  a('descriptions','Choice descriptions: '+(descMode==='full'?'Full':'Short'),()=>{toggleDescriptions();settings(returnTo,false);},'Short reads each choice’s name and key effects while scanning. Full reads every word. The screen always shows everything.'),
  a('auto','Auto Scan: '+(M.getSettings().autoScan?'On — One Switch':'Off — Two Switches'),()=>{if(M.getSettings().autoScan)confirm('Use two switches?','You need Space to move the highlight and Enter to select. Cancel if you only use one switch.','Use two switches',()=>{M.setAutoScan(false);settings(returnTo,true,'auto');},()=>settings(returnTo,true,'auto'));else{M.setAutoScan(true);settings(returnTo,false);}}),
@@ -2625,14 +2627,16 @@ function tagBroadcastState(T){
 function tagBroadcastBoundary(T){return !tagBroadcastState(T).pending.length&&(T.done||!!T.M.decision);}
 function tagNextPresented(T){
  const state=tagBroadcastState(T);
+ if(typeof betaDisplay!=='undefined'&&broadcastPicture)betaDisplay?.prepare(T,T.M,T,s().tagBookings.fixtures.find(x=>x.id===s().tagBookings.active.cid),s());
+ const present=line=>{if(line&&typeof betaDisplay!=='undefined'&&broadcastPicture)betaDisplay?.record(T.M,T,line,T.lastFrame);return line;};
  for(let i=0;i<40;i++){
-  if(state.pending.length)return state.pending.shift();
+  if(state.pending.length)return present(state.pending.shift());
   if(T.done||T.M.decision)return null;
   const f=TM.next(T);if(!f)return null;
   const lines=f.lines||[],important=(f.events||[]).some(e=>['tag_contact','tag_refused','tag_cutoff','double_team','partner_save','tag_partner_save','tag_apron_interference'].includes(e.id));
   state.pending.push(...lines.filter(l=>important||T.M.decision||T.done||window.OfficeBoothSpeech.keepLine(broadcastLength,l,T.M,state.cursor)));
  }
- return state.pending.shift()||null;
+ return present(state.pending.shift()||null);
 }
 function tagRememberLine(T,line){
  const state=tagBroadcastState(T);state.recent=[...state.recent,line].slice(-5);
