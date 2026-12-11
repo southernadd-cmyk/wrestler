@@ -96,3 +96,43 @@ const old=clone(G.S);for(const w of old.roster){delete w.session;delete w.learne
 G.S=old;
 for(const w of G.S.roster)assert.ok(Array.isArray(w.learned)&&w.micWork&&'session' in w,'migrated '+w.id);
 console.log(`PASS training sessions v3.8: ${learnOptions.length} learnable moves for ${a.short}, learned in ${need} weeks; mic fit ${before} -> ${Mic.openFit(practised,'imagery')}; rehearsed beats ${hits.ready} v ${hits.plain} of ${all}; cap ${G.SESSION_CAP} a week`);
+
+ // Regression: weekly focus/intensity and Dennis's additional session are
+ // independent in both directions, survive saving, and settle together.
+ G.fresh();G.S.cash=1e6;
+ assert.equal(G.sign('mara'),null);
+ let worker=G.W('mara');
+ Object.assign(worker,{fatigue:0,injury:0,ring:60,psych:60,ceiling:95,progress:{},program:null});
+ assert.equal(G.setTraining(worker.id,'ring'),null);
+ assert.equal(G.setIntensity(worker.id,'light'),null);
+ assert.equal(G.setSession(worker.id,'mic:proof'),null);
+ assert.equal(worker.training,'ring');
+ assert.equal(worker.intensity,'light');
+ assert.equal(G.setTraining(worker.id,'psych'),null);
+ assert.equal(worker.session,'mic:proof');
+ assert.equal(G.setSession(worker.id,'mic:imagery'),null);
+ assert.equal(worker.training,'psych');
+ assert.equal(worker.intensity,'light');
+ assert.equal(G.setIntensity(worker.id,'standard'),null);
+ assert.equal(worker.session,'mic:imagery');
+ assert.equal(G.setIntensity(worker.id,'light'),null);
+ assert.equal(G.setSession(worker.id,'none'),null);
+ assert.equal(worker.training,'psych');
+ assert.equal(G.setSession(worker.id,'mic:imagery'),null);
+ const savedCareer=[...db.values()].map(v=>JSON.parse(v)).find(v=>v?.roster?.some(x=>x.id===worker.id&&x.training==='psych'&&x.session==='mic:imagery'));
+ assert.ok(savedCareer,'both selections persisted to storage');
+ G.S=savedCareer;worker=G.W('mara');
+ assert.equal(worker.training,'psych');
+ assert.equal(worker.session,'mic:imagery');
+ assert.equal(worker.intensity,'light');
+ const expected=G.trainingWeekPlan(worker);
+ week();
+ const both=G.trainingReview().entries.find(e=>e.id===worker.id);
+ assert.equal(both.focus,'psych');
+ assert.equal(both.session,'mic:imagery');
+ assert.equal(both.intensity,'light');
+ assert.equal(worker.psych,expected.skillAfter);
+ assert.ok(Math.abs(worker.progress.psych-expected.progressBank)<1e-9);
+ assert.equal(worker.micWork.imagery,.5,'Dennis session also completed');
+ console.log('PASS weekly training and Dennis session remain independent across changes, save and settlement');
+ 

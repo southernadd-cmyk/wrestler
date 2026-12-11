@@ -39,6 +39,21 @@
  assert.match(html,/aria-pressed="true"/);
  assert.match(html,/Dennis's assessment/);
  assert.match(html,/data-advice-kind="focus"/);
+ assert.match(html,/Change weekly focus/);
+ assert.match(html,/Additional session/);
+ assert.match(html,/Booking a Dennis session is separate/);
+ // Exercise the real selector instead of the stub in the desk smoke test.
+ const sa=src.indexOf('function sessionSelect(w){'),sb=src.indexOf('function sessionNote(w){',sa);
+ assert.ok(sa>=0&&sb>sa);
+ const sessionOptions=[{value:'none',label:'No session'},{value:'rehearse',label:'Rehearse'},{value:'mic:proof',label:'Mic work'},{value:'tag:timing',label:'Tag timing'}];
+ const sessionMarkup=vm.runInNewContext(src.slice(sa,sb)+'\n'+'sessionSelect',{G:{SESSION_CAP:2,sessionOptions:()=>sessionOptions},S:()=>state,esc});
+ const worker=state.roster[0];
+ const sessionBefore=JSON.stringify(worker);
+ assert.match(sessionMarkup({...worker,session:'mic:proof'}),/value="mic:proof" selected/);
+ assert.match(sessionMarkup({...worker,session:'tag:timing'}),/value="tag:timing" selected disabled/);
+ assert.match(sessionMarkup({...worker,session:'learn:old',learning:{move:'old',label:'Old move'}}),/value="learn:old" selected disabled>Learn the Old move/);
+ assert.equal(JSON.stringify(worker),sessionBefore,'rendering session choices does not alter weekly training');
+ 
  assert.match(html,/Current-week outlook/);
  assert.match(html,/Weekly reports/);
  assert.match(html,/data-train="mara"/);

@@ -573,9 +573,12 @@ function trainSelects(w){
 // Sessions with Dennis: one select, grouped, with Dennis's suggestion marked.
 function sessionSelect(w){
  const opts=G.sessionOptions(w),cur=w.session||'none',full=!w.session&&S().roster.filter(x=>x.session).length>=G.SESSION_CAP;
+  // Keep the saved session visible even when the current offer list changes.
+  const current=opts.find(o=>o.value===cur),paired=cur.startsWith('tag:');
+  const unmatched=cur!=='none'&&!current?{value:cur,label:w.learning&&cur==='learn:'+w.learning.move?'Learn the '+w.learning.label:'Scheduled session ('+cur+')',disabled:true}:null;
  const opt=o=>`<option value="${esc(o.value)}" ${cur===o.value?'selected':''} ${o.disabled||(full&&o.value!=='none')?'disabled':''}>${esc(o.label)}${o.suggested?' — Dennis suggests':''}</option>`;
  const group=(label,list)=>list.length?`<optgroup label="${label}">${list.map(opt).join('')}</optgroup>`:'';
- return `<select data-session="${w.id}" aria-label="Session with Dennis for ${esc(w.name)}">${opt(opts[0])}${group('Before the next match',opts.filter(o=>o.value==='rehearse'))}${group('Learn a big-spot move',opts.filter(o=>o.value.startsWith('learn:')))}${group('At the microphone',opts.filter(o=>o.value.startsWith('mic:')))}</select>`;
+ return `<select data-session="${w.id}" aria-label="Session with Dennis for ${esc(w.name)}">${opt(opts[0])}${paired&&current?opt({...current,disabled:true}):''}${unmatched?opt(unmatched):''}${group('Before the next match',opts.filter(o=>o.value==='rehearse'))}${group('Learn a big-spot move',opts.filter(o=>o.value.startsWith('learn:')))}${group('At the microphone',opts.filter(o=>o.value.startsWith('mic:')))}</select>`;
 }
 function sessionNote(w){
  const o=G.sessionOptions(w),cur=o.find(x=>x.value===(w.session||'none')),tip=o.find(x=>x.suggested);
@@ -789,14 +792,15 @@ function trainingReportsPanel(){
 function trainingAdvicePanel(w){
  const advice=G.trainingAdvice?.(w)||[],forecast=G.trainingForecast?.(w);
  const items=advice.map(a=>{
-  const action=['focus','intensity','session'].includes(a.kind);
+  const action={focus:'Change weekly focus',intensity:'Change weekly intensity',session:'Book Dennis session'}[a.kind];
   return `<div class="train-recommendation ${a.priority==='urgent'?'urgent':''}"><div><b>${esc(a.title)}</b><p>${esc(a.why)}</p></div>
-   ${action?`<button type="button" class="btn sm" data-advice-kind="${esc(a.kind)}" data-advice-wid="${esc(w.id)}" data-advice-value="${esc(a.value)}">Apply</button>`:''}</div>`;
+   ${action?`<button type="button" class="btn sm" data-advice-kind="${esc(a.kind)}" data-advice-wid="${esc(w.id)}" data-advice-value="${esc(a.value)}">${action}</button>`:''}</div>`;
  }).join('');
  const projected=forecast?.kind==='skill'?`If the week ended now: +${forecast.gain} ${esc(forecast.stat)} point(s), ${forecast.progress}% of the next point banked; fatigue ${forecast.fatigue}; adjusted injury chance ${forecast.riskPct.toFixed(1)}%.`
   :forecast?.kind==='rest'?`Projected fatigue if the week ended now: ${forecast.fatigue}.`
   :forecast?.kind==='promo'?`Projected heat +${forecast.heat}; fatigue ${forecast.fatigue}.`:'';
  return `<section class="train-intelligence"><div class="train-section-heading"><h3 class="section-h">Dennis's assessment</h3><small>Suggestions, not orders</small></div>
+  <p class="train-context">Weekly focus and intensity recommendations replace the corresponding weekly setting. Booking a Dennis session is separate and leaves both settings unchanged.</p>
   <div class="train-advice-list">${items}</div>${projected?`<p class="train-projection"><b>Current-week outlook:</b> ${esc(projected)} Further matches and sessions may change the outcome.</p>`:''}</section>`;
 }
 function renderTraining(){
@@ -879,7 +883,8 @@ function renderTraining(){
   const suggested=tip?G.sessionOptions(w).find(o=>o.value===tip.value):null;
   const why=suggested?`<p class="train-advice"><b>Dennis recommends:</b> ${esc(suggested.label)}. ${esc(tip.why)} ${esc(suggested.hint||'')}</p>`:'';
   const sessions=`<div class="train-session"><div class="train-section-heading"><h3 class="section-h">A session with Dennis</h3><small>${bookedSessions} of ${G.SESSION_CAP} booked</small></div>
-   <label class="field">This week's session${sessionSelect(w)}</label>
+   <label class="field">Additional session${sessionSelect(w)}</label>
+   <p class="train-context">Separate from weekly focus and intensity; changing either does not cancel this session.</p>
    <p class="train-context">${esc(sessionNote(w)||'Choose a rehearsal, a big-spot move or mic practice. Sessions are on top of the weekly training focus.')}</p></div>`;
   details=`${tabs}<div class="train-wrestler-head">${face('wrestler',w.id,w.name,'portrait x2')}
    <div><h3>${esc(w.name)}</h3><p>${esc(w.style||'Wrestler')} · ${status(w)}</p><p>Fatigue ${Math.round(w.fatigue)} ${bar(w.fatigue,fatKind(w.fatigue))}</p></div>
@@ -2762,8 +2767,8 @@ document.addEventListener('change',e=>{
  if(d.freeSort!==undefined){sorts.free={k:t.value,d:['name','style'].includes(t.value)?1:-1};render();return}
  if(d.trainweek!==undefined){trainingReportWeek=t.value;render();return;}
  if(d.session){const err=G.setSession(d.session,t.value);if(err){toast(err);render();return}const w=G.W(d.session);render();toast(t.value==='none'?`${w.short}: no session with Dennis this week.`:`${w.short}: ${t.selectedOptions[0]?.textContent.replace(' — Dennis suggests','').toLowerCase()} with Dennis.`);return}
- if(d.train){G.setTraining(d.train,t.value);render();toast(`${G.W(d.train).short}: ${D.TRAINING[t.value].name.toLowerCase()} this week.`);return}
- if(d.intensity){G.setIntensity(d.intensity,t.value);render();toast(`${G.W(d.intensity).short}: ${G.INTENSITY[t.value].name}, ${money(G.trainingCost(G.W(d.intensity)))} a week.`);return}
+ if(d.train){const err=G.setTraining(d.train,t.value);render();toast(err||`${G.W(d.train).short}: ${D.TRAINING[t.value].name.toLowerCase()} this week.`);return}
+ if(d.intensity){const err=G.setIntensity(d.intensity,t.value);render();toast(err||`${G.W(d.intensity).short}: ${G.INTENSITY[t.value].name}, ${money(G.trainingCost(G.W(d.intensity)))} a week.`);return}
  if(d.pick){pick[d.pick]=t.value;render();return}
 });
 document.addEventListener('mouseover',e=>{const b=e.target.closest('[data-hint]');if(b&&$('#lHint'))$('#lHint').textContent=b.dataset.hint});
