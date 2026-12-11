@@ -103,5 +103,26 @@ try{
  assert.match(workflow,/suites=\(.*tests\/tag-career-browser\.cjs\)/);
  assert.match(workflow,/planning-career-audit:\s*\n\s*name: Full planning career audit/);
  assert.match(workflow,/run: node tests\/planning-career-audit\.test\.cjs/);
+
+ const {requiresSwitchBrowser,fromDiff}=require('../scripts/ci-switch-browser.cjs');
+ for(const file of ['switch/app.js','switch/vendor/graphics-quality.js','switch/fonts.css','assets/js/career.js','assets/js/lab-live.js','assets/js/ring-portrait-sample.js','assets/js/tag-match.js','assets/css/core.css','assets/promo-banks/worker.json','assets/portrait-ages/cells/1.webp','assets/audio/a.ogg','ring-animation-lab.html','tests/switch-accessibility-browser.cjs','.github/workflows/tests.yml','scripts/ci-switch-browser.cjs']){
+  assert.equal(requiresSwitchBrowser([file]),true,file);
+ }
+ for(const file of ['readme.md','switch/README.md','docs/switch-audit.md','assets/js/ui.js','assets/js/tag-match-ui.js','tests/other.test.cjs']){
+  assert.equal(requiresSwitchBrowser([file]),false,file);
+ }
+ const switchRoute=require.resolve('../scripts/ci-switch-browser.cjs');
+ fs.mkdirSync(path.join(dir,'switch'),{recursive:true});
+ fs.writeFileSync(path.join(dir,'switch','app.js'),'// fixture\n');
+ git('add','.');git('commit','-qm','switch routing fixture');
+ const switchHead=git('rev-parse','HEAD');
+ assert.equal(cp.execFileSync('node',[switchRoute,switchHead,switchHead],{cwd:dir,encoding:'utf8'}),'false');
+ fs.appendFileSync(path.join(dir,'switch','app.js'),'// edit\n');
+ git('add','.');git('commit','-qm','switch runtime edit');
+ assert.equal(cp.execFileSync('node',[switchRoute,switchHead,git('rev-parse','HEAD')],{cwd:dir,encoding:'utf8'}),'true');
+ assert.equal(fromDiff('bad','bad'),true);
+ assert.match(workflow,/SWITCH_CHANGED: \$\{\{ steps.browser-route.outputs.switch \}\}/);
+ assert.match(workflow,/steps.browser-route.outputs.run == 'true'/);
+ assert.match(workflow,/if \[\[ "\$EXPLICIT_AUDIT" != "true" \]\]; then\s+node tests\/switch-accessibility-browser.cjs/);
  console.log('PASS CI routing: portrait, promo, finance and focused planning audit; full audit retained separately');
 }finally{fs.rmSync(dir,{recursive:true,force:true});}
