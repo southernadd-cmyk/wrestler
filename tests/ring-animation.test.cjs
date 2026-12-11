@@ -7,6 +7,38 @@ for(const name of ["match-graph","match-catalog","graph-narration","technique-re
 vm.runInContext('window.OfficeMatch={GRAPH:window.OfficeMatchGraph.install({}).Graph}',context);
 for(const name of ['lab-audio','lab-live','lab-render'])vm.runInContext(fs.readFileSync(path.join(root,name+'.js'),'utf8'),context,{filename:name+'.js'});
 const rig=vm.runInContext('window.OfficeRingLabRender(false,e=>{throw e},true)',context);
+// Rear hair must retain verified identity and reject background-only samples.
+{
+ const profile=(hair,confidence='high',maskSupported=true)=>({hair,confidence,maskSupported});
+ const verified={hair:'#d1a45c',hairStyle:'swept',verifiedHairColor:true,authoredHairStyle:true};
+ assert.equal(rig.portraitRearProfile(null,verified,profile('#302634','medium')),null,'weak dark sample cannot replace verified blonde');
+ assert.equal(rig.portraitRearProfile(null,verified,profile('#302634')),null,'contradictory high-confidence swatch cannot replace blonde');
+ assert.equal(rig.portraitRearProfile(null,verified,profile('#c79d65')).hair,'#c79d65','compatible age portrait shading is retained');
+ const dark={hair:'#161925',hairStyle:'long',verifiedHairColor:true,authoredHairStyle:true};
+ assert.equal(rig.portraitRearProfile(null,dark,profile('#c79d65')),null,'warm skin cannot replace verified dark hair');
+ const dyed={hair:'#29347c',hairStyle:'long',verifiedHairColor:true,authoredHairStyle:true};
+ assert.equal(rig.portraitRearProfile(null,dyed,profile('#303040','medium')),null,'weak neutral sample cannot erase dyed identity');
+ assert.equal(rig.portraitRearProfile(null,{...dyed,explicitHairColor:true},profile('#29347d')),null,'explicit colour wins');
+ const unknown={hair:'#40332d',hairStyle:'crop'};
+ assert.equal(rig.portraitRearProfile(null,unknown,profile('#bc9257','medium',false)),null,'unmasked weak sample is rejected');
+ assert.equal(rig.portraitRearProfile(null,unknown,profile('#bc9257','medium')).hair,'#bc9257','masked portrait can replace generic fallback');
+ assert.equal(rig.portraitRearProfile(null,{...verified,hairStyle:'bald'},profile('#c79d65')).style,'bald','authored baldness wins');
+ assert.equal(rig.portraitRearProfile(null,unknown,{style:'bald'}).style,'bald','portrait baldness is retained for unknown style');
+ vm.runInContext(fs.readFileSync(path.join(root,'ring-portrait-sample.js'),'utf8'),context);
+ const sampler=context.window.OfficeRingPortraitSample;
+ const data=new Uint8ClampedArray(72*90*4);
+ for(let y=0;y<90;y++)for(let x=0;x<72;x++){
+  const rgb=x>=23&&x<49&&y>=4&&y<31?[180,130,55]:[12,16,22];
+  data.set([...rgb,255],(y*72+x)*4);
+ }
+ const skin='#bd846c',masked=Array(36*40).fill(-1);
+ assert.ok(sampler.samplePortraitHair(data,skin)?.hair,'unmasked false foreground can produce a swatch');
+ assert.equal(sampler.samplePortraitHair(data,skin,masked),null,'excluded backdrop cannot become hair');
+ for(let y=0;y<16;y++)for(let x=11;x<25;x++)masked[y*36+x]=0xb48237;
+ const sampled=sampler.samplePortraitHair(data,skin,masked);
+ assert.equal(sampled?.hair,'#b48237','visible hair is sampled from the same portrait');
+ assert.equal(sampled?.maskSupported,true);
+}
 const a=rig.R(-22,0,0,'guard',1),d=rig.R(22,0,0,'guard',-1),b=rig.R(-20,0,0,'guard',1);
 b.angles[1]=a.angles[1]+40;
 const clip=()=>({desc:{clip:'guard'},duration:1000,seq:[{t:0,a,d,contact:''},{t:.5,a:b,d,contact:''},{t:1,a:b,d,contact:''}]});
