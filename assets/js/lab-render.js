@@ -484,7 +484,7 @@ function wrestlerLook(worker,side,state=null,engine=window.OfficeMatch,preview='
  let profile=worker.profile||window.OfficeData?.PROFILES?.[worker.id];try{if(!profile)profile=engine?.scout(worker,worker,'story',0)?.you;}catch(_){}
  const hairIdentity=ringPortraitHair(worker);
  const {portrait,band}=ringAge(model,state,preview),authoredHair=!!worker.appearance?.hairColor||!!portraits?.curatedLooks?.[worker.id]||['mara','rex','lyra','brick'].includes(worker.id),covered=(worker.division||window.OfficeData?.divisionOf?.(worker.id))==='women',attire=ringAttire(worker,look,covered),physique=agePhysique(wrestlerPhysique(worker,profile,covered),band);
- return {id:worker.id,physique,motion:wrestlerMotion(worker,band),attire,trim:attire.trim,base:attire.base||get('gearColor',side==='w'?'#b89955':'#82505c'),skin:get('complexion','#c99273'),hair:ageFallbackHair(worker.appearance?.hairColor?get('hairColor','#3c2b29'):hairIdentity?.color||(authoredHair||!portrait?get('hairColor','#3c2b29'):'#40332d'),band),hairStyle:worker.appearance?.hair?look?.hair||'crop':hairIdentity?.style||(authoredHair||!portrait?look?.hair||'crop':'crop'),authoredHair,explicitHairColor:!!worker.appearance?.hairColor,authoredHairStyle:!!worker.appearance?.hair||!!hairIdentity?.style||authoredHair,authoredMask:!!worker.appearance?.headwear||!!portraits?.curatedLooks?.[worker.id]||['mara','rex','lyra','brick'].includes(worker.id),beard:look?.beard,mask:(authoredHair||!portrait||!!worker.appearance?.headwear)&&look?.headwear==='mask',presentation:look?.presentation,covered,build:Math.max(.78,Math.min(1.42,Math.sqrt(physique.kg/85))),face:look?.face,gearStyle:look?.gear,headwear:look?.headwear,accessory:look?.accessory,scars:look?.scars,portraitPath:portrait?.fileUrl||null,ageBand:band,skinSource:'appearance palette'};
+ return {id:worker.id,physique,motion:wrestlerMotion(worker,band),attire,trim:attire.trim,base:attire.base||get('gearColor',side==='w'?'#b89955':'#82505c'),skin:get('complexion','#c99273'),hair:ageFallbackHair(worker.appearance?.hairColor?get('hairColor','#3c2b29'):hairIdentity?.color||(authoredHair||!portrait?get('hairColor','#3c2b29'):'#40332d'),band),hairStyle:worker.appearance?.hair?look?.hair||'crop':hairIdentity?.style||(authoredHair||!portrait?look?.hair||'crop':'crop'),authoredHair,explicitHairColor:!!worker.appearance?.hairColor,verifiedHairColor:!!hairIdentity?.color||authoredHair,authoredHairStyle:!!worker.appearance?.hair||!!hairIdentity?.style||authoredHair,authoredMask:!!worker.appearance?.headwear||!!portraits?.curatedLooks?.[worker.id]||['mara','rex','lyra','brick'].includes(worker.id),beard:look?.beard,mask:(authoredHair||!portrait||!!worker.appearance?.headwear)&&look?.headwear==='mask',presentation:look?.presentation,covered,build:Math.max(.78,Math.min(1.42,Math.sqrt(physique.kg/85))),face:look?.face,gearStyle:look?.gear,headwear:look?.headwear,accessory:look?.accessory,scars:look?.scars,portraitPath:portrait?.fileUrl||null,ageBand:band,skinSource:'appearance palette'};
 }
 // The manager's portrait identity is the same key used by the roster UI.
 function managerLook(side,identity={},teamId=null,state=null,preview='actual'){
@@ -4633,14 +4633,21 @@ function portraitRearProfile(pixels,look,profile=null){
  if(look?.hairStyle==='bald'&&styleKnown)return {style:'bald'};
  if(profile?.style==='bald'&&!styleKnown)return {style:'bald'};
  const result={};
- // Lyra's black hair is a confirmed identity trait. The crown sampler
- // can confuse her mask or warm portrait shading with hair; do not let
- // that overwrite her black swatch. Explicit appearance edits still win.
- if(look?.id==='lyra'&&!look.explicitHairColor)result.hair='#161925';
- else if(valid&&!look?.explicitHairColor){
-  const c=[1,3,5].map(i=>parseInt(profile.hair.slice(i,i+2),16));
-  const vivid=Math.max(...c)-Math.min(...c)>38&&(c[2]>c[0]+15||c[1]>c[0]+18);
-  if(!vivid||profile.confidence==='high'&&(look?.id!=='red'||known))result.hair=profile.hair;
+ // The authored swatch is a verified identity, not a disposable default.
+ // A weak or contradictory portrait sample must not replace it. Compare
+ // against the age-adjusted swatch so genuine age shading is permitted.
+ const rgb=hex=>[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16));
+ const verified=look?.verifiedHairColor??known;
+ if(valid&&!look?.explicitHairColor){
+  const c=rgb(profile.hair),fallback=/^#[0-9a-f]{6}$/i.test(look?.hair||'')?rgb(look.hair):null;
+  const confidence=profile.confidence;
+  const compatible=fallback&&Math.hypot(...c.map((v,i)=>v-fallback[i]))<=70;
+  if(verified){
+   if(confidence==='high'&&compatible)result.hair=profile.hair;
+  }else if(confidence==='high'||confidence==='medium'&&profile.maskSupported===true){
+   // An unverified default is not evidence of the actual portrait colour.
+   result.hair=profile.hair;
+  }
  }
  // Preserve authored hairstyles. Infer loose long hair only from
  // coherent portrait hair below both sides of the face.

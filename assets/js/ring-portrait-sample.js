@@ -141,7 +141,7 @@ function portraitCloth(data,skin){
 
 // Prefer a coherent foreground cluster over border or isolated pixels.
 
-function samplePortraitHair(data,skin){
+function samplePortraitHair(data,skin,head=null){
 
  if(!/^#[0-9a-f]{6}$/i.test(skin||''))return null;
 
@@ -152,10 +152,17 @@ function samplePortraitHair(data,skin){
  const dist=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2]);
 
  const bins=new Map();let foreground=0,skinCount=0;
+ const masked=Array.isArray(head)&&head.length===HEAD_W*HEAD_H;
 
  for(let y=4;y<31;y++)for(let x=23;x<49;x++){
 
   const c=pixel(x,y);if(c[3]<220)continue;
+  // The visible front head is the authority: reject colours removed by
+  // its silhouette mask, including the portrait backdrop and framing.
+  if(masked){
+   const v=head[Math.min(HEAD_H-1,Math.floor(y*HEAD_H/82))*HEAD_W+Math.floor(x*HEAD_W/72)];
+   if(!Number.isInteger(v)||v<0||dist(c,[v>>16&255,v>>8&255,v&255])>55)continue;
+  }
 
   const edges=[pixel(1,y),pixel(70,y),pixel(4,y),pixel(67,y)];
 
@@ -197,7 +204,7 @@ function samplePortraitHair(data,skin){
 
  const confidence=count>=Math.max(95,foreground*.38)&&best.rows.size>=9&&best.cols.size>=10?'high':'medium';
 
- return {hair,confidence};
+ return {hair,confidence,maskSupported:masked};
 
 }
 // Use the already background-masked head, not the lower clothing swatch.
@@ -230,7 +237,7 @@ function samplePortrait(img,path){
  const c=document.createElement('canvas');c.width=72;c.height=90;const g=c.getContext('2d',{willReadFrequently:true});g.imageSmoothingEnabled=false;g.drawImage(img,0,0,72,90);
  const data=g.getImageData(0,0,72,90).data;
  const skin=sampleSkinPixels(data,path);
- const head=portraitHeadPixels(data,path),hair=samplePortraitHair(data,skin),length=sampleHairLength(head,hair,skin);
+ const head=portraitHeadPixels(data,path),hair=samplePortraitHair(data,skin,head),length=sampleHairLength(head,hair,skin);
  return {skin,head,cloth:portraitCloth(data,skin),hair:hair&&length?{...hair,...length}:hair};
 }
 root.OfficeRingPortraitSample={samplePortrait,sampleSkinPixels,portraitHeadPixels,portraitCloth,samplePortraitHair,sampleHairLength};
