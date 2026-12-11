@@ -132,3 +132,27 @@ console.log('PASS Switch accessibility contract: settings, pause, help, exit, ke
  assert.equal(events.size,0,'module is idempotent');
  console.log('PASS SWA02 mobile first-interaction speech unlock');
 }
+
+
+// SWA02: actual Help routing, with a simulated same-origin speaker and local fallback.
+async function checkHelpRouting(){
+ for(const mode of ['hub-speaker','hub-voice','external','standalone','speaker-error']){
+  const calls=[],notices=[],holds=[],ticket={finished:Promise.resolve({reason:mode==='speaker-error'?'error':'end'})};
+  const V={speak:(message,options)=>{calls.push({type:'local',message,options});return ticket;}};
+  const window={location:{origin:'https://game.example'}};
+  const service={help:(fallback,message)=>{calls.push({type:'hub',message});return mode==='hub-voice'?fallback():ticket;}};
+  if(mode==='standalone')window.parent=window;
+  else if(mode==='external')window.parent=Object.defineProperty({},'location',{get(){throw Error('cross origin');}});
+  else window.parent={location:window.location,NarbeCommunicationSpeech:service};
+  const context={window,V,items:[],scan:{holdForSpeech:t=>holds.push(t)},showNotice:n=>notices.push(n),setTimeout:()=>1,clearTimeout(){}};
+  require('node:vm').runInNewContext(fn('requestHelp')+'\nlet helpTicket=null,helpNoticeTimer=null;requestHelp();',context);
+  await Promise.resolve();
+  assert.deepEqual(calls.map(c=>c.type),mode==='hub-voice'?['hub','local']:['hub-speaker','speaker-error'].includes(mode)?['hub']:['local']);
+  assert.ok(calls.every(c=>c.message==='I need help, please! I need help, please!'));
+  for(const c of calls.filter(c=>c.type==='local'))assert.equal(c.options.force,true);
+  assert.equal(holds[0],ticket);
+  assert.match(notices.at(-1),mode==='speaker-error'?/could not be confirmed/:/message spoken/);
+ }
+ console.log('PASS SWA02 Help transport, forced local fallback and failure reporting');
+}
+checkHelpRouting().catch(e=>{console.error(e);process.exitCode=1;});
