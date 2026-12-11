@@ -146,7 +146,9 @@ async function checkHelpRouting(){
   else window.parent={location:window.location,NarbeCommunicationSpeech:service};
   const context={window,V,items:[],scan:{holdForSpeech:t=>holds.push(t)},showNotice:n=>notices.push(n),setTimeout:()=>1,clearTimeout(){}};
   require('node:vm').runInNewContext(fn('requestHelp')+'\nlet helpTicket=null,helpNoticeTimer=null;requestHelp();',context);
-  await Promise.resolve();
+  // Promise.resolve in the VM assimilates a host-realm ticket asynchronously.
+  // Wait for the microtask checkpoint rather than assuming one Promise turn.
+  await new Promise(setImmediate);
   assert.deepEqual(calls.map(c=>c.type),mode==='hub-voice'?['hub','local']:['hub-speaker','speaker-error'].includes(mode)?['hub']:['local']);
   assert.ok(calls.every(c=>c.message==='I need help, please! I need help, please!'));
   for(const c of calls.filter(c=>c.type==='local'))assert.equal(c.options.force,true);
