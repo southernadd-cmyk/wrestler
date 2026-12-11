@@ -21,6 +21,7 @@ const url=new URL('switch/',process.env.OFFICE_BROWSER_URL||'http://127.0.0.1:87
    if(frame&&e.source===frame.contentWindow&&e.origin===location.origin&&['switch-display-ready','switch-display-done','beta-error'].includes(e.data?.type))window.switchBetaMessages.push(e.data.type);
   });
   if(!localStorage.getItem('narbe-scan-settings'))localStorage.setItem('narbe-scan-settings',JSON.stringify({autoScan:true,scanSpeedIndex:0,inputSensitivityIndex:0,parking:'chosen',spaceBrake:true,waitForSpeech:false}));
+  if(!localStorage.getItem('narbe-graphics-settings'))localStorage.setItem('narbe-graphics-settings',JSON.stringify({version:1,quality:'low'}));
   if(!localStorage.getItem('narbe-voice-settings'))localStorage.setItem('narbe-voice-settings',JSON.stringify({ttsEnabled:false}));
  });
  await page.goto(url);const heading=page.locator('#heading'),choice=id=>page.locator('#choices button[data-choice="'+id+'"]');
@@ -52,7 +53,10 @@ const url=new URL('switch/',process.env.OFFICE_BROWSER_URL||'http://127.0.0.1:87
  await stepSelect('picture');assert.match(await choice('picture').innerText(),/BETA-VISION: Off/);
  await stepSelect('picture');assert.match(await choice('picture').innerText(),/BETA-VISION: On/);
  assert.equal(await page.evaluate(()=>localStorage.getItem('the-office-switch-beta-vision')),'on');
- await stepSelect('back');await title('Main menu');
+ await stepSelect('appearance');await title('Appearance');
+ assert.match(await choice('graphics-quality').innerText(),/Use Hub setting \(Low\)/);
+ for(const mode of ['High','Standard','Low','Use Hub setting (Low)']){await stepSelect('graphics-quality');assert.ok((await choice('graphics-quality').innerText()).includes(mode));assert.equal(await selected(),'graphics-quality');}
+ await stepSelect('back');await title('Settings');await stepSelect('back');await title('Main menu');
  // A real signed, planned tag bout (setup uses shared APIs, never fabricated result data).
  const cid=await page.evaluate(()=>{
   const G=window.OfficeGame,TB=window.OfficeTagBookings,TT=window.OfficeTagTeams;
@@ -78,7 +82,13 @@ const url=new URL('switch/',process.env.OFFICE_BROWSER_URL||'http://127.0.0.1:87
  await page.waitForFunction(()=>window.switchBetaMessages.includes('switch-display-ready')||window.switchBetaMessages.includes('beta-error'),null,{timeout:25000});
  assert.ok((await page.evaluate(()=>window.switchBetaMessages)).includes('switch-display-ready'),'actual animated ring renderer initialized');
  assert.equal(await page.locator('#broadcastPicture[data-beta-failed=true]').count(),0);
- await page.frameLocator('#broadcastPicture iframe').frameLocator('#frame').locator('canvas#arena:visible').waitFor({timeout:20000});
+ const canvas=page.frameLocator('#broadcastPicture iframe').frameLocator('#frame').locator('canvas#arena:visible');
+ await canvas.waitFor({timeout:20000});
+ assert.equal(await canvas.getAttribute('width'),'480');assert.equal(await canvas.getAttribute('height'),'272');
+ await page.evaluate(()=>window.NarbeGraphics.setHub('high'));
+ await page.frameLocator('#broadcastPicture iframe').frameLocator('#frame').locator('canvas#arena[data-graphics-quality=high][width="960"][height="544"]').waitFor();
+ await page.evaluate(()=>window.NarbeGraphics.setHub('low'));
+ await page.frameLocator('#broadcastPicture iframe').frameLocator('#frame').locator('canvas#arena[data-graphics-quality=low][width="480"][height="272"]').waitFor();
  for(const size of [{width:375,height:667},{width:768,height:1024},{width:1280,height:480}]){
   await page.setViewportSize(size);
   const layout=await page.evaluate(()=>({width:document.documentElement.scrollWidth,viewport:innerWidth,heights:[...document.querySelectorAll('#choices button')].map(e=>e.getBoundingClientRect().height)}));

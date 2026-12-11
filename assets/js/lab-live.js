@@ -326,6 +326,14 @@ const TagE=window.OfficeTagMatch;let T=null;
 if(!beta)window.OfficeRingLabInspect=()=>Object.fromEntries(Object.entries(world).filter(([,a])=>a.visible).map(([k,a])=>[k,{name:a.name||(k==='w'||k==='f'?M?.[k]?.short:k),workerId:a.workerId||null,x:Math.round(a.x),y:Math.round(a.y),to:[Math.round(a.tx),Math.round(a.ty)],pose:a.pose}]));
 if(!D||!E||!G||!A)throw Error('Production engine did not initialise');
 const canvas=$('arena'),ctx=canvas.getContext('2d');ctx.imageSmoothingEnabled=false;
+// Switch-only canvas profile: retain original 2x backing for High/Standard;
+// Low halves both dimensions (75% fewer backing pixels), not logical coordinates.
+function switchQuality(value){
+ if(!switchDisplay||!['high','standard','low'].includes(value))return;
+ const scale=value==='low'?1:2,width=480*scale,height=272*scale;
+ if(canvas.width!==width||canvas.height!==height){canvas.width=width;canvas.height=height;ctx.imageSmoothingEnabled=false;}
+ canvas.dataset.graphicsQuality=value;requestDraw();
+}
 const col={w:'#f1ce76',f:'#d1e9f4',ref:'#e3e5e9'};
 const ring={l:280,r:690,t:151,b:413};
 const curtain={x:484,y:21};
@@ -2271,7 +2279,8 @@ if(beta)window.addEventListener('message',e=>{
  const d=e.data;
  try{
   if(switchDisplay){
-   if(d.action==='switch-init'&&!active){$('sfx').checked=false;$('speed').value='.5';applyCRT(false);start(d.production);}
+   if(d.action==='switch-init'&&!active){$('sfx').checked=false;$('speed').value='.5';applyCRT(false);switchQuality(d.quality);start(d.production);}
+   else if(d.action==='switch-quality')switchQuality(d.quality);
    else if(d.action==='switch-pause'&&active){setPaused(true);switchRequest=null;buffer=[];}
    else if(d.action==='switch-line'&&active)presentSwitchLine(d);
    return;
