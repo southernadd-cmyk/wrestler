@@ -9,8 +9,10 @@ const v=window.OfficeSwitchBeta.create(host,()=>assert.fail('unexpected failure'
 const m={o:{},r:{getState:()=>7},graph:{events:[]}},run={},contract={id:'match'},career={};
 v.prepare(run,m,null,contract,career);
 const message=type=>listeners.message({source:frame.contentWindow,origin:'https://example.test',data:{type}});
-message('beta-ready');assert.equal(commands[0].d.action,'switch-init');
+v.setQuality('low');message('beta-ready');assert.equal(commands[0].d.action,'switch-init');assert.equal(commands[0].d.quality,'low');
 message('switch-display-ready');
+v.setQuality('standard');assert.equal(commands.at(-1).d.action,'switch-quality');assert.equal(commands.at(-1).d.quality,'standard');
+v.setQuality('invalid');assert.equal(commands.at(-1).d.quality,'standard');
 m.graph.events.push({id:'clothesline',seq:1});
 const line={who:'pbp',text:'Clothesline!'};
 v.record(m,null,line);v.show();const ticket=v.speak(line);assert.ok(ticket.started&&ticket.finished);
