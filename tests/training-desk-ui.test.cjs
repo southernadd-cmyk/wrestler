@@ -46,7 +46,7 @@
  const sa=src.indexOf('function sessionSelect(w){'),sb=src.indexOf('function sessionNote(w){',sa);
  assert.ok(sa>=0&&sb>sa);
  const sessionOptions=[{value:'none',label:'No session'},{value:'rehearse',label:'Rehearse'},{value:'mic:proof',label:'Mic work'},{value:'tag:timing',label:'Tag timing'}];
- const sessionMarkup=vm.runInNewContext(src.slice(sa,sb)+'\\n'+'sessionSelect',{G:{SESSION_CAP:2,sessionOptions:()=>sessionOptions},S:()=>state,esc});
+ const sessionMarkup=vm.runInNewContext(src.slice(sa,sb)+'\n'+'sessionSelect',{G:{SESSION_CAP:2,sessionOptions:()=>sessionOptions},S:()=>state,esc});
  const worker=state.roster[0];
  const sessionBefore=JSON.stringify(worker);
  assert.match(sessionMarkup({...worker,session:'mic:proof'}),/value="mic:proof" selected/);
