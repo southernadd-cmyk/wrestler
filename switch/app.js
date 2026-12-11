@@ -42,7 +42,9 @@ const broadcastName=()=>broadcastLength[0].toUpperCase()+broadcastLength.slice(1
 // decoration only: never a choice, never focusable, and everything it shows is spoken.
 const PICTURE_KEY='the-office-switch-beta-vision';
 let broadcastPicture=true,pictureFailed=false,pictureLine=null;try{broadcastPicture=localStorage.getItem(PICTURE_KEY)!=='off';}catch(_){}
+const graphics=window.NarbeGraphics?.openGame('the-office-switch');
 const betaDisplay=window.OfficeSwitchBeta?.create($('broadcastPicture'),()=>showNotice('BETA-VISION unavailable. Commentary continues.'));
+if(graphics&&betaDisplay){const apply=()=>betaDisplay.setQuality(graphics.get().quality);graphics.subscribe(apply);graphics.ready.then(apply);apply();}
 function toggleBroadcastPicture(){broadcastPicture=!broadcastPicture;pictureFailed=false;betaDisplay?.reset();try{localStorage.setItem(PICTURE_KEY,broadcastPicture?'on':'off');}catch(_){}}
 function cycleBroadcastLength(){
  broadcastLength=BROADCAST_MODES[(BROADCAST_MODES.indexOf(broadcastLength)+1)%BROADCAST_MODES.length];
@@ -382,7 +384,7 @@ function visualLabel(key){
 }
 function appearance(returnTo,fresh=true){
  const fields=[['highlightColor','Highlight colour'],['highlightStyle','Highlight style'],['textColor','Text colour'],['bgTheme','Background'],['uiSize','Interface size']];
- screen('Appearance','Choose the appearance that is easiest to read. Use Hub / default inherits available settings on this site, or the Office defaults. Local overrides apply only to Switch Edition.',fields.map(([key,label])=>a(key,label+': '+visualLabel(key),()=>{cycleVisual(key);appearance(returnTo,false);})).concat(back(returnTo)),{fresh,announce:fresh});
+ screen('Appearance','Choose the appearance that is easiest to read. Use Hub / default inherits available settings on this site, or the Office defaults. Local overrides apply only to Switch Edition.',fields.map(([key,label])=>a(key,label+': '+visualLabel(key),()=>{cycleVisual(key);appearance(returnTo,false);})).concat(graphics?[a('graphics-quality',graphics.label(),()=>{graphics.cycle();appearance(returnTo,false);},'Controls ring image detail only. Low uses fewer pixels; match and commentary are unchanged.')]:[],back(returnTo)),{fresh,announce:fresh});
  refreshSettings=()=>appearance(returnTo,false);
 }
 // Reset progress (§7): the item arms first and erases only on a second, deliberate select. Any
@@ -2140,6 +2142,7 @@ applyAppearance();
 window.addEventListener('storage',e=>{if(e.key===APPEARANCE_KEY||e.key===null)localVisual=readVisual(APPEARANCE_KEY);if(e.key===HUB_APPEARANCE_KEY||e.key===APPEARANCE_KEY||e.key===null){applyAppearance();if(refreshSettings)refreshSettings();}});
 M.subscribe(()=>{if(refreshSettings)refreshSettings();});
 V.onSettingsChange(()=>{if(refreshSettings)refreshSettings();});
+graphics?.subscribe(()=>{if(refreshSettings)refreshSettings();});
 // ---- Tag teams, in builds that run them (Phase G4) ----
 // The whole tag flow on switch controls: teams, tag offers, the team meeting, the face-off,
 // a spoken match that names every wrestler, the result and the scene after the bell. With
