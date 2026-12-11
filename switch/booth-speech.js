@@ -80,7 +80,7 @@ function createBoothSpeech(V){
   // Keep native utterances short enough for browser engines, especially at
   // slower speech rates. Split on whitespace, retaining each role's voice.
   const queue=parts.flatMap(part=>{const rate=options(part.who,voices).rate||V.getSettings().rate||1,limit=Math.max(24,Math.floor(125*Math.min(1,rate)));const words=spokenText(part.text).trim().split(/\s+/),chunks=[];let current='';for(const word of words){if(current&&current.length+1+word.length>limit){chunks.push(current);current='';}current+=(current?' ':'')+word;}if(current)chunks.push(current);return chunks.map((text,i)=>({who:part.who,text,first:i===0,original:part}));});
-  let resolveStart,resolveFinish,current=null,done=false,didStart=false,index=0;
+  let resolveStart,resolveFinish,current=null,visual=null,done=false,didStart=false,index=0;
   const started=new Promise(r=>resolveStart=r),finished=new Promise(r=>resolveFinish=r);
   function end(reason){
    if(done)return;done=true;resolveStart(didStart);resolveFinish({reason,started:didStart});if(active===ticket)active=null;
@@ -92,17 +92,17 @@ function createBoothSpeech(V){
    if(!V.getSettings().ttsEnabled){end('disabled');return;}
    if(index>=queue.length){end('end');return;}
    const part=queue[index++];if(!part.text){next();return;}
-   try{
-    if(part.first)beforePart?.(part.original);
+   const begin=()=>{if(done)return;try{
     current=V.speak(part.text,{...options(part.who,voices),completeUtterance:true});
     current.started.then(value=>{if(!done&&value){didStart=true;resolveStart(true);}},()=>{});
     current.finished.then(result=>{
      if(done)return;
      if(result?.started){didStart=true;resolveStart(true);}
      if(result?.reason!=='end'){end(result?.reason||'error');return;}
-     next();
+     if((index===queue.length||queue[index].first)&&visual?.finished){const wait=visual.finished;visual=null;Promise.resolve(wait).then(next,next);}else next();
     },()=>end('error'));
-   }catch(_){end('error');}
+   }catch(_){end('error');}};
+   try{if(part.first)visual=beforePart?.(part.original)||null;if(part.first&&visual?.started)Promise.resolve(visual.started).then(begin,begin);else begin();}catch(_){begin();}
   }
   next();return ticket;
  }

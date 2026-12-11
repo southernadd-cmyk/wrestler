@@ -2272,7 +2272,7 @@ if(beta)window.addEventListener('message',e=>{
  try{
   if(switchDisplay){
    if(d.action==='switch-init'&&!active){$('sfx').checked=false;$('speed').value='.5';applyCRT(false);start(d.production);}
-   else if(d.action==='switch-pause'&&active)setPaused(true);
+   else if(d.action==='switch-pause'&&active){setPaused(true);switchRequest=null;buffer=[];}
    else if(d.action==='switch-line'&&active)presentSwitchLine(d);
    return;
   }
@@ -2357,7 +2357,7 @@ function process(){
  default:return 100;
  }
 }
-function schedule(delay){clearTimeout(timer);timerDue=0;if(!active||paused||waiting||document.hidden)return;const wait=Math.max(30,delay);timerDue=performance.now()+wait;timer=setTimeout(()=>{timerDue=0;try{const d=process();requestDraw();if(d)schedule(d/Number($('speed').value));}catch(e){active=false;sfx.run(false);$('start').disabled=false;$('skipEntrances').disabled=true;fail(e);requestDraw();}},wait);}
+function schedule(delay){clearTimeout(timer);timerDue=0;if(!active||paused||waiting||document.hidden)return;const wait=Math.max(30,delay);timerDue=performance.now()+wait;timer=setTimeout(()=>{timerDue=0;try{const d=process();requestDraw();if(d)schedule(d/Number($('speed').value));else if(switchDisplay)finishSwitchLine();}catch(e){active=false;sfx.run(false);$('start').disabled=false;$('skipEntrances').disabled=true;fail(e);requestDraw();}},wait);}
 function settleEntranceActors(){for(const a of Object.values(world)){if(a.visible){a.x=a.fromX=a.tx;a.y=a.fromY=a.ty;a.path=null;a.walk=false;a.start=0;a.duration=1;a.handoff=null;a.entranceTrack=null;a.entranceZ=0;a.pose=a.side==='w'||a.side==='f'?'stand':a.pose;if(a.leaving&&a.spectator){a.visible=false;a.leaving=false;}}}}
 function skipEntrances(){
  if(!active||mode!=='entrance')return;
@@ -2413,16 +2413,18 @@ function restoreBetaPresentation(production){
 // A Switch Edition feed is a read-only projection. The parent supplies its
 // authoritative checkpoint and the exact narrated line; process() cannot
 // refill the visual buffer from either match engine in this mode.
-let switchTagFrameKey=null,switchTagRemainder=[];
+let switchTagFrameKey=null,switchTagRemainder=[],switchRequest=null;
+function finishSwitchLine(){if(switchRequest===null)return;const requestId=switchRequest;switchRequest=null;setPaused(true);window.parent.postMessage({type:'switch-display-done',requestId},'*');}
 function presentSwitchLine(d){
- clearTimeout(timer);timerDue=0;buffer=[];waiting=false;
+ clearTimeout(timer);timerDue=0;buffer=[];waiting=false;switchRequest=d.requestId;
  if(d.tag){T=TagE.restore(d.checkpoint);M=T.M;}else M=E.restore(d.checkpoint);
  const line=d.line,condition=conditionSnapshot(M);
  if(!line?.text)return;
  if(d.tag&&d.frame){
   if(switchTagFrameKey!==d.frameKey){
+   const trailing=switchTagRemainder.filter(f=>f.kind==='tagApronReturn'||f.kind==='tagAlertReset');
    switchTagFrameKey=d.frameKey;queueTagFrame(d.frame);
-   switchTagRemainder=buffer.filter(f=>!['decision','debrief','afterStart','complete'].includes(f.kind));buffer=[];
+   switchTagRemainder=[...trailing,...buffer].filter(f=>!['decision','debrief','afterStart','complete'].includes(f.kind));buffer=[];
   }
   const i=switchTagRemainder.findIndex(f=>f.kind==='line'&&f.l.text===line.text&&f.l.who===line.who);
   if(i>=0)buffer=switchTagRemainder.splice(0,i+1);
@@ -2435,7 +2437,7 @@ function presentSwitchLine(d){
  if(reducedMotion()){
   if(!paused)setPaused(true);
   while(buffer.length){process();if(rigAnim)rigPausedAt=rigStart+rigDuration;settleEntranceActors();}
-  requestDraw();return;
+  requestDraw();finishSwitchLine();return;
  }
  if(paused)setPaused(false);else schedule(30);
 }

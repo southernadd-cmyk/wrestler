@@ -141,7 +141,7 @@ if(params.get('frame')!=='1'){
   const d=e.data;if(e.source!==frame.contentWindow||e.origin!=='null'||!d)return;
   if(d.type==='ring-crt'&&typeof d.on==='boolean'){try{localStorage.setItem(crtStorageKey,d.on?'1':'0');}catch(_){}const url=new URL(location.href);if(url.searchParams.has('crt')&&!beta){url.searchParams.set('crt',d.on?'1':'0');try{history.replaceState(null,'',url);}catch(_){}}return;}
   if(d.type==='ring-ready'){$('shellStatus').hidden=true;if(beta&&window.parent!==window)window.parent.postMessage({type:'beta-ready'},location.origin);return;}
-  if(beta&&(d.type==='beta-state'||d.type==='beta-career-event'||d.type==='beta-career-checkpoint'||d.type==='switch-display-ready')){if(window.parent!==window)window.parent.postMessage(d,location.origin);return;}
+  if(beta&&(d.type==='beta-state'||d.type==='beta-career-event'||d.type==='beta-career-checkpoint'||d.type==='switch-display-ready'||d.type==='switch-display-done')){if(window.parent!==window)window.parent.postMessage(d,location.origin);return;}
   if(d.type==='ring-error'){if(beta&&window.parent!==window){window.parent.postMessage({type:'beta-error',message:d.message},location.origin);$('shellStatus').hidden=true;return;}$('shellStatus').hidden=false;$('shellStatus').textContent='Ring view could not load: '+String(d.message||'Unknown error').slice(0,300);return;}
   if(live&&!beta&&d.type==='ring-settings'&&d.settings&&typeof d.settings==='object'){
    const url=new URL(location.href);

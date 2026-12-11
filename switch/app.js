@@ -31,7 +31,7 @@ function highlight(item,state){
 const boothSpeech=window.OfficeBoothSpeech.create(V);
 let narrationLock=null,broadcastStopRequested=false;
 const broadcastHeld=new Set();
-function requestBroadcastPause(){betaDisplay?.pause();broadcastStopRequested=true;$('controls').textContent='Pausing broadcast…';if(narrationLock?.continuous)narrationLock.ticket?.cancel();}
+function requestBroadcastPause(){if(typeof betaDisplay!=='undefined')betaDisplay?.pause();broadcastStopRequested=true;$('controls').textContent='Pausing broadcast…';if(narrationLock?.continuous)narrationLock.ticket?.cancel();}
 const MODE_KEY='the-office-switch-management-mode';
 let managementMode='guided';try{if(localStorage.getItem(MODE_KEY)==='full')managementMode='full';}catch(_){}
 const guided=()=>managementMode==='guided';
@@ -68,7 +68,7 @@ function nextPresented(run,withAdvice=false){
 const scan=M.createChoiceScan({choice:true,holdThreshold:600,statusHost:$('parkStatus'),getId:x=>x.id,getLabel:x=>spokenChoice(x),getElement:x=>x.element,onHighlight:highlight,onSelect:choose,speak:t=>boothSpeech.speak(t)});
 function stopNarration(){
  if(!narrationLock)return;
- const lock=narrationLock;narrationLock=null;lock.ticket?.cancel();scan.setSuspended(false);
+ const lock=narrationLock;narrationLock=null;lock.ticket?.cancel();if(typeof betaDisplay!=='undefined')betaDisplay?.pause();scan.setSuspended(false);
 }
 function narrateMatch(parts,onComplete=null,{skippable=!onComplete}={}){
  // Screen narration and commentary are not scan labels. Hold the scan while
@@ -78,6 +78,7 @@ function narrateMatch(parts,onComplete=null,{skippable=!onComplete}={}){
  $('controls').textContent=onComplete?'Live broadcast · Press and release Enter to pause.':skippable?'Listening to the scene. Press and release your switch to skip narration; then choose.':'Listening to commentary. Choices resume when speech ends.';
  const finish=result=>{
   if(narrationLock!==lock)return;
+  if(result?.reason!=='end'&&typeof betaDisplay!=='undefined')betaDisplay?.pause();
   narrationLock=null;input.cancel();scan.setSuspended(false);
   if(onComplete){onComplete(result);return;}
   if(scan.getState().id!==null)scan.announceCurrent();
@@ -85,7 +86,7 @@ function narrateMatch(parts,onComplete=null,{skippable=!onComplete}={}){
    showNotice('Speech could not finish. The current text remains visible; use Repeat information or the available replay controls to try again.');
   }
  };
- lock.ticket=boothSpeech.sequence(parts,part=>betaDisplay?.speak(part));
+ lock.ticket=boothSpeech.sequence(parts,part=>typeof betaDisplay!=='undefined'?betaDisplay?.speak(part):null);
  lock.ticket.finished.then(finish,()=>finish({reason:'error'}));
 }
 input=window.OfficeChoiceInput.create({scan,manager:M,holdThreshold:600});
@@ -187,7 +188,7 @@ function renderPresentation(title,body,portrait,scene,kicker){
   if(stage==='ring')liveCard={w:scene.w.id,f:scene.f.id,venue:scene.venue,fact:scene.fact,wSt:Number.isFinite(scene.wSt),fSt:Number.isFinite(scene.fSt)};
  }
  const picture=$('broadcastPicture');
- try{picture.hidden=!(broadcastPicture&&scene?.picture);if(betaDisplay){if(picture.hidden)betaDisplay.pause();else{const T=scene.teams?tagEngine():null,m=T?.M||active?.M,c=T?s()?.tagBookings?.fixtures?.find(x=>x.id===s().tagBookings.active?.cid):s()?.card?.find(x=>x.id===active?.cid);if(m&&c){betaDisplay.prepare(T||active,m,T,c,s());betaDisplay.show();if(!V.getSettings().ttsEnabled)betaDisplay.flush();}}}else if(!picture.hidden)drawPicture(picture,scene.picture);}
+ try{picture.hidden=!(broadcastPicture&&scene?.picture);if(typeof betaDisplay!=='undefined'&&betaDisplay){if(picture.hidden)betaDisplay.pause();else{const T=scene.teams?tagEngine():null,m=T?.M||active?.M,c=T?s()?.tagBookings?.fixtures?.find(x=>x.id===s().tagBookings.active?.cid):s()?.card?.find(x=>x.id===active?.cid);if(m&&c){betaDisplay.prepare(T||active,m,T,c,s());betaDisplay.show();if(!V.getSettings().ttsEnabled)betaDisplay.flush();}}}else if(!picture.hidden)drawPicture(picture,scene.picture);}
  catch(e){console.error(e);picture.hidden=true;picture.replaceChildren();if(!pictureFailed){pictureFailed=true;showNotice('Broadcast picture unavailable. Commentary continues.');}}
  $('portrait').hidden=!portrait||!card.hidden;
  if(!$('portrait').hidden){$('face').hidden=false;$('face').src=portrait.id==='dennis'?'assets/portraits/dennis.png':faceUrl(portrait);$('face').alt=portrait.name;}
