@@ -8,11 +8,10 @@ const url=new URL('switch/',process.env.OFFICE_BROWSER_URL||'http://127.0.0.1:87
  const browser=await chromium.launch({headless:true});
  try{
  const page=await browser.newPage({viewport:{width:768,height:1024}});
- const errors=[],missing=[];page.on('pageerror',e=>errors.push(e.message));
+ const errors=[],missing=[],external=[];page.on('pageerror',e=>errors.push(e.message));
  page.on('response',r=>{if(r.status()>=400&&new URL(r.url()).origin===new URL(url).origin)missing.push(r.status()+' '+r.url());});
- // Exercise the local package without relying on an external font/CDN.
- // A system font fallback is acceptable; actual offline distribution is a separate check.
- await page.route('**/*',route=>new URL(route.request().url()).origin===new URL(url).origin?route.continue():route.abort());
+ // Fail on third-party network requests, as well as missing local assets.
+ await page.route('**/*',route=>{const target=new URL(route.request().url());if(target.origin===new URL(url).origin||target.protocol==='data:')return route.continue();external.push(target.href);return route.abort();});
  await page.addInitScript(()=>{
   if(window!==window.top)return;
   window.switchBetaMessages=[];
@@ -29,6 +28,8 @@ const url=new URL('switch/',process.env.OFFICE_BROWSER_URL||'http://127.0.0.1:87
  const title=async value=>{await page.waitForFunction(v=>document.getElementById('heading')?.textContent===v,value);};
  const selected=()=>page.locator('#choices button.scan').getAttribute('data-choice');
  await title('Main menu');
+ const fonts=await page.evaluate(async()=>{const specs=['400 20px "Atkinson Hyperlegible Next"','700 20px "Atkinson Hyperlegible Next"','400 20px "Jersey 10"','400 20px "Jersey 15"','400 20px "VT323"'];return Promise.all(specs.map(async spec=>{const faces=await document.fonts.load(spec);return faces.length>0&&faces.every(f=>f.status==='loaded');}));});
+ assert.ok(fonts.every(Boolean),'all four local font families loaded, including bold body text');
  assert.equal(await page.locator('#choices button.scan').count(),0);
  await page.keyboard.press('Enter');await choice('new').waitFor();
  await page.waitForFunction(()=>document.querySelector('#choices button.scan')?.dataset.choice==='new');
@@ -119,6 +120,7 @@ const url=new URL('switch/',process.env.OFFICE_BROWSER_URL||'http://127.0.0.1:87
  await stepSelect('confirm');await title('Main menu');assert.ok(await page.evaluate(()=>window.OfficeGame.hasSave()));
  assert.deepEqual(errors,[],'no browser exceptions');
  assert.deepEqual(missing,[],'no missing same-origin resources');
+ assert.deepEqual(external,[],'no third-party network requests');
  console.log('PASS SW12 Chromium: Enter-only parking and settings, two-switch navigation, pointer confirmation, four-worker layout, reset guard, live BETA-VISION handshake and commentary, reload and confirmed exit.');
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});
