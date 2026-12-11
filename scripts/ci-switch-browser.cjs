@@ -6,7 +6,7 @@ function requiresSwitchBrowser(files){
  return files.some(file=>{
   if(/\.(md|mdx)$/i.test(file)||file.startsWith('docs/'))return false;
   if(file==='assets/js/ui.js'||/^assets\/js\/(?:tag-(?:match|circuit|teams)-ui|office-menu-sfx|beta-vision-results)\.js$/.test(file))return false;
-  return /^(switch\/|assets\/(?:js\/|css\/|promo-banks\/|portrait-ages\/|portraits\/|audio\/)|ring-animation-lab\.html$|favicon\.ico$|tests\/switch-|tests\/_source\.cjs$|scripts\/ci-switch-browser\.cjs$|\.github\/workflows\/tests\.yml$)/.test(file);
+  return /^(switch\/|assets\/(?:js\/|css\/|promo-banks\/|portrait-ages\/|portraits\/|audio\/)|assets\/portrait-atlas\.png$|ring-animation-lab\.html$|favicon\.ico$|tests\/switch-|tests\/_source\.cjs$|scripts\/ci-switch-browser\.cjs$|\.github\/workflows\/tests\.yml$)/.test(file);
  });
 }
 function fromDiff(base,head){
