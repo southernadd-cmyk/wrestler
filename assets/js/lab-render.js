@@ -4628,7 +4628,83 @@ function rearHairLength(style,profile){
  const sampled=Number.isFinite(profile?.length)?profile.length:0;
  return Math.max(base,Math.min(26,sampled));
 }
+// Explicit rear-view identity corrections from the 200-wrestler visual review.
+// These faults affect young, middle and old portraits, so use the identity,
+// not the age, as the key. Ash Carter was confirmed correct by the reviewer.
+const REVIEWED_REAR_HEADS=Object.freeze({
+ "lyra":{"cover":"hair"},
+ "juno":{"style":"shoulder"},
+ "nico":{"cover":"full-mask"},
+ "otis":{"style":"shoulder"},
+ "rocco":{"style":"bald"},
+ "nova":{"style":"shoulder"},
+ "faye":{"style":"jaw"},
+ "miro":{"style":"jaw"},
+ "aisha":{"style":"shoulder"},
+ "anya":{"style":"shoulder","hair":"#211d26"},
+ "ivo":{"hair":"#211d24"},
+ "rina":{"hair":"#70418c"},
+ "priya":{"style":"shoulder"},
+ "cass":{"style":"jaw"},
+ "sylvia":{"style":"shoulder"},
+ "kofi":{"hair":"#211e23"},
+ "nikita":{"hair":"#a63338"},
+ "jett":{"style":"shoulder"},
+ "marisol":{"style":"shoulder"},
+ "gideon":{"style":"bald"},
+ "vera":{"style":"shoulder"},
+ "ari":{"style":"jaw"},
+ "leandro":{"style":"shoulder","hair":"#211d24"},
+ "kellan":{"hair":"#d5ae67"},
+ "sasha":{"style":"shoulder"},
+ "noelle":{"style":"shoulder"},
+ "elodie":{"hair":"#a63338"},
+ "cleo":{"style":"shoulder"},
+ "academy-004":{"hair":"#b86635"},
+ "academy-006":{"cover":"hijab","coverColor":"#704588"},
+ "academy-008":{"hair":"#a58751"},
+ "academy-009":{"hair":"#a58751"},
+ "academy-012":{"style":"jaw"},
+ "academy-028":{"style":"shoulder","hair":"#d5ae67"},
+ "academy-032":{"hair":"#397c53"},
+ "academy-033":{"hair":"#b86635"},
+ "academy-034":{"style":"jaw"},
+ "academy-041":{"tips":"#d5ae67"},
+ "academy-042":{"hair":"#926a48"},
+ "academy-044":{"style":"shoulder"},
+ "academy-049":{"hair":"#926a48"},
+ "academy-055":{"hair":"#b86635"},
+ "academy-060":{"hair":"#926a48"},
+ "academy-068":{"style":"shoulder"},
+ "academy-070":{"style":"jaw"},
+ "academy-072":{"hair":"#d5ae67"},
+ "academy-073":{"style":"shoulder"},
+ "academy-077":{"hair":"#b86635"},
+ "academy-078":{"style":"shoulder"},
+ "academy-079":{"hair":"#926a48"},
+ "academy-082":{"style":"jaw"},
+ "academy-083":{"hair":"#d5ae67"},
+ "academy-090":{"style":"jaw"},
+ "academy-093":{"hair":"#a58751"},
+ "academy-096":{"style":"jaw"},
+ "academy-098":{"style":"jaw"},
+ "academy-100":{"height":4},
+ "academy-104":{"style":"jaw","hair":"#d5ae67"},
+ "academy-108":{"style":"jaw"},
+ "academy-116":{"style":"jaw"},
+ "academy-020":{"style":"jaw"}
+});
 function portraitRearProfile(pixels,look,profile=null){
+ const inferred=inferPortraitRearProfile(pixels,look,profile);
+ const reviewed=Object.hasOwn(REVIEWED_REAR_HEADS,look?.id)?REVIEWED_REAR_HEADS[look.id]:null;
+ if(!reviewed)return inferred;
+ const result={...inferred,...reviewed};
+ if(look?.explicitHairColor)delete result.hair;
+ // A known hair colour cannot be rendered on a falsely inferred bald scalp.
+ if(reviewed.hair&&!reviewed.style&&(result.style||look?.hairStyle)==='bald')result.style='crop';
+ return result;
+}
+function inferPortraitRearProfile(pixels,look,profile=null){
  const known=look?.authoredHair===true,styleKnown=look?.authoredHairStyle??known,valid=profile&&/^#[0-9a-f]{6}$/i.test(profile.hair||'');
  if(look?.hairStyle==='bald'&&styleKnown)return {style:'bald'};
  if(profile?.style==='bald'&&!styleKnown)return {style:'bald'};
@@ -4672,12 +4748,27 @@ function actionHeadView(s,target,previous='front'){
 function paintRearHead(s,look=null,side='w',manager=false){
  const skin=look?.skin||(manager?'#c59a77':side==='w'?'#c99976':'#b47c5c');
  const tones=skinLighting(skin),hair=look?.rearProfile?.hair||look?.hair||(side==='w'?'#443026':'#27242a');
- const style=look?.rearProfile?.style||look?.hairStyle||'crop',mask=look?.mask,gear=look?.base||(side==='w'?'#b99447':'#4f769e'),edge='#24222a';
+ const rear=look?.rearProfile||{},style=rear.style||look?.hairStyle||'crop',mask=rear.cover==='hair'?false:look?.mask,gear=look?.base||(side==='w'?'#b99447':'#4f769e'),edge='#24222a';
  const theta=Math.atan2(s.head.x-s.shoulder.x,-(s.head.y-s.shoulder.y)),p=look?.physique;
  ctx.save();ctx.translate(Math.round(s.head.x),Math.round(s.head.y));ctx.rotate(theta);ctx.scale(s.r.face*(p?.headWidth||16)/16,(p?.headHeight||18)/18);
  ellipse(0,0,6,7.1,edge);ellipse(0,.6,5.1,6.1,tones.base);
  ellipse(-5,0,1.15,1.8,tones.shadow);ellipse(5,0,1.15,1.8,tones.mid);
- if(mask){
+ if(rear.cover==='hijab'){
+  const fabric=rear.coverColor;
+  poly([[-5,-6],[-7,-2],[-7,5],[-9,12],[0,15],[9,12],[7,5],[7,-2],[5,-6],[0,-8]],edge);
+  poly([[-4.5,-5.5],[-6,-2],[-6,5],[-8,11],[0,14],[8,11],[6,5],[6,-2],[4.5,-5.5],[0,-7]],fabric);
+  line(-4,-3,-3,10,shade(fabric,23),.8);line(4,-3,5,10,shade(fabric,-23),.8);
+  ctx.restore();return;
+ }else if(rear.cover==='full-mask'){
+  ellipse(0,0,6,7.1,edge);ellipse(0,0,5.7,6.8,gear);
+  line(0,-6,0,5,shade(gear,-28),.8);ctx.restore();return;
+ }else if(style==='jaw'||style==='shoulder'){
+  const bottom=style==='jaw'?6.5:13,w=style==='jaw'?6:7;
+  ellipse(0,-1.8,w,6,hair);
+  poly([[-w,-3],[-w,bottom-2],[-w*.65,bottom],[w*.65,bottom],[w,bottom-2],[w,-3]],hair);
+  line(-4,-3,-4,bottom-1,shade(hair,22),.7);line(1,-4,2,bottom-1,shade(hair,-24),.7);
+  ctx.restore();return;
+ }else if(mask){
   ellipse(0,-.7,5.3,5.9,gear);line(0,-6,0,4,shade(gear,-28),.8);
   line(-2,1,2,1,look?.trim||shade(gear,28),.7);line(-2,3,2,3,look?.trim||shade(gear,28),.7);
  }else if(style!=='bald'){
@@ -4687,6 +4778,8 @@ function paintRearHead(s,look=null,side='w',manager=false){
   if(buzz){line(-3,-3,3,-3,shade(hair,22),.7);}
   else{line(-3,-4,2,-5,shade(hair,25),.75);line(-2,-1,3,-2,shade(hair,13),.7);}
   if(['mohawk','topknot','spikes'].includes(style)){rect(-1.5,-9,3,5,hair);if(style==='topknot')ellipse(0,-8,3,2.4,hair);}
+  if(rear.height){ellipse(0,-5,5.1,4.5+rear.height*.55,hair);line(-2,-9,2,-8,shade(hair,22),.7);}
+  if(rear.tips){line(-4,-5,-2,-6,rear.tips,1.4);line(0,-6,2,-5,rear.tips,1.4);line(3,-4,4,-3,rear.tips,1.3);}
 
  }else ellipse(-1,-2,3.4,3.5,tones.mid);
  line(-2,5,2,5,tones.shadow,.65);

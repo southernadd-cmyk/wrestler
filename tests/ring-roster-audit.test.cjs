@@ -12,6 +12,51 @@ vm.runInContext('window.OfficeMatch={GRAPH:window.OfficeMatchGraph.install({}).G
 const W=context.window,rig=W.OfficeRingLabRender(false,e=>{throw e},true),shared=W.OfficeRingLabShared;
 const base=W.OfficeData.ALL.slice(),academy=W.OfficeAcademy.preview(47),workers=[...base,...academy];
 assert.equal(base.length,80);assert.equal(academy.length,120);assert.equal(new Set(workers.map(w=>w.id)).size,200);assert.equal(W.OfficeData.ALL.length,80,'preview must not mutate registry');
+// Every reviewed identity correction must apply across all three ages.
+const expectations=[
+ ['style','shoulder','juno nova anya jett marisol vera leandro sasha cleo academy-028 academy-044 academy-068 academy-073 academy-078'],
+ ['style','shoulder','otis aisha priya sylvia noelle'],
+ ['style','jaw','miro cass ari academy-012 academy-020 academy-034 academy-070 academy-082 academy-090 academy-096 academy-098 academy-104 academy-108 academy-116'],
+ ['style','jaw','faye'],
+ ['style','bald','rocco gideon'],
+ ['hair','#211d26','anya'],
+ ['hair','#211d24','leandro'],
+ ['hair','#211e23','kofi'],
+ ['hair','#211d24','ivo'],
+ ['hair','#70418c','rina'],
+ ['hair','#a63338','nikita'],
+ ['hair','#a63338','elodie'],
+ ['hair','#d5ae67','kellan academy-028 academy-072 academy-083 academy-104'],
+ ['hair','#b86635','academy-004 academy-033 academy-055 academy-077'],
+ ['hair','#a58751','academy-008 academy-009 academy-093'],
+ ['hair','#397c53','academy-032'],
+ ['hair','#926a48','academy-042 academy-049 academy-060 academy-079'],
+ ['cover','hair','lyra'],
+ ['cover','full-mask','nico'],
+ ['cover','hijab','academy-006'],
+ ['coverColor','#704588','academy-006'],
+ ['tips','#d5ae67','academy-041'],
+ ['height',4,'academy-100']
+];
+const bands=['young','middle','old'],reviewed=new Set(),corrected=new Set();
+for(const [field,value,ids] of expectations)for(const id of ids.split(' ')){
+ const worker=workers.find(w=>w.id===id);assert.ok(worker,id+' missing');reviewed.add(id);
+ for(const band of bands){
+  corrected.add(id+'|'+band);
+  const look=shared.wrestlerLook(worker,'w',null,W.OfficeMatch,band);
+  const rear=rig.portraitRearProfile(null,look,null);
+  assert.equal(rear?.[field],value,id+' '+band+' reviewed '+field);
+ }
+}
+assert.equal(reviewed.size,61,'all actionable human audit entries covered');
+assert.equal(corrected.size,183,'all three variants corrected');
+assert.equal(reviewed.has('ash'),false,'Ash Carter was confirmed correct');
+for(const worker of workers.filter(w=>!reviewed.has(w.id)))for(const band of bands){
+ const look=shared.wrestlerLook(worker,'w',null,W.OfficeMatch,band);
+ const baseline=rig.portraitRearProfile(null,{...look,id:'unreviewed'},null);
+ const actual=rig.portraitRearProfile(null,look,null);
+ assert.equal(JSON.stringify(actual),JSON.stringify(baseline),worker.id+' '+band+' unflagged identity stays unchanged');
+}
 const paths=new Set();
 for(const worker of workers)for(const band of ['young','middle','old']){
  const look=shared.wrestlerLook(worker,'w',null,W.OfficeMatch,band);
@@ -20,6 +65,7 @@ for(const worker of workers)for(const band of ['young','middle','old']){
  // only: human visual review of the real image pixels is still required.
  const pixels=Array(36*40).fill(0x705040);
  look.portraitHead=rig.makePortraitHead(pixels);
+ look.rearProfile=rig.portraitRearProfile(pixels,look,null);
  assert.ok(look.portraitHead);
  for(const view of ['front','back']){
   const sk=rig.presentationFrame(240,160,'stand',1,0,0,null,look.physique?.stature);
