@@ -72,10 +72,15 @@ function stopNarration(){
  if(!narrationLock)return;
  const lock=narrationLock;narrationLock=null;lock.ticket?.cancel();if(typeof betaDisplay!=='undefined')betaDisplay?.pause();scan.setSuspended(false);
 }
+const speechFailure='Speech could not finish. The current text remains visible; use Repeat information or the available replay controls to try again.';
+const speechUnavailable='Speech is unavailable in this browser. You can still use the on-screen choices.';
+const speechPrompt='Select Repeat information to hear the introduction.';
+let openingMenu=true;
 function narrateMatch(parts,onComplete=null,{skippable=!onComplete}={}){
  // Screen narration and commentary are not scan labels. Hold the scan while
  // they speak; a stationary announcement can always be dismissed on release.
  // Wait for Speech still controls ordinary highlighted choice labels.
+ const opening=openingMenu;
  const lock={ticket:null,continuous:!!onComplete,skippable,held:onComplete?broadcastHeld:new Set()};narrationLock=lock;scan.setSuspended(true);
  $('controls').textContent=onComplete?'Live broadcast · Press and release Enter to pause.':skippable?'Listening to the scene. Press and release your switch to skip narration; then choose.':'Listening to commentary. Choices resume when speech ends.';
  const finish=result=>{
@@ -85,7 +90,12 @@ function narrateMatch(parts,onComplete=null,{skippable=!onComplete}={}){
   if(onComplete){onComplete(result);return;}
   if(scan.getState().id!==null)scan.announceCurrent();
   if(result?.reason==='timeout'||result?.reason==='error'||result?.reason==='failed-to-start'||result?.reason==='unavailable'){
-   showNotice('Speech could not finish. The current text remains visible; use Repeat information or the available replay controls to try again.');
+   // Some browsers reject automatic speech until the first user action.
+   // Leave scanning and the first switch press intact. Explicit repeats still report errors.
+   if(result.reason==='unavailable')showNotice(speechUnavailable);
+   else if(opening && result.started===false && window.navigator?.userActivation?.hasBeenActive===false)
+    showNotice(speechPrompt);
+   else showNotice(speechFailure);
   }
  };
  lock.ticket=boothSpeech.sequence(parts,part=>typeof betaDisplay!=='undefined'?betaDisplay?.speak(part):null);
@@ -129,7 +139,7 @@ function screen(title,body,choices,{restoreId=null,fresh=true,portrait=null,anno
  // scene competitors distinguish screens belonging to different wrestlers.
  const page=String(body).match(/\bPage (\d+) of (\d+)/i)?.[0]||'';
  const key=JSON.stringify([title,kicker,portrait?.id||null,scene?.w?.id||null,scene?.f?.id||null,page,choices.map(x=>x.id)]);
- const repeat=()=>{if(V.getSettings().ttsEnabled){stopNarration();const parked=scan.getState().parked?[{text:'Parked. Press Enter to start scanning.'}]:[];const parts=speechParts?.length?speechParts:[{text:title+'. '+body}];const status=statusSpeech();narrateMatch([...parts,...(status?[{text:status}]:[]),...parked]);}else showNotice('Text to speech is off. Enable it in Settings to hear this information.');};
+ const repeat=()=>{if(V.getSettings().ttsEnabled){stopNarration();if(screenNotice===speechPrompt||screenNotice===speechFailure||screenNotice===speechUnavailable)showNotice("");const parked=scan.getState().parked?[{text:'Parked. Press Enter to start scanning.'}]:[];const parts=speechParts?.length?speechParts:[{text:title+'. '+body}];const status=statusSpeech();narrateMatch([...parts,...(status?[{text:status}]:[]),...parked]);}else showNotice('Text to speech is off. Enable it in Settings to hear this information.');};
  // Every stationary choice screen has a tap-only route to communication.
  // Resume redraws the captured choices, never re-runs the action that opened them.
  if(!onSpeechComplete&&!pauseMenu&&title!=='Settings'&&!choices.some(x=>x.id==='pause'&&/^Pause(?: \/ (?:help|settings))?$/i.test(x.label))){
@@ -2837,4 +2847,5 @@ const duringNarration=(handler)=>e=>{
 };
 document.addEventListener('keydown',duringNarration(input.down));document.addEventListener('keyup',duringNarration(input.up));document.addEventListener('narbe-input-cancelled',()=>{input.cancel();if(narrationLock){narrationLock.held.clear();scan.setSuspended(true);}});window.addEventListener('blur',()=>{broadcastHeld.clear();boothSpeech.cancel();V.cancel();input.cancel({resetGuard:true});});document.addEventListener('visibilitychange',()=>{if(document.hidden){broadcastHeld.clear();boothSpeech.cancel();V.cancel();input.cancel({resetGuard:true});}});window.addEventListener('pagehide',e=>{broadcastHeld.clear();boothSpeech.cancel();input.cancel({resetGuard:true});V.cancel();if(!e.persisted)scan.dispose();});
 mainMenu();
+openingMenu=false;
 })();
