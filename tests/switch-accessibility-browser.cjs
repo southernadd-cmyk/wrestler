@@ -61,7 +61,10 @@ const url=new URL('switch/',process.env.OFFICE_BROWSER_URL||'http://127.0.0.1:87
  // A real signed, planned tag bout (setup uses shared APIs, never fabricated result data).
  const cid=await page.evaluate(()=>{
   const G=window.OfficeGame,TB=window.OfficeTagBookings,TT=window.OfficeTagTeams;
-  G.fresh();G.S.cash=100000;
+  // Pin the career seed only during fixture creation so weekly events are reproducible.
+  const now=Date.now;
+  try{Date.now=()=>1700000000000;G.fresh();}finally{Date.now=now;}
+  G.S.cash=100000;
   if(G.sign('kit')||G.sign('sol'))throw Error('Cannot sign fixture workers');
   const t=TT.create(G.S,'kit','sol','Audit Pair').team;if(!t)throw Error('No team');
   let o;for(let i=0;i<10&&!o;i++){TB.makeOffers(G.S,G.rand,{only:t.id});o=TB.offers(G.S,t.id)[0];}
