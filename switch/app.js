@@ -72,15 +72,12 @@ function stopNarration(){
  if(!narrationLock)return;
  const lock=narrationLock;narrationLock=null;lock.ticket?.cancel();if(typeof betaDisplay!=='undefined')betaDisplay?.pause();scan.setSuspended(false);
 }
-const speechFailure='Speech could not finish. The current text remains visible; use Repeat information or the available replay controls to try again.';
-const speechUnavailable='Speech is unavailable in this browser. You can still use the on-screen choices.';
-const speechPrompt='Select Repeat information to hear the introduction.';
-let openingMenu=true;
 function narrateMatch(parts,onComplete=null,{skippable=!onComplete}={}){
  // Screen narration and commentary are not scan labels. Hold the scan while
  // they speak; a stationary announcement can always be dismissed on release.
  // Wait for Speech still controls ordinary highlighted choice labels.
  const opening=openingMenu;
+ openingMenu=false;
  const lock={ticket:null,continuous:!!onComplete,skippable,held:onComplete?broadcastHeld:new Set()};narrationLock=lock;scan.setSuspended(true);
  $('controls').textContent=onComplete?'Live broadcast · Press and release Enter to pause.':skippable?'Listening to the scene. Press and release your switch to skip narration; then choose.':'Listening to commentary. Choices resume when speech ends.';
  const finish=result=>{
@@ -101,6 +98,10 @@ function narrateMatch(parts,onComplete=null,{skippable=!onComplete}={}){
  lock.ticket=boothSpeech.sequence(parts,part=>typeof betaDisplay!=='undefined'?betaDisplay?.speak(part):null);
  lock.ticket.finished.then(finish,()=>finish({reason:'error'}));
 }
+const speechFailure='Speech could not finish. The current text remains visible; use Repeat information or the available replay controls to try again.';
+const speechUnavailable='Speech is unavailable in this browser. You can still use the on-screen choices.';
+const speechPrompt='Select Repeat information to hear the introduction.';
+let openingMenu=true;
 input=window.OfficeChoiceInput.create({scan,manager:M,holdThreshold:600});
 // Remember only screen identities and selected IDs, never game state or callbacks.
 let navigationTrail=[],currentScreenKey=null,selectionAction=null;
@@ -2847,5 +2848,4 @@ const duringNarration=(handler)=>e=>{
 };
 document.addEventListener('keydown',duringNarration(input.down));document.addEventListener('keyup',duringNarration(input.up));document.addEventListener('narbe-input-cancelled',()=>{input.cancel();if(narrationLock){narrationLock.held.clear();scan.setSuspended(true);}});window.addEventListener('blur',()=>{broadcastHeld.clear();boothSpeech.cancel();V.cancel();input.cancel({resetGuard:true});});document.addEventListener('visibilitychange',()=>{if(document.hidden){broadcastHeld.clear();boothSpeech.cancel();V.cancel();input.cancel({resetGuard:true});}});window.addEventListener('pagehide',e=>{broadcastHeld.clear();boothSpeech.cancel();input.cancel({resetGuard:true});V.cancel();if(!e.persisted)scan.dispose();});
 mainMenu();
-openingMenu=false;
 })();
