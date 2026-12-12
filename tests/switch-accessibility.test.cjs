@@ -55,7 +55,8 @@ assert.match(vendor,/function sayable\(text\)/,'platform is current with upstrea
 assert.match(vendor,/upstream: platform\.js[\s\S]*upstream: scan-status-badge\.js[\s\S]*upstream: choice-scan\.js[\s\S]*upstream: scan-manager\.js[\s\S]*upstream: voice-manager\.js/);
 assert.match(vendor,/MIT License/,'attribution kept');
 // The record exists and is honest about what is untested.
-assert.match(readme,/## Accessibility record/);assert.match(readme,/\*\*Not tested:\*\* a physical switch interface/);
+assert.match(readme,/## Accessibility record/);assert.match(readme,/\*\*Physical switch compatibility:\*\* the developer connected physical accessibility switches and confirmed the game works with them/);
+assert.match(readme,/developer-reported hardware functional check, not an independently observed device-specific test matrix/);
 console.log('PASS Switch accessibility contract: settings, pause, help, exit, keys, targets and the vendored scan bundle');
 
 
