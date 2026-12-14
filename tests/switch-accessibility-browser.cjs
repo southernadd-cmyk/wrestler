@@ -35,6 +35,24 @@ const url=new URL('switch/',process.env.OFFICE_BROWSER_URL||'http://127.0.0.1:87
   const fit=await page.evaluate(()=>({height:document.documentElement.scrollHeight,viewport:innerHeight,choices:[...document.querySelectorAll('#choices button')].map(b=>b.getBoundingClientRect().bottom),panels:[...document.querySelectorAll('main > header,.title-art,.brief,.decisions,.switchTicker,#controls')].map(b=>({name:b.id||b.className||b.tagName,top:b.getBoundingClientRect().top,bottom:b.getBoundingClientRect().bottom}))}));
   assert.ok(fit.height<=fit.viewport+1&&fit.choices.every(y=>y<=fit.viewport+1),'main menu must fit short landscape '+JSON.stringify({size,fit}));
  }
+ // Reproduce the hub's fixed player, including the return button consuming height.
+ const embedded=await browser.newPage({viewport:{width:1725,height:895}});
+ try{
+  const shell=new URL('hub-viewport-test.html',url).href;
+  await embedded.route(shell,route=>route.fulfill({contentType:'text/html',body:'<!doctype html><style>*{box-sizing:border-box}body{margin:0}#player{position:fixed;inset:0;display:flex;flex-direction:column;gap:4px;padding:4px}button{align-self:start;font:24px system-ui;padding:6px 18px}iframe{width:100%;flex:1;min-height:0;border:0}</style><div id="player"><button>Return to games</button><iframe title="Office" src="'+url+'"></iframe></div>'}));
+  await embedded.goto(shell);
+  const child=embedded.frameLocator('iframe[title=Office]');
+  await child.locator('#choices button[data-choice=exit]').waitFor({timeout:30000});
+  const inner=embedded.frames().find(f=>f.url()===url);
+  assert.ok(inner,'embedded game frame');
+  await inner.evaluate(async()=>{await document.fonts.ready});
+  for(const size of [{width:1725,height:895},{width:1600,height:1000},{width:1366,height:768},{width:1024,height:600}]){
+   await embedded.setViewportSize(size);
+   const fit=await inner.evaluate(()=>({width:document.documentElement.scrollWidth,height:document.documentElement.scrollHeight,w:innerWidth,h:innerHeight,columns:getComputedStyle(document.querySelector('#choices')).gridTemplateColumns,buttons:[...document.querySelectorAll('#choices button')].map(b=>({top:b.getBoundingClientRect().top,bottom:b.getBoundingClientRect().bottom,height:b.getBoundingClientRect().height}))}));
+   assert.ok(fit.height<=fit.h+1&&fit.width<=fit.w+1&&fit.buttons.every(b=>b.top>=0&&b.bottom<=fit.h+1&&b.height>=64),'embedded title must fit '+JSON.stringify({size,fit}));
+   assert.equal(fit.columns.split(' ').length,2,'embedded title has two choice columns');
+  }
+ }finally{await embedded.close()}
  await page.setViewportSize({width:768,height:1024});
  assert.equal(await page.locator('#choices button.scan').count(),0);
  await page.keyboard.press('Enter');await choice('new').waitFor();
