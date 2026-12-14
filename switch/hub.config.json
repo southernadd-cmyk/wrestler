@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "id": "office",
+  "title": "The Office — Switch Edition",
+  "description": "Manage a wrestling stable, sign talent, negotiate bookings and guide matches.",
+  "version": "1.0",
+  "launchPath": "./",
+  "standalone": true,
+  "hubs": {
+    "switch": true,
+    "benny": true
+  }
+}
