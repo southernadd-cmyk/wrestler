@@ -221,3 +221,31 @@ body:is([data-ui-size=larger],[data-ui-size=largest]) #showJourney{grid-template
 .tagMatchPair{align-items:start}
 @media(max-width:480px){.tagCast .competitor{display:flex;flex-direction:column;align-items:center}.tagCast .castFace{width:38px;height:46px}.tagCast .conditionBar{width:100%}}
 @media(max-height:600px){.tagCast .castFace{display:none}}
+
+/* Compact landscape viewport (including game-hub iframes). Reduce decorative
+   chrome before changing reading text; keep every menu choice in normal flow. */
+@media (min-width:700px) and (max-height:800px){
+ main{padding:6px}
+ main>header{padding:5px 9px;margin-bottom:5px}
+ main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]) > header{padding:5px 9px}
+ main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]) > header .logo{font-size:clamp(36px,5vw,56px)}
+ .title-art{margin-bottom:5px}
+ .title-art img{height:clamp(42px,10vh,80px)}
+ .desk{gap:6px}
+ .sceneHeader,.decisionHeader{padding:4px 8px}
+ .sceneBody{padding:6px 8px}
+ .choiceTable{margin:5px 5px 0}
+ #choices button{min-height:calc(44px * var(--ui-scale));padding-block:calc(5px * var(--ui-scale))}
+ #parkStatus,#controls,#scanPosition{padding:3px 6px;margin-inline:5px}
+ #controls{margin-bottom:5px}
+ #scanPosition{margin-top:3px}
+ .switchTicker{margin-top:5px;padding:3px 8px;font-size:17px}
+ #showJourney{margin-bottom:5px}
+ #showJourney span{padding-block:4px}
+ #broadcastPicture iframe{aspect-ratio:auto;height:clamp(100px,24vh,190px)}
+}
+@media (min-width:700px) and (max-height:800px){
+ body:not([data-ui-size=larger]):not([data-ui-size=largest]) main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]) .desk{grid-template-columns:minmax(0,1fr) minmax(0,1.12fr)}
+}
+/* Keep normal scrolling as a safety fallback for unusually long scenes or
+   enlarged text until those screens have explicit accessible pagination. */
