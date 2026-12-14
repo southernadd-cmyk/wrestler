@@ -30,6 +30,12 @@ const url=new URL('switch/',process.env.OFFICE_BROWSER_URL||'http://127.0.0.1:87
  await title('Main menu');
  const fonts=await page.evaluate(async()=>{const specs=['400 20px "Atkinson Hyperlegible Next"','700 20px "Atkinson Hyperlegible Next"','400 20px "Jersey 10"','400 20px "Jersey 15"','400 20px "VT323"'];return Promise.all(specs.map(async spec=>{const faces=await document.fonts.load(spec);return faces.length>0&&faces.every(f=>f.status==='loaded');}));});
  assert.ok(fonts.every(Boolean),'all four local font families loaded, including bold body text');
+ for(const size of [{width:1280,height:600},{width:1024,height:550},{width:800,height:600}]){
+  await page.setViewportSize(size);
+  const fit=await page.evaluate(()=>({height:document.documentElement.scrollHeight,viewport:innerHeight,choices:[...document.querySelectorAll('#choices button')].map(b=>b.getBoundingClientRect().bottom),panels:[...document.querySelectorAll('main > header,.title-art,.brief,.decisions,.switchTicker,#controls')].map(b=>({name:b.id||b.className||b.tagName,top:b.getBoundingClientRect().top,bottom:b.getBoundingClientRect().bottom}))}));
+  assert.ok(fit.height<=fit.viewport+1&&fit.choices.every(y=>y<=fit.viewport+1),'main menu must fit short landscape '+JSON.stringify({size,fit}));
+ }
+ await page.setViewportSize({width:768,height:1024});
  assert.equal(await page.locator('#choices button.scan').count(),0);
  await page.keyboard.press('Enter');await choice('new').waitFor();
  await page.waitForFunction(()=>document.querySelector('#choices button.scan')?.dataset.choice==='new');
