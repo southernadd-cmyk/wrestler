@@ -4,6 +4,17 @@
 <style>
 #startup { background:#16225a; color:white; font:700 clamp(22px,3vw,36px)/1.4 Arial,sans-serif; padding:2rem; margin:0; text-align:center }
 body:not(:has(#choices button)) #startup + main { display:none }
+
+/* Main menu only: static roster artwork, no extra scan targets. */
+main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]) .title-art{display:grid}
+.title-art{display:none;grid-template-columns:repeat(4,minmax(0,1fr));gap:3px;margin:0 0 10px;background:#101633;border:3px solid #101633;overflow:hidden}
+.title-art figure{margin:0;position:relative;min-width:0;background:radial-gradient(ellipse at 50% 28%,#53639a,#17234d 70%);border-bottom:5px solid #aa2633}
+.title-art figure:nth-child(even){background:radial-gradient(ellipse at 50% 28%,#99424a,#321525 70%);border-bottom-color:#d9ae54}
+.title-art img{display:block;width:100%;height:clamp(100px,19vh,200px);object-fit:contain;object-position:center bottom;image-rendering:pixelated}
+main:has(.title-art):has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]) > header{border-bottom:4px solid #e5b954;padding:12px 16px}
+main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]) > header .logo{font-size:clamp(42px,6vw,84px);line-height:1}
+@media(max-width:900px){.title-art img{height:clamp(65px,12vh,110px)}}
+@media(max-height:700px){.title-art img{height:90px}}
 </style>
 <link rel="stylesheet" href="assets/css/core.css">
 <link rel="stylesheet" href="switch/style.css"></head>
@@ -22,7 +33,7 @@ body:not(:has(#choices button)) #startup + main { display:none }
   }, {once:true});
 })();
 </script>
-<main><header><div><p class="eyebrow">REGIONAL WRESTLING MANAGEMENT</p><h1 class="logo">The Office <span>Switch Edition</span></h1></div><p id="careerStatus"></p></header><nav id="showJourney" aria-label="Show progress" hidden><span>01 · THE OFFICE</span><span>02 · BACKSTAGE</span><span>03 · ON THE MIC</span><span>04 · IN THE RING</span><span>05 · AFTER THE BELL</span></nav><section class="desk"><div class="brief win"><div class="sceneHeader tbar"><p id="kicker" class="eyebrow">DENNIS · YOUR ASSISTANT</p><h2 id="heading">Main menu</h2></div><div class="sceneBody"><div id="matchCard" hidden></div><div id="broadcastPicture" aria-hidden="true" inert hidden></div><div id="sceneRead" hidden></div><div id="portrait" hidden><img id="face" alt=""></div><div id="story"></div><p id="saveNotice" role="status"></p></div></div><section class="decisions win" aria-labelledby="decisionHeading"><div class="decisionHeader tbar"><p class="eyebrow">YOU CALL THE SHOTS</p><h2 id="decisionHeading">What do you do?</h2></div><div class="choiceTable well"><div class="choiceTableHead" aria-hidden="true"><span>AVAILABLE RESPONSE</span><span>SELECT</span></div><div id="choices"></div></div><div id="parkStatus"></div><p id="scanPosition" aria-hidden="true"></p><p id="controls"></p></section></section><footer class="switchTicker">THE MATCHES ARE SCRIPTED. THE PEOPLE AREN’T. <span id="modeLabel">GUIDED MANAGEMENT</span></footer></main>
+<main><header><div><p class="eyebrow">REGIONAL WRESTLING MANAGEMENT</p><h1 class="logo">The Office <span>Switch Edition</span></h1></div><p id="careerStatus"></p></header><div class="title-art" aria-hidden="true" inert><figure><img src="assets/portraits/ace.png" alt="" decoding="async" loading="lazy"></figure><figure><img src="assets/portraits/brick.png" alt="" decoding="async" loading="lazy"></figure><figure><img src="assets/portraits/aisha.png" alt="" decoding="async" loading="lazy"></figure><figure><img src="assets/portraits/dax.png" alt="" decoding="async" loading="lazy"></figure></div><nav id="showJourney" aria-label="Show progress" hidden><span>01 · THE OFFICE</span><span>02 · BACKSTAGE</span><span>03 · ON THE MIC</span><span>04 · IN THE RING</span><span>05 · AFTER THE BELL</span></nav><section class="desk"><div class="brief win"><div class="sceneHeader tbar"><p id="kicker" class="eyebrow">DENNIS · YOUR ASSISTANT</p><h2 id="heading">Main menu</h2></div><div class="sceneBody"><div id="matchCard" hidden></div><div id="broadcastPicture" aria-hidden="true" inert hidden></div><div id="sceneRead" hidden></div><div id="portrait" hidden><img id="face" alt=""></div><div id="story"></div><p id="saveNotice" role="status"></p></div></div><section class="decisions win" aria-labelledby="decisionHeading"><div class="decisionHeader tbar"><p class="eyebrow">YOU CALL THE SHOTS</p><h2 id="decisionHeading">What do you do?</h2></div><div class="choiceTable well"><div class="choiceTableHead" aria-hidden="true"><span>AVAILABLE RESPONSE</span><span>SELECT</span></div><div id="choices"></div></div><div id="parkStatus"></div><p id="scanPosition" aria-hidden="true"></p><p id="controls"></p></section></section><footer class="switchTicker">THE MATCHES ARE SCRIPTED. THE PEOPLE AREN’T. <span id="modeLabel">GUIDED MANAGEMENT</span></footer></main>
 <script>window.OfficeCareerEdition='switch';</script>
 <script src="assets/js/features.js" defer></script>
 <script src="assets/js/portrait-age-map.js" defer></script>
