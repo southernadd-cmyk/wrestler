@@ -416,6 +416,8 @@ function wordCount(t){return String(t||'').trim().split(/\s+/).filter(Boolean).l
 function firstSentence(t){const m=String(t).match(/^.*?[.!?](?=\s|$)/);return (m?m[0]:String(t)).trim();}
 function joinSpoken(label,rest){return rest?label+(/[.!?]$/.test(label)?' ':'. ')+rest:label;}
 function spokenChoice(x,mode=descMode){
+ // Recruitment rows keep financial details on the visual row and inspection screen.
+ if(x.scanLabel!=null)return x.scanLabel;
  const full=joinSpoken(x.label,x.hint);
  if(mode==='full'||!x.hint||wordCount(full)<=SPOKEN_CAP)return full;
  if(x.short!=null)return joinSpoken(x.label,x.short);
@@ -603,7 +605,7 @@ function guidedDesk(note=''){
  if(!s().roster.length){
   const choices=guideRecruitOptions(s(),true).slice(0,3);
   screen('Dennis: build your stable',(note?note+'\n':'')+'We need wrestlers before we can book a show. I have compared estimated skills, signing fees and wages. '+(choices.length?'Review a suggested recruit or browse all free agents.':'No affordable recruits are available right now.'),[
-   ...choices.map(({w,f})=>a(w.id,w.name+' — '+w.style+', '+money(w.fee),()=>signProfile(w,()=>guidedDesk()),money(w.wage)+' weekly wage. '+money(f.afterWeek)+' left after estimated weekly costs.')),a('scout','Browse all free agents',()=>scout(()=>guidedDesk())),...(s().switchDifficulty==='relaxed'?[a('wait','Wait until next week',advance,'No roster required in Relaxed. Weekly support still applies.')]:[]),moreChoice]);return;
+   ...choices.map(({w,f})=>({...a(w.id,w.name+' — '+w.style+', '+money(w.fee),()=>signProfile(w,()=>guidedDesk()),money(w.wage)+' weekly wage. '+money(f.afterWeek)+' left after estimated weekly costs.'),scanLabel:w.name+', '+w.style})),a('scout','Browse all free agents',()=>scout(()=>guidedDesk())),...(s().switchDifficulty==='relaxed'?[a('wait','Wait until next week',advance,'No roster required in Relaxed. Weekly support still applies.')]:[]),moreChoice]);return;
  }
  const urgent=s().roster.flatMap(w=>guideTrainingAdvice(w).filter(x=>x.priority==='urgent'&&!seen.has('training:'+w.id+':'+x.title)).map(x=>({w,x})))[0];
  if(urgent){
@@ -725,11 +727,11 @@ function ringfaxQuiz(ret){
  screen(title,body,[...choices,back(()=>ringfaxHome(ret))],{kicker:rfKicker+' · 777'});
 }
 function finances(){screen('Finances and objectives','Bank '+money(s().cash)+'. Weekly wages '+money(G.wages())+'. Overheads '+money(G.overhead())+'. Training '+money(G.trainingBill())+'.\n'+G.goalList().map(x=>(x.done?'Complete: ':'Open: ')+x.text).join('\n'),[back(more),a('pause','Pause',()=>pause(finances))]);}
-function paged(title,rows,page,open,returnTo,describe=x=>x.name,restoreId=null){
+function paged(title,rows,page,open,returnTo,describe=x=>x.name,restoreId=null,scanDescribe=null){
  const count=3,pages=Math.max(1,Math.ceil(rows.length/count));page=Math.max(0,Math.min(pages-1,page));
  screen(title,rows.length?rows.length+' entries. Page '+(page+1)+' of '+pages+'.':'Nothing to review.',[
- ...rows.slice(page*count,page*count+count).map(x=>a(x.id,describe(x),()=>open(x,()=>paged(title,rows,page,open,returnTo,describe,x.id)))),
- ...(pages>1?[a('next','Next page',()=>paged(title,rows,(page+1)%pages,open,returnTo,describe))]:[]),
+ ...rows.slice(page*count,page*count+count).map(x=>({...a(x.id,describe(x),()=>open(x,()=>paged(title,rows,page,open,returnTo,describe,x.id,scanDescribe))),...(scanDescribe?{scanLabel:scanDescribe(x)}:{})})),
+ ...(pages>1?[a('next','Next page',()=>paged(title,rows,(page+1)%pages,open,returnTo,describe,null,scanDescribe))]:[]),
  back(returnTo)],{restoreId});
 }
 function inbox(){const rows=[...s().inbox].sort((x,y)=>Number(y.kind==='decision'&&!y.answer)-Number(x.kind==='decision'&&!x.answer));paged('Inbox',rows,0,message,()=>desk('','inbox',true),m=>m.subject+(m.kind==='decision'&&!m.answer?' — reply needed':''));}
@@ -1124,7 +1126,7 @@ function honours(ret){
 }
 function stable(returnTo=()=>desk('','stable',true)){const here=()=>stable(returnTo),opts=[...(s().roster.length?[a('roster','Your wrestlers',()=>paged('Your wrestlers',s().roster,0,profile,here)),a('locker','Locker room',()=>lockerRoom(here))]:[]),a('scout','Scout and sign wrestlers',()=>scout(here)),a('coach','Coaching staff',()=>coaches(here)),a('reports','Training reports',()=>trainingReports(here)),back(returnTo)];screen('Your stable',s().roster.length+' of 5 contract places filled.',opts);}
 function scout(returnTo=stable,restoreId=null){screen('Find talent','Choose a division. The shortlist is ordered by signing fee; every affordable free agent is available.',D.DIVISION_ORDER.map(div=>a(div,D.DIVISIONS[div].name+' division',()=>scoutList(div,returnTo))).concat(back(returnTo)),{restoreId});}
-function scoutList(div,returnTo=stable){const rows=s().free.filter(w=>D.divisionOf(w)===div).sort((x,y)=>x.fee-y.fee);paged('Free agents',rows,0,signProfile,()=>scout(returnTo,div),w=>w.name+' · '+w.style+' · Signing fee '+money(w.fee)+' · Wage '+money(w.wage)+' per week'+(G.signingForecast(w.id)?.affordable?'':' · Cannot sign currently'));}
+function scoutList(div,returnTo=stable){const rows=s().free.filter(w=>D.divisionOf(w)===div).sort((x,y)=>x.fee-y.fee);paged('Free agents',rows,0,signProfile,()=>scout(returnTo,div),w=>w.name+' · '+w.style+' · Signing fee '+money(w.fee)+' · Wage '+money(w.wage)+' per week'+(G.signingForecast(w.id)?.affordable?'':' · Cannot sign currently'),null,w=>w.name+', '+w.style+(G.signingForecast(w.id)?.affordable?'':', cannot sign currently'));}
 function scoutRating(w,key,label){
  const band=G.scoutBand(w,key);
  if(!band||!Number.isFinite(band.lo)||!Number.isFinite(band.hi))return label+': unavailable.';
