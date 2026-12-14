@@ -235,7 +235,11 @@ body:is([data-ui-size=larger],[data-ui-size=largest]) #showJourney{grid-template
  .sceneHeader,.decisionHeader{padding:4px 8px}
  .sceneBody{padding:6px 8px}
  .choiceTable{margin:5px 5px 0}
- #choices button{min-height:calc(44px * var(--ui-scale));padding-block:calc(5px * var(--ui-scale))}
+ #choices button{padding-block:calc(5px * var(--ui-scale))}
+ /* Preserve the established 64px minimum for gameplay. On the title screen,
+    distribute choices across two columns rather than shrinking targets. */
+ main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]) #choices{grid-template-columns:repeat(2,minmax(0,1fr))}
+ main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]) #choices button{border:1px solid var(--well-line)}
  #parkStatus,#controls,#scanPosition{padding:3px 6px;margin-inline:5px}
  #controls{margin-bottom:5px}
  #scanPosition{margin-top:3px}
