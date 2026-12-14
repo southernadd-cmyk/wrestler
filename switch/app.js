@@ -2,6 +2,7 @@
 (function(){
 'use strict';
 const G=window.OfficeGame,D=window.OfficeData,X=window.OfficeMatch,M=window.NarbeScanManager,V=window.NarbeVoiceManager;
+const profileStorage=window.OfficeProfileStorage;
 const $=id=>document.getElementById(id),a=(id,label,run,hint='',short=null)=>({id,label,run,hint,short}),money=G.money;
 const MATCH_KEY='the-office-switch-match-v1', PLAN_KEY='the-office-switch-planning-v1';
 let planning=null,planLoadToken=0,planSaveError='',tagPromoLoadToken=0;
@@ -9,11 +10,11 @@ let items=[],input,active=null,identity=null,saveError='',refreshSettings=null,r
 const s=()=>G.S;
 const summary=()=>s()?'Season '+s().season+' · Week '+s().week+' · '+money(s().cash)+' · Reputation '+s().rep:'';
 function persistMatch(){
- try{if(active)localStorage.setItem(MATCH_KEY,JSON.stringify({careerSeed:s().careerSeed,period:G.abs(),cid:active.cid,M:{...active.M,rState:active.M.r.getState()}}));else localStorage.removeItem(MATCH_KEY);saveError='';return true;}catch(e){saveError='Match progress could not be saved. Keep this page open.';return false;}
+ try{if(active)profileStorage.setItem(MATCH_KEY,JSON.stringify({careerSeed:s().careerSeed,period:G.abs(),cid:active.cid,M:{...active.M,rState:active.M.r.getState()}}));else profileStorage.removeItem(MATCH_KEY);saveError='';return true;}catch(e){saveError='Match progress could not be saved. Keep this page open.';return false;}
 }
 function restoreMatch(){
  active=null;
- try{const r=JSON.parse(localStorage.getItem(MATCH_KEY)||'null');if(r&&r.careerSeed===s().careerSeed&&r.period===G.abs()&&s().card.some(c=>c.id===r.cid)&&!G.resultRecorded({id:r.cid}))active={cid:r.cid,M:X.restore(r.M)};}catch(e){saveError='Could not restore the unfinished match. The booked match is still on your card.';}
+ try{const r=JSON.parse(profileStorage.getItem(MATCH_KEY)||'null');if(r&&r.careerSeed===s().careerSeed&&r.period===G.abs()&&s().card.some(c=>c.id===r.cid)&&!G.resultRecorded({id:r.cid}))active={cid:r.cid,M:X.restore(r.M)};}catch(e){saveError='Could not restore the unfinished match. The booked match is still on your card.';}
 }
 function saveNotice(){return [G.saveStatus().ok===false?'Career could not be saved. Keep this page open.':'',saveError,planSaveError].filter(Boolean).join(' ');}
 // Queue each new persistent warning once; explicit status replay always includes it.
@@ -33,22 +34,22 @@ let narrationLock=null,broadcastStopRequested=false;
 const broadcastHeld=new Set();
 function requestBroadcastPause(){if(typeof betaDisplay!=='undefined')betaDisplay?.pause();broadcastStopRequested=true;$('controls').textContent='Pausing broadcast…';if(narrationLock?.continuous)narrationLock.ticket?.cancel();}
 const MODE_KEY='the-office-switch-management-mode';
-let managementMode='guided';try{if(localStorage.getItem(MODE_KEY)==='full')managementMode='full';}catch(_){}
+let managementMode='guided';try{if(profileStorage.getItem(MODE_KEY)==='full')managementMode='full';}catch(_){}
 const guided=()=>managementMode==='guided';
 const BROADCAST_KEY='the-office-switch-broadcast-length',BROADCAST_MODES=['condensed','highlights','full'];
-let broadcastLength='condensed';try{const saved=localStorage.getItem(BROADCAST_KEY);if(BROADCAST_MODES.includes(saved))broadcastLength=saved;}catch(_){}
+let broadcastLength='condensed';try{const saved=profileStorage.getItem(BROADCAST_KEY);if(BROADCAST_MODES.includes(saved))broadcastLength=saved;}catch(_){}
 const broadcastName=()=>broadcastLength[0].toUpperCase()+broadcastLength.slice(1);
 // The broadcast picture (S3): an optional still of the match, off unless chosen. It is
 // decoration only: never a choice, never focusable, and everything it shows is spoken.
 const PICTURE_KEY='the-office-switch-beta-vision';
-let broadcastPicture=true,pictureFailed=false,pictureLine=null;try{broadcastPicture=localStorage.getItem(PICTURE_KEY)!=='off';}catch(_){}
+let broadcastPicture=true,pictureFailed=false,pictureLine=null;try{broadcastPicture=profileStorage.getItem(PICTURE_KEY)!=='off';}catch(_){}
 const graphics=window.NarbeGraphics?.openGame('the-office-switch');
 const betaDisplay=window.OfficeSwitchBeta?.create($('broadcastPicture'),()=>showNotice('BETA-VISION unavailable. Commentary continues.'));
 if(graphics&&betaDisplay){const apply=()=>betaDisplay.setQuality(graphics.get().quality);graphics.subscribe(apply);graphics.ready.then(apply);apply();}
-function toggleBroadcastPicture(){broadcastPicture=!broadcastPicture;pictureFailed=false;betaDisplay?.reset();try{localStorage.setItem(PICTURE_KEY,broadcastPicture?'on':'off');}catch(_){}}
+function toggleBroadcastPicture(){broadcastPicture=!broadcastPicture;pictureFailed=false;betaDisplay?.reset();try{profileStorage.setItem(PICTURE_KEY,broadcastPicture?'on':'off');}catch(_){}}
 function cycleBroadcastLength(){
  broadcastLength=BROADCAST_MODES[(BROADCAST_MODES.indexOf(broadcastLength)+1)%BROADCAST_MODES.length];
- try{localStorage.setItem(BROADCAST_KEY,broadcastLength);}catch(_){}
+ try{profileStorage.setItem(BROADCAST_KEY,broadcastLength);}catch(_){}
 }
 function broadcastCursor(run){return run.broadcastCursor??={};}
 // Each call consumes the real engine stream in order. Bounded batches keep
@@ -376,7 +377,7 @@ const visualOptions={
  uiSize:['default','large','larger','largest']
 };
 const visualDefaults={highlightColor:'default',highlightStyle:'full',textColor:'default',bgTheme:'default',uiSize:'default'};
-function readVisual(key){try{const value=JSON.parse(localStorage.getItem(key)||'{}');return value&&typeof value==='object'?value:{};}catch(_){return {};}}
+function readVisual(key){try{const value=JSON.parse((key===HUB_APPEARANCE_KEY?localStorage.getItem(key):profileStorage.getItem(key))||'{}');return value&&typeof value==='object'?value:{};}catch(_){return {};}}
 let localVisual=readVisual(APPEARANCE_KEY);
 function visualValue(key){
  const local=localVisual[key],hub=readVisual(HUB_APPEARANCE_KEY)[key];
@@ -386,7 +387,7 @@ function applyAppearance(){for(const key of Object.keys(visualOptions))document.
 function cycleVisual(key){
  const values=['hub',...visualOptions[key]],i=values.indexOf(localVisual[key]||'hub');
  localVisual={...localVisual,[key]:values[(i+1)%values.length]};
- try{localStorage.setItem(APPEARANCE_KEY,JSON.stringify(localVisual));}catch(_){}
+ try{profileStorage.setItem(APPEARANCE_KEY,JSON.stringify(localVisual));}catch(_){}
  applyAppearance();
 }
 function visualLabel(key){
@@ -410,8 +411,8 @@ function resetProgress(){
 // at most SPOKEN_CAP words, built from the choice's effects; the screen still shows everything and
 // "Details and conversation" reads the choices in full. Full mode speaks every word, as before.
 const DESC_KEY='the-office-switch-descriptions-v1',SPOKEN_CAP=15;
-let descMode=(()=>{try{return localStorage.getItem(DESC_KEY)==='full'?'full':'short';}catch(_){return 'short';}})();
-function toggleDescriptions(){descMode=descMode==='full'?'short':'full';try{localStorage.setItem(DESC_KEY,descMode);}catch(_){}}
+let descMode=(()=>{try{return profileStorage.getItem(DESC_KEY)==='full'?'full':'short';}catch(_){return 'short';}})();
+function toggleDescriptions(){descMode=descMode==='full'?'short':'full';try{profileStorage.setItem(DESC_KEY,descMode);}catch(_){}}
 function wordCount(t){return String(t||'').trim().split(/\s+/).filter(Boolean).length;}
 function firstSentence(t){const m=String(t).match(/^.*?[.!?](?=\s|$)/);return (m?m[0]:String(t)).trim();}
 function joinSpoken(label,rest){return rest?label+(/[.!?]$/.test(label)?' ':'. ')+rest:label;}
@@ -507,7 +508,7 @@ function difficultyScreen(ret){
  a('relaxed','Relaxed'+(current==='Relaxed'?' — selected':''),()=>choose('relaxed')),back(ret)]);
 }
 function setMode(mode,ret){
- managementMode=mode;try{localStorage.setItem(MODE_KEY,mode);}catch(_){}
+ managementMode=mode;try{profileStorage.setItem(MODE_KEY,mode);}catch(_){}
  ret();
 }
 function guideState(){
@@ -1368,12 +1369,12 @@ function advance(){
  confirm(nights?'Start match night?':'Advance without a match?',nights+' booked matches. '+b.today.length+' bookable offers this week and '+b.deadline.length+' future offers expiring. Projected bank after costs '+money(b.after)+'.',nights?'Start match night':'Advance week',()=>nights?prepare():endWeek(),()=>desk());
 }
 function persistPlanning(){
- try{if(planning)localStorage.setItem(PLAN_KEY,JSON.stringify({careerSeed:s().careerSeed,period:G.abs(),plan:planning}));else localStorage.removeItem(PLAN_KEY);planSaveError='';return true;}
+ try{if(planning)profileStorage.setItem(PLAN_KEY,JSON.stringify({careerSeed:s().careerSeed,period:G.abs(),plan:planning}));else profileStorage.removeItem(PLAN_KEY);planSaveError='';return true;}
  catch(e){planSaveError='Backstage progress could not be saved. Keep this page open.';return false;}
 }
 function restorePlanning(){
  planning=null;planLoadToken++;
- try{const v=JSON.parse(localStorage.getItem(PLAN_KEY)||'null');
+ try{const v=JSON.parse(profileStorage.getItem(PLAN_KEY)||'null');
   if(!active&&v&&v.careerSeed===s().careerSeed&&v.period===G.abs()&&s().card.some(c=>c.id===v.plan?.cid)&&v.plan.room?.v===3&&!G.resultRecorded({id:v.plan.cid}))planning=v.plan;
  }catch(e){planSaveError='The saved backstage conversation could not be restored.';}
 }
@@ -2156,7 +2157,7 @@ function results(returnTo=more,filter=null){
  paged(filter?'This week’s match reports':'Recent results',rows,0,matchReport,returnTo,h=>h.name+' v '+h.foe+' — '+ratingText(h.stars));
 }
 applyAppearance();
-window.addEventListener('storage',e=>{if(e.key===APPEARANCE_KEY||e.key===null)localVisual=readVisual(APPEARANCE_KEY);if(e.key===HUB_APPEARANCE_KEY||e.key===APPEARANCE_KEY||e.key===null){applyAppearance();if(refreshSettings)refreshSettings();}});
+window.addEventListener('storage',e=>{if(profileStorage.matches(e.key,APPEARANCE_KEY)||e.key===null)localVisual=readVisual(APPEARANCE_KEY);if(e.key===HUB_APPEARANCE_KEY||profileStorage.matches(e.key,APPEARANCE_KEY)||e.key===null){applyAppearance();if(refreshSettings)refreshSettings();}});
 M.subscribe(()=>{if(refreshSettings)refreshSettings();});
 V.onSettingsChange(()=>{if(refreshSettings)refreshSettings();});
 graphics?.subscribe(()=>{if(refreshSettings)refreshSettings();});
