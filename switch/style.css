@@ -275,3 +275,29 @@ body:is([data-ui-size=larger],[data-ui-size=largest]) #showJourney{grid-template
  main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]) > header .eyebrow{font-size:15px}
  main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]) .switchTicker{display:none}
 }
+
+/* Title layout is driven by width, not an arbitrary height threshold.
+   Keep artwork and introduction in the left column, choices on the right. */
+@media (min-width:700px) and (orientation:landscape){
+ main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]){display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.12fr);grid-template-rows:auto auto auto auto;gap:6px 10px;align-items:start;padding:6px}
+ main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]) > header{grid-column:1/-1;margin:0;padding:5px 10px}
+ main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]) > header .logo{font-size:clamp(32px,4vw,56px)}
+ main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]) > header .eyebrow{font-size:15px}
+ main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]) .desk{display:contents}
+ main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]) .title-art{grid-column:1;grid-row:2;margin:0}
+ main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]) .title-art img{height:clamp(42px,12vh,110px)}
+ main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]) .brief{grid-column:1;grid-row:3}
+ main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]) .decisions{grid-column:2;grid-row:2/4}
+ main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]) #choices{grid-template-columns:repeat(2,minmax(0,1fr))}
+ main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]) #choices button{min-height:calc(64px * var(--ui-scale));padding-block:5px;border:1px solid var(--well-line)}
+ main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]) .switchTicker{display:none}
+ main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]) .sceneBody{padding:6px 8px}
+ main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]) .sceneHeader,main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]) .decisionHeader{padding:4px 8px}
+ main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]) #parkStatus,main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]) #controls,main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]) #scanPosition{padding:3px 6px}
+}
+/* The title-specific header rules in index.html have an extra :has(.title-art).
+   Match that specificity so the intended compact sizing wins. */
+@media (min-width:700px) and (orientation:landscape){
+ main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]):has(.title-art) > header{padding:5px 10px}
+ main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]):has(.title-art) > header .logo{font-size:clamp(32px,4vw,56px)}
+}
