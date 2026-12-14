@@ -1,0 +1,17 @@
+const assert=require('node:assert/strict');
+const fs=require('node:fs'),path=require('node:path');
+const {events}=require('../switch/hub-achievements.js');
+const base={cid:'match-1',season:1,week:2,stars:4,contractHonoured:true};
+const result=events(base,123);
+assert.deepEqual(result.map(x=>x.achievementId??x.eventId),['match-complete','crowd-pleaser','master-booker']);
+assert.deepEqual(events({...base,stars:5,contractHonoured:false},123).map(x=>x.achievementId??x.eventId),['match-complete','crowd-pleaser','showstopper']);
+assert.deepEqual(events(null,123),[]);
+assert.equal(events(base,123)[0].occurrenceId,events(base,123)[0].occurrenceId);
+assert.notEqual(events(base,124)[0].occurrenceId,events(base,123)[0].occurrenceId);
+const manifest=JSON.parse(fs.readFileSync(path.join(__dirname,'../switch/hub.config.json'),'utf8'));
+assert.equal(manifest.achievements.length,5);
+assert.equal(manifest.achievements.find(a=>a.id==='ring-general').progress.target,10);
+const app=fs.readFileSync(path.join(__dirname,'../switch/app.js'),'utf8');
+assert.ok(app.includes('if(!alreadyRecorded)reportHubMatch'));
+assert.ok(app.includes('if(out.already){desk();return;}\n reportHubMatch'));
+console.log('Office hub achievement event tests passed');

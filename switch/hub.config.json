@@ -9,5 +9,40 @@
   "hubs": {
     "switch": true,
     "benny": true
-  }
+  },
+  "achievements": [
+    {
+      "id": "first-bell",
+      "title": "First Bell",
+      "description": "Complete your first match.",
+      "progress": {
+        "event": "match-complete",
+        "target": 1
+      }
+    },
+    {
+      "id": "crowd-pleaser",
+      "title": "Crowd Pleaser",
+      "description": "Complete a match rated four stars or higher."
+    },
+    {
+      "id": "showstopper",
+      "title": "Showstopper",
+      "description": "Complete a match rated five stars or higher."
+    },
+    {
+      "id": "ring-general",
+      "title": "Ring General",
+      "description": "Complete ten matches.",
+      "progress": {
+        "event": "match-complete",
+        "target": 10
+      }
+    },
+    {
+      "id": "master-booker",
+      "title": "Master Booker",
+      "description": "Successfully deliver the agreed match finish."
+    }
+  ]
 }

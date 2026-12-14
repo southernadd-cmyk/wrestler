@@ -86,12 +86,13 @@ console.log('PASS Switch match night: status "'+live.slice(0,60)+'…", '+report
   const T=TB.start(G.S,c.id);let n=0;while(!T.done&&n++<2500){TM.next(T);if(T.M.decision)TM.resolve(T,T.M.decision.options[0].id);}assert.ok(T.done);
   let view,deskCalls=0,weekCalls=0,prepareCalls=0;
   const ctx={out:{},TAGS:true,TA,TB,G,s:()=>G.S,tagPending:()=>TB.pending(G.S),tagName:id=>G.W(id)?.name||G.F(id)?.name||id,ratingText:sw.ratingText,money:n=>'£'+n,effectText:tags=>tags.join(' '),reportPages:()=>{},matchReport:()=>{},mainMenu:()=>{},desk:()=>deskCalls++,prepare:()=>prepareCalls++,endWeek:()=>weekCalls++,pause:()=>{},console,a:(id,label,run,hint)=>({id,label,run,hint}),back:run=>({id:'back',run}),screen:(title,body,options,opts)=>{view={title,body,options,opts};}};
-  const names=['pendingTagAfter','resumeTagAfter','tagSettle','tagAfterReview','tagAfterSpeech','tagAfterComplete','tagAfter'];
+  const sent=[];ctx.window={OfficeHubAchievements:{completed:(h,seed)=>sent.push({h,seed})}};
+  const names=['reportHubMatch','pendingTagAfter','resumeTagAfter','tagSettle','tagAfterReview','tagAfterSpeech','tagAfterComplete','tagAfter'];
   // Functions with default object/array arguments require the opening brace
   // after their parameter list, not one inside the signature.
   vm.runInNewContext(names.map(lift).join('\n')+'\n'+names.map(n=>'out.'+n+'='+n+';').join('\n'),ctx);
   const api=ctx.out,press=id=>view.options.find(o=>o.id===id).run();
-  api.tagSettle(c);assert.equal(view.title,'Full time');assert.equal(api.pendingTagAfter(),c.id);assert.ok(G.S.switchTagAfter.review);assert.ok(!view.options.some(o=>o.id==='office'));
+  api.tagSettle(c);assert.equal(sent.length,1);assert.equal(sent[0].h.cid,c.id);assert.equal(view.title,'Full time');assert.equal(api.pendingTagAfter(),c.id);assert.ok(G.S.switchTagAfter.review);assert.ok(!view.options.some(o=>o.id==='office'));
   G.load();assert.ok(api.resumeTagAfter());assert.equal(view.title,'Full time');press('after');assert.equal(G.S.switchTagAfter.review,false);
   const initial=TA.view(G.S,c.id);assert.equal(initial.stage,'choose');assert.ok(initial.options.some(o=>o.id==='credit'));
   // Find the angle through the actual paged screen, without calling the engine directly.
