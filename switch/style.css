@@ -249,3 +249,17 @@ body:is([data-ui-size=larger],[data-ui-size=largest]) #showJourney{grid-template
 }
 /* Keep normal scrolling as a safety fallback for unusually long scenes or
    enlarged text until those screens have explicit accessible pagination. */
+
+/* Short title screens: put the decorative roster alongside the introduction,
+   not above the controls. The right column spans both left-hand rows. */
+@media (min-width:700px) and (max-height:800px){
+ body:not([data-ui-size=larger]):not([data-ui-size=largest]) main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]){
+  display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.12fr);gap:5px 8px;align-items:start
+ }
+ body:not([data-ui-size=larger]):not([data-ui-size=largest]) main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]) > header{grid-column:1/-1;margin:0}
+ body:not([data-ui-size=larger]):not([data-ui-size=largest]) main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]) .desk{display:contents}
+ main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]) .title-art{grid-column:1;grid-row:2;margin:0}
+ main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]) .brief{grid-column:1;grid-row:3}
+ main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]) .decisions{grid-column:2;grid-row:2/4}
+ main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]) .switchTicker{grid-column:1/-1;margin:0}
+}
