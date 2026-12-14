@@ -60,7 +60,7 @@ assert.match(start,/const story=entranceStory\(match\);if\(story\.length\)entran
 assert.match(lift('entrancesScreen'),/a\('bell','Go to ringside',ring/,'the entrances screen waits for a choice');
 
 // Off by default; a setting among the game's own options; never a choice or a focus stop.
-assert.match(app,/let broadcastPicture=true,.*localStorage\.getItem\(PICTURE_KEY\)!=='off'/,'BETA-VISION is on unless turned off');
+assert.match(app,/let broadcastPicture=true,.*profileStorage\.getItem\(PICTURE_KEY\)!=='off'/,'BETA-VISION is on unless turned off');
 assert.match(lift('settings'),/a\('picture','BETA-VISION: '\+\(broadcastPicture\?'On':'Off'\)/);
 assert.match(html,/<div id="broadcastPicture" aria-hidden="true" inert hidden><\/div>/,'hidden from assistive technology and inert');
 assert.ok(!/broadcastPicture[^;]*\ba\(/.test(lift('renderPresentation')),'the picture never adds a choice');

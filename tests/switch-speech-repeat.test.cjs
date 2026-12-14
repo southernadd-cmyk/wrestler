@@ -37,9 +37,12 @@ function harness(ttsEnabled=true,hub=false,initialStorage={}){
  let saveCalls=0,saveOK=true,watchCalls=0,signCalls=0,settlements=0;
  const window={OfficeGame:{S:null,hasSave:()=>false,saveStatus:()=>({ok:saveOK}),save(){saveCalls++;},scoutingDesk(){return {status:'Choose a scouting assignment.',choices:[{id:'tape',label:'Study match footage'}]};},assignScout(){watchCalls++;},scoutBand(w,key){return key==='heat'?{lo:55,hi:55,exact:true}:{lo:40,hi:49,exact:false};},signingForecast(id){return {affordable:true,afterFee:1500,weeklyCost:600,afterWeek:900,runway:2,risk:'limited'};},sign(){signCalls++;},money:x=>'£'+x,abs:()=>1,P:()=>({name:'Test promotion'})},OfficeData:{SLOTS:{},FINISHES:{},DIVISIONS:{open:{name:'Open'}},divisionOf:()=> 'open'},OfficeMatch:{fmt:t=>String(t),CALLS:{},canCall:()=>false,next(m){nextCalls++;if(m.testLines){const line=m.testLines.shift();if(!line){m.done=true;return null;}m.t=line.at;if(line.decision)m.decision={title:'Mandatory decision',body:'Choose the response.',options:[{id:'answer',label:'Answer',hint:'Required'}]};return line;}m.t++;if(m.testTerminal)m.done=true;if(m.testDecision)m.decision={title:'Mandatory decision',body:'Choose the response.',options:[{id:'answer',label:'Answer',hint:'Required'}]};return {who:'pbp',text:'The wrestlers lock up.'};}},NarbeScanManager:M,NarbeVoiceManager:V,NarbePlatform:{settings:{hasHubParent:()=>false}},addEventListener:(k,fn)=>listen(windowEvents,k,fn)};
  window.parent=hub?{location:{origin:'https://example.test'},NarbeCommunicationSpeech:{help(fallback,message){hubRequests.push(message);return V.speak(message,{force:true,hub:true});}}}:window;
- window.location={origin:'https://example.test'};
+ window.location={origin:'https://example.test',search:''};
  const storage=new Map(Object.entries(initialStorage));
- const context=vm.createContext({window,document,localStorage:{getItem:key=>storage.get(key)??null,setItem(key,value){storage.set(key,value);}},console,setTimeout,clearTimeout});
+ const localStorage={getItem:key=>storage.get(key)??null,setItem(key,value){storage.set(key,String(value));},removeItem(key){storage.delete(key);}};
+ window.localStorage=localStorage;
+ const context=vm.createContext({window,document,localStorage,URLSearchParams,console,setTimeout,clearTimeout});
+ vm.runInContext(read('profile-storage.js'),context);
  vm.runInContext(read('booth-speech.js'),context);
  vm.runInContext(read('choice-input.js'),context);
  window.OfficeChoiceInput=context.OfficeChoiceInput;

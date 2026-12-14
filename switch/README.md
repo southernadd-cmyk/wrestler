@@ -148,3 +148,6 @@ The targeted Chromium journey uses Enter-only startup and automatic scan, switch
 - Confirm the live hosted release and repository-enforced deployment protection separately from targeted CI.
 
 Engineering audit and automated acceptance are not formal accessibility certification. The physical compatibility confirmation does not substitute for remaining device-specific checks.
+
+## Individual hub profile saves
+A profile-aware Switch Hub launch stores the player's entire career, unfinished match, backstage planning and Switch-specific management, broadcast, description and appearance preferences separately. Reset progress deletes that player's career and in-progress match/planning records while retaining their preferences. Shared Hub accessibility settings remain shared through the Hub's managers. Existing standalone Switch Edition and desktop careers are unchanged and are not automatically imported into a new player profile.

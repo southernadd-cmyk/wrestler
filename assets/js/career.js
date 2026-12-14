@@ -7,6 +7,8 @@ const preview=root.OfficePreviewNamespace==='tagteams';
 const STORE=preview?(switchEdition?'the-office-tagteams-switch-v22':'the-office-tagteams-v22'):(switchEdition?'the-office-switch-v22':'the-office-v22');
 const PRIOR_STORE=preview||switchEdition?STORE:'the-office-v21';
 const LEGACY_STORE=preview||switchEdition?STORE:'the-office-v2';
+// Only the Switch entry point installs this adapter. Desktop/preview behavior is unchanged.
+const careerStorage=()=>switchEdition&&!preview&&root.OfficeProfileStorage?root.OfficeProfileStorage:localStorage;
 const clamp=(v,a=0,b=100)=>Math.max(a,Math.min(b,v));
 const r10=n=>Math.round(n/10)*10;
 const money=n=>(n<0?'−':'')+'£'+Math.abs(Math.round(n)).toLocaleString('en-GB');
@@ -237,7 +239,7 @@ function recoverNight(saved){
 }
 function load(){
  for(const key of [STORE,PRIOR_STORE,LEGACY_STORE]){
-  try{const x=hydrate(JSON.parse(localStorage.getItem(key)));if(x){S=x;save();return S}}catch(e){}
+  try{const x=hydrate(JSON.parse(careerStorage().getItem(key)));if(x){S=x;save();return S}}catch(e){}
  }
  return null;
 }
@@ -264,7 +266,7 @@ function save(){
   root.OfficeTagTeams?.reconcile(S);
   root.OfficeTagCircuit?.reconcile(S);
   root.OfficeTagBookings?.reconcile(S);
-  localStorage.setItem(STORE,JSON.stringify(S));
+  careerStorage().setItem(STORE,JSON.stringify(S));
   storageState={ok:true,lastSaved:Date.now()};
  }catch(e){
   // Never report that a change is safe if storage is blocked or full.
@@ -274,8 +276,8 @@ function save(){
   root.dispatchEvent(new root.Event('office-save-status'));
  return storageState.ok;
 }
-function hasSave(){try{return !!JSON.parse(localStorage.getItem(STORE)||localStorage.getItem(PRIOR_STORE)||localStorage.getItem(LEGACY_STORE))?.v}catch(e){return false}}
-function wipe(){try{localStorage.removeItem(STORE)}catch(e){}}
+function hasSave(){try{return !!JSON.parse(careerStorage().getItem(STORE)||careerStorage().getItem(PRIOR_STORE)||careerStorage().getItem(LEGACY_STORE))?.v}catch(e){return false}}
+function wipe(){try{careerStorage().removeItem(STORE)}catch(e){}}
 
 /* ---------- lookups ---------- */
 // W is an ownership check as well as a personal record lookup. Never

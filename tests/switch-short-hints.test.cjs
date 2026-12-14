@@ -67,7 +67,7 @@ assert.equal(sw.shortRead('Hit the ropes',['Small gain','Rain’s style']),'Rain
 assert.match(app,/getLabel:x=>spokenChoice\(x\)/);
 assert.match(app,/a=\(id,label,run,hint='',short=null\)=>\(\{id,label,run,hint,short\}\)/);
 assert.match(lift('settings'),/a\('descriptions','Choice descriptions: '\+\(descMode==='full'\?'Full':'Short'\)/);
-assert.match(app,/localStorage\.getItem\(DESC_KEY\)==='full'\?'full':'short'/,'Short is the default');
+assert.match(app,/profileStorage\.getItem\(DESC_KEY\)==='full'\?'full':'short'/,'Short is the default');
 for(const f of ['preMatch','roomScreen','afterScreen'])assert.match(lift(f),/a\('details','Details and conversation',\(\)=>choiceDetails\(shown,/,f+' offers the choices in full');
 assert.match(lift('preMatch'),/a\('full','Hear the settings in full'/,'the vignette settings can be heard in full');
 assert.match(lift('negotiation'),/a\('full','Hear these responses in full'/);
