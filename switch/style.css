@@ -263,3 +263,11 @@ body:is([data-ui-size=larger],[data-ui-size=largest]) #showJourney{grid-template
  main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]) .decisions{grid-column:2;grid-row:2/4}
  main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]) .switchTicker{grid-column:1/-1;margin:0}
 }
+
+/* Short landscape title: the promotional ticker is decorative, not a scan
+   target. Keep all instructions and menu choices, reclaim its full row. */
+@media (min-width:700px) and (max-height:650px){
+ main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]) > header .logo{font-size:clamp(32px,4vw,44px)}
+ main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]) > header .eyebrow{font-size:15px}
+ main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]) .switchTicker{display:none}
+}
