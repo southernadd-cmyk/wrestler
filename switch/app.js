@@ -37,11 +37,12 @@ const MODE_KEY='the-office-switch-management-mode';
 let managementMode='guided';try{if(profileStorage.getItem(MODE_KEY)==='full')managementMode='full';}catch(_){}
 const guided=()=>managementMode==='guided';
 const DELEGATION_KEY='the-office-switch-routine-delegation';
-const routineDelegation=()=>profileStorage.getItem(DELEGATION_KEY)==='on';
+const routineDelegation=()=>{try{return profileStorage.getItem(DELEGATION_KEY)==='on';}catch(_){return false;}};
+function setRoutineDelegation(value,ret){try{profileStorage.setItem(DELEGATION_KEY,value?'on':'off');}catch(_){showNotice('Routine delegation preference could not be saved.');}ret();}
 function delegationSettings(ret){
  screen('Routine backstage delegation','Optional, guided singles meetings only. Dennis can resolve missing music, a missing bell or family in the crowd. These choices affect mood or crowd. Safety, spending, promises and all other decisions remain manual.',[
- a('off','Keep every decision'+(!routineDelegation()?' — selected':''),()=>{profileStorage.setItem(DELEGATION_KEY,'off');ret()}),
- a('on','Delegate three routine choices'+(routineDelegation()?' — selected':''),()=>{profileStorage.setItem(DELEGATION_KEY,'on');ret()}),back(ret)]);
+ a('off','Keep every decision'+(!routineDelegation()?' — selected':''),()=>setRoutineDelegation(false,ret)),
+ a('on','Delegate three routine choices'+(routineDelegation()?' — selected':''),()=>setRoutineDelegation(true,ret)),back(ret)]);
 }
 function routineChoice(v){
  if(v.stage!=='scene')return null;
