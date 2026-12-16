@@ -4,6 +4,8 @@ import argparse
 import subprocess
 from pathlib import Path, PurePosixPath
 import zipfile
+from html.parser import HTMLParser
+from urllib.parse import urlsplit, unquote
 
 ROOT = Path(__file__).resolve().parents[1]
 REQUIRED = {"index.html", "feedback.html", "beta-vision-preview.html", "favicon.ico"}
@@ -40,6 +42,25 @@ def main():
         if name in {"feedback.html", "beta-vision-preview.html"}:
             data = data.replace(b'href="./"', b'href="index.html"')
         entries.append((name, data))
+    # Check local entry-page dependencies before packaging. Dynamic asset
+    # references still require a browser smoke test of the extracted ZIP.
+    class References(HTMLParser):
+        def __init__(self):
+            super().__init__()
+            self.paths = []
+        def handle_starttag(self, tag, attrs):
+            for key, value in attrs:
+                if value and key in {"src", "href"}:
+                    url = urlsplit(value)
+                    if not url.scheme and not url.netloc and url.path:
+                        self.paths.append(unquote(url.path))
+    for name, data in entries:
+        if name in REQUIRED and name.endswith(".html"):
+            refs = References()
+            refs.feed(data.decode("utf-8"))
+            for ref in refs.paths:
+                if ref not in names and not ref.endswith("/"):
+                    raise SystemExit(f"Missing local HTML dependency: {name}: {ref}")
     total = sum(len(data) for _, data in entries)
     print(f"Runtime candidate: {len(entries)} files, {total:,} extracted bytes")
     counts = {}
