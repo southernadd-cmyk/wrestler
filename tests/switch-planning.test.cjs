@@ -191,3 +191,18 @@ console.log('PASS Switch planning: move cards, finish preparation and reasons, t
   assert.match(lift('tagSpotPhase'),/TM\.objectiveMoveFit/);assert.match(lift('tagSequencePlan'),/TM\.sequenceCandidates/);
   console.log('PASS SW04C real repertoire recommendations, sequence validation, clearing and signing');
  }
+
+// The delegation allowlist must match real current engine choices, not labels.
+{
+ const ctx={};vm.runInNewContext(lift('routineChoice')+'\nthis.pick=routineChoice;',ctx);
+ for(const [situation,id] of [['music','hum'],['bell','shout'],['family','wave']]){
+  const {st}=room(null,null);st.stage='scene';st.queue=[situation];st.at=0;
+  const v=Room.view(st);assert.equal(ctx.pick(v),id,situation+' real engine option');
+  Room.act(st,id);assert.ok(st.decided.some(d=>d.id===id&&d.situation===situation));
+  assert.equal(ctx.pick({...v,stage:'review'}),null);
+  assert.equal(ctx.pick({...v,options:[]}),null);
+  assert.equal(ctx.pick({...v,situation:'injury'}),null);
+ }
+ assert.match(screenSrc,/guided\(\)&&routineDelegation\(\)&&!planning\.fullRoom/);
+ console.log('PASS routine delegation allowlist and actual room actions');
+}

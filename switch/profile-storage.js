@@ -1,7 +1,7 @@
 /* Individual Switch Hub profile saves. Resolve once at startup; do not change desktop keys. */
 (function(root){
 'use strict';
-const keys=new Set(['the-office-switch-v22','the-office-switch-match-v1','the-office-switch-planning-v1','the-office-switch-management-mode','the-office-switch-broadcast-length','the-office-switch-beta-vision','the-office-switch-appearance-v1','the-office-switch-descriptions-v1']);
+const keys=new Set(['the-office-switch-v22','the-office-switch-match-v1','the-office-switch-planning-v1','the-office-switch-management-mode','the-office-switch-routine-delegation','the-office-switch-broadcast-length','the-office-switch-beta-vision','the-office-switch-appearance-v1','the-office-switch-descriptions-v1']);
 function prefix(search,embedded,parentOrigin,parentPath,origin){
  const q=new URLSearchParams(search);
  if(!q.has('hubProfile'))return '';
