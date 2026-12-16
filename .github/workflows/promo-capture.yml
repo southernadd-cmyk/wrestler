@@ -1,8 +1,14 @@
 name: Promotional captures
 on:
   workflow_dispatch:
+    inputs:
+      match_first:
+        description: 'Capture the complete-match 34-second trailer instead of the standard promo edit'
+        type: boolean
+        default: false
   pull_request:
     paths:
+      - scripts/capture-match-trailer.cjs
       - scripts/capture-promo.cjs
       - scripts/compose-promo.cjs
       - scripts/compose-promo-trailer.cjs
@@ -12,7 +18,7 @@ permissions:
 jobs:
   capture:
     runs-on: ubuntu-24.04
-    timeout-minutes: 8
+    timeout-minutes: 14
     steps:
       - uses: actions/checkout@v4
       - name: Install capture tools
@@ -26,6 +32,7 @@ jobs:
           ffmpeg -version
           ffprobe -version
       - name: Start local game and capture
+        if: github.event_name == 'pull_request' || !inputs.match_first
         run: |
           python3 -m http.server 8765 > /tmp/office-promo-server.log 2>&1 &
           trap 'kill $!' EXIT
@@ -35,6 +42,13 @@ jobs:
           node scripts/capture-promo.cjs
           node scripts/compose-promo.cjs
           node scripts/compose-promo-trailer.cjs
+      - name: Capture complete-match trailer
+        if: github.event_name == 'pull_request' || inputs.match_first
+        run: |
+          python3 -m http.server 8765 > /tmp/office-match-trailer-server.log 2>&1 &
+          trap 'kill $!' EXIT
+          for i in {1..20}; do curl -fsS http://127.0.0.1:8765/ >/dev/null && break; sleep 1; done
+          node scripts/capture-match-trailer.cjs
       - name: Include original cover artwork
         if: always()
         run: |
@@ -50,4 +64,6 @@ jobs:
             promo-output/phi-layout.json
             promo-output/phi-magazine-ad.html
             promo-output/the-office-30s-trailer.mp4
+            match-trailer/the-office-match-trailer.mp4
+            match-trailer/capture-receipt.json
           if-no-files-found: error
