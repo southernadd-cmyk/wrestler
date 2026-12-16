@@ -151,3 +151,7 @@ Engineering audit and automated acceptance are not formal accessibility certific
 
 ## Individual hub profile saves
 A profile-aware Switch Hub launch stores the player's entire career, unfinished match, backstage planning and Switch-specific management, broadcast, description and appearance preferences separately. Reset progress deletes that player's career and in-progress match/planning records while retaining their preferences. Shared Hub accessibility settings remain shared through the Hub's managers. Existing standalone Switch Edition and desktop careers are unchanged and are not automatically imported into a new player profile.
+
+## Optional routine backstage delegation
+
+Off by default, stored per Hub profile. In Management mode, enable delegation for guided singles meetings only. Dennis may choose hum for missing entrance music, shout for a missing bell, or wave for family in the crowd. The actual engine applies each choice and the game shows a receipt before continuing. Full management, detailed planning, tag meetings, safety, spending and other decisions remain manual. This is not a full hardware acceptance test.
