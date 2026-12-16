@@ -13,3 +13,6 @@ test('forced communication bypasses bridge',async()=>{const h=fixture();await h.
 test('cancellation releases ticket',async()=>{const h=fixture();const ticket=h.voice.speak('Old');ticket.cancel();assert.equal((await ticket.finished).reason,'cancelled');assert.deepEqual(h.calls,[['bridge','Old'],['cancel']])});
 
 test('commentary retains explicit character voice and complete utterance',async()=>{const h=fixture();await h.voice.speak('Commentary',{voice:{name:'Gloria'},completeUtterance:true}).finished;assert.deepEqual(h.calls,[['native','Commentary']])});
+
+test('complete neutral narration uses shared hub without losing completion',async()=>{const h=fixture();const ticket=h.voice.speak('Meet the new boss',{completeUtterance:true});assert.deepEqual(h.calls,[['bridge','Meet the new boss']]);h.finish('ended');assert.equal((await ticket.finished).reason,'end')});
+test('complete narration with explicit pitch retains native speech',async()=>{const h=fixture();await h.voice.speak('Commentary',{pitch:1.15,completeUtterance:true}).finished;assert.deepEqual(h.calls,[['native','Commentary']])});

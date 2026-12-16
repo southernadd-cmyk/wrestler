@@ -1110,7 +1110,7 @@ window.NarbeVoiceManager = (function () {
     }, options.completeUtterance ? Math.max(15000, Math.ceil(String(text).length / (10 * Math.max(0.1, rate)) * 2000) + 5000) : getSpeechTimeout(text, rate));
     // The independent hub owns one optional neural engine for all embedded games.
     // Explicit communication and per-request overrides retain native semantics.
-    if (!options.force && !options.voice && !options.completeUtterance && options.rate == null && options.pitch == null && options.volume == null) {
+    if (!options.force && !options.voice && options.rate == null && options.pitch == null && options.volume == null) {
       try {
         const bridge = window.parent !== window && window.parent.SwitchHubSpeech;
         if (bridge?.version === 1) {
