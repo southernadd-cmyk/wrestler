@@ -36,6 +36,19 @@ function requestBroadcastPause(){if(typeof betaDisplay!=='undefined')betaDisplay
 const MODE_KEY='the-office-switch-management-mode';
 let managementMode='guided';try{if(profileStorage.getItem(MODE_KEY)==='full')managementMode='full';}catch(_){}
 const guided=()=>managementMode==='guided';
+const DELEGATION_KEY='the-office-switch-routine-delegation';
+const routineDelegation=()=>profileStorage.getItem(DELEGATION_KEY)==='on';
+function delegationSettings(ret){
+ screen('Routine backstage delegation','Optional, guided singles meetings only. Dennis can resolve missing music, a missing bell or family in the crowd. These choices affect mood or crowd. Safety, spending, promises and all other decisions remain manual.',[
+ a('off','Keep every decision'+(!routineDelegation()?' — selected':''),()=>{profileStorage.setItem(DELEGATION_KEY,'off');ret()}),
+ a('on','Delegate three routine choices'+(routineDelegation()?' — selected':''),()=>{profileStorage.setItem(DELEGATION_KEY,'on');ret()}),back(ret)]);
+}
+function routineChoice(v){
+ if(v.stage!=='scene')return null;
+ const allowed={music:'hum',bell:'shout',family:'wave'};
+ const id=Object.hasOwn(allowed,v.situation)?allowed[v.situation]:null;
+ return id&&v.options.some(o=>o.id===id)?id:null;
+}
 const BROADCAST_KEY='the-office-switch-broadcast-length',BROADCAST_MODES=['condensed','highlights','full'];
 let broadcastLength='condensed';try{const saved=profileStorage.getItem(BROADCAST_KEY);if(BROADCAST_MODES.includes(saved))broadcastLength=saved;}catch(_){}
 const broadcastName=()=>broadcastLength[0].toUpperCase()+broadcastLength.slice(1);
@@ -495,7 +508,7 @@ function modeScreen(ret){
  screen('Management mode','Guided: Dennis brings you important decisions. Full: choose every task through the office. Both use the same rules, wrestlers and finances.',[
  a('guided','Guided management'+(guided()?' — selected':''),()=>setMode('guided',ret)),
  a('full','Full management'+(!guided()?' — selected':''),()=>setMode('full',ret)),
- ...(s()&&!s().over?[a('difficulty','Career difficulty: '+difficultyName(),()=>difficultyScreen(()=>modeScreen(ret)))]:[]),back(ret)]);
+ ...(s()&&!s().over?[a('difficulty','Career difficulty: '+difficultyName(),()=>difficultyScreen(()=>modeScreen(ret)))]:[]),a('delegation','Routine delegation: '+(routineDelegation()?'On':'Off'),()=>delegationSettings(()=>modeScreen(ret))),back(ret)]);
 }
 function difficultyScreen(ret){
  const current=difficultyName();
@@ -1463,8 +1476,21 @@ function roomReview(v,st=null){
 function guidedLines(log,previousCount,limit){return previousCount!==null&&previousCount>=0&&previousCount<=log.length?log.slice(previousCount):log.slice(-limit);}
 function roomScreen(page=0,section='main',extra='',previousCount=null,historyReturn=null){
  if(!planning?.room){prepare();return;}
- const st=planning.room,v=OfficeRoom.view(st),c=s().card.find(x=>x.id===planning.cid);
+ const st=planning.room,c=s().card.find(x=>x.id===planning.cid);let v=OfficeRoom.view(st);
  if(!c){planning=null;persistPlanning();desk('The booked match is no longer available.');return;}
+ if(guided()&&routineDelegation()&&!planning.fullRoom&&section==='main'){
+  const id=routineChoice(v);
+  if(id){
+   const label=v.options.find(o=>o.id===id).label;
+   showRoutineDecision: {
+    try{OfficeRoom.act(st,id);}catch(e){console.error(e);planning.fullRoom=true;persistPlanning();break showRoutineDecision;}
+    (planning.delegated??=[]).push({situation:v.situation,id,label});
+    const saved=persistPlanning();
+    screen('Dennis handled a routine choice',label+' '+(saved?'Decision saved.':'Progress could not be saved. Keep this page open.'),[a('continue','Continue meeting',()=>roomScreen()),a('history','Read conversation',()=>roomScreen(0,'history','',null,()=>roomScreen())),a('settings','Routine delegation settings',()=>delegationSettings(()=>roomScreen()))]);return;
+   }
+   v=OfficeRoom.view(st);
+  }
+ }
  const scene=matchScene(c,st.w,st.f,'backstage',['Meeting '+v.step+' / '+v.total,st.w.short+': '+v.moods.w.word,st.f.short+': '+v.moods.f.word]);
  const show=(title,body,choices,opts={})=>screen(title,body,choices,{...opts,scene});
  const root=()=>roomScreen(),returnHere=()=>roomScreen(page,section,extra,previousCount,historyReturn),pauseHere=()=>pause(returnHere);
