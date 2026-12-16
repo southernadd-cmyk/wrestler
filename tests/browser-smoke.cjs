@@ -118,6 +118,23 @@ async function journey(browser,name,viewport){
     host.remove();return result;
   });
 
+  // Verify the actual rating row at narrow widths, including five full stars.
+  for(const width of viewport.width<=720?[320,360,390]:[viewport.width]){
+   await page.setViewportSize({width,height:viewport.height});
+   await page.evaluate(()=>document.fonts.ready);
+   const rating=await page.evaluate(()=>{
+    const host=document.createElement('section');
+    host.style.cssText='position:absolute;left:0;top:0;width:calc(100% - 52px);max-width:350px;visibility:hidden;pointer-events:none';
+    host.innerHTML='<div class="mf-parts well"><div class="mf-part total"><span>Rating</span><span></span><b>★★★★★</b></div></div>';
+    document.body.appendChild(host);
+    const rect=q=>{const r=host.querySelector(q).getBoundingClientRect();return {left:r.left,right:r.right}};
+    const bounds={panel:rect('.mf-parts'),label:rect('.mf-part.total>span'),stars:rect('.mf-part.total>b')};
+    host.remove();return bounds;
+   });
+   assert.ok(rating.stars.right<=rating.panel.right-4,name+' '+width+'px: rating overflow '+JSON.stringify(rating));
+   assert.ok(rating.stars.left>=rating.label.right+4,name+' '+width+'px: rating overlaps label '+JSON.stringify(rating));
+  }
+  await page.setViewportSize(viewport);
   // Phase 6: inspect the new three-part report at the actual page viewport.
   // No fabricated result ratings: this is a pure CSS overflow/layout audit.
   const structureLayout=await page.evaluate(()=>{
