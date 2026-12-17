@@ -403,10 +403,10 @@ function receiveHubDisplay(e){
  if(changed&&p.reducedMotion){betaDisplay?.reset();$('broadcastPicture').hidden=true;}
 }
 function motionPicture(){return broadcastPicture&&!switchHubDisplay?.reducedMotion;}
-function visualValue(key){
- const local=localVisual[key],hub=readVisual(HUB_APPEARANCE_KEY)[key];
- if(switchHubDisplay){if(key==='highlightColor')return switchHubDisplay.highlight;if(key==='uiSize'&&switchHubDisplay.largeText)return 'large';if(key==='textColor'&&switchHubDisplay.highContrast)return 'white';if(key==='bgTheme'&&switchHubDisplay.highContrast)return 'midnight';}
- return visualOptions[key].includes(local)?local:visualOptions[key].includes(hub)?hub:visualDefaults[key];
+function visualValue(field){
+ const local=localVisual[field],hub=readVisual(HUB_APPEARANCE_KEY)[field];
+ if(switchHubDisplay){if(field==='highlightColor')return switchHubDisplay.highlight;if(field==='uiSize'&&switchHubDisplay.largeText)return 'large';if(field==='textColor'&&switchHubDisplay.highContrast)return 'white';if(field==='bgTheme'&&switchHubDisplay.highContrast)return 'midnight';}
+ return visualOptions[field].includes(local)?local:visualOptions[field].includes(hub)?hub:visualDefaults[field];
 }
 function applyAppearance(){for(const key of Object.keys(visualOptions))document.body.dataset[key]=visualValue(key);document.body.dataset.hubContrast=String(!!switchHubDisplay?.highContrast);document.body.dataset.hubMotion=String(!!switchHubDisplay?.reducedMotion);}
 function cycleVisual(key){
@@ -415,10 +415,10 @@ function cycleVisual(key){
  try{profileStorage.setItem(APPEARANCE_KEY,JSON.stringify(localVisual));}catch(_){}
  applyAppearance();
 }
-function visualLabel(key){
- const value=visualValue(key),name=value==='default'?'Office default':value[0].toUpperCase()+value.slice(1);
- if(switchHubDisplay&&(key==='highlightColor'||key==='uiSize'&&switchHubDisplay.largeText||['textColor','bgTheme'].includes(key)&&switchHubDisplay.highContrast))return 'Hub ('+name+')';
- return visualOptions[key].includes(localVisual[key])?name:'Use Hub / default ('+name+')';
+function visualLabel(field){
+ const value=visualValue(field),name=value==='default'?'Office default':value[0].toUpperCase()+value.slice(1);
+ if(switchHubDisplay&&(field==='highlightColor'||field==='uiSize'&&switchHubDisplay.largeText||['textColor','bgTheme'].includes(field)&&switchHubDisplay.highContrast))return 'Hub ('+name+')';
+ return visualOptions[field].includes(localVisual[field])?name:'Use Hub / default ('+name+')';
 }
 function appearance(returnTo,fresh=true){
  const fields=[['highlightColor','Highlight colour'],['highlightStyle','Highlight style'],['textColor','Text colour'],['bgTheme','Background'],['uiSize','Interface size']];
@@ -2197,7 +2197,7 @@ function results(returnTo=more,filter=null){
 }
 applyAppearance();
 window.addEventListener('message',receiveHubDisplay);
-if(window.parent!==window)window.parent.postMessage({type:'switch-hub-display-settings-request'},location.origin);
+if(window.parent!==window)window.parent.postMessage?.({type:'switch-hub-display-settings-request'},window.location.origin);
 window.addEventListener('storage',e=>{if(profileStorage.matches(e.key,APPEARANCE_KEY)||e.key===null)localVisual=readVisual(APPEARANCE_KEY);if(e.key===HUB_APPEARANCE_KEY||profileStorage.matches(e.key,APPEARANCE_KEY)||e.key===null){applyAppearance();if(refreshSettings)refreshSettings();}});
 M.subscribe(()=>{if(refreshSettings)refreshSettings();});
 V.onSettingsChange(()=>{if(refreshSettings)refreshSettings();});
