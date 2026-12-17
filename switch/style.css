@@ -353,3 +353,16 @@ body[data-hub-motion=true] *,body[data-hub-motion=true] *::before,body[data-hub-
  main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]) #story .storyLine{line-height:1.2}
  main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]) :is(#parkStatus,#controls,#scanPosition){margin-inline:3px;padding:2px 4px}
 }
+
+/* The hub chrome leaves only about 304px at a 640x360 host viewport.
+   Give the introduction enough width to wrap in fewer lines. */
+@media (min-width:600px) and (max-height:340px) and (orientation:landscape){
+ main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]) .desk{grid-template-columns:minmax(0,2fr) minmax(0,3fr)}
+ main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]):has(.title-art) > header{padding:2px 5px;margin-bottom:2px}
+ main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]) .sceneBody{padding:2px 5px}
+ main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]) :is(.sceneHeader,.decisionHeader) h2{font-size:calc(20px * var(--ui-scale))}
+ main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]) #choices button{padding-inline:4px 15px}
+ main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]) #choices button::after{right:2px}
+ main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]) :is(#parkStatus,#controls,#scanPosition){padding:1px 4px}
+ main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]) #controls{margin-bottom:2px}
+}
