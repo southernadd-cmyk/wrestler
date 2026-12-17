@@ -159,3 +159,16 @@ async function checkHelpRouting(){
  console.log('PASS SWA02 Help transport, forced local fallback and failure reporting');
 }
 checkHelpRouting().catch(e=>{console.error(e);process.exitCode=1;});
+
+// HUB-A02b: exercise actual receiver and resolver in isolation.
+{
+ const vm=require('node:vm'),parent={},body={dataset:{}},picture={hidden:false};let resets=0;
+ const ctx={window:{parent},location:{origin:'https://southernadd-cmyk.github.io'},document:{body},localStorage:{getItem:()=>null},profileStorage:{getItem:()=>null},betaDisplay:{reset:()=>resets++},$:()=>picture,broadcastPicture:true};
+ const block=app.slice(app.indexOf("const APPEARANCE_KEY="),app.indexOf("function cycleVisual("));
+ vm.runInNewContext(block+';this.receive=receiveHubDisplay;this.apply=applyAppearance;this.motion=motionPicture;',ctx);
+ const settings={highContrast:true,largeText:true,reducedMotion:true,highlight:'pink'},message={source:parent,origin:ctx.location.origin,data:{type:'switch-hub-display-settings-changed',settings}};
+ ctx.apply();assert.equal(body.dataset.highlightColor,'default');ctx.receive({...message,source:{}});assert.equal(body.dataset.highlightColor,'default');ctx.receive({...message,origin:'https://invalid.example'});assert.equal(body.dataset.highlightColor,'default');ctx.receive({...message,data:{...message.data,settings:{...settings,highlight:'invalid'}}});assert.equal(body.dataset.highlightColor,'default');
+ ctx.receive(message);assert.equal(body.dataset.highlightColor,'pink');assert.equal(body.dataset.uiSize,'large');assert.equal(body.dataset.textColor,'white');assert.equal(ctx.motion(),false);assert.equal(resets,1);assert.equal(picture.hidden,true);
+ ctx.receive({...message,data:{...message.data,settings:{highContrast:false,largeText:false,reducedMotion:false,highlight:'cyan'}}});assert.equal(body.dataset.highlightColor,'cyan');assert.equal(body.dataset.uiSize,'default');assert.equal(body.dataset.textColor,'default');assert.equal(ctx.motion(),true);
+ console.log('PASS Switch Hub display preference receiver');
+}

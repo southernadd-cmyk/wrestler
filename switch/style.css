@@ -301,3 +301,11 @@ body:is([data-ui-size=larger],[data-ui-size=largest]) #showJourney{grid-template
  main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]):has(.title-art) > header{padding:5px 10px}
  main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]):has(.title-art) > header .logo{font-size:clamp(32px,4vw,56px)}
 }
+
+/* Switch Game Hub profile display extension. */
+body[data-highlight-color=cyan]{--scan-fill:#00ffff;--scan-edge:#c0ffff;--scan-outline:#00ffff}
+body[data-highlight-color=pink]{--scan-fill:#ff80cf;--scan-edge:#ffd5ef;--scan-outline:#ff80cf}
+body[data-hub-contrast=true]{--desk:#000;--desk-dot:#000;--deep:#000;--well:#000;--well-row:#000;--dim:#fff;--white:#fff;--cyan:#fff;--well-line:#fff}
+body[data-hub-contrast=true] :is(.sceneHeader,.decisionHeader,main>header,.matchMast,#showJourney span:not(.current)){background:#000;color:#fff;text-shadow:none;box-shadow:none}
+body[data-hub-contrast=true] :is(.eyebrow,.sceneHeader h2,.decisionHeader h2){color:#fff;text-shadow:none}
+body[data-hub-motion=true] *,body[data-hub-motion=true] *::before,body[data-hub-motion=true] *::after{animation-duration:0.01ms!important;transition-duration:0.01ms!important;scroll-behavior:auto!important}

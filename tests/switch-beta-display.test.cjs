@@ -31,7 +31,7 @@ async function screenSync(tts){
  const extract=(from,to)=>{const a=app.indexOf(from),b=app.indexOf(to,a);assert.ok(a>=0&&b>a);return app.slice(a,b);};
  const screen=extract('function screen(','// Visual information is supplementary');
  const narrate=extract('function narrateMatch(', '\ninput=window.OfficeChoiceInput');
- const picture=extract(' try{picture.hidden=!(broadcastPicture'," $('portrait').hidden=");
+ const picture=extract(' try{picture.hidden=!(motionPicture()'," $('portrait').hidden=");
  const sent=[],handlers={},frame={contentWindow:{postMessage:d=>sent.push(d)},setAttribute(){},remove(){}};
  const host={dataset:{},replaceChildren(){},hidden:false};
  const nodes=new Map(),$=id=>id==='broadcastPicture'?host:(nodes.has(id)?nodes.get(id):(nodes.set(id,{textContent:'',replaceChildren(){}}),nodes.get(id)));
@@ -51,7 +51,7 @@ async function screenSync(tts){
  const line={who:'pbp',text:'Clothesline!'};betaDisplay.record(m,null,line);
  const scanStates=[];
  vm.runInNewContext([
-  "let narrationLock=null,tagPromoLoadToken=0,refreshSettings=null,screenNotice='',items=[],broadcastPicture=true,pictureFailed=false;",
+  "let narrationLock=null,tagPromoLoadToken=0,refreshSettings=null,screenNotice='',items=[],broadcastPicture=true,pictureFailed=false;const motionPicture=()=>broadcastPicture;",
   "const broadcastHeld=new Set(),s=()=>career,tagEngine=()=>null,drawPicture=()=>{},showNotice=()=>{},statusSpeech=()=>'',summary=()=>'',noticeText=()=>'',saveSpeech=()=>[],restoreNavigation=()=>null,stopNarration=()=>{},choose=()=>{},input={cancel(){}},a=(id,label,run)=>({id,label,run}),M={isParkingEnabled:()=>false},scan={open(){},setItems(){},setSuspended(v){scanStates.push(v)},getState:()=>({parked:false,id:null}),announceCurrent(){}};",
   "function renderPresentation(title,body,portrait,scene,kicker){const picture=$('broadcastPicture');"+picture+"}",
   narrate,screen,

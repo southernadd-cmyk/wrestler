@@ -70,7 +70,7 @@ function broadcastCursor(run){return run.broadcastCursor??={};}
 // the UI responsive and never pass a decision or an available guided prompt.
 function nextPresented(run,withAdvice=false){
  const m=run.M,cursor=broadcastCursor(run);
- if(typeof betaDisplay!=='undefined'&&broadcastPicture)betaDisplay?.prepare(run,m,null,s().card.find(x=>x.id===run.cid),s());
+ if(typeof betaDisplay!=='undefined'&&motionPicture())betaDisplay?.prepare(run,m,null,s().card.find(x=>x.id===run.cid),s());
  for(let i=0;i<40;i++){
   if(!m.queue.length&&(m.done||m.decision))return null;
   const line=X.next(m);
@@ -78,7 +78,7 @@ function nextPresented(run,withAdvice=false){
   pictureLine={m,line};
   const keep=window.OfficeBoothSpeech.keepLine(broadcastLength,line,m,cursor);
   const boundary=!m.queue.length&&(m.done||m.decision);
-  if(keep||boundary||(withAdvice&&contextualAdvice(m,X.canCall))||i===39){if(typeof betaDisplay!=='undefined'&&broadcastPicture)betaDisplay?.record(m,null,line);return line;}
+  if(keep||boundary||(withAdvice&&contextualAdvice(m,X.canCall))||i===39){if(typeof betaDisplay!=='undefined'&&motionPicture())betaDisplay?.record(m,null,line);return line;}
  }
  return null;
 }
@@ -216,7 +216,7 @@ function renderPresentation(title,body,portrait,scene,kicker){
   if(stage==='ring')liveCard={w:scene.w.id,f:scene.f.id,venue:scene.venue,fact:scene.fact,wSt:Number.isFinite(scene.wSt),fSt:Number.isFinite(scene.fSt)};
  }
  const picture=$('broadcastPicture');
- try{picture.hidden=!(broadcastPicture&&scene?.picture);if(typeof betaDisplay!=='undefined'&&betaDisplay){if(picture.hidden)betaDisplay.pause();else{const T=scene.teams?tagEngine():null,m=T?.M||active?.M,c=T?s()?.tagBookings?.fixtures?.find(x=>x.id===s().tagBookings.active?.cid):s()?.card?.find(x=>x.id===active?.cid);if(m&&c){betaDisplay.prepare(T||active,m,T,c,s());betaDisplay.show();if(!V.getSettings().ttsEnabled)betaDisplay.flush();}}}else if(!picture.hidden)drawPicture(picture,scene.picture);}
+ try{picture.hidden=!(motionPicture()&&scene?.picture);if(typeof betaDisplay!=='undefined'&&betaDisplay){if(picture.hidden)betaDisplay.pause();else{const T=scene.teams?tagEngine():null,m=T?.M||active?.M,c=T?s()?.tagBookings?.fixtures?.find(x=>x.id===s().tagBookings.active?.cid):s()?.card?.find(x=>x.id===active?.cid);if(m&&c){betaDisplay.prepare(T||active,m,T,c,s());betaDisplay.show();if(!V.getSettings().ttsEnabled)betaDisplay.flush();}}}else if(!picture.hidden)drawPicture(picture,scene.picture);}
  catch(e){console.error(e);picture.hidden=true;picture.replaceChildren();if(!pictureFailed){pictureFailed=true;showNotice('Broadcast picture unavailable. Commentary continues.');}}
  $('portrait').hidden=!portrait||!card.hidden;
  if(!$('portrait').hidden){$('face').hidden=false;$('face').src=portrait.id==='dennis'?'assets/portraits/dennis.png':faceUrl(portrait);$('face').alt=portrait.name;}
@@ -384,7 +384,7 @@ function pause(returnTo,restoreId=null){returnFromPause=returnTo;screen('Pause',
 // Visual preferences are presentation-only; never write the Hub's settings.
 const APPEARANCE_KEY='the-office-switch-appearance-v1',HUB_APPEARANCE_KEY='narbe-hub-settings';
 const visualOptions={
- highlightColor:['default','blue','green','purple','red','yellow','white'],
+ highlightColor:['default','blue','green','purple','red','yellow','white','cyan','pink'],
  highlightStyle:['outline','full'],
  textColor:['default','green','purple','red','gold','black','white'],
  bgTheme:['default','ocean','forest','sunset','midnight','rose','sky','cream','mint','lavender','peach'],
@@ -392,21 +392,33 @@ const visualOptions={
 };
 const visualDefaults={highlightColor:'default',highlightStyle:'full',textColor:'default',bgTheme:'default',uiSize:'default'};
 function readVisual(key){try{const value=JSON.parse((key===HUB_APPEARANCE_KEY?localStorage.getItem(key):profileStorage.getItem(key))||'{}');return value&&typeof value==='object'?value:{};}catch(_){return {};}}
-let localVisual=readVisual(APPEARANCE_KEY);
-function visualValue(key){
- const local=localVisual[key],hub=readVisual(HUB_APPEARANCE_KEY)[key];
- return visualOptions[key].includes(local)?local:visualOptions[key].includes(hub)?hub:visualDefaults[key];
+let localVisual=readVisual(APPEARANCE_KEY),switchHubDisplay=null;
+function receiveHubDisplay(e){
+ if(window.parent===window||e.source!==window.parent||e.origin!==location.origin||e.data?.type!=='switch-hub-display-settings-changed')return;
+ const p=e.data.settings;
+ if(!p||typeof p.highContrast!=='boolean'||typeof p.largeText!=='boolean'||typeof p.reducedMotion!=='boolean'||!['yellow','cyan','white','pink'].includes(p.highlight))return;
+ const changed=switchHubDisplay?.reducedMotion!==p.reducedMotion;
+ switchHubDisplay={highContrast:p.highContrast,largeText:p.largeText,reducedMotion:p.reducedMotion,highlight:p.highlight};
+ applyAppearance();
+ if(changed&&p.reducedMotion){betaDisplay?.reset();$('broadcastPicture').hidden=true;}
 }
-function applyAppearance(){for(const key of Object.keys(visualOptions))document.body.dataset[key]=visualValue(key);}
+function motionPicture(){return broadcastPicture&&!switchHubDisplay?.reducedMotion;}
+function visualValue(field){
+ const local=localVisual[field],hub=readVisual(HUB_APPEARANCE_KEY)[field];
+ if(switchHubDisplay){if(field==='highlightColor')return switchHubDisplay.highlight;if(field==='uiSize'&&switchHubDisplay.largeText)return 'large';if(field==='textColor'&&switchHubDisplay.highContrast)return 'white';if(field==='bgTheme'&&switchHubDisplay.highContrast)return 'midnight';}
+ return visualOptions[field].includes(local)?local:visualOptions[field].includes(hub)?hub:visualDefaults[field];
+}
+function applyAppearance(){for(const key of Object.keys(visualOptions))document.body.dataset[key]=visualValue(key);document.body.dataset.hubContrast=String(!!switchHubDisplay?.highContrast);document.body.dataset.hubMotion=String(!!switchHubDisplay?.reducedMotion);}
 function cycleVisual(key){
  const values=['hub',...visualOptions[key]],i=values.indexOf(localVisual[key]||'hub');
  localVisual={...localVisual,[key]:values[(i+1)%values.length]};
  try{profileStorage.setItem(APPEARANCE_KEY,JSON.stringify(localVisual));}catch(_){}
  applyAppearance();
 }
-function visualLabel(key){
- const value=visualValue(key),name=value==='default'?'Office default':value[0].toUpperCase()+value.slice(1);
- return visualOptions[key].includes(localVisual[key])?name:'Use Hub / default ('+name+')';
+function visualLabel(field){
+ const value=visualValue(field),name=value==='default'?'Office default':value[0].toUpperCase()+value.slice(1);
+ if(switchHubDisplay&&(field==='highlightColor'||field==='uiSize'&&switchHubDisplay.largeText||['textColor','bgTheme'].includes(field)&&switchHubDisplay.highContrast))return 'Hub ('+name+')';
+ return visualOptions[field].includes(localVisual[field])?name:'Use Hub / default ('+name+')';
 }
 function appearance(returnTo,fresh=true){
  const fields=[['highlightColor','Highlight colour'],['highlightStyle','Highlight style'],['textColor','Text colour'],['bgTheme','Background'],['uiSize','Interface size']];
@@ -2184,6 +2196,8 @@ function results(returnTo=more,filter=null){
  paged(filter?'This week’s match reports':'Recent results',rows,0,matchReport,returnTo,h=>h.name+' v '+h.foe+' — '+ratingText(h.stars));
 }
 applyAppearance();
+window.addEventListener('message',receiveHubDisplay);
+if(window.parent!==window)window.parent.postMessage?.({type:'switch-hub-display-settings-request'},window.location.origin);
 window.addEventListener('storage',e=>{if(profileStorage.matches(e.key,APPEARANCE_KEY)||e.key===null)localVisual=readVisual(APPEARANCE_KEY);if(e.key===HUB_APPEARANCE_KEY||profileStorage.matches(e.key,APPEARANCE_KEY)||e.key===null){applyAppearance();if(refreshSettings)refreshSettings();}});
 M.subscribe(()=>{if(refreshSettings)refreshSettings();});
 V.onSettingsChange(()=>{if(refreshSettings)refreshSettings();});
@@ -2676,8 +2690,8 @@ function tagBroadcastState(T){
 function tagBroadcastBoundary(T){return !tagBroadcastState(T).pending.length&&(T.done||!!T.M.decision);}
 function tagNextPresented(T){
  const state=tagBroadcastState(T);
- if(typeof betaDisplay!=='undefined'&&broadcastPicture)betaDisplay?.prepare(T,T.M,T,s().tagBookings.fixtures.find(x=>x.id===s().tagBookings.active.cid),s());
- const present=line=>{if(line&&typeof betaDisplay!=='undefined'&&broadcastPicture)betaDisplay?.record(T.M,T,line,T.lastFrame);return line;};
+ if(typeof betaDisplay!=='undefined'&&motionPicture())betaDisplay?.prepare(T,T.M,T,s().tagBookings.fixtures.find(x=>x.id===s().tagBookings.active.cid),s());
+ const present=line=>{if(line&&typeof betaDisplay!=='undefined'&&motionPicture())betaDisplay?.record(T.M,T,line,T.lastFrame);return line;};
  for(let i=0;i<40;i++){
   if(state.pending.length)return present(state.pending.shift());
   if(T.done||T.M.decision)return null;
