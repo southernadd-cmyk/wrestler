@@ -30,7 +30,7 @@ const url=new URL('switch/',process.env.OFFICE_BROWSER_URL||'http://127.0.0.1:87
  await title('Main menu');
  const fonts=await page.evaluate(async()=>{const specs=['400 20px "Atkinson Hyperlegible Next"','700 20px "Atkinson Hyperlegible Next"','400 20px "Jersey 10"','400 20px "Jersey 15"','400 20px "VT323"'];return Promise.all(specs.map(async spec=>{const faces=await document.fonts.load(spec);return faces.length>0&&faces.every(f=>f.status==='loaded');}));});
  assert.ok(fonts.every(Boolean),'all four local font families loaded, including bold body text');
- for(const size of [{width:1280,height:600},{width:1024,height:550},{width:800,height:600}]){
+ for(const size of [{width:1280,height:600},{width:1024,height:550},{width:800,height:600},{width:640,height:360}]){
   await page.setViewportSize(size);
   const fit=await page.evaluate(()=>({height:document.documentElement.scrollHeight,viewport:innerHeight,choices:[...document.querySelectorAll('#choices button')].map(b=>b.getBoundingClientRect().bottom),panels:[...document.querySelectorAll('main > header,.title-art,.brief,.decisions,.switchTicker,#controls')].map(b=>({name:b.id||b.className||b.tagName,top:b.getBoundingClientRect().top,bottom:b.getBoundingClientRect().bottom}))}));
   assert.ok(fit.height<=fit.viewport+1&&fit.choices.every(y=>y<=fit.viewport+1),'main menu must fit short landscape '+JSON.stringify({size,fit}));
@@ -46,11 +46,11 @@ const url=new URL('switch/',process.env.OFFICE_BROWSER_URL||'http://127.0.0.1:87
   const inner=embedded.frames().find(f=>f.url()===url);
   assert.ok(inner,'embedded game frame');
   await inner.evaluate(async()=>{await document.fonts.ready});
-  for(const size of [{width:1725,height:895},{width:1600,height:1000},{width:1366,height:768},{width:1024,height:600}]){
+  for(const size of [{width:1725,height:895},{width:1600,height:1000},{width:1366,height:768},{width:1024,height:600},{width:853,height:480},{width:640,height:360}]){
    await embedded.setViewportSize(size);
    const fit=await inner.evaluate(()=>({width:document.documentElement.scrollWidth,height:document.documentElement.scrollHeight,w:innerWidth,h:innerHeight,columns:getComputedStyle(document.querySelector('#choices')).gridTemplateColumns,buttons:[...document.querySelectorAll('#choices button')].map(b=>({top:b.getBoundingClientRect().top,bottom:b.getBoundingClientRect().bottom,height:b.getBoundingClientRect().height}))}));
    assert.ok(fit.height<=fit.h+1&&fit.width<=fit.w+1&&fit.buttons.every(b=>b.top>=0&&b.bottom<=fit.h+1&&b.height>=64),'embedded title must fit '+JSON.stringify({size,fit}));
-   assert.equal(fit.columns.split(' ').length,2,'embedded title has two choice columns');
+   assert.equal(fit.columns.split(' ').length,fit.w>=600&&fit.h<=550&&fit.w>fit.h?3:2,'embedded title uses the responsive choice column count');
   }
  }finally{await embedded.close()}
  await page.setViewportSize({width:768,height:1024});
