@@ -113,7 +113,7 @@ function narrateMatch(parts,onComplete=null,{skippable=!onComplete}={}){
  lock.ticket=boothSpeech.sequence(parts,part=>typeof betaDisplay!=='undefined'?betaDisplay?.speak(part):null);
  lock.ticket.finished.then(finish,()=>finish({reason:'error'}));
 }
-const speechFailure='Speech could not finish. The current text remains visible; use Repeat information or the available replay controls to try again.';
+const speechFailure='Speech interrupted. Text remains visible. Use Repeat information or replay to try again.';
 const speechUnavailable='Speech is unavailable in this browser. You can still use the on-screen choices.';
 const speechPrompt='Select Repeat information to hear the introduction.';
 let openingMenu=true;
