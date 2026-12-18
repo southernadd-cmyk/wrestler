@@ -309,3 +309,77 @@ body[data-hub-contrast=true]{--desk:#000;--desk-dot:#000;--deep:#000;--well:#000
 body[data-hub-contrast=true] :is(.sceneHeader,.decisionHeader,main>header,.matchMast,#showJourney span:not(.current)){background:#000;color:#fff;text-shadow:none;box-shadow:none}
 body[data-hub-contrast=true] :is(.eyebrow,.sceneHeader h2,.decisionHeader h2){color:#fff;text-shadow:none}
 body[data-hub-motion=true] *,body[data-hub-motion=true] *::before,body[data-hub-motion=true] *::after{animation-duration:0.01ms!important;transition-duration:0.01ms!important;scroll-behavior:auto!important}
+
+/* A04c: at short landscape sizes, devote the full width to title choices.
+   The roster art and ticker are decorative; keep the introduction, control
+   instructions, scan status, and established target sizes. Normal flow
+   remains a fallback for unusually large local text settings. */
+@media (min-width:600px) and (max-height:550px) and (orientation:landscape){
+ main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]){
+  display:block;padding:4px
+ }
+ main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]):has(.title-art) > header{padding:3px 8px;margin:0 0 4px}
+ main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]):has(.title-art) > header .logo{font-size:32px;line-height:1}
+ main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]) > header .eyebrow{font-size:14px;margin:0}
+ main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]) :is(.title-art,.switchTicker,.choiceTableHead){display:none}
+ main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]) .desk{display:flex;flex-direction:column;gap:4px}
+ main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]) :is(.brief,.decisions){width:100%}
+ main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]) :is(.sceneHeader,.decisionHeader){padding:2px 6px}
+ main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]) :is(.sceneHeader,.decisionHeader) h2{font-size:calc(22px * var(--ui-scale))}
+ main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]) :is(.sceneHeader,.decisionHeader) .eyebrow{display:none}
+ main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]) .sceneBody{padding:3px 7px}
+ main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]) #story .storyLine{line-height:1.22}
+ main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]) .choiceTable{margin:3px 5px 0}
+ main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]) #choices{grid-template-columns:repeat(3,minmax(0,1fr))}
+ main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]) #choices button{min-height:calc(64px * var(--ui-scale));padding:4px 26px 4px 8px;border:1px solid var(--well-line)}
+ main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]) #choices button::after{right:6px}
+ main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]) :is(#parkStatus,#controls,#scanPosition){padding:2px 5px;margin-inline:5px;line-height:1.15}
+ main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]) #scanPosition{margin-top:2px}
+ main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]) #controls{margin-bottom:3px}
+}
+
+/* Very short landscape: avoid stacking the introduction above the choices.
+   Give the decision pane two thirds of the width; retain reading content,
+   scan status, and the existing scaled 64px minimum targets. */
+@media (min-width:600px) and (max-height:420px) and (orientation:landscape){
+ main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]) .desk{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);align-items:start;gap:4px}
+ main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]) .desk > :is(.brief,.decisions){grid-column:auto;grid-row:auto;min-width:0;width:auto}
+ main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]):has(.title-art) > header{padding:2px 6px;margin-bottom:3px}
+ main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]):has(.title-art) > header .logo{font-size:28px}
+ main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]) > header .logo span{font-size:17px;padding:2px 4px}
+ main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]) .sceneBody{padding:3px 5px}
+ main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]) #choices button{padding-inline:5px 17px}
+ main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]) #choices button::after{right:3px;font-size:12px}
+ main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]) #story .storyLine{line-height:1.2}
+ main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]) :is(#parkStatus,#controls,#scanPosition){margin-inline:3px;padding:2px 4px}
+}
+
+/* The hub chrome leaves only about 304px at a 640x360 host viewport.
+   Give the introduction enough width to wrap in fewer lines. */
+@media (min-width:600px) and (max-height:340px) and (orientation:landscape){
+ main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]) .desk{grid-template-columns:minmax(0,2fr) minmax(0,3fr)}
+ main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]):has(.title-art) > header{padding:2px 5px;margin-bottom:2px}
+ main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]) .sceneBody{padding:2px 5px}
+ main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]) :is(.sceneHeader,.decisionHeader) h2{font-size:calc(20px * var(--ui-scale))}
+ main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]) #choices button{padding-inline:4px 15px}
+ main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]) #choices button::after{right:2px}
+ main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]) :is(#parkStatus,#controls,#scanPosition){padding:1px 4px}
+ main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]) #controls{margin-bottom:2px}
+}
+
+
+/* Minimum-height title: keep the decision landmark intact. Use a simple
+   two-column desk and combine status into one compact row above instructions. */
+@media (min-width:600px) and (max-height:340px) and (orientation:landscape){
+ main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]) > header .eyebrow{display:none}
+ main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]) .desk{grid-template-columns:minmax(0,2fr) minmax(0,3fr);align-items:start}
+ main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]) .decisions{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0;align-content:start}
+ main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]) :is(.sceneHeader,.decisionHeader){min-height:0}
+ main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]) :is(.decisionHeader,.choiceTable,#controls){grid-column:1/-1}
+ main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]) .choiceTable{margin:2px 3px 0}
+ main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]) #parkStatus{grid-column:1}
+ main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]) #scanPosition{grid-column:2}
+ main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]) :is(#parkStatus,#controls,#scanPosition){margin:0;padding:2px 4px;line-height:1.15}
+ main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]) #parkStatus:not(:has(.narbe-scan-status-badge:not([hidden]))){display:none}
+ main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]) #parkStatus:not(:has(.narbe-scan-status-badge:not([hidden]))) + #scanPosition{grid-column:1/-1}
+}

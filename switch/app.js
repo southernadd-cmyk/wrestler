@@ -113,7 +113,7 @@ function narrateMatch(parts,onComplete=null,{skippable=!onComplete}={}){
  lock.ticket=boothSpeech.sequence(parts,part=>typeof betaDisplay!=='undefined'?betaDisplay?.speak(part):null);
  lock.ticket.finished.then(finish,()=>finish({reason:'error'}));
 }
-const speechFailure='Speech could not finish. The current text remains visible; use Repeat information or the available replay controls to try again.';
+const speechFailure='Speech could not finish. Use Repeat information or replay to retry.';
 const speechUnavailable='Speech is unavailable in this browser. You can still use the on-screen choices.';
 const speechPrompt='Select Repeat information to hear the introduction.';
 let openingMenu=true;
@@ -305,7 +305,7 @@ function confirm(title,body,yes,fn,cancel){screen(title,body,[a('cancel','Cancel
 function mainMenu(restoreId=null){
  if(restoreId===null){navigationTrail=[];}
  const has=G.hasSave();
- screen('Main menu','Run your own wrestling stable. Sign talent, make bookings and manage matches at your own pace. Enter selects the highlighted choice. With two switches, Space moves the highlight. Change controls in Settings.',[
+ screen('Main menu','Manage your wrestling stable: sign talent, book and manage matches at your own pace. Enter selects; with two switches, Space scans. Change controls in Settings.',[
  ...(has?[a('continue','Continue career',()=>{if(G.load()){restoreMatch();restorePlanning();desk();}else screen('Save unavailable','Your saved career could not be opened.',[back(mainMenu)]);})]:[]),
  a('new','New career',()=>has?confirm('New career?','This replaces only your Switch Edition career. The regular game is unaffected.','Start new career',newIdentity,()=>mainMenu('new')):newIdentity()),
  a('help','How to play',()=>help(()=>mainMenu('help'))),a('settings','Settings',()=>settings(()=>mainMenu('settings'))),a('exit','Exit game',()=>exit(()=>mainMenu('exit')))
