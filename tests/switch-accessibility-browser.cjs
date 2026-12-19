@@ -2,6 +2,7 @@
 // Real browser controls, not direct calls to Switch UI functions. Engine setup
 // provides a repeatable signed fixture; the test plays it from the UI.
 const assert=require('node:assert/strict');
+const assertChoiceVisible=require('./switch-choice-visibility.cjs');
 const {chromium}=require('playwright');
 const url=new URL('switch/',process.env.OFFICE_BROWSER_URL||'http://127.0.0.1:8765/').href;
 (async()=>{
@@ -68,12 +69,23 @@ const url=new URL('switch/',process.env.OFFICE_BROWSER_URL||'http://127.0.0.1:87
  await click('back');await title('Main menu');
  const stepSelect=async id=>{
   for(let i=0;i<24;i++){
-   if(await page.locator('#choices button.scan').count()&&await selected()===id){await page.keyboard.press('Enter');await page.waitForTimeout(100);return;}
+   if(await page.locator('#choices button.scan').count()&&await selected()===id){await assertChoiceVisible(page,id);await page.keyboard.press('Enter');await page.waitForTimeout(100);return;}
    await page.keyboard.press('Space');await page.waitForTimeout(100);
   }
   throw Error('Could not scan to '+id);
  };
  await stepSelect('settings');await title('Settings');
+ await page.setViewportSize({width:853,height:426});
+ // Real Space presses visit every setting including the off-screen Back.
+ const seen=new Set(),expected=await page.locator('#choices button').evaluateAll(bs=>bs.map(b=>b.dataset.choice));
+ for(let i=0;i<expected.length*3+4&&seen.size<expected.length;i++){
+  await page.keyboard.press('Space');await page.waitForTimeout(100);
+  if(await page.locator('#choices button.scan').count()){
+   const id=await selected();await assertChoiceVisible(page,id);seen.add(id);
+  }
+ }
+ assert.deepEqual([...seen].sort(),expected.sort(),'all settings reachable by switch at compact height');
+ await page.setViewportSize({width:768,height:1024});
  assert.match(await choice('picture').innerText(),/BETA-VISION: On/,'animated presentation is on for a fresh profile');
  await stepSelect('picture');assert.match(await choice('picture').innerText(),/BETA-VISION: Off/);
  await stepSelect('picture');assert.match(await choice('picture').innerText(),/BETA-VISION: On/);
