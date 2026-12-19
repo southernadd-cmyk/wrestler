@@ -11,6 +11,15 @@ const app=read('switch/app.js'),input=read('switch/choice-input.js'),css=read('s
 const fn=name=>{const at=app.search(new RegExp('^function '+name+'\\(','m'));assert.ok(at>=0,name);let i=app.indexOf('){',at)+1,d=0;for(;i<app.length;i++){if(app[i]==='{')d++;else if(app[i]==='}'&&--d===0)break;}return app.slice(at,i+1);};
 const ids=src=>[...src.matchAll(/\ba\('([a-z_-]+)','/g)].map(m=>m[1]);
 
+// The versioned native capability is only an opt-in for the Switch Game Hub.
+// The original Benny's Hub/standalone switch path and per-profile saves stay.
+const manifest=JSON.parse(read('switch/hub.config.json'));
+assert.equal(manifest.keyboardNavigation,1);
+assert.equal(manifest.hubs.switch,true);
+assert.equal(manifest.hubs.benny,true);
+assert.equal(manifest.standalone,true);
+assert.equal(manifest.profileSaves,1);
+
 // §7 Settings: Text to Speech, Voice, the game's own options, Auto Scan, Scan Speed, Back.
 const settings=fn('settings');
 assert.deepEqual(ids(settings),['tts','voice','broadcast-length','picture','appearance','descriptions','auto','speed','reset'],'settings follow the canonical order');
