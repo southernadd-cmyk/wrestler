@@ -1,0 +1,35 @@
+name: Office Switch published keyboard verification
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'switch/**'
+      - 'assets/js/**'
+      - 'assets/css/**'
+      - 'tests/switch-keyboard-browser.cjs'
+      - 'tests/switch-keyboard-release.cjs'
+      - '.github/workflows/switch-keyboard-release.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: office-switch-keyboard-release
+  cancel-in-progress: true
+jobs:
+  live-keyboard:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install Chromium for release verification
+        run: |
+          npm install --no-save --no-package-lock --ignore-scripts playwright@1.58.2
+          npx playwright install --with-deps chromium
+      - name: Wait for published release and play the real keyboard journey
+        run: node tests/switch-keyboard-release.cjs
