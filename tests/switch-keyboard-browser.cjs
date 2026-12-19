@@ -1,5 +1,6 @@
 'use strict';
 const assert=require('node:assert/strict');
+const assertChoiceVisible=require('./switch-choice-visibility.cjs');
 
 // Called by the established Switch browser journey, using the served game.
 // Only the test parent is synthetic; real game buttons/engine are exercised.
@@ -30,12 +31,15 @@ module.exports=async function keyboardAudit(browser,url){
   async function focus(id){
    await choice(id).waitFor({state:'visible',timeout:20000});
    for(let i=0;i<80;i++){
-    if(await active()===id)return;
+    if(await active()===id){await assertChoiceVisible(f,id);return;}
     await p.keyboard.press('Tab');
    }
    throw Error('Tab did not reach '+id+' on '+await f.locator('#heading').innerText());
   }
   async function go(id,key='Enter'){await focus(id);await p.keyboard.press(key);}
+  async function allChoices(){
+   for(const id of await f.locator('#choices button').evaluateAll(bs=>bs.map(b=>b.dataset.choice)))await focus(id);
+  }
   await title('Main menu');
   assert.equal(await f.evaluate(()=>window.officeKeyboardNavigation),true);
   assert.equal(await f.locator('#parkStatus').isVisible(),false);
@@ -48,6 +52,14 @@ module.exports=async function keyboardAudit(browser,url){
   await go('settings','Space');await title('Settings');
   assert.equal(await choice('auto').count(),0);assert.equal(await choice('speed').count(),0);
   assert.equal(await f.evaluate(()=>window.NarbeScanManager.getSettings().autoScan),true);
+  // Keep the stressed layout active while navigating, not just capturing it.
+  await p.setViewportSize({width:853,height:480});await allChoices();
+  await p.setViewportSize({width:320,height:600});await allChoices();
+  await p.setViewportSize({width:853,height:480});
+  const enlarged=await f.addStyleTag({content:'body{--ui-scale:2!important}'});
+  await allChoices();
+  await enlarged.evaluate(e=>e.remove());
+  await p.setViewportSize({width:853,height:480});
   await focus('picture');
   assert.match(await choice('picture').innerText(),/BETA-VISION: On/);
   await p.keyboard.down('Enter');await p.keyboard.down('Enter');await p.keyboard.up('Enter');
@@ -62,6 +74,33 @@ module.exports=async function keyboardAudit(browser,url){
   assert.equal(await f.evaluate(()=>window.OfficeGame.hasSave()&&window.OfficeGame.S.switchDifficulty==='relaxed'),true);
   await go('__pause');await title('Pause');await go('continue','Space');
   assert.equal(await f.evaluate(()=>window.OfficeGame.hasSave()),true);
+
+  // Exercise career choices and a real signing confirmation at compact sizes.
+  await go('office');await title('Your desk');await allChoices();
+  await go('stable');await title('Your stable');await go('scout');await title('Find talent');
+  const division=await f.evaluate(()=>{
+   const G=window.OfficeGame,D=window.OfficeData;
+   return D.DIVISION_ORDER.find(div=>G.S.free.some(w=>D.divisionOf(w)===div&&G.signingForecast(w.id)?.affordable));
+  });
+  assert.ok(division);await go(division);await title('Free agents');await allChoices();
+  if(await choice('next').count())await focus('next');
+  let recruit;
+  for(let i=0;i<40;i++){
+   recruit=await f.evaluate(()=>{
+    const G=window.OfficeGame;
+    return [...document.querySelectorAll('#choices button')].map(b=>G.S.free.find(w=>w.id===b.dataset.choice)).find(w=>w&&G.signingForecast(w.id)?.affordable);
+   });
+   if(recruit)break;
+   if(!(await choice('next').count()))break;
+   await go('next');await title('Free agents');
+  }
+  assert.ok(recruit,'affordable recruit on the displayed pages');
+  await go(recruit.id);await title(recruit.name);await go('sign');await title('Sign '+recruit.name+'?');
+  const enlargedConfirm=await f.addStyleTag({content:'body{--ui-scale:2!important}'});
+  await allChoices();await go('cancel');await title(recruit.name);assert.equal(await active(),'sign');
+  await go('sign');await title('Sign '+recruit.name+'?');await go('confirm','Space');
+  assert.ok(await f.evaluate(id=>window.OfficeGame.S.roster.some(w=>w.id===id),recruit.id));
+  await enlargedConfirm.evaluate(e=>e.remove());await p.setViewportSize({width:1280,height:720});
 
   // Repeatable real booked tag match, as in the existing browser journey.
   // The setup calls the engine, but every match/keyboard action uses buttons.

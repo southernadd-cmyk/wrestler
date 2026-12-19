@@ -24,11 +24,21 @@ function noticeText(){return [saveNotice(),screenNotice].filter(Boolean).join(' 
 function showNotice(text){screenNotice=text;$('saveNotice').textContent=noticeText();}
 function saveSpeech(){const warning=saveNotice();if(!warning){lastSpokenSaveNotice='';return [];}if(!V.getSettings().ttsEnabled||warning===lastSpokenSaveNotice)return [];lastSpokenSaveNotice=warning;return [{text:warning}];}
 function statusSpeech(){return [summary(),noticeText()].filter(Boolean).join('. ');}
+// Keep the currently actionable choice visible in the child viewport, even
+// after reflow. Oversized choices start at their label rather than their end.
+// Never move the page for a parked scan or when focus is outside the game.
+function revealChoice(item,state){
+ const el=item?.element;
+ if(!el?.isConnected||state.parked||state.suspended)return;
+ const rect=el.getBoundingClientRect(),height=document.documentElement.clientHeight;
+ if(rect.top>=0&&rect.bottom<=height)return;
+ el.scrollIntoView({block:rect.height>height?'start':'nearest',inline:'nearest',behavior:'instant'});
+}
 function highlight(item,state){
  for(const x of items){x.element.classList.toggle('scan',x.id===item?.id);if(x.id===item?.id)x.element.dataset.braked=String(!!state.braked||!!state.brakePaused);else delete x.element.dataset.braked;}
  if(!narrationLock)$('controls').textContent=M.getSettings().autoScan?'ONE SWITCH · Enter selects · '+M.getScanInterval()/1000+' second scan':'TWO SWITCHES · Space moves · Enter selects';
  $('scanPosition').textContent=state.suspended?'Listening…':state.parked?'Scan parked':item?'Choice '+(items.indexOf(item)+1)+' of '+items.length:'Ready to scan';
- if(item?.element&&!state.suspended)item.element.scrollIntoView({block:'nearest',inline:'nearest'});
+ revealChoice(item,state);
 }
 const boothSpeech=window.OfficeBoothSpeech.create(V);
 let narrationLock=null,broadcastStopRequested=false;
@@ -89,8 +99,14 @@ const nativeControls='KEYBOARD · Tab / Shift+Tab · Enter / Space selects';
 function nativeHighlight(item,state){
  if(!narrationLock)$('controls').textContent=nativeControls;
  $('scanPosition').textContent=state.suspended?'Listening…':item?'Choice '+(items.indexOf(item)+1)+' of '+items.length:'Ready for keyboard input';
+ revealChoice(item,state);
 }
 const scan=keyboardNavigation?window.OfficeKeyboardChoices.create({document,host:$('choices'),getLabel:spokenChoice,speak:t=>boothSpeech.speak(t),onHighlight:nativeHighlight}):M.createChoiceScan({choice:true,holdThreshold:600,statusHost:$('parkStatus'),getId:x=>x.id,getLabel:x=>spokenChoice(x),getElement:x=>x.element,onHighlight:highlight,onSelect:choose,speak:t=>boothSpeech.speak(t)});
+window.addEventListener('resize',()=>{
+ const state=scan.getState();
+ const item=keyboardNavigation?items.find(x=>document.hasFocus()&&x.element===document.activeElement):items.find(x=>x.element.classList.contains('scan'));
+ revealChoice(item,state);
+});
 function stopNarration(){
  if(!narrationLock)return;
  const lock=narrationLock;narrationLock=null;lock.ticket?.cancel();if(typeof betaDisplay!=='undefined')betaDisplay?.pause();scan.setSuspended(false);
