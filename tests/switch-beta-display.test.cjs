@@ -30,7 +30,7 @@ async function screenSync(tts){
  const app=read('switch/app.js');
  const extract=(from,to)=>{const a=app.indexOf(from),b=app.indexOf(to,a);assert.ok(a>=0&&b>a);return app.slice(a,b);};
  const screen=extract('function screen(','// Visual information is supplementary');
- const narrate=extract('function narrateMatch(', '\ninput=window.OfficeChoiceInput');
+ const narrate=extract('function narrateMatch(', '\ninput=keyboardNavigation?');
  const picture=extract(' try{picture.hidden=!(motionPicture()'," $('portrait').hidden=");
  const sent=[],handlers={},frame={contentWindow:{postMessage:d=>sent.push(d)},setAttribute(){},remove(){}};
  const host={dataset:{},replaceChildren(){},hidden:false};
@@ -52,7 +52,7 @@ async function screenSync(tts){
  const scanStates=[];
  vm.runInNewContext([
   "let narrationLock=null,tagPromoLoadToken=0,refreshSettings=null,screenNotice='',items=[],broadcastPicture=true,pictureFailed=false;const motionPicture=()=>broadcastPicture;",
-  "const broadcastHeld=new Set(),s=()=>career,tagEngine=()=>null,drawPicture=()=>{},showNotice=()=>{},statusSpeech=()=>'',summary=()=>'',noticeText=()=>'',saveSpeech=()=>[],restoreNavigation=()=>null,stopNarration=()=>{},choose=()=>{},input={cancel(){}},a=(id,label,run)=>({id,label,run}),M={isParkingEnabled:()=>false},scan={open(){},setItems(){},setSuspended(v){scanStates.push(v)},getState:()=>({parked:false,id:null}),announceCurrent(){}};",
+  "const keyboardNavigation=false,broadcastHeld=new Set(),s=()=>career,tagEngine=()=>null,drawPicture=()=>{},showNotice=()=>{},statusSpeech=()=>'',summary=()=>'',noticeText=()=>'',saveSpeech=()=>[],restoreNavigation=()=>null,stopNarration=()=>{},choose=()=>{},input={cancel(){}},a=(id,label,run)=>({id,label,run}),M={isParkingEnabled:()=>false},scan={open(){},setItems(){},setSuspended(v){scanStates.push(v)},getState:()=>({parked:false,id:null}),announceCurrent(){}};",
   "function renderPresentation(title,body,portrait,scene,kicker){const picture=$('broadcastPicture');"+picture+"}",
   narrate,screen,
   "screen('At ringside','Clothesline!',[{id:'pause',label:'Pause / help',run(){}}],{scene:{picture:true},speechParts:[line]});"

@@ -148,6 +148,7 @@ const url=new URL('switch/',process.env.OFFICE_BROWSER_URL||'http://127.0.0.1:87
  assert.deepEqual(errors,[],'no browser exceptions');
  assert.deepEqual(missing,[],'no missing same-origin resources');
  assert.deepEqual(external,[],'no third-party network requests');
+ await require('./switch-keyboard-browser.cjs')(browser,url);
  console.log('PASS SW12 Chromium: Enter-only parking and settings, two-switch navigation, pointer confirmation, four-worker layout, reset guard, live BETA-VISION handshake and commentary, reload and confirmed exit.');
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

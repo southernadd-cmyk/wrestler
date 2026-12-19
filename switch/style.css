@@ -383,3 +383,8 @@ body[data-hub-motion=true] *,body[data-hub-motion=true] *::before,body[data-hub-
  main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]) #parkStatus:not(:has(.narbe-scan-status-badge:not([hidden]))){display:none}
  main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]) #parkStatus:not(:has(.narbe-scan-status-badge:not([hidden]))) + #scanPosition{grid-column:1/-1}
 }
+
+/* Native keyboard mode uses real focus, not a duplicate scanning highlight.
+   Allow natural scrolling at small viewports/zoom instead of hiding choices. */
+html[data-office-keyboard] #parkStatus{display:none!important}
+html[data-office-keyboard] #choices button:focus-visible{scroll-margin-block:8px}
