@@ -1039,6 +1039,17 @@ dialog.negotiation-dialog[open]{
 .signing-budget p{font-size:14px;margin:6px 0 0}
 .signing-budget .warn{color:var(--bad-ink)}
 
+/* Dennis's shortlist is deliberately compact; the market and filters remain below. */
+.scout-recommendations{margin:0 0 10px;padding:9px;background:var(--stone-2);border:1px solid var(--stone-lo);border-left:4px solid var(--ink)}
+.scout-recommendations>summary{font-weight:700;cursor:pointer;min-height:24px}
+.scout-recommendations>p{margin:5px 0;font-size:14px;overflow-wrap:anywhere}
+.scout-recommendation-list{list-style:none;padding:0;margin:6px 0 0;display:flex;flex-direction:column;gap:4px}
+.scout-recommendation-list li{min-width:0}
+.scout-recommendation.btn{width:100%;min-height:44px;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:4px 12px;text-align:left;white-space:normal;padding:6px 9px;overflow-wrap:anywhere}
+.scout-recommendation>span{min-width:0}
+.scout-recommendation small{display:block;font-weight:400;font-size:13px;white-space:normal}
+.scout-recommendation[aria-pressed="true"]{box-shadow:inset 0 0 0 2px var(--ink)}
+
 
 /* Booking desk: original/current terms and compact response rows. */
 @media(min-width:721px){
