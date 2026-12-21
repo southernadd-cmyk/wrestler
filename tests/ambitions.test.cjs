@@ -79,7 +79,9 @@ console.log('PASS asks, promises kept and promises broken');
 
 // 5. Money: a raise settles it, and the next week records it.
 career(['rex']);clearInbox();
-const m=A.entry('rex');m.kind='money';m.sat=20;m.told=true;m.lastAsk=-99;m.wageAt=G.W('rex').wage;G.endWeek();
+const m=A.entry('rex');m.kind='money';m.sat=20;m.told=true;m.lastAsk=-99;m.wageAt=G.W('rex').wage;
+// Four full weeks under contract are required for a formal wage demand.
+G.W('rex').heat=20;G.W('rex').ego=20;G.S.week=4;G.endWeek();
 ask=decisions().find(x=>x.dtype==='amb_ask');
 assert.equal(ask.options[0].id,'raise');
 const wage=G.W('rex').wage;G.answer(ask.id,'raise');
@@ -126,3 +128,74 @@ const saved=JSON.parse(JSON.stringify(G.S));G.S=saved;
 assert.equal(A.view('rex').kind,saved.ambitions.w.rex.kind,'ambitions load with the career');
 assert.ok(JSON.stringify(G.S.ambitions).length<40000,'kept small in the save');
 console.log('PASS a season of ambitions stays in range and saves');
+
+// FB02: contract-specific grace, cross-system cooldown and duplicate messages.
+function wageLetters(){return decisions().filter(G.isWageRequest);}
+function demand(kind,id='rex'){
+ const options=kind==='raise'?[{id:'yes'},{id:'no'}]:[{id:'raise'},{id:'honest'},{id:'dismiss'}];
+ G.msg({kind:'decision',dtype:kind,args:[id],subject:'Legacy wage request',options,body:[]});
+ return G.S.inbox[0];
+}
+career([]);A.entry('rex').kind='money';assert.equal(G.sign('rex'),null);
+assert.match(G.S.inbox.find(m=>m.subject==='What I want').body.join(' '),/future ambition, not a request/);
+let worker=G.W('rex'),moneyEntry=A.entry('rex');
+worker.heat=90;worker.ego=90;moneyEntry.sat=20;moneyEntry.lastAsk=-99;
+assert.equal(wageLetters().length,0,'signing is not a money demand');
+G.applyResult(match('rex','silas'),fin({stars:4.25}));G.endWeek();
+assert.equal(wageLetters().length,0,'4.25-star debut cannot cause a wage request in week one or two');
+for(let i=0;i<2;i++){G.endWeek();assert.equal(wageLetters().length,0,'no demand during settling period');}
+assert.equal(G.abs(),4);assert.match(G.wageReviewAvailable('rex',{demand:true}).error,/settling/);
+G.S.week=5;
+assert.equal(G.wageReviewAvailable('rex',{demand:true}).error,null,'eligible after four full weeks');
+let standard=demand('raise'),ambition=demand('amb_ask');
+const pre=worker.wage;assert.match(A.raiseAvailable('rex').error,/existing wage request/);
+assert.match(G.answer(ambition.id,'raise'),/£40/);
+assert.equal(worker.wage,pre+40);assert.equal(worker.lastRaise,5);
+assert.match(G.answer(standard.id,'yes'),/Wage request closed/);
+assert.equal(worker.wage,pre+40,'legacy simultaneous requests cannot double-charge');
+assert.equal(standard.answer,'expired');
+G.S=JSON.parse(JSON.stringify(G.S));worker=G.W('rex');
+assert.match(A.raiseAvailable('rex').error,/Next review in 4 weeks/);
+G.S.week=8;assert.match(G.wageReviewAvailable('rex',{demand:true}).error,/Next review in 1 week/);
+G.S.week=9;assert.equal(A.raiseAvailable('rex').error,null);
+clearInbox();standard=demand('raise');
+assert.match(G.answer(standard.id,'no'),/walks out/);
+assert.equal(worker.lastRaise,9,'declined standard review also resets shared cooldown');
+G.S.week=13;ambition=demand('amb_ask');
+G.answer(ambition.id,'honest');
+assert.equal(worker.lastRaise,13,'declined ambition review resets shared cooldown');
+assert.match(A.giveRaise('rex').error,/Next review/);
+
+career(['rex']);clearInbox();worker=G.W('rex');
+G.S.week=5;worker.heat=20;worker.ego=20;
+assert.equal(A.giveRaise('rex').error,undefined);
+moneyEntry=A.entry('rex');moneyEntry.kind='money';moneyEntry.wageAt=worker.wage;moneyEntry.sat=20;moneyEntry.lastAsk=-99;moneyEntry.told=true;
+G.endWeek();assert.equal(wageLetters().length,0,'voluntary increase blocks money ambition demand');
+G.S.week=9;G.release('rex');assert.equal(G.sign('rex'),null);
+assert.match(G.wageReviewAvailable('rex',{demand:true}).error,/settling/,'new contract restarts grace');
+assert.equal(A.raiseAvailable('rex').error,null,'voluntary player decision remains available');
+
+career(['rex']);clearInbox();worker=G.W('rex');G.S.week=4;
+worker.heat=20;worker.ego=20;
+moneyEntry=A.entry('rex');moneyEntry.kind='money';moneyEntry.sat=15;moneyEntry.lastAsk=-99;moneyEntry.wageAt=worker.wage;moneyEntry.told=true;
+standard=demand('raise');G.endWeek();
+assert.equal(wageLetters().length,1,'pending normal demand suppresses money ambition generation');
+assert.equal(wageLetters()[0].dtype,'raise');
+G.answer(standard.id,'yes');assert.equal(worker.lastRaise,G.abs());
+assert.match(A.raiseAvailable('rex').error,/Next review/);
+console.log('PASS FB02: no signing/debut demand, shared paid/refused cooldown, pending legacy duplicates, re-sign and persisted eligibility');
+
+// Actual weekly standard-dilemma generation, not just injected legacy letters.
+// Seeded careers prevent a random test outcome, while keeping the whole engine.
+const {engine:seededEngine}=require('./_world.cjs');
+let generated=0;
+for(let seed=11;seed<=18;seed++){
+ const {root:sr}=seededEngine(seed),sg=sr.OfficeGame,sa=sr.OfficeAmbitions;
+ sg.fresh();sg.S.cash=99999;assert.equal(sg.sign('rex'),null);
+ const sw=sg.W('rex');Object.assign(sw,{heat:95,ego:95,morale:90,loyal:90,fatigue:0});
+ const se=sa.entry('rex');se.kind='body';se.sat=60;se.told=true;
+ sg.S.week=4;sg.endWeek();
+ if(sg.pending().some(m=>m.dtype==='raise'))generated++;
+}
+assert.ok(generated>0,'ordinary weekly dilemmas still generate legitimate wage demands after settling');
+console.log('PASS FB02 standard wage demands remain possible after the grace period');
