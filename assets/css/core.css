@@ -1082,6 +1082,19 @@ dialog.negotiation-dialog[open]{
 .scout-recommendation>span{min-width:0}
 .scout-recommendation small{display:block;font-weight:400;font-size:13px;white-space:normal}
 .scout-recommendation[aria-pressed="true"]{box-shadow:inset 0 0 0 2px var(--ink)}
+/* FB05b: recommendations side by side; a pane under 500px stacks them, at any viewport. Text carries every value. */
+.scout-recommendations{container:recs/inline-size}
+.recruit-compare{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:4px;margin:6px 0 0}
+.recruit-col{min-width:0;padding:5px 8px 6px;background:var(--well);color:var(--white);border:1px solid var(--ink);font-size:14px}
+.recruit-col h5{margin:0;font-size:15px;color:var(--gold);overflow-wrap:anywhere}
+.recruit-cost{display:flex;flex-wrap:wrap;gap:0 10px;margin:2px 0 0}
+.recruit-cost b,.recruit-col dd b{font-variant-numeric:tabular-nums}
+.recruit-col .runway{margin-top:3px}
+.recruit-col dl{display:grid;grid-template-columns:1fr;margin:4px 0 0}
+.recruit-col dt{color:var(--dim);margin-top:2px}
+.recruit-col dd{margin:0;overflow-wrap:anywhere}
+.recruit-col dd small{color:var(--dim)}
+@container recs (max-width:500px){.recruit-compare{grid-auto-flow:row}.recruit-col{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 10px;align-items:start}.recruit-col h5{grid-column:1/-1}.recruit-col dl{grid-column:2;grid-row:2/span 2;margin:0}}
 
 
 /* Booking desk: original/current terms and compact response rows. */
