@@ -327,7 +327,7 @@ function render(reset=false){
  if(!S())return;
  const keep={};if(!reset)document.querySelectorAll('#view [data-keep]').forEach(el=>keep[el.dataset.keep]=el.scrollTop);
  const focused=document.activeElement;
- const focusAttr=!reset&&focused?.closest?.('#view')?['data-selo','data-self','data-sort','data-free-sort','data-trainpick','data-trainpane','data-train','data-intensity','data-session'].find(a=>focused.hasAttribute(a)):null;
+ const focusAttr=!reset&&focused?.closest?.('#view')?['data-selo','data-self','data-recommend-id','data-sort','data-free-sort','data-trainpick','data-trainpane','data-train','data-intensity','data-session'].find(a=>focused.hasAttribute(a)):null;
  const focusValue=focusAttr?focused.getAttribute(focusAttr):null;
  const rfFocus=!reset&&route.s==='ringfax'&&focused?.closest?.('#view')?{id:focused.id||null,action:focused.dataset.rfAction||null,value:focused.dataset.rfValue||null}:null;
  if(!SCREENS[route.s])route={s:'desk',id:null};
@@ -931,6 +931,16 @@ function signingBudget(w,expanded=false){
  </section>`;
 }
 
+function recommendedSigningPanel(options,opening,selected){
+ return `<details class="scout-recommendations"${opening?' open':''}><summary>Dennis’s recommended signings</summary>
+ <p>Each choice leaves at least two full weeks of running costs, without any match income. Choose one to review.</p>
+ ${options.length?`<ul class="scout-recommendation-list">${options.map(({w,f,label})=>`<li>
+  <button type="button" class="btn scout-recommendation" data-recommend-id="${esc(w.id)}" aria-pressed="${w.id===selected}">
+   <span><b>${esc(w.name)}</b> · ${esc(w.style)}<small>${esc(label)}</small></span>
+   <span><b>${money(w.fee)}</b> fee · ${money(w.wage)}/wk<small>${f.runway} weeks covered</small></span>
+  </button></li>`).join('')}</ul>`:`<p class="dim">No available wrestler meets this reserve. Browse the full market to assess tighter options.</p>`}</details>`;
+}
+
 function renderScouting(){
  const s=S(),full=s.roster.length>=5;
  shortlist=shortlist.filter(id=>s.free.some(w=>w.id===id));
@@ -941,11 +951,12 @@ function renderScouting(){
  const rows=sorted.filter(w=>(!q||(w.name+' '+(w.handle||'')+' '+(w.style||'')).toLocaleLowerCase().includes(q))&&
    (scoutStyle==='all'||w.style===scoutStyle)&&
    (scoutBudget==='all'||(scoutBudget==='affordable'&&w.fee<=s.cash)||(scoutBudget==='reserve'&&G.signingForecast(w.id)?.affordable&&G.signingForecast(w.id).runway>=2)));
+ const activeFilters=(q?1:0)+(scoutStyle!=='all'?1:0)+(scoutBudget!=='all'?1:0);
+ const recommendations=!full&&!activeFilters?G.signingRecommendations():[];
  if(s.free.some(w=>w.id===route.id))selFree=route.id;
- if(!selFree||!rows.some(w=>w.id===selFree))selFree=rows[0]?.id||null;
+ if(!selFree||!rows.some(w=>w.id===selFree))selFree=(!s.roster.length?recommendations[0]?.w.id:null)||rows[0]?.id||null;
  const w=s.free.find(x=>x.id===selFree);
  const scouting=w&&G.scoutingDesk(w);
- const activeFilters=(q?1:0)+(scoutStyle!=='all'?1:0)+(scoutBudget!=='all'?1:0);
  // Phones start with the filters folded away so the candidates come first; desktop always shows them.
  const phoneLayout=window.matchMedia&&window.matchMedia('(max-width:720px)').matches;
  const filtersOpen=!phoneLayout||scoutFiltersOpen||activeFilters>0;
@@ -983,7 +994,7 @@ function renderScouting(){
   </div>${scoutingComparison(s.free)}`;
  }
  paint('s-split'+phonePane(route.id,w?.id),
-  win('Free agents',toolbar+list+cards,{keep:'free',cls:'phone-master',note:full?'Locker room full':`Bank ${money(s.cash)}`})+
+  win('Free agents',(!full&&!activeFilters?recommendedSigningPanel(recommendations,!s.roster.length,selFree):'')+toolbar+list+cards,{keep:'free',cls:'phone-master',note:full?'Locker room full':`Bank ${money(s.cash)}`})+
   win('Scouting report',detail,{h:'h3',keep:'scout',cls:'phone-inspector',actions:phoneBack('scouting','Free agents')})
  );
 }
@@ -2565,6 +2576,7 @@ document.addEventListener('click',e=>{
  if(d.go)return go(d.go,d.id||null);
  if(d.openw)return go('profile',d.openw);
  if(d.sort){const [key,k]=d.sort.split(':');const s=sorts[key];sorts[key]=s&&s.k===k?{k,d:-s.d}:{k,d:['name','style','tier'].includes(k)?1:-1};render();return}
+ if(d.recommendId){selFree=d.recommendId;return go('scouting',phoneLayout()?selFree:null);}
  if(d.selo||d.self){
   if(d.selo)selOffer=d.selo;else selFree=d.self;
   if(phoneLayout())return go(d.selo?'offers':'scouting',d.selo||d.self);
