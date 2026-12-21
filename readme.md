@@ -1,8 +1,8 @@
 <p align="center">
-  <img src="docs/readme/masthead.svg" alt="THE OFFICE — a vintage British wrestling newsletter, issue v1.01" width="100%">
+  <img src="docs/readme/masthead.svg" alt="THE OFFICE — a vintage British wrestling newsletter, issue v1.02" width="100%">
 </p>
 
-<p align="center"><strong>ISSUE v1.01</strong> &nbsp; • &nbsp; 9 DECEMBER 2026 &nbsp; • &nbsp; SPEED AND SOUND</p>
+<p align="center"><strong>ISSUE v1.02</strong> &nbsp; • &nbsp; 21 DECEMBER 2026 &nbsp; • &nbsp; A CLEARER FIRST WEEK</p>
 
 <p align="center"><strong>THE MATCHES ARE SCRIPTED. THE PEOPLE AREN'T.</strong></p>
 
@@ -210,17 +210,29 @@ The 80-wrestler circuit includes technical specialists, brawlers, flyers, vetera
 
 ## THE MAIN EVENT
 
-*The latest issue · v1.01 · 9 December 2026*
+*The latest issue · v1.02 · 21 December 2026*
 
-### SPEED AND SOUND — FROM PLAYER FEEDBACK
+### A CLEARER FIRST WEEK — FROM PLAYER FEEDBACK
 
-*Thanks to everyone who has played The Office and taken the time to send feedback.*
+*Thanks to everyone who played their first week in the office and told us where it got heavy going.*
 
-**A more comfortable match pace.** Matches now default to the previous Slow setting, renamed **Normal**. The former Normal and Fast settings are now **Fast** and **Very Fast**. All three existing playback speeds are retained, so you can still move through a match at your preferred pace. Pause and To the end remain available. [Match speed update](https://github.com/southernadd-cmyk/wrestler/pull/1136).
+**Dennis's checklist keeps up.** Booking one of Dennis's recommended sessions now ticks off **Set a training focus**, the same as choosing training by hand. Existing first-week saves that missed the tick are put right when they load. [Checklist fix](https://github.com/southernadd-cmyk/wrestler/pull/1176).
 
-**A little more life around the office.** Menu clicks and ticks now provide audible feedback as you navigate, with an independent mute setting that remembers your preference. Match audio is unaffected. [Menu sound update](https://github.com/southernadd-cmyk/wrestler/pull/1130).
+**Settling in before the pay talks.** A new signing now works four full weeks before making a formal wage demand, however well their debut goes. All pay reviews share one four-week cooldown, so a wrestler can't ask twice in quick succession, and a long-term money ambition now reads as an ambition, not a demand. Amounts are unchanged. [Wage demand update](https://github.com/southernadd-cmyk/wrestler/pull/1177).
 
-This is a feedback-led quality-of-life update, not a change to the underlying wrestling simulation. Keep the feedback coming through the [playtest feedback form](https://southernadd-cmyk.github.io/wrestler/feedback.html).
+**A shortlist for your first signing.** Dennis now suggests up to three free agents who leave at least two full weeks of running costs in the bank without any match income. They appear side by side with fee, wage, weeks covered, and each recruit's two strongest and two weakest attributes. Unscouted skills stay as estimates, and the full market is still there below it. [Signing shortlist](https://github.com/southernadd-cmyk/wrestler/pull/1178) · [Side-by-side comparison](https://github.com/southernadd-cmyk/wrestler/pull/1182).
+
+**Know what you're looking at.** Ring skill, psychology, safety, microphone work and drawing power now come with short explanations, alongside fatigue, morale, loyalty, ego and professionalism. Look for **What do these attributes mean?** on the free-agent list, scouting, wrestler records, profiles and training; it stays folded away until you want it. Scouting figures are clearly marked as estimates, not exact ratings. [Attribute explanations](https://github.com/southernadd-cmyk/wrestler/pull/1179).
+
+**Your money at a glance.** The desk's **This week** panel now shows where the weekly bill goes (wages, overheads, training and coach) and how many full weeks the bank covers before any match income. Signing confirmations show the same reserve, so a tight budget is obvious before you commit. During the first week, the In-tray shows how far through Dennis's checklist you are and what comes next. [Visual summaries](https://github.com/southernadd-cmyk/wrestler/pull/1180).
+
+**Ready for the bell?** **Fixtures** now checks each booked wrestler for injury, fatigue at the bell (including this week's training), and rehearsal. It warns when a rehearsal is booked too late to help, or when an injury would cost you a future date and some promoter trust. Each check links straight to Training or the wrestler's profile. [Match readiness](https://github.com/southernadd-cmyk/wrestler/pull/1181).
+
+### FROM THE ACCESSIBILITY DESK
+
+The [Switch Edition](https://southernadd-cmyk.github.io/wrestler/switch/) carries all of this in speech: Dennis's shortlist with each recruit's strengths and weaknesses, paged attribute guides with a Back route, the weekly bill and weeks covered under **Finances**, and a short condition report on the **Start match night?** screen. None of it adds a scan stop.
+
+This is a feedback-led quality-of-life update, not a change to the underlying wrestling simulation, economy or saves. Existing careers carry on as normal. Keep the feedback coming through the [playtest feedback form](https://southernadd-cmyk.github.io/wrestler/feedback.html).
 
 <p align="center"><img src="docs/readme/three-stars.svg" alt="" width="100%"></p>
 <p align="center"><img src="docs/readme/07-archive.svg" alt="BACK ISSUES — THE OFFICE NEWSLETTER ARCHIVE" width="100%"></p>
@@ -231,6 +243,7 @@ This is a feedback-led quality-of-life update, not a change to the underlying wr
 
 | Edition | Main story |
 | --- | --- |
+| **v1.01** · 9 Dec 2026 | **Speed and Sound** — a calmer default match pace, and menu sounds with their own mute. [Release guide](docs/v1.01-release.md). |
 | **v1.0** · 2 Dec 2026 | **Two's Company** — tag teams, tag championships, career records and four-wrestler matches. [Release guide](docs/v1.0-release.md). |
 | **v0.9** · 2 Dec 2026 | **The Territory Has Its Say** — Ringfax's editorial desk, reader allegiances, letters, predictions and the archive. [Release guide](docs/v0.9-release.md). |
 | **v0.85** · 2 Dec 2026 | **Behind Closed Doors** — backstage politics, mentoring, mediation, professional trust and the Locker Room. [Release guide](docs/v0.85-release.md). |
