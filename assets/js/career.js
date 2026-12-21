@@ -884,6 +884,17 @@ function signingRecommendations(){
  return out;
 }
 
+/* FB05b: a recruit's two strongest and two weakest attributes, as the player can see them.
+   Ranked by the visible scouting band's midpoint only, ties in fixed attribute order, so the
+   ranking never reveals a hidden rating inside a band. Read-only. */
+function recruitStrengths(w,count=2){
+ const keys=D.SCOUT_ATTRIBUTES;
+ const rows=keys.map((key,i)=>{const b=scoutBand(w,key);return {key,label:D.ATTRIBUTE_HELP[key].label,lo:b.lo,hi:b.hi,exact:b.exact,i,mid:(b.lo+b.hi)/2};});
+ const ranked=rows.slice().sort((a,b)=>b.mid-a.mid||a.i-b.i).map(({key,label,lo,hi,exact})=>({key,label,lo,hi,exact}));
+ const n=Math.min(count,Math.floor(ranked.length/2));
+ return {strongest:ranked.slice(0,n),weakest:ranked.slice(-n).reverse()};
+}
+
 /* ---------- signing ---------- */
 function sign(id){
  const firstSigning=S.roster.length===0;
@@ -2162,5 +2173,5 @@ function applyRegisteredResult(c,fin){
  if(missing.length)throw new Error('Incomplete match settlement pipeline: '+missing.join(', '));
  return resultPipeline.apply(this,arguments);
 }
-root.OfficeGame={wageReviewAvailable,isWageRequest,closeWageRequest,get S(){return S},set S(x){S=hydrate(x)},prepareCareerStatuses,reviewCareerStatuses,statusLabel,prepareCareerLedger,careerRecord,recordCareerBout,prepareTitleHistory,recordTitleHistory,titleLineage,wrestlerReigns,prepareCareerMilestones,addCareerMilestone,careerMilestones,prepareCareerTimeline,recordOwnershipSpell,wrestlerTimeline,prepareAnnualAwards,settleAnnualAwards,annualAwards,AWARD_NAMES,prepareHallOfFame,reviewHallOfFame,hallOfFame,HALL_CRITERIA,allTimeRecords,careerCommentary,rand,matchPreparation,defaultPlan,isTag,isTagOffer,participantsOf,sideMembers,historyOwnMember,ownMatchHistory,msg,msgFor,fresh,normaliseIdentity,suggestIdentity,IDENTITY_ARCHIVE,setIdentity,load,save,saveStatus,atomicSettlement,reportError,systemErrors,resultRecorded,importCareer,recoverNight,hasSave,wipe,sign,signingForecast,signingRecommendations,weeklyBudget,release,setTraining,setIntensity,setSession,sessionOptions,sessionTip,trainingForecast,trainingAdvice,trainingReview,rehearsed,micLevel,MIC_STYLES,SESSION_CAP,startProgram,cancelProgram,COACHES,hireCoach,fireCoach,coachWage,checkIn,INTENSITY,trainingCost,trainingBill,monthStatus,circuitStatus,CIRCUIT_TARGETS,meeting,talkMove,makeOffers,reconcileCircuitOffers,purse,book,unbook,applyResult:applyRegisteredResult,registerResultStage,resultStageOrder,answer,pending,endWeek,goalList,W,F,P,negotiatingParty,feud,leave,available,availableAt,bookingConflict,reconcileOwnership,inCamp,booked,bookedAt,wages,OVERHEAD,money,projected,overhead,abs,eligible,clamp,ageRoster,retireChance,scoutBand,scoutingDesk,assignScout,personalRecord,personnel,updatePersonnel,tagWorkloadMinutes,matchFatigue,trainingWeekPlan,ageWorker,opponentReady,offerCandidates,officeBrief};
+root.OfficeGame={wageReviewAvailable,isWageRequest,closeWageRequest,get S(){return S},set S(x){S=hydrate(x)},prepareCareerStatuses,reviewCareerStatuses,statusLabel,prepareCareerLedger,careerRecord,recordCareerBout,prepareTitleHistory,recordTitleHistory,titleLineage,wrestlerReigns,prepareCareerMilestones,addCareerMilestone,careerMilestones,prepareCareerTimeline,recordOwnershipSpell,wrestlerTimeline,prepareAnnualAwards,settleAnnualAwards,annualAwards,AWARD_NAMES,prepareHallOfFame,reviewHallOfFame,hallOfFame,HALL_CRITERIA,allTimeRecords,careerCommentary,rand,matchPreparation,defaultPlan,isTag,isTagOffer,participantsOf,sideMembers,historyOwnMember,ownMatchHistory,msg,msgFor,fresh,normaliseIdentity,suggestIdentity,IDENTITY_ARCHIVE,setIdentity,load,save,saveStatus,atomicSettlement,reportError,systemErrors,resultRecorded,importCareer,recoverNight,hasSave,wipe,sign,signingForecast,signingRecommendations,recruitStrengths,weeklyBudget,release,setTraining,setIntensity,setSession,sessionOptions,sessionTip,trainingForecast,trainingAdvice,trainingReview,rehearsed,micLevel,MIC_STYLES,SESSION_CAP,startProgram,cancelProgram,COACHES,hireCoach,fireCoach,coachWage,checkIn,INTENSITY,trainingCost,trainingBill,monthStatus,circuitStatus,CIRCUIT_TARGETS,meeting,talkMove,makeOffers,reconcileCircuitOffers,purse,book,unbook,applyResult:applyRegisteredResult,registerResultStage,resultStageOrder,answer,pending,endWeek,goalList,W,F,P,negotiatingParty,feud,leave,available,availableAt,bookingConflict,reconcileOwnership,inCamp,booked,bookedAt,wages,OVERHEAD,money,projected,overhead,abs,eligible,clamp,ageRoster,retireChance,scoutBand,scoutingDesk,assignScout,personalRecord,personnel,updatePersonnel,tagWorkloadMinutes,matchFatigue,trainingWeekPlan,ageWorker,opponentReady,offerCandidates,officeBrief};
 })(typeof window!=='undefined'?window:globalThis);

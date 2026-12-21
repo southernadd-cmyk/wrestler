@@ -666,7 +666,7 @@ function guidedDesk(note=''){
  if(!s().roster.length){
   const choices=guideRecruitOptions(s(),true).slice(0,3);
   screen('Dennis: build your stable',(note?note+'\n':'')+'We need wrestlers before we can book a show. I have compared estimated skills, signing fees and wages. '+(choices.length?'Each suggested recruit leaves at least two full weeks of running costs without match income. Review one or browse all free agents.':'No recruit currently leaves two weeks of running costs. Browse all free agents to assess tighter options.'),[
-   ...choices.map(({w,f,label})=>({...a(w.id,w.name+' — '+w.style+', '+money(w.fee),()=>signProfile(w,()=>guidedDesk()),label+'. '+money(w.wage)+' weekly wage. '+f.runway+' weeks covered.'),scanLabel:w.name+', '+w.style})),a('scout','Browse all free agents',()=>scout(()=>guidedDesk())),...(s().switchDifficulty==='relaxed'?[a('wait','Wait until next week',advance,'No roster required in Relaxed. Weekly support still applies.')]:[]),moreChoice]);return;
+   ...choices.map(({w,f,label})=>({...a(w.id,w.name+' — '+w.style+', '+money(w.fee),()=>signProfile(w,()=>guidedDesk()),recruitHint(w,f,label)),scanLabel:w.name+', '+w.style})),a('scout','Browse all free agents',()=>scout(()=>guidedDesk())),...(s().switchDifficulty==='relaxed'?[a('wait','Wait until next week',advance,'No roster required in Relaxed. Weekly support still applies.')]:[]),moreChoice]);return;
  }
  const urgent=s().roster.flatMap(w=>guideTrainingAdvice(w).filter(x=>x.priority==='urgent'&&!seen.has('training:'+w.id+':'+x.title)).map(x=>({w,x})))[0];
  if(urgent){
@@ -1200,10 +1200,16 @@ function scout(returnTo=stable,restoreId=null){
   a('recommended','Dennis’s recommended signings',()=>recommendedScout(returnTo)),
   ...D.DIVISION_ORDER.map(div=>a(div,D.DIVISIONS[div].name+' division',()=>scoutList(div,returnTo))),a('attribute-help','What do these attributes mean?',()=>attributeHelp(D.SCOUT_ATTRIBUTES,()=>scout(returnTo,'attribute-help'),true)),back(returnTo)],{restoreId});
 }
+// FB05b: the same side-by-side facts, spoken on the existing recruit choice; no new scan stops.
+// Ratings are spoken as the player sees them: a range when estimated, one number when known.
+function recruitHint(w,f,label){
+ const p=G.recruitStrengths(w),say=r=>r.label.replace(' / ',' or ')+' '+(r.exact?r.lo:r.lo+' to '+r.hi);
+ return label+'. '+money(w.wage)+' weekly wage. '+f.runway+' weeks covered. Strongest: '+p.strongest.map(say).join(', ')+'. Weakest: '+p.weakest.map(say).join(', ')+'.';
+}
 function recommendedScout(returnTo=stable,restoreId=null){
  const rows=G.signingRecommendations();
  screen('Dennis’s recommended signings',rows.length?'Each option leaves at least two full weeks of running costs, with no match income. Choose one to review.':'No available wrestler meets this reserve. Browse the full market to assess tighter options.',[
-  ...rows.map(({w,f,label})=>({...a(w.id,w.name+' — '+w.style+', '+money(w.fee),()=>signProfile(w,()=>recommendedScout(returnTo,w.id)),label+'. '+money(w.wage)+' weekly wage. '+f.runway+' weeks covered.'),scanLabel:w.name+', '+w.style})),
+  ...rows.map(({w,f,label})=>({...a(w.id,w.name+' — '+w.style+', '+money(w.fee),()=>signProfile(w,()=>recommendedScout(returnTo,w.id)),recruitHint(w,f,label)),scanLabel:w.name+', '+w.style})),
   back(()=>scout(returnTo,'recommended'))],{restoreId});
 }
 function scoutList(div,returnTo=stable){const rows=s().free.filter(w=>D.divisionOf(w)===div).sort((x,y)=>x.fee-y.fee);paged('Free agents',rows,0,signProfile,()=>scout(returnTo,div),w=>w.name+' · '+w.style+' · Signing fee '+money(w.fee)+' · Wage '+money(w.wage)+' per week'+(G.signingForecast(w.id)?.affordable?'':' · Cannot sign currently'),null,w=>w.name+', '+w.style+(G.signingForecast(w.id)?.affordable?'':', cannot sign currently'));}

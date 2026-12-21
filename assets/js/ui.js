@@ -965,7 +965,18 @@ function recommendedSigningPanel(options,opening,selected){
   <button type="button" class="btn scout-recommendation" data-recommend-id="${esc(w.id)}" aria-pressed="${w.id===selected}">
    <span><b>${esc(w.name)}</b> · ${esc(w.style)}<small>${esc(label)}</small></span>
    <span><b>${money(w.fee)}</b> fee · ${money(w.wage)}/wk<small>${f.runway} weeks covered</small></span>
-  </button></li>`).join('')}</ul>`:`<p class="dim">No available wrestler meets this reserve. Browse the full market to assess tighter options.</p>`}</details>`;
+  </button></li>`).join('')}</ul>${recruitCompare(options)}`:`<p class="dim">No available wrestler meets this reserve. Browse the full market to assess tighter options.</p>`}</details>`;
+}
+/* FB05b: the recommendations side by side. Ratings come from the visible scouting band only:
+   a range for estimates, one number for known ratings. Every gauge carries its text value. */
+function recruitRating(r){return `${esc(r.label)} <b>${r.exact?r.lo:r.lo+'–'+r.hi}</b>${r.exact?'':' <small>est.</small>'}`}
+function recruitCompare(options){
+ if(!options.length)return '';
+ return `<div class="recruit-compare" role="group" aria-label="Strengths and weaknesses of Dennis’s recommendations">${options.map(({w,f})=>{const p=G.recruitStrengths(w);
+  return `<section class="recruit-col"><h5>${esc(w.short||w.name)}</h5>
+  <p class="recruit-cost"><span>Fee <b>${money(f.fee)}</b></span> <span>Wage <b>${money(w.wage)}</b>/wk</span></p>
+  ${runwayGauge(f.runway,f.risk,'covered')}
+  <dl><dt>Strongest</dt>${p.strongest.map(r=>`<dd>${recruitRating(r)}</dd>`).join('')}<dt>Weakest</dt>${p.weakest.map(r=>`<dd>${recruitRating(r)}</dd>`).join('')}</dl></section>`}).join('')}</div>`;
 }
 
 function renderScouting(){
