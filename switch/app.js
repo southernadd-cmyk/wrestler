@@ -787,7 +787,8 @@ function ringfaxQuiz(ret){
  }else choices=[a('start','Start quiz',act('quiz-start')),a('rules','How to play',act('quiz-rules'))];
  screen(title,body,[...choices,back(()=>ringfaxHome(ret))],{kicker:rfKicker+' · 777'});
 }
-function finances(){screen('Finances and objectives','Bank '+money(s().cash)+'. Weekly wages '+money(G.wages())+'. Overheads '+money(G.overhead())+'. Training '+money(G.trainingBill())+'.\n'+G.goalList().map(x=>(x.done?'Complete: ':'Open: ')+x.text).join('\n'),[back(more),a('pause','Pause',()=>pause(finances))]);}
+function budgetSummary(b=G.weeklyBudget()){return 'Bank '+money(b.cash)+'. Weekly bill '+money(b.total)+': wages '+money(b.wages)+', overheads '+money(b.overhead)+', training and coach '+money(b.training)+'. The bank covers '+b.runway+' full '+plural(b.runway,'week')+' of costs with no match income.';}
+function finances(){screen('Finances and objectives',budgetSummary()+'\n'+G.goalList().map(x=>(x.done?'Complete: ':'Open: ')+x.text).join('\n'),[back(more),a('pause','Pause',()=>pause(finances))]);}
 function paged(title,rows,page,open,returnTo,describe=x=>x.name,restoreId=null,scanDescribe=null){
  const count=3,pages=Math.max(1,Math.ceil(rows.length/count));page=Math.max(0,Math.min(pages-1,page));
  screen(title,rows.length?rows.length+' entries. Page '+(page+1)+' of '+pages+'.':'Nothing to review.',[

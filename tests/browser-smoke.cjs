@@ -865,8 +865,19 @@ async function laptopLayoutAudit(browser,name,viewport){
   assert.match(await confirm.innerText(),/£295/);
   assert.match(await confirm.innerText(),/£85/);
   assert.match(await confirm.innerText(),/Tight budget/);
+  // FB05: the confirmation shows the weekly bill as a labelled bar and the reserve as weeks.
+  assert.match(await confirm.locator('.cost-key').innerText(),/Wages £\d[\d,]*\s+Overheads £\d[\d,]*\s+Training and coach £\d/);
+  assert.match(await confirm.locator('.runway').innerText(),/\d+ full weeks? of costs covered after the fee/);
   await page.locator('#modal [data-dlg="close"]').click();
   assert.equal(await page.evaluate(()=>window.OfficeGame.S.cash),2250,'viewing or declining a contract spends nothing');
+  // FB05: the desk summarises the weekly bill, the reserve and Dennis's checklist.
+  await page.evaluate(()=>window.OfficeUI.go('desk'));
+  const glance=page.locator('#view .budget-glance');
+  await glance.waitFor();
+  const bill=await page.evaluate(()=>window.OfficeGame.weeklyBudget());
+  assert.match(await glance.innerText(),new RegExp(bill.runway+' full weeks? of costs covered by the bank'),name+': desk reserve matches the budget');
+  assert.match(await page.locator('#view .fw-strip').innerText(),/First week: \d of 5 done/,name+': first-week progress on the desk');
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),true,name+': desk summaries add no sideways scroll');
   await page.evaluate(()=>window.OfficeUI.go('scouting'));
   await openScoutFilters(page);
   await page.locator('#view [data-scout-budget]').selectOption('reserve');
