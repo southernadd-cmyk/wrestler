@@ -264,7 +264,7 @@
    G.msg({from:w.name,subject:'Got what I wanted',kind:'info',body:[
     `${x.text} ${x.promised?'You said you would make it happen, and you did.':'It took long enough, but it happened.'}`,
     `${w.short} is happier for it.${x.promised?' Loyalty +8.':''}`,
-    `Next, ${w.short} ${KINDS[x.next].phrase}. ${KINDS[x.next].counts}`]});
+    `Next, ${w.short} ${KINDS[x.next].phrase}. ${KINDS[x.next].counts}${x.next==='money'?' This is a future ambition, not a wage demand.':''}`]});
   }
   for(const {id,kind,weeks} of broken){const w=G.W(id);if(w)G.msg({from:w.name,subject:'You promised',kind:'info',body:[
    `“You told me you’d get me ${KINDS[kind].name.toLowerCase()}. You gave yourself ${weeks} weeks. Nothing.”`,`${w.short}: loyalty −12, morale −10.`]});}
@@ -281,17 +281,17 @@
   for(const w of fresh)a.w[w.id].told=true;
   if(fresh.length===1){
    const w=fresh[0],e=a.w[w.id],own=D.findWrestler(w.id)?.ambition;
-   G.msg({from:w.name,subject:'What I want',kind:'info',body:[KINDS[e.kind].ask,
-    `Road agent: ${w.short} ${KINDS[e.kind].phrase}. ${KINDS[e.kind].counts}${own?' In the long run: '+own.charAt(0).toLowerCase()+own.slice(1)+'.':''}`]});
+   G.msg({from:w.name,subject:'What I want',kind:'info',body:[e.kind==='money'?'“I’d like to earn more as my career develops. I know we have agreed my current wage.”':KINDS[e.kind].ask,
+    `Road agent: ${w.short} ${KINDS[e.kind].phrase}. ${KINDS[e.kind].counts}${e.kind==='money'?' This is a future ambition, not a request to renegotiate now.':''}${own?' In the long run: '+own.charAt(0).toLowerCase()+own.slice(1)+'.':''}`]});
   }else G.msg({from:'Your road agent',subject:'What the locker room wants',kind:'info',body:[
    'I asked them all what they want. Here is what they told me:',
    ...fresh.map(w=>`• ${w.short} ${KINDS[a.w[w.id].kind].phrase}. ${KINDS[a.w[w.id].kind].counts}`),
-   'Their profiles show how close each of them is. Leave it too long and they will come and ask you.']});
+   'These are career ambitions, not immediate demands. Their profiles show how close each of them is.']});
  }
  function ask(){
   const s=G.S,a=state();if(!s||!a)return;
   if(s.inbox.some(m=>m.dtype==='amb_ask'&&!m.answer)||now()-a.lastAsk<2)return;
-  const w=s.roster.map(w=>({w,e:a.w[w.id]})).filter(({e})=>e&&e.told&&!e.promise&&e.sat<35&&now()-e.lastAsk>=ASK_GAP)
+  const w=s.roster.map(w=>({w,e:a.w[w.id]})).filter(({w,e})=>e&&e.told&&!e.promise&&e.sat<35&&now()-e.lastAsk>=ASK_GAP&&(e.kind!=='money'||!G.wageReviewAvailable(w.id,{demand:true}).error))
    .sort((x,y)=>x.e.sat-y.e.sat||x.w.id.localeCompare(y.w.id))[0];
   if(!w)return;
   const {w:x,e}=w,k=KINDS[e.kind];
@@ -312,6 +312,11 @@
   if(m.answer)return null;
   if(!m.options.some(o=>o.id===opt))return 'Choose one of the available responses.';
   const w=G.W(m.args[0]),e=w&&entry(w.id);let text;
+  if(G.isWageRequest(m)){
+   const review=G.wageReviewAvailable(m.args[0],{demand:true,request:m});
+   if(review.error)return G.closeWageRequest(m,review.error);
+   w.lastRaise=now();
+  }
   if(!w||!e)text='That has sorted itself out.';
   else if(opt==='raise'){w.wage+=40;e.sat=clamp(e.sat+10);text=`${w.short} shakes your hand. £40 a week more from now on.`;}
   else if(opt==='promise'){e.promise={made:now(),by:now()+promiseWeeks(e.kind)};e.sat=clamp(e.sat+12);w.morale=G.clamp((w.morale||50)+4);
@@ -379,10 +384,7 @@
  // Wrestlers can only receive one every four weeks, including raises paid
  // after an inbox demand. No promoter finish or existing promise is changed.
  function raiseAvailable(id){
-  const w=G.W(id);if(!w)return {error:'This wrestler is no longer in your stable.'};
-  const last=Number.isFinite(w.lastRaise)?w.lastRaise:0,remaining=last>0?4-(now()-last):0;
-  if(remaining>0)return {error:w.short+' has already had a raise. Next review in '+remaining+' week'+(remaining===1?'':'s')+'.'};
-  return {error:null};
+  return G.wageReviewAvailable(id);
  }
  function giveRaise(id){
   const v=raiseAvailable(id);if(v.error)return v;
