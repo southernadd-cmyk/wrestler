@@ -264,6 +264,16 @@ function bookingLedger(root,label='ledger'){
   for(const [id,c] of withdrawn){
    const able=c.own.every(w=>{const x=mine.has(w)&&G.W(w);return x&&!(x.injury>c.week-now)&&x.restWeek!==c.week&&!G.inCamp(x,c.week);});
    if(!able)continue;
+   // A team match genuinely becomes impossible if an opponent retires before
+   // the signed date. The surviving partner may legally work elsewhere.
+   // Require the exact persisted cancellation receipt AND the roster contract;
+   // dropping a booking without evidence, or merely changing its reason, still fails.
+   const cancelled=s.tagBookings?.fixtures?.find(f=>f.id===id&&f.status==='cancelled'&&f.week===c.week&&f.participants.join('|')===c.ids.join('|'));
+   const retiredOpponent=cancelled&&c.rival.some(w=>{
+    const contract=s.worldV4?.contracts?.[w],name=G.personnel(s,w)?.name;
+    return contract?.owner==='retired'&&Number.isInteger(contract.retiredWeek)&&contract.retiredWeek<=c.week&&name&&cancelled.reason===name+' retired';
+   });
+   if(retiredOpponent)continue;
    for(const w of c.rival){
     const others=[...(weeks.get(c.week)?.get(w)?.values()||[])];
     if(others.length){stats.overwritten++;bad('over:'+id+':'+w,'week '+now+': '+c.what+' was dropped and '+w+' works '+others.join(', '));}
