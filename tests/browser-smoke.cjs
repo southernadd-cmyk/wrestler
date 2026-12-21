@@ -225,9 +225,22 @@ async function journey(browser,name,viewport){
   // Phase 2: a small, real career-management journey in each responsive viewport.
   await page.evaluate(()=>window.OfficeUI.go('scouting'));
   await openScoutFilters(page);
+  // The market opens on fee + two weeks' reserve, with Dennis's shortlist still showing.
+  assert.equal(await page.locator('#view [data-scout-budget]').inputValue(),'reserve',name+': budget filter defaults to fee + 2 weeks');
+  const reserveCount=await page.evaluate(()=>window.OfficeGame.S.free.filter(w=>window.OfficeGame.signingForecast(w.id).runway>=2).length);
+  assert.match(await page.locator('#view .management-filters .filter-results').innerText(),new RegExp('^'+reserveCount+' of '),name+': default shows only wrestlers leaving two weeks of costs');
+  assert.ok(await page.locator('#view [data-recommend-id]').count()>0,name+': the default filter keeps Dennis\'s shortlist');
+  assert.equal(await page.locator('#view [data-clear-scout]').isDisabled(),true,name+': nothing to clear at the default');
   await page.locator('#view [data-scout-query]').fill('Mara Vale');
+  // Mara costs more than two weeks' reserve allows: say so, and offer every fee.
+  assert.match(await page.locator('#view .filter-hidden').innerText(),/1 more free agent would leave less than two weeks of running costs/);
+  await page.locator('#view [data-scout-all-fees]').click();
+  assert.equal(await page.locator('#view [data-scout-budget]').inputValue(),'all');
   assert.match(await page.locator('#view .management-filters .filter-results').innerText(),/^1 of /,name+': search must narrow free agents');
   await page.locator('#view [data-clear-scout]').click();
+  assert.equal(await page.locator('#view [data-scout-budget]').inputValue(),'reserve',name+': clearing filters returns to the default');
+  await openScoutFilters(page);
+  await page.locator('#view [data-scout-budget]').selectOption('all');
   await page.locator('#view [data-scout-style]').selectOption('Technical');
   const tech=await page.evaluate(()=>window.OfficeGame.S.free.filter(w=>w.style==='Technical').length);
   assert.match(await page.locator('#view .management-filters .filter-results').innerText(),new RegExp('^'+tech+' of '),name+': style filter must use live free agents');
@@ -595,6 +608,7 @@ async function responsiveAudit(browser,name,viewport){
   const values=await page.locator('#view [data-scout-style] option').evaluateAll(opts=>opts.map(o=>o.value));
   assert.ok(values.includes(style),name+': active market style missing from Scouting options');
   await openScoutFilters(page);
+  await page.locator('#view [data-scout-budget]').selectOption('all');
   await page.locator('#view [data-scout-style]').selectOption(style);
   assert.match(await page.locator('#view .filter-results').first().innerText(),/^1 of /,
     name+': new market style cannot filter available wrestlers');

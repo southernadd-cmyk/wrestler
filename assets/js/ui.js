@@ -10,7 +10,10 @@ const S=()=>G.S;
 let route={s:'desk',id:null},past=[],ahead=[];
 let openMsg=null,pick={},selOffer=null,selFree=null,night=null,toastT=0;
 // Presentation preferences only; no changes to career state or match simulation.
-let inboxFilter='all',stableFilter='all',stableQuery='',scoutQuery='',scoutStyle='all',scoutBudget='all',shortlist=[],scoutFiltersOpen=false;
+// The market opens on wrestlers whose fee still leaves two full weeks of running costs.
+// The default is not counted as an active filter, so Dennis's shortlist still shows.
+const SCOUT_BUDGET_DEFAULT='reserve';
+let inboxFilter='all',stableFilter='all',stableQuery='',scoutQuery='',scoutStyle='all',scoutBudget=SCOUT_BUDGET_DEFAULT,shortlist=[],scoutFiltersOpen=false;
 let identityMode='new',identityPortrait=0,newCareerApproved=false;
 let commentaryView='all'; // local view only: never changes match or commentary generation
 const MATCH_DISPLAY_KEY=window.OfficePreviewNamespace==='tagteams'?'office-tagteams-match-display':'office-match-display';
@@ -986,13 +989,16 @@ function renderScouting(){
  const styles=[...new Set(s.free.map(w=>w.style).filter(Boolean))].sort((a,b)=>a.localeCompare(b));
  if(scoutStyle!=='all'&&!styles.includes(scoutStyle))scoutStyle='all';
  const q=scoutQuery.trim().toLocaleLowerCase();
- const rows=sorted.filter(w=>(!q||(w.name+' '+(w.handle||'')+' '+(w.style||'')).toLocaleLowerCase().includes(q))&&
-   (scoutStyle==='all'||w.style===scoutStyle)&&
-   (scoutBudget==='all'||(scoutBudget==='affordable'&&w.fee<=s.cash)||(scoutBudget==='reserve'&&G.signingForecast(w.id)?.affordable&&G.signingForecast(w.id).runway>=2)));
- const activeFilters=(q?1:0)+(scoutStyle!=='all'?1:0)+(scoutBudget!=='all'?1:0);
+ const matching=sorted.filter(w=>(!q||(w.name+' '+(w.handle||'')+' '+(w.style||'')).toLocaleLowerCase().includes(q))&&
+   (scoutStyle==='all'||w.style===scoutStyle));
+ // Reserve: the fee leaves at least two full weeks of running costs (see G.signingForecast). It is about money
+ // only, so a full stable can still browse the market.
+ const rows=matching.filter(w=>scoutBudget==='all'||(scoutBudget==='affordable'&&w.fee<=s.cash)||(scoutBudget==='reserve'&&(G.signingForecast(w.id)?.runway||0)>=2));
+ const hiddenByBudget=matching.length-rows.length;
+ const activeFilters=(q?1:0)+(scoutStyle!=='all'?1:0)+(scoutBudget!==SCOUT_BUDGET_DEFAULT?1:0);
  const recommendations=!full&&!activeFilters?G.signingRecommendations():[];
  if(s.free.some(w=>w.id===route.id))selFree=route.id;
- if(!selFree||!rows.some(w=>w.id===selFree))selFree=(!s.roster.length?recommendations[0]?.w.id:null)||rows[0]?.id||null;
+ if(!selFree||(!rows.some(w=>w.id===selFree)&&selFree!==route.id))selFree=(!s.roster.length?recommendations[0]?.w.id:null)||rows[0]?.id||null;
  const w=s.free.find(x=>x.id===selFree);
  const scouting=w&&G.scoutingDesk(w);
  // Phones start with the filters folded away so the candidates come first; desktop always shows them.
@@ -1004,8 +1010,9 @@ function renderScouting(){
    `<option value="${key}" ${scoutStyle===key?'selected':''}>${label}</option>`).join('')}</select></label>
   <label>Affordability <select data-scout-budget="1"><option value="all" ${scoutBudget==='all'?'selected':''}>All fees</option><option value="affordable" ${scoutBudget==='affordable'?'selected':''}>Can afford fee</option><option value="reserve" ${scoutBudget==='reserve'?'selected':''}>Fee + 2 weeks reserve</option></select></label>
   <span class="filter-results" role="status">${rows.length} of ${s.free.length} available</span>
-  <button class="btn sm" data-clear-scout="1" ${!q&&scoutStyle==='all'&&scoutBudget==='all'?'disabled':''}>Clear filters</button>
- </div></details>`;
+  <button class="btn sm" data-clear-scout="1" ${!q&&scoutStyle==='all'&&scoutBudget===SCOUT_BUDGET_DEFAULT?'disabled':''}>Clear filters</button>
+ </div></details>`+
+ (hiddenByBudget&&scoutBudget!=='all'?`<p class="filter-hidden">${hiddenByBudget} more ${plural(hiddenByBudget,'free agent')} ${scoutBudget==='reserve'?'would leave less than two weeks of running costs':'cost more than your bank balance'}. <button class="btn sm" data-scout-all-fees="1">Show all fees</button></p>`:'');
  const list=rows.length?`<div class="well free-table"><table class="grid"><thead><tr>${FREE_SORTS.map(([key,label],i)=>th('free',key,label,(i>=2?'n':'')+(FREE_OPTIONAL.includes(key)?' free-opt':''))).join('')}</tr></thead><tbody>${rows.map(x=>`<tr class="pick" data-self="${x.id}" data-selected="${x.id===selFree}"><td><button class="row-pick" data-self="${x.id}" aria-pressed="${x.id===selFree}" aria-label="Review ${esc(x.name)}"><span class="who">${face('wrestler',x.id,x.name)}<span><b>${esc(x.name)}</b><small>${esc(G.statusLabel(x))}</small></span></span></button></td><td>${esc(x.style)}</td>${FREE_STATS.map(([key])=>`<td class="n${FREE_OPTIONAL.includes(key)?' free-opt':''}">${freeCell(x,key)}</td>`).join('')}<td class="n">${money(x.wage)}</td><td class="n"><b>${money(x.fee)}</b></td></tr>`).join('')}</tbody></table></div>` :`<div class="empty">${s.free.length?'No free agents match these filters.':'Nobody left on the market.'}</div>`;
  const sort=sorts.free;
  const cards=rows.length?`<div class="free-cards"><div class="free-sort"><label class="field">Sort by<select data-free-sort>${FREE_SORTS.map(([key,label])=>`<option value="${key}" ${key===sort.k?'selected':''}>${label}</option>`).join('')}</select></label><button class="btn sm" data-sort="free:${sort.k}" aria-label="Reverse sort order">${sort.d>0?'Ascending ▲':'Descending ▼'}</button></div>
@@ -2635,7 +2642,8 @@ document.addEventListener('click',e=>{
  if(d.tickmsg){inboxFilter='all';openMsg=d.tickmsg;go('inbox',phoneLayout()?openMsg:null);return}
  if(d.inboxFilter){inboxFilter=d.inboxFilter;openMsg=null;return go('inbox');}
  if(d.clearStable){stableQuery='';stableFilter='all';return render();}
- if(d.clearScout){scoutQuery='';scoutStyle='all';scoutBudget='all';selFree=null;return go('scouting');}
+ if(d.clearScout){scoutQuery='';scoutStyle='all';scoutBudget=SCOUT_BUDGET_DEFAULT;selFree=null;return go('scouting');}
+ if(d.scoutAllFees){scoutBudget='all';return render();}
  if(d.clearShortlist){shortlist=[];return render();}
  if(d.scoutWork){const err=G.assignScout(d.wid,d.scoutWork);render();if(err)toast(err);return;}
  if(d.shortlist){

@@ -1064,6 +1064,7 @@ dialog.negotiation-dialog[open]{
 .runway.r-critical .runway-cells i.on{background:var(--bad)}
 .runway-cells em{font-style:normal;font-weight:700;margin-left:2px}
 .runway-text{min-width:0}
+.filter-hidden{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;margin:6px 0;font-size:14px}
 .fw-strip{display:flex;align-items:center;gap:8px 10px;flex-wrap:wrap;padding:6px 10px;border-bottom:1px solid var(--well-line);color:var(--white)}
 .fw-cells{display:inline-flex;gap:2px}
 .fw-cells i{width:14px;height:10px;border:1px solid var(--dim);opacity:.6}
