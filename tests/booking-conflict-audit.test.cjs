@@ -38,7 +38,33 @@ const REPORT=process.env.M1C_REPORT==='1',clean=(list,m)=>REPORT?null:assert.dee
  const over=bookingLedger(r,'over'),v=json(s);over.observe(v);
  v.futureBookings=v.futureBookings.filter(b=>b.id!==c.id);v.territory.lastResults={week:c.eventAbs,matches:[{pid:'dock',a:c.rid,b:'someone'}],tagMatches:[]};
  assert.ok(over.observe(v).some(p=>/was dropped/.test(p)),'a dropped reservation replaced by circuit work');
- console.log('PASS M1C detector: circuit over signed date, all four tag workers, duplicate settlement, moved date, overwritten reservation');
+ // A recorded retirement is different from an overwritten reservation.
+ assert.equal(G.sign('rex'),null,'second player for tag fixture');
+ const tagBase=json(G.S);
+ tagBase.card=[];tagBase.futureBookings=[];tagBase.history=[];tagBase.tagCircuit.results=[];
+ tagBase.territory.lastResults={week:now,matches:[],tagMatches:[]};
+ const fixture={id:'retirement-tag',week:now+1,status:'signed',aMembers:['kit','rex'],bMembers:['theo','gideon'],participants:['kit','rex','theo','gideon']};
+ tagBase.tagBookings.fixtures=[fixture];
+ const retired=json(tagBase),cancelled=retired.tagBookings.fixtures[0];
+ cancelled.status='cancelled';cancelled.reason=G.personnel(retired,'gideon').name+' retired';
+ retired.worldV4.contracts.gideon={owner:'retired',retiredWeek:fixture.week};
+ retired.territory.lastResults={week:fixture.week,matches:[],tagMatches:[{id:'new-pair',participants:['theo','ivo','alina','felix']}]};
+ const retirement=bookingLedger(r,'retirement');assert.deepEqual(retirement.observe(tagBase),[]);
+ assert.deepEqual(retirement.observe(retired),[],'recorded rival retirement releases the surviving partner');
+ assert.equal(retirement.stats.withdrawnReservations,1);assert.equal(retirement.stats.overwritten,0);
+ const noReceipt=json(retired);noReceipt.tagBookings.fixtures=[];
+ const lacksReceipt=bookingLedger(r,'missing receipt');lacksReceipt.observe(tagBase);
+ assert.ok(lacksReceipt.observe(noReceipt).some(p=>p.includes('was dropped')),'retirement alone does not excuse a missing cancellation receipt');
+ const wrongReason=json(retired);wrongReason.tagBookings.fixtures[0].reason='Unknown cancellation';
+ const invalidReceipt=bookingLedger(r,'wrong reason');invalidReceipt.observe(tagBase);
+ assert.ok(invalidReceipt.observe(wrongReason).some(p=>p.includes('was dropped')),'wrong cancellation reason is not excused');
+ const unretired=json(retired);unretired.worldV4.contracts.gideon.owner='ai';
+ const invalidStatus=bookingLedger(r,'still active');invalidStatus.observe(tagBase);
+ assert.ok(invalidStatus.observe(unretired).some(p=>p.includes('was dropped')),'text alone is not retirement evidence');
+ const double=json(retired);double.territory.lastResults.matches.push({pid:'dock',a:'theo',b:'mara'});
+ const stillConflict=bookingLedger(r,'actual conflict');stillConflict.observe(tagBase);
+ assert.ok(stillConflict.observe(double).some(p=>p.includes('theo works')),'real multiple bookings are still detected after retirement');
+ console.log('PASS M1C detector: circuit over signed date, all four tag workers, duplicate settlement, moved date, overwritten reservation and evidenced retirement');
 }
 
 // Careers: singles-only with tag teams enabled, tag-only, two tag teams.
