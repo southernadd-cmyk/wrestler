@@ -869,6 +869,9 @@ function sign(id){
   ...personalRecord(w),
   program:null,prep:{},session:null,rehearsedAt:null,training:'ring',intensity:'light',promise:null,lastRaise:0,flags:{},joined:abs()});
  snapshot(S.roster.at(-1));
+ for(const m of pending())if(m.args?.[0]===id&&isWageRequest(m)){
+  m.answer='expired';m.read=true;m.outcome='A new contract supersedes this wage request. No change to wages, morale or loyalty.';
+ }
  if(S.worldV4)root.OfficeWorldV4?.markPlayer(S,id);
  // Keep the original invitations but guarantee a suitable current-week offer after the first signing.
  if(firstSigning&&S.week===1&&!S.offers.some(o=>!isTagOffer(o)&&o.eventAbs===abs()&&D.divisionOf(o.rid)===D.divisionOf(w))){
@@ -1141,6 +1144,33 @@ function resolvePromises(){
  }
 }
 function abs(){return (S.season-1)*16+S.week}
+
+// Contract pay reviews share a timestamp across standard demands, money ambitions
+// and voluntary raises. A refusal is a review too, not permission to ask again.
+const WAGE_REVIEW_GAP=4,WAGE_SETTLING_WEEKS=4;
+function isWageRequest(m){
+ return m.dtype==='raise'||(m.dtype==='amb_ask'&&m.options?.some(o=>o.id==='raise'));
+}
+function wageReviewAvailable(id,{demand=false,request=null}={}){
+ const w=W(id);if(!w)return {error:'This wrestler is no longer in your stable.'};
+ const joined=Number.isInteger(w.joined)&&w.joined>0?w.joined:1;
+ const last=Number.isInteger(w.lastRaise)?w.lastRaise:0;
+ if(request&&Number.isInteger(request.season)&&Number.isInteger(request.week)){
+  const issued=(request.season-1)*16+request.week;
+  if(issued<joined||(last>0&&issued<=last))return {error:'This request predates the latest contract or wage review.'};
+ }
+ const remaining=last>0?WAGE_REVIEW_GAP-(abs()-last):0;
+ if(remaining>0)return {error:w.short+' has already had a wage review. Next review in '+remaining+' week'+(remaining===1?'':'s')+'.'};
+ const settling=WAGE_SETTLING_WEEKS-(abs()-joined);
+ if(demand&&settling>0)return {error:w.short+' is still settling into their new contract.'};
+ if(!request&&pending().some(m=>m.args?.[0]===id&&isWageRequest(m)))
+  return {error:'Answer '+w.short+'’s existing wage request in the inbox first.'};
+ return {error:null};
+}
+function closeWageRequest(m,reason){
+ m.answer='expired';m.read=true;m.outcome='Wage request closed: '+reason+' No change to wages, morale or loyalty.';
+ save();return m.outcome;
+}
 
 /* ---------- offers ---------- */
 function eligible(p){return p.blacklist<=0&&p.trust>=15&&S.rep>=p.minRep}
@@ -1488,7 +1518,7 @@ function eventScene(type,scenes){
  return scenes[index%scenes.length];
 }
 const DILEMMAS={
- raise:{when:w=>w.heat>=60&&w.ego>=65&&abs()-w.lastRaise>=6,
+ raise:{when:w=>w.heat>=60&&w.ego>=65&&!wageReviewAvailable(w.id,{demand:true}).error,
   make:w=>({from:w.name,subject:'About my money',body:[`“I’m the reason people buy tickets to these shows. I want that reflected in my pay. Another £50 a week.”`],
    options:[{id:'yes',label:'Give the raise',hint:'Wage +£50 a week. Morale and loyalty up.'},{id:'no',label:'Not now',hint:'Morale and loyalty drop. Rivals may smell an opportunity.'}]}),
   resolve:(m,w,o)=>{w.lastRaise=abs();if(o==='yes'){w.wage+=50;w.morale=clamp(w.morale+10);w.loyal=clamp(w.loyal+8);return `${w.short} shakes your hand.`}w.morale=clamp(w.morale-10);w.loyal=clamp(w.loyal-8);return `${w.short} walks out without a word.`}},
@@ -1736,6 +1766,11 @@ function makeDilemmas(){
 }
 function answer(mid,opt){
  const m=S.inbox.find(x=>x.id===mid);if(!m||m.answer)return null;
+ if(m.dtype==='raise'){
+  if(!m.options?.some(o=>o.id===opt))return 'Choose one of the available responses.';
+  const review=wageReviewAvailable(m.args[0],{demand:true,request:m});
+  if(review.error)return closeWageRequest(m,review.error);
+ }
  if(m.dtype==='poach'&&opt==='bonus'&&S.cash<400)return 'Not enough cash for the £400 bonus. Choose another response.';
  if(m.dtype==='unhappy'&&opt==='pay'&&S.cash<250)return 'Not enough cash for a £250 bonus. Choose another response.';
  if(m.dtype==='kit'&&opt==='buy'&&S.cash<120)return 'Not enough cash for the £120 gear. Choose another response.';
@@ -2098,5 +2133,5 @@ function applyRegisteredResult(c,fin){
  if(missing.length)throw new Error('Incomplete match settlement pipeline: '+missing.join(', '));
  return resultPipeline.apply(this,arguments);
 }
-root.OfficeGame={get S(){return S},set S(x){S=hydrate(x)},prepareCareerStatuses,reviewCareerStatuses,statusLabel,prepareCareerLedger,careerRecord,recordCareerBout,prepareTitleHistory,recordTitleHistory,titleLineage,wrestlerReigns,prepareCareerMilestones,addCareerMilestone,careerMilestones,prepareCareerTimeline,recordOwnershipSpell,wrestlerTimeline,prepareAnnualAwards,settleAnnualAwards,annualAwards,AWARD_NAMES,prepareHallOfFame,reviewHallOfFame,hallOfFame,HALL_CRITERIA,allTimeRecords,careerCommentary,rand,matchPreparation,defaultPlan,isTag,isTagOffer,participantsOf,sideMembers,historyOwnMember,ownMatchHistory,msg,msgFor,fresh,normaliseIdentity,suggestIdentity,IDENTITY_ARCHIVE,setIdentity,load,save,saveStatus,atomicSettlement,reportError,systemErrors,resultRecorded,importCareer,recoverNight,hasSave,wipe,sign,signingForecast,release,setTraining,setIntensity,setSession,sessionOptions,sessionTip,trainingForecast,trainingAdvice,trainingReview,rehearsed,micLevel,MIC_STYLES,SESSION_CAP,startProgram,cancelProgram,COACHES,hireCoach,fireCoach,coachWage,checkIn,INTENSITY,trainingCost,trainingBill,monthStatus,circuitStatus,CIRCUIT_TARGETS,meeting,talkMove,makeOffers,reconcileCircuitOffers,purse,book,unbook,applyResult:applyRegisteredResult,registerResultStage,resultStageOrder,answer,pending,endWeek,goalList,W,F,P,negotiatingParty,feud,leave,available,availableAt,bookingConflict,reconcileOwnership,inCamp,booked,bookedAt,wages,OVERHEAD,money,projected,overhead,abs,eligible,clamp,ageRoster,retireChance,scoutBand,scoutingDesk,assignScout,personalRecord,personnel,updatePersonnel,tagWorkloadMinutes,matchFatigue,trainingWeekPlan,ageWorker,opponentReady,offerCandidates,officeBrief};
+root.OfficeGame={wageReviewAvailable,isWageRequest,closeWageRequest,get S(){return S},set S(x){S=hydrate(x)},prepareCareerStatuses,reviewCareerStatuses,statusLabel,prepareCareerLedger,careerRecord,recordCareerBout,prepareTitleHistory,recordTitleHistory,titleLineage,wrestlerReigns,prepareCareerMilestones,addCareerMilestone,careerMilestones,prepareCareerTimeline,recordOwnershipSpell,wrestlerTimeline,prepareAnnualAwards,settleAnnualAwards,annualAwards,AWARD_NAMES,prepareHallOfFame,reviewHallOfFame,hallOfFame,HALL_CRITERIA,allTimeRecords,careerCommentary,rand,matchPreparation,defaultPlan,isTag,isTagOffer,participantsOf,sideMembers,historyOwnMember,ownMatchHistory,msg,msgFor,fresh,normaliseIdentity,suggestIdentity,IDENTITY_ARCHIVE,setIdentity,load,save,saveStatus,atomicSettlement,reportError,systemErrors,resultRecorded,importCareer,recoverNight,hasSave,wipe,sign,signingForecast,release,setTraining,setIntensity,setSession,sessionOptions,sessionTip,trainingForecast,trainingAdvice,trainingReview,rehearsed,micLevel,MIC_STYLES,SESSION_CAP,startProgram,cancelProgram,COACHES,hireCoach,fireCoach,coachWage,checkIn,INTENSITY,trainingCost,trainingBill,monthStatus,circuitStatus,CIRCUIT_TARGETS,meeting,talkMove,makeOffers,reconcileCircuitOffers,purse,book,unbook,applyResult:applyRegisteredResult,registerResultStage,resultStageOrder,answer,pending,endWeek,goalList,W,F,P,negotiatingParty,feud,leave,available,availableAt,bookingConflict,reconcileOwnership,inCamp,booked,bookedAt,wages,OVERHEAD,money,projected,overhead,abs,eligible,clamp,ageRoster,retireChance,scoutBand,scoutingDesk,assignScout,personalRecord,personnel,updatePersonnel,tagWorkloadMinutes,matchFatigue,trainingWeekPlan,ageWorker,opponentReady,offerCandidates,officeBrief};
 })(typeof window!=='undefined'?window:globalThis);
