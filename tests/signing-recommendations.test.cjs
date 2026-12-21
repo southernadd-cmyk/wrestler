@@ -1,0 +1,47 @@
+'use strict';
+const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
+const {engine}=require('./_world.cjs');
+const {root}=engine(31),G=root.OfficeGame;
+const ids=()=>G.signingRecommendations().map(x=>x.w.id);
+const moneyRank=(a,b)=>b.f.runway-a.f.runway||b.f.afterFee-a.f.afterFee||a.f.weeklyCost-b.f.weeklyCost||a.w.id.localeCompare(b.w.id);
+const estimate=(w,k)=>{const b=G.scoutBand(w,k);return (b.lo+b.hi)/2};
+const fundamentals=w=>['ring','psych','safe'].reduce((n,k)=>n+estimate(w,k),0);
+G.fresh();
+const before=JSON.stringify(G.S),options=G.signingRecommendations();
+assert.equal(options.length,3,'three choices at opening bank');
+assert.equal(JSON.stringify(G.S),before,'no career mutation or RNG use');
+assert.deepEqual(Array.from(ids()),Array.from(ids()),'deterministic');
+assert.equal(new Set(ids()).size,3,'distinct alternatives, not duplicate recommendations');
+const safe=G.S.free.map(w=>({w,f:G.signingForecast(w.id)})).filter(({w,f})=>!w.injury&&f.affordable&&f.runway>=2);
+assert.equal(options[0].w.id,safe.slice().sort(moneyRank)[0].w.id,'first choice has most runway');
+const remaining=safe.filter(x=>x.w.id!==options[0].w.id);
+assert.equal(options[1].w.id,remaining.slice().sort((a,b)=>fundamentals(b.w)-fundamentals(a.w)||moneyRank(a,b))[0].w.id);
+assert.equal(options[2].w.id,remaining.filter(x=>x.w.id!==options[1].w.id).sort((a,b)=>estimate(b.w,'heat')-estimate(a.w,'heat')||moneyRank(a,b))[0].w.id);
+for(const {w,f,label} of options){
+ assert.ok(f.affordable&&f.runway>=2&&f.afterFee>=2*f.weeklyCost);
+ assert.deepEqual(f,G.signingForecast(w.id),'forecast uses actual costs');
+ assert.ok(label&&G.S.free.includes(w));
+}
+assert.ok(!ids().includes('val'),'expensive fee-only signing not presented as safe');
+// Unknown ratings must not leak via recommendation order inside a visible band.
+const hidden=G.S.free.find(w=>!G.scoutBand(w,'ring').exact);
+assert.ok(hidden);
+const initial=Array.from(ids()),band=G.scoutBand(hidden,'ring');
+hidden.ring=band.hi;
+assert.deepEqual(Array.from(ids()),initial,'hidden differences inside one visible band do not alter recommendation');
+hidden.injury=1;assert.ok(!ids().includes(hidden.id),'unavailable candidate excluded');
+const pick=G.signingRecommendations()[0].w.id,bank=G.S.cash;
+assert.equal(G.sign(pick),null);
+assert.ok(G.S.cash<bank&&!ids().includes(pick),'signed wrestler removed from recommendations');
+for(const {w,f} of G.signingRecommendations())assert.deepEqual(f,G.signingForecast(w.id),'new payroll included');
+G.S.cash=0;assert.equal(ids().length,0,'never present unsafe alternatives as safe');
+G.fresh();G.S.cash=1000000;for(const w of G.S.free.slice(0,5))assert.equal(G.sign(w.id),null);
+assert.equal(ids().length,0,'full stable cannot recruit');
+G.fresh();const one=G.signingRecommendations()[0].w;G.S.free=[one];
+assert.equal(ids().length,1,'thin market does not repeat one option');
+const ui=fs.readFileSync(path.join(__dirname,'../assets/js/ui.js'),'utf8');
+const sw=fs.readFileSync(path.join(__dirname,'../switch/app.js'),'utf8');
+assert.match(ui,/data-recommend-id/);assert.match(ui,/if\(d\.recommendId\)/);
+assert.match(sw,/if\(initial\)return G\.signingRecommendations\(\)/);
+assert.match(sw,/function recommendedScout/);
+console.log('PASS FB03: safe, distinct and deterministic scouting estimates, no mutation, live budget/roster, full stable and thin market, both editions wired');

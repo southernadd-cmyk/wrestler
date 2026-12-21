@@ -831,6 +831,15 @@ async function laptopLayoutAudit(browser,name,viewport){
    assert.ok(await page.locator('#view .free-card .free-costs').first().isVisible(),
     name+': phone cards still display costs');
   }
+  // Dennis's recommendations must be real, safe and navigable before buying.
+  await page.evaluate(()=>window.OfficeUI.go('scouting'));
+  const suggested=page.locator('#view [data-recommend-id]');
+  assert.ok(await suggested.count()>0&&await suggested.count()<=3,name+': limited recommendations');
+  const recommendedId=await suggested.first().getAttribute('data-recommend-id');
+  assert.ok(await page.evaluate(id=>window.OfficeGame.signingForecast(id).runway>=2,recommendedId),'recommended option has at least two weeks reserve');
+  await suggested.first().click();
+  await page.locator('#view [data-sign="'+recommendedId+'"]').waitFor({state:'visible'});
+  assert.equal(await page.evaluate(()=>window.OfficeGame.S.cash),2250,'reviewing a recommended signing spends nothing');
   // Real signing controls: the budget must appear before the player commits.
   await page.evaluate(()=>window.OfficeUI.go('scouting','val'));
   const budget=page.locator('#view .signing-budget');
