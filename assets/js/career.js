@@ -845,6 +845,14 @@ function reconcileOwnership(id,{outgoing=false,reason='Roster change',playerCaus
 /* Read-only, no-income estimate for a proposed free-agent contract.
    New signings start on free light drills; current training and coach costs
    are included. Do not assume unsigned offers or match purses will pay out. */
+function runwayRisk(runway){return runway<1?'critical':runway<2?'tight':runway<4?'limited':'buffer'}
+/* Read-only weekly bill and cash reserve for the current stable (FB05).
+   Training includes the coach's wage. No purses or unsigned offers are assumed. */
+function weeklyBudget(){
+ const wagesNow=wages(),overheadNow=overhead(),training=trainingBill(),total=wagesNow+overheadNow+training;
+ const runway=Math.max(0,Math.floor(S.cash/Math.max(1,total)));
+ return {cash:S.cash,wages:wagesNow,overhead:overheadNow,training,total,runway,risk:runwayRisk(runway)};
+}
 function signingForecast(id){
  const w=S?.free.find(x=>x.id===id);if(!w)return null;
  const afterFee=S.cash-w.fee,weeklyWages=wages()+w.wage,weeklyOverhead=overhead(S.roster.length+1);
@@ -852,7 +860,7 @@ function signingForecast(id){
  const runway=Math.max(0,Math.floor(afterFee/weeklyCost));
  return {fee:w.fee,afterFee,weeklyWages,weeklyOverhead,weeklyTraining,weeklyCost,
   afterWeek:afterFee-weeklyCost,runway,affordable:afterFee>=0&&S.roster.length<5,
-  risk:runway<1?'critical':runway<2?'tight':runway<4?'limited':'buffer'};
+  risk:runwayRisk(runway)};
 }
 
 /* Dennis offers three distinct starting points, not a combined shopping list.
@@ -2154,5 +2162,5 @@ function applyRegisteredResult(c,fin){
  if(missing.length)throw new Error('Incomplete match settlement pipeline: '+missing.join(', '));
  return resultPipeline.apply(this,arguments);
 }
-root.OfficeGame={wageReviewAvailable,isWageRequest,closeWageRequest,get S(){return S},set S(x){S=hydrate(x)},prepareCareerStatuses,reviewCareerStatuses,statusLabel,prepareCareerLedger,careerRecord,recordCareerBout,prepareTitleHistory,recordTitleHistory,titleLineage,wrestlerReigns,prepareCareerMilestones,addCareerMilestone,careerMilestones,prepareCareerTimeline,recordOwnershipSpell,wrestlerTimeline,prepareAnnualAwards,settleAnnualAwards,annualAwards,AWARD_NAMES,prepareHallOfFame,reviewHallOfFame,hallOfFame,HALL_CRITERIA,allTimeRecords,careerCommentary,rand,matchPreparation,defaultPlan,isTag,isTagOffer,participantsOf,sideMembers,historyOwnMember,ownMatchHistory,msg,msgFor,fresh,normaliseIdentity,suggestIdentity,IDENTITY_ARCHIVE,setIdentity,load,save,saveStatus,atomicSettlement,reportError,systemErrors,resultRecorded,importCareer,recoverNight,hasSave,wipe,sign,signingForecast,signingRecommendations,release,setTraining,setIntensity,setSession,sessionOptions,sessionTip,trainingForecast,trainingAdvice,trainingReview,rehearsed,micLevel,MIC_STYLES,SESSION_CAP,startProgram,cancelProgram,COACHES,hireCoach,fireCoach,coachWage,checkIn,INTENSITY,trainingCost,trainingBill,monthStatus,circuitStatus,CIRCUIT_TARGETS,meeting,talkMove,makeOffers,reconcileCircuitOffers,purse,book,unbook,applyResult:applyRegisteredResult,registerResultStage,resultStageOrder,answer,pending,endWeek,goalList,W,F,P,negotiatingParty,feud,leave,available,availableAt,bookingConflict,reconcileOwnership,inCamp,booked,bookedAt,wages,OVERHEAD,money,projected,overhead,abs,eligible,clamp,ageRoster,retireChance,scoutBand,scoutingDesk,assignScout,personalRecord,personnel,updatePersonnel,tagWorkloadMinutes,matchFatigue,trainingWeekPlan,ageWorker,opponentReady,offerCandidates,officeBrief};
+root.OfficeGame={wageReviewAvailable,isWageRequest,closeWageRequest,get S(){return S},set S(x){S=hydrate(x)},prepareCareerStatuses,reviewCareerStatuses,statusLabel,prepareCareerLedger,careerRecord,recordCareerBout,prepareTitleHistory,recordTitleHistory,titleLineage,wrestlerReigns,prepareCareerMilestones,addCareerMilestone,careerMilestones,prepareCareerTimeline,recordOwnershipSpell,wrestlerTimeline,prepareAnnualAwards,settleAnnualAwards,annualAwards,AWARD_NAMES,prepareHallOfFame,reviewHallOfFame,hallOfFame,HALL_CRITERIA,allTimeRecords,careerCommentary,rand,matchPreparation,defaultPlan,isTag,isTagOffer,participantsOf,sideMembers,historyOwnMember,ownMatchHistory,msg,msgFor,fresh,normaliseIdentity,suggestIdentity,IDENTITY_ARCHIVE,setIdentity,load,save,saveStatus,atomicSettlement,reportError,systemErrors,resultRecorded,importCareer,recoverNight,hasSave,wipe,sign,signingForecast,signingRecommendations,weeklyBudget,release,setTraining,setIntensity,setSession,sessionOptions,sessionTip,trainingForecast,trainingAdvice,trainingReview,rehearsed,micLevel,MIC_STYLES,SESSION_CAP,startProgram,cancelProgram,COACHES,hireCoach,fireCoach,coachWage,checkIn,INTENSITY,trainingCost,trainingBill,monthStatus,circuitStatus,CIRCUIT_TARGETS,meeting,talkMove,makeOffers,reconcileCircuitOffers,purse,book,unbook,applyResult:applyRegisteredResult,registerResultStage,resultStageOrder,answer,pending,endWeek,goalList,W,F,P,negotiatingParty,feud,leave,available,availableAt,bookingConflict,reconcileOwnership,inCamp,booked,bookedAt,wages,OVERHEAD,money,projected,overhead,abs,eligible,clamp,ageRoster,retireChance,scoutBand,scoutingDesk,assignScout,personalRecord,personnel,updatePersonnel,tagWorkloadMinutes,matchFatigue,trainingWeekPlan,ageWorker,opponentReady,offerCandidates,officeBrief};
 })(typeof window!=='undefined'?window:globalThis);

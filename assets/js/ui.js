@@ -349,6 +349,30 @@ function render(reset=false){
 function paint(cls,html){$('#view').innerHTML=`<div class="screen ${cls}">${html}</div>`}
 
 /* ======================= OFFICE ======================= */
+/* Budget visuals (FB05): the bar shows where the weekly bill goes; the key carries
+   every amount in text, so colour is never the only cue. The gauge counts full
+   weeks of costs the bank covers, with no match income assumed. */
+const BUDGET_PARTS=[['wages','Wages'],['overhead','Overheads'],['training','Training and coach']];
+function costBar(b){
+ const parts=BUDGET_PARTS.map(([k,label])=>({k,label,v:Math.max(0,b[k]||0)}));
+ return `<div class="cost-split"><div class="cost-bar" aria-hidden="true">${parts.filter(p=>p.v>0).map(p=>`<span class="cb-${p.k}" style="flex-grow:${p.v}"></span>`).join('')}</div><ul class="cost-key">${parts.map(p=>`<li><i class="cb-${p.k}" aria-hidden="true"></i>${p.label} <b>${money(p.v)}</b></li>`).join('')}</ul></div>`;
+}
+function runwayGauge(weeks,risk,note){
+ const cells=8,filled=Math.min(weeks,cells);
+ return `<div class="runway r-${risk}"><span class="runway-cells" aria-hidden="true">${Array.from({length:cells},(_,i)=>`<i${i<filled?' class="on"':''}></i>`).join('')}${weeks>cells?'<em>+</em>':''}</span><span class="runway-text"><b>${weeks} full ${plural(weeks,'week')}</b> ${esc(note)}</span></div>`;
+}
+/* First-week progress at a glance (FB05). Reads Dennis's canonical checklist through a copy,
+   so rendering never creates or changes save fields. The button opens the existing checklist. */
+function firstWeekStrip(s){
+ const O=window.OfficeOnboarding;if(!O)return '';
+ const p=O.progress({...s,firstWeek:{...(s.firstWeek||{})}});if(!p.firstWeek)return '';
+ const next=p.steps.find(x=>!x.done);
+ return `<div class="fw-strip"><span class="fw-cells" aria-hidden="true">${p.steps.map(t=>`<i${t.done?' class="on"':''}></i>`).join('')}</span><span class="fw-text"><b>First week: ${p.done} of ${p.total} done</b><small>${next?'Next on Dennis’s checklist: '+esc(next.title):'Checklist complete. Advance the week when you are ready.'}</small></span><button class="btn sm" data-firstweek="open">Checklist</button></div>`;
+}
+function budgetGlance(){
+ const b=G.weeklyBudget();
+ return `<section class="budget-glance" aria-label="Weekly bill and cash reserve"><h4>Weekly bill <b>${money(b.total)}</b></h4>${costBar(b)}${runwayGauge(b.runway,b.risk,'of costs covered by the bank, with no match income')}</section>`;
+}
 function ledgerFacts(){
  const s=S(),income=s.card.reduce((v,c)=>v+c.purse,0),cost=G.wages()+G.overhead()+G.trainingBill(),end=s.cash+income-cost;
  return `<div class="facts two"><div><small>Bank now</small><b>${money(s.cash)}</b></div><div><small>Purses this week</small><b>${money(income)}</b></div><div><small>Wages, overheads, coaching</small><b>${money(-cost)}</b></div><div><small>Projected end of week</small><b class="${end<0?'neg':'pos'}">${money(end)}</b></div></div>`;
@@ -405,8 +429,8 @@ function renderDesk(){
  const squad=s.roster.length?`<table class="grid"><thead><tr><th>Wrestler</th><th>Fatigue</th><th class="n">Morale</th><th>Status</th></tr></thead><tbody>${s.roster.map(w=>`<tr class="pick" data-openw="${w.id}"><td><button class="row-pick" data-openw="${w.id}" aria-label="Open ${esc(w.name)} profile">${esc(w.name)}</button></td><td>${bar(w.fatigue,fatKind(w.fatigue))} ${w.fatigue}</td><td class="n">${att(w.morale)}</td><td>${status(w)}</td></tr>`).join('')}</tbody></table>`:`<div class="empty">An empty stable can’t take bookings.<br><button class="btn sm" data-go="scouting">Free agents</button></div>`;
  paint('s-desk'+(mission?'':' nomission'),
   mission+
-  win('This week',ledgerFacts()+booksChart(),{area:'ledger',h:'h3',cls:'quiet',body:'tight'})+
-  win('In-tray',`<div class="phone-only"><div class="phone-progress"><div><small>Reputation</small><b>${s.rep}</b></div><div><small>Meetings left</small><b>${s.focus} of 2</b></div></div></div><div class="well">${briefing}${tray}</div>`,{area:'tray',cls:'desk-actions',body:'tight',keep:'tray'})+
+  win('This week',ledgerFacts()+budgetGlance()+booksChart(),{area:'ledger',h:'h3',cls:'quiet',body:'tight'})+
+  win('In-tray',`<div class="phone-only"><div class="phone-progress"><div><small>Reputation</small><b>${s.rep}</b></div><div><small>Meetings left</small><b>${s.focus} of 2</b></div></div></div><div class="well">${firstWeekStrip(s)}${briefing}${tray}</div>`,{area:'tray',cls:'desk-actions',body:'tight',keep:'tray'})+
   win('Next dates',`<div class="well">${datesHtml}</div>`,{area:'dates',h:'h3',body:'tight',keep:'dates'})+
   win('Stable condition · '+esc(G.normaliseIdentity(s.identity).stable),`<div class="well">${squad}</div>`,{area:'squad',h:'h3',body:'tight',keep:'cond',actions:'<button class="btn" data-go="training">Training</button>'})
  );
@@ -926,9 +950,9 @@ function signingBudget(w,expanded=false){
  return `<section class="signing-budget" aria-label="Signing budget forecast">
   <h4>Budget after signing</h4>
   <dl class="kv"><dt>Bank after fee</dt><dd class="${f.afterFee<0?'bad':''}">${money(f.afterFee)}</dd>
-   ${expanded?`<dt>Total weekly wages</dt><dd>${money(f.weeklyWages)}</dd><dt>Weekly overheads</dt><dd>${money(f.weeklyOverhead)}</dd><dt>Training and coach</dt><dd>${money(f.weeklyTraining)}</dd>`:''}
-   <dt>Total weekly costs</dt><dd>${money(f.weeklyCost)}</dd><dt>After one week, no income</dt><dd class="${f.afterWeek<0?'bad':''}">${money(f.afterWeek)}</dd>
-   <dt>Full weeks covered</dt><dd>${f.runway}</dd></dl>
+   <dt>Total weekly costs</dt><dd>${money(f.weeklyCost)}</dd><dt>After one week, no income</dt><dd class="${f.afterWeek<0?'bad':''}">${money(f.afterWeek)}</dd></dl>
+  ${expanded?costBar({wages:f.weeklyWages,overhead:f.weeklyOverhead,training:f.weeklyTraining}):''}
+  ${runwayGauge(f.runway,f.affordable?f.risk:'critical','of costs covered after the fee')}
   <p class="${tone}"><b>${esc(note)}</b></p>
   <p class="dim">Estimate at current spending, with no match income. New signings start on free light drills.${f.affordable&&f.runway<2?' Consider a cheaper signing or secure a booking before advancing.':''}</p>
  </section>`;

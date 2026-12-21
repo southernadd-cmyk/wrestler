@@ -1043,6 +1043,34 @@ dialog.negotiation-dialog[open]{
 .signing-budget .kv dd{white-space:nowrap;text-align:right;font-variant-numeric:tabular-nums}
 .signing-budget p{font-size:14px;margin:6px 0 0}
 .signing-budget .warn{color:var(--bad-ink)}
+/* FB05 budget visuals: one weekly-bill bar with a text key, and a reserve gauge.
+   Amounts and week counts are always written out; colour only groups them. */
+.budget-glance{margin-top:2px;padding:6px 10px 8px;background:var(--well);color:var(--white);border:2px solid var(--ink);border-top:0}
+.budget-glance h4{display:flex;justify-content:space-between;margin:0 0 4px;font-size:15px;font-weight:400;color:var(--dim)}
+.budget-glance h4 b{color:var(--white);font-variant-numeric:tabular-nums}
+.cost-split{margin:6px 0}
+.cost-bar{display:flex;height:12px;border:1px solid var(--ink);background:var(--ink);gap:1px}
+.cost-bar span{min-width:3px}
+.cb-wages{background:var(--gold)}.cb-overhead{background:var(--dim)}.cb-training{background:var(--cyan)}
+.cost-key{display:flex;flex-wrap:wrap;gap:2px 12px;margin:4px 0 0;padding:0;list-style:none;font-size:14px}
+.cost-key i{display:inline-block;width:10px;height:10px;margin-right:5px;border:1px solid var(--ink);vertical-align:-1px}
+.cost-key b{font-variant-numeric:tabular-nums}
+.runway{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;margin-top:6px;font-size:14px}
+.runway-cells{display:inline-flex;align-items:center;gap:2px}
+.runway-cells i{width:11px;height:11px;border:1px solid currentColor;opacity:.45}
+.runway-cells i.on{border-color:var(--ink);opacity:1;background:var(--good)}
+.runway.r-limited .runway-cells i.on{background:var(--gold)}
+.runway.r-tight .runway-cells i.on{background:var(--warn)}
+.runway.r-critical .runway-cells i.on{background:var(--bad)}
+.runway-cells em{font-style:normal;font-weight:700;margin-left:2px}
+.runway-text{min-width:0}
+.fw-strip{display:flex;align-items:center;gap:8px 10px;flex-wrap:wrap;padding:6px 10px;border-bottom:1px solid var(--well-line);color:var(--white)}
+.fw-cells{display:inline-flex;gap:2px}
+.fw-cells i{width:14px;height:10px;border:1px solid var(--dim);opacity:.6}
+.fw-cells i.on{background:var(--gold);border-color:var(--ink);opacity:1}
+.fw-text{flex:1 1 180px;min-width:0}
+.fw-text b{display:block;font-size:15px}
+.fw-text small{display:block;font-size:14px;color:var(--dim)}
 
 /* Dennis's shortlist is deliberately compact; the market and filters remain below. */
 .scout-recommendations{margin:0 0 10px;padding:9px;background:var(--stone-2);border:1px solid var(--stone-lo);border-left:4px solid var(--ink)}
