@@ -89,3 +89,47 @@ assert.equal(trainingCase({fatigue:56,expectedGrowth:.85,expectedRisk:.9,seed:th
 assert.ok(trainingCase({fatigue:57,expectedGrowth:.85,expectedRisk:2.25,seed:thresholdSeed}).injury>0,
  'crossing 65 fatigue during training increases the actual injury chance');
 console.log('PASS shared training plan: soft ceiling, fractional bank, rookie, coaching, camp, fatigue threshold and RNG purity');
+
+/* First-week guide tracks successful engine actions (including Dennis's advice button). */
+const fs=require('node:fs'),path=require('node:path');
+vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../assets/first-week.js'),'utf8'),{window:root});
+const guide=root.OfficeOnboarding;
+const trained=()=>guide.progress(G.S).steps.find(x=>x.key==='trained').done;
+function firstWeek(){G.fresh();G.S.cash=100000;assert.equal(G.sign('mara'),null);assert.equal(trained(),false,'default drills do not count as a player action');return G.W('mara');}
+let novice=firstWeek();
+// The recommendation is sourced from an actual booking, then applied just as ui.js does.
+const offer=G.S.offers.find(o=>!G.isTagOffer(o)&&o.eventAbs===G.abs()&&G.offerCandidates(o).some(x=>x.id===novice.id));
+assert.ok(offer,'first signing has an eligible offer');
+assert.equal(G.book(offer.id,novice.id),null);
+const advice=G.trainingAdvice(novice).find(a=>a.kind==='session'&&a.value==='rehearse');
+assert.ok(advice,'Dennis recommends rehearsal for the booked wrestler');
+assert.equal(G.setSession(novice.id,advice.value),null);
+assert.equal(novice.session,'rehearse');
+assert.equal(trained(),true,'recommendation completes checklist without a DOM change event');
+assert.equal(G.load().firstWeek.trained,true,'flag is saved atomically with the training action');
+assert.equal(trained(),true);
+const legacy=clone(G.S);delete legacy.firstWeek.trained;G.S=legacy;
+assert.equal(trained(),true,'legacy first-week save with a booked rehearsal is repaired');
+assert.equal(G.setSession(novice.id,'none'),null);
+assert.equal(trained(),true,'cancelling after a successful action does not undo the checklist');
+novice=firstWeek();
+assert.equal(G.setSession(novice.id,'none'),null);
+assert.equal(trained(),false,'cancelling an empty slot is not training');
+assert.ok(G.setSession(novice.id,'invalid'));
+assert.ok(G.setTraining(novice.id,'invalid'));
+assert.ok(G.setIntensity(novice.id,'invalid'));
+novice.injury=1;
+assert.ok(G.setSession(novice.id,'rehearse'));
+assert.ok(G.setTraining(novice.id,'safe'));
+assert.ok(G.setIntensity(novice.id,'hard'));
+assert.equal(trained(),false,'failed training requests do not complete the checklist');
+novice.injury=0;
+assert.equal(G.setSession(novice.id,'rehearse'),null);
+assert.equal(trained(),true,'manual training session counts');
+novice=firstWeek();
+assert.equal(G.setTraining(novice.id,'safe'),null);
+assert.equal(trained(),true,'weekly focus counts');
+novice=firstWeek();
+assert.equal(G.setIntensity(novice.id,'standard'),null);
+assert.equal(trained(),true,'weekly intensity counts');
+console.log('PASS first-week guide: recommended/manual training, persistence, legacy repair and rejected actions');

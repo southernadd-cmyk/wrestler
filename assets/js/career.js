@@ -179,6 +179,8 @@ function hydrate(x){
  prepareAnnualAwards(x);
  prepareHallOfFame(x);
  root.OfficeTagTeams?.reconcile(x);
+ // Repair an in-progress first-week save affected by the old UI-only checklist.
+ if(x.season===1&&x.week===1&&x.roster.some(w=>typeof w.session==='string'&&['rehearse','learn','mic','tag'].includes(sessionKind(w.session))))markTrainingConfigured(x);
  root.OfficeTagCircuit?.restore(x);
  root.OfficeRingfax?.prepareFans(x);
  return x;
@@ -935,7 +937,12 @@ function release(id){
  msg({from:'The office',subject:`${w.name} released`,kind:'info',body:[`${w.name} cleared out the locker today. No hard feelings, on paper.`]});
  save();
 }
-function setTraining(id,kind){const w=W(id);if(!w||!D.TRAINING[kind]||w.injury)return 'Unavailable for training.';if(w.program)return 'Finish or cancel the development programme first.';w.training=kind;save();return null;}
+// A successful management action completes the guide, regardless of its UI entry point.
+function markTrainingConfigured(s=S){
+ if(!s.firstWeek||typeof s.firstWeek!=='object'||Array.isArray(s.firstWeek))s.firstWeek={};
+ s.firstWeek.trained=true;
+}
+function setTraining(id,kind){const w=W(id);if(!w||!D.TRAINING[kind]||w.injury)return 'Unavailable for training.';if(w.program)return 'Finish or cancel the development programme first.';w.training=kind;markTrainingConfigured();save();return null;}
 const INTENSITY={
  light:{name:'Light drills',cost:0,gain:.3,fat:1,risk:0,hint:'Free, slow progress; a little fatigue.'},
  standard:{name:'Coached session',cost:55,gain:.85,fat:8,risk:.009,hint:'£55 per week; steady improvement and moderate fatigue.'},
@@ -1050,7 +1057,7 @@ function setSession(id,value){
  if(!w.session&&sessionsTaken(w.id)>=SESSION_CAP)return 'Dennis only has time for '+SESSION_CAP+' sessions a week. Free one up first.';
  w.session=value;
  if(sessionKind(value)==='learn'){const move=value.slice(6);if(w.learning?.move!==move){const m=root.OfficeRoom.learnable(w).find(x=>x.id===move);w.learning={move,label:m.label,done:0,need:m.weeks};}}
- save();return null;
+ markTrainingConfigured();save();return null;
 }
 function runSession(w,worked,lines){
  // Mic practice fades if it is not kept up.
@@ -1082,7 +1089,7 @@ function runSession(w,worked,lines){
  }
 }
 function useRehearsal(w){w.rehearsedAt=null;}
-function setIntensity(id,mode){const w=W(id);if(!w||!INTENSITY[mode]||w.injury)return 'Unavailable for training.';if(w.program)return 'Finish or cancel the development programme first.';w.intensity=mode;save();return null;}
+function setIntensity(id,mode){const w=W(id);if(!w||!INTENSITY[mode]||w.injury)return 'Unavailable for training.';if(w.program)return 'Finish or cancel the development programme first.';w.intensity=mode;markTrainingConfigured();save();return null;}
 const COACHES={technical:{name:'Technical coach',stat:'ring',fee:230,wage:65,boost:.35},psychology:{name:'Match psychology coach',stat:'psych',fee:230,wage:65,boost:.35},safety:{name:'Safety & conditioning coach',stat:'safe',fee:250,wage:70,boost:.4},microphone:{name:'Promo coach',stat:'mic',fee:200,wage:60,boost:.35}};
 function hireCoach(id){if(!COACHES[id])return 'Unknown specialist.';if(S.coach)return 'You already employ a specialist. Release them first.';if(S.cash<COACHES[id].fee)return 'Not enough cash for the hiring fee.';S.cash-=COACHES[id].fee;S.coach=id;msg({from:'The office',subject:'Specialist joins the stable',kind:'info',body:[`${COACHES[id].name} hired for ${money(COACHES[id].fee)} upfront and ${money(COACHES[id].wage)} each week. Training in ${COACHES[id].stat} is more effective.`]});save();return null}
 function fireCoach(){if(!S.coach)return 'No specialist employed.';const name=COACHES[S.coach].name;S.coach=null;msg({from:'The office',subject:'Coaching contract ended',kind:'info',body:[`${name} has left. Future weekly coaching wages stop.`]});save();return null}
