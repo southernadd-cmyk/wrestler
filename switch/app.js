@@ -1453,7 +1453,9 @@ function advance(){
  if(!s().roster.length&&s().week===1&&s().switchDifficulty!=='relaxed'){screen('Build your stable','Sign your first wrestler before continuing.',[a('scout','Find talent',scout),back(()=>desk())]);return;}
  const b=G.officeBrief();
  const nights=s().card.length+tagPending().length;
- confirm(nights?'Start match night?':'Advance without a match?',nights+' booked matches. '+b.today.length+' bookable offers this week and '+b.deadline.length+' future offers expiring. Projected bank after costs '+money(b.after)+'.',nights?'Start match night':'Advance week',()=>nights?prepare():endWeek(),()=>desk());
+ // FB05c: one short spoken readiness line for the singles card, before the night can still be cancelled.
+ const R=globalThis.OfficeMatchReadiness,ready=R?s().card.map(c=>R.spoken(R.check(G,s(),c,G.abs()))).filter(Boolean):[];
+ confirm(nights?'Start match night?':'Advance without a match?',nights+' booked matches. '+b.today.length+' bookable offers this week and '+b.deadline.length+' future offers expiring. Projected bank after costs '+money(b.after)+'.'+(ready.length?' Ready check. '+ready.join(' '):''),nights?'Start match night':'Advance week',()=>nights?prepare():endWeek(),()=>desk());
 }
 function persistPlanning(){
  try{if(planning)profileStorage.setItem(PLAN_KEY,JSON.stringify({careerSeed:s().careerSeed,period:G.abs(),plan:planning}));else profileStorage.removeItem(PLAN_KEY);planSaveError='';return true;}

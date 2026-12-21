@@ -1165,6 +1165,20 @@ dialog.negotiation-dialog[open]{
 .s-fixtures-unified .fixture-grid td.n{white-space:nowrap}
 .s-fixtures-unified .fixture-actions{display:flex;flex-wrap:wrap;align-items:center;gap:4px}
 .s-fixtures-unified .fixture-actions .btn{white-space:normal;min-width:0}
+/* FB05c match readiness: the state word carries the meaning; colour only repeats it. */
+.readiness-panel{margin-top:10px}
+.readiness-panel>.dim{margin:2px 0 6px}
+.readiness-match{margin-top:6px}
+.readiness-match h4{margin:0 0 3px;font-size:1em}
+.readiness-match h4 small{font-weight:normal;color:var(--ink-3)}
+.readiness-list{list-style:none;margin:0;padding:0;border-top:1px solid var(--stone-lo)}
+.readiness-list li{display:grid;grid-template-columns:5.5em 5.5em minmax(0,1fr) auto;gap:2px 8px;align-items:baseline;padding:4px 2px;border-bottom:1px solid var(--stone-lo)}
+.readiness-list .rd-state{font-weight:bold}
+.readiness-list .rd-ok .rd-state{color:var(--good-ink)}
+.readiness-list .rd-problem .rd-state{color:var(--bad-ink)}
+.readiness-list .rd-none .rd-state{color:var(--ink-3);font-weight:normal}
+.readiness-list .rd-why{min-width:0;overflow-wrap:anywhere}
+.readiness-list .btn{justify-self:end}
 @media(min-width:721px) and (max-width:1350px){
  #view:has(>.s-fixtures-unified){overflow-y:auto}
  #view>.s-fixtures-unified{grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto;height:auto}
@@ -1173,4 +1187,7 @@ dialog.negotiation-dialog[open]{
 @media(max-width:720px){
  .s-fixtures-unified .fixture-actions .btn{min-height:36px}
  .s-fixtures-unified .phone-card{overflow-wrap:anywhere}
+ .readiness-list li{grid-template-columns:auto minmax(0,1fr)}
+ .readiness-list .rd-why{grid-column:1/-1}
+ .readiness-list .btn{grid-column:1/-1;justify-self:start;min-height:36px}
 }
