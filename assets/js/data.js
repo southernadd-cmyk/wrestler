@@ -159,5 +159,22 @@ function belt(pid,div){
  const p=PROMOS.find(x=>x.id===pid);if(!p||!DIVISIONS[div])return null;
  return {pid,div,name:`${p.name} ${DIVISIONS[div].name} Championship`,short:`${p.name} ${DIVISIONS[div].name} title`,img:`assets/belts/${BELT_ART[pid]}-${div==='women'?'womens':'mens'}.webp`};
 }
-root.OfficeData={TALENT,FOES,PROMOS,STABLES,CARD_LINEUPS,SLOTS,SLOT_ORDER,FINISHES,PLANS,STYLE_PLAN,LEASH,TALKS,TRAINING,MOVES,SPOTS,GOALS1,PROFILES,BOOTH,DIVISIONS,DIVISION_ORDER,WOMEN,divisionOf,belt};
+// Player-facing explanations shared by the desktop and switch interfaces.
+// Keep these independent of any wrestler's hidden scouting values.
+const ATTRIBUTE_HELP=Object.freeze({
+ ring:Object.freeze({label:'Ring skill',text:'How well a wrestler executes moves and sequences. Higher helps match quality.'}),
+ psych:Object.freeze({label:'Psychology',text:'Pacing, selling moves and telling a story in the ring. Higher helps match quality and improvisation.'}),
+ safe:Object.freeze({label:'Safety',text:'Control and protection of both wrestlers. Higher helps reduce the risk of mistakes and injuries.'}),
+ mic:Object.freeze({label:'Mic skill',text:'Speaking and delivering promos. Higher helps build audience interest.'}),
+ heat:Object.freeze({label:'Draw / heat',text:'Current audience interest, whether cheers or boos. Higher helps attract booking interest.'}),
+ fatigue:Object.freeze({label:'Fatigue',text:'How tired a wrestler is. Higher is worse; rest helps recovery.'}),
+ morale:Object.freeze({label:'Morale',text:'How happy and motivated a wrestler is. Low morale can make working together harder.'}),
+ loyal:Object.freeze({label:'Loyalty',text:'Commitment to your stable. Low loyalty makes rival approaches more tempting.'}),
+ ego:Object.freeze({label:'Ego',text:'How strongly a wrestler insists on their own way. High ego can make instructions and wage talks harder.'}),
+ pro:Object.freeze({label:'Professionalism',text:'Reliability and willingness to follow the agreed match plan. Higher usually helps cooperation.'})
+});
+const SCOUT_ATTRIBUTES=Object.freeze(['ring','psych','safe','mic','heat']);
+const PROFILE_ATTRIBUTES=Object.freeze([...SCOUT_ATTRIBUTES,'fatigue','morale','loyal','ego','pro']);
+const SCOUT_RATING_HELP='Ranges are scouting estimates, not exact ratings. A single number is a known rating. Scouting can narrow skill estimates.';
+root.OfficeData={ATTRIBUTE_HELP,SCOUT_ATTRIBUTES,PROFILE_ATTRIBUTES,SCOUT_RATING_HELP,TALENT,FOES,PROMOS,STABLES,CARD_LINEUPS,SLOTS,SLOT_ORDER,FINISHES,PLANS,STYLE_PLAN,LEASH,TALKS,TRAINING,MOVES,SPOTS,GOALS1,PROFILES,BOOTH,DIVISIONS,DIVISION_ORDER,WOMEN,divisionOf,belt};
 })(typeof window!=='undefined'?window:globalThis);
