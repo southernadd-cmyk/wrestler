@@ -840,6 +840,17 @@ async function laptopLayoutAudit(browser,name,viewport){
   await suggested.first().click();
   await page.locator('#view [data-sign="'+recommendedId+'"]').waitFor({state:'visible'});
   assert.equal(await page.evaluate(()=>window.OfficeGame.S.cash),2250,'reviewing a recommended signing spends nothing');
+  const glossary=page.locator('#view .phone-inspector .attribute-help');
+  const beforeHelp=await page.evaluate(()=>JSON.stringify(window.OfficeGame.S));
+  assert.equal(await glossary.evaluate(el=>el.open),false,'glossary should be collapsed by default');
+  await glossary.locator('summary').click();
+  assert.equal(await glossary.evaluate(el=>el.open),true);
+  assert.match(await glossary.innerText(),/Psychology: Pacing, selling moves/);
+  assert.match(await glossary.innerText(),/Ranges are scouting estimates/);
+  assert.match(await glossary.innerText(),/Draw \/ heat/);
+  await glossary.locator('summary').click();
+  assert.equal(await glossary.evaluate(el=>el.open),false);
+  assert.equal(await page.evaluate(()=>JSON.stringify(window.OfficeGame.S)),beforeHelp,'attribute help must be read-only');
   // Real signing controls: the budget must appear before the player commits.
   await page.evaluate(()=>window.OfficeUI.go('scouting','val'));
   const budget=page.locator('#view .signing-budget');
