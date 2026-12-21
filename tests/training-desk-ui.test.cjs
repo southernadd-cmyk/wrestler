@@ -12,6 +12,12 @@
  ]};
  let html='';
  const D={TRAINING:{ring:{name:'Ringcraft',stat:'ring'},rest:{name:'Rest'},promo:{name:'Record a promo'}}};
+ // Use the shipped attribute glossary and helper so the desk renders the real help panel.
+ const dataCtx=vm.createContext({});
+ vm.runInContext(fs.readFileSync(path.join(__dirname,'..','assets/js/data.js'),'utf8'),dataCtx);
+ Object.assign(D,{ATTRIBUTE_HELP:dataCtx.OfficeData.ATTRIBUTE_HELP,SCOUT_ATTRIBUTES:dataCtx.OfficeData.SCOUT_ATTRIBUTES,SCOUT_RATING_HELP:dataCtx.OfficeData.SCOUT_RATING_HELP});
+ const helpSrc=src.match(/^function attributeHelp\([^\n]+\n[\s\S]*?^}/m);
+ assert.ok(helpSrc,'attribute help helper is present');
  const G={SESSION_CAP:2,INTENSITY:{light:{name:'Light drills',cost:0,gain:.3,risk:0},standard:{name:'Coached session',cost:55,gain:.85,risk:.009},hard:{name:'Intensive camp',cost:140,gain:1.6,risk:.045}},
   COACHES:{technical:{name:'Technical coach',stat:'ring',fee:230,wage:65,boost:.35}},
   trainingCost:w=>w.training==='rest'?0:55,trainingBill:()=>55,
@@ -30,6 +36,7 @@
   win:(name,body)=>'<section><h2>'+name+'</h2>'+body+'</section>',
   paint:(cls,body)=>{html=body;}
  };
+ sandbox.attributeHelp=vm.runInNewContext(helpSrc[0]+'\nattributeHelp',{D,esc});
  const render=vm.runInNewContext(src.slice(a,b)+'\nrenderTraining',sandbox);
  const before=JSON.stringify(state);
  render();
@@ -60,6 +67,7 @@
  assert.match(html,/data-intensity="mara"/);
  assert.match(html,/data-session="mara"/);
  assert.match(html,/starting injury risk is 0\.9% a week/);
+ assert.match(html,/<details class="attribute-help"><summary>What do these attributes mean\?<\/summary>/,'training explains the four skills');
  assert.match(html,/stat-legend/,'rating thresholds are explained in writing');
  assert.match(html,/title="Technical wrestling and execution"/,'rating glossary is included');
  assert.match(html,/3-week camp · £185\/wk/);

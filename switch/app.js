@@ -809,6 +809,13 @@ function temperamentText(w){
  if(!Number.isFinite(w.ego)||!Number.isFinite(w.pro))return '';
  return (w.ego>=75?'Proud. Resents being told what to do.':w.ego>=60?'Has opinions about how matches should go.':'Takes direction well.')+' '+(w.pro>=85?'Will never break a finish.':w.pro<60?'Unpredictable under pressure.':'Reliable.');
 }
+// Use the same plain-language definitions as the desktop. The report is
+// paged, spoken, and has a Back option; opening it never changes the career.
+function attributeHelp(keys,ret,scouting=false){
+ const lines=keys.map(key=>{const h=D.ATTRIBUTE_HELP[key];return h.label+': '+h.text;});
+ if(scouting)lines.push(D.SCOUT_RATING_HELP);
+ reportPages('Wrestler attribute guide',lines,ret);
+}
 function skillLines(w){
  const start=w.startSkills||{},A=X.GRAPH?.A||{};
  const v=(label,k)=>label+' '+(Number.isFinite(w[k])?w[k]:'not known')+(Number.isFinite(w[k])&&w[k]-(start[k]??w[k])>0?', up '+(w[k]-start[k])+' since signing':'');
@@ -934,6 +941,7 @@ function wrestlerRecord(id,ret){
  const here=()=>wrestlerRecord(id,ret),rankings=rankingLines(id),meetings=meetingRows(id),feuds=feudRows(id);
  const ratings=['ring','psych','safe','mic','heat'].map((k,i)=>['Ring','Psychology','Safety','Microphone','Heat'][i]+' '+(Number.isFinite(w[k])?w[k]:'not known')).join(', ');
  screen(w.name,[(w.handle?'“'+w.handle+'”. ':'')+[w.style||'Wrestler',G.statusLabel?.(w)].filter(Boolean).join(', ')+'. '+contractText(id)+'. '+(D.DIVISIONS[D.divisionOf(id)]?.name||'Circuit')+' division.',titleText(id),w.bio||'No biography is on file.',ratings+'. Finisher: '+(w.finisher||'not recorded')+'.'].filter(Boolean).join('\n'),[
+  a('attribute-help','What do these attributes mean?',()=>attributeHelp(D.SCOUT_ATTRIBUTES,here)),
   a('record','Career record',()=>careerRecord(id,here)),
   a('rankings','Promotion rankings — '+rankings.length,()=>reportPages('Promotion rankings',rankings.length?rankings:['Not currently ranked on these cards.'],here)),
   a('meetings','Against your stable — '+meetings.length,()=>meetings.length?paged('Against your stable',meetings,0,matchReport,here,h=>periodText((h.season-1)*16+h.week)+': '+h.name+' v '+h.foe+' — '+ratingText(h.stars)):screen('Against your stable','No meetings with your stable recorded yet.',[back(here)])),
@@ -1189,7 +1197,7 @@ function stable(returnTo=()=>desk('','stable',true)){const here=()=>stable(retur
 function scout(returnTo=stable,restoreId=null){
  screen('Find talent','Review Dennis’s recommendations or browse all free agents by division.',[
   a('recommended','Dennis’s recommended signings',()=>recommendedScout(returnTo)),
-  ...D.DIVISION_ORDER.map(div=>a(div,D.DIVISIONS[div].name+' division',()=>scoutList(div,returnTo))),back(returnTo)],{restoreId});
+  ...D.DIVISION_ORDER.map(div=>a(div,D.DIVISIONS[div].name+' division',()=>scoutList(div,returnTo))),a('attribute-help','What do these attributes mean?',()=>attributeHelp(D.SCOUT_ATTRIBUTES,()=>scout(returnTo,'attribute-help'),true)),back(returnTo)],{restoreId});
 }
 function recommendedScout(returnTo=stable,restoreId=null){
  const rows=G.signingRecommendations();
@@ -1214,6 +1222,7 @@ function signProfile(w,returnTo){
  const identity=[G.statusLabel?.(w)||w.tier,w.style,D.DIVISIONS?.[D.divisionOf(w)]?.name].filter(Boolean).join('. ');
  screen(w.name,[identity,budget,ratings,scouting.status,w.bio,w.finisher?'Finisher: '+w.finisher+'.':''].filter(Boolean).join('\n'),[
   ...scouting.choices.map(c=>a('scout-'+c.id,c.label,()=>{G.assignScout(w.id,c.id);signProfile(w,returnTo);})),
+  a('attribute-help','What do these attributes mean?',()=>attributeHelp(D.SCOUT_ATTRIBUTES,()=>signProfile(w,returnTo),true)),
   ...(f.affordable?[a('sign','Sign for '+money(w.fee),()=>confirm('Sign '+w.name+'?','Pay '+money(w.fee)+' now and '+money(w.wage)+' each week. '+risk+' Estimated balance after one week without income '+money(f.afterWeek)+'.','Confirm signing',()=>{const e=G.sign(w.id);if(e){screen('Signing unavailable',e,[back(returnTo)]);return;}desk(w.name+' has joined your stable.');},()=>signProfile(w,returnTo)))]:[]),back(returnTo)],{portrait:w});
 }
 function profile(w,returnTo){
@@ -1221,6 +1230,7 @@ function profile(w,returnTo){
  const again=()=>profile(w,returnTo);
  screen(w.name,profileText(w),[
  a('skills','Skills and character',()=>reportPages('Skills and character — '+w.short,skillLines(w),again)),
+ a('attribute-help','What do these attributes mean?',()=>attributeHelp(D.PROFILE_ATTRIBUTES,again)),
  a('relations','Relationships and memories',()=>relationships(w,again)),
  a('history','Career record',()=>careerRecord(w.id,again)),a('train','Wrestler development',()=>training(w,returnTo)),a('meeting','Private meeting',()=>privateMeeting(w,again)),a('contract','Contract and wages',()=>workerContract(w,again)),back(returnTo)],{portrait:w});
 }

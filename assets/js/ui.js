@@ -51,8 +51,11 @@ function openRecord(key){
 function band(v){return v>=80?5:v>=65?4:v>=50?3:v>=35?2:1}
 function bandBar(v){return ['','danger','warn','gold','',''][band(v)]}
 function att(v){return `<span class="att a${band(v)}">${Math.round(v)}</span>`}
-const STAT_HELP={ring:'Technical wrestling and execution in the ring',psych:'Psychology: pacing, selling and telling a match story',safe:'Safety: controlling risk and protecting opponents',mic:'Speaking and performing promos',heat:'Audience interest and intensity around a wrestler'};
+const STAT_HELP=Object.fromEntries(Object.entries(D.ATTRIBUTE_HELP).map(([key,entry])=>[key,entry.text]));
 const statLegend='<p class="stat-legend">Ratings: <b>under 35</b> developing · <b>35–49</b> basic · <b>50–64</b> solid · <b>65–79</b> strong · <b>80+</b> exceptional. Colours are a quick guide; the numbers are the rating.</p>';
+function attributeHelp(keys=D.SCOUT_ATTRIBUTES,{scouting=false}={}){
+ return `<details class="attribute-help"><summary>What do these attributes mean?</summary><ul>${keys.map(key=>{const h=D.ATTRIBUTE_HELP[key];return `<li><b>${esc(h.label)}:</b> ${esc(h.text)}</li>`}).join('')}</ul>${scouting?`<p>${esc(D.SCOUT_RATING_HELP)}</p>`:''}</details>`;
+}
 /* ---------- charts (v3.8) ----------
    Plain line and bar charts in the office's own colours. The plot is an SVG stretched to fit;
    dots, marks and labels are HTML laid over it, so text stays crisp at any width. */
@@ -683,7 +686,7 @@ function renderRecord(){
  const next=stable?`<button class="btn sm" data-go="stables" data-id="w:${esc(id)}">View rival stable</button>`:free?'<button class="btn sm" data-go="scouting" data-id="'+esc(id)+'">View free-agent listing</button>':'<button class="btn sm" data-go="pyramid">Card ladder</button>';
  const belts=titles.length?'<p>'+titles.map(t=>'<span class="tag hot">'+esc(t.name)+'</span>').join(' ')+'</p>':'';
  paint('s-split even',
-  win('Wrestler record',head+belts+`<p>${esc(w.bio||'No biography is on file.')}</p><h3 class="section-h">Attributes</h3><div class="well pad attrs">`+stat('Ring','ring')+stat('Psychology','psych')+stat('Safety','safe')+stat('Mic','mic')+stat('Heat','heat')+'</div>'+statLegend+'<p class="dim">Finisher: '+esc(w.finisher||'Not recorded')+'</p><div class="record-actions">'+next+'</div>',{actions:recordBack(),keep:'record-w'})+
+  win('Wrestler record',head+belts+`<p>${esc(w.bio||'No biography is on file.')}</p><h3 class="section-h">Attributes</h3><div class="well pad attrs">`+stat('Ring','ring')+stat('Psychology','psych')+stat('Safety','safe')+stat('Mic','mic')+stat('Heat','heat')+'</div>'+attributeHelp()+statLegend+'<p class="dim">Finisher: '+esc(w.finisher||'Not recorded')+'</p><div class="record-actions">'+next+'</div>',{actions:recordBack(),keep:'record-w'})+
   win('Career and connections',careerRecordHTML(s,id)+'<h3 class="section-h">Championship reigns</h3>'+wrestlerReignsHTML(s,id)+'<h3 class="section-h">Career timeline</h3>'+milestoneHTML(s,id)+'<h3 class="section-h">Promotion rankings</h3>'+rankings+'<h3 class="section-h">Against your stable</h3>'+results+'<h3 class="section-h">Rivalries</h3>'+feuds,{h:'h3',keep:'record-w-history'})
  );
 }
@@ -761,7 +764,7 @@ function renderProfile(){
  const nav=s.roster.length>1?`<button class="btn" data-go="profile" data-id="${prev.id}" aria-label="Previous wrestler">◀ ${esc(prev.short)}</button><button class="btn" data-go="profile" data-id="${next.id}" aria-label="Next wrestler">${esc(next.short)} ▶</button>`:'';
  paint('s-profile',
   win('Wrestler profile',`${face('wrestler',w.id,w.name,'portrait x3')}<div><div class="name">${esc(w.name)}</div>${ownedChamps(w.id)}<div class="handle">“${esc(w.handle)}”</div><div class="chips"><span class="chip">${esc(G.statusLabel(w))}</span><span class="chip">${esc(w.style)}</span><span class="chip">${money(w.wage)} a week</span><span class="chip">${status(w)}</span></div>${ambitionLine(w)}${promise}</div><div class="acts"><button class="btn go" data-checkin="${w.id}" ${s.focus<1?'disabled':''}>Private meeting</button><span class="dim" style="font-size:13px">${s.focus} of 2 meetings left</span>${(()=>{const err=window.OfficeAmbitions?.raiseAvailable?.(w.id)?.error;return `<button class="btn" data-raise="${w.id}" ${err?'disabled':''} aria-describedby="raise-note-${w.id}">Give £40/wk raise</button><span id="raise-note-${w.id}" class="dim" style="font-size:13px">${esc(err||'Permanent £40 a week payroll increase. At most once every four weeks.')}</span>`})()}<button class="btn red" data-release="${w.id}">Release</button></div>`,{area:'head',cls:'phead',actions:recordBack()+nav})+
-  win('Attributes',atts+`<h4 class="ch-h">Over time</h4>`+formChart(w),{area:'atts',h:'h3',cls:'quiet',keep:'atts'})+
+  win('Attributes',atts+attributeHelp(D.PROFILE_ATTRIBUTES)+`<h4 class="ch-h">Over time</h4>`+formChart(w),{area:'atts',h:'h3',cls:'quiet',keep:'atts'})+
   win('Training',train,{area:'train',h:'h3',keep:'train'})+
   win('Record',record,{area:'record',h:'h3',keep:'rec'})
  );
@@ -864,7 +867,7 @@ function renderTraining(){
    const val=w[key],since=val-(w.startSkills?.[key]??val);
    return `<div class="train-attribute"><span title="${esc(STAT_HELP[key]||'')}">${esc(label)}</span><b>${att(val)}${since>0?` <small class="good">+${since}</small>`:''}</b><small>${Math.round((w.progress?.[key]||0)*100)}% to next</small></div>`;
   };
-  const attributes=`<div class="train-attributes well">${statRow('Ring','ring')}${statRow('Psych','psych')}${statRow('Safety','safe')}${statRow('Mic','mic')}</div>${statLegend}`;
+  const attributes=`<div class="train-attributes well">${statRow('Ring','ring')}${statRow('Psych','psych')}${statRow('Safety','safe')}${statRow('Mic','mic')}</div>${attributeHelp(D.SCOUT_ATTRIBUTES.slice(0,4))}${statLegend}`;
   let expectation='';
   if(w.injury)expectation='Injured: weekly skill training is unavailable; recovery takes priority.';
   else if(w.training==='rest')expectation='Rest reduces fatigue. Recovery is greater in weeks without a match.';
@@ -982,7 +985,7 @@ function renderScouting(){
   <button class="btn go" style="width:100%;min-height:44px" data-sign="${w.id}" ${can?'':'disabled'}>Sign ${esc(w.short)}</button>
   <p class="dim" style="margin-top:6px">${full?'Your locker room is full. Release someone first.':s.cash<w.fee?`You have ${money(s.cash)}. Not enough for the fee.`:'Wages are paid every week, booked or not.'}</p>
   <p style="margin-top:10px">${esc(w.bio)}</p>
-  <p class="dim" aria-live="polite">${esc(scouting.status)}</p><div class="record-actions">${scouting.choices.map(c=>`<button class="btn sm" data-scout-work="${esc(c.id)}" data-wid="${esc(w.id)}">${esc(c.label)}</button>`).join('')}</div><div class="well pad attrs">${[['Ring','ring'],['Psychology','psych'],['Safety','safe'],['Mic','mic'],['Heat','heat']].map(([l,k])=>{const b=G.scoutBand(w,k),v=(b.lo+b.hi)/2;return `<div class="attr"><span>${l}</span>${freeCell(w,k)}${bar(v,bandBar(v))}</div>`}).join('')}</div>
+  <p class="dim" aria-live="polite">${esc(scouting.status)}</p><div class="record-actions">${scouting.choices.map(c=>`<button class="btn sm" data-scout-work="${esc(c.id)}" data-wid="${esc(w.id)}">${esc(c.label)}</button>`).join('')}</div><div class="well pad attrs">${[['Ring','ring'],['Psychology','psych'],['Safety','safe'],['Mic','mic'],['Heat','heat']].map(([l,k])=>{const b=G.scoutBand(w,k),v=(b.lo+b.hi)/2;return `<div class="attr"><span>${l}</span>${freeCell(w,k)}${bar(v,bandBar(v))}</div>`}).join('')}</div>${attributeHelp(D.SCOUT_ATTRIBUTES,{scouting:true})}
   <p class="dim" style="margin-top:8px">${esc(temperament(w))} Finisher: ${esc(w.finisher)}.${esc(signatureText(w))}</p>
   ${ambitionLine(w)}${(()=>{const team=window.OfficeManagers?.wantedBy(w.id);return team?`<p class="bad" style="margin:6px 0 0">${esc(team.manager)} (${esc(team.name)}) means to sign ${esc(w.short)} next week.</p>`:''})()}`;
  }
@@ -994,7 +997,7 @@ function renderScouting(){
   </div>${scoutingComparison(s.free)}`;
  }
  paint('s-split'+phonePane(route.id,w?.id),
-  win('Free agents',(!full&&!activeFilters?recommendedSigningPanel(recommendations,!s.roster.length,selFree):'')+toolbar+list+cards,{keep:'free',cls:'phone-master',note:full?'Locker room full':`Bank ${money(s.cash)}`})+
+  win('Free agents',(!full&&!activeFilters?recommendedSigningPanel(recommendations,!s.roster.length,selFree):'')+toolbar+attributeHelp(D.SCOUT_ATTRIBUTES,{scouting:true})+list+cards,{keep:'free',cls:'phone-master',note:full?'Locker room full':`Bank ${money(s.cash)}`})+
   win('Scouting report',detail,{h:'h3',keep:'scout',cls:'phone-inspector',actions:phoneBack('scouting','Free agents')})
  );
 }
