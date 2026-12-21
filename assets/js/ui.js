@@ -1189,6 +1189,16 @@ function fixtureActions(x){
   (!active?'<button class="btn link" data-fixture-tag-cancel="'+esc(c.id)+'">'+(c.tagProgramme?'Withdraw programme':'Withdraw')+'</button>':'')+'</div>';
 }
 function fixtureStakes(x){const c=x.c;return boutStakes(x.tag?{...c,title:c.title?{pid:c.pid,div:'tags'}:null}:c);}
+// FB05c: what each booked singles wrestler brings to the bell. Facts with
+// reasons and a route to the existing fix; no combined score.
+function readinessPanel(rows,title,note){
+ const R=window.OfficeMatchReadiness;if(!R)return '';
+ const checks=rows.filter(x=>!x.tag).map(x=>({x,r:R.check(G,S(),x.c,x.when)})).filter(o=>o.r);
+ if(!checks.length)return '';
+ const fix=(it,r)=>it.fix==='training'?`<button type="button" class="btn sm" data-readiness-train="${esc(r.wid)}">Training</button>`:it.fix==='profile'?`<button type="button" class="btn sm" data-go="profile" data-id="${esc(r.wid)}">Profile</button>`:'';
+ const block=({x,r})=>`<div class="readiness-match"><h4>${esc(r.short)} v ${esc(G.F(x.c.rid)?.short||G.F(x.c.rid)?.name||'Opponent')}${r.thisWeek?'':' <small>'+esc(weekLabel(x.when))+'</small>'}</h4><ul class="readiness-list">${r.items.map(it=>`<li class="rd-${it.state}"><b class="rd-state">${esc(R.STATE[it.state])}</b><span class="rd-what">${esc(it.label)}</span><span class="rd-why">${esc(it.reason)}</span>${fix(it,r)}</li>`).join('')}</ul></div>`;
+ return `<section class="readiness-panel" aria-label="${esc(title)}"><h3 class="section-h">${esc(title)}</h3>${note?`<p class="dim">${esc(note)}</p>`:''}${checks.map(block).join('')}</section>`;
+}
 function renderFixtures(){
  const s=S(),now=G.abs(),current=fixtureRows(s),future=fixtureRows(s,true);
  const desc=x=>esc(D.SLOTS[x.c.slot]?.name||x.c.slot)+' · '+x.c.minutes+' min'+(x.tag&&x.c.tagProgramme?' · Chapter '+(x.c.tagProgramme.step+1)+'/'+x.c.tagProgramme.total:'');
@@ -1197,7 +1207,8 @@ function renderFixtures(){
  const cards=rows=>rows.map(x=>{const c=x.c;return `<article class="phone-card" data-fixture-id="${esc(c.id)}" data-format="${x.tag?'tag':'singles'}"><div class="phone-card-line"><b>${recordLink('p',c.pid,G.P(c.pid)?.name||'Promotion')}</b><small>${x.when===now?'This week':weekLabel(x.when)}</small></div><div>${fixtureNames(x)}</div><small>${desc(x)} · ${esc(D.FINISHES[c.finish]?.name||c.finish)}</small>${fixtureStakes(x)}<div class="phone-card-line"><b>${purse(x)}</b>${fixtureActions(x)}</div></article>`;}).join('');
  const notes='<p class="dim" style="margin-top:8px">Ordinary withdrawals cost 6 trust. Withdrawing from a programme cancels every remaining date and costs 15 trust. Tag purses cover the whole team.</p>';
  const after=(window.OfficeTagAfter?.waiting(s)||[]).map(c=>'<p class="row"><b>'+esc(c.aName)+' v '+esc(c.bName)+'</b><button class="btn go" data-go="tagmatch" data-id="'+esc(c.id)+'">After the bell</button></p>').join('');
- paint('s-split even s-fixtures-unified',win('This week’s card',(after?'<h3 class="section-h">Awaiting after the bell</h3>'+after:'')+phoneList(table(current,false),cards(current))+notes,{keep:'card',note:'Week '+s.week})+win('Future dates',phoneList(table(future,true),cards(future))+(window.OfficeTagMatchUI?.programmePanel(s)||'')+'<p class="dim">Purses are paid after the match. A booked wrestler cannot attend camp that week.</p>',{h:'h3',keep:'future'}));
+ const soon=future.filter(x=>x.when-now<=(G.REHEARSAL_WEEKS??2));
+ paint('s-split even s-fixtures-unified',win('This week’s card',(after?'<h3 class="section-h">Awaiting after the bell</h3>'+after:'')+phoneList(table(current,false),cards(current))+readinessPanel(current,'Ready for the bell?','Training changes made now still count at this week’s bell. A Dennis session takes place after the show.')+notes,{keep:'card',note:'Week '+s.week})+win('Future dates',phoneList(table(future,true),cards(future))+readinessPanel(soon,'Preparing for upcoming dates','A rehearsal booked this week counts for matches in the next '+(G.REHEARSAL_WEEKS??2)+' weeks.')+(window.OfficeTagMatchUI?.programmePanel(s)||'')+'<p class="dim">Purses are paid after the match. A booked wrestler cannot attend camp that week.</p>',{h:'h3',keep:'future'}));
 }
 
 /* ======================= TERRITORY ======================= */
@@ -2604,6 +2615,7 @@ document.addEventListener('click',e=>{
  }
  if(d.commentaryView){commentaryView=d.commentaryView==='key'?'key':'all';renderPastCommentary();return}
  if(d.trainpick){trainingSelected=d.trainpick;trainingPane='development';render();return;}
+ if(d.readinessTrain){trainingSelected=d.readinessTrain;trainingPane='development';return go('training');}
  if(d.trainpane){trainingPane=d.trainpane;render();return;}
  if(d.adviceKind){
   const method={focus:G.setTraining,intensity:G.setIntensity,session:G.setSession}[d.adviceKind];
