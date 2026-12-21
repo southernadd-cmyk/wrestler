@@ -67,10 +67,8 @@
   const view=$('#view');if(!view)return;
   new MutationObserver(()=>refresh()).observe(view,{childList:true});
   document.addEventListener('click',afterClick);
-  document.addEventListener('change',e=>{
-   const t=e.target;if((t.matches('[data-train]')||t.matches('[data-intensity]')||t.matches('[data-session]'))&&current()?.roster?.length)saveFlag('trained');
-   else queueMicrotask(refresh);
-  });
+  // Training completion is persisted by the career engine, not inferred from DOM events.
+  document.addEventListener('change',()=>queueMicrotask(refresh));
   refresh();
  });
 })(window);
