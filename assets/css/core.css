@@ -941,6 +941,11 @@ dialog.negotiation-dialog[open]{
  .train-review-totals{grid-template-columns:1fr 1fr}
 }
 
+/* On-demand help stays compact until opened, including on touch screens. */
+.attribute-help{margin:8px 0;border:1px solid var(--stone-lo);padding:8px;background:var(--stone-2);font-size:16px;line-height:1.35;overflow-wrap:anywhere}
+.attribute-help summary{cursor:pointer;font-weight:600}
+.attribute-help ul{padding-left:20px;margin:8px 0;display:grid;gap:5px}
+.attribute-help p{margin:8px 0 0}
 /* Explain stat colours in words, without relying on hue alone. */
 .stat-legend{margin:7px 0 10px;font-size:13px;line-height:1.4;color:var(--ink-2)}
 .stat-legend b{color:var(--ink);font-weight:700}
