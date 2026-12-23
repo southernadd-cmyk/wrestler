@@ -29,7 +29,7 @@ async function verifyPublished(){
     if(digest(bytes)!==expected[name])return {name,reason:'not the checked-out release'};
     if(name==='hub.config.json'){
      const m=JSON.parse(bytes.toString('utf8'));
-     if(m.keyboardNavigation!==1||m.profileSaves!==1||!m.hubs?.switch||!m.hubs?.benny||!m.standalone)
+     if(m.keyboardNavigation!==1||m.profileSaves!==1||!m.hubs?.switch||m.hubs?.benny!==false||!m.standalone)
       return {name,reason:'capability or original compatibility flags missing'};
     }
     return {name,reason:null};

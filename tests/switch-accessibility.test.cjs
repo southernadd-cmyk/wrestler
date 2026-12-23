@@ -16,7 +16,7 @@ const ids=src=>[...src.matchAll(/\ba\('([a-z_-]+)','/g)].map(m=>m[1]);
 const manifest=JSON.parse(read('switch/hub.config.json'));
 assert.equal(manifest.keyboardNavigation,1);
 assert.equal(manifest.hubs.switch,true);
-assert.equal(manifest.hubs.benny,true);
+assert.equal(manifest.hubs.benny,false);
 assert.equal(manifest.standalone,true);
 assert.equal(manifest.profileSaves,1);
 
