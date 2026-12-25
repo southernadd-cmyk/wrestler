@@ -58,7 +58,9 @@ assert.match(css,/#choices button\{[^}]*min-height:64px/,'choices are at least 6
 assert.match(css,/#choices button\.scan\[data-braked=true\]\{outline-style:dotted\}/,'a braked scan is shown by a dotted outline');
 // §4 menus open parked; §5 the vendored bundle carries the upstream change.
 assert.match(fn('screen'),/scan\.open\(items,\{restoreId,startParked:restoreId===null&&M\.isParkingEnabled\(\)\}\)/,'new screens open parked');
-assert.match(fn('screen'),/Parked\. Press Enter to start scanning\./);
+assert.match(fn('screen'),/Parked\. Press '.*your switch.*the Select switch.*to start scanning\./);
+assert.match(fn('mainMenu'),/Wait for the highlight and press your switch to choose/);
+assert.match(fn('controlHelp'),/Next switch moves the highlight, Select switch chooses on release/);
 assert.match(vendor,/createChoiceScan\(options\) \{ return opensParked\(api, options\); \}/,'scan-manager is current with upstream');
 assert.match(vendor,/function sayable\(text\)/,'platform is current with upstream');
 assert.match(vendor,/upstream: platform\.js[\s\S]*upstream: scan-status-badge\.js[\s\S]*upstream: choice-scan\.js[\s\S]*upstream: scan-manager\.js[\s\S]*upstream: voice-manager\.js/);

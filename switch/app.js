@@ -36,7 +36,7 @@ function revealChoice(item,state){
 }
 function highlight(item,state){
  for(const x of items){x.element.classList.toggle('scan',x.id===item?.id);if(x.id===item?.id)x.element.dataset.braked=String(!!state.braked||!!state.brakePaused);else delete x.element.dataset.braked;}
- if(!narrationLock)$('controls').textContent=M.getSettings().autoScan?'ONE SWITCH · Enter selects · '+M.getScanInterval()/1000+' second scan':'TWO SWITCHES · Space moves · Enter selects';
+ if(!narrationLock)$('controls').textContent=M.getSettings().autoScan?'ONE SWITCH · Press your switch to choose · '+M.getScanInterval()/1000+' second scan':'TWO SWITCHES · Next switch moves · Select switch chooses';
  $('scanPosition').textContent=state.suspended?'Listening…':state.parked?'Scan parked':item?'Choice '+(items.indexOf(item)+1)+' of '+items.length:'Ready to scan';
  revealChoice(item,state);
 }
@@ -118,7 +118,7 @@ function narrateMatch(parts,onComplete=null,{skippable=!onComplete}={}){
  const opening=openingMenu;
  openingMenu=false;
  const lock={ticket:null,continuous:!!onComplete,skippable,held:onComplete?broadcastHeld:new Set()};narrationLock=lock;scan.setSuspended(true);
- $('controls').textContent=keyboardNavigation?(onComplete?'Live broadcast · Focus Pause / help and press Enter or Space.':'Listening · Tab to a choice; Enter or Space selects.'):onComplete?'Live broadcast · Press and release Enter to pause.':skippable?'Listening to the scene. Press and release your switch to skip narration; then choose.':'Listening to commentary. Choices resume when speech ends.';
+ $('controls').textContent=keyboardNavigation?(onComplete?'Live broadcast · Focus Pause / help and press Enter or Space.':'Listening · Tab to a choice; Enter or Space selects.'):onComplete?'Live broadcast · Press and release '+(M.getSettings().autoScan?'your switch':'the Select switch')+' to pause.':skippable?'Listening to the scene. Press and release your switch to skip narration; then choose.':'Listening to commentary. Choices resume when speech ends.';
  const finish=result=>{
   if(narrationLock!==lock)return;
   if(result?.reason!=='end'&&typeof betaDisplay!=='undefined')betaDisplay?.pause();
@@ -183,7 +183,7 @@ function screen(title,body,choices,{restoreId=null,fresh=true,portrait=null,anno
  // scene competitors distinguish screens belonging to different wrestlers.
  const page=String(body).match(/\bPage (\d+) of (\d+)/i)?.[0]||'';
  const key=JSON.stringify([title,kicker,portrait?.id||null,scene?.w?.id||null,scene?.f?.id||null,page,choices.map(x=>x.id)]);
- const repeat=()=>{if(V.getSettings().ttsEnabled){stopNarration();if(screenNotice===speechPrompt||screenNotice===speechFailure||screenNotice===speechUnavailable)showNotice("");const parked=scan.getState().parked?[{text:'Parked. Press Enter to start scanning.'}]:[];const parts=speechParts?.length?speechParts:[{text:title+'. '+body}];const status=statusSpeech();narrateMatch([...parts,...(status?[{text:status}]:[]),...parked]);}else showNotice('Text to speech is off. Enable it in Settings to hear this information.');};
+ const repeat=()=>{if(V.getSettings().ttsEnabled){stopNarration();if(screenNotice===speechPrompt||screenNotice===speechFailure||screenNotice===speechUnavailable)showNotice("");const parked=scan.getState().parked?[{text:'Parked. Press '+(M.getSettings().autoScan?'your switch':'the Select switch')+' to start scanning.'}]:[];const parts=speechParts?.length?speechParts:[{text:title+'. '+body}];const status=statusSpeech();narrateMatch([...parts,...(status?[{text:status}]:[]),...parked]);}else showNotice('Text to speech is off. Enable it in Settings to hear this information.');};
  // Every stationary choice screen has a tap-only route to communication.
  // Resume redraws the captured choices, never re-runs the action that opened them.
  if(!onSpeechComplete&&!pauseMenu&&title!=='Settings'&&!choices.some(x=>x.id==='pause'&&/^Pause(?: \/ (?:help|settings))?$/i.test(x.label))){
@@ -208,7 +208,7 @@ function screen(title,body,choices,{restoreId=null,fresh=true,portrait=null,anno
   scan.open(items,{restoreId:id,move:fresh||id!=null});
  }else if(fresh)scan.open(items,{restoreId,startParked:restoreId===null&&M.isParkingEnabled()});else scan.setItems(items);
  const warnings=saveSpeech();
- if(announce||warnings.length){const parkedHint=scan.getState().parked?' Parked. Press Enter to start scanning.':'';if(speechParts?.length&&V.getSettings().ttsEnabled)narrateMatch([...warnings,...speechParts,...(parkedHint&&!onSpeechComplete?[{text:parkedHint.trim()}]:[])],onSpeechComplete);else if(V.getSettings().ttsEnabled)narrateMatch([...warnings,...(announce?[{text:title+'. '+body+parkedHint}]:[])]);else scan.announceCurrent(title+'. '+body+parkedHint);}
+ if(announce||warnings.length){const parkedHint=scan.getState().parked?' Parked. Press '+(M.getSettings().autoScan?'your switch':'the Select switch')+' to start scanning.':'';if(speechParts?.length&&V.getSettings().ttsEnabled)narrateMatch([...warnings,...speechParts,...(parkedHint&&!onSpeechComplete?[{text:parkedHint.trim()}]:[])],onSpeechComplete);else if(V.getSettings().ttsEnabled)narrateMatch([...warnings,...(announce?[{text:title+'. '+body+parkedHint}]:[])]);else scan.announceCurrent(title+'. '+body+parkedHint);}
 }
 // Visual information is supplementary; the same text is available to speech.
 function node(tag,cls,text){const el=document.createElement(tag);if(cls)el.className=cls;if(text!==undefined)el.textContent=text;return el;}
@@ -338,7 +338,7 @@ function confirm(title,body,yes,fn,cancel){screen(title,body,[a('cancel','Cancel
 function mainMenu(restoreId=null){
  if(restoreId===null){navigationTrail=[];}
  const has=G.hasSave();
- screen('Main menu',keyboardNavigation?'Manage your stable at your own pace. Tab moves; Enter or Space selects.':'Manage your wrestling stable: sign talent, book and manage matches at your own pace. Enter selects; with two switches, Space scans. Change controls in Settings.',[
+ screen('Main menu',keyboardNavigation?'Manage your stable at your own pace. Tab moves; Enter or Space selects.':'Manage your wrestling stable: sign talent, book and manage matches at your own pace. '+(M.getSettings().autoScan?'Wait for the highlight and press your switch to choose.':'Next switch moves the highlight; Select switch chooses.')+' Change controls in Settings.',[
  ...(has?[a('continue','Continue career',()=>{if(G.load()){restoreMatch();restorePlanning();desk();}else screen('Save unavailable','Your saved career could not be opened.',[back(mainMenu)]);})]:[]),
  a('new','New career',()=>has?confirm('New career?','This replaces only your Switch Edition career. The regular game is unaffected.','Start new career',newIdentity,()=>mainMenu('new')):newIdentity()),
  a('help','How to play',()=>help(()=>mainMenu('help'))),a('settings','Settings',()=>settings(()=>mainMenu('settings'))),a('exit','Exit game',()=>exit(()=>mainMenu('exit')))
@@ -388,7 +388,7 @@ function help(returnTo){
 }
 function controlHelp(ret){
  if(keyboardNavigation){learningScreen('Keyboard controls','Tab and Shift+Tab move focus between choices. Enter or Space activates the focused button. Use Repeat information to hear a screen again. During a live broadcast, focus Pause / help and activate it to stop commentary immediately. With speech off, choose the next commentary manually. I Need Help speaks even with ordinary text to speech off. To use switch scanning, return to the Hub and launch without keyboard mode.',[back(ret)]);return;}
- learningScreen('Switch controls','Two switches: Space moves the highlight, Enter selects. One switch: the highlight moves automatically after scanning starts; Enter selects. If scanning is parked, press Enter to start. Release your switch to choose. Press and release either switch to stop a spoken screen description without choosing. Use Repeat information to hear it again. In Guided mode with speech on, matches play automatically. Press and release Enter to open Pause immediately. With speech off, use the next commentary choices. Pause / help is available from decision screens. I Need Help speaks even when ordinary text to speech is off.',[back(ret)]);
+ learningScreen('Switch controls',(M.getSettings().autoScan?'One switch: the highlight moves automatically. If scanning is parked, press your switch to start. Press and release your switch to choose. Press and release your switch to stop a spoken screen description without choosing.':'Two switches: Next switch moves the highlight, Select switch chooses on release. If scanning is parked, press the Select switch to start. Press and release either switch to stop a spoken screen description without choosing.')+' Use Repeat information to hear it again. In Guided mode with speech on, matches play automatically. Press and release '+(M.getSettings().autoScan?'your switch':'the Select switch')+' to open Pause immediately. With speech off, use the next commentary choices. Pause / help is available from decision screens. I Need Help speaks even when ordinary text to speech is off.',[back(ret)]);
 }
 function basicsHelp(ret,page=0,restoreId=null){
  const i=Math.max(0,Math.min(page,Math.ceil(BASICS.length/3)-1)),rows=BASICS.slice(i*3,i*3+3);
@@ -530,7 +530,7 @@ function settings(returnTo,fresh=true,restoreId=null){
  a('picture','BETA-VISION: '+(broadcastPicture?'On':'Off'),()=>{toggleBroadcastPicture();settings(returnTo,false);},'Animated ring footage follows the actual match commentary. Turn it off for commentary only.'),
  a('appearance','Appearance',()=>appearance(()=>settings(returnTo,true,'appearance'))),
  a('descriptions','Choice descriptions: '+(descMode==='full'?'Full':'Short'),()=>{toggleDescriptions();settings(returnTo,false);},'Short reads each choice’s name and key effects while scanning. Full reads every word. The screen always shows everything.'),
- ...(!keyboardNavigation?[a('auto','Auto Scan: '+(M.getSettings().autoScan?'On — One Switch':'Off — Two Switches'),()=>{if(M.getSettings().autoScan)confirm('Use two switches?','You need Space to move the highlight and Enter to select. Cancel if you only use one switch.','Use two switches',()=>{M.setAutoScan(false);settings(returnTo,true,'auto');},()=>settings(returnTo,true,'auto'));else{M.setAutoScan(true);settings(returnTo,false);}}),
+ ...(!keyboardNavigation?[a('auto','Auto Scan: '+(M.getSettings().autoScan?'On — One Switch':'Off — Two Switches'),()=>{if(M.getSettings().autoScan)confirm('Use two switches?','You will need one switch to move the highlight (Next) and another to choose (Select). Cancel if you only use one switch.','Use two switches',()=>{M.setAutoScan(false);settings(returnTo,true,'auto');},()=>settings(returnTo,true,'auto'));else{M.setAutoScan(true);settings(returnTo,false);}}),
  a('speed','Scan Speed: '+M.getScanInterval()/1000+' seconds',()=>{M.cycleScanSpeed();settings(returnTo,false);})]:[]),
  ...(G.hasSave()?[a('reset','Reset progress'+(armedNow?': armed — choose again to erase':''),()=>{if(resetArm){resetArm=false;resetProgress();return;}resetArm=true;settings(returnTo,false,'reset');},armedNow?'This erases your Switch Edition career. Any other choice cancels.':'Choose once to arm, then again to erase your Switch Edition career. Settings and the regular game are kept.')]:[]),
  back(returnTo)],{fresh,announce:fresh,restoreId});
