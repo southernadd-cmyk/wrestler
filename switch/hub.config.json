@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "office",
   "title": "The Office — Switch Edition",
-  "description": "Manage a wrestling stable, sign talent, negotiate bookings and guide matches.",
+  "description": "Run a wrestling stable: sign wrestlers, negotiate offers, and keep the locker room together.",
   "version": "1.0",
   "launchPath": "./",
   "standalone": true,
@@ -41,7 +41,7 @@
     },
     {
       "id": "master-booker",
-      "title": "Master Booker",
+      "title": "Stick to the Plan",
       "description": "Successfully deliver the agreed match finish."
     }
   ],
