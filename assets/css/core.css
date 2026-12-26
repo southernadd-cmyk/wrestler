@@ -510,6 +510,8 @@ dialog .foot{display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap;paddin
 .poster .tagline{margin:8px 0 0;font:clamp(20px,3.8vw,26px)/1.05 var(--jersey);color:var(--poster-ink);text-wrap:balance}
 .stubs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:10px;width:100%}
 .title-help{grid-column:1/-1;min-height:44px}
+.title-directory-link{grid-column:1/-1;justify-self:center;max-width:100%;min-width:0;padding:4px 6px;color:var(--gold-hi);font:15px/1.25 'Atkinson Hyperlegible Next',sans-serif;text-align:center;text-decoration:underline;text-underline-offset:3px;overflow-wrap:anywhere}
+.title-directory-link:focus-visible{outline:3px solid var(--cyan);outline-offset:2px}
 .title .stub{display:grid;justify-items:start;gap:2px;min-height:64px;padding:10px 16px;text-align:left;color:var(--poster-ink);background:var(--gold);
  border:none;border-left:3px dashed var(--poster-ink);box-shadow:inset 0 0 0 2px var(--poster-ink),4px 4px 0 rgba(0,0,0,.55);
  font:inherit;transition:transform .12s ease}
