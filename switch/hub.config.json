@@ -5,6 +5,7 @@
   "description": "Run a wrestling stable: sign wrestlers, negotiate offers, and keep the locker room together.",
   "version": "1.0",
   "launchPath": "./",
+  "image": "cover.png",
   "standalone": true,
   "hubs": {
     "switch": true,
