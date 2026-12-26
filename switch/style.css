@@ -402,3 +402,44 @@ main:not(:has(#choices button[data-choice=new]):has(#choices button[data-choice=
 }
 #choices button{scroll-margin-block:0}
 html[data-office-keyboard] #choices button:focus-visible{scroll-margin-block:0}
+
+
+/* Gameplay reflow: a short landscape Hub frame still has room for a
+   reading pane beside the decisions. Stacking both panes at 853px used to
+   put the lower choices a full screen below the scene. Let the panes wrap
+   naturally when enlarged text needs more width (the em bases scale too).
+   Do not change the main-menu layout or the ring-picture layout. */
+@media (min-width:700px) and (max-height:620px) and (orientation:landscape){
+ body[data-stage=office] main:not(:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings])) .desk{
+  display:flex;flex-wrap:wrap;align-items:flex-start;gap:6px
+ }
+ body[data-stage=office] main:not(:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings])) .brief{
+  flex:1 1 min(100%,18em);min-width:0
+ }
+ body[data-stage=office] main:not(:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings])) .decisions{
+  flex:1.8 1 min(100%,24em);min-width:0
+ }
+ body[data-stage=office] main:not(:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings])) #choices:has(> button:nth-child(4)){
+  grid-template-columns:repeat(auto-fit,minmax(min(100%,10em),1fr))
+ }
+ body[data-stage=office] main:not(:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings])) #choices:has(> button:nth-child(4)) > button{
+  border:1px solid var(--well-line);min-width:0;
+ }
+ body[data-stage=office] main:not(:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings])) :is(.choiceTableHead,.decisionHeader .eyebrow){
+  display:none
+ }
+ body[data-stage=office] main:not(:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings])) > header .logo{
+  font-size:clamp(32px,4vw,44px)
+ }
+ body[data-stage=office] main:not(:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings])) :is(#parkStatus,#controls,#scanPosition){
+  padding:3px 6px;margin-inline:5px
+ }
+ body[data-stage=office] main:not(:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings])) .choiceTable{margin:4px 5px 0}
+}
+/* A very narrow or highly zoomed screen must retain all labels and hints.
+   Normal flow plus revealChoice means no additional pointer scroll is
+   needed to reach a choice; keep reading order and minimum target heights. */
+@media(max-width:480px){
+ #choices button,.brief,.decisions,.choiceTable{min-width:0}
+ #choices button :is(.choiceLabel,.choiceHint),#careerStatus,#story{overflow-wrap:anywhere}
+}

@@ -40,6 +40,32 @@ module.exports=async function keyboardAudit(browser,url){
   async function allChoices(){
    for(const id of await f.locator('#choices button').evaluateAll(bs=>bs.map(b=>b.dataset.choice)))await focus(id);
   }
+  // Audit the real scene rather than relying on a static viewport count:
+  // at 320 CSS px / 200% text, vertical reflow is legitimate, but every
+  // actual focused action, label and hint must remain reachable.
+  async function reflowScene({checkCompact=true}={}){
+   await p.setViewportSize({width:853,height:480});
+   await f.evaluate(()=>document.fonts.ready);
+   if(checkCompact){
+    const geometry=await f.evaluate(()=>{
+     const brief=document.querySelector('.brief').getBoundingClientRect(),decisions=document.querySelector('.decisions').getBoundingClientRect();
+     return {sideBySide:Math.abs(brief.top-decisions.top)<=1&&brief.right<=decisions.left+1,width:document.documentElement.scrollWidth,viewport:innerWidth,choices:[...document.querySelectorAll('#choices button')].map(b=>b.getBoundingClientRect().height)};
+    });
+    assert.ok(geometry.sideBySide,'short landscape uses both reading and decision columns '+JSON.stringify(geometry));
+    assert.ok(geometry.width<=geometry.viewport+1,'compact scene fits width');
+    assert.ok(geometry.choices.every(h=>h>=64),'compact targets stay at least 64px tall');
+   }
+   await allChoices();
+   await p.setViewportSize({width:320,height:600});
+   await allChoices();
+   assert.ok(await f.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'320px CSS reflow without horizontal scrolling');
+   await p.setViewportSize({width:853,height:480});
+   const enlarged=await f.addStyleTag({content:'body{--ui-scale:2!important}'});
+   try{
+    await allChoices();
+    assert.ok(await f.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'200% text reflow without horizontal scrolling');
+   }finally{await enlarged.evaluate(e=>e.remove())}
+  }
   await title('Main menu');
   assert.equal(await f.evaluate(()=>window.officeKeyboardNavigation),true);
   assert.equal(await f.locator('#parkStatus').isVisible(),false);
@@ -53,12 +79,7 @@ module.exports=async function keyboardAudit(browser,url){
   assert.equal(await choice('auto').count(),0);assert.equal(await choice('speed').count(),0);
   assert.equal(await f.evaluate(()=>window.NarbeScanManager.getSettings().autoScan),true);
   // Keep the stressed layout active while navigating, not just capturing it.
-  await p.setViewportSize({width:853,height:480});await allChoices();
-  await p.setViewportSize({width:320,height:600});await allChoices();
-  await p.setViewportSize({width:853,height:480});
-  const enlarged=await f.addStyleTag({content:'body{--ui-scale:2!important}'});
-  await allChoices();
-  await enlarged.evaluate(e=>e.remove());
+  await reflowScene();
   await p.setViewportSize({width:853,height:480});
   await focus('picture');
   assert.match(await choice('picture').innerText(),/BETA-VISION: On/);
@@ -76,13 +97,13 @@ module.exports=async function keyboardAudit(browser,url){
   assert.equal(await f.evaluate(()=>window.OfficeGame.hasSave()),true);
 
   // Exercise career choices and a real signing confirmation at compact sizes.
-  await go('office');await title('Your desk');await allChoices();
+  await go('office');await title('Your desk');await reflowScene();
   await go('stable');await title('Your stable');await go('scout');await title('Find talent');
   const division=await f.evaluate(()=>{
    const G=window.OfficeGame,D=window.OfficeData;
    return D.DIVISION_ORDER.find(div=>G.S.free.some(w=>D.divisionOf(w)===div&&G.signingForecast(w.id)?.affordable));
   });
-  assert.ok(division);await go(division);await title('Free agents');await allChoices();
+  assert.ok(division);await go(division);await title('Free agents');await reflowScene();
   if(await choice('next').count())await focus('next');
   let recruit;
   for(let i=0;i<40;i++){
@@ -96,11 +117,12 @@ module.exports=async function keyboardAudit(browser,url){
   }
   assert.ok(recruit,'affordable recruit on the displayed pages');
   await go(recruit.id);await title(recruit.name);await go('sign');await title('Sign '+recruit.name+'?');
-  const enlargedConfirm=await f.addStyleTag({content:'body{--ui-scale:2!important}'});
-  await allChoices();await go('cancel');await title(recruit.name);assert.equal(await active(),'sign');
+  await reflowScene();
+  await go('cancel');await title(recruit.name);assert.equal(await active(),'sign');
   await go('sign');await title('Sign '+recruit.name+'?');await go('confirm','Space');
   assert.ok(await f.evaluate(id=>window.OfficeGame.S.roster.some(w=>w.id===id),recruit.id));
-  await enlargedConfirm.evaluate(e=>e.remove());await p.setViewportSize({width:1280,height:720});
+  await reflowScene();
+  await p.setViewportSize({width:1280,height:720});
 
   // Repeatable real booked tag match, as in the existing browser journey.
   // The setup calls the engine, but every match/keyboard action uses buttons.
