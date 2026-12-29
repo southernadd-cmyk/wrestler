@@ -122,6 +122,35 @@ const url=new URL('switch/',process.env.OFFICE_BROWSER_URL||'http://127.0.0.1:87
  await page.waitForFunction(()=>window.switchBetaMessages.includes('switch-display-ready')||window.switchBetaMessages.includes('beta-error'),null,{timeout:25000});
  assert.ok((await page.evaluate(()=>window.switchBetaMessages)).includes('switch-display-ready'),'actual animated ring renderer initialized');
  assert.equal(await page.locator('#broadcastPicture[data-beta-failed=true]').count(),0);
+ // The ring previously occupied the reading column ahead of HUD/commentary.
+ // At a normal Hub frame both the live status and text must be readable
+ // without scrolling past the television; visual text isn't replaced by TTS.
+ async function ringsideLayout(size,wide){
+  await page.setViewportSize(size);
+  await page.evaluate(async()=>{await document.fonts.ready;scrollTo(0,0)});
+  const fit=await page.evaluate(()=>{
+   const rect=id=>{const r=document.querySelector(id).getBoundingClientRect();return {top:r.top,bottom:r.bottom,left:r.left,right:r.right,height:r.height}};
+   return {w:innerWidth,h:innerHeight,scrollWidth:document.documentElement.scrollWidth,
+    card:rect('#matchCard'),hud:rect('#sceneRead'),commentary:rect('#story'),picture:rect('#broadcastPicture'),decisions:rect('.decisions'),
+    choices:[...document.querySelectorAll('#choices button')].map(b=>b.getBoundingClientRect().height)};
+  });
+  assert.ok(fit.scrollWidth<=fit.w+1,'ring has no horizontal overflow '+JSON.stringify(fit));
+  assert.ok(fit.choices.every(h=>h>=64),'ringside choices retain minimum height');
+  assert.ok(fit.hud.top<fit.picture.top&&fit.commentary.top<fit.picture.bottom,'HUD and commentary must precede the picture or sit beside it '+JSON.stringify(fit));
+  if(wide){
+   assert.ok(fit.hud.bottom<=fit.h+1&&fit.commentary.bottom<=fit.h+1,'desktop live HUD and commentary fit '+JSON.stringify(fit));
+   assert.ok(fit.commentary.top<fit.picture.top&&fit.commentary.left>=fit.picture.right-1,'commentary has its own reading column beside the ring');
+   assert.ok(fit.decisions.top<fit.commentary.bottom,'decisions share the ringside viewport');
+  }
+ }
+ await ringsideLayout({width:1366,height:714},true);
+ await ringsideLayout({width:853,height:426},false);
+ await ringsideLayout({width:390,height:790},false);
+ await page.evaluate(()=>document.body.dataset.uiSize='largest');
+ await ringsideLayout({width:320,height:568},false);
+ await page.evaluate(()=>delete document.body.dataset.uiSize);
+ await page.setViewportSize({width:768,height:1024});
+
  const canvas=page.frameLocator('#broadcastPicture iframe').frameLocator('#frame').locator('canvas#arena:visible');
  await canvas.waitFor({timeout:20000});
  assert.equal(await canvas.getAttribute('width'),'480');assert.equal(await canvas.getAttribute('height'),'272');
@@ -148,6 +177,7 @@ const url=new URL('switch/',process.env.OFFICE_BROWSER_URL||'http://127.0.0.1:87
  await page.waitForFunction(()=>window.switchBetaMessages.includes('switch-display-done')||window.switchBetaMessages.includes('beta-error'),null,{timeout:30000});
  assert.ok((await page.evaluate(()=>window.switchBetaMessages)).includes('switch-display-done'),'renderer acknowledged a real commentary line');
  assert.ok(!(await page.evaluate(()=>window.switchBetaMessages)).includes('beta-error'),'no renderer error');
+ await ringsideLayout({width:1366,height:714},true);
  const saved=await page.evaluate(()=>{const t=window.OfficeGame.S.tagBookings.active.engine;return {cid:t.cid,t:t.M.t,legal:t.legal,pending:t.switchBroadcast.pending.length};});
  assert.equal(saved.cid,cid);
  await page.reload();await title('Main menu');await stepSelect('continue');
@@ -157,6 +187,43 @@ const url=new URL('switch/',process.env.OFFICE_BROWSER_URL||'http://127.0.0.1:87
  await stepSelect('pause');await title('Pause');await stepSelect('exit');await title('Exit game?');
  assert.equal(await page.locator('#choices button').first().getAttribute('data-choice'),'cancel');
  await stepSelect('confirm');await title('Main menu');assert.ok(await page.evaluate(()=>window.OfficeGame.hasSave()));
+
+ // Reuse the real game engine to prepare a signed singles booking, then
+ // resume and advance through the same Switch controls a player uses.
+ await page.evaluate(()=>{
+  const G=window.OfficeGame,X=window.OfficeMatch,Room=window.OfficeRoom,Sheets=window.OfficeSheets,now=Date.now;
+  try{Date.now=()=>1700000001000;G.fresh();}finally{Date.now=now;}
+  G.S.cash=100000;
+  if(G.sign('kit'))throw Error('Cannot sign singles fixture worker');
+  const choose=()=>G.S.offers.filter(o=>!G.isTagOffer(o)&&!o.programme&&o.eventAbs===G.abs()).flatMap(o=>G.offerCandidates(o).map(w=>({o,w}))).find(({o,w})=>!G.bookingConflict(w.id,o.rid,o.eventAbs));
+  let picked=choose();for(let i=0;i<8&&!picked;i++){G.makeOffers();picked=choose();}
+  if(!picked)throw Error('No singles fixture offer');
+  const err=G.book(picked.o.id,picked.w.id);if(err)throw Error(err);
+  const c=G.S.card.find(c=>c.wid===picked.w.id&&c.rid===picked.o.rid);
+  const w=G.W(c.wid),f=G.F(c.rid),p=G.P(c.pid);
+  const st=Room.begin(c,w,f,p,{structure:{id:Sheets.STRUCTURES.catalogue()[0].id,lead:'w'},structurePlanning:true});
+  st.queue=[];Room.act(st,'plan_story');Room.act(st,'board_ok');Room.act(st,'review_ok');Room.act(st,'talk_none');
+  if(!st.sheet.signed)throw Error('Unsigned singles sheet');
+  const M=X.create({w:{...w,fatigue:5,flags:{}},f,p,slot:c.slot,minutes:st.sheet.minutes,finish:c.finish,feudHeat:25,plan:{game:st.sheet.game,leash:'script',talk:'none'},seed:9101,preparation:{},flags:{},sheet:st.sheet,structureExecution:true});
+  G.save();window.OfficeProfileStorage.setItem('the-office-switch-match-v1',JSON.stringify({careerSeed:G.S.careerSeed,period:G.abs(),cid:c.id,M:{...M,rState:M.r.getState()}}));
+ });
+ await page.reload();await title('Main menu');await stepSelect('continue');await title('At ringside');
+ assert.equal(await page.locator('#matchCard .competitor').count(),2);
+ await ringsideLayout({width:1366,height:714},true);
+ await stepSelect('burst');
+ await ringsideLayout({width:1366,height:714},true);
+ await ringsideLayout({width:853,height:426},false);
+ await ringsideLayout({width:390,height:790},false);
+ // Reach every actual choice in the compact viewport using the scanner.
+ const ringIds=await page.locator('#choices button').evaluateAll(bs=>bs.map(b=>b.dataset.choice));
+ const ringSeen=new Set();
+ for(let i=0;i<ringIds.length*3+4&&ringSeen.size<ringIds.length;i++){
+  await page.keyboard.press('Space');await page.waitForTimeout(100);
+  if(await page.locator('#choices button.scan').count()){
+   const id=await selected();await assertChoiceVisible(page,id);ringSeen.add(id);
+  }
+ }
+ assert.deepEqual([...ringSeen].sort(),ringIds.sort(),'all singles controls remain switch reachable');
  assert.deepEqual(errors,[],'no browser exceptions');
  assert.deepEqual(missing,[],'no missing same-origin resources');
  assert.deepEqual(external,[],'no third-party network requests');
