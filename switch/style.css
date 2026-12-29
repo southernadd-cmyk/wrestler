@@ -609,5 +609,5 @@ body[data-stage=ring]:has(#matchCard:not([hidden])) #story .spokenLine{display:i
  body[data-compact-ring=true][data-stage=ring]:has(#matchCard:not([hidden]) .tagMatchPair):not([data-ui-size=larger]):not([data-ui-size=largest]) #story:has(.dialogueLine:nth-of-type(4))>.dialogueLine:not(:nth-last-of-type(-n+2)):not(.ringLatest){display:none}
  body[data-compact-ring=true][data-stage=ring]:has(#matchCard:not([hidden]) .tagMatchPair):not([data-ui-size=larger]):not([data-ui-size=largest]) #story:has(.dialogueLine:nth-of-type(4))>.storyLine:not(.ringLatest){display:none}
  body[data-compact-ring=true][data-stage=ring]:has(#matchCard:not([hidden]) .tagMatchPair):not([data-ui-size=larger]):not([data-ui-size=largest]) #story:has(.dialogueLine:nth-of-type(4))>.ringCompactHint{display:block;font-size:16px;margin-top:4px}
- body[data-compact-ring=true][data-stage=ring]:has(#matchCard:not([hidden]) .tagMatchPair):has(#story .dialogueLine:nth-of-type(4)):not([data-ui-size=larger]):not([data-ui-size=largest]) #broadcastPicture iframe{max-height:clamp(95px,20vh,165px)}
+ body[data-compact-ring=true][data-stage=ring]:has(#matchCard:not([hidden]) .tagMatchPair):has(#story .dialogueLine:nth-of-type(4)):not([data-ui-size=larger]):not([data-ui-size=largest]) #broadcastPicture iframe{max-height:clamp(95px,18.5vh,155px)}
 }
