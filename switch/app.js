@@ -190,7 +190,7 @@ function screen(title,body,choices,{restoreId=null,fresh=true,portrait=null,anno
  // Only the stationary ringside screen is summarized. Decisions, advice,
  // entrances and continuous speech keep their complete visual presentation.
  const reviewStatus=scene?.stage==='ring'&&title.startsWith('At ringside')&&choices.find(x=>x.id==='status');
- document.body.dataset.compactRing=String(!!reviewStatus);
+ if(document.body?.dataset)document.body.dataset.compactRing=String(!!reviewStatus);
  if(reviewStatus){
   const original=choices;
   const here=()=>screen(title,body,original,{restoreId:'status',portrait,announce:false,kicker,speechParts,scene});
@@ -286,11 +286,11 @@ function renderPresentation(title,body,portrait,scene,kicker){
    const box=node('div','dialogueLine');box.append(node('span','speaker',prefix[1]),node('p','spokenLine',prefix[2]));story.append(box);
   }else story.append(node('p','storyLine',line));
  }
- if(document.body.dataset.compactRing==='true'){
-  const first=story.firstElementChild;
+ if(document.body?.dataset?.compactRing==='true'){
+  const first=story.children?.[0];
   // A fresh plain-text call or tag acknowledgement takes priority over old commentary.
-  const latest=first?.classList.contains('storyLine')&&!/^\d{2}:\d{2}/.test(first.textContent)?first:Array.from(story.querySelectorAll('.dialogueLine')).at(-1);
-  if(latest)latest.classList.add('ringLatest');
+  const latest=first?.className==='storyLine'&&!/^\d{2}:\d{2}/.test(first.textContent)?first:Array.from(story.children||[]).filter(el=>el.className==='dialogueLine').at(-1);
+  if(latest)latest.className+=' ringLatest';
   story.append(node('p','ringCompactHint',latest?'Full text: Review commentary / status.':'Read commentary and cast details with Review commentary / status.'));
  }
  if(!portrait&&stage==='office'&&/^Dennis:/.test(title)){
