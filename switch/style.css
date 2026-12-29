@@ -556,3 +556,17 @@ body[data-stage=ring]:has(#matchCard:not([hidden])) #story .spokenLine{display:i
 @media(min-width:1100px) and (max-height:800px) and (orientation:landscape){
  body[data-stage=ring]:has(#matchCard:not([hidden])):not(:has(.tagMatchPair)):not([data-ui-size=larger]):not([data-ui-size=largest]) #broadcastPicture iframe{max-height:clamp(110px,26vh,190px)}
 }
+
+/* Short, ordinary landscape: show the essential live view together. A
+   clearly labelled scan choice opens a paged snapshot of ALL commentary,
+   status and cast details, never advancing the engine. Bigger text and
+   portrait retain complete normal-flow content instead of clipping it. */
+.ringCompactHint{display:none}
+@media(min-width:700px) and (max-width:1099px) and (max-height:620px) and (orientation:landscape){
+ body[data-compact-ring=true]:not([data-ui-size=large]):not([data-ui-size=larger]):not([data-ui-size=largest]) #matchCard{display:none}
+ body[data-compact-ring=true]:not([data-ui-size=large]):not([data-ui-size=larger]):not([data-ui-size=largest]) #showJourney{display:none}
+ body[data-compact-ring=true]:not([data-ui-size=large]):not([data-ui-size=larger]):not([data-ui-size=largest]) #story > :not(.ringLatest,.ringCompactHint){display:none}
+ body[data-compact-ring=true]:not([data-ui-size=large]):not([data-ui-size=larger]):not([data-ui-size=largest]) #story{padding:4px 6px}
+ body[data-compact-ring=true]:not([data-ui-size=large]):not([data-ui-size=larger]):not([data-ui-size=largest]) .ringCompactHint{display:block;font-size:16px;line-height:1.2;margin-top:4px}
+ body[data-compact-ring=true]:not([data-ui-size=large]):not([data-ui-size=larger]):not([data-ui-size=largest]) #broadcastPicture iframe{max-height:clamp(82px,24vh,145px)}
+}
