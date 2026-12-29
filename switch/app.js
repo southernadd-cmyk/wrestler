@@ -118,7 +118,7 @@ function narrateMatch(parts,onComplete=null,{skippable=!onComplete}={}){
  const opening=openingMenu;
  openingMenu=false;
  const lock={ticket:null,continuous:!!onComplete,skippable,held:onComplete?broadcastHeld:new Set()};narrationLock=lock;scan.setSuspended(true);
- $('controls').textContent=keyboardNavigation?(onComplete?'Live broadcast · Focus Pause / help and press Enter or Space.':'Listening · Tab to a choice; Enter or Space selects.'):onComplete?'Live broadcast · Press and release '+(M.getSettings().autoScan?'your switch':'the Select switch')+' to pause.':skippable?'Scan paused for speech. Press and release '+(M.getSettings().autoScan?'your switch':'the Select switch')+' to skip.':'Scan paused for commentary. Choices resume automatically.';
+ $('controls').textContent=keyboardNavigation?(onComplete?'Live broadcast · Focus Pause / help and press Enter or Space.':'Listening · Tab to a choice; Enter or Space selects.'):onComplete?'Live broadcast · Press and release '+(M.getSettings().autoScan?'your switch':'the Select switch')+' to pause.':skippable?'Scan paused for speech. Press and release Select to skip.':'Scan paused for commentary. Choices resume automatically.';
  const finish=result=>{
   if(narrationLock!==lock)return;
   if(result?.reason!=='end'&&typeof betaDisplay!=='undefined')betaDisplay?.pause();
