@@ -140,7 +140,7 @@ const url=new URL('switch/',process.env.OFFICE_BROWSER_URL||'http://127.0.0.1:87
   if(wide){
    assert.ok(fit.hud.bottom<=fit.h+1&&fit.commentary.bottom<=fit.h+1,'desktop live HUD and commentary fit '+JSON.stringify(fit));
    assert.ok(fit.commentary.top<fit.picture.top&&fit.commentary.left>=fit.picture.right-1,'commentary has its own reading column beside the ring');
-   assert.ok(fit.decisions.top<fit.commentary.bottom,'decisions share the ringside viewport');
+   assert.ok(fit.decisions.bottom<=fit.h+1&&fit.picture.bottom<=fit.h+1,'desktop decisions and footage remain on screen '+JSON.stringify(fit));
   }
  }
  await ringsideLayout({width:1366,height:714},true);
