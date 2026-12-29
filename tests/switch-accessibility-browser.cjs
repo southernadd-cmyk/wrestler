@@ -137,6 +137,10 @@ const url=new URL('switch/',process.env.OFFICE_BROWSER_URL||'http://127.0.0.1:87
   assert.ok(fit.scrollWidth<=fit.w+1,'ring has no horizontal overflow '+JSON.stringify(fit));
   assert.ok(fit.choices.every(h=>h>=64),'ringside choices retain minimum height');
   assert.ok(fit.hud.top<fit.picture.top&&fit.commentary.top<fit.picture.bottom,'HUD and commentary must precede the picture or sit beside it '+JSON.stringify(fit));
+  if(size.width===853&&size.height===426&&await page.evaluate(()=>document.body.dataset.compactRing==='true')){
+   assert.ok(fit.hud.bottom<=fit.h+1&&fit.commentary.bottom<=fit.h+1&&fit.picture.bottom<=fit.h+1,'compact HUD, latest commentary and ring fit '+JSON.stringify(fit));
+   assert.ok(await page.locator('#story .ringCompactHint').isVisible(),'full review is clearly advertised');
+  }
   if(wide){
    assert.ok(fit.hud.bottom<=fit.h+1&&fit.commentary.bottom<=fit.h+1,'desktop live HUD and commentary fit '+JSON.stringify(fit));
    assert.ok(fit.commentary.top<fit.picture.top&&fit.commentary.left>=fit.picture.right-1,'commentary has its own reading column beside the ring');
@@ -213,6 +217,13 @@ const url=new URL('switch/',process.env.OFFICE_BROWSER_URL||'http://127.0.0.1:87
  await stepSelect('burst');
  await ringsideLayout({width:1366,height:714},true);
  await ringsideLayout({width:853,height:426},false);
+ const beforeReview=await page.evaluate(()=>localStorage.getItem('the-office-switch-match-v1'));
+ const firstReviewLine=await page.locator('#story .dialogueLine').first().innerText();
+ await stepSelect('status');await title('Match review');await stepSelect('read');await title('Ringside review');
+ assert.match(await page.locator('#story').innerText(),/Page 1 of /,'review is paged');
+ assert.ok((await page.locator('#story').innerText()).includes(firstReviewLine.split('\n').filter(Boolean).at(-1).trim())||firstReviewLine.includes(await page.locator('#story .storyLine').first().innerText()),'the original first commentary line is available');
+ await stepSelect('next');await title('Ringside review');await stepSelect('previous');await stepSelect('back');await title('At ringside');
+ assert.equal(await page.evaluate(()=>localStorage.getItem('the-office-switch-match-v1')),beforeReview,'review never advances the match');
  await ringsideLayout({width:390,height:790},false);
  // Reach every actual choice in the compact viewport using the scanner.
  const ringIds=await page.locator('#choices button').evaluateAll(bs=>bs.map(b=>b.dataset.choice));
