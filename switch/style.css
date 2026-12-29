@@ -592,3 +592,12 @@ body[data-stage=ring]:has(#matchCard:not([hidden])) #story .spokenLine{display:i
  body[data-compact-ring=true][data-stage=ring]:has(#matchCard:not([hidden]) .tagMatchPair):not([data-ui-size=larger]):not([data-ui-size=largest]) .tagCast .conditionText{grid-column:1;grid-row:2}
  body[data-compact-ring=true][data-stage=ring]:has(#matchCard:not([hidden]) .tagMatchPair):not([data-ui-size=larger]):not([data-ui-size=largest]) .tagCast .castDetail:last-child{grid-column:2;grid-row:2}
 }
+
+/* A tag burst can expose nine legal options; keep the original row-major
+   scan order in two columns instead of putting Pause below the desktop. */
+@media(min-width:1100px) and (orientation:landscape){
+ body[data-compact-ring=true][data-stage=ring]:has(#matchCard:not([hidden]) .tagMatchPair):not([data-ui-size=larger]):not([data-ui-size=largest]) #choices:has(>button:nth-child(6)){display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important}
+ body[data-compact-ring=true][data-stage=ring]:has(#matchCard:not([hidden]) .tagMatchPair):not([data-ui-size=larger]):not([data-ui-size=largest]) #choices:has(>button:nth-child(6))>button{grid-column:auto!important;padding-inline:8px 25px}
+ body[data-compact-ring=true][data-stage=ring]:has(#matchCard:not([hidden]) .tagMatchPair):not([data-ui-size=larger]):not([data-ui-size=largest]) #matchCard .matchFact{display:none}
+ body[data-compact-ring=true][data-stage=ring]:has(#matchCard:not([hidden]) .tagMatchPair):not([data-ui-size=larger]):not([data-ui-size=largest]) #matchCard{margin-block:3px 0}
+}
