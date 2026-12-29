@@ -149,6 +149,23 @@ const url=new URL('switch/',process.env.OFFICE_BROWSER_URL||'http://127.0.0.1:87
  }
  await ringsideLayout({width:1366,height:714},true);
  await ringsideLayout({width:853,height:426},false);
+ // Draw a real tag burst in compact mode. The engine's secondary choices
+ // are paged, not removed from the scan list without an accessible path.
+ await stepSelect('next');await page.waitForFunction(()=>document.querySelector('#heading').textContent.startsWith('At ringside'));
+ await ringsideLayout({width:853,height:426},false);
+ await choice('ring-options').waitFor();
+ const tagState=await page.evaluate(()=>JSON.stringify(window.OfficeGame.S.tagBookings.active.engine));
+ await stepSelect('ring-options');await title('More ringside options');
+ const tagOptionIds=new Set();
+ for(let p=0;p<6;p++){
+  const ids=await page.locator('#choices button').evaluateAll(bs=>bs.map(b=>b.dataset.choice));
+  const oldSize=tagOptionIds.size;ids.filter(id=>!['more','back','__pause','__repeat_information'].includes(id)).forEach(id=>tagOptionIds.add(id));
+  if(!ids.includes('more')||tagOptionIds.size===oldSize)break;
+  await stepSelect('more');await title('More ringside options');
+ }
+ assert.ok(tagOptionIds.has('layout')&&tagOptionIds.has('replay'),'layout and commentary remain available in tag option pages');
+ await stepSelect('back');await page.waitForFunction(()=>document.querySelector('#heading').textContent.startsWith('At ringside'));
+ assert.equal(await page.evaluate(()=>JSON.stringify(window.OfficeGame.S.tagBookings.active.engine)),tagState,'viewing tag options does not advance match');
  await ringsideLayout({width:390,height:790},false);
  await page.evaluate(()=>document.body.dataset.uiSize='largest');
  await ringsideLayout({width:320,height:568},false);
