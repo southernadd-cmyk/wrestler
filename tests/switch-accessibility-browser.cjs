@@ -131,12 +131,16 @@ const url=new URL('switch/',process.env.OFFICE_BROWSER_URL||'http://127.0.0.1:87
   const fit=await page.evaluate(()=>{
    const rect=id=>{const r=document.querySelector(id).getBoundingClientRect();return {top:r.top,bottom:r.bottom,left:r.left,right:r.right,height:r.height}};
    return {w:innerWidth,h:innerHeight,scrollWidth:document.documentElement.scrollWidth,
-    card:rect('#matchCard'),hud:rect('#sceneRead'),commentary:rect('#story'),picture:rect('#broadcastPicture'),decisions:rect('.decisions'),
+    card:rect('#matchCard'),hud:rect('#sceneRead'),commentary:rect('#story'),picture:rect('#broadcastPicture'),decisions:rect('.decisions'),table:rect('.choiceTable'),scrollHeight:document.documentElement.scrollHeight,
     choices:[...document.querySelectorAll('#choices button')].map(b=>b.getBoundingClientRect().height)};
   });
   assert.ok(fit.scrollWidth<=fit.w+1,'ring has no horizontal overflow '+JSON.stringify(fit));
   assert.ok(fit.choices.every(h=>h>=64),'ringside choices retain minimum height');
   assert.ok(fit.hud.top<fit.picture.top&&fit.commentary.top<fit.picture.bottom,'HUD and commentary must precede the picture or sit beside it '+JSON.stringify(fit));
+  if(size.width===853&&size.height===426&&await page.evaluate(()=>document.body.dataset.compactRing==='true')){
+   assert.ok(fit.hud.bottom<=fit.h+1&&fit.commentary.bottom<=fit.h+1&&fit.picture.bottom<=fit.h+1&&fit.table.bottom<=fit.h+1&&fit.scrollHeight<=fit.h+1,'compact HUD, latest commentary, ring and choices fit '+JSON.stringify(fit));
+   assert.ok(await page.locator('#story .ringCompactHint').isVisible(),'full review is clearly advertised');
+  }
   if(wide){
    assert.ok(fit.hud.bottom<=fit.h+1&&fit.commentary.bottom<=fit.h+1,'desktop live HUD and commentary fit '+JSON.stringify(fit));
    assert.ok(fit.commentary.top<fit.picture.top&&fit.commentary.left>=fit.picture.right-1,'commentary has its own reading column beside the ring');
@@ -145,6 +149,26 @@ const url=new URL('switch/',process.env.OFFICE_BROWSER_URL||'http://127.0.0.1:87
  }
  await ringsideLayout({width:1366,height:714},true);
  await ringsideLayout({width:853,height:426},false);
+ // Draw a real tag burst in compact mode. The engine's secondary choices
+ // are paged, not removed from the scan list without an accessible path.
+ await stepSelect('next');await page.waitForFunction(()=>document.querySelector('#heading').textContent.startsWith('At ringside'));
+ await ringsideLayout({width:853,height:426},false);
+ await choice('ring-options').waitFor();
+ const tagState=await page.evaluate(()=>JSON.stringify(window.OfficeGame.S.tagBookings.active.engine));
+ await stepSelect('ring-options');await title('More ringside options');
+ const tagOptionIds=new Set();
+ for(let p=0;p<6;p++){
+  const ids=await page.locator('#choices button').evaluateAll(bs=>bs.map(b=>b.dataset.choice));
+  const oldSize=tagOptionIds.size;ids.filter(id=>!['more','back','__pause','__repeat_information'].includes(id)).forEach(id=>tagOptionIds.add(id));
+  if(!ids.includes('more')||tagOptionIds.size===oldSize)break;
+  await stepSelect('more');await title('More ringside options');
+ }
+ assert.ok(tagOptionIds.has('layout')&&tagOptionIds.has('replay'),'layout and commentary remain available in tag option pages');
+ await stepSelect('back');await page.waitForFunction(()=>document.querySelector('#heading').textContent.startsWith('At ringside'));
+ assert.equal(await page.evaluate(()=>JSON.stringify(window.OfficeGame.S.tagBookings.active.engine)),tagState,'viewing tag options does not advance match');
+ await ringsideLayout({width:1366,height:714},true);
+ assert.ok(await page.evaluate(()=>document.documentElement.scrollHeight<=innerHeight+1),'long tag burst, cast, ring and controls fit the desktop viewport');
+ assert.ok(await page.locator('#story .ringCompactHint').isVisible(),'long desktop commentary names the explicit full review');
  await ringsideLayout({width:390,height:790},false);
  await page.evaluate(()=>document.body.dataset.uiSize='largest');
  await ringsideLayout({width:320,height:568},false);
@@ -213,6 +237,13 @@ const url=new URL('switch/',process.env.OFFICE_BROWSER_URL||'http://127.0.0.1:87
  await stepSelect('burst');
  await ringsideLayout({width:1366,height:714},true);
  await ringsideLayout({width:853,height:426},false);
+ const beforeReview=await page.evaluate(()=>window.OfficeProfileStorage.getItem('the-office-switch-match-v1'));
+ const firstReviewLine=(await page.locator('#story .dialogueLine .spokenLine').first().textContent()).split(/(?<=[.!?])\s+/)[0];
+ await stepSelect('status');await title('Match review');await stepSelect('read');await title('Ringside review');
+ assert.match(await page.locator('#story').innerText(),/Page 1 of /,'review is paged');
+ assert.ok((await page.locator('#story').innerText()).includes(firstReviewLine),'the original first commentary line is available');
+ await stepSelect('next');await title('Ringside review');await stepSelect('previous');await stepSelect('back');await title('At ringside');
+ assert.equal(await page.evaluate(()=>window.OfficeProfileStorage.getItem('the-office-switch-match-v1')),beforeReview,'review never advances the match');
  await ringsideLayout({width:390,height:790},false);
  // Reach every actual choice in the compact viewport using the scanner.
  const ringIds=await page.locator('#choices button').evaluateAll(bs=>bs.map(b=>b.dataset.choice));

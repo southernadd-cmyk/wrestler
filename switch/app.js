@@ -173,12 +173,51 @@ function restoreNavigation(key,choices,restoreId,fresh){
  currentScreenKey=key;
  return choices.some(x=>x.id===restoreId)?restoreId:null;
 }
+// The short-landscape match preview has an explicit switch-operable path
+// to every original line and cast detail. A review never advances the match.
+function ringsideReviewPage(lines,ret,page=0){
+ const i=Math.min(Math.max(page,0),lines.length-1);
+ screen('Ringside review',lines[i]+'\nPage '+(i+1)+' of '+lines.length,[
+  ...(i+1<lines.length?[a('next','Next page',()=>ringsideReviewPage(lines,ret,i+1))]:[]),
+  ...(i>0?[a('previous','Previous page',()=>ringsideReviewPage(lines,ret,i-1))]:[]),back(ret)],{kicker:'MATCH REVIEW'});
+}
+function ringsideOptionPage(options,ret,page=0){
+ const count=2,pages=Math.max(1,Math.ceil(options.length/count)),i=Math.min(Math.max(page,0),pages-1);
+ screen('More ringside options','The match is waiting. Choose an instruction or a review. Page '+(i+1)+' of '+pages,[
+  ...options.slice(i*count,i*count+count),
+  ...(pages>1?[a('more','Next options page',()=>ringsideOptionPage(options,ret,(i+1)%pages))]:[]),
+  back(ret)],{kicker:'MATCH OPTIONS'});
+}
 function screen(title,body,choices,{restoreId=null,fresh=true,portrait=null,announce=true,kicker='DENNIS · YOUR ASSISTANT',speechParts=null,onSpeechComplete=null,scene=null,pauseMenu=false}={}){
  const focusedId=keyboardNavigation&&document.hasFocus()?document.activeElement?.dataset.choice:null;
  // Continuous commentary must not destroy the focused Pause button between
  // lines: its action stays identical and the same element remains mounted.
  const stablePause=keyboardNavigation&&title==='Live broadcast'&&$('heading').textContent===title&&choices.length===1&&choices[0].id==='pause'&&items.length===1&&items[0].id==='pause'?items[0].element:null;
  if(fresh){tagPromoLoadToken++;stopNarration();input.cancel();refreshSettings=null;screenNotice='';}
+ // Only the stationary ringside screen is summarized. Decisions, advice,
+ // entrances and continuous speech keep their complete visual presentation.
+ const reviewStatus=scene?.stage==='ring'&&title.startsWith('At ringside')&&choices.find(x=>x.id==='status');
+ if(document.body?.dataset)document.body.dataset.compactRing=String(!!reviewStatus);
+ if(reviewStatus){
+  const original=choices;
+  const here=(id='status')=>screen(title,body,original,{restoreId:id,portrait,announce:false,kicker,speechParts,scene});
+  const cast=scene.teams?Object.values(scene.teams).flatMap(t=>[t.name,...t.members.map(p=>p.worker.name+' · '+p.worker.style+' · '+p.role+' · Stamina '+Math.round(p.stamina)+'%.')]):[
+   scene.w.name+' · '+scene.w.style+' · Stamina '+Math.round(scene.wSt)+'%.',
+   scene.f.name+' · '+scene.f.style+' · Stamina '+Math.round(scene.fSt)+'%.'];
+  const lines=[...String(body||'').split('\n').filter(Boolean).flatMap(line=>line.length>160?line.split(/(?<=[.!?])\s+/):[line]),scene.venue,scene.fact,...(scene.read||[]),...cast].filter(Boolean);
+  choices=choices.map(x=>x===reviewStatus?{...x,label:'Review commentary / status',run:()=>screen('Match review','The match is waiting. Read the full recent commentary and match details, or hear the original replay.',[
+   a('read','Read commentary and match details',()=>ringsideReviewPage(lines,here)),
+   a('listen','Replay commentary / status',()=>{here();reviewStatus.run();}),back(here)],{kicker:'MATCH REVIEW'})}:x);
+  // A tag bout has more legal interventions than can fit in the compact
+  // panel. Keep advance, review and Pause direct; every other original
+  // choice retains its label, hint and action in a bounded switch menu.
+  const compact=window.matchMedia?.('(min-width:700px) and (max-width:1099px) and (max-height:620px) and (orientation:landscape)')?.matches&&!['large','larger','largest'].includes(document.body?.dataset?.uiSize);
+  if(scene.teams&&compact){
+   const primary=new Set(['line','next','broadcast','status','pause']);
+   const extras=choices.filter(x=>!primary.has(x.id)).map(x=>x.id==='replay'?{...x,run:()=>{here('ring-options');x.run();}}:x);
+   if(extras.length){choices=choices.filter(x=>primary.has(x.id));choices.splice(choices.findIndex(x=>x.id==='status'),0,a('ring-options','More ringside options',()=>ringsideOptionPage(extras,()=>here('ring-options'))));}
+  }
+ }
  // Page identity and row IDs disambiguate identical titles. Portrait and
  // scene competitors distinguish screens belonging to different wrestlers.
  const page=String(body).match(/\bPage (\d+) of (\d+)/i)?.[0]||'';
@@ -195,7 +234,7 @@ function screen(title,body,choices,{restoreId=null,fresh=true,portrait=null,anno
  if(!onSpeechComplete){
   const existingRepeat=x=>x.id==='repeat'&&['Repeat message','Read page again'].includes(x.label);
   choices=choices.map(x=>existingRepeat(x)?{...x,run:repeat}:x);
-  if(V.getSettings().ttsEnabled&&!choices.some(x=>existingRepeat(x)||['Replay commentary','Read match status','Replay commentary / status','Repeat match status'].includes(x.label)))choices=[...choices,a('__repeat_information','Repeat information',repeat)];
+  if(V.getSettings().ttsEnabled&&!choices.some(x=>existingRepeat(x)||['Replay commentary','Read match status','Replay commentary / status','Review commentary / status','Repeat match status'].includes(x.label)))choices=[...choices,a('__repeat_information','Repeat information',repeat)];
  }
  restoreId=restoreNavigation(key,choices,restoreId,fresh);
  $('heading').textContent=title;$('kicker').textContent=kicker;$('careerStatus').textContent=summary();$('saveNotice').textContent=noticeText();
@@ -262,6 +301,13 @@ function renderPresentation(title,body,portrait,scene,kicker){
   if(prefix&&speakers.some(x=>x.toLowerCase()===prefix[1].toLowerCase())){
    const box=node('div','dialogueLine');box.append(node('span','speaker',prefix[1]),node('p','spokenLine',prefix[2]));story.append(box);
   }else story.append(node('p','storyLine',line));
+ }
+ if(document.body?.dataset?.compactRing==='true'){
+  const first=story.children?.[0];
+  // A fresh plain-text call or tag acknowledgement takes priority over old commentary.
+  const latest=first?.className==='storyLine'&&!/^\d{2}:\d{2}/.test(first.textContent)?first:Array.from(story.children||[]).filter(el=>el.className==='dialogueLine').at(-1);
+  if(latest)latest.className+=' ringLatest';
+  story.append(node('p','ringCompactHint',latest?'Full text: Review commentary / status.':'Read commentary and cast details with Review commentary / status.'));
  }
  if(!portrait&&stage==='office'&&/^Dennis:/.test(title)){
   $('portrait').hidden=false;$('face').hidden=false;$('face').src='assets/portraits/dennis.png';$('face').alt='Dennis';
