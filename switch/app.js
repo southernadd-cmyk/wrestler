@@ -37,7 +37,7 @@ function revealChoice(item,state){
 function highlight(item,state){
  for(const x of items){x.element.classList.toggle('scan',x.id===item?.id);if(x.id===item?.id)x.element.dataset.braked=String(!!state.braked||!!state.brakePaused);else delete x.element.dataset.braked;}
  if(!narrationLock)$('controls').textContent=M.getSettings().autoScan?'ONE SWITCH · Press your switch to choose · '+M.getScanInterval()/1000+' second scan':'TWO SWITCHES · Next switch moves · Select switch chooses';
- $('scanPosition').textContent=state.suspended?'Listening…':state.parked?'Scan parked':item?'Choice '+(items.indexOf(item)+1)+' of '+items.length:'Ready to scan';
+ $('scanPosition').textContent=state.suspended?'Scan paused for speech':state.parked?'Scan parked':item?'Choice '+(items.indexOf(item)+1)+' of '+items.length:'Ready to scan';
  revealChoice(item,state);
 }
 const boothSpeech=window.OfficeBoothSpeech.create(V);
@@ -118,7 +118,7 @@ function narrateMatch(parts,onComplete=null,{skippable=!onComplete}={}){
  const opening=openingMenu;
  openingMenu=false;
  const lock={ticket:null,continuous:!!onComplete,skippable,held:onComplete?broadcastHeld:new Set()};narrationLock=lock;scan.setSuspended(true);
- $('controls').textContent=keyboardNavigation?(onComplete?'Live broadcast · Focus Pause / help and press Enter or Space.':'Listening · Tab to a choice; Enter or Space selects.'):onComplete?'Live broadcast · Press and release '+(M.getSettings().autoScan?'your switch':'the Select switch')+' to pause.':skippable?'Listening to the scene. Press and release your switch to skip narration; then choose.':'Listening to commentary. Choices resume when speech ends.';
+ $('controls').textContent=keyboardNavigation?(onComplete?'Live broadcast · Focus Pause / help and press Enter or Space.':'Listening · Tab to a choice; Enter or Space selects.'):onComplete?'Live broadcast · Press and release '+(M.getSettings().autoScan?'your switch':'the Select switch')+' to pause.':skippable?'Scan paused for speech. Press and release '+(M.getSettings().autoScan?'your switch':'the Select switch')+' to skip.':'Scan paused for commentary. Choices resume automatically.';
  const finish=result=>{
   if(narrationLock!==lock)return;
   if(result?.reason!=='end'&&typeof betaDisplay!=='undefined')betaDisplay?.pause();
