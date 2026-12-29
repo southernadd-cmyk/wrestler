@@ -523,7 +523,7 @@ function settings(returnTo,fresh=true,restoreId=null){
  if(fresh)resetArm=false;
  const armedNow=resetArm;
  if(armedNow&&restoreId==='reset')V.speak('Reset progress is armed. Choose it again to erase your Switch Edition career. Any other choice cancels.');
- screen('Settings',keyboardNavigation?'Keyboard navigation is active for this Hub session. Your switch scanning preferences remain unchanged.':window.NarbePlatform.settings.hasHubParent()?'Access settings are shared with Benny’s Hub.':'Access settings are saved in this browser on this site. Settings from a Hub on another site cannot be copied automatically.',[
+ screen('Settings',keyboardNavigation?'Keyboard navigation is active for this Hub session. Your switch scanning preferences remain unchanged.':window.NarbePlatform.settings.hasHubParent()?'Access settings are shared with your game hub.':'Access settings are saved in this browser on this site. Settings from a Hub on another site cannot be copied automatically.',[
  a('tts','Text to Speech: '+(V.getSettings().ttsEnabled?'On':'Off'),()=>{V.toggleTTS();settings(returnTo,false);}),
  a('voice','Voice: '+V.getVoiceDisplayName(V.getCurrentVoice()),()=>{V.cycleVoice();settings(returnTo,false);}),
  a('broadcast-length','Broadcast length: '+broadcastName(),()=>{cycleBroadcastLength();settings(returnTo,false);},'Condensed or Highlights shortens the commentary, not the match. Full plays every line.'),
