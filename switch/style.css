@@ -576,3 +576,10 @@ body[data-stage=ring]:has(#matchCard:not([hidden])) #story .spokenLine{display:i
  body[data-compact-ring=true]:not([data-ui-size=large]):not([data-ui-size=larger]):not([data-ui-size=largest]) #choices>button{grid-column:auto!important;padding-inline:8px 23px}
  body[data-compact-ring=true]:not([data-ui-size=large]):not([data-ui-size=larger]):not([data-ui-size=largest]) #choices>button::after{right:6px}
 }
+
+@media(min-width:700px) and (max-width:1099px) and (max-height:620px) and (orientation:landscape){
+ body[data-stage=ring][data-compact-ring=true]:has(#matchCard:not([hidden])):not([data-ui-size=large]):not([data-ui-size=larger]):not([data-ui-size=largest]) .sceneHeader #kicker{display:none}
+ body[data-stage=ring][data-compact-ring=true]:has(#matchCard:not([hidden])):not([data-ui-size=large]):not([data-ui-size=larger]):not([data-ui-size=largest]) .sceneHeader h2{font-size:24px}
+ body[data-stage=ring][data-compact-ring=true]:has(#matchCard:not([hidden]) .tagMatchPair):not([data-ui-size=large]):not([data-ui-size=larger]):not([data-ui-size=largest]) #sceneRead .sceneMetric:not(:nth-child(-n+4)):not(:last-child){display:none}
+ body[data-stage=ring][data-compact-ring=true]:has(#matchCard:not([hidden])):not([data-ui-size=large]):not([data-ui-size=larger]):not([data-ui-size=largest]) #broadcastPicture iframe{max-height:clamp(82px,24vh,145px)}
+}
