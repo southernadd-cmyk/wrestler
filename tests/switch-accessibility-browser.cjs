@@ -138,7 +138,7 @@ const url=new URL('switch/',process.env.OFFICE_BROWSER_URL||'http://127.0.0.1:87
   assert.ok(fit.choices.every(h=>h>=64),'ringside choices retain minimum height');
   assert.ok(fit.hud.top<fit.picture.top&&fit.commentary.top<fit.picture.bottom,'HUD and commentary must precede the picture or sit beside it '+JSON.stringify(fit));
   if(size.width===853&&size.height===426&&await page.evaluate(()=>document.body.dataset.compactRing==='true')){
-   assert.ok(fit.hud.bottom<=fit.h+1&&fit.commentary.bottom<=fit.h+1&&fit.picture.bottom<=fit.h+1&&fit.table.bottom<=fit.h+1,'compact HUD, latest commentary, ring and choices fit '+JSON.stringify(fit));
+   assert.ok(fit.hud.bottom<=fit.h+1&&fit.commentary.bottom<=fit.h+1&&fit.picture.bottom<=fit.h+1&&fit.table.bottom<=fit.h+1&&fit.scrollHeight<=fit.h+1,'compact HUD, latest commentary, ring and choices fit '+JSON.stringify(fit));
    assert.ok(await page.locator('#story .ringCompactHint').isVisible(),'full review is clearly advertised');
   }
   if(wide){
@@ -166,6 +166,9 @@ const url=new URL('switch/',process.env.OFFICE_BROWSER_URL||'http://127.0.0.1:87
  assert.ok(tagOptionIds.has('layout')&&tagOptionIds.has('replay'),'layout and commentary remain available in tag option pages');
  await stepSelect('back');await page.waitForFunction(()=>document.querySelector('#heading').textContent.startsWith('At ringside'));
  assert.equal(await page.evaluate(()=>JSON.stringify(window.OfficeGame.S.tagBookings.active.engine)),tagState,'viewing tag options does not advance match');
+ await ringsideLayout({width:1366,height:714},true);
+ assert.ok(await page.evaluate(()=>document.documentElement.scrollHeight<=innerHeight+1),'long tag burst, cast, ring and controls fit the desktop viewport');
+ assert.ok(await page.locator('#story .ringCompactHint').isVisible(),'long desktop commentary names the explicit full review');
  await ringsideLayout({width:390,height:790},false);
  await page.evaluate(()=>document.body.dataset.uiSize='largest');
  await ringsideLayout({width:320,height:568},false);
