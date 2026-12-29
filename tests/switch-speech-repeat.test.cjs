@@ -58,6 +58,7 @@ const tick=()=>new Promise(setImmediate);
  const repeat='__repeat_information';
  assert.equal(h.get('heading').textContent,'Main menu');
  assert.equal(h.scan.getState().suspended,true,'screen narration owns the scan');
+ assert.equal(h.get('controls').textContent,'Scan paused for speech. Press and release your switch to skip.','one-switch players have no Select switch');
  assert.ok(h.get('choices').children.some(x=>x.dataset.choice===repeat));
  const first=h.spoken.at(-1);
  assert.ok(first.options.completeUtterance,'screen uses complete speech tickets');
