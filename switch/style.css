@@ -521,15 +521,15 @@ body[data-stage=ring]:has(#matchCard:not([hidden])) .sceneBody #sceneRead{margin
 /* A live tag scoreboard has twice the cast of a singles match. Allocate
    width to the data, rather than stacking it into narrow tall boxes. */
 @media(min-width:1100px) and (orientation:landscape){
- body[data-stage=ring]:has(.tagMatchPair):not([data-ui-size=larger]):not([data-ui-size=largest]) .desk{grid-template-columns:minmax(0,2.55fr) minmax(0,1fr)}
- body[data-stage=ring]:has(.tagMatchPair):not([data-ui-size=larger]):not([data-ui-size=largest]) .sceneBody{grid-template-columns:minmax(0,1.32fr) minmax(0,1fr)}
- body[data-stage=ring]:has(.tagMatchPair):not([data-ui-size=larger]):not([data-ui-size=largest]) #sceneRead{order:-1}
- body[data-stage=ring]:has(.tagMatchPair):not([data-ui-size=larger]):not([data-ui-size=largest]) #broadcastPicture{order:1}
- body[data-stage=ring]:has(.tagMatchPair):not([data-ui-size=larger]):not([data-ui-size=largest]) #matchCard{order:2;margin-top:6px}
+ body[data-stage=ring]:has(#matchCard:not([hidden]) .tagMatchPair):not([data-ui-size=larger]):not([data-ui-size=largest]) .desk{grid-template-columns:minmax(0,2.55fr) minmax(0,1fr)}
+ body[data-stage=ring]:has(#matchCard:not([hidden]) .tagMatchPair):not([data-ui-size=larger]):not([data-ui-size=largest]) .sceneBody{grid-template-columns:minmax(0,1.32fr) minmax(0,1fr)}
+ body[data-stage=ring]:has(#matchCard:not([hidden]) .tagMatchPair):not([data-ui-size=larger]):not([data-ui-size=largest]) #sceneRead{order:-1}
+ body[data-stage=ring]:has(#matchCard:not([hidden]) .tagMatchPair):not([data-ui-size=larger]):not([data-ui-size=largest]) #broadcastPicture{order:1}
+ body[data-stage=ring]:has(#matchCard:not([hidden]) .tagMatchPair):not([data-ui-size=larger]):not([data-ui-size=largest]) #matchCard{order:2;margin-top:6px}
 }
 @media (min-width:1100px) and (max-height:800px) and (orientation:landscape){
- body[data-stage=ring]:has(.tagMatchPair):not([data-ui-size=larger]):not([data-ui-size=largest]) .tagCast .competitor{grid-template-columns:minmax(0,1fr) minmax(0,1fr);padding:3px}
- body[data-stage=ring]:has(.tagMatchPair):not([data-ui-size=larger]):not([data-ui-size=largest]) .sceneMetric{font-size:calc(16px * var(--ui-scale));padding:3px 4px}
+ body[data-stage=ring]:has(#matchCard:not([hidden]) .tagMatchPair):not([data-ui-size=larger]):not([data-ui-size=largest]) .tagCast .competitor{grid-template-columns:minmax(0,1fr) minmax(0,1fr);padding:3px}
+ body[data-stage=ring]:has(#matchCard:not([hidden]) .tagMatchPair):not([data-ui-size=larger]):not([data-ui-size=largest]) .sceneMetric{font-size:calc(16px * var(--ui-scale));padding:3px 4px}
 }
 
 /* Preserve all commentary lines, but use the presenter as an inline prefix
