@@ -583,3 +583,12 @@ body[data-stage=ring]:has(#matchCard:not([hidden])) #story .spokenLine{display:i
  body[data-stage=ring][data-compact-ring=true]:has(#matchCard:not([hidden]) .tagMatchPair):not([data-ui-size=large]):not([data-ui-size=larger]):not([data-ui-size=largest]) #sceneRead .sceneMetric:not(:nth-child(-n+4)):not(:last-child){display:none}
  body[data-stage=ring][data-compact-ring=true]:has(#matchCard:not([hidden])):not([data-ui-size=large]):not([data-ui-size=larger]):not([data-ui-size=largest]) #broadcastPicture iframe{max-height:clamp(82px,24vh,145px)}
 }
+
+/* Live tag cast: style remains in Review commentary / status. The visible
+   live scoreboard prioritizes every wrestler's current stamina and role. */
+@media(min-width:1100px) and (max-height:800px) and (orientation:landscape){
+ body[data-compact-ring=true][data-stage=ring]:has(#matchCard:not([hidden]) .tagMatchPair):not([data-ui-size=larger]):not([data-ui-size=largest]) .tagCast .competitor{grid-template-rows:auto auto}
+ body[data-compact-ring=true][data-stage=ring]:has(#matchCard:not([hidden]) .tagMatchPair):not([data-ui-size=larger]):not([data-ui-size=largest]) .tagCast .castDetail:not(:last-child){display:none}
+ body[data-compact-ring=true][data-stage=ring]:has(#matchCard:not([hidden]) .tagMatchPair):not([data-ui-size=larger]):not([data-ui-size=largest]) .tagCast .conditionText{grid-column:1;grid-row:2}
+ body[data-compact-ring=true][data-stage=ring]:has(#matchCard:not([hidden]) .tagMatchPair):not([data-ui-size=larger]):not([data-ui-size=largest]) .tagCast .castDetail:last-child{grid-column:2;grid-row:2}
+}
