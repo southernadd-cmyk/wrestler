@@ -287,7 +287,9 @@ function renderPresentation(title,body,portrait,scene,kicker){
   }else story.append(node('p','storyLine',line));
  }
  if(document.body.dataset.compactRing==='true'){
-  const latest=Array.from(story.querySelectorAll('.dialogueLine')).at(-1);
+  const first=story.firstElementChild;
+  // A fresh plain-text call or tag acknowledgement takes priority over old commentary.
+  const latest=first?.classList.contains('storyLine')&&!/^\d{2}:\d{2}/.test(first.textContent)?first:Array.from(story.querySelectorAll('.dialogueLine')).at(-1);
   if(latest)latest.classList.add('ringLatest');
   story.append(node('p','ringCompactHint',latest?'Full text: Review commentary / status.':'Read commentary and cast details with Review commentary / status.'));
  }
