@@ -8,6 +8,8 @@
 
 <p align="center">
   <strong><a href="https://southernadd-cmyk.github.io/wrestler/">PLAY THE OFFICE</a></strong>
+  &nbsp; · &nbsp; <a href="https://southernadd-cmyk.github.io/wrestler/switch/">Switch Edition</a>
+  &nbsp; · &nbsp; <a href="https://southernadd-cmyk.github.io/switch/">Switch Game Hub</a>
   &nbsp; · &nbsp; <a href="docs/README.md">Inside the engine &amp; contributor guide</a>
   &nbsp; · &nbsp; <a href="#back-issues">Back issues</a>
 </p>
@@ -28,7 +30,7 @@
 
 **The Office** is a free, browser-based **British wrestling management game**. You run a small stable on a fictional independent circuit: sign talent, deal with bookers, prepare matches, handle the microphone and live with the consequences. The promoters choose the booked results. Your decisions determine how the work goes — and whether anyone wants to book you again.
 
-**Accessibility — Switch Edition:** [Play the accessible Switch Edition](https://southernadd-cmyk.github.io/wrestler/switch/). Physical accessibility switches were connected and confirmed working by the developer on 11 December 2026. See the [Switch Edition accessibility and testing record](switch/README.md) for the scope of testing and remaining acceptance checks.
+**Accessibility — Switch Edition:** [Play Switch Edition](https://southernadd-cmyk.github.io/wrestler/switch/) or launch it from the [Switch Game Hub](https://southernadd-cmyk.github.io/switch/). It uses the same career engine with accessible scanning choices, optional spoken commentary and separate saves. One switch: wait for the highlight and press your switch to choose. Two switches: Next switch moves the highlight; Select switch chooses. Physical switches were connected and confirmed working by the developer on 11 December 2026. See the [Switch Edition accessibility and testing record](switch/README.md) for the scope of testing and remaining acceptance checks.
 
 **Your first week, in five moves:**
 
