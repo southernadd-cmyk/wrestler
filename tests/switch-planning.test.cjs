@@ -16,7 +16,7 @@ function lift(name){
  let i=app.indexOf('){',at)+1,d=0;for(;i<app.length;i++){if(app[i]==='{')d++;else if(app[i]==='}'&&--d===0)break;}
  return app.slice(at,i+1);
 }
-const names=['routeNeeds','finishHint','moveFacts','preparationText','finishStatus','finishBlocked','roomMinutes','windowText','professionalText','roomReview'];
+const names=['routeNeeds','finishHint','moveFacts','preparationText','finishDescription','finishStatus','finishBlocked','roomMinutes','windowText','professionalText','roomReview'];
 const sw={};
 vm.runInNewContext(names.map(lift).join('\n')+'\n'+names.map(n=>'out.'+n+'='+n+';').join('\n'),{OfficeMemory,out:sw,Math,Array,Number,String});
 const clean=t=>assert.ok(!/undefined|NaN|null|\[object|▲|▼/.test(t),'reads cleanly: '+t);
@@ -38,6 +38,8 @@ const room=(stip,structure)=>{
  assert.ok(hint.includes(st.w.short)||/Nothing extra|Focused damage/.test(hint),'what the route needs in the ring: '+hint);
  const prep=sw.preparationText(v);clean(prep);
  assert.match(prep,/^\d+ of \d+ \w[\w ]* planned/,'the preparation count: '+prep);
+ assert.equal(sw.finishDescription({finishPlan:{summary:'Earn it in the ring.'},board:[{name:'Opening',current:'Called in the ring.'}]}),'Earn it in the ring. Opening: Called in the ring.');
+ assert.doesNotMatch(sw.finishDescription(v),/\.\./);
  const status=sw.finishStatus(v);clean(status);assert.match(status,/^(Needs revision|Must be earned in the ring|No additional finish threshold)\. /);
  const minutes=sw.roomMinutes(st,c);assert.equal(minutes,st.sheet?.minutes||15);
  for(const r of v.board){const t=sw.windowText(r,minutes);assert.match(t,/^minutes \d+ to \d+$/,'every objective has a timing window');}

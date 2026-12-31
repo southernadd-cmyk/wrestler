@@ -255,6 +255,22 @@ const url=new URL('switch/',process.env.OFFICE_BROWSER_URL||'http://127.0.0.1:87
   }
  }
  assert.deepEqual([...ringSeen].sort(),ringIds.sort(),'all singles controls remain switch reachable');
+ // Prepare a genuinely finished engine checkpoint, then let a player open
+ // the final-bell screen and settle via the two physical-switch roles.
+ await page.evaluate(()=>{
+  const G=window.OfficeGame,X=window.OfficeMatch,key='the-office-switch-match-v1',saved=JSON.parse(window.OfficeProfileStorage.getItem(key)),M=X.restore(saved.M);
+  for(let i=0;i<9000&&!M.done;i++){if(M.decision&&!M.queue.length)X.resolve(M,M.decision.options[0].id);X.next(M);}
+  if(!M.done||!M.final)throw Error('Fixture failed to finish');
+  saved.M={...M,rState:M.r.getState()};window.OfficeProfileStorage.setItem(key,JSON.stringify(saved));
+ });
+ await page.reload();await title('Main menu');await page.setViewportSize({width:1366,height:768});
+ await stepSelect('continue');await title('The final bell');
+ assert.doesNotMatch(await page.locator('#sceneRead').innerText(),/Calls left/);
+ assert.doesNotMatch(await page.locator('#story').innerText(),/Calls left/);
+ await page.locator('#broadcastPicture iframe').waitFor({state:'attached'});
+ await stepSelect('result');await page.locator('#broadcastPicture iframe').waitFor({state:'detached'});
+ assert.ok(!page.frames().some(f=>f.url().includes('ring-animation-lab.html')),'no renderer documents after the settled result');
+
  assert.deepEqual(errors,[],'no browser exceptions');
  assert.deepEqual(missing,[],'no missing same-origin resources');
  assert.deepEqual(external,[],'no third-party network requests');

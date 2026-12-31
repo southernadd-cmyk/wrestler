@@ -20,7 +20,7 @@ function lift(name){
  for(;i<app.length;i++){if(app[i]==='{')depth++;else if(app[i]==='}'&&--depth===0)break;}
  return app.slice(at,i+1)+(app.startsWith('const',at)?';':'');
 }
-const names=['PHASE_NAME','livePhase','liveRating','bigSpotText','layoutProgress','nextObjective','clockText','matchStatus','ringStatus','momentumText','ratingText','fullTimeReport'];
+const names=['PHASE_NAME','livePhase','liveRating','bigSpotText','layoutProgress','nextObjective','clockText','ringsideCallsText','matchStatus','ringStatus','momentumText','ratingText','fullTimeReport'];
 const sw={};
 vm.runInNewContext(names.map(lift).join('\n')+'\n'+names.filter(n=>n!=='PHASE_NAME').map(n=>'out.'+n+'='+n+';').join('\n'),{X:E,OfficeSheets:S,out:sw,Math,Number,String,Array});
 
@@ -54,6 +54,11 @@ assert.match(full,/(Due now|Next on the plan): .+ for .+(called move|called in t
 // Full time: the report saved with the result.
 for(let n=0;n<9000&&!M.done;n++)take();
 assert.ok(M.done&&M.final,'the bout finishes');
+assert.match(live,/Calls left \d+/,'live instructions retain their count');
+assert.doesNotMatch(sw.ringStatus(M),/Calls left/,'final status and speech do not offer spent/unused calls');
+assert.equal(sw.ringsideCallsText({...M,stage:'finish',done:false}), '','no live instruction budget during the finish');
+assert.equal(sw.clockText({t:516,len:480},' / '),'08:36 / 08:00 (overrun)','real elapsed clock not clamped or concealed');
+assert.equal(sw.clockText({t:60,len:480},' / '),'01:00 / 08:00');
 const report=sw.fullTimeReport(M,{...M.final},E.structureReport(M));
 const stats=report.stats.join('\n'),plan=report.plan.join('\n');
 assert.match(stats,/Crowd at the bell: \d+\. Loudest: \d+\./);
@@ -84,15 +89,15 @@ console.log('PASS Switch match night: status "'+live.slice(0,60)+'…", '+report
   const P=TB.planFor(G.S,c.id);assert.ok(TB.plan(G.S,c.id,{layout:'balanced',game:P.base.game,starter:c.aMembers[0],tags:'normal',finisher:null},{insist:true}).plan);
   TB.promoDone(G.S,c.id,null);
   const T=TB.start(G.S,c.id);let n=0;while(!T.done&&n++<2500){TM.next(T);if(T.M.decision)TM.resolve(T,T.M.decision.options[0].id);}assert.ok(T.done);
-  let view,deskCalls=0,weekCalls=0,prepareCalls=0;
-  const ctx={out:{},TAGS:true,TA,TB,G,s:()=>G.S,tagPending:()=>TB.pending(G.S),tagName:id=>G.W(id)?.name||G.F(id)?.name||id,ratingText:sw.ratingText,money:n=>'£'+n,effectText:tags=>tags.join(' '),reportPages:()=>{},matchReport:()=>{},mainMenu:()=>{},desk:()=>deskCalls++,prepare:()=>prepareCalls++,endWeek:()=>weekCalls++,pause:()=>{},console,a:(id,label,run,hint)=>({id,label,run,hint}),back:run=>({id:'back',run}),screen:(title,body,options,opts)=>{view={title,body,options,opts};}};
+  let view,deskCalls=0,weekCalls=0,prepareCalls=0,rendererResets=0;
+  const ctx={out:{},TAGS:true,TA,TB,G,betaDisplay:{reset:()=>rendererResets++},s:()=>G.S,tagPending:()=>TB.pending(G.S),tagName:id=>G.W(id)?.name||G.F(id)?.name||id,ratingText:sw.ratingText,money:n=>'£'+n,effectText:tags=>tags.join(' '),reportPages:()=>{},matchReport:()=>{},mainMenu:()=>{},desk:()=>deskCalls++,prepare:()=>prepareCalls++,endWeek:()=>weekCalls++,pause:()=>{},console,a:(id,label,run,hint)=>({id,label,run,hint}),back:run=>({id:'back',run}),screen:(title,body,options,opts)=>{view={title,body,options,opts};}};
   const sent=[];ctx.window={OfficeHubAchievements:{completed:(h,seed)=>sent.push({h,seed})}};
   const names=['reportHubMatch','pendingTagAfter','resumeTagAfter','tagSettle','tagAfterReview','tagAfterSpeech','tagAfterComplete','tagAfter'];
   // Functions with default object/array arguments require the opening brace
   // after their parameter list, not one inside the signature.
   vm.runInNewContext(names.map(lift).join('\n')+'\n'+names.map(n=>'out.'+n+'='+n+';').join('\n'),ctx);
   const api=ctx.out,press=id=>view.options.find(o=>o.id===id).run();
-  api.tagSettle(c);assert.equal(sent.length,1);assert.equal(sent[0].h.cid,c.id);assert.equal(view.title,'Full time');assert.equal(api.pendingTagAfter(),c.id);assert.ok(G.S.switchTagAfter.review);assert.ok(!view.options.some(o=>o.id==='office'));
+  api.tagSettle(c);assert.equal(rendererResets,1,'settlement discards the decorative renderer');assert.equal(sent.length,1);assert.equal(sent[0].h.cid,c.id);assert.equal(view.title,'Full time');assert.equal(api.pendingTagAfter(),c.id);assert.ok(G.S.switchTagAfter.review);assert.ok(!view.options.some(o=>o.id==='office'));
   G.load();assert.ok(api.resumeTagAfter());assert.equal(view.title,'Full time');press('after');assert.equal(G.S.switchTagAfter.review,false);
   const initial=TA.view(G.S,c.id);assert.equal(initial.stage,'choose');assert.ok(initial.options.some(o=>o.id==='credit'));
   // Find the angle through the actual paged screen, without calling the engine directly.
@@ -220,11 +225,12 @@ console.log('PASS Switch match night: status "'+live.slice(0,60)+'…", '+report
  const ctx={s:()=>state,active:null,planning:null,resumeTagAfter:()=>false,G:{pending:()=>[],officeBrief:()=>({today:[],deadline:[],after:-60})},
   OfficeTerritory:{reconcileOrdinaryTitles(){}},tagPending:()=>[],guideState:()=>state.switchGuide,guideRecruitOptions:()=>[],
   a:(id,label,run)=>({id,label,run}),screen:(title,body,choices)=>routes.push({title,choices}),
-  confirm:(title,body,label,run)=>routes.push({title,run}),endWeek:()=>routes.push({title:'settled'}),desk(){},scout(){},back:()=>({id:'back'}),afterScreen(){},money:n=>'£'+n};
- const api=vm.runInNewContext(lift('advance')+'\n'+lift('guidedDesk')+'\n({advance,guidedDesk})',ctx);
+  confirm:(title,body,label,run)=>routes.push({title,body,run}),endWeek:()=>routes.push({title:'settled'}),desk(){},scout(){},back:()=>({id:'back'}),afterScreen(){},money:n=>'£'+n};
+ const api=vm.runInNewContext(app.match(/^const plural=.*;$/m)[0]+'\n'+lift('advance')+'\n'+lift('guidedDesk')+'\n({advance,guidedDesk})',ctx);
  api.guidedDesk();assert.equal(routes.at(-1).title,'Dennis: build your stable');
- routes.at(-1).choices.find(x=>x.id==='wait').run();assert.equal(routes.at(-1).title,'Advance without a match?');
+ routes.at(-1).choices.find(x=>x.id==='wait').run();assert.equal(routes.at(-1).title,'Advance without a match?');assert.match(routes.at(-1).body,/^0 booked matches\./);
  routes.at(-1).run();assert.equal(routes.at(-1).title,'settled');
+ state.card=[{id:'one'}];api.advance();assert.match(routes.at(-1).body,/^1 booked match\./);state.card.push({id:'two'});api.advance();assert.match(routes.at(-1).body,/^2 booked matches\./);state.card=[];
  delete state.switchDifficulty;
  api.guidedDesk();assert.ok(!routes.at(-1).choices.some(x=>x.id==='wait'));
  api.advance();assert.equal(routes.at(-1).title,'Build your stable','Standard first-week rule unchanged');
