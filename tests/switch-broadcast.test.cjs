@@ -107,7 +107,7 @@ console.log('PASS Switch broadcast: '+n+' engine lines framed ('+[...seen].join(
   const P=TB.planFor(G.S,c.id),plan=TB.plan(G.S,c.id,{layout:'balanced',game:P.base.game,starter:c.aMembers[0],tags:'normal',finisher:null},{insist:true});assert.ok(plan.plan);
   const T=TB.start(G.S,c.id);let view,saves=0,rows;
   const ctx={out:{},TM,X,clockText:(m,sep)=>X.fmt(m.t)+sep+X.fmt(m.len),liveRating:()=> 'Not yet rated',tagSave:()=>saves++,screen:(title,body,options)=>{view={title,body,options};},a:(id,label,run,hint)=>({id,label,run,hint}),back:run=>({id:'back',run}),paged:(title,items,page,choose)=>{rows={items,choose};},reportPages:()=>{}};
-  const names=['tagBroadcastState','tagStatus','tagInterventions','tagAdvice'];
+  const names=['tagBroadcastState','ringsideCallsText','tagStatus','tagInterventions','tagAdvice'];
   vm.runInNewContext(names.map(lift).join('\n')+'\n'+names.map(n=>'out.'+n+'='+n+';').join('\n'),ctx);
   const api=ctx.out,press=id=>view.options.find(o=>o.id===id).run();
   assert.ok(!TM.tagControls(T).canTag,'no request before the bell');
@@ -135,7 +135,7 @@ console.log('PASS Switch broadcast: '+n+' engine lines framed ('+[...seen].join(
   assert.ok(offer);const c=TB.book(G.S,offer.key).booking;while(G.abs()<c.week)G.endWeek();
   const P=TB.planFor(G.S,c.id);assert.ok(TB.plan(G.S,c.id,{layout:'balanced',game:P.base.game,starter:c.aMembers[0],tags:'normal',finisher:null},{insist:true}).plan);TB.promoDone(G.S,c.id,null);
   const T=TB.start(G.S,c.id),ctx={out:{},TM,broadcastPicture:true,matchScene:(c,w,f,stage,read)=>({w,f,stage,read}),clockText:m=>String(m.t),liveRating:()=> 'Rating',Math,Number};
-  const names=['tagPictureFrame','tagLiveScene'];
+  const names=['tagPictureFrame','ringsideCallsText','tagLiveScene'];
   vm.runInNewContext(names.map(lift).join('\n')+'\n'+names.map(n=>'out.'+n+'='+n+';').join('\n'),ctx);
   let n=0,exchange=0;
   while(!T.done&&n++<2500){
@@ -150,7 +150,7 @@ console.log('PASS Switch broadcast: '+n+' engine lines framed ('+[...seen].join(
    if(frame.kind==='tagExchange'){exchange++;assert.ok(T.lastFrame.events.some(e=>e.id==='tag_contact'&&e.refereeSaw));}
    const h=host();sw.drawPicture(h,frame);assert.match(h.innerHTML,/focusable="false"/);assert.ok(!/<a\b|tabindex|<animate|onclick/i.test(h.innerHTML));assert.equal(h.kids[0].text,frame.caption);
   }
-  assert.ok(T.done);assert.equal(ctx.out.tagPictureFrame(T).kind,'tagFinal');assert.equal(ctx.out.tagPictureFrame(T).caption,T.final.winnerSide?T.sides[T.final.winnerSide].name+' win':'Full time — no winner');
+  assert.ok(T.done);assert.ok(!ctx.out.tagLiveScene(T,c).read.some(x=>x.includes('Calls left')),'no calls counter after final bell');assert.equal(ctx.out.tagPictureFrame(T).kind,'tagFinal');assert.equal(ctx.out.tagPictureFrame(T).caption,T.final.winnerSide?T.sides[T.final.winnerSide].name+' win':'Full time — no winner');
   ctx.broadcastPicture=false;assert.equal(ctx.out.tagLiveScene(T,c).picture,null);
   assert.match(lift('tagEntranceScreen'),/entranceSeen=true/);assert.match(lift('tagMatch'),/tagEntranceScreen\(T,c\)/);
   console.log('PASS SW10 four-worker still frames, '+exchange+' witnessed exchanges, actual winner and opt-in visual setting');

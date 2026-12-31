@@ -2616,7 +2616,7 @@
   const impossible=st.structurePlanning?structureWarnings(st).map(x=>x.toLowerCase()):slots.filter(S=>chosen[S.id]?.action&&(chosen[S.id].impossible||banned(st,chosen[S.id].action))).map(S=>S.name.toLowerCase());
   let summary=requirement?(supported.length?
    supported.join(' and ')+' could help set it up, but the required in-ring events must still happen.':
-   'No selected called spot specifically prepares this condition; it must still be earned in the match.'):
+   'None of the agreed spots sets up this finish, so the wrestlers must earn it in the ring.'):
    'No extra physical threshold. The wrestlers still have to execute the agreed moves.';
   if(route==='outlasted'){
    const minutes=Math.max(5,st.minutes+(st.fx.minutes||0));
