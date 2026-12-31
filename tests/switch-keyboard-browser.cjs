@@ -98,6 +98,14 @@ module.exports=async function keyboardAudit(browser,url){
 
   // Exercise career choices and a real signing confirmation at compact sizes.
   await go('office');await title('Your desk');await reflowScene();
+  const beforeBrief=await f.evaluate(()=>JSON.stringify(window.OfficeGame.S));
+  await go('brief');await title('Dennis: weekly briefing');await reflowScene();
+  assert.ok(await choice('stable').count(),'new manager can review free agents');
+  assert.ok(await f.locator('#choices button').count()<=5,'bounded briefing choices');
+  await go('stable');await title('Your stable');await go('back');await title('Dennis: weekly briefing');
+  assert.equal(await active(),'stable','briefing restores the originating priority');
+  await go('back');await title('Your desk');assert.equal(await active(),'brief');
+  assert.equal(await f.evaluate(()=>JSON.stringify(window.OfficeGame.S)),beforeBrief,'opening and closing the optional brief changes no career state');
   await go('stable');await title('Your stable');await go('scout');await title('Find talent');
   const division=await f.evaluate(()=>{
    const G=window.OfficeGame,D=window.OfficeData;

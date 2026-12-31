@@ -593,7 +593,7 @@ function desk(note='',restoreId=null,full=false){
  if(s().over){screen('Career ended','Your career has ended. You can review the final balance or start again.',[a('new','Main menu',()=>mainMenu()),a('pause','Pause',()=>pause(()=>desk()))]);return;}
  if(guided()&&!full){guidedDesk(note);return;}
  const n=G.pending().length,b=G.officeBrief();
- const list=[a('inbox',n?'Inbox — '+n+' decisions waiting':'Inbox',()=>inbox()),a('stable',s().roster.length?'Manage your stable':'Sign your first wrestler',()=>stable()),...(TAGS?[a('tags','Tag teams',()=>tagTeams())]:[]),a('offers','Booking offers — '+(b.today.length+b.deadline.length)+' urgent',()=>offers()),a('week',s().card.length||tagPending().length?'Prepare for match night':'Advance the week',()=>advance()),a('more','More office options',()=>more()),...(guided()?[a('guide','Back to Guided office',()=>guidedDesk())]:[])];
+ const list=[a('inbox',n?'Inbox — '+n+' decisions waiting':'Inbox',()=>inbox()),a('stable',s().roster.length?'Manage your stable':'Sign your first wrestler',()=>stable()),...(TAGS?[a('tags','Tag teams',()=>tagTeams())]:[]),a('offers','Booking offers — '+(b.today.length+b.deadline.length)+' urgent',()=>offers()),a('week',s().card.length||tagPending().length?'Prepare for match night':'Advance the week',()=>advance()),a('brief','Weekly briefing',()=>weeklyBrief(()=>desk('','brief',true))),a('more','More office options',()=>more()),...(guided()?[a('guide','Back to Guided office',()=>guidedDesk())]:[])];
  screen('Your desk',(note?note+'\n\n':'')+s().identity.stable+'. '+s().roster.length+' wrestlers under contract. '+(s().card.length+tagPending().length)+' matches booked. '+n+' messages need a decision. '+money(b.after)+' projected bank balance after signed purses and costs.',list,{restoreId});
 }
 // The guide is a presentation of actual career decisions, not an autoplay manager.
@@ -747,7 +747,30 @@ function guidedDesk(note=''){
    a('review','Review the tag offer',()=>{guideMark(id);tagOffer(tagOffered,()=>guidedDesk());}),a('skip','Leave it for now',()=>{guideMark(id);guidedDesk();}),moreChoice]);return;}
  const tagNights=tagPending().length;
  screen(s().card.length||tagNights?'Dennis: ready for match night':'Dennis: the week is ready',(note?note+'\n':'')+(s().card.length+tagNights)+' matches booked. '+money(b.after)+' projected balance after costs. '+(b.today.length+b.deadline.length?'There are still '+(b.today.length+b.deadline.length)+' unsigned urgent invitations. ':'')+'Existing training plans continue. '+guideObjective(s())+' Nothing is automatically signed or spent.',[
- a('continue',s().card.length||tagNights?'Start match night':'Finish the week',advance),a('stable','Review your stable',()=>stable(()=>guidedDesk())),...(TAGS?[a('tags','Tag teams',()=>tagTeams(()=>guidedDesk()))]:[]),a('ringfax','Read Ringfax',()=>ringfaxHome(()=>guidedDesk())),moreChoice]);
+ a('continue',s().card.length||tagNights?'Start match night':'Finish the week',advance),a('stable','Review your stable',()=>stable(()=>guidedDesk())),...(TAGS?[a('tags','Tag teams',()=>tagTeams(()=>guidedDesk()))]:[]),a('ringfax','Read Ringfax',()=>ringfaxHome(()=>guidedDesk())),a('brief','Weekly briefing',()=>weeklyBrief(()=>guidedDesk())),moreChoice]);
+}
+// Optional current-week briefing, not the after-match settlement review.
+function weeklyBrief(ret,restoreId=null){
+ const state=s(),pending=G.pending().map(m=>{
+  const wageRequest=G.isWageRequest(m);
+  return {...m,wageRequest,staleWage:wageRequest&&!!G.wageReviewAvailable(m.args?.[0],{demand:true,request:m}).error};
+ });
+ const {priorities,promises}=window.OfficeWeeklyBrief.build({state,now:G.abs(),office:G.officeBrief(),budget:G.weeklyBudget(),pending,ambitionKinds:window.OfficeAmbitions?.KINDS});
+ const here=(id=null)=>weeklyBrief(ret,id),actions={
+  inbox:()=>inbox(()=>here('inbox')),finances:()=>finances(()=>here('finances')),
+  stable:()=>stable(()=>here('stable')),bookings:()=>offers(()=>here('bookings')),
+  promises:()=>reviewBriefPromises(promises,()=>here('promises')),
+  recovery:row=>{const w=G.W(row.wid);if(w)training(w,()=>here('recovery'));else here();},ready:ret,
+ };
+ screen('Dennis: weekly briefing','Season '+state.season+', week '+state.week+'. Priorities from the actual office. Nothing is decided for you.\n'+priorities.map(row=>row.detail).join('\n'),
+  [...priorities.map(row=>a(row.id,row.label,()=>actions[row.id](row))),back(ret)],{restoreId});
+}
+function reviewBriefPromises(rows,ret){
+ paged('Outstanding promises',rows,0,(p,backToList)=>screen(p.person+' — promise',p.what+'. '+p.deadline+'. This is an open obligation, not a new request. It is settled by the game’s existing match and career rules.',[
+  a('review',p.kind==='team'?'Review tag team':'Review wrestler',()=>{
+   if(p.kind==='team'){const t=window.OfficeTagTeams?.get(s(),p.who);if(t)tagTeam(t,backToList);else backToList();}
+   else{const w=G.W(p.who);if(w)profile(w,backToList);else backToList();}
+  }),back(backToList)]),ret,p=>p.person+' — '+p.what);
 }
 function more(){screen('More office options',summary(),[a('finances','Finances and objectives',finances),a('circuit','The circuit',()=>circuit(()=>more())),a('results','Recent results',()=>results()),a('progress','Career progress',()=>careerProgress()),a('ringfax','Ringfax',()=>ringfaxHome(more)),a('mode','Management mode: '+(guided()?'Guided':'Full'),()=>modeScreen(more)),a('pause','Pause / settings',()=>pause(()=>more())),back(()=>desk('','more',true))]);}
 // Ringfax is read-only; keep the existing editorial generator and quiz rules.
@@ -834,7 +857,7 @@ function ringfaxQuiz(ret){
  screen(title,body,[...choices,back(()=>ringfaxHome(ret))],{kicker:rfKicker+' · 777'});
 }
 function budgetSummary(b=G.weeklyBudget()){return 'Bank '+money(b.cash)+'. Weekly bill '+money(b.total)+': wages '+money(b.wages)+', overheads '+money(b.overhead)+', training and coach '+money(b.training)+'. The bank covers '+b.runway+' full '+plural(b.runway,'week')+' of costs with no match income.';}
-function finances(){screen('Finances and objectives',budgetSummary()+'\n'+G.goalList().map(x=>(x.done?'Complete: ':'Open: ')+x.text).join('\n'),[back(more),a('pause','Pause',()=>pause(finances))]);}
+function finances(ret=more){const here=()=>finances(ret);screen('Finances and objectives',budgetSummary()+'\n'+G.goalList().map(x=>(x.done?'Complete: ':'Open: ')+x.text).join('\n'),[back(ret),a('pause','Pause',()=>pause(here))]);}
 function paged(title,rows,page,open,returnTo,describe=x=>x.name,restoreId=null,scanDescribe=null){
  const count=3,pages=Math.max(1,Math.ceil(rows.length/count));page=Math.max(0,Math.min(pages-1,page));
  screen(title,rows.length?rows.length+' entries. Page '+(page+1)+' of '+pages+'.':'Nothing to review.',[
@@ -842,7 +865,7 @@ function paged(title,rows,page,open,returnTo,describe=x=>x.name,restoreId=null,s
  ...(pages>1?[a('next','Next page',()=>paged(title,rows,(page+1)%pages,open,returnTo,describe,null,scanDescribe))]:[]),
  back(returnTo)],{restoreId});
 }
-function inbox(){const rows=[...s().inbox].sort((x,y)=>Number(y.kind==='decision'&&!y.answer)-Number(x.kind==='decision'&&!x.answer));paged('Inbox',rows,0,message,()=>desk('','inbox',true),m=>m.subject+(m.kind==='decision'&&!m.answer?' — reply needed':''));}
+function inbox(ret=()=>desk('','inbox',true)){const rows=[...s().inbox].sort((x,y)=>Number(y.kind==='decision'&&!y.answer)-Number(x.kind==='decision'&&!x.answer));paged('Inbox',rows,0,message,ret,m=>m.subject+(m.kind==='decision'&&!m.answer?' — reply needed':''));}
 function message(m,returnTo){m.read=true;G.save();screen(m.subject,m.from+'.\n'+(Array.isArray(m.body)?m.body.join('\n'):m.body||'')+(m.outcome?'\nOutcome: '+m.outcome:''),[...(m.kind==='decision'&&!m.answer?(m.options||[]).map(o=>a(o.id,o.label+(o.hint?'. '+o.hint:''),()=>{const result=G.answer(m.id,o.id);if(!m.answer){screen('Response unavailable',String(result),[back(()=>message(m,returnTo))]);return;}screen('Response recorded',m.outcome||'Decision recorded.',[back(returnTo)]);})):[]),...(Array.isArray(m.sections)&&m.sections.length?[a('sections','Read the report — '+m.sections.length+' sections',()=>reportSections(m,returnTo))]:[]),a('repeat','Repeat message',()=>message(m,returnTo)),back(returnTo)]);}
 function reportSections(m,returnTo){paged(m.subject,m.sections.map((x,i)=>({...x,id:'section'+i})),0,(x,ret)=>reportPages(x.title,x.lines||[],ret),()=>message(m,returnTo),x=>x.title+' — '+(x.lines||[]).length+' '+((x.lines||[]).length===1?'item':'items'));}
 // People (Switch catch-up S4): the desktop's locker room, wrestler profile and records, read as
@@ -1367,7 +1390,7 @@ function trainingReports(returnTo=stable){
   showReport();
  },returnTo);
 }
-function offers(){const rows=s().offers.filter(o=>G.offerCandidates(o).length);paged('Available booking offers',rows,0,offer,()=>desk('','offers',true),o=>TAGS&&TB.isTagOffer(o)?tagOfferLabel(o):G.P(o.pid).name+' · versus '+G.F(o.rid).name);}
+function offers(ret=()=>desk('','offers',true)){const rows=s().offers.filter(o=>G.offerCandidates(o).length);paged('Available booking offers',rows,0,offer,ret,o=>TAGS&&TB.isTagOffer(o)?tagOfferLabel(o):G.P(o.pid).name+' · versus '+G.F(o.rid).name);}
 function offer(o,returnTo){if(TAGS&&TB.isTagOffer(o)){tagOffer(o,returnTo);return;}const candidates=G.offerCandidates(o);paged(G.P(o.pid).name+' — choose your wrestler',candidates,0,(w,ret)=>offerTerms(o,w,ret),returnTo,w=>w.name+' · '+money(o.programme?OfficeProgrammes.totalPurse(o,w):G.purse(o,w)));}
 const FINISH_EXPLANATIONS={win_clean:'Your wrestler is expected to win fairly.',win_dirty:'Your wrestler is expected to win by cheating.',lose_protected:'Your wrestler is expected to lose but still look strong.',lose_clean:'Your wrestler is expected to lose fairly.',win_dq:'Your wrestler is expected to win because the opponent is disqualified.',lose_dq:'Your wrestler is expected to lose by disqualification.'};
 // Promo polish (Switch catch-up S6). The desktop shows an option's effects as columns and arrows;
