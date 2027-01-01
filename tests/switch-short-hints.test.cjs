@@ -62,6 +62,13 @@ assert.equal(sw.shortRead('Complain about the journey',['Very risky','Stokes the
 // Names keep their capital mid-sentence; ordinary notes do not.
 assert.equal(sw.effectText(['Moya’s style','More risk','Knox objects','Dennis recommends','Works the neck']),'Also: Moya’s style, more risk, Knox objects, Dennis recommends, works the neck.');
 assert.equal(sw.shortRead('Hit the ropes',['Small gain','Rain’s style']),'Rain’s style. Small gain.');
+// Zero and both directions are different, and the direction order can vary.
+assert.equal(sw.effectText(['Feud heat – or ▲','Bond ▲ or ▼','Morale ▲ or –']),'Rivalry: unchanged or up. Bond: up or down. Morale: up or unchanged.');
+assert.equal(sw.effectText(['Bond ▼ or ▲','Morale ▲▲ or – or ▼▼']),'Bond: down or up. Morale: well up or unchanged or well down.');
+assert.equal(sw.effectText(['Crowd – or ▲▲','Bond – or ▼']),'Crowd: unchanged or well up. Bond: unchanged or down.');
+assert.equal(sw.arrowWords('Feud heat – or ▲'),'Feud heat unchanged or up');
+assert.match(sw.shortRead('Shake hands',['Feud heat – or ▲']),/unchanged or up/);
+assert.equal(sw.spokenChoice(choice('Shake hands',['Bond ▲ or –'],'A risky handshake.'),'full'),'Shake hands. A risky handshake. Bond: up or unchanged.');
 // 4. Wiring: the scan speaks spokenChoice; Settings offers Short / Full; every decision screen has
 // Details and conversation (or the full text in its review menu) and stays at five choices.
 assert.match(app,/getLabel:x=>spokenChoice\(x\)/);

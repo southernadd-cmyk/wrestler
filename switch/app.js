@@ -1399,11 +1399,17 @@ const RISK_WORDS=['Safe','Steady','Risky','Very risky'];
 // A note read mid-sentence starts in lower case, unless it starts with a person ("Knox’s style",
 // "Mercer objects", "Dennis recommends"), whose name keeps its capital.
 function noteCase(t){t=String(t);return /^\S+[’']s\b|^\S+ (objects|recommends)$/.test(t)?t:t.charAt(0).toLowerCase()+t.slice(1);}
-function arrowWords(t){return String(t).replace(/▲ or ▼/g,' up or down').replace(/▲▲/g,' well up').replace(/▼▼/g,' well down').replace(/▲/g,' up').replace(/▼/g,' down').replace(/\s+/g,' ').trim();}
+function arrowWords(t){
+ // A dash in an outcome alternative means zero change, not a fall. Keep
+ // all conditional directions (including opposite order and strong effects).
+ t=String(t);
+ if(/[▲▼]/.test(t))t=t.replace(/(^|\s)–(?= or |$)/g,'$1unchanged');
+ return t.replace(/▲▲/g,' well up').replace(/▼▼/g,' well down').replace(/▲/g,' up').replace(/▼/g,' down').replace(/\s+/g,' ').trim();
+}
 function effectText(tags){
  const groups=[['Risk',t=>RISK_WORDS.includes(t),t=>t.toLowerCase()],
-  ['Crowd',t=>/^(Wins the crowd|Big swing either way|Small gain)$|^Crowd [▲▼]/.test(t),t=>t==='Wins the crowd'?'wins them over':t.startsWith('Crowd ')?arrowWords(t.slice(6)):t.toLowerCase()],
-  ['Rivalry',t=>/^Stokes the rivalry$|^(Rivalry|Feud heat) [▲▼]/.test(t),t=>t==='Stokes the rivalry'?'stokes it':arrowWords(t.replace(/^(Rivalry|Feud heat) /,''))],
+  ['Crowd',t=>/^(Wins the crowd|Big swing either way|Small gain)$|^Crowd [▲▼–]/.test(t),t=>t==='Wins the crowd'?'wins them over':t.startsWith('Crowd ')?arrowWords(t.slice(6)):t.toLowerCase()],
+  ['Rivalry',t=>/^Stokes the rivalry$|^(Rivalry|Feud heat) [▲▼–]/.test(t),t=>t==='Stokes the rivalry'?'stokes it':arrowWords(t.replace(/^(Rivalry|Feud heat) /,''))],
   ['Credibility',t=>t==='Builds credibility',()=>'builds it'],
   ['Promise',t=>/Promise|Names the finisher|match strip|booked|Unlikely|Safe bet/.test(t),t=>t[0].toLowerCase()+t.slice(1)],
   ['Fit',t=>/^(Suits|Wrong for) tonight/.test(t),t=>(t.startsWith('Suits')?'suits tonight':'wrong for tonight')+(/▲▲|▼▼/.test(t)?', strongly':'')]];
@@ -1413,7 +1419,7 @@ function effectText(tags){
  // A tag that is already a labelled phrase ("Risk: feud too cold") is read as its own sentence.
  const labelled=rest.filter(t=>/^[A-Z][^:]*: /.test(t)&&!/[▲▼]/.test(t));rest=rest.filter(t=>!labelled.includes(t));
  const moved=rest.filter(t=>/[▲▼]/.test(t)),notes=rest.filter(t=>!/[▲▼]/.test(t));
- for(const t of moved){const m=arrowWords(t).match(/^(.*?) ((?:well )?(?:up or down|up|down))$/);out.push(m&&m[1]?m[1]+': '+m[2]+'.':arrowWords(t)+'.');}
+ for(const t of moved){const m=arrowWords(t).match(/^(.*?) ((?:(?:well )?(?:up|down)|unchanged)(?: or (?:(?:well )?(?:up|down)|unchanged))*)$/);out.push(m&&m[1]?m[1]+': '+m[2]+'.':arrowWords(t)+'.');}
  if(notes.length)out.push('Also: '+notes.map(noteCase).join(', ')+'.');
  out.push(...labelled.map(t=>t.replace(/\.$/,'')+'.'));
  return out.join(' ');
@@ -2110,12 +2116,24 @@ function openAfterScene(record){
 // The full-time report: the desktop statistics, the structure assessment, the debrief on each
 // negotiated sequence and every planned move against what was performed. Text only, saved with
 // the result, because the live match is gone once it is settled.
+function ringsideCallReport(used,ignored,remaining){
+ // The engine returns unfulfilled reserved big spots: callsUsed is the
+ // spent calls, NOT the original allowance. The live match holds the rest.
+ if(!Number.isInteger(used)||used<0||!Number.isInteger(ignored)||ignored<0||ignored>used)return 'Ringside call record unavailable.';
+ const result=used?'Ringside calls accepted: '+(used-ignored)+' of '+used+' used.':'No ringside calls used.';
+ return result+(Number.isInteger(remaining)&&remaining>=0?' '+remaining+' unused.':'');
+}
+function currentReportStats(lines){
+ // Old saves contain only the accepted/spent counts, so relabel them
+ // truthfully without guessing their unused allowance.
+ return lines.map(line=>line.replace(/Calls heard: (\d+) of (\d+)\./g,(_,heard,used)=>ringsideCallReport(Number(used),Number(used)-Number(heard))));
+}
 function fullTimeReport(m,fin,structure){
- const name=id=>X.GRAPH?.A?.[id]?.name||String(id).replace(/_/g,' '),heard=(fin.callsUsed?.length||0)-(fin.ignored||0);
+ const name=id=>X.GRAPH?.A?.[id]?.name||String(id).replace(/_/g,' ');
  const sheet=OfficeSheets.report(m),pct=structure?structure.objectives.filter(o=>['achieved','adapted'].includes(o.status)).length+' of '+structure.objectives.length+' objectives':sheet?(sheet.achieved+sheet.adapted)+' of '+sheet.total+' beats':fin.script==null?'called live':Math.round(fin.script*100)+' percent';
  const stats=['Crowd at the bell: '+Math.round(fin.crowd)+'. Loudest: '+Math.round(fin.crowdPeak??fin.crowd)+'.',
   'Big spots landed: '+(fin.spotHits??0)+' of '+(fin.spots??0)+'. Near falls: '+(fin.nearfalls??0)+'.',
-  'Layout followed: '+pct+'. Calls heard: '+heard+' of '+(fin.callsUsed?.length||0)+'.'];
+  'Layout followed: '+pct+'. '+ringsideCallReport(Array.isArray(fin.callsUsed)?fin.callsUsed.length:null,fin.ignored,m.calls)];
  const a=structure?fin.structureAssessment:null;
  if(a)stats.push(
   'Plan adherence: '+(a.planAdherence.namedCalls?a.planAdherence.witnessedCalls+' of '+a.planAdherence.namedCalls+' named moves witnessed':'no named moves promised')+'. '+a.planAdherence.adaptedCalls+(a.planAdherence.adaptedCalls===1?' objective':' objectives')+' worked with different moves; '+a.planAdherence.openObjectives+' deliberately left open.',
@@ -2232,18 +2250,29 @@ function matchOverview(h,state){
  lines.push(...titles);
  return {title,lines};
 }
+function archivedObjectiveLines(structure){
+ if(!Array.isArray(structure?.objectives))return [];
+ // Archived director rows record the structure/objective IDs, not the
+ // signed display titles. The catalogue's titles are independent of lead.
+ const def=OfficeSheets.STRUCTURES.catalogue().find(x=>x.id===structure.id);
+ const template=def?OfficeSheets.STRUCTURES.create({id:def.id,lead:structure.roles?.lead==='f'?'f':'w'}).objectives:[];
+ return structure.objectives.map((x,i)=>{
+  const title=x.title||x.label||x.name||template.find(o=>o.id===x.id)?.title||'Dramatic objective '+(i+1)+' (title not recorded)';
+  return title+': '+x.status+'.';
+ });
+}
 function matchReport(h,ret){
  const review=matchOverview(h,s()),tag=h.format==='tag'?tagReportSections(h,s()):null,notes=[...new Set([...(h.notes||[]),...(h.consequences||[]).map(x=>typeof x==='string'?x:x.text),...(tag?.career||[])].filter(Boolean))];
  const details=[];
  if(h.sheet&&['achieved','adapted','missed'].every(k=>Number.isFinite(h.sheet[k])))details.push('Agreed layout: '+h.sheet.achieved+' performed, '+h.sheet.adapted+' adapted, '+h.sheet.missed+' missed.');
- if(h.structure?.objectives?.length)details.push(...h.structure.objectives.map(x=>(x.label||x.name||'Dramatic objective')+': '+x.status+'.'));
+ details.push(...archivedObjectiveLines(h.structure));
  if(h.bookedFinish&&D.FINISHES[h.bookedFinish])details.push('Booked finish: '+D.FINISHES[h.bookedFinish].name+'.');
  const lines=[...new Set([...details,...notes])];
  // A tag match's commentary is archived once, with its match report.
  const commentary=h.log?.length?h.log:h.format==='tag'?window.OfficeTagBookings?.commentary?.(s(),h.cid)||[]:[];
  const show=()=>screen(review.title,review.lines.join('\n')+(tag&&!tag.detailed?'\nDetailed archived analysis unavailable; showing surviving match evidence.':''),[
   ...(tag?[a('analysis','Match analysis and rating',()=>paged('Tag match report sections',[{id:'stats',name:'Full-time statistics',lines:tag.stats},{id:'members',name:'All four wrestlers',lines:tag.members},{id:'work',name:'Teamwork and performance',lines:tag.work},{id:'layout',name:'Planned against performed',lines:tag.layout},{id:'rating',name:'Rating contributions',lines:tag.rating},{id:'aftermath',name:'After the Bell record',lines:tag.aftermath}].filter(x=>x.lines.length),0,(row,ret)=>reportPages(row.name,row.lines,ret),show,row=>row.name))]:[]),
-  ...(h.fullTime?.stats?.length?[a('stats','Full-time statistics',()=>reportPages('Full-time statistics',h.fullTime.stats,show))]:[]),
+  ...(h.fullTime?.stats?.length?[a('stats','Full-time statistics',()=>reportPages('Full-time statistics',currentReportStats(h.fullTime.stats),show))]:[]),
   ...(h.fullTime?.plan?.length?[a('plan','Planned against performed',()=>reportPages('Planned against performed',h.fullTime.plan,show))]:[]),
   ...(lines.length?[a('details','What changed after the match',()=>reportPages('Match consequences',lines,show))]:[]),
   ...(commentary.length?[a('history','Review commentary',()=>reportPages('Match commentary',commentary.map(x=>(D.BOOTH?.[x.who]?.short?D.BOOTH[x.who].short+': ':'')+x.text),show))]:[]),
