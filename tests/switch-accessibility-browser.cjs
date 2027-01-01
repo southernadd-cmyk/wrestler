@@ -285,6 +285,24 @@ const url=new URL('switch/',process.env.OFFICE_BROWSER_URL||'http://127.0.0.1:87
  const consequenceText=consequencePages.join('\n');
  for(const name of ['Establish an early advantage','Build sustained pressure','Fight back from the disadvantage','Build to an appropriate payoff'])assert.ok(consequenceText.includes(name+': '),'named dramatic objective in actual archived report: '+name);
  assert.doesNotMatch(consequenceText,/Dramatic objective:/);
+ await stepSelect('back');
+ // Archived, completed singles commentary is read-only. Roomy desktop
+ // packs more transcript entries while every original line remains reachable.
+ const archived=await page.evaluate(()=>{const G=window.OfficeGame,D=window.OfficeData,h=G.S.history[0];return {state:JSON.stringify(G.S),lines:(h.log||[]).map(x=>(D.BOOTH?.[x.who]?.short?D.BOOTH[x.who].short+': ':'')+x.text)};});
+ assert.ok(archived.lines.length>3,'real completed match contains commentary');
+ await stepSelect('history');await title('Match commentary');
+ const transcript=[];let transcriptPages=0;
+ for(let i=0;i<200;i++){
+  await page.evaluate(()=>scrollTo(0,0));
+  transcript.push(...await page.locator('#story > *').evaluateAll(es=>es.map(e=>e.classList.contains('dialogueLine')?e.querySelector('.speaker').textContent+': '+e.querySelector('.spokenLine').textContent:e.textContent).filter(t=>!/^Page \d+ of \d+\.$/.test(t))));
+  assert.ok(await page.evaluate(()=>document.querySelector('#story').getBoundingClientRect().bottom<=innerHeight+1),'desktop commentary remains readable in the frame');
+  transcriptPages++;
+  if(!(await choice('next').count()))break;
+  await stepSelect('next');
+ }
+ assert.deepEqual(transcript,archived.lines,'all commentary entries, in exact order');
+ assert.ok(transcriptPages<Math.ceil(archived.lines.length/3),'fewer pages for a completed match on desktop');
+ assert.equal(await page.evaluate(()=>JSON.stringify(window.OfficeGame.S)),archived.state,'review does not change saved career');
  await stepSelect('back');await stepSelect('back');
 
 

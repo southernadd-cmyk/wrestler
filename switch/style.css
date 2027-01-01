@@ -611,3 +611,11 @@ body[data-stage=ring]:has(#matchCard:not([hidden])) #story .spokenLine{display:i
  body[data-compact-ring=true][data-stage=ring]:has(#matchCard:not([hidden]) .tagMatchPair):not([data-ui-size=larger]):not([data-ui-size=largest]) #story:has(.dialogueLine:nth-of-type(4))>.ringCompactHint{display:block;font-size:16px;margin-top:4px}
  body[data-compact-ring=true][data-stage=ring]:has(#matchCard:not([hidden]) .tagMatchPair):has(#story .dialogueLine:nth-of-type(4)):not([data-ui-size=larger]):not([data-ui-size=largest]) #broadcastPicture iframe{max-height:clamp(95px,18.5vh,155px)}
 }
+
+/* Archived commentary: inline speaker names keep more of the transcript visible
+   without reducing the player's chosen text size or hiding any words. */
+body[data-commentary-review=true] #story .dialogueLine{padding:4px 6px;margin-bottom:4px}
+body[data-commentary-review=true] #story .speaker{display:inline;margin:0 .3em 0 0;font:700 1em/1.35 'Atkinson Hyperlegible Next',Arial,sans-serif}
+body[data-commentary-review=true] #story .speaker::after{content:":"}
+body[data-commentary-review=true] #story .spokenLine{display:inline}
+body[data-commentary-review=true] #story .storyLine{margin-bottom:6px}
