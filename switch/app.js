@@ -260,6 +260,7 @@ function renderPresentation(title,body,portrait,scene,kicker){
  document.body.dataset.stage=stage;
  document.body.dataset.broadcast=String(title==='Live broadcast');
  document.body.dataset.ringfax=String(kicker.startsWith('RINGFAX'));
+ document.body.dataset.commentaryReview=String(title==='Match commentary');
  $('modeLabel').textContent=(guided()?'GUIDED':'FULL')+' MANAGEMENT';
  const journey=$('showJourney'),steps=['office','backstage','promo','ring','after'];
  journey.hidden=!s();Array.from(journey.children).forEach((el,i)=>{el.classList.toggle('current',steps[i]===stage);el.classList.toggle('past',steps.indexOf(stage)>i);if(steps[i]===stage)el.setAttribute('aria-current','step');else el.removeAttribute('aria-current');});
@@ -2275,9 +2276,38 @@ function matchReport(h,ret){
   ...(h.fullTime?.stats?.length?[a('stats','Full-time statistics',()=>reportPages('Full-time statistics',currentReportStats(h.fullTime.stats),show))]:[]),
   ...(h.fullTime?.plan?.length?[a('plan','Planned against performed',()=>reportPages('Planned against performed',h.fullTime.plan,show))]:[]),
   ...(lines.length?[a('details','What changed after the match',()=>reportPages('Match consequences',lines,show))]:[]),
-  ...(commentary.length?[a('history','Review commentary',()=>reportPages('Match commentary',commentary.map(x=>(D.BOOTH?.[x.who]?.short?D.BOOTH[x.who].short+': ':'')+x.text),show))]:[]),
+  ...(commentary.length?[a('history','Review commentary',()=>matchCommentaryPages(commentary.map(x=>(D.BOOTH?.[x.who]?.short?D.BOOTH[x.who].short+': ':'')+x.text),show))]:[]),
   ...(h.format==='tag'?[a('participants','Team and wrestler records',()=>peopleList('Match participants',matchParticipantRows(h),show,'No participant records available.'))]:h.rid&&(G.F(h.rid)||D.findWrestler?.(h.rid)||G.W(h.rid))?[a('opponent','Opponent record: '+(h.foe||personName(h.rid)),()=>person(h.rid,show))]:[]),back(ret)],{kicker:'AFTER THE BELL'});
  show();
+}
+// Archived commentary often has many short entries. Keep the generic report
+// pager at three entries, but pack this transcript more densely on roomy
+// displays, with a conservative wrapped-line budget and no omitted entries.
+function commentaryGroups(lines,width,height,fontSize,uiSize){
+ const roomy=width>=1000&&height>=640&&!['large','larger','largest'].includes(uiSize);
+ if(!roomy){const groups=[];for(let i=0;i<lines.length;i+=3)groups.push(lines.slice(i,i+3));return groups.length?groups:[[]];}
+ const cap=height>=900?10:8;
+ const chars=Math.max(24,Math.floor((Math.min(width,1420)*.46-60)/(fontSize*.57)));
+ const budget=Math.max(fontSize*3,height-265);
+ const groups=[];let page=[],used=0;
+ for(const line of lines){
+  const cost=Math.max(1,Math.ceil(String(line).length/chars))*fontSize*1.36+8;
+  if(page.length&&(page.length>=cap||used+cost>budget)){groups.push(page);page=[];used=0;}
+  page.push(line);used+=cost;
+ }
+ if(page.length)groups.push(page);return groups.length?groups:[[]];
+}
+function matchCommentaryPages(lines,ret,page=0,groups=null,restoreId=null){
+ if(!groups){const size=parseFloat(getComputedStyle(document.body).fontSize)||20;
+  groups=commentaryGroups(lines,innerWidth,innerHeight,size,document.body.dataset.uiSize);}
+ const i=Math.max(0,Math.min(page,groups.length-1)),go=(to,id)=>matchCommentaryPages(lines,ret,to,groups,id);
+ // Keep the same paging action after selection, not an unrelated choice;
+ // at either end return to the deliberate neutral scan stop.
+ const keep=restoreId==='next'&&i<groups.length-1||restoreId==='previous'&&i>0?restoreId:null;
+ screen('Match commentary',groups[i].join('\n')+(groups.length>1?'\nPage '+(i+1)+' of '+groups.length+'.':''),[
+  ...(i+1<groups.length?[a('next','Next page',()=>go(i+1,'next'))]:[]),
+  ...(i>0?[a('previous','Previous page',()=>go(i-1,'previous'))]:[]),back(ret)
+ ],{restoreId:keep,kicker:'AFTER THE BELL'});
 }
 function reportPages(title,lines,ret,page=0){
  const pages=Math.max(1,Math.ceil(lines.length/3)),i=Math.max(0,Math.min(page,pages-1));
