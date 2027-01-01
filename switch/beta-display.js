@@ -17,7 +17,7 @@ function create(host,onError){
    production={version:1,contract:copy(c),career:copy(career),options:copy(m.o),checkpoint:snapshot(m,t),resume:true};
    if(t){production.format='tag';production.tag={checkpoint:production.checkpoint};}
    for(const e of m.graph?.events||[])sentEvents.add(e.seq??JSON.stringify(e));
-   frame=document.createElement('iframe');frame.title='BETA-VISION ring footage';frame.tabIndex=-1;frame.setAttribute('aria-hidden','true');frame.setAttribute('inert','');frame.src='ring-animation-lab.html?view=match&beta=1&switchDisplay=1&crt=0&sfx=0'+(t?'&tag=1':'');host.replaceChildren(frame);
+   frame=document.createElement('iframe');frame.title='BETA-VISION ring footage';frame.tabIndex=-1;frame.setAttribute('aria-hidden','true');frame.setAttribute('inert','');let src='ring-animation-lab.html?view=match&beta=1&switchDisplay=1&crt=0&sfx=0'+(t?'&tag=1':'');const q=location.search||'',pin=q.match(/(?:^|[?&])hubOfflineVersion=([a-f0-9]{64})(?:&|$)/);if(/(?:^|[?&])hubOffline=1(?:&|$)/.test(q)&&pin)src+='&hubOffline=1&hubOfflineVersion='+pin[1];frame.src=src;host.replaceChildren(frame);
    timeout=setTimeout(fail,8000);
   }catch(e){console.error(e);fail();}
  }

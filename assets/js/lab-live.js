@@ -314,8 +314,8 @@ const motionQuery=window.matchMedia?.('(prefers-reduced-motion: reduce)'),reduce
 let drawRequest=null,timerDue=0,resumeDelay=50,hiddenResume=false,skipEntrance=false;
 let broadcastView=null,broadcastAt=null;
 const broadcastFuture={};
-const beta=new URL(location.href).searchParams.get('beta')==='1';
-const switchDisplay=beta&&new URL(location.href).searchParams.get('switchDisplay')==='1';let betaChoice=null,betaLast='',betaMoment='match',betaLines=[],betaSeeking=false,betaChoiceSerial=0,betaProduction=false,betaFinalReport=null,betaCareerPlay=false,betaJournal=[];
+const beta=new URLSearchParams(window.OfficeOfflineRingQuery||location.search).get('beta')==='1';
+const switchDisplay=beta&&new URLSearchParams(window.OfficeOfflineRingQuery||location.search).get('switchDisplay')==='1';let betaChoice=null,betaLast='',betaMoment='match',betaLines=[],betaSeeking=false,betaChoiceSerial=0,betaProduction=false,betaFinalReport=null,betaCareerPlay=false,betaJournal=[];
 
 const D=window.OfficeData,E=window.OfficeMatch,G=window.OfficeGame,A=window.OfficeAfter;
 // Tag matches: the legal pair are world.w and world.f, as in singles; each partner waits on
@@ -467,6 +467,7 @@ function assignLook(side,worker){
  const fallback=()=>{img.onerror=()=>{img.hidden=true};try{img.src=portraits.asData(model)}catch(_){img.hidden=true}};
  img.onerror=fallback;
  if(!portraitPath){fallback();return Promise.resolve();}
+ if(window.OfficeOfflineRingAsset)return Promise.all([window.OfficeOfflineRingAsset(portraitPath,'image').then(src=>{img.src=src;},fallback),requestPortraitLook(a,img)]);
  img.src=portraitPath;
  return requestPortraitLook(a,img);
 }
@@ -781,7 +782,7 @@ function setupChampionship(production,w,f,p){
  const onLine=production?!!c.title&&c.title.pid===p.id&&c.title.div===div&&(production.committed||window.OfficeTerritory.titleValid(G.S,t,c)):preview.endsWith('-title');
  const img=new Image();
  championship={art,holder,onLine,img,stage:'entrant',pre:false,post:false,recipient:holder};
- img.onload=requestDraw;img.src=art.img;
+ img.onload=requestDraw;if(window.OfficeOfflineRingAsset){window.OfficeOfflineRingAsset(art.img,'image').then(src=>{img.src=src;},()=>{});}else img.src=art.img;
 }
 function beltRecipient(){
  const b=championship;if(!b)return null;
@@ -832,7 +833,7 @@ function addOptions(el,items,selected){
 }
 addOptions($('worker'),D.TALENT.map(w=>[w.id,w.name]),'rex');
 function opponents(prefer){const div=D.divisionOf($('worker').value);addOptions($('opponent'),D.FOES.filter(w=>D.divisionOf(w.id)===div).map(w=>[w.id,w.name]),prefer);}
-const tagSelection=!!TagE&&new URLSearchParams(location.search).get('tag')==='1'&&!!$('workerPartner')&&!!$('opponentPartner');
+const tagSelection=!!TagE&&new URLSearchParams(window.OfficeOfflineRingQuery||location.search).get('tag')==='1'&&!!$('workerPartner')&&!!$('opponentPartner');
 function partnerOptions(el,list,excluded,prefer){
  const div=D.divisionOf($('worker').value);
  const candidates=list.filter(x=>!excluded.includes(x.id)&&D.divisionOf(x.id)===div&&!x.injury);
@@ -863,7 +864,7 @@ const settings={stuntPreview:'stuntPreview',stuntResult:'stuntResult',stuntSide:
 if(tagSelection)Object.assign(settings,{workerPartner:'wp',opponentPartner:'fp'});
 if(tagSelection&&!beta)Object.assign(settings,{tagReview:'tagReview',tagReviewSide:'tagReviewSide'});
 function restoreSettings(){
- const query=new URLSearchParams(location.search);
+ const query=new URLSearchParams(window.OfficeOfflineRingQuery||location.search);
  for(const [id,key] of Object.entries(settings)){const el=$(id),value=query.get(key);if(value===null)continue;
   if(el.type==='checkbox'){if(value==='1'||value==='0')el.checked=value==='1';}
   else if(el.tagName==='SELECT'){if(Array.from(el.options).some(o=>o.value===value))el.value=value;}
@@ -1584,7 +1585,7 @@ function enqueueEngine(){
  else if(!l&&M.done)buffer.push({kind:beta&&betaMoment==='match'?'debrief':'afterStart'});
 }
 // ---- Tag matches ----
-const tagLab=()=>!!TagE&&new URL(location.href).searchParams.get('tag')==='1';
+const tagLab=()=>!!TagE&&new URLSearchParams(window.OfficeOfflineRingQuery||location.search).get('tag')==='1';
 // Each team's corner: the partner's spot on the apron, where the legal wrestler reaches
 // to tag, and where the incoming wrestler steps in. w works the near-left post, f the far-right.
 function startTagLab(w,f,p,seed,c,sheet){

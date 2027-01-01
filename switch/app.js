@@ -446,18 +446,19 @@ function basicsHelp(ret,page=0,restoreId=null){
 
 function exit(returnTo){confirm('Exit game?',window.parent===window?'Return to the main menu? Your career is kept.':'Return to the Hub? Your career is kept.','Exit game',()=>{mainMenu();if(window.parent!==window){input.cancel({resetGuard:true});V.cancel();window.parent.postMessage({action:'focusBackButton'},'*');}},returnTo);}
 function requestHelp(){
+ const offlineSpeech=()=>/(?:^|[?&])hubOffline=1(?:&|$)/.test(window.location?.search||'')||window.navigator?.onLine===false;
  const message='I need help, please! I need help, please!',currentItems=items;
  const fallback=()=>V.speak(message,{force:true,completeUtterance:true});
  clearTimeout(helpNoticeTimer);
- let service=window.NarbeCommunicationSpeech;
- try{if(window.parent!==window&&window.parent.location.origin===window.location.origin)service=window.parent.NarbeCommunicationSpeech||service;}catch(_){}
+ let service=offlineSpeech()?null:window.NarbeCommunicationSpeech;
+ try{if(!offlineSpeech()&&window.parent!==window&&window.parent.location.origin===window.location.origin)service=window.parent.NarbeCommunicationSpeech||service;}catch(_){}
  let ticket;
  try{ticket=typeof service?.help==='function'?service.help(fallback,message):service?.isEnabled?.()?service.speak(message):fallback();}catch(_){try{ticket=fallback();}catch(_){}}
  if(!ticket?.finished){try{ticket=fallback();}catch(_){}}
  if(!ticket?.finished){showNotice('Help could not be spoken. Select I Need Help to try again.');return;}
  showNotice('Calling for help…');
  scan.holdForSpeech(ticket);
- const notice=result=>{if(items!==currentItems||ticket!==helpTicket)return;clearTimeout(helpNoticeTimer);const reason=result?.reason;const text=reason==='end'||reason==='ended'?'Help message spoken.':reason==='cancelled'?'Help message stopped.':'Help could not be confirmed. Select I Need Help to try again.';showNotice(text);};
+ const notice=result=>{if(items!==currentItems||ticket!==helpTicket)return;clearTimeout(helpNoticeTimer);const reason=result?.reason;const text=reason==='end'||reason==='ended'?'Help message spoken.':reason==='cancelled'?'Help message stopped.':offlineSpeech()?'Offline device speech unavailable. Help message: I need help, please!':'Help could not be confirmed. Select I Need Help to try again.';showNotice(text);};
  helpTicket=ticket;helpNoticeTimer=setTimeout(()=>notice({reason:'timeout'}),12000);Promise.resolve(ticket.finished).then(notice,()=>notice({reason:'error'}));
 }
 let helpTicket=null,helpNoticeTimer=null;
