@@ -270,6 +270,23 @@ const url=new URL('switch/',process.env.OFFICE_BROWSER_URL||'http://127.0.0.1:87
  await page.locator('#broadcastPicture iframe').waitFor({state:'attached'});
  await stepSelect('result');await page.locator('#broadcastPicture iframe').waitFor({state:'detached'});
  assert.ok(!page.frames().some(f=>f.url().includes('ring-animation-lab.html')),'no renderer documents after the settled result');
+ // Follow the real post-bell report through switches; the actual settled
+ // director rows have IDs but no labels, and no ringside call was used.
+ await choice('details').waitFor();await stepSelect('details');await choice('stats').waitFor();
+ await stepSelect('stats');await title('Full-time statistics');
+ assert.match(await page.locator('#story').innerText(),/No ringside calls used\. 3 unused\./);
+ await stepSelect('back');await stepSelect('details');await title('Match consequences');
+ const consequencePages=[];
+ for(let i=0;i<12;i++){
+  consequencePages.push(await page.locator('#story').innerText());
+  if(!(await choice('next').count()))break;
+  await stepSelect('next');
+ }
+ const consequenceText=consequencePages.join('\n');
+ for(const name of ['Establish an early advantage','Build sustained pressure','Fight back from the disadvantage','Build to an appropriate payoff'])assert.ok(consequenceText.includes(name+': '),'named dramatic objective in actual archived report: '+name);
+ assert.doesNotMatch(consequenceText,/Dramatic objective:/);
+ await stepSelect('back');await stepSelect('back');
+
 
  assert.deepEqual(errors,[],'no browser exceptions');
  assert.deepEqual(missing,[],'no missing same-origin resources');

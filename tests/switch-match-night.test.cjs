@@ -20,7 +20,7 @@ function lift(name){
  for(;i<app.length;i++){if(app[i]==='{')depth++;else if(app[i]==='}'&&--depth===0)break;}
  return app.slice(at,i+1)+(app.startsWith('const',at)?';':'');
 }
-const names=['PHASE_NAME','livePhase','liveRating','bigSpotText','layoutProgress','nextObjective','clockText','ringsideCallsText','matchStatus','ringStatus','momentumText','ratingText','fullTimeReport'];
+const names=['PHASE_NAME','livePhase','liveRating','bigSpotText','layoutProgress','nextObjective','clockText','ringsideCallsText','matchStatus','ringStatus','momentumText','ratingText','ringsideCallReport','currentReportStats','fullTimeReport','archivedObjectiveLines'];
 const sw={};
 vm.runInNewContext(names.map(lift).join('\n')+'\n'+names.filter(n=>n!=='PHASE_NAME').map(n=>'out.'+n+'='+n+';').join('\n'),{X:E,OfficeSheets:S,out:sw,Math,Number,String,Array});
 
@@ -63,9 +63,22 @@ const report=sw.fullTimeReport(M,{...M.final},E.structureReport(M));
 const stats=report.stats.join('\n'),plan=report.plan.join('\n');
 assert.match(stats,/Crowd at the bell: \d+\. Loudest: \d+\./);
 assert.match(stats,/Big spots landed: \d+ of \d+\. Near falls: \d+\./);
-assert.match(stats,/Layout followed: \d+ of \d+ objectives\. Calls heard: \d+ of \d+\./);
+assert.match(stats,/Layout followed: \d+ of \d+ objectives\. No ringside calls used\. 3 unused\./);
 assert.match(stats,/Plan adherence: /);assert.match(stats,/Structural coherence: \d+ of \d+ witnessed/);assert.match(stats,/Execution quality: /);
+assert.equal(sw.ringsideCallReport(2,1,1),'Ringside calls accepted: 1 of 2 used. 1 unused.');
+assert.equal(sw.ringsideCallReport(0,0,3),'No ringside calls used. 3 unused.');
+assert.equal(sw.ringsideCallReport(2,0,undefined),'Ringside calls accepted: 2 of 2 used.');
+assert.equal(sw.currentReportStats(['Layout followed: 2 of 4 objectives. Calls heard: 0 of 0.'])[0],'Layout followed: 2 of 4 objectives. No ringside calls used.');
+assert.equal(sw.currentReportStats(['Calls heard: 1 of 2.'])[0],'Ringside calls accepted: 1 of 2 used.');
 const objectives=E.structureReport(M).objectives;
+const archived=JSON.parse(JSON.stringify(E.structureReport(M))),archivedLines=Array.from(sw.archivedObjectiveLines(archived)),signed=M.sheet.structurePlan.objectives;
+assert.equal(archivedLines.length,4);
+assert.deepEqual(archivedLines,Array.from(archived.objectives,x=>signed.find(o=>o.id===x.id).title+': '+x.status+'.'),'real archived director rows resolve matching signed template names');
+assert.equal(new Set(archivedLines).size,4);
+assert.deepEqual(Array.from(sw.archivedObjectiveLines({id:'unknown',objectives:[{id:'x',status:'missed'},{id:'z',status:'missed'}]})),['Dramatic objective 1 (title not recorded): missed.','Dramatic objective 2 (title not recorded): missed.']);
+assert.deepEqual(Array.from(sw.archivedObjectiveLines({id:'unknown',objectives:[{title:'Saved objective',status:'adapted'}]})),['Saved objective: adapted.']);
+assert.match(lift('matchReport'),/details.push\(\.\.\.archivedObjectiveLines\(h.structure\)\)/);
+assert.match(lift('matchReport'),/currentReportStats\(h.fullTime.stats\)/);
 assert.equal(report.plan.filter(x=>/Called: .*Performed: /.test(x)).length,objectives.length,'every objective is reported called against performed');
 assert.ok(!/undefined|NaN|\[object/.test(stats+plan),'the report reads cleanly');
 if(E.structureReport(M).sequences?.length)assert.match(plan,/Sequence, .+: .+\. Agreed: .+\. Witnessed: /,'each negotiated sequence is debriefed');
