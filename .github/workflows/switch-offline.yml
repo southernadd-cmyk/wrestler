@@ -1,0 +1,56 @@
+name: Office Switch offline release
+on:
+  pull_request:
+    paths:
+      - 'switch/**'
+      - 'assets/js/**'
+      - 'assets/css/**'
+      - 'assets/portraits/**'
+      - 'assets/portrait-ages/cells/**'
+      - 'assets/promo-banks/**'
+      - 'assets/belts/**'
+      - 'assets/portrait-atlas.png'
+      - 'ring-animation-lab.html'
+      - 'LICENSE'
+      - 'CONTENT-LICENSE.md'
+      - 'scripts/prepare-switch-offline.cjs'
+      - 'scripts/generate-offline-manifest.cjs'
+      - 'tests/switch-offline*'
+      - '.github/workflows/switch-offline.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'switch/**'
+      - 'assets/js/**'
+      - 'assets/css/**'
+      - 'assets/portraits/**'
+      - 'assets/portrait-ages/cells/**'
+      - 'assets/promo-banks/**'
+      - 'assets/belts/**'
+      - 'assets/portrait-atlas.png'
+      - 'ring-animation-lab.html'
+      - 'LICENSE'
+      - 'CONTENT-LICENSE.md'
+      - 'scripts/prepare-switch-offline.cjs'
+      - 'scripts/generate-offline-manifest.cjs'
+      - 'tests/switch-offline*'
+      - '.github/workflows/switch-offline.yml'
+permissions:
+  contents: read
+jobs:
+  offline-snapshot:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Verify exact committed Switch-only offline runtime
+        run: node scripts/prepare-switch-offline.cjs --check
+      - name: Install Chromium for genuine offline gameplay
+        run: |
+          npm install --no-save --no-package-lock --ignore-scripts playwright@1.56.1
+          npx playwright install --with-deps chromium
+      - name: Verify signed career, opaque animated ring and cold offline return
+        run: node tests/switch-offline-browser.cjs

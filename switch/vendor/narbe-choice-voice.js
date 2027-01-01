@@ -1073,6 +1073,8 @@ window.NarbeVoiceManager = (function () {
   }
   function speak(text, options = {}) {
     cancel();
+    const offline = /(?:^|[?&])hubOffline=1(?:&|$)/.test(window.location?.search || '') || window.navigator?.onLine === false;
+    const readerFallback = () => { const status = window.document?.getElementById?.('offline-speech-status'); if (status) status.textContent = String(text); };
     let resolveStart, resolveFinish, done = false, nativeTicket, watchdog;
     const started = new Promise(resolve => { resolveStart = resolve; });
     const finished = new Promise(resolve => { resolveFinish = resolve; });
@@ -1097,6 +1099,9 @@ window.NarbeVoiceManager = (function () {
       finish({ reason: 'disabled', started: false });
       return ticket;
     }
+    const deviceVoices = offline ? speech.getVoices().filter(v => v?.localService === true) : [];
+    const offlineVoice = offline ? (options.voice?.localService === true && deviceVoices.find(v => v.name === options.voice.name) || deviceVoices.find(v => v.name === settings.voiceName) || deviceVoices.find(v => /^en(?:-|$)/i.test(v.lang || '')) || deviceVoices[0]) : null;
+    if (offline && !offlineVoice) { readerFallback(); finish({reason:'unavailable',started:false}); return ticket; }
     const rate = options.rate || settings.rate;
     watchdog = setTimeout(() => {
       // Release scan waiters without truncating a long spoken announcement.
@@ -1110,7 +1115,7 @@ window.NarbeVoiceManager = (function () {
     }, options.completeUtterance ? Math.max(15000, Math.ceil(String(text).length / (10 * Math.max(0.1, rate)) * 2000) + 5000) : getSpeechTimeout(text, rate));
     // The independent hub owns one optional neural engine for all embedded games.
     // Explicit communication and per-request overrides retain native semantics.
-    if (!options.force && !options.voice && options.rate == null && options.pitch == null && options.volume == null) {
+    if (!offline && !options.force && !options.voice && options.rate == null && options.pitch == null && options.volume == null) {
       try {
         const bridge = window.parent !== window && window.parent.SwitchHubSpeech;
         if (bridge?.version === 1) {
@@ -1130,13 +1135,13 @@ window.NarbeVoiceManager = (function () {
     }
     try {
       // Optional per-utterance voice; never changes the player's saved voice.
-      const voice = options.voice || getCurrentVoice();
+      const voice = offline ? offlineVoice : options.voice || getCurrentVoice();
       nativeTicket = speech.speak(String(text), {
         rate, pitch: options.pitch ?? settings.pitch, volume: options.volume ?? settings.volume,
         ...(voice ? { voice } : {})
       });
       nativeTicket.started.then(value => { if (!done) { didStart = value; resolveStart(value); } });
-      nativeTicket.finished.then(finish, () => finish({ reason: 'error', started: didStart }));
+      nativeTicket.finished.then(result => { if (offline && !result.started && result.reason !== 'cancelled') readerFallback(); finish(result); }, () => { if (offline) readerFallback(); finish({ reason: 'error', started: didStart }); });
     } catch (_) { finish({ reason: 'error', started: false }); }
     return ticket;
   }

@@ -5831,7 +5831,7 @@ function draw(now){
 // export list so renderer additions on main never conflict with it.
 Object.assign(window.RingAnimationLab,{scene(match){M=match;audience=seating(M);},backdrop,frontRopes});
 if(auditOnly)return window.RingAnimationLab;
-setCRT(new URLSearchParams(window.location.search).get('crt')!=='0');
+setCRT(new URLSearchParams(window.OfficeOfflineRingQuery||window.location.search).get('crt')!=='0');
 if(live){window.OfficeRingLabLive(window.RingAnimationLab,fail);return;}
 document.addEventListener('visibilitychange',()=>{last=0;if(document.hidden){if(drawRequest!==null)cancelAnimationFrame(drawRequest);drawRequest=null;}else requestDraw();});
 const crtToggle=$('crt');if(crtToggle){crtToggle.checked=crtOn();crtToggle.addEventListener('change',()=>{setCRT(crtToggle.checked);window.parent.postMessage({type:'ring-crt',on:crtOn()},'*');requestDraw();});}

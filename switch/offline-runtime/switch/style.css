@@ -1,0 +1,621 @@
+/* Switch Edition uses the same design tokens, fonts and chrome as the
+   regular Office. Core is shared; only layout and larger scan rows differ. */
+html,body{height:auto;min-height:100%;overflow:visible}
+body{font:400 clamp(17px,1.45vw,21px)/1.36 'Atkinson Hyperlegible Next',Arial,sans-serif;color:var(--ink);font-variant-numeric:tabular-nums}
+main{max-width:1420px;margin:auto;padding:12px}
+main>header{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px 16px;padding:9px 12px;margin-bottom:8px;background:var(--deep);border:2px solid var(--ink);box-shadow:inset 0 2px 0 #2E3F92,3px 3px 0 rgba(0,0,0,.45);color:var(--white)}
+h1,h2,p{margin:0}
+main>header .logo{font:clamp(38px,4.1vw,60px)/.9 var(--jersey);letter-spacing:.02em;text-transform:none;white-space:normal;overflow-wrap:anywhere}
+.logo span{display:inline-block;vertical-align:middle;margin-left:9px;padding:3px 7px;border:1px solid #000;background:var(--gold);color:var(--ink);font:20px/1 var(--jersey);letter-spacing:.035em;text-shadow:none;max-width:100%;white-space:normal;overflow-wrap:anywhere;box-shadow:inset 1px 1px 0 var(--gold-hi),inset -1px -1px 0 var(--gold-lo)}
+.eyebrow{font:18px/1.2 var(--px);letter-spacing:.035em}
+main>header>div{min-width:0;max-width:100%}
+main>header .eyebrow{color:var(--cyan);margin-bottom:3px}
+#careerStatus{padding:6px 10px;background:var(--well);border:2px solid var(--ink);color:var(--white);font:700 clamp(17px,1.65vw,22px)/1.25 'Atkinson Hyperlegible Next',Arial,sans-serif;text-align:right;min-width:0;max-width:100%;overflow-wrap:anywhere}
+#careerStatus:empty{display:none}
+#showJourney{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:0;margin:0 0 10px;border:2px solid var(--ink);background:var(--deep)}
+#showJourney span{font:clamp(14px,1.5vw,20px)/1.12 var(--px);letter-spacing:.02em;padding:7px 5px;background:var(--well-row);color:var(--dim);text-align:center;border-right:1px solid var(--well-line)}
+#showJourney span:last-child{border-right:0}
+#showJourney .current{background:var(--gold);color:var(--ink);box-shadow:inset 2px 2px 0 var(--gold-hi),inset -2px -2px 0 var(--gold-lo)}
+#showJourney .past{color:var(--cyan)}
+.desk{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.12fr);gap:10px;align-items:start}
+.brief,.decisions{min-width:0;padding:0;overflow:visible}
+.sceneHeader,.decisionHeader{display:block;padding:6px 10px}
+.sceneHeader h2,.decisionHeader h2{font:clamp(27px,2.7vw,36px)/1 var(--jersey);letter-spacing:.02em;text-shadow:2px 2px 0 var(--blood-lo);overflow-wrap:anywhere}
+.sceneHeader .eyebrow,.decisionHeader .eyebrow{font-size:16px;color:#F6D9D6;margin-bottom:2px}
+.decisionHeader{background:var(--deep);box-shadow:inset 0 2px 0 #2E3F92}
+.decisionHeader h2{text-shadow:2px 2px 0 #000}
+.decisionHeader .eyebrow{color:var(--cyan)}
+.sceneBody{padding:10px 12px;min-width:0}
+#story{display:flow-root;overflow-wrap:anywhere}
+#story .storyLine{margin:0 0 8px;line-height:1.35}
+#story .storyLine:last-child{margin-bottom:0}
+.dialogueLine{margin-bottom:5px;padding:6px 9px;background:var(--paper);border:1px solid var(--stone-lo);border-left:4px solid var(--blood)}
+.speaker{display:block;color:#7E141C;font:21px/1.05 var(--jersey);letter-spacing:.025em;margin-bottom:3px}
+.spokenLine{font:inherit;line-height:1.33;margin:0}
+body[data-stage=ring] #story{background:var(--well);color:var(--white);padding:8px 10px;border:2px solid var(--ink);box-shadow:inset 1px 1px 0 var(--stone-lo)}
+body[data-stage=ring] .dialogueLine{background:var(--well-row);border:0;border-bottom:1px solid var(--well-line);border-left:3px solid var(--cyan);margin-bottom:3px;padding:5px 8px}
+body[data-stage=ring] .speaker{color:var(--cyan);font-family:var(--tt);font-size:20px}
+#portrait{float:left;margin:0 10px 7px 0}
+#face{display:block;width:84px;height:105px;object-fit:contain;image-rendering:pixelated;background:var(--deep);border:2px solid var(--ink)}
+#matchCard{background:var(--well);color:var(--white);border:2px solid var(--ink);margin-bottom:6px;min-width:0;container-type:inline-size}
+.matchMast{padding:4px 8px;background:var(--deep);color:var(--cyan);font:22px/1.1 var(--jersey);text-transform:uppercase;letter-spacing:.03em;text-align:center;border-bottom:2px solid var(--ink)}
+.matchPair{display:grid;grid-template-columns:minmax(0,1fr) 30px minmax(0,1fr);align-items:stretch;gap:5px;padding:6px}
+.competitor{display:grid;grid-template-columns:64px minmax(0,1fr);grid-template-rows:auto auto auto auto;align-content:center;align-items:center;column-gap:7px;row-gap:3px;text-align:left;background:var(--well-row);padding:6px;border:1px solid var(--well-line);min-width:0}
+.competitor.away{background:var(--well-row)}
+.castFace{grid-row:1/5;display:block;width:64px;height:80px;object-fit:contain;image-rendering:pixelated;background:var(--deep);border:1px solid var(--ink)}
+.castName{font:clamp(22px,2.15vw,30px)/1 var(--jersey);min-width:0;color:var(--gold);overflow-wrap:anywhere}
+.away .castName{color:var(--white)}
+.castDetail,.conditionText{font:400 clamp(16px,1.3vw,18px)/1.25 'Atkinson Hyperlegible Next',Arial,sans-serif;color:var(--dim);overflow-wrap:anywhere}
+.conditionText{color:var(--white)}
+.versus{align-self:center;font:25px/1 var(--jersey);color:var(--gold);text-align:center}
+.matchFact{padding:4px 8px;border-top:1px solid var(--well-line);text-align:center;color:var(--white);font:400 16px/1.25 'Atkinson Hyperlegible Next',Arial,sans-serif;overflow-wrap:anywhere}
+.conditionBar{height:10px;width:100%;background:var(--deep);border:1px solid var(--ink)}
+.conditionFill{height:100%;display:block;background:var(--good);background-image:repeating-linear-gradient(90deg,transparent 0 5px,rgba(0,0,0,.45) 5px 6px)}
+.away .conditionFill{background-color:var(--cyan)}
+#sceneRead{display:flex;flex-wrap:wrap;gap:2px;background:var(--ink);border:2px solid var(--ink);margin-bottom:8px}
+.sceneMetric{flex:1 1 auto;padding:4px 8px;background:var(--well);color:var(--white);font:700 clamp(16px,1.4vw,20px)/1.25 'Atkinson Hyperlegible Next',Arial,sans-serif;text-align:center;min-width:0;overflow-wrap:anywhere}
+.choiceTable{margin:8px 8px 0;min-width:0;outline:0;border:2px solid var(--ink);color:var(--white)}
+.choiceTableHead{display:flex;justify-content:space-between;gap:8px;padding:5px 9px;background:var(--deep);color:var(--cyan);border-bottom:2px solid var(--ink);font:18px/1.1 var(--px)}
+#choices{display:grid;gap:0}
+#choices button{position:relative;display:block;width:100%;min-height:64px;padding:9px 39px 9px 11px;text-align:left;background:var(--well);color:var(--white);border:0;border-bottom:1px solid var(--well-line);border-radius:0;cursor:pointer;overflow-wrap:anywhere;font:inherit}
+#choices button:nth-child(even){background:var(--well-row)}
+#choices button:last-child{border-bottom:0}
+#choices button:hover:not(.scan):not(:focus-visible){background:var(--well-hover)}
+#choices button::after{content:'▶';position:absolute;right:11px;top:50%;transform:translateY(-50%);font:18px/1 var(--px);color:var(--cyan);pointer-events:none}
+.choiceLabel{display:block;font-weight:700;line-height:1.24}
+.choiceHint{display:block;font-size:.85em;font-weight:400;line-height:1.3;color:var(--dim);margin-top:4px}
+#choices button:is([data-choice=back],[data-choice=more],[data-choice=pause],[data-choice=cancel],[data-choice=office],[data-choice=history],[data-choice=custom],[data-choice=next]) .choiceLabel{color:var(--cyan)}
+#choices button:is([data-choice=approve],[data-choice=agree],[data-choice=ring],[data-choice=broadcast],[data-choice=continue],[data-choice=recommended]) .choiceLabel{color:var(--gold)}
+#choices button.scan,#choices button:focus-visible{z-index:1;background:var(--gold);color:var(--ink);outline:3px solid var(--ink);outline-offset:-3px;box-shadow:inset 0 0 0 6px var(--gold-hi)}
+#choices button.scan[data-braked=true]{outline-style:dotted}
+#choices button.scan :is(.choiceLabel,.choiceHint),#choices button:focus-visible :is(.choiceLabel,.choiceHint),#choices button.scan::after,#choices button:focus-visible::after{color:var(--ink)}
+#parkStatus,#controls,#scanPosition{margin:0 8px;padding:5px 8px;background:var(--paper);color:var(--ink-2);font:400 16px/1.3 'Atkinson Hyperlegible Next',Arial,sans-serif;overflow-wrap:anywhere}
+#scanPosition{margin-top:6px;color:var(--ink);border:1px solid var(--stone-lo);background:var(--stone-2);font-weight:600}
+#controls{margin-bottom:8px;border:1px solid var(--stone-lo);border-top:0}
+#parkStatus:empty{display:none}
+#saveNotice{clear:both;margin:8px 0 0;color:var(--bad-ink);font-size:.85em;font-weight:700}
+#saveNotice:empty{display:none}
+.switchTicker{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:4px 14px;padding:6px 10px;margin-top:10px;background:var(--deep);border:2px solid var(--ink);color:var(--cyan);font:20px/1.1 var(--tt)}
+.switchTicker span{color:var(--gold)}
+@media(max-width:900px){
+ main{padding:7px}
+ .desk{grid-template-columns:minmax(0,1fr);gap:8px}
+ main>header{padding:7px 8px}#careerStatus{text-align:left}
+ #showJourney span{font-size:14px;padding:5px 3px;overflow-wrap:anywhere}
+ .sceneHeader,.decisionHeader{padding:5px 8px}
+ .sceneBody{padding:8px}
+ .matchPair{grid-template-columns:minmax(0,1fr) 24px minmax(0,1fr);gap:3px;padding:4px}
+ .choiceTable{margin:6px 6px 0}
+}
+/* Keep names and condition text readable when the actual match card is narrow. */
+@container (max-width:480px){
+ .competitor{grid-template-columns:minmax(0,1fr);grid-template-rows:auto;justify-items:center;text-align:center;padding:5px 3px}
+ .castFace{grid-row:auto;width:64px;height:80px;max-width:100%}
+ .castName{font-size:24px}
+ .conditionBar{width:90%}
+}
+@media(max-width:480px){
+ .logo span{display:block;width:max-content;max-width:100%;margin:5px 0 0}
+ #showJourney{grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+/* The broadcast picture (S3): a still television frame. Decorative only: hidden from
+   assistive technology, never focusable or clickable, and hidden when the screen is too short
+   to keep the choices in view. No animation and no flashing. */
+#broadcastPicture{position:relative;margin:0 0 6px;border:2px solid var(--ink);background:#0d1020;pointer-events:none;user-select:none;line-height:0}
+#broadcastPicture svg{display:block;width:100%;height:auto;max-height:150px}
+#broadcastPicture .bpCaption{position:absolute;left:6px;bottom:6px;padding:2px 6px;background:rgba(0,0,0,.78);color:#fff;font:700 15px/1.3 'Atkinson Hyperlegible Next',Arial,sans-serif}
+#broadcastPicture .bp-arena{fill:#0d1020}#broadcastPicture .bp-crowd{fill:#2b3150}#broadcastPicture .bp-sign rect{fill:#f2efe6}
+#broadcastPicture .bp-ramp{fill:#3a3f58}#broadcastPicture .bp-mat{fill:#d8d2c2}#broadcastPicture .bp-apron{fill:#8e2323}
+#broadcastPicture .bp-rope{fill:#c9c9d6}#broadcastPicture .bp-front{opacity:.85}#broadcastPicture .bp-post{fill:#9a9aab}
+#broadcastPicture .bp-home{fill:#e4a73a}#broadcastPicture .bp-away{fill:#4f8fe0}#broadcastPicture .bp-ref rect{fill:#1b1b1b;stroke:#f2f2f2;stroke-width:1.5}#broadcastPicture .bp-ref circle{fill:#d9b38c}
+#broadcastPicture .bp-dark{fill:#000;opacity:.6}#broadcastPicture .bp-dim{fill:#000;opacity:.32}#broadcastPicture .bp-torch{fill:#ffd36b}
+#broadcastPicture iframe{display:block;width:100%;aspect-ratio:30 / 17;border:0;pointer-events:none;background:#080e1e}
+#broadcastPicture[data-beta-failed=true]{display:none}
+body[data-stage=ring] .desk{grid-template-columns:minmax(0,1.35fr) minmax(0,1fr)}
+@media(max-width:900px){body[data-stage=ring] .desk{grid-template-columns:minmax(0,1fr)}}
+body[data-stage=ring]:is([data-ui-size=larger],[data-ui-size=largest]) .desk{grid-template-columns:minmax(0,1fr)}
+@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important}}
+
+/* Live booth: the newest line is the one currently being spoken. */
+body[data-broadcast=true] #story > :last-child{border-left:4px solid var(--gold);background:var(--well-row);padding:6px 8px;margin-bottom:0}
+body[data-broadcast=true] #story > :last-child .speaker{color:var(--gold)}
+body[data-broadcast=true] #choices button[data-choice=pause] .choiceLabel{color:var(--gold)}
+body[data-broadcast=true] #choices button[data-choice=pause].scan .choiceLabel,body[data-broadcast=true] #choices button[data-choice=pause]:focus-visible .choiceLabel{color:var(--ink)}
+
+/* Ringfax retains the teletext identity without fixed-width 40-column text. */
+body[data-ringfax=true] .sceneHeader{background:#000080;box-shadow:none}
+body[data-ringfax=true] .sceneHeader h2{color:#ffff00;text-shadow:none}
+body[data-ringfax=true] .sceneHeader .eyebrow{color:#00ffff}
+body[data-ringfax=true] #story{background:#080808;color:#fff;padding:12px;border:2px solid #000080}
+body[data-ringfax=true] #story .storyLine{line-height:1.45}
+
+/* S8G: accessible appearance overrides retain the Office's default chrome.
+   Hub preference names are validated before being assigned to data attributes. */
+body{--scan-fill:var(--gold);--scan-edge:var(--gold-hi);--scan-ink:#101010;--scan-outline:var(--gold);--ui-scale:1}
+body[data-highlight-color=blue]{--scan-fill:#5bb0ff;--scan-edge:#d1ebff;--scan-outline:#5bb0ff}
+body[data-highlight-color=green]{--scan-fill:#00ff88;--scan-edge:#b7ffdc;--scan-outline:#00ff88}
+body[data-highlight-color=purple]{--scan-fill:#cf9aff;--scan-edge:#efdbff;--scan-outline:#cf9aff}
+body[data-highlight-color=red]{--scan-fill:#ff648c;--scan-edge:#ffd3df;--scan-outline:#ff648c}
+body[data-highlight-color=yellow]{--scan-fill:#ffff00;--scan-edge:#ffffc0;--scan-outline:#ffff00}
+body[data-highlight-color=white]{--scan-fill:#fff;--scan-edge:#d6d6d6;--scan-outline:#fff}
+#choices button.scan,#choices button:focus-visible{background:var(--scan-fill);color:var(--scan-ink);outline:3px solid var(--scan-ink);outline-offset:-3px;box-shadow:inset 0 0 0 6px var(--scan-edge)}
+#choices button.scan :is(.choiceLabel,.choiceHint),#choices button:focus-visible :is(.choiceLabel,.choiceHint),#choices button.scan::after,#choices button:focus-visible::after,
+body[data-broadcast=true] #choices button[data-choice=pause].scan .choiceLabel,body[data-broadcast=true] #choices button[data-choice=pause]:focus-visible .choiceLabel{color:var(--scan-ink)}
+body[data-highlight-style=outline] #choices button:is(.scan,:focus-visible){background:var(--well);color:var(--white);outline:4px solid var(--scan-outline);outline-offset:-5px;box-shadow:inset 0 0 0 2px #000}
+body[data-highlight-style=outline] #choices button:is(.scan,:focus-visible) :is(.choiceLabel,.choiceHint),
+body[data-highlight-style=outline] #choices button:is(.scan,:focus-visible)::after,
+body[data-highlight-style=outline][data-broadcast=true] #choices button[data-choice=pause]:is(.scan,:focus-visible) .choiceLabel{color:var(--white)}
+#choices button.scan[data-braked=true],body[data-highlight-style=outline] #choices button.scan[data-braked=true]{outline-style:dotted}
+/* Keep the arrow and a thick focus perimeter in both styles, including forced-colour mode. */
+@media(forced-colors:active){
+ #choices button:is(.scan,:focus-visible),body[data-highlight-style=outline] #choices button:is(.scan,:focus-visible){outline:4px solid Highlight;outline-offset:-5px;box-shadow:none}
+ #choices button.scan[data-braked=true]{outline-style:dotted}
+}
+body[data-bg-theme=ocean]{--desk:#001a2e;--desk-dot:#00253b}
+body[data-bg-theme=forest]{--desk:#0a1f0a;--desk-dot:#163216}
+body[data-bg-theme=sunset]{--desk:#1a0f0a;--desk-dot:#392117}
+body[data-bg-theme=midnight]{--desk:#0a0515;--desk-dot:#21152e}
+body[data-bg-theme=rose]{--desk:#1a0a14;--desk-dot:#32172a}
+body[data-bg-theme=sky]{--desk:#e0f2ff;--desk-dot:#d1e8f9}
+body[data-bg-theme=cream]{--desk:#fff8e7;--desk-dot:#f4e8ca}
+body[data-bg-theme=mint]{--desk:#e8fff0;--desk-dot:#d5f1df}
+body[data-bg-theme=lavender]{--desk:#f2eaff;--desk-dot:#e2d8f3}
+body[data-bg-theme=peach]{--desk:#fff0e5;--desk-dot:#f5decc}
+/* Explicit text colours use a compatible reading surface, not illegible
+   foreground-only overrides on both the dark wells and pale paper. */
+body[data-text-color=green]{--reading-ink:#8cff9c;--reading-bg:#101814;--reading-alt:#17241c}
+body[data-text-color=purple]{--reading-ink:#e1bbff;--reading-bg:#17101d;--reading-alt:#21182b}
+body[data-text-color=red]{--reading-ink:#ff9ca4;--reading-bg:#210e14;--reading-alt:#301820}
+body[data-text-color=gold]{--reading-ink:#ffe184;--reading-bg:#1b160b;--reading-alt:#292114}
+body[data-text-color=black]{--reading-ink:#111;--reading-bg:#fff;--reading-alt:#f0f0f0}
+body[data-text-color=white]{--reading-ink:#fff;--reading-bg:#111;--reading-alt:#202020}
+body:not([data-text-color=default])[data-text-color] :is(.sceneBody,#story,.dialogueLine,#parkStatus,#controls,#scanPosition,#careerStatus,#sceneRead,.sceneMetric,#matchCard,.competitor,.matchFact){
+ background:var(--reading-bg);color:var(--reading-ink)
+}
+body:not([data-text-color=default])[data-text-color] :is(.speaker,.castName,.castDetail,.conditionText,#saveNotice,.versus){color:var(--reading-ink)}
+body:not([data-text-color=default])[data-text-color] #choices button:not(.scan):not(:focus-visible){background:var(--reading-bg);color:var(--reading-ink)}
+body:not([data-text-color=default])[data-text-color] #choices button:nth-child(even):not(.scan):not(:focus-visible){background:var(--reading-alt)}
+body:not([data-text-color=default])[data-text-color] #choices button:not(.scan):not(:focus-visible) :is(.choiceLabel,.choiceHint),
+body:not([data-text-color=default])[data-text-color] #choices button:not(.scan):not(:focus-visible)::after{color:var(--reading-ink)}
+body:not([data-text-color=default])[data-text-color][data-highlight-style=outline] #choices button:is(.scan,:focus-visible){background:var(--reading-bg);color:var(--reading-ink);outline-color:var(--scan-outline);box-shadow:inset 0 0 0 2px #000,inset 0 0 0 8px var(--scan-outline)}
+body:not([data-text-color=default])[data-text-color][data-highlight-style=outline] #choices button:is(.scan,:focus-visible) :is(.choiceLabel,.choiceHint),
+body:not([data-text-color=default])[data-text-color][data-highlight-style=outline] #choices button:is(.scan,:focus-visible)::after{color:var(--reading-ink)}
+/* A white or yellow highlight on a white surface needs a dark outer edge. */
+body[data-text-color=black][data-highlight-style=outline] #choices button:is(.scan,:focus-visible){outline-color:#000;box-shadow:inset 0 0 0 8px var(--scan-outline)}
+body[data-ui-size=large]{--ui-scale:1.15}
+body[data-ui-size=larger]{--ui-scale:1.3}
+body[data-ui-size=largest]{--ui-scale:1.5}
+body{font-size:calc(clamp(17px,1.45vw,21px) * var(--ui-scale))}
+#careerStatus{font-size:calc(clamp(17px,1.65vw,22px) * var(--ui-scale))}
+.sceneHeader h2,.decisionHeader h2{font-size:calc(clamp(27px,2.7vw,36px) * var(--ui-scale))}
+#parkStatus,#controls,#scanPosition,.matchFact{font-size:calc(16px * var(--ui-scale))}
+.castDetail,.conditionText,.sceneMetric{font-size:calc(clamp(16px,1.4vw,20px) * var(--ui-scale))}
+.castName{font-size:calc(clamp(22px,2.15vw,30px) * var(--ui-scale))}
+#choices button{min-height:calc(64px * var(--ui-scale));padding-block:calc(9px * var(--ui-scale))}
+.choiceHint{font-size:.9em}
+body:is([data-ui-size=larger],[data-ui-size=largest]) .desk{grid-template-columns:minmax(0,1fr)}
+body:is([data-ui-size=larger],[data-ui-size=largest]) #showJourney{grid-template-columns:repeat(auto-fit,minmax(min(100%,145px),1fr))}
+@media(max-width:480px){
+ main{padding:6px}
+ #choices button{padding-inline:9px 28px}
+ #choices button::after{right:7px}
+ .matchPair{grid-template-columns:minmax(0,1fr) 20px minmax(0,1fr)}
+ .castFace{width:56px;height:70px}
+ .choiceTableHead{font-size:16px}
+ .switchTicker{font-size:18px}
+}
+@media(max-width:340px){
+ .matchPair{grid-template-columns:minmax(0,1fr)}
+ .versus{font-size:20px}
+ #showJourney{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+
+/* Tag cast is supplementary and wraps even with the largest text setting.
+   Keep the choice pane and ordinary page scrolling; no new interactive stops. */
+.tagCast{display:grid;gap:5px;min-width:0;align-content:start}
+.tagTeamName{overflow-wrap:anywhere;text-align:center;font-size:1em}
+.tagCast .competitor{min-width:0;display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:3px 8px;padding:5px}
+.tagCast .castFace{grid-row:span 5;width:44px;height:54px;object-fit:cover}
+.tagCast .castName{font-size:1em;overflow-wrap:anywhere}
+.tagCast :is(.castDetail,.conditionText,.conditionBar){grid-column:2;min-width:0;overflow-wrap:anywhere}
+.tagMatchPair{align-items:start}
+@media(max-width:480px){.tagCast .competitor{display:flex;flex-direction:column;align-items:center}.tagCast .castFace{width:38px;height:46px}.tagCast .conditionBar{width:100%}}
+@media(max-height:600px){.tagCast .castFace{display:none}}
+
+/* Compact landscape viewport (including game-hub iframes). Reduce decorative
+   chrome before changing reading text; keep every menu choice in normal flow. */
+@media (min-width:700px) and (max-height:800px){
+ main{padding:6px}
+ main>header{padding:5px 9px;margin-bottom:5px}
+ main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]) > header{padding:5px 9px}
+ main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]) > header .logo{font-size:clamp(36px,5vw,56px)}
+ .title-art{margin-bottom:5px}
+ .title-art img{height:clamp(42px,10vh,80px)}
+ .desk{gap:6px}
+ .sceneHeader,.decisionHeader{padding:4px 8px}
+ .sceneBody{padding:6px 8px}
+ .choiceTable{margin:5px 5px 0}
+ #choices button{padding-block:calc(5px * var(--ui-scale))}
+ /* Preserve the established 64px minimum for gameplay. On the title screen,
+    distribute choices across two columns rather than shrinking targets. */
+ main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]) #choices{grid-template-columns:repeat(2,minmax(0,1fr))}
+ main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]) #choices button{border:1px solid var(--well-line)}
+ #parkStatus,#controls,#scanPosition{padding:3px 6px;margin-inline:5px}
+ #controls{margin-bottom:5px}
+ #scanPosition{margin-top:3px}
+ .switchTicker{margin-top:5px;padding:3px 8px;font-size:17px}
+ #showJourney{margin-bottom:5px}
+ #showJourney span{padding-block:4px}
+ #broadcastPicture iframe{aspect-ratio:auto;height:clamp(100px,24vh,190px)}
+}
+@media (min-width:700px) and (max-height:800px){
+ body:not([data-ui-size=larger]):not([data-ui-size=largest]) main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]) .desk{grid-template-columns:minmax(0,1fr) minmax(0,1.12fr)}
+}
+/* Keep normal scrolling as a safety fallback for unusually long scenes or
+   enlarged text until those screens have explicit accessible pagination. */
+
+/* Short title screens: put the decorative roster alongside the introduction,
+   not above the controls. The right column spans both left-hand rows. */
+@media (min-width:700px) and (max-height:800px){
+ body:not([data-ui-size=larger]):not([data-ui-size=largest]) main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]){
+  display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.12fr);gap:5px 8px;align-items:start
+ }
+ body:not([data-ui-size=larger]):not([data-ui-size=largest]) main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]) > header{grid-column:1/-1;margin:0}
+ body:not([data-ui-size=larger]):not([data-ui-size=largest]) main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]) .desk{display:contents}
+ main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]) .title-art{grid-column:1;grid-row:2;margin:0}
+ main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]) .brief{grid-column:1;grid-row:3}
+ main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]) .decisions{grid-column:2;grid-row:2/4}
+ main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]) .switchTicker{grid-column:1/-1;margin:0}
+}
+
+/* Short landscape title: the promotional ticker is decorative, not a scan
+   target. Keep all instructions and menu choices, reclaim its full row. */
+@media (min-width:700px) and (max-height:650px){
+ main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]) > header .logo{font-size:clamp(32px,4vw,44px)}
+ main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]) > header .eyebrow{font-size:15px}
+ main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]) .switchTicker{display:none}
+}
+
+/* Title layout is driven by width, not an arbitrary height threshold.
+   Keep artwork and introduction in the left column, choices on the right. */
+@media (min-width:700px) and (orientation:landscape){
+ main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]){display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.12fr);grid-template-rows:auto auto auto auto;gap:6px 10px;align-items:start;padding:6px}
+ main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]) > header{grid-column:1/-1;margin:0;padding:5px 10px}
+ main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]) > header .logo{font-size:clamp(32px,4vw,56px)}
+ main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]) > header .eyebrow{font-size:15px}
+ main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]) .desk{display:contents}
+ main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]) .title-art{grid-column:1;grid-row:2;margin:0}
+ main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]) .title-art img{height:clamp(42px,12vh,110px)}
+ main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]) .brief{grid-column:1;grid-row:3}
+ main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]) .decisions{grid-column:2;grid-row:2/4}
+ main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]) #choices{grid-template-columns:repeat(2,minmax(0,1fr))}
+ main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]) #choices button{min-height:calc(64px * var(--ui-scale));padding-block:5px;border:1px solid var(--well-line)}
+ main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]) .switchTicker{display:none}
+ main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]) .sceneBody{padding:6px 8px}
+ main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]) .sceneHeader,main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]) .decisionHeader{padding:4px 8px}
+ main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]) #parkStatus,main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]) #controls,main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]) #scanPosition{padding:3px 6px}
+}
+/* The title-specific header rules in index.html have an extra :has(.title-art).
+   Match that specificity so the intended compact sizing wins. */
+@media (min-width:700px) and (orientation:landscape){
+ main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]):has(.title-art) > header{padding:5px 10px}
+ main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]):has(.title-art) > header .logo{font-size:clamp(32px,4vw,56px)}
+}
+
+/* Switch Game Hub profile display extension. */
+body[data-highlight-color=cyan]{--scan-fill:#00ffff;--scan-edge:#c0ffff;--scan-outline:#00ffff}
+body[data-highlight-color=pink]{--scan-fill:#ff80cf;--scan-edge:#ffd5ef;--scan-outline:#ff80cf}
+body[data-hub-contrast=true]{--desk:#000;--desk-dot:#000;--deep:#000;--well:#000;--well-row:#000;--dim:#fff;--white:#fff;--cyan:#fff;--well-line:#fff}
+body[data-hub-contrast=true] :is(.sceneHeader,.decisionHeader,main>header,.matchMast,#showJourney span:not(.current)){background:#000;color:#fff;text-shadow:none;box-shadow:none}
+body[data-hub-contrast=true] :is(.eyebrow,.sceneHeader h2,.decisionHeader h2){color:#fff;text-shadow:none}
+body[data-hub-motion=true] *,body[data-hub-motion=true] *::before,body[data-hub-motion=true] *::after{animation-duration:0.01ms!important;transition-duration:0.01ms!important;scroll-behavior:auto!important}
+
+/* A04c: at short landscape sizes, devote the full width to title choices.
+   The roster art and ticker are decorative; keep the introduction, control
+   instructions, scan status, and established target sizes. Normal flow
+   remains a fallback for unusually large local text settings. */
+@media (min-width:600px) and (max-height:550px) and (orientation:landscape){
+ main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]){
+  display:block;padding:4px
+ }
+ main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]):has(.title-art) > header{padding:3px 8px;margin:0 0 4px}
+ main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]):has(.title-art) > header .logo{font-size:32px;line-height:1}
+ main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]) > header .eyebrow{font-size:14px;margin:0}
+ main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]) :is(.title-art,.switchTicker,.choiceTableHead){display:none}
+ main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]) .desk{display:flex;flex-direction:column;gap:4px}
+ main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]) :is(.brief,.decisions){width:100%}
+ main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]) :is(.sceneHeader,.decisionHeader){padding:2px 6px}
+ main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]) :is(.sceneHeader,.decisionHeader) h2{font-size:calc(22px * var(--ui-scale))}
+ main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]) :is(.sceneHeader,.decisionHeader) .eyebrow{display:none}
+ main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]) .sceneBody{padding:3px 7px}
+ main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]) #story .storyLine{line-height:1.22}
+ main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]) .choiceTable{margin:3px 5px 0}
+ main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]) #choices{grid-template-columns:repeat(3,minmax(0,1fr))}
+ main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]) #choices button{min-height:calc(64px * var(--ui-scale));padding:4px 26px 4px 8px;border:1px solid var(--well-line)}
+ main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]) #choices button::after{right:6px}
+ main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]) :is(#parkStatus,#controls,#scanPosition){padding:2px 5px;margin-inline:5px;line-height:1.15}
+ main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]) #scanPosition{margin-top:2px}
+ main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]) #controls{margin-bottom:3px}
+}
+
+/* Very short landscape: avoid stacking the introduction above the choices.
+   Give the decision pane two thirds of the width; retain reading content,
+   scan status, and the existing scaled 64px minimum targets. */
+@media (min-width:600px) and (max-height:420px) and (orientation:landscape){
+ main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]) .desk{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);align-items:start;gap:4px}
+ main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]) .desk > :is(.brief,.decisions){grid-column:auto;grid-row:auto;min-width:0;width:auto}
+ main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]):has(.title-art) > header{padding:2px 6px;margin-bottom:3px}
+ main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]):has(.title-art) > header .logo{font-size:28px}
+ main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]) > header .logo span{font-size:17px;padding:2px 4px}
+ main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]) .sceneBody{padding:3px 5px}
+ main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]) #choices button{padding-inline:5px 17px}
+ main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]) #choices button::after{right:3px;font-size:12px}
+ main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]) #story .storyLine{line-height:1.2}
+ main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]) :is(#parkStatus,#controls,#scanPosition){margin-inline:3px;padding:2px 4px}
+}
+
+/* The hub chrome leaves only about 304px at a 640x360 host viewport.
+   Give the introduction enough width to wrap in fewer lines. */
+@media (min-width:600px) and (max-height:340px) and (orientation:landscape){
+ main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]) .desk{grid-template-columns:minmax(0,2fr) minmax(0,3fr)}
+ main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]):has(.title-art) > header{padding:2px 5px;margin-bottom:2px}
+ main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]) .sceneBody{padding:2px 5px}
+ main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]) :is(.sceneHeader,.decisionHeader) h2{font-size:calc(20px * var(--ui-scale))}
+ main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]) #choices button{padding-inline:4px 15px}
+ main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]) #choices button::after{right:2px}
+ main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]) :is(#parkStatus,#controls,#scanPosition){padding:1px 4px}
+ main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]) #controls{margin-bottom:2px}
+}
+
+
+/* Minimum-height title: keep the decision landmark intact. Use a simple
+   two-column desk and combine status into one compact row above instructions. */
+@media (min-width:600px) and (max-height:340px) and (orientation:landscape){
+ main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]) > header .eyebrow{display:none}
+ main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]) .desk{grid-template-columns:minmax(0,2fr) minmax(0,3fr);align-items:start}
+ main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]) .decisions{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0;align-content:start}
+ main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]) :is(.sceneHeader,.decisionHeader){min-height:0}
+ main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]) :is(.decisionHeader,.choiceTable,#controls){grid-column:1/-1}
+ main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]) .choiceTable{margin:2px 3px 0}
+ main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]) #parkStatus{grid-column:1}
+ main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]) #scanPosition{grid-column:2}
+ main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]) :is(#parkStatus,#controls,#scanPosition){margin:0;padding:2px 4px;line-height:1.15}
+ main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]) #parkStatus:not(:has(.narbe-scan-status-badge:not([hidden]))){display:none}
+ main:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings]) #parkStatus:not(:has(.narbe-scan-status-badge:not([hidden]))) + #scanPosition{grid-column:1/-1}
+}
+
+/* Native keyboard mode uses real focus, not a duplicate scanning highlight.
+   Allow natural scrolling at small viewports/zoom instead of hiding choices. */
+html[data-office-keyboard] #parkStatus{display:none!important}
+html[data-office-keyboard] #choices button:focus-visible{scroll-margin-block:8px}
+
+
+/* V03: distribute long gameplay menus into readable, row-major columns.
+   The em minimum responds to enlarged text; narrow screens retain one column.
+   Leave the separately tested title layout alone, and never truncate hints. */
+main:not(:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings])) #choices:has(> button:nth-child(5)){
+ grid-template-columns:repeat(auto-fit,minmax(min(100%,14em),1fr));
+}
+main:not(:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings])) #choices:has(> button:nth-child(5)) > button{
+ min-width:0;
+ border:1px solid var(--well-line);
+}
+#choices button{scroll-margin-block:0}
+html[data-office-keyboard] #choices button:focus-visible{scroll-margin-block:0}
+
+
+/* Gameplay reflow: a short landscape Hub frame still has room for a
+   reading pane beside the decisions. Stacking both panes at 853px used to
+   put the lower choices a full screen below the scene. Let the panes wrap
+   naturally when enlarged text needs more width (the em bases scale too).
+   Do not change the main-menu layout or the ring-picture layout. */
+@media (min-width:700px) and (max-height:620px) and (orientation:landscape){
+ body[data-stage=office] main:not(:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings])) .desk{
+  display:flex;flex-wrap:wrap;align-items:flex-start;gap:6px
+ }
+ body[data-stage=office] main:not(:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings])) .brief{
+  flex:1 1 min(100%,18em);min-width:0
+ }
+ body[data-stage=office] main:not(:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings])) .decisions{
+  flex:1.8 1 min(100%,24em);min-width:0
+ }
+ body[data-stage=office] main:not(:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings])) #choices:has(> button:nth-child(4)){
+  grid-template-columns:repeat(auto-fit,minmax(min(100%,10em),1fr))
+ }
+ body[data-stage=office] main:not(:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings])) #choices:has(> button:nth-child(4)) > button{
+  border:1px solid var(--well-line);min-width:0;
+ }
+ body[data-stage=office] main:not(:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings])) :is(.choiceTableHead,.decisionHeader .eyebrow){
+  display:none
+ }
+ body[data-stage=office] main:not(:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings])) > header .logo{
+  font-size:clamp(32px,4vw,44px)
+ }
+ body[data-stage=office] main:not(:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings])) :is(#parkStatus,#controls,#scanPosition){
+  padding:3px 6px;margin-inline:5px
+ }
+ body[data-stage=office] main:not(:has(#choices button[data-choice=new]):has(#choices button[data-choice=exit]):has(#choices button[data-choice=settings])) .choiceTable{margin:4px 5px 0}
+}
+/* A very narrow or highly zoomed screen must retain all labels and hints.
+   Normal flow plus revealChoice means no additional pointer scroll is
+   needed to reach a choice; keep reading order and minimum target heights. */
+@media(max-width:480px){
+ #choices button,.brief,.decisions,.choiceTable{min-width:0}
+ #choices button :is(.choiceLabel,.choiceHint),#careerStatus,#story{overflow-wrap:anywhere}
+}
+
+.ringsideVisual{display:contents}
+/* Ringside is a live cockpit: condition, commentary and decisions belong
+   alongside the broadcast, not underneath a television-sized iframe.
+   Only scenes with a match card use this layout. A small portrait or zoomed
+   document retains normal reading flow and the existing scan reveal. */
+body[data-stage=ring]:has(#matchCard:not([hidden])) .sceneBody{
+ display:flex;flex-direction:column;align-items:stretch
+}
+body[data-stage=ring]:has(#matchCard:not([hidden])) #broadcastPicture{
+ order:4;margin:6px 0 0
+}
+body[data-stage=ring]:has(#matchCard:not([hidden])) #story{order:2}
+body[data-stage=ring]:has(#matchCard:not([hidden])) #saveNotice{order:3}
+body[data-stage=ring]:has(#matchCard:not([hidden])) .sceneBody #sceneRead{margin-bottom:6px}
+@media (min-width:700px) and (orientation:landscape){
+ body[data-stage=ring]:has(#matchCard:not([hidden])):not([data-ui-size=larger]):not([data-ui-size=largest]) .desk{
+  grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);align-items:start
+ }
+ body[data-stage=ring]:has(#matchCard:not([hidden])):not([data-ui-size=larger]):not([data-ui-size=largest]) #choices{
+  grid-template-columns:repeat(2,minmax(0,1fr))
+ }
+ body[data-stage=ring]:has(#matchCard:not([hidden])) #choices > button{border:1px solid var(--well-line);min-width:0}
+ body[data-stage=ring]:has(#matchCard:not([hidden])) :is(.choiceTableHead,.decisionHeader .eyebrow){display:none}
+ body[data-stage=ring]:has(#matchCard:not([hidden])) .switchTicker{display:none}
+ body[data-stage=ring]:has(#matchCard:not([hidden])) .sceneMetric{padding:3px 5px}
+ body[data-stage=ring]:has(#matchCard:not([hidden])) #broadcastPicture iframe{height:auto;aspect-ratio:30 / 17;max-height:clamp(90px,28vh,225px)}
+}
+@media (min-width:1100px) and (orientation:landscape){
+ body[data-stage=ring]:has(#matchCard:not([hidden])):not([data-ui-size=larger]):not([data-ui-size=largest]) .desk{
+  grid-template-columns:minmax(0,1.95fr) minmax(0,1fr)
+ }
+ body[data-stage=ring]:has(#matchCard:not([hidden])):not([data-ui-size=larger]):not([data-ui-size=largest]) .sceneBody{
+  display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.12fr);align-items:start;column-gap:8px
+ }
+ body[data-stage=ring]:has(#matchCard:not([hidden])):not([data-ui-size=larger]):not([data-ui-size=largest]) .ringsideVisual{
+  display:flex;flex-direction:column;min-width:0;grid-column:1;grid-row:1
+ }
+ body[data-stage=ring]:has(#matchCard:not([hidden])):not([data-ui-size=larger]):not([data-ui-size=largest]) #story{grid-column:2;grid-row:1}
+ body[data-stage=ring]:has(#matchCard:not([hidden])):not([data-ui-size=larger]):not([data-ui-size=largest]) #saveNotice{grid-column:1/-1;grid-row:2}
+}
+@media (max-height:800px) and (orientation:landscape){
+ body[data-stage=ring]:has(#matchCard:not([hidden])) .matchPair{padding:4px;gap:3px}
+ body[data-stage=ring]:has(#matchCard:not([hidden])) .competitor{padding:4px;row-gap:2px}
+ body[data-stage=ring]:has(#matchCard:not([hidden])) .castFace{width:45px;height:56px}
+ body[data-stage=ring]:has(#matchCard:not([hidden])) .tagCast .competitor{grid-template-columns:minmax(0,1fr)}
+ body[data-stage=ring]:has(#matchCard:not([hidden])) .tagCast :is(.castDetail,.conditionText,.conditionBar){grid-column:1}
+ body[data-stage=ring]:has(#matchCard:not([hidden])) .tagCast .castFace{display:none}
+ body[data-stage=ring]:has(#matchCard:not([hidden])) .tagCast{gap:3px}
+ body[data-stage=ring]:has(#matchCard:not([hidden])) .tagCast .competitor{gap:2px 4px}
+ body[data-stage=ring]:has(#matchCard:not([hidden])) .dialogueLine{padding-block:3px}
+ body[data-stage=ring]:has(#matchCard:not([hidden])) #story .storyLine{margin-bottom:5px}
+}
+/* Never reorder meaningful reading text on narrow / zoomed screens. The
+   inert supplementary picture stays after it and may fit below the fold. */
+@media (max-width:699px),(orientation:portrait){
+ body[data-stage=ring]:has(#matchCard:not([hidden])) #broadcastPicture iframe{max-height:180px}
+}
+
+/* At normal desktop scale the four-person tag HUD is a compact scoreboard.
+   Names, styles, roles and numerical stamina stay visible; the redundant
+   graphic stamina bar and portraits don't consume a second screen. */
+@media (min-width:1100px) and (max-height:800px) and (orientation:landscape){
+ body[data-stage=ring]:has(#matchCard:not([hidden])):not([data-ui-size=larger]):not([data-ui-size=largest]) .tagCast .competitor{
+  grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:auto auto auto;align-items:start;text-align:left;justify-items:start
+ }
+ body[data-stage=ring]:has(#matchCard:not([hidden])):not([data-ui-size=larger]):not([data-ui-size=largest]) .tagCast .castName{grid-column:1/-1;grid-row:1}
+ body[data-stage=ring]:has(#matchCard:not([hidden])):not([data-ui-size=larger]):not([data-ui-size=largest]) .tagCast .castDetail:not(:last-child){grid-column:1;grid-row:2}
+ body[data-stage=ring]:has(#matchCard:not([hidden])):not([data-ui-size=larger]):not([data-ui-size=largest]) .tagCast .castDetail:last-child{grid-column:2;grid-row:2}
+ body[data-stage=ring]:has(#matchCard:not([hidden])):not([data-ui-size=larger]):not([data-ui-size=largest]) .tagCast .conditionText{grid-column:1/-1;grid-row:3}
+ body[data-stage=ring]:has(#matchCard:not([hidden])):not([data-ui-size=larger]):not([data-ui-size=largest]) .tagCast .conditionBar{display:none}
+ body[data-stage=ring]:has(#matchCard:not([hidden])):not([data-ui-size=larger]):not([data-ui-size=largest]) #broadcastPicture iframe{max-height:clamp(100px,22vh,185px)}
+ body[data-stage=ring]:has(#matchCard:not([hidden])):not([data-ui-size=larger]):not([data-ui-size=largest]) .sceneHeader h2{font-size:calc(30px * var(--ui-scale))}
+}
+
+/* A live tag scoreboard has twice the cast of a singles match. Allocate
+   width to the data, rather than stacking it into narrow tall boxes. */
+@media(min-width:1100px) and (orientation:landscape){
+ body[data-stage=ring]:has(#matchCard:not([hidden]) .tagMatchPair):not([data-ui-size=larger]):not([data-ui-size=largest]) .desk{grid-template-columns:minmax(0,2.55fr) minmax(0,1fr)}
+ body[data-stage=ring]:has(#matchCard:not([hidden]) .tagMatchPair):not([data-ui-size=larger]):not([data-ui-size=largest]) .sceneBody{grid-template-columns:minmax(0,1.32fr) minmax(0,1fr)}
+ body[data-stage=ring]:has(#matchCard:not([hidden]) .tagMatchPair):not([data-ui-size=larger]):not([data-ui-size=largest]) #sceneRead{order:-1}
+ body[data-stage=ring]:has(#matchCard:not([hidden]) .tagMatchPair):not([data-ui-size=larger]):not([data-ui-size=largest]) #broadcastPicture{order:1}
+ body[data-stage=ring]:has(#matchCard:not([hidden]) .tagMatchPair):not([data-ui-size=larger]):not([data-ui-size=largest]) #matchCard{order:2;margin-top:6px}
+}
+@media (min-width:1100px) and (max-height:800px) and (orientation:landscape){
+ body[data-stage=ring]:has(#matchCard:not([hidden]) .tagMatchPair):not([data-ui-size=larger]):not([data-ui-size=largest]) .tagCast .competitor{grid-template-columns:minmax(0,1fr) minmax(0,1fr);padding:3px}
+ body[data-stage=ring]:has(#matchCard:not([hidden]) .tagMatchPair):not([data-ui-size=larger]):not([data-ui-size=largest]) .sceneMetric{font-size:calc(16px * var(--ui-scale));padding:3px 4px}
+}
+
+/* Preserve all commentary lines, but use the presenter as an inline prefix
+   rather than spending a whole row on each name. Five-line bursts stay
+   readable without turning into a tall transcript. */
+body[data-stage=ring]:has(#matchCard:not([hidden])) #story .speaker{display:inline;margin:0 .35em 0 0}
+body[data-stage=ring]:has(#matchCard:not([hidden])) #story .speaker::after{content:":"}
+body[data-stage=ring]:has(#matchCard:not([hidden])) #story .spokenLine{display:inline}
+@media (min-width:1100px) and (max-height:800px) and (orientation:landscape){
+ body[data-stage=ring]:has(#matchCard:not([hidden])):not([data-ui-size=larger]):not([data-ui-size=largest]) main>header .logo{font-size:44px}
+ body[data-stage=ring]:has(#matchCard:not([hidden])):not([data-ui-size=larger]):not([data-ui-size=largest]) .matchPair:not(.tagMatchPair) .competitor{grid-template-columns:45px minmax(0,1fr);grid-template-rows:auto auto auto auto;justify-items:stretch;text-align:left}
+ body[data-stage=ring]:has(#matchCard:not([hidden])):not([data-ui-size=larger]):not([data-ui-size=largest]) .matchPair:not(.tagMatchPair) .castFace{grid-row:1/5}
+ body[data-stage=ring]:has(#matchCard:not([hidden])):not([data-ui-size=larger]):not([data-ui-size=largest]) .matchPair:not(.tagMatchPair) .castName{font-size:calc(24px * var(--ui-scale))}
+ body[data-stage=ring]:has(#matchCard:not([hidden])):not([data-ui-size=larger]):not([data-ui-size=largest]) #story .dialogueLine{padding-block:4px}
+}
+@media (max-width:1099px){
+ body[data-stage=ring]:has(#matchCard:not([hidden])) #sceneRead{order:-1}
+ body[data-stage=ring]:has(#matchCard:not([hidden])) #matchCard{order:5;margin:6px 0 0}
+}
+
+@media(min-width:700px) and (max-height:800px) and (orientation:landscape){
+ body[data-stage=ring]:has(#matchCard:not([hidden])) main>header .eyebrow{display:none}
+}
+@media(min-width:1100px) and (max-height:800px) and (orientation:landscape){
+ body[data-stage=ring]:has(#matchCard:not([hidden])):not(:has(.tagMatchPair)):not([data-ui-size=larger]):not([data-ui-size=largest]) #broadcastPicture iframe{max-height:clamp(110px,26vh,190px)}
+}
+
+/* Short, ordinary landscape: show the essential live view together. A
+   clearly labelled scan choice opens a paged snapshot of ALL commentary,
+   status and cast details, never advancing the engine. Bigger text and
+   portrait retain complete normal-flow content instead of clipping it. */
+.ringCompactHint{display:none}
+@media(min-width:700px) and (max-width:1099px) and (max-height:620px) and (orientation:landscape){
+ body[data-compact-ring=true]:not([data-ui-size=large]):not([data-ui-size=larger]):not([data-ui-size=largest]) #matchCard{display:none}
+ body[data-compact-ring=true]:not([data-ui-size=large]):not([data-ui-size=larger]):not([data-ui-size=largest]) #showJourney{display:none}
+ body[data-compact-ring=true]:not([data-ui-size=large]):not([data-ui-size=larger]):not([data-ui-size=largest]) #story > :not(.ringLatest,.ringCompactHint){display:none}
+ body[data-compact-ring=true]:not([data-ui-size=large]):not([data-ui-size=larger]):not([data-ui-size=largest]) #story{padding:4px 6px}
+ body[data-compact-ring=true]:not([data-ui-size=large]):not([data-ui-size=larger]):not([data-ui-size=largest]) .ringCompactHint{display:block;font-size:16px;line-height:1.2;margin-top:4px}
+ body[data-compact-ring=true]:not([data-ui-size=large]):not([data-ui-size=larger]):not([data-ui-size=largest]) #broadcastPicture iframe{max-height:clamp(82px,24vh,145px)}
+}
+
+@media(min-width:700px) and (max-width:1099px) and (max-height:620px) and (orientation:landscape){
+ body[data-compact-ring=true]:not([data-ui-size=large]):not([data-ui-size=larger]):not([data-ui-size=largest]) #choices{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important}
+ body[data-compact-ring=true]:not([data-ui-size=large]):not([data-ui-size=larger]):not([data-ui-size=largest]) #choices>button{grid-column:auto!important;padding-inline:8px 23px}
+ body[data-compact-ring=true]:not([data-ui-size=large]):not([data-ui-size=larger]):not([data-ui-size=largest]) #choices>button::after{right:6px}
+}
+
+@media(min-width:700px) and (max-width:1099px) and (max-height:620px) and (orientation:landscape){
+ body[data-stage=ring][data-compact-ring=true]:has(#matchCard:not([hidden])):not([data-ui-size=large]):not([data-ui-size=larger]):not([data-ui-size=largest]) .sceneHeader #kicker{display:none}
+ body[data-stage=ring][data-compact-ring=true]:has(#matchCard:not([hidden])):not([data-ui-size=large]):not([data-ui-size=larger]):not([data-ui-size=largest]) .sceneHeader h2{font-size:24px}
+ body[data-stage=ring][data-compact-ring=true]:has(#matchCard:not([hidden]) .tagMatchPair):not([data-ui-size=large]):not([data-ui-size=larger]):not([data-ui-size=largest]) #sceneRead .sceneMetric:not(:nth-child(-n+4)):not(:last-child){display:none}
+ body[data-stage=ring][data-compact-ring=true]:has(#matchCard:not([hidden])):not([data-ui-size=large]):not([data-ui-size=larger]):not([data-ui-size=largest]) #broadcastPicture iframe{max-height:clamp(82px,24vh,145px)}
+}
+
+/* Live tag cast: style remains in Review commentary / status. The visible
+   live scoreboard prioritizes every wrestler's current stamina and role. */
+@media(min-width:1100px) and (max-height:800px) and (orientation:landscape){
+ body[data-compact-ring=true][data-stage=ring]:has(#matchCard:not([hidden]) .tagMatchPair):not([data-ui-size=larger]):not([data-ui-size=largest]) .tagCast .competitor{grid-template-rows:auto auto}
+ body[data-compact-ring=true][data-stage=ring]:has(#matchCard:not([hidden]) .tagMatchPair):not([data-ui-size=larger]):not([data-ui-size=largest]) .tagCast .castDetail:not(:last-child){display:none}
+ body[data-compact-ring=true][data-stage=ring]:has(#matchCard:not([hidden]) .tagMatchPair):not([data-ui-size=larger]):not([data-ui-size=largest]) .tagCast .conditionText{grid-column:1;grid-row:2}
+ body[data-compact-ring=true][data-stage=ring]:has(#matchCard:not([hidden]) .tagMatchPair):not([data-ui-size=larger]):not([data-ui-size=largest]) .tagCast .castDetail:last-child{grid-column:2;grid-row:2}
+}
+
+/* A tag burst can expose nine legal options; keep the original row-major
+   scan order in two columns instead of putting Pause below the desktop. */
+@media(min-width:1100px) and (orientation:landscape){
+ body[data-compact-ring=true][data-stage=ring]:has(#matchCard:not([hidden]) .tagMatchPair):not([data-ui-size=larger]):not([data-ui-size=largest]) #choices:has(>button:nth-child(6)){display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important}
+ body[data-compact-ring=true][data-stage=ring]:has(#matchCard:not([hidden]) .tagMatchPair):not([data-ui-size=larger]):not([data-ui-size=largest]) #choices:has(>button:nth-child(6))>button{grid-column:auto!important;padding-inline:8px 25px}
+ body[data-compact-ring=true][data-stage=ring]:has(#matchCard:not([hidden]) .tagMatchPair):not([data-ui-size=larger]):not([data-ui-size=largest]) #matchCard .matchFact{display:none}
+ body[data-compact-ring=true][data-stage=ring]:has(#matchCard:not([hidden]) .tagMatchPair):not([data-ui-size=larger]):not([data-ui-size=largest]) #matchCard{margin-block:3px 0}
+}
+
+/* Long four-wrestler bursts can exceed a normal desktop reading column.
+   The two newest lines (plus fresh action feedback) remain on the live view;
+   the existing review choice explicitly reads the complete snapshot. */
+@media(min-width:1100px) and (max-height:800px) and (orientation:landscape){
+ body[data-compact-ring=true][data-stage=ring]:has(#matchCard:not([hidden]) .tagMatchPair):not([data-ui-size=larger]):not([data-ui-size=largest]) #story:has(.dialogueLine:nth-of-type(4))>.dialogueLine:not(:nth-last-of-type(-n+2)):not(.ringLatest){display:none}
+ body[data-compact-ring=true][data-stage=ring]:has(#matchCard:not([hidden]) .tagMatchPair):not([data-ui-size=larger]):not([data-ui-size=largest]) #story:has(.dialogueLine:nth-of-type(4))>.storyLine:not(.ringLatest){display:none}
+ body[data-compact-ring=true][data-stage=ring]:has(#matchCard:not([hidden]) .tagMatchPair):not([data-ui-size=larger]):not([data-ui-size=largest]) #story:has(.dialogueLine:nth-of-type(4))>.ringCompactHint{display:block;font-size:16px;margin-top:4px}
+ body[data-compact-ring=true][data-stage=ring]:has(#matchCard:not([hidden]) .tagMatchPair):has(#story .dialogueLine:nth-of-type(4)):not([data-ui-size=larger]):not([data-ui-size=largest]) #broadcastPicture iframe{max-height:clamp(95px,18.5vh,155px)}
+}
+
+/* Archived commentary: inline speaker names keep more of the transcript visible
+   without reducing the player's chosen text size or hiding any words. */
+body[data-commentary-review=true] #story .dialogueLine{padding:4px 6px;margin-bottom:4px}
+body[data-commentary-review=true] #story .speaker{display:inline;margin:0 .3em 0 0;font:700 1em/1.35 'Atkinson Hyperlegible Next',Arial,sans-serif}
+body[data-commentary-review=true] #story .speaker::after{content:":"}
+body[data-commentary-review=true] #story .spokenLine{display:inline}
+body[data-commentary-review=true] #story .storyLine{margin-bottom:6px}

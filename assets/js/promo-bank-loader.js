@@ -30,7 +30,7 @@
    const request=(async()=>{
     for(let attempt=0;attempt<2;attempt++){
      let r;
-     try{r=await root.fetch('assets/promo-banks/'+id+'.'+rev+'.json',{cache:attempt?'reload':'force-cache',...(controller?{signal:controller.signal}:{})});}
+     try{const path='assets/promo-banks/'+id+'.'+rev+'.json';r=root.OfficeOfflineRingAsset?{ok:true,status:200,text:()=>root.OfficeOfflineRingAsset(path,'bank')}:await root.fetch(path,{cache:attempt?'reload':'force-cache',...(controller?{signal:controller.signal}:{})});}
      catch(err){if(attempt||timedOut||root.navigator?.onLine===false)throw err;continue;}
      if(timedOut)throw Error('Promo bank timeout');
      if(!r.ok){if(!attempt&&r.status>=500&&r.status<600)continue;throw Error('Promo bank unavailable');}

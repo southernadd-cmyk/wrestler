@@ -121,7 +121,8 @@ body.switch-display #betaSkipEntrance,body.switch-display #betaAudioGate{display
 
 (function(){'use strict';
 const $=id=>document.getElementById(id);
-const params=new URL(location.href).searchParams,live=params.get('view')==='match',beta=live&&params.get('beta')==='1';
+const params=new URLSearchParams(window.OfficeOfflineRingQuery||location.search),live=params.get('view')==='match',beta=live&&params.get('beta')==='1';
+const pinned=params.get('hubOffline')==='1'&&/^[a-f0-9]{64}$/.test(params.get('hubOfflineVersion')||'');
 if(beta)document.body.classList.add('beta-feed');
 const switchDisplay=beta&&params.get('switchDisplay')==='1';if(switchDisplay)document.body.classList.add('switch-display');
 const crtStorageKey='office.beta.crt';
@@ -133,6 +134,8 @@ const settingKeys=['tag','tagReview','tagReviewSide','w','f','wp','fp','promotio
 // For painted/masked faces use reviewed exposed-skin rectangles. Coordinates
 // are in the 72×90 portrait space and cover the three related age cells.
 const {samplePortrait}=window.OfficeRingPortraitSample;
+const files=live?["ring-entrance-music","ring-entrance-incidents","portrait-age-map","portraits","data","roster-registry","promo-identity","psychology-fuzzy","planning-fuzzy","promo-fuzzy","promo-director","promo-dialogue","promo-semantics","promo-rookie-claims","promo-bank-manifest","promo-bank-loader","planning-dialogue","academy-register","academy","technique-registry","technique-backgrounds","match-catalog","graph-narration","match-graph","match-commentary","match-engine","career","territory","living-world","story","memory","sheets","agents-room","promo-duel","relationships","rivalry","ambitions","booking-office","rival-managers","promotion-business","programmes","approaches","after-bell","ringside","rival-corner","disqualify","stipulations","negotiation-v2","signing","promo-segments","mouthpiece","programme-arcs","outcome","night-report","negotiation-career","ringfax"]:["portraits","data","roster-registry","promo-identity","psychology-fuzzy","promo-dialogue","planning-dialogue","technique-registry","technique-backgrounds","match-catalog","graph-narration","match-graph","match-commentary","match-engine"];
+const labFiles=live?['lab-audio','lab-live','lab-render']:['lab-render'];
 if(params.get('frame')!=='1'){
  $('shell').hidden=false;const frame=$('frame'),cache=new Map();
  if(live&&!beta){$(params.get('tag')==='1'?(params.has('tagReview')&&params.get('tagReview')!=='full'?'tagReviewLink':'tagLink'):'singlesLink').setAttribute('aria-current','page');}
@@ -149,6 +152,16 @@ if(params.get('frame')!=='1'){
    try{history.replaceState(null,'',url);}catch(_){}
    return;
   }
+  // The opaque inner iframe cannot be service-worker controlled. Its only
+  // offline data bridge is these three immutable asset families. The real
+  // renderer remains sandboxed without allow-same-origin or access to saves.
+  if(d.type==='ring-offline-asset-request'){
+   if(!pinned||!Number.isSafeInteger(d.token)||d.token<1||typeof d.path!=='string'||!['image','bank'].includes(d.kind))return;
+   const allowed=d.kind==='bank'?/^assets\/promo-banks\/[a-z0-9-]+\.[a-f0-9]{8}\.json$/.test(d.path):/^assets\/(?:portrait-ages\/cells\/\d{2}-[0-8]-[0-7]\.webp|belts\/[a-z0-9-]+\.webp)$/.test(d.path);
+   if(!allowed)return;
+   const reply=(value)=>e.source.postMessage({type:'ring-offline-asset-result',token:d.token,path:d.path,kind:d.kind,value},'*');
+   fetch(d.path).then(async response=>{if(!response.ok)throw Error('Offline ring asset unavailable');const bytes=new Uint8Array(await response.arrayBuffer());if(bytes.byteLength>128*1024)throw Error('Offline ring asset too large');if(d.kind==='bank')return new TextDecoder().decode(bytes);let raw='';for(let i=0;i<bytes.length;i+=8192)raw+=String.fromCharCode(...bytes.subarray(i,i+8192));return 'data:image/webp;base64,'+btoa(raw);}).then(reply,()=>reply(null));return;
+  }
   if(d.type!=='ring-skin-request'||typeof d.path!=='string'||!/^assets\/portrait-ages\/cells\/\d{2}-[0-8]-[0-7]\.webp$/.test(d.path)||!Number.isInteger(d.token))return;
   if(!cache.has(d.path))cache.set(d.path,new Promise(resolve=>{const img=new Image();img.onload=()=>{try{resolve(samplePortrait(img,d.path))}catch(_){resolve(null)}};img.onerror=()=>resolve(null);img.src=d.path;}));
   cache.get(d.path).then(profile=>{if(!profile)cache.delete(d.path);e.source.postMessage({type:'ring-skin-result',token:d.token,path:d.path,skin:profile?.skin||null,head:profile?.head||null,cloth:profile?.cloth||null,hair:profile?.hair||null},'*');});
@@ -157,19 +170,40 @@ if(params.get('frame')!=='1'){
  const url=new URL('ring-animation-lab.html',location.href);url.searchParams.set('frame','1');url.searchParams.set('rev','tag-entrance-events-1');
  if(live){url.searchParams.set('view','match');if(beta)url.searchParams.set('beta','1');if(switchDisplay)url.searchParams.set('switchDisplay','1');for(const key of settingKeys){const value=params.get(key);if(value!==null&&value.length<=80)url.searchParams.set(key,value);}}
  const crt=params.get('crt');url.searchParams.set('crt',crt==='0'||crt==='1'?crt:storedCRT());
- frame.src=url.href;return
+ if(!pinned){frame.src=url.href;return;}
+ // A normal sandbox navigation bypasses service workers. For an explicitly
+ // pinned offline session, read the same release's documents and scripts in
+ // the controlled parent, then execute their exact bytes in an opaque srcdoc.
+ url.searchParams.set('hubOffline','1');url.searchParams.set('hubOfflineVersion',params.get('hubOfflineVersion'));
+ const selectedNames=[...new Set(['ring-portrait-sample',...files,...labFiles,...(params.get('tag')==='1'?['tag-match']:[])])];
+ const read=async path=>{const response=await fetch(path);if(!response.ok)throw Error('Missing verified ring resource');return response.text();};
+ const quote=value=>JSON.stringify(value).replace(/</g,'\\u003c');
+ const offlineBridge=()=>{
+  const pending=new Map();let next=0;
+  window.addEventListener('message',e=>{if(e.source!==window.parent||e.origin==='null'||e.data?.type!=='ring-offline-asset-result')return;const p=pending.get(e.data.token);if(!p||p.path!==e.data.path||p.kind!==e.data.kind)return;pending.delete(e.data.token);clearTimeout(p.timer);if(typeof e.data.value==='string')p.resolve(e.data.value);else p.reject(Error('Offline ring asset unavailable'));});
+  window.OfficeOfflineRingAsset=(path,kind)=>new Promise((resolve,reject)=>{const token=++next,timer=setTimeout(()=>{pending.delete(token);reject(Error('Offline ring asset timed out'));},5000);pending.set(token,{path,kind,resolve,reject,timer});window.parent.postMessage({type:'ring-offline-asset-request',token,path,kind},'*');});
+ };
+ const readScripts=async()=>{const entries=new Array(selectedNames.length);let next=0;await Promise.all(Array.from({length:6},async()=>{while(next<selectedNames.length){const i=next++,n=selectedNames[i];entries[i]=[n,await read('assets/js/'+n+'.js')];}}));return entries;};
+ Promise.all([read(location.href),readScripts()]).then(([markup,entries])=>{
+  const script=Object.fromEntries(entries),boot='window.OfficeOfflineRingQuery='+quote(url.search)+';window.OfficeOfflineRingScripts='+quote(script)+';('+offlineBridge.toString()+')();{const n=document.createElement("script");n.textContent=window.OfficeOfflineRingScripts["ring-portrait-sample"];document.head.append(n);}';
+  const sourceTag=/<script src="assets\/js\/ring-portrait-sample\.js[^\"]*"><\/script>/;
+  if(!sourceTag.test(markup))throw Error('Ring bootstrap missing');
+  // Replace by function so any dollar signs in the original scripts stay raw.
+  const policy=`<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; media-src 'none'; base-uri 'none'">`;
+  frame.srcdoc=markup.replace('<head>',()=>'<head>'+policy).replace(sourceTag,()=>'<script>'+boot+'<\/script>');
+ }).catch(()=>window.parent.postMessage({type:'beta-error',message:'The downloaded ring is incomplete. Download the game again.'},location.origin));return
 }
 $('lab').hidden=false;
 if(live){$('lab').replaceChildren($('matchTemplate').content.cloneNode(true));$('lab').className='match-mode';if(params.get('tag')==='1'&&!beta){$('lab').querySelector('h1 small').textContent='RING ANIMATION LAB / LIVE TAG MATCH';$('workerPartnerLabel').hidden=false;$('opponentPartnerLabel').hidden=false;$('start').textContent='Run tag match';}$('action').textContent='Loading match engine…';$('detail').textContent='Preparing wrestlers and ring view.';}
 if(window.parent===window||window.origin!=='null'){$('error').textContent='Open the lab without the frame parameter.';return}
-const files=live?["ring-entrance-music","ring-entrance-incidents","portrait-age-map","portraits","data","roster-registry","promo-identity","psychology-fuzzy","planning-fuzzy","promo-fuzzy","promo-director","promo-dialogue","promo-semantics","promo-rookie-claims","promo-bank-manifest","promo-bank-loader","planning-dialogue","academy-register","academy","technique-registry","technique-backgrounds","match-catalog","graph-narration","match-graph","match-commentary","match-engine","career","territory","living-world","story","memory","sheets","agents-room","promo-duel","relationships","rivalry","ambitions","booking-office","rival-managers","promotion-business","programmes","approaches","after-bell","ringside","rival-corner","disqualify","stipulations","negotiation-v2","signing","promo-segments","mouthpiece","programme-arcs","outcome","night-report","negotiation-career","ringfax"]:["portraits","data","roster-registry","promo-identity","psychology-fuzzy","promo-dialogue","planning-dialogue","technique-registry","technique-backgrounds","match-catalog","graph-narration","match-graph","match-commentary","match-engine"];
+
 const fail=e=>{const el=$('error');el.hidden=false;el.textContent=String(e?.stack||e);window.parent.postMessage({type:'ring-error',message:String(e?.message||e)},'*');};
-function load(n){return new Promise((ok,no)=>{const script=document.createElement('script');script.async=false;script.src='assets/js/'+n+'.js'+(n==='lab-render'?'?v=bv-reviewed-rear-heads-1':n==='lab-live'?'?v=switch-graphics-1':n==='tag-match'?'?v=tp15-commentary':n==='match-graph'?'?v=tag-psychology-5d':n==='match-engine'?'?v=ui12-tag-ringside':n==='agents-room'?'?v=tag-entrance-events-1':n.startsWith('lab-')||['match-engine','match-commentary','agents-room','stipulations'].includes(n)?'?v=bv-ma37-aerial-signatures-1':'');script.onload=ok;script.onerror=()=>no(Error('Failed to load '+n));document.head.append(script)})}
+function load(n){return new Promise((ok,no)=>{const script=document.createElement('script');script.async=false;if(window.OfficeOfflineRingScripts){const code=window.OfficeOfflineRingScripts[n];if(typeof code!=='string'){no(Error('Missing verified '+n));return;}script.textContent=code;document.head.append(script);ok();return;}script.src='assets/js/'+n+'.js'+(n==='lab-render'?'?v=bv-reviewed-rear-heads-1':n==='lab-live'?'?v=switch-graphics-1':n==='tag-match'?'?v=tp15-commentary':n==='match-graph'?'?v=tag-psychology-5d':n==='match-engine'?'?v=ui12-tag-ringside':n==='agents-room'?'?v=tag-entrance-events-1':n.startsWith('lab-')||['match-engine','match-commentary','agents-room','stipulations'].includes(n)?'?v=bv-ma37-aerial-signatures-1':'');script.onload=ok;script.onerror=()=>no(Error('Failed to load '+n));document.head.append(script)})}
 // Dynamically inserted classic scripts with async=false execute in insertion
 // order, even if later downloads finish first. Start all requests together
 // rather than imposing a network round trip on each engine dependency.
 // The shell never requests the large renderer. Only the isolated frame does.
-const labFiles=live?['lab-audio','lab-live','lab-render']:['lab-render'];
+
 // Tag mode switches the tag engine on inside this isolated frame only.
 const tagFiles=live&&params.get('tag')==='1'?(window.OfficeFeatures={...(window.OfficeFeatures||{}),tagTeams:true},['tag-match']):[];
 Promise.all([...files,...tagFiles,...labFiles].map(load)).then(()=>{
